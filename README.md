@@ -48,6 +48,14 @@ Configuration is `DiscordVoiceOptions`: plain properties, no attributes. A host 
 for an operator declares that on its own settings class and maps it onto this one, so the description
 lives with the product and this library carries no opinion about anybody's configuration page.
 
+### Discord.Net's types, from inside the org's namespaces
+
+The package's namespace is `TheKrystalShip.Discord.Voice`, so it puts `TheKrystalShip.Discord` at the
+org's root. C# resolves a qualified name by walking up the enclosing namespaces, so inside any
+`TheKrystalShip.*` namespace a bare `Discord.ButtonStyle` finds `TheKrystalShip.Discord` first and
+fails to compile. Write Discord.Net's types as `global::Discord.ButtonStyle`, or import the namespace
+and use the bare type. A consumer under any other root is unaffected.
+
 ### libdave
 
 `packaging/libdave` builds Discord's implementation of the DAVE protocol, the MLS-based end-to-end
