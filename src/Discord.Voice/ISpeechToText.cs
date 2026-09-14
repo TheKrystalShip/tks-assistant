@@ -58,6 +58,12 @@ public interface ISpeechToText
 /// </param>
 /// <param name="Transcript">The whole thing as recognised, trigger included, for the log.</param>
 /// <param name="Spoken">How long the audio ran — the floor under any latency measured from it.</param>
+/// <param name="EndedAt">
+/// When the speaker stopped talking. What a person waits from is this moment, not the moment the
+/// utterance was closed a silence gap later nor the moment recognition finished, so it is the only
+/// honest zero for measuring how long a request took to act on. Null for a command not built from
+/// captured audio.
+/// </param>
 public sealed record VoiceCommand(
     ulong SpeakerId,
     string SpeakerName,
@@ -67,7 +73,8 @@ public sealed record VoiceCommand(
     string Transcript,
     TimeSpan Spoken,
     VoiceWaiting? Answering = null,
-    bool Triggered = true);
+    bool Triggered = true,
+    DateTimeOffset? EndedAt = null);
 
 /// <summary>
 /// What to do about something the bot was asked out loud.

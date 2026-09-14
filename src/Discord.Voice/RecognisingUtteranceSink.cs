@@ -214,7 +214,8 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
 
         var command = new VoiceCommand(
             utterance.SpeakerId, utterance.SpeakerName, utterance.GuildId, utterance.ChannelId,
-            asked, transcript, utterance.Duration, answering, triggered);
+            asked, transcript, utterance.Duration, answering, triggered,
+            EndedAt: utterance.StartedAt + utterance.Duration);
 
         _tally.Answered();
 

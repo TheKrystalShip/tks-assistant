@@ -96,6 +96,24 @@ public class RecognisingUtteranceSinkTests
     }
 
     [Fact]
+    public async Task ARequestSaysWhenTheSpeakerStoppedTalking()
+    {
+        // The zero a person waits from. Closing the utterance comes a silence gap later and recognition
+        // later still, so measuring from either would report a request as faster than it felt.
+        RecognisingUtteranceSink sink = Sink();
+        var startedAt = new DateTimeOffset(2026, 9, 14, 20, 0, 0, TimeSpan.Zero);
+        var utterance = new VoiceUtterance(
+            1, "speaker1", GuildId: 7, ChannelId: 9,
+            Audio: [], Duration: TimeSpan.FromMilliseconds(1300), StartedAt: startedAt);
+        _speech.TranscribeAsync(utterance, Arg.Any<CancellationToken>()).Returns("Hey assistant, pause");
+
+        await sink.OnUtteranceAsync(utterance);
+
+        _dispatched.Should().ContainSingle();
+        _dispatched[0].EndedAt.Should().Be(startedAt.AddMilliseconds(1300));
+    }
+
+    [Fact]
     public async Task ConversationNotAddressedToTheBotIsNotPassedOn()
     {
         RecognisingUtteranceSink sink = Sink();

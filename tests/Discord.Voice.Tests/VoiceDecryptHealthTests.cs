@@ -121,4 +121,31 @@ public class VoiceDecryptHealthTests
 
         _health.IsBroken(After(11)).Should().BeFalse("a thousand frames got through");
     }
+
+    [Fact]
+    public void ADecryptFailureOnTheLibraryLogIsCounted() =>
+        _health.Observe(new global::Discord.LogMessage(
+                global::Discord.LogSeverity.Warning, "Audio #1", "Failed to decrypt audio frame"))
+            .Should().BeTrue();
+
+    [Theory]
+    [InlineData("Connected to voice")]
+    [InlineData("Received a frame")]
+    [InlineData("")]
+    public void AnyOtherLibraryLineIsNot(string message) =>
+        _health.Observe(new global::Discord.LogMessage(global::Discord.LogSeverity.Info, "Audio #1", message))
+            .Should().BeFalse();
+
+    [Fact]
+    public void FailuresReadOffTheLogBreakASessionExactlyAsCountedOnesDo()
+    {
+        // Observing is how a host reports failures, so it has to carry the same weight as the counter
+        // it feeds — otherwise a session read off the log never looks broken however dead it is.
+        Open();
+        for (var i = 0; i < 500; i++)
+            _health.Observe(new global::Discord.LogMessage(
+                global::Discord.LogSeverity.Warning, "Audio #1", "Failed to decrypt audio frame"));
+
+        _health.IsBroken(After(11)).Should().BeTrue();
+    }
 }

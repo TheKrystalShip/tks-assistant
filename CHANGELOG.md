@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Discord.Voice 1.2.0
+
+`VoiceCommand.EndedAt` says when the speaker stopped talking. That is the moment a person waits
+from — the utterance closes a silence gap later and recognition finishes later still — so it is the
+only honest zero for measuring how long a request took to act on.
+
+`VoiceDecryptHealth.Observe` reads a Discord.Net log line for a decrypt failure and counts it. The
+library reports one only as a log message, so every host was matching the wording itself; the
+wording is the library's, and matching it belongs with the health that counts it.
+
 ## TheKrystalShip.Discord.Voice 1.1.0
 
 `AddDiscordVoice` registers the pipeline's own object graph. Three of those registrations are

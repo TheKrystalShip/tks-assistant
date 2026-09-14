@@ -132,9 +132,7 @@ public class VoiceChimesTests
     {
         // The two notes overlap, so the mix can be louder than either. Clipping tears; merely being
         // loud trains people to turn down the volume the answers come out of.
-        short peak = Samples(chime).Max(Math.Abs) is var loudest and <= short.MaxValue
-            ? (short)loudest
-            : short.MaxValue;
+        short peak = Samples(chime).Max(Math.Abs);
 
         peak.Should().BeLessThan((short)(short.MaxValue * 0.5),
             "a marker must not arrive louder than the answer it introduces");

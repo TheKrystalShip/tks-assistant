@@ -46,6 +46,33 @@ public sealed class VoiceDecryptHealth
     private int _failed;
     private int _received;
 
+    /// <summary>
+    /// Reads one of Discord.Net's log lines for a decrypt failure, and counts it if it is one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The log line is the only place this fact exists.</b> Discord.Net reports a frame it could not
+    /// decrypt by writing a message and nothing else — there is no event and no counter to subscribe
+    /// to. So a host passes every library log message through here, from the one handler every one of
+    /// them already goes through.
+    /// </para>
+    /// <para>
+    /// Here rather than in each host because the wording is Discord.Net's and matching it is a fact
+    /// about that library. Two hosts each matching a string of their own would keep working until the
+    /// library reworded the message, and then one of them would go quiet about a dead session.
+    /// </para>
+    /// </remarks>
+    /// <returns>Whether the line was a decrypt failure.</returns>
+    public bool Observe(global::Discord.LogMessage message)
+    {
+        if (message.Message is not { Length: > 0 } text
+            || !text.Contains("Failed to decrypt", StringComparison.Ordinal))
+            return false;
+
+        Failed();
+        return true;
+    }
+
     /// <summary>A frame could not be decrypted.</summary>
     public void Failed()
     {
