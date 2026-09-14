@@ -1,0 +1,70 @@
+# tks-agent
+
+Libraries for building an assistant that listens, thinks and answers — belonging to no product in
+particular. Several packages, one repository.
+
+Each is consumed as a versioned `PackageReference` from the org feed
+(`https://nuget.pkg.github.com/TheKrystalShip/index.json`, keyed `github`). Nothing here references a
+sibling checkout, and nothing here knows what it is being used to talk about.
+
+## Packages
+
+| Package | What it is |
+|---|---|
+| `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
+
+## `TheKrystalShip.Discord.Voice`
+
+Everything between a voice connection and a finished sentence, and between an answer and the sound of
+it:
+
+- **Utterance assembly.** Discord delivers one audio stream per speaker. A sentence ends when somebody
+  stops talking for long enough, which is the single largest cost on the path from speaking to acting
+  and is `SilenceGapMs`.
+- **Wake words, matched against a transcript.** A list rather than one phrase, because whichever way
+  the recogniser renders it is what has to match, and a new rendering is a configuration change with
+  no model to retrain.
+- **An attention window**, so answering a question the bot just asked does not require addressing it
+  again. It covers one speaker and one utterance spends it.
+- **48 kHz stereo to 16 kHz mono decimation**, which is what a recogniser wants and a quarter of the
+  bytes.
+- **A fifty-frame pad on short output.** Discord.Net buffers, and a sound shorter than the output
+  buffer otherwise wedges the stream until something else is written to it.
+- **Recitals** — one answer spoken piece by piece as it is written, so the first words play while the
+  third sentence is still being generated. Cutting the bot off drops the whole answer rather than the
+  sentence in the air.
+- **A three-valued spoken yes/no reader** — yes, no, or unclear — with no model in it. Something that
+  moves a room on somebody's word is worth being able to read, test, and get the same answer from
+  every time.
+
+### What it does not do
+
+It does not recognise speech, synthesise it, or decide what any of it means. Those are three seams it
+takes as interfaces: `ISpeechToText`, `ISpeechEngine` and `IVoiceCommandHandler`. A host supplies them
+and keeps its own vocabulary — which is what lets one product's orchestrator be a language model and
+another's be a lookup table.
+
+Configuration is `DiscordVoiceOptions`: plain properties, no attributes. A host that renders settings
+for an operator declares that on its own settings class and maps it onto this one, so the description
+lives with the product and this library carries no opinion about anybody's configuration page.
+
+### libdave
+
+`packaging/libdave` builds Discord's implementation of the DAVE protocol, the MLS-based end-to-end
+encryption every non-stage voice call requires. A client that cannot negotiate it is refused with
+voice close code 4017, so this is what lets a bot hold a voice connection at all.
+
+```bash
+cd packaging/libdave && makepkg -si
+```
+
+Discord.Net resolves it by name at runtime and P/Invokes the flat C ABI upstream exports. Installing
+it as `/usr/lib/libdave.so` puts it on the default dlopen search path, so nothing is copied beside a
+binary.
+
+## Building
+
+```bash
+dotnet build          # the solution
+dotnet test           # the suites
+```
