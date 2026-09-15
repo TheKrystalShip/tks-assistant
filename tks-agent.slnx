@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
+  <Project Path="src/Llm/TheKrystalShip.Llm.csproj" />
   <Project Path="tests/Discord.Voice.Tests/Discord.Voice.Tests.csproj" />
+  <Project Path="tests/Llm.Tests/Llm.Tests.csproj" />
 </Solution>

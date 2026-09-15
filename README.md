@@ -11,7 +11,54 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 
 | Package | What it is |
 |---|---|
+| `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, and the conversation it keeps. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
+
+## `TheKrystalShip.Llm`
+
+A turn is the model and a set of tools taking turns until the model answers in words. The library
+owns that loop and nothing about what the tools do:
+
+- **The loop.** Call the model, gate each tool call it asks for, dispatch the ones allowed, feed the
+  results back, repeat. `LlmAgentOptions.MaxIterations` stops a runaway loop rather than rationing
+  work, and tool output is truncated before the model reads it.
+- **Two backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server` or Ollama,
+  and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
+  states, because a template left to its default reasons, and reasoning on a tool call costs three
+  times the latency.
+- **The conversation, kept.** `SqliteConversationStore` appends every finished turn — prompt, tool
+  trajectory, reply, usage, outcome — and is both what the model replays and the record. A replayed
+  turn keeps its shape (the prompt, the calls, the reply) and never a past call's output, which
+  belongs to the moment it was read. `ConversationCompactor` folds the front of a long
+  conversation into a summary without deleting it.
+- **Several people in one conversation.** `AgentTurn.Speaker` names who asked; the model reads the
+  label and the record keeps the words as they were said.
+
+### What the host supplies, per turn
+
+Everything in `AgentTurn` is policy, and all of it is the host's:
+
+| Field | What it is for |
+|---|---|
+| `SystemPrompt` | The standing instructions. Rendered ahead of the tool catalog, so it should change only when the instructions do. |
+| `Tools` | The tools offered this turn. The set is the whitelist. |
+| `Context` | What is true right now, sent after the replayed history and before the prompt, and never recorded. |
+| `Gate` | Evaluated before each call is dispatched: allow it, or hand the model a refusal instead. |
+| `ReviewReply` | Evaluated on the finished reply: accept it, append to it, or re-prompt once. |
+
+**Where live state goes decides what a turn costs.** A backend reuses the computed prefix of a
+request up to the first token that differs from the last one. The system prompt comes before the
+catalog in the rendered request, so a room's position or an instance list written into it makes
+every turn prefill the catalog and the whole conversation again. `Context` is placed where the only
+thing after it is the prompt.
+
+A host also registers the `IToolDispatcher` that executes calls. It never throws: a failure is a
+result string the model can read and recover from.
+
+```csharp
+services.AddLocalLlm(configuration);                       // client, store, loop, compactor
+services.AddSingleton<IToolDispatcher, MyToolDispatcher>();
+```
 
 ## `TheKrystalShip.Discord.Voice`
 

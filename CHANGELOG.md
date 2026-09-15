@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 2.4.0
+
+Published from this repository. The package id, the namespaces and the public surface are the ones
+kgsm-llm published up to 2.3.0, so a consumer changes its pin and nothing else.
+
+`AgentTurn.Context` carries what is true at the moment a turn runs. It is sent as a system message
+after the replayed history and immediately before the prompt, and never recorded. The system prompt
+is rendered ahead of the tool catalog, so state written into it changed every request before the
+catalog and the whole conversation: measured on llama-server, a first request with a changed prefix
+took 1,093 ms against 241 ms for a repeat.
+
 ## TheKrystalShip.Discord.Voice 1.3.0
 
 libdave's own messages go through the host's logging under `Discord.LibDave`. Left alone it writes

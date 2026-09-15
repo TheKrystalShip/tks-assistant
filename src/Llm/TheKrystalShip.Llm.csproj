@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Llm</RootNamespace>
+    <AssemblyName>TheKrystalShip.Llm</AssemblyName>
+
+    <PackageId>TheKrystalShip.Llm</PackageId>
+    <Version>2.4.0</Version>
+    <Authors>Heisenberg</Authors>
+    <Description>The tool-calling agent loop for a local language model, with llama.cpp and Ollama clients and a durable conversation store. The host supplies the tools, the system prompt and the per-call policy; the loop never learns what a tool means.</Description>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-agent</RepositoryUrl>
+    <RepositoryType>GitHub</RepositoryType>
+    <NeutralLanguage>en</NeutralLanguage>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Docs are not required on every public member (the Result properties, for one). -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!-- The request builders and stream parsers are internal, and the tests pin their wire text. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Llm.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+    <!-- The durable conversation and memory stores. The native SQLite bundle it pulls in carries an
+         advisory with no fixed release, suppressed in Directory.Build.props. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
+  </ItemGroup>
+
+</Project>
