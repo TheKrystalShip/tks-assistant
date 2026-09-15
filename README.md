@@ -12,6 +12,7 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 | Package | What it is |
 |---|---|
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, and the conversation it keeps. |
+| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, compaction, and handles for actions waiting on a person. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
 
 ## `TheKrystalShip.Llm`
@@ -58,6 +59,61 @@ result string the model can read and recover from.
 ```csharp
 services.AddLocalLlm(configuration);                       // client, store, loop, compactor
 services.AddSingleton<IToolDispatcher, MyToolDispatcher>();
+```
+
+## `TheKrystalShip.Agent`
+
+The pieces every assistant built on the loop ends up writing, and writing slightly wrong the second
+time. It depends on `TheKrystalShip.Llm` and on nothing a product owns: no dispatcher, no notion of
+who may do what, no surface. Those stay with the host, which is where the loop already puts them.
+
+| Namespace | What it holds |
+|---|---|
+| `Prompts` | `PromptDirectory`: prompt text read from disk on every call, blank counted as absent, with an optional variant subdirectory that answers first. `PromptLabel` quotes free text for the model. |
+| `Tools` | `ToolCatalogFile`: `tools.json` read and validated once, and `RequireAgreement`, which refuses a catalog whose tools and the host's implementation disagree in either direction. |
+| `Replies` | The checks a reply is held to before a turn ends on it, and `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`. |
+| `Conversation` | `ContextCompaction`: fold a conversation once the backend reports its window nearly full. |
+| `Confirmations` | `ConfirmationHandle`, the 32-character capability an action waiting on a person is redeemed by, and `HeldActions<T>`, which holds such actions in memory, single-use and expiring. |
+
+### The text lives on disk, the decisions live in code
+
+`tools.json` carries everything the model reads about a tool — its description, each parameter's
+prose, type, whether it is required, its allowed values — so routing is tuned by editing a file.
+Which tools a caller is offered, and whether a call runs at once or waits for a person, are declared
+by the host in code: a text file able to move a proposal among the tools that act immediately would
+be an escalation nobody reviewed. An entry may name a `capability`, for a host that binds its handlers
+to a stable id rather than to the name the model is shown.
+
+### Holding a reply to what its turn did
+
+A model narrates its own turn, and the narration can be wrong in ways nothing downstream can see.
+
+- **`FabricatedFigureClaim`** — a run of four or more digits in the reply that appears nowhere in
+  what the turn was given. `MeasuredValues` is that record: open it when the turn starts, seeded with
+  the request, the instructions and the context, and note every tool's answer into it from the
+  dispatcher.
+- **`UnbackedActionClaim`** — a first-person claim of having acted, on a turn that acted on nothing.
+  The shapes a claim takes are the library's; the verbs are the host's (`ActionClaimWords`), because a
+  game server is stopped and a film is paused, and one list covering both would flag honest replies
+  in each.
+- **`PendingConfirmationNote`** — the opposite error: an action is waiting on a person and the reply
+  never says so.
+
+`ReplyGuard.Review` gives each check one second attempt and then a correction appended to the reply,
+asking them in order so a check about whether the work was done precedes one about how it was
+described.
+
+```csharp
+using var given = MeasuredValues.BeginTurn(prompt, systemPrompt, context);
+var turn = new AgentTurn
+{
+    // ...
+    ReviewReply = ReplyGuard.Review(
+    [
+        ReplyChecks.FabricatedFigures(),
+        ReplyChecks.UnbackedAction(myClaimWords, prompt, () => dispatcher.Acted),
+    ]),
+};
 ```
 
 ## `TheKrystalShip.Discord.Voice`

@@ -1,0 +1,117 @@
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Agent.Replies;
+
+/// <summary>What a check found wrong with a reply, and the three things said about it.</summary>
+/// <param name="Nudge">Fed back to the model for its second attempt.</param>
+/// <param name="RetryNotice">Shown after the reply already on screen, so the attempt that follows reads as a second one.</param>
+/// <param name="Correction">Appended to the reply when the second attempt has the same fault.</param>
+/// <param name="Detail">What exactly was wrong — the figures, the claim — for the host's log. Never shown.</param>
+public sealed record ReplyFault(string Nudge, string RetryNotice, string Correction, string? Detail = null);
+
+/// <summary>One question asked of every reply a turn is about to end on.</summary>
+/// <param name="Name">A stable name for the host's log and record.</param>
+/// <param name="Inspect">The fault in the reply, or null when it is sound.</param>
+public sealed record ReplyCheck(string Name, Func<string, ReplyFault?> Inspect);
+
+/// <summary>What was done about a fault.</summary>
+public enum ReplyResolution
+{
+    /// <summary>The turn was given a second attempt.</summary>
+    RePrompted,
+
+    /// <summary>The fault survived its second attempt and a correction was appended.</summary>
+    Corrected,
+}
+
+/// <summary>
+/// Composes checks into the <see cref="AgentTurn.ReviewReply"/> a turn runs with.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Each check gets one second attempt, then a correction.</b> A re-prompt is worth taking because
+/// the request usually was something the person wanted done, and the correction alone is honest but
+/// leaves them to ask again in a conversation that still holds the faulty reply. A second failure is
+/// not worth a third attempt: the reply is corrected and left standing, in the answer and in the record.
+/// </para>
+/// <para>
+/// <b>Checks are asked in order, and the first fault answers.</b> Put a check about whether the work was
+/// done ahead of one about how it was described: a turn that never did the work has nothing yet worth
+/// reviewing the wording of.
+/// </para>
+/// <para>
+/// A review is built per turn, because the attempts it has spent are per turn.
+/// </para>
+/// </remarks>
+public static class ReplyGuard
+{
+    /// <param name="checks">The checks, in the order they are asked.</param>
+    /// <param name="observed">Told of every fault and what was done about it, for the host's log and record.</param>
+    public static Func<string, ReplyReview> Review(
+        IReadOnlyList<ReplyCheck> checks, Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null)
+    {
+        var retried = new HashSet<string>(StringComparer.Ordinal);
+        return reply =>
+        {
+            foreach (var check in checks)
+            {
+                if (check.Inspect(reply) is not { } fault)
+                    continue;
+
+                if (retried.Add(check.Name))
+                {
+                    observed?.Invoke(check, fault, ReplyResolution.RePrompted);
+                    return ReplyReview.Retry(fault.Nudge, fault.RetryNotice);
+                }
+
+                observed?.Invoke(check, fault, ReplyResolution.Corrected);
+                return ReplyReview.Amend(fault.Correction);
+            }
+
+            return ReplyReview.Accept;
+        };
+    }
+}
+
+/// <summary>The checks any assistant holds its replies to.</summary>
+public static class ReplyChecks
+{
+    public const string FabricatedFigureName = "fabricated-figure";
+
+    public const string UnbackedActionName = "unbacked-action";
+
+    /// <summary>
+    /// A figure no tool reported. Asked on any turn that called a tool, whether or not it also acted: a
+    /// reply can carry out a real act and still misquote the figure beside it, and the misquote is what
+    /// the reader has no way to catch. Reads <see cref="MeasuredValues"/>, so the turn must be open.
+    /// </summary>
+    public static ReplyCheck FabricatedFigures() => new(FabricatedFigureName, reply =>
+    {
+        if (!MeasuredValues.AnyToolReported)
+            return null;
+
+        var unbacked = FabricatedFigureClaim.UnbackedIn(reply, MeasuredValues.Given);
+        return unbacked.Count == 0
+            ? null
+            : new ReplyFault(
+                FabricatedFigureClaim.NudgeFor(unbacked),
+                FabricatedFigureClaim.RetryNotice,
+                FabricatedFigureClaim.Correction,
+                string.Join(", ", unbacked));
+    });
+
+    /// <summary>
+    /// A claim of having acted, on a turn that has so far acted on nothing.
+    /// </summary>
+    /// <param name="claim">The assistant's own words for acting.</param>
+    /// <param name="userPrompt">The request, restated to the model in the nudge.</param>
+    /// <param name="turnActed">
+    /// Whether the turn has staged or carried out anything yet, read at the moment the reply is reviewed.
+    /// While it is true this check never speaks, so it can never contradict a real act.
+    /// </param>
+    public static ReplyCheck UnbackedAction(UnbackedActionClaim claim, string userPrompt, Func<bool> turnActed) =>
+        new(UnbackedActionName, reply =>
+            turnActed() || !claim.IsPresentIn(reply)
+                ? null
+                : new ReplyFault(UnbackedActionClaim.NudgeFor(userPrompt), claim.RetryNotice, claim.Correction));
+}

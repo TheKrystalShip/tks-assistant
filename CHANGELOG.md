@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent 1.0.0
+
+The harness around the agent loop, drawn from what kgsm-llm's assistant and MovieBot's had each
+written: both read a prompt directory per turn, validated a `tools.json` against their own
+implementation, minted 32-character handles for proposals, and compacted a conversation off the
+backend's reported usage. Where the two copies differed, the package keeps KGSM's measured behaviour
+and MovieBot's shape.
+
+- `PromptDirectory` and `PromptLabel`.
+- `ToolCatalogFile` and `RequireAgreement`, naming both directions of a disagreement in one message.
+  The file is read through a source-generated context, whose defaulted properties are settable.
+- `FabricatedFigureClaim`, `MeasuredValues`, `UnbackedActionClaim` over a host's `ActionClaimWords`,
+  `PendingConfirmationNote`, and `ReplyGuard` with the built-in `ReplyChecks`.
+- `ContextCompaction`.
+- `ConfirmationHandle` and `HeldActions<T>`.
+
+What stays with each host: its dispatcher, its authority model, its persisted confirmation kinds, and
+KGSM's streaming turn session, which only one of the two has a surface for.
+
 ## TheKrystalShip.Llm 2.4.0
 
 Published from this repository. The package id, the namespaces and the public surface are the ones
