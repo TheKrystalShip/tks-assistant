@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Discord.Voice 1.3.0
+
+libdave's own messages go through the host's logging under `Discord.LibDave`. Left alone it writes
+them to standard output, where nothing can filter them, and it reports every silent frame it skips —
+seven lines in ten of a real session's journal. Its verbose output arrives as trace and its info as
+debug, so a host at Information hears only libdave's warnings and errors, and
+`Logging:LogLevel:Discord.LibDave=Debug` brings the detail back. `AddDiscordVoice` sets it up.
+
 ## TheKrystalShip.Discord.Voice 1.2.0
 
 `VoiceCommand.EndedAt` says when the speaker stopped talking. That is the moment a person waits

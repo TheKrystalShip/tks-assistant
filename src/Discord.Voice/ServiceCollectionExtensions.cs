@@ -36,6 +36,10 @@ public static class ServiceCollectionExtensions
     /// </remarks>
     public static IServiceCollection AddDiscordVoice(this IServiceCollection services)
     {
+        // libdave writes its own messages to standard output unless given somewhere else to put
+        // them, and nothing downstream can filter what it writes there.
+        services.AddHostedService<DaveLogRouting>();
+
         // What became of everything heard, as counts and never as content. The numbers are only worth
         // reading as one sequence — heard, recognised, addressed, answered — so both the recogniser
         // and the sink report into the same instance.
