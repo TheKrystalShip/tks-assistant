@@ -79,6 +79,28 @@ public sealed class VoiceDecryptHealth
         lock (_gate) _failed++;
     }
 
+    /// <summary>
+    /// A decoded frame arrived, counted as intact only when it carries sound.
+    /// </summary>
+    /// <remarks>
+    /// <b>A silent frame proves nothing about the keys.</b> libdave passes Discord's three-byte Opus
+    /// silence packet through without decrypting it and reports success, so a session whose keys are
+    /// wrong still delivers the silence every client sends at the end of each burst of speech. That
+    /// packet decodes to exact zeros. Counted, those frames kept a session that decrypted none of its
+    /// speech looking healthy for as long as anybody kept talking into it.
+    /// </remarks>
+    /// <returns>Whether the frame was counted.</returns>
+    public bool Received(ReadOnlySpan<byte> pcm)
+    {
+        if (IsSilence(pcm)) return false;
+
+        Received();
+        return true;
+    }
+
+    /// <summary>Whether decoded PCM is digital silence, which is what an undecrypted silence packet becomes.</summary>
+    public static bool IsSilence(ReadOnlySpan<byte> pcm) => pcm.IndexOfAnyExcept((byte)0) < 0;
+
     /// <summary>A frame arrived intact.</summary>
     public void Received()
     {

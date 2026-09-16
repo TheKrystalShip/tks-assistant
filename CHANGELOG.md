@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Discord.Voice 1.4.1
+
+Leaving a voice channel leaves it. A session ended by stopping its audio client, which closes the
+media connection without telling Discord, so `/voice leave` reported success while the bot stayed
+listed in the channel. It now disconnects through the channel, which sends the voice state that
+leaves.
+
+A session whose keys are wrong is rebuilt. libdave passes the Opus silence packet through without
+decrypting it, and that silence was counted as a frame getting through, so a session that decrypted
+no speech at all never looked broken while anybody was talking. Only a frame carrying sound counts:
+`VoiceDecryptHealth.Received(ReadOnlySpan<byte>)` and `VoiceDecryptHealth.IsSilence`.
+
 ## TheKrystalShip.Discord.Voice 1.4.0
 
 A sentence whose opening carried the trigger is answered even when the whole sentence comes back

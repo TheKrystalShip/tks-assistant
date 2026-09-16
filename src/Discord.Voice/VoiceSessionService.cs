@@ -295,6 +295,9 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         /// because on this side nothing has gone wrong.
         /// </remarks>
         private long _frames;
+
+        /// <summary>How many of those frames carried sound, the only ones that prove the keys work.</summary>
+        private long _sounded;
         private bool _warnedDeaf;
 
         /// <summary>How much of a sentence to read early, looking for the trigger. Zero is off.</summary>
@@ -583,11 +586,12 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
                     RTPFrame frame = await stream.ReadFrameAsync(ct);
                     Interlocked.Increment(ref _frames);
 
-                    // A frame that got here decrypted, which is the half of the health signal that
-                    // says the keys are still right — and the proof that whatever reconnecting was
-                    // spent on worked, so the next unrelated failure gets a full allowance again.
-                    health.Received();
-                    if (Interlocked.Read(ref _frames) == 1) working();
+                    // A frame with sound in it got here decrypted, which is the half of the health
+                    // signal that says the keys are still right — and the proof that whatever
+                    // reconnecting was spent on worked, so the next unrelated failure gets a full
+                    // allowance again. Silence passes through undecrypted and proves neither.
+                    if (health.Received(frame.Payload) && Interlocked.Increment(ref _sounded) == 1)
+                        working();
                     byte[] mono = PcmDownsampler.ToMono16k(frame.Payload);
                     if (mono.Length == 0) continue;
 
@@ -742,10 +746,18 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
 
             _mouth.Dispose();
 
-            try { await audio.StopAsync(); }
-            catch (Exception ex) { logger.LogWarning(ex, "Voice: error closing the connection to {Channel}", channel.Name); }
+            // Leaving is the guild's call, not the audio client's. Stopping the client closes the media
+            // connection and nothing else: Discord is never told, so the bot stays listed in the
+            // channel with nothing behind it. The guild stops the client, sends the voice state that
+            // leaves the channel, and disposes the client it handed out.
+            try { await channel.DisconnectAsync(); }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Voice: error leaving {Channel}", channel.Name);
+                try { audio.Dispose(); }
+                catch (Exception inner) { logger.LogDebug(inner, "Voice: error disposing the connection to {Channel}", channel.Name); }
+            }
 
-            audio.Dispose();
             _cts.Dispose();
         }
 

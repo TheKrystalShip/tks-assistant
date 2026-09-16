@@ -123,6 +123,33 @@ public class VoiceDecryptHealthTests
     }
 
     [Fact]
+    public void SilenceIsNotEvidenceTheKeysWork()
+    {
+        // The measured failure behind this: libdave passes the Opus silence packet through without
+        // decrypting it, so a session refusing every frame of speech still delivers the silence each
+        // client sends after talking. It decodes to zeros and must not count as getting through.
+        Open();
+        Fail(500);
+
+        _health.Received(new byte[3840]).Should().BeFalse();
+
+        _health.IsBroken(After(11)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AFrameWithSoundInItIsEvidenceTheKeysWork()
+    {
+        Open();
+        Fail(500);
+
+        var pcm = new byte[3840];
+        pcm[1917] = 0x12;
+        _health.Received(pcm).Should().BeTrue();
+
+        _health.IsBroken(After(11)).Should().BeFalse();
+    }
+
+    [Fact]
     public void ADecryptFailureOnTheLibraryLogIsCounted() =>
         _health.Observe(new global::Discord.LogMessage(
                 global::Discord.LogSeverity.Warning, "Audio #1", "Failed to decrypt audio frame"))
