@@ -60,6 +60,18 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     /// <param name="Expires">When to stop waiting for the rest.</param>
     private sealed record Pending(string Text, DateTimeOffset Expires);
 
+    /// <summary>
+    /// Sentences whose opening carried the trigger, by speaker: the sentence, by when it started, and
+    /// what the opening asked.
+    /// </summary>
+    /// <remarks>
+    /// The tone has already told the speaker they were heard, so the whole sentence is taken as
+    /// addressed even when the trigger comes back spelled some other way in it. Keyed on the start of
+    /// the sentence, which the opening and the whole share, so an entry left by a sentence that never
+    /// finished cannot claim the next one.
+    /// </remarks>
+    private readonly ConcurrentDictionary<ulong, (DateTimeOffset StartedAt, string Asked)> _heardEarly = new();
+
     public RecognisingUtteranceSink(
         ISpeechToText speech,
         VoiceCommandQueue queue,
@@ -126,6 +138,16 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
                 "Voice: heard from {Speaker}: \"{Transcript}\"", utterance.SpeakerName, transcript);
 
         string? asked = _wake.Match(transcript);
+
+        if (_heardEarly.TryRemove(utterance.SpeakerId, out var early)
+            && early.StartedAt == utterance.StartedAt && asked is null)
+        {
+            asked = _wake.Recover(transcript, early.Asked);
+            _logger.LogInformation(
+                "Voice: {Speaker} said the trigger at the start, and the whole sentence came back "
+                + "without it — taking it as addressed", utterance.SpeakerName);
+        }
+
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Pending? owed = Take(utterance.SpeakerId, now);
 
@@ -233,11 +255,14 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>This path may only make a sound.</b> Nothing is dispatched, nothing is counted, no window
-    /// is opened and no state is touched — the speaker is mid-sentence, and every one of those would
-    /// be acting on half of an instruction they have not finished giving. The same audio arrives
-    /// again, complete, a moment later; that copy is the one that is read and acted on, so a partial
-    /// reading that is wrong costs a tone and nothing else.
+    /// <b>This path may only make a sound.</b> Nothing is dispatched, nothing is counted and no window
+    /// is opened — the speaker is mid-sentence, and every one of those would be acting on half of an
+    /// instruction they have not finished giving. The same audio arrives again, complete, a moment
+    /// later; that copy is the one that is read and acted on, so a partial reading that is wrong costs
+    /// a tone and nothing else. What it does leave is a note that this sentence opened with the
+    /// trigger, which the whole reading uses only when it cannot find the trigger itself: the tone has
+    /// told the speaker they were heard, and a sentence answered by silence after that is the one
+    /// outcome worse than a wrong tone.
     /// </para>
     /// <para>
     /// <b>That is what makes it safe to be wrong.</b> Whisper given the opening of a sentence is
@@ -253,7 +278,11 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     private async Task NoticeAsync(VoiceUtterance utterance, CancellationToken ct)
     {
         string? sofar = await _speech.TranscribeIfIdleAsync(utterance, ct);
-        if (sofar is null || _wake.Match(sofar) is null) return;
+        if (sofar is null || _wake.Match(sofar) is not { } asked) return;
+
+        // Not a decision: the whole sentence still decides what was asked. This only stops the tone
+        // from promising something the whole reading then contradicts.
+        _heardEarly[utterance.SpeakerId] = (utterance.StartedAt, asked);
 
         _logger.LogDebug(
             "Voice: {Speaker} is addressing the bot — answering before they've finished",

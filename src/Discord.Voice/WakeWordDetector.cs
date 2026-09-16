@@ -114,6 +114,41 @@ public sealed class WakeWordDetector
     }
 
     /// <summary>
+    /// What was asked in a sentence whose opening carried the trigger when the whole of it does not.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Whisper reads the opening of a sentence and the whole sentence as two separate clips, and the
+    /// same sound can come back as a word in one and as something else in the other: measured, "hey
+    /// MovieBot" read early as the trigger and in full as "How you movie bought?". The early reading
+    /// already decided the sentence was addressed to the bot, and a tone has told the speaker so.
+    /// </para>
+    /// <para>
+    /// The request is found by where the opening's request begins in the whole sentence, since the
+    /// words after the trigger are ordinary ones the two readings agree on. When the opening held
+    /// nothing after the trigger, or its first word is not found — the opening can end in half a
+    /// word — the whole sentence is the request. A mangled trigger in front of a request is a few
+    /// words of noise to whatever reads it next; dropping the request is not recoverable.
+    /// </para>
+    /// </remarks>
+    /// <param name="transcript">The whole sentence, which the trigger was not found in.</param>
+    /// <param name="openingRequest">What <see cref="Match"/> returned for the opening.</param>
+    public string Recover(string transcript, string openingRequest)
+    {
+        string[] words = transcript.Split(
+            (char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        string? first = openingRequest
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(Normalize)
+            .FirstOrDefault(w => w.Length > 0);
+
+        int start = first is null ? -1 : Array.FindIndex(words, w => Normalize(w) == first);
+
+        return string.Join(' ', start < 0 ? words : words[start..]).Trim(RequestEdges);
+    }
+
+    /// <summary>
     /// Reduces a word to the letters and digits in it, lower-cased.
     /// </summary>
     /// <remarks>

@@ -460,6 +460,64 @@ public class RecognisingUtteranceSinkTests
         _dispatched.Should().BeEmpty();
     }
 
+    /// <summary>The opening and the whole of one sentence, which share when it started.</summary>
+    private async Task SaySentenceAsync(
+        RecognisingUtteranceSink sink, string opening, string whole, DateTimeOffset startedAt, ulong speaker = 1)
+    {
+        var partial = new VoiceUtterance(
+            speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
+            Audio: [], Duration: TimeSpan.FromMilliseconds(1500), StartedAt: startedAt, Partial: true);
+        _speech.TranscribeIfIdleAsync(partial, Arg.Any<CancellationToken>()).Returns(opening);
+        await sink.OnUtteranceAsync(partial);
+
+        var complete = new VoiceUtterance(
+            speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
+            Audio: [], Duration: TimeSpan.FromSeconds(4), StartedAt: startedAt);
+        _speech.TranscribeAsync(complete, Arg.Any<CancellationToken>()).Returns(whole);
+        await sink.OnUtteranceAsync(complete);
+    }
+
+    [Fact]
+    public async Task ATriggerHeardEarlyAndMisheardInFullIsStillAnswered()
+    {
+        // Measured: the opening read "Hey MovieBot, Download", the whole sentence "How you movie
+        // bought? Download the second Pirates of the Caribbean movie." The tone had played, and
+        // nothing answered.
+        RecognisingUtteranceSink sink = Sink();
+
+        await SaySentenceAsync(sink, "Hey assistant, download",
+            "How you assist then? Download the second Pirates of the Caribbean movie.", DateTimeOffset.UtcNow);
+
+        _dispatched.Should().ContainSingle();
+        _dispatched[0].Text.Should().Be("Download the second Pirates of the Caribbean movie");
+        _dispatched[0].Triggered.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnEarlyTriggerWithNothingAfterItPassesOnTheWholeSentence()
+    {
+        // No word to find the request by, and a few words of noise in front of a request cost less
+        // than the request.
+        RecognisingUtteranceSink sink = Sink();
+
+        await SaySentenceAsync(sink, "Hey assistant.", "Hey a sister, restart factorio.", DateTimeOffset.UtcNow);
+
+        _dispatched.Should().ContainSingle();
+        _dispatched[0].Text.Should().Be("Hey a sister, restart factorio");
+    }
+
+    [Fact]
+    public async Task AnEarlyTriggerDoesNotClaimALaterSentence()
+    {
+        RecognisingUtteranceSink sink = Sink();
+        var opened = DateTimeOffset.UtcNow;
+
+        await StartSayingAsync(sink, "Hey assistant, stop");
+        await SaySentenceAsync(sink, "so anyway", "so anyway, what did you think", opened.AddSeconds(30));
+
+        _dispatched.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task TheWholeSentenceIsStillReadAfterItWasNoticedEarly()
     {

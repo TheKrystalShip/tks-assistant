@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Discord.Voice 1.4.0
+
+A sentence whose opening carried the trigger is answered even when the whole sentence comes back
+without it. Whisper reads the opening and the whole as two clips and can spell the same sound
+differently in each: "Hey MovieBot" was read early as the trigger, which played the listening tone,
+and in full as "How you movie bought?", which matched nothing, so the person was told they were
+heard and nothing answered. The request is found by where the opening's request begins in the whole
+sentence, or is the whole sentence when there is nothing to find it by. `WakeWordDetector.Recover`.
+
 ## TheKrystalShip.Agent 1.0.0
 
 The harness around the agent loop, drawn from what kgsm-llm's assistant and MovieBot's had each
