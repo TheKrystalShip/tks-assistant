@@ -1,0 +1,21 @@
+diff --git a/tools/Discord.Net.Dave/Utils.cs b/tools/Discord.Net.Dave/Utils.cs
+index 59a1453..b8c4a3c 100644
+--- a/tools/Discord.Net.Dave/Utils.cs
++++ b/tools/Discord.Net.Dave/Utils.cs
+@@ -25,9 +25,15 @@ internal static class Utils
+         var ptr = (byte*)NativeMemory.Alloc(SnowflakeMaxCStringLength);
+         var span = new Span<byte>(ptr, SnowflakeMaxCStringLength);
+ 
+-        if (!id.TryFormat(span, out var sz))
++        // A snowflake is at most 20 digits, so the terminator always fits.
++        if (!id.TryFormat(span[..^1], out var sz))
+             throw new InvalidOperationException();
+ 
++        // libdave reads every user id as a C string, up to the first NUL. The buffer is not zeroed,
++        // so without a terminator it reads on into whatever the allocation held before: an 18-digit
++        // id in a buffer that last held a 19-digit one is read as a different user.
++        span[sz] = 0;
++
+         str = new(ptr, sz);
+ 
+         return new((IntPtr)ptr);
