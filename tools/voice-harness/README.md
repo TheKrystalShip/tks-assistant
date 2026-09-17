@@ -68,4 +68,30 @@ cd tools/voice-harness/scan && dotnet build && dotnet bin/Debug/net10.0/VoiceSca
 
 Stop the second daemon by the PID whose environment names `scan-speech`, never with `pkill -f` on a
 pattern: the shell running `pkill` matches its own pattern and dies, and a looser pattern would match
-the live `moviebot-speech.dll`.
+the live `moviebot-speech.dll`. The same holds for the ssh tunnel: find it by `/proc/<pid>/cmdline`.
+
+## `whisper/` — scan-processor settings and the scan lane
+
+Three commands:
+
+- `clips <dir>` synthesises three-second windows through hotrod's kgsm-speech: the trigger starting
+  at 300, 800, 1300 and 1800 ms after chat, plain chat, silence and hiss. The trigger's position is in
+  each file name.
+- `probe <dir> <model> <libwhisper.so> [config]` drives Whisper.net directly, with no daemon, under
+  each scan-processor configuration. It reports read time, where whisper placed "Hey" against where
+  it really is with every token's time, and the process's memory on the card after each processor is
+  built. It runs on the machine whose card is being measured, so on hotbox it is copied over and run
+  on the runtime there.
+- `lane <dir> <socket>` puts the clips through a daemon's scan lane, then times command reads while
+  two scanners run back to back. It shows the lane's report from the daemon's status.
+
+```bash
+cd tools/voice-harness/whisper && dotnet build
+dotnet bin/Debug/net10.0/VoiceWhisperProbe.dll clips /tmp/clips
+rsync -a bin/Debug/net10.0/ hotbox:/tmp/whisper-probe/app/ && rsync -a /tmp/clips/ hotbox:/tmp/whisper-probe/clips/
+ssh hotbox 'cd /tmp/whisper-probe && __GL_SHADER_DISK_CACHE_PATH=/tmp/whisper-probe/glcache dotnet app/VoiceWhisperProbe.dll probe clips /opt/moviebot/whisper/models/ggml-small.en.bin /opt/moviebot/whisper/lib/libwhisper.so'
+dotnet bin/Debug/net10.0/VoiceWhisperProbe.dll lane /tmp/clips /run/kgsm-speech/speech.sock
+```
+
+`lane` against the live daemon competes with whoever is using it for the length of the run. On hotbox,
+point it at a second daemon (above) rather than the live one.
