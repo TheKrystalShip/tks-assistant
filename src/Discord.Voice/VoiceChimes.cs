@@ -3,14 +3,9 @@ namespace TheKrystalShip.Discord.Voice;
 /// <summary>
 /// The two tones the bot marks its listening state with.
 /// </summary>
-/// <remarks>
-/// <b>Direction carries the whole meaning.</b> They are the same pair of notes played in opposite
-/// order, which is what makes them learnable without being explained — every device a person already
-/// owns rises to open something and falls to close it.
-/// </remarks>
 public enum VoiceChime
 {
-    /// <summary>Rising: the floor is yours, and a window is counting down.</summary>
+    /// <summary>A notification: the floor is yours, and a window is counting down.</summary>
     Listening,
 
     /// <summary>Falling: the request has been taken and is being worked on.</summary>
@@ -18,7 +13,7 @@ public enum VoiceChime
 }
 
 /// <summary>
-/// Two struck notes, rendered once into the format a voice channel is written in.
+/// The tones, held once in the format a voice channel is written in.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,28 +24,25 @@ public enum VoiceChime
 /// arrives immediately rather than after a model has produced a waveform.
 /// </para>
 /// <para>
-/// <b>A full second of ring is free.</b> The output stream will not transmit less than
-/// <see cref="SendableAudio.BufferMillis"/> whatever it is given (see there), so a tenth of a second
-/// of tone and a whole second of it occupy the connection for exactly as long. The only question is
-/// whether the rest is silence or decay, and decay is what makes a struck note sound struck.
+/// <b>The listening tone is a recording, cut tight.</b> It is what tells somebody mid-sentence that
+/// they were heard, so its first audible sample sits at the very front of the buffer: any silence
+/// ahead of it is delay added to the one signal whose whole value is arriving early. The recording is
+/// <c>Chimes/listening.mp3</c>, cut to <c>Chimes/listening.pcm</c> from 60 ms to 600 ms with a 2 ms
+/// fade in and a 40 ms fade out, so it starts and ends on silence rather than on a click.
 /// </para>
 /// <para>
-/// <b>What separates an instrument from a beep is the envelope, not the waveform.</b> Three things do
-/// the work here, and dropping any one of them is audible: the upper partials <em>decay faster than
-/// the fundamental</em>, which is what a struck object does and a synthesiser does not; the partials
-/// sit slightly off the exact harmonic ratios, because perfectly integer overtones are a sound nothing
-/// physical makes; and the attack is a curve rather than a ramp, since a straight line into full
-/// amplitude is heard as a click on the front of the note.
+/// <b>The working tone is one struck note, bending down.</b> What separates an instrument from a beep
+/// is the envelope, not the waveform: the upper partials <em>decay faster than the fundamental</em>,
+/// which is what a struck object does and a synthesiser does not; the partials sit slightly off the
+/// exact harmonic ratios, because perfectly integer overtones are a sound nothing physical makes; and
+/// the attack is a curve rather than a ramp, since a straight line into full amplitude is heard as a
+/// click on the front of the note. A few quiet reflections stop it sounding injected straight into
+/// the stream.
 /// </para>
 /// <para>
-/// <b>Reflections, because a completely dry sound is the other half of "digital".</b> A few quiet
-/// delayed copies is not reverb in any real sense — it is just enough early reflection that the tone
-/// sounds like it happened somewhere rather than being injected straight into the stream.
-/// </para>
-/// <para>
-/// <b>It is quieter than speech on purpose.</b> A marker that is louder than the answer it introduces
-/// trains people to turn the bot down, and the volume they turn down is the same one the answer comes
-/// out of.
+/// <b>Both are quieter than speech on purpose.</b> A marker that is louder than the answer it
+/// introduces trains people to turn the bot down, and the volume they turn down is the same one the
+/// answer comes out of.
 /// </para>
 /// </remarks>
 public static class VoiceChimes
@@ -62,19 +54,11 @@ public static class VoiceChimes
     private const int BytesPerSample = 2;
 
     /// <summary>
-    /// The two ends of one note's inflection.
+    /// The two ends of the working tone's inflection.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Two struck notes a fourth apart is a doorbell</b>, however the timbre is tuned — the
-    /// melody is the thing being recognised, and everybody already knows that one. So there is one
-    /// note, and the direction is carried by bending its pitch instead.
-    /// </para>
-    /// <para>
-    /// <b>Which is also the more natural way to say it.</b> A voice rises at the end of a question and
-    /// falls to finish a statement, and that is exactly what these two mean — "your turn?" and "got
-    /// it." A whole tone is enough to hear as inflection and small enough not to become a tune.
-    /// </para>
+    /// A voice falls to finish a statement, and that is what this tone means — "got it." A whole tone
+    /// is enough to hear as inflection and small enough not to become a tune.
     /// </remarks>
     private const double Settled = 440.00; // A4
     private const double Raised = 493.88;  // B4
@@ -154,23 +138,34 @@ public static class VoiceChimes
     /// </remarks>
     private const double ReleaseSeconds = 0.030;
 
-    private static readonly byte[] RisingPcm = Render(Settled, Raised);
+    private static readonly byte[] ListeningPcm = Recording("listening.pcm");
     private static readonly byte[] FallingPcm = Render(Raised, Settled);
 
     /// <summary>
     /// The tone, ready to write to a voice connection.
     /// </summary>
     /// <remarks>
-    /// Rendered once at startup and handed out by reference: it is read-only in practice, and a tone
-    /// regenerated per play would burn arithmetic on the one path whose whole purpose is to be
-    /// immediate.
+    /// Made once at startup and handed out by reference: it is read-only in practice, and a tone
+    /// produced per play would put work back on the one path whose whole purpose is to be immediate.
     /// </remarks>
     public static byte[] Pcm(VoiceChime chime) => chime switch
     {
-        VoiceChime.Listening => RisingPcm,
+        VoiceChime.Listening => ListeningPcm,
         VoiceChime.Working => FallingPcm,
         _ => FallingPcm,
     };
+
+    /// <summary>A recording shipped inside this assembly, already 48 kHz stereo signed 16-bit.</summary>
+    private static byte[] Recording(string name)
+    {
+        using Stream stream = typeof(VoiceChimes).Assembly
+            .GetManifestResourceStream($"TheKrystalShip.Discord.Voice.Chimes.{name}")
+            ?? throw new InvalidOperationException($"The {name} chime is missing from the assembly.");
+
+        var pcm = new byte[stream.Length];
+        stream.ReadExactly(pcm);
+        return pcm;
+    }
 
     /// <summary>One struck note bending from <paramref name="from"/> to <paramref name="to"/>.</summary>
     private static byte[] Render(double from, double to)

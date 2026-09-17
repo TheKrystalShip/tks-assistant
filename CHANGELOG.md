@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Discord.Voice 2.0.0
+
+The listening tone is no longer cut off by the trigger it answers. Tones went through the same path
+as spoken answers, so `StopSpeaking` could find them, and the whole reading of a sentence stopped the
+tone its own opening had started: on hotbox, "hey moviebot, pause" logged the tone stopped part-way
+through, 806 ms after the speaker finished. Tones now play through `IVoiceSessions.PlayToneAsync`,
+which nothing stops. `SpeakAsync` loses its `waitAtMost` parameter, which only tones used. A sentence
+whose opening already carried the trigger also no longer stops the bot a second time when read whole.
+
+An opening the recogniser was too busy to read is read on a later offer instead of being lost.
+`ISpeechToText.TranscribeIfIdleAsync` returns `IdleReading`, which tells a busy recogniser apart from
+a clip that held nothing; the session offers the opening again every 250 ms of speech, for 2 s, one
+look at a time per speaker, and the sink reads each sentence's opening at most once. Measured with
+two bots in a channel against hotbox's recogniser held busy by another speaker: no tone in 5 of 5
+before.
+
+The listening tone is a recorded notification cut tight — its first audible sample within the first
+20 ms frame and 0.54 s long — instead of the synthesised rising note. The working tone is unchanged.
+
 ## TheKrystalShip.Discord.Voice 1.4.1
 
 Leaving a voice channel leaves it. A session ended by stopping its audio client, which closes the

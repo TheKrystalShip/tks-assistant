@@ -26,7 +26,9 @@ public sealed class UtteranceAssembler(
     private readonly List<byte> _audio = [];
     private DateTimeOffset _startedAt;
     private DateTimeOffset _lastAudioAt;
-    private bool _peeked;
+
+    /// <summary>How much of this sentence there has to be before it is offered again.</summary>
+    private TimeSpan _nextPeek;
 
     /// <summary>Whether audio is being collected right now.</summary>
     public bool IsCollecting => _audio.Count > 0;
@@ -71,9 +73,9 @@ public sealed class UtteranceAssembler(
     }
 
     /// <summary>
-    /// A copy of the sentence so far, once per utterance, as soon as there is at least
-    /// <paramref name="after"/> of it. Null when there is not yet enough, or when this utterance has
-    /// already been looked at.
+    /// A copy of the sentence so far, first once there is <paramref name="after"/> of it and again
+    /// each time another <paramref name="every"/> has been said, until there is more than
+    /// <paramref name="until"/>. Null between those points and outside them.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -83,16 +85,20 @@ public sealed class UtteranceAssembler(
     /// has finished addressing it.
     /// </para>
     /// <para>
-    /// <b>Once per utterance</b>, because the answer cannot change usefully: a person addressing the
-    /// bot says so at the start, and re-reading a growing buffer every tick would spend a recognition
-    /// pass each time to learn the same thing.
+    /// <b>Offered more than once, read at most once.</b> Whoever reads the copy decides whether this
+    /// sentence still needs reading: a copy the recogniser was too busy to look at leaves it unread,
+    /// and the next offer is the retry. The offers are spaced and bounded because each one is a copy
+    /// of a growing buffer, and a sentence long past its opening has nothing early left to find.
     /// </para>
     /// </remarks>
-    public VoiceUtterance? Peek(TimeSpan after)
+    public VoiceUtterance? Peek(TimeSpan after, TimeSpan every, TimeSpan until)
     {
-        if (_peeked || !IsCollecting || after <= TimeSpan.Zero || Buffered < after) return null;
+        if (!IsCollecting || after <= TimeSpan.Zero) return null;
 
-        _peeked = true;
+        TimeSpan buffered = Buffered;
+        if (buffered < after || buffered < _nextPeek || buffered > until) return null;
+
+        _nextPeek = buffered + every;
 
         return new VoiceUtterance(
             speakerId, speakerName, guildId, channelId, _audio.ToArray(),
@@ -103,7 +109,7 @@ public sealed class UtteranceAssembler(
     {
         var audio = _audio.ToArray();
         _audio.Clear();
-        _peeked = false;
+        _nextPeek = TimeSpan.Zero;
         return new VoiceUtterance(
             speakerId, speakerName, guildId, channelId, audio,
             PcmDownsampler.DurationOfMono16k(audio.Length), _startedAt, truncated);

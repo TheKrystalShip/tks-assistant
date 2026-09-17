@@ -38,12 +38,27 @@ public interface ISpeechToText
     /// sentence — spending the wait it was added to shorten.
     /// </para>
     /// <para>
-    /// Null therefore has a second meaning here: nothing was recognised, <em>or</em> nothing was
-    /// attempted. Both are the same to a caller, because the only correct response to either is to
-    /// carry on without it.
+    /// <b>Busy is its own answer.</b> Nothing recognised and nothing attempted call for different
+    /// things: a clip that was read and held no trigger is done with, while a clip the recogniser was
+    /// too occupied to read is still unread, and the same sentence offered again a moment later is
+    /// worth trying.
     /// </para>
     /// </remarks>
-    Task<string?> TranscribeIfIdleAsync(VoiceUtterance utterance, CancellationToken ct = default);
+    Task<IdleReading> TranscribeIfIdleAsync(VoiceUtterance utterance, CancellationToken ct = default);
+}
+
+/// <summary>
+/// What a recogniser made of a clip it was asked to read only if it was free.
+/// </summary>
+/// <param name="Read">False when the recogniser was busy and the clip was never looked at.</param>
+/// <param name="Transcript">What was recognised; null when nothing was, or nothing was read.</param>
+public readonly record struct IdleReading(bool Read, string? Transcript)
+{
+    /// <summary>The recogniser was occupied, so the clip is still unread.</summary>
+    public static IdleReading Busy => default;
+
+    /// <summary>The clip was read, and this is what it held.</summary>
+    public static IdleReading Of(string? transcript) => new(true, transcript);
 }
 
 /// <summary>

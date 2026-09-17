@@ -10,14 +10,14 @@ namespace TheKrystalShip.Discord.Voice.Tests;
 /// </summary>
 /// <remarks>
 /// Everything asserted here is audible when it is wrong: a buffer in the wrong format is noise, one
-/// that starts or ends on a non-zero sample clicks, one that clips tears, and two tones that move the
-/// same way carry no meaning at all. None of it is catchable by reading the arithmetic.
+/// that starts or ends on a non-zero sample clicks, one that clips tears, and one that opens on
+/// silence arrives late. None of it is catchable by reading the arithmetic.
 /// </remarks>
 public class VoiceChimesTests
 {
     private const int BytesPerFrame = 4; // stereo, 16-bit
 
-    /// <summary>Reads the buffer back as one mono track — both channels carry the same samples.</summary>
+    /// <summary>Reads the left channel back as one mono track.</summary>
     private static short[] Samples(VoiceChime chime)
     {
         byte[] pcm = VoiceChimes.Pcm(chime);
@@ -27,21 +27,6 @@ public class VoiceChimesTests
             samples[i] = BitConverter.ToInt16(pcm, i * BytesPerFrame);
 
         return samples;
-    }
-
-    /// <summary>
-    /// How often the waveform crosses zero over a stretch — a pitch measurement that needs no
-    /// transform, and enough to tell two notes a fourth apart from each other.
-    /// </summary>
-    private static int Crossings(short[] samples, int from, int to)
-    {
-        var crossings = 0;
-
-        for (int i = from + 1; i < to; i++)
-            if ((samples[i - 1] < 0) != (samples[i] < 0))
-                crossings++;
-
-        return crossings;
     }
 
     [Theory]
@@ -57,27 +42,35 @@ public class VoiceChimesTests
         (pcm.Length % BytesPerFrame).Should().Be(0);
     }
 
-    [Theory]
-    [InlineData(VoiceChime.Listening)]
-    [InlineData(VoiceChime.Working)]
-    public void RingsForExactlyWhatTheStreamWillSend(VoiceChime chime)
+    [Fact]
+    public void TheWorkingToneRingsForExactlyWhatTheStreamWillSend()
     {
         // Anything shorter is padded out to this length before it goes anywhere, so a shorter tone
         // would occupy the connection for the same time and spend the difference on silence.
-        VoiceChimes.Pcm(chime).Length.Should().Be(SendableAudio.PreloadBytes);
+        VoiceChimes.Pcm(VoiceChime.Working).Length.Should().Be(SendableAudio.PreloadBytes);
     }
 
-    [Theory]
-    [InlineData(VoiceChime.Listening)]
-    [InlineData(VoiceChime.Working)]
-    public void TheNoteMellowsAsItRings(VoiceChime chime)
+    [Fact]
+    public void TheListeningToneIsHeardInItsFirstFrame()
+    {
+        // It tells somebody mid-sentence that they were heard, so silence at its front is delay on
+        // the one signal whose value is arriving early. One 20 ms frame is the finest the stream
+        // sends anything at.
+        short[] samples = Samples(VoiceChime.Listening);
+
+        int audible = Array.FindIndex(samples, s => Math.Abs((int)s) > short.MaxValue / 100);
+
+        audible.Should().BeInRange(0, At(0.02));
+    }
+
+    [Fact]
+    public void TheWorkingNoteMellowsAsItRings()
     {
         // The one property that separates a struck note from a beep: the upper partials die away
         // faster than the fundamental, so the sound is brighter at the start than in the tail. Equal
-        // envelopes give a shape that never changes, which is heard as electronic.
-        // Measured inside the FIRST note only, before the second is struck — across the whole tone
-        // the pitch changes on purpose, and that movement would swamp what this is looking at.
-        short[] samples = Samples(chime);
+        // envelopes give a shape that never changes, which is heard as electronic. Measured early,
+        // while the bend has barely moved the pitch, so the pitch cannot stand in for the decay.
+        short[] samples = Samples(VoiceChime.Working);
 
         double early = Brightness(samples, At(0.03), At(0.08));
         double late = Brightness(samples, At(0.13), At(0.18));
@@ -130,58 +123,14 @@ public class VoiceChimesTests
     [InlineData(VoiceChime.Working)]
     public void NeverClipsAndStaysUnderSpeech(VoiceChime chime)
     {
-        // The two notes overlap, so the mix can be louder than either. Clipping tears; merely being
-        // loud trains people to turn down the volume the answers come out of.
+        // Clipping tears; merely being loud trains people to turn down the volume the answers come
+        // out of.
         short peak = Samples(chime).Max(Math.Abs);
 
         peak.Should().BeLessThan((short)(short.MaxValue * 0.5),
             "a marker must not arrive louder than the answer it introduces");
         peak.Should().BeGreaterThan((short)(short.MaxValue * 0.05),
             "a tone nobody can hear reports nothing");
-    }
-
-    [Fact]
-    public void TheTonesMoveInOppositeDirections()
-    {
-        // The pair is compared against ITSELF at the same instant rather than each tone against its
-        // own tail. Crossings answer to brightness as well as pitch, and both tones start bright and
-        // mellow as they ring — so an early-against-late reading inside one tone measures the decay
-        // as much as the bend. At the same moment the two share a timbre, and only the pitch differs,
-        // which is exactly the thing being asserted.
-        short[] rising = Samples(VoiceChime.Listening);
-        short[] falling = Samples(VoiceChime.Working);
-
-        // Just after the strike, where the bend has barely started.
-        Crossings(rising, At(0.02), At(0.08))
-            .Should().BeLessThan(Crossings(falling, At(0.02), At(0.08)),
-                "the rising tone starts from the lower pitch");
-
-        // After the bend has settled, and while there is still something to measure.
-        Crossings(rising, At(0.35), At(0.55))
-            .Should().BeGreaterThan(Crossings(falling, At(0.35), At(0.55)),
-                "and settles on the higher one");
-    }
-
-    [Fact]
-    public void TheTwoTonesAreMadeOfTheSameMaterial()
-    {
-        // What makes the pair learnable without being explained: one sound played two ways, rather
-        // than two sounds each of which has to be learnt. The same notes with the same envelopes in
-        // the opposite order carry the same energy, so a drift here means one of them has quietly
-        // become a different sound.
-        short[] rising = Samples(VoiceChime.Listening);
-        short[] falling = Samples(VoiceChime.Working);
-
-        rising.Length.Should().Be(falling.Length);
-
-        Rms(rising).Should().BeApproximately(Rms(falling), Rms(rising) * 0.15);
-    }
-
-    private static double Rms(short[] samples)
-    {
-        double sum = 0;
-        foreach (short sample in samples) sum += (double)sample * sample;
-        return Math.Sqrt(sum / samples.Length);
     }
 
     [Fact]

@@ -48,6 +48,25 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
     /// </summary>
     private static readonly TimeSpan SpeakingGrace = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How much more of a sentence has to be said before an opening the recogniser did not get to is
+    /// offered again.
+    /// </summary>
+    /// <remarks>
+    /// About one recognition pass: a busy recogniser is usually busy with one other clip, so this is
+    /// roughly when it next comes free, and sooner would mostly find it still occupied.
+    /// </remarks>
+    private static readonly TimeSpan EarlyRetry = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// How long past the first offer an opening is still worth reading early.
+    /// </summary>
+    /// <remarks>
+    /// The tone is for the moment somebody addresses the bot. Two seconds on, most sentences have
+    /// finished and are read whole anyway, and a tone that late is marking a moment already gone.
+    /// </remarks>
+    private static readonly TimeSpan EarlyWindow = TimeSpan.FromSeconds(2);
+
     private readonly DiscordSocketClient _client;
     private readonly IVoiceUtteranceSink _sink;
     private readonly ISpeechEngine _speech;
@@ -156,13 +175,21 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         }
     }
 
-    public async Task<VoiceResult> SpeakAsync(
-        ulong guildId, byte[] pcm, TimeSpan? waitAtMost = null, CancellationToken ct = default)
+    public async Task<VoiceResult> SpeakAsync(ulong guildId, byte[] pcm, CancellationToken ct = default)
     {
         if (!_sessions.TryGetValue(guildId, out Session? session))
             return VoiceResult.Failure("I'm not in a voice channel here.");
 
-        return await session.SpeakAsync(pcm, waitAtMost, partOf: null, ct);
+        return await session.SpeakAsync(pcm, waitAtMost: null, partOf: null, stoppable: true, ct);
+    }
+
+    public async Task<VoiceResult> PlayToneAsync(
+        ulong guildId, byte[] pcm, TimeSpan waitAtMost, CancellationToken ct = default)
+    {
+        if (!_sessions.TryGetValue(guildId, out Session? session))
+            return VoiceResult.Failure("I'm not in a voice channel here.");
+
+        return await session.SpeakAsync(pcm, waitAtMost, partOf: null, stoppable: false, ct);
     }
 
     public IVoiceRecital? BeginRecital(ulong guildId) =>
@@ -318,8 +345,14 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             _ = Task.Run(() => TickAsync(_cts.Token));
         }
 
-        /// <summary>Plays one answer, waiting for any answer already playing to finish.</summary>
+        /// <summary>Plays one answer or tone, waiting for whatever is already playing to finish.</summary>
         /// <remarks>
+        /// <para>
+        /// <b>Only what is <paramref name="stoppable"/> is published as being said</b>, so it is the
+        /// only thing <see cref="StopSpeaking"/> can find. A tone is left out of reach: it answers
+        /// somebody addressing the bot, and the second reading of that same trigger would otherwise
+        /// cut it off.
+        /// </para>
         /// <para>
         /// Flushed before the lock is released: Discord.Net buffers, and returning while audio is
         /// still queued would let the next answer start writing into the middle of this one.
@@ -341,7 +374,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         /// </para>
         /// </remarks>
         public async Task<VoiceResult> SpeakAsync(
-            byte[] pcm, TimeSpan? waitAtMost, long? partOf, CancellationToken ct)
+            byte[] pcm, TimeSpan? waitAtMost, long? partOf, bool stoppable, CancellationToken ct)
         {
             if (pcm.Length == 0) return VoiceResult.Success();
 
@@ -379,7 +412,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             // Published only now: until the mouth is held there is nothing playing to cut off, and a
             // stop arriving before then would cancel an answer that had not started.
             var speech = new Speech(bounded);
-            _saying = speech;
+            if (stoppable) _saying = speech;
 
             try
             {
@@ -669,20 +702,48 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         /// before the speaker has finished addressing anybody.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// <b>Started and not awaited.</b> Reading it takes a recognition pass, and this is the loop
         /// draining a live audio stream — waiting here would stop reading frames in order to look
         /// ahead at frames already read. The copy is taken under the lock; everything after that is
         /// off this loop.
+        /// </para>
+        /// <para>
+        /// <b>Offered again until it has been read</b>, every <see cref="EarlyRetry"/> for
+        /// <see cref="EarlyWindow"/>. The recogniser only reads a sentence early when it is free, and a
+        /// room with several people talking is exactly when it is not — a single offer lost to that
+        /// was a sentence that never got its tone. The sink knows which sentences it has read and
+        /// turns the rest of the offers away. One speaker's opening is never being read twice at once.
+        /// </para>
         /// </remarks>
         private void PeekAt(Speaker speaker)
         {
             if (_early <= TimeSpan.Zero) return;
+            if (Interlocked.CompareExchange(ref speaker.Looking, 1, 0) != 0) return;
 
             VoiceUtterance? sofar;
             lock (speaker.Gate)
-                sofar = speaker.Assembler.Peek(_early);
+                sofar = speaker.Assembler.Peek(_early, EarlyRetry, _early + EarlyWindow);
 
-            if (sofar is not null) _ = HandAsync(sofar);
+            if (sofar is null)
+            {
+                Interlocked.Exchange(ref speaker.Looking, 0);
+                return;
+            }
+
+            _ = LookAsync(speaker, sofar);
+        }
+
+        private async Task LookAsync(Speaker speaker, VoiceUtterance sofar)
+        {
+            try
+            {
+                await HandAsync(sofar);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref speaker.Looking, 0);
+            }
         }
 
         private async Task EmitAsync(Speaker speaker, bool force)
@@ -803,7 +864,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             public bool Current => session.IsCurrent(id);
 
             public Task<VoiceResult> SayAsync(byte[] pcm, CancellationToken ct = default) =>
-                session.SpeakAsync(pcm, waitAtMost: null, partOf: id, ct);
+                session.SpeakAsync(pcm, waitAtMost: null, partOf: id, stoppable: true, ct);
 
             public void Dispose() => session.EndRecital(id);
         }
@@ -816,6 +877,9 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         {
             public UtteranceAssembler Assembler { get; } = assembler;
             public object Gate { get; } = new();
+
+            /// <summary>One while the opening of this speaker's sentence is being read, else zero.</summary>
+            public int Looking;
         }
     }
 }

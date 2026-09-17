@@ -8,7 +8,7 @@
     <AssemblyName>TheKrystalShip.Discord.Voice</AssemblyName>
 
     <PackageId>TheKrystalShip.Discord.Voice</PackageId>
-    <Version>1.4.1</Version>
+    <Version>2.0.0</Version>
     <Authors>TheKrystalShip</Authors>
     <Description>
       Listening and speaking in a Discord voice channel: utterance assembly from per-speaker streams,
@@ -24,6 +24,13 @@
          decoded. Discord.Net resolves libdave by name at runtime for the end-to-end encryption every
          non-stage call requires; packaging/libdave builds it. -->
     <PackageReference Include="Discord.Net" Version="3.20.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The listening tone, cut from the recording beside it; VoiceChimes says how. Only the cut is
+         shipped. -->
+    <EmbeddedResource Include="Chimes/listening.pcm" LogicalName="TheKrystalShip.Discord.Voice.Chimes.listening.pcm" />
+    <None Remove="Chimes/listening.mp3" />
   </ItemGroup>
 
   <ItemGroup>

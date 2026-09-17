@@ -404,9 +404,14 @@ public class RecognisingUtteranceSinkTests
             Audio: [], Duration: TimeSpan.FromMilliseconds(1500), StartedAt: DateTimeOffset.UtcNow,
             Truncated: false, Partial: true);
 
-        _speech.TranscribeIfIdleAsync(utterance, Arg.Any<CancellationToken>()).Returns(sofar);
+        _speech.TranscribeIfIdleAsync(utterance, Arg.Any<CancellationToken>()).Returns(IdleReading.Of(sofar));
         await sink.OnUtteranceAsync(utterance);
     }
+
+    /// <summary>The opening of one sentence, offered with however much of it has been said so far.</summary>
+    private static VoiceUtterance Opening(DateTimeOffset startedAt, int milliseconds) => new(
+        1, "speaker1", GuildId: 7, ChannelId: 9,
+        Audio: [], Duration: TimeSpan.FromMilliseconds(milliseconds), StartedAt: startedAt, Partial: true);
 
     [Fact]
     public async Task BeingAddressedIsNoticedBeforeTheSentenceIsFinished()
@@ -449,15 +454,67 @@ public class RecognisingUtteranceSinkTests
     [Fact]
     public async Task ABusyRecogniserSkipsTheLookAheadRatherThanQueueing()
     {
-        // Null is "nothing recognised" and "nothing attempted" alike, and the response to both is to
-        // carry on: somebody's finished sentence is always worth more than a look at an unfinished one.
+        // Somebody's finished sentence is always worth more than a look at an unfinished one.
         RecognisingUtteranceSink sink = Sink();
+        VoiceUtterance opening = Opening(DateTimeOffset.UtcNow, 1500);
+        _speech.TranscribeIfIdleAsync(opening, Arg.Any<CancellationToken>()).Returns(IdleReading.Busy);
 
-        await StartSayingAsync(sink, null!);
+        await sink.OnUtteranceAsync(opening);
 
         await _chimes.DidNotReceive().PlayAsync(
             Arg.Any<ulong>(), Arg.Any<VoiceChime>(), Arg.Any<CancellationToken>());
         _dispatched.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AnOpeningTheRecogniserWasTooBusyToReadIsReadWhenOfferedAgain()
+    {
+        // A room with several people talking is exactly when the recogniser is occupied, and a
+        // single skipped look was a sentence that never got its tone.
+        RecognisingUtteranceSink sink = Sink();
+        DateTimeOffset startedAt = DateTimeOffset.UtcNow;
+
+        VoiceUtterance first = Opening(startedAt, 1500);
+        _speech.TranscribeIfIdleAsync(first, Arg.Any<CancellationToken>()).Returns(IdleReading.Busy);
+        await sink.OnUtteranceAsync(first);
+
+        VoiceUtterance again = Opening(startedAt, 1750);
+        _speech.TranscribeIfIdleAsync(again, Arg.Any<CancellationToken>())
+            .Returns(IdleReading.Of("Hey assistant, pause the"));
+        await sink.OnUtteranceAsync(again);
+
+        await _chimes.Received(1).PlayAsync(7, VoiceChime.Listening, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AnOpeningAlreadyReadIsNotReadAgain()
+    {
+        // Every look is a recognition pass, and the answer is already in. An opening read with no
+        // trigger in it is read, not skipped.
+        RecognisingUtteranceSink sink = Sink();
+        DateTimeOffset startedAt = DateTimeOffset.UtcNow;
+        _speech.TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>())
+            .Returns(IdleReading.Of("so then I told him"));
+
+        await sink.OnUtteranceAsync(Opening(startedAt, 1500));
+        await sink.OnUtteranceAsync(Opening(startedAt, 1750));
+        await sink.OnUtteranceAsync(Opening(startedAt, 2000));
+
+        await _speech.Received(1).TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TheNextSentenceHasItsOpeningReadAfresh()
+    {
+        RecognisingUtteranceSink sink = Sink();
+        DateTimeOffset startedAt = DateTimeOffset.UtcNow;
+        _speech.TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>())
+            .Returns(IdleReading.Of("so then I told him"));
+
+        await sink.OnUtteranceAsync(Opening(startedAt, 1500));
+        await sink.OnUtteranceAsync(Opening(startedAt.AddSeconds(5), 1500));
+
+        await _speech.Received(2).TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>The opening and the whole of one sentence, which share when it started.</summary>
@@ -467,7 +524,7 @@ public class RecognisingUtteranceSinkTests
         var partial = new VoiceUtterance(
             speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
             Audio: [], Duration: TimeSpan.FromMilliseconds(1500), StartedAt: startedAt, Partial: true);
-        _speech.TranscribeIfIdleAsync(partial, Arg.Any<CancellationToken>()).Returns(opening);
+        _speech.TranscribeIfIdleAsync(partial, Arg.Any<CancellationToken>()).Returns(IdleReading.Of(opening));
         await sink.OnUtteranceAsync(partial);
 
         var complete = new VoiceUtterance(
@@ -552,6 +609,19 @@ public class RecognisingUtteranceSinkTests
         await StartSayingAsync(sink, "Hey assistant, what's");
 
         _sessions.Received().StopSpeaking(7);
+    }
+
+    [Fact]
+    public async Task ASentenceStopsTheBotOnceNotAtBothReadings()
+    {
+        // The opening already stopped the answer. Stopping again when the whole sentence is read
+        // would cut off whatever the bot started saying in between, which nobody cut into.
+        RecognisingUtteranceSink sink = Sink();
+
+        await SaySentenceAsync(
+            sink, "Hey assistant, pause", "Hey assistant, pause the film", DateTimeOffset.UtcNow);
+
+        _sessions.Received(1).StopSpeaking(7);
     }
 
     [Fact]

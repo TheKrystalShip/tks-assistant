@@ -40,15 +40,34 @@ public interface IVoiceSessions
     /// yourself would sound like.
     /// </para>
     /// <para>
-    /// <paramref name="waitAtMost"/> caps how long this will queue behind whatever is already
-    /// playing, and giving up is reported as a failure. It is for audio whose <em>meaning depends on
-    /// when it arrives</em>: a tone saying "your turn" that comes out three seconds late describes a
-    /// moment that has passed, and the person hears it against whatever is happening then instead.
-    /// Null waits, which is what an answer wants — an answer is worth having whenever it lands.
+    /// It waits for whatever is already playing, however long that takes: an answer is worth having
+    /// whenever it lands. And <see cref="StopSpeaking"/> ends it, because an answer is what somebody
+    /// addressing the bot mid-sentence wants to stop.
     /// </para>
     /// </remarks>
-    Task<VoiceResult> SpeakAsync(
-        ulong guildId, byte[] pcm, TimeSpan? waitAtMost = null, CancellationToken ct = default);
+    Task<VoiceResult> SpeakAsync(ulong guildId, byte[] pcm, CancellationToken ct = default);
+
+    /// <summary>
+    /// Plays a tone — 48 kHz stereo signed 16-bit — that nothing said in the channel cuts off.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A tone is the bot's answer to being addressed, so being addressed must not stop it.</b> The
+    /// trigger is read twice for one sentence, from its opening and from the whole, and the opening's
+    /// reading is what plays the listening tone. A tone that <see cref="StopSpeaking"/> could end is
+    /// ended by the second reading of the very trigger it is answering: measured, the listening tone
+    /// cut off part-way through when "pause" was read in full. It is a second long, so letting it
+    /// finish costs nothing anybody waits on.
+    /// </para>
+    /// <para>
+    /// <paramref name="waitAtMost"/> caps how long it queues behind whatever is already playing, and
+    /// giving up is reported as a failure. A tone's <em>meaning depends on when it arrives</em>: "your
+    /// turn" coming out three seconds late describes a moment that has passed, and the person hears it
+    /// against whatever is happening then instead.
+    /// </para>
+    /// </remarks>
+    Task<VoiceResult> PlayToneAsync(
+        ulong guildId, byte[] pcm, TimeSpan waitAtMost, CancellationToken ct = default);
 
     /// <summary>
     /// Opens a recital in this guild: one answer spoken in pieces as it is written. Null when the bot

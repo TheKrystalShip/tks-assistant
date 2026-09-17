@@ -206,13 +206,17 @@ public class UtteranceAssemblerTests
 
     private static readonly TimeSpan Early = TimeSpan.FromMilliseconds(1500);
 
+    /// <summary>Offered from 1.5s, every 250ms, up to 3.5s.</summary>
+    private static VoiceUtterance? Peek(UtteranceAssembler assembler) =>
+        assembler.Peek(Early, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(3500));
+
     [Fact]
     public void ThereIsNothingToLookAtBeforeEnoughHasBeenSaid()
     {
         UtteranceAssembler assembler = Assembler();
         assembler.Append(Audio(900), T0);
 
-        assembler.Peek(Early).Should().BeNull();
+        Peek(assembler).Should().BeNull();
     }
 
     [Fact]
@@ -221,7 +225,7 @@ public class UtteranceAssemblerTests
         UtteranceAssembler assembler = Assembler();
         assembler.Append(Audio(1600), T0);
 
-        VoiceUtterance? sofar = assembler.Peek(Early);
+        VoiceUtterance? sofar = Peek(assembler);
 
         sofar.Should().NotBeNull();
         sofar!.Partial.Should().BeTrue("acting on half a sentence is the thing this flag prevents");
@@ -235,7 +239,7 @@ public class UtteranceAssemblerTests
         // that consumed the buffer would deliver the sentence to the assistant with its opening gone.
         UtteranceAssembler assembler = Assembler();
         assembler.Append(Audio(1600), T0);
-        assembler.Peek(Early);
+        Peek(assembler);
 
         assembler.Append(Audio(1000), T0.AddMilliseconds(100));
         VoiceUtterance? whole = assembler.Close(T0.AddSeconds(3));
@@ -246,17 +250,28 @@ public class UtteranceAssemblerTests
     }
 
     [Fact]
-    public void OneSentenceIsOnlyLookedAtOnce()
+    public void ASentenceIsOfferedAgainOnlyOnceMoreHasBeenSaid()
     {
-        // Every look costs a recognition pass, and the answer cannot usefully change: somebody
-        // addressing the bot does it at the start.
+        // The offer after this one is the retry for a recogniser that was busy; offered every frame
+        // it would be a copy of a growing buffer fifty times a second.
         UtteranceAssembler assembler = Assembler();
         assembler.Append(Audio(1600), T0);
-        assembler.Peek(Early).Should().NotBeNull();
+        Peek(assembler).Should().NotBeNull();
 
-        assembler.Append(Audio(1000), T0.AddMilliseconds(100));
+        assembler.Append(Audio(100), T0.AddMilliseconds(100));
+        Peek(assembler).Should().BeNull();
 
-        assembler.Peek(Early).Should().BeNull();
+        assembler.Append(Audio(200), T0.AddMilliseconds(300));
+        Peek(assembler)!.Audio.Length.Should().Be(1900 * 32);
+    }
+
+    [Fact]
+    public void ASentenceLongPastItsOpeningIsNotOffered()
+    {
+        UtteranceAssembler assembler = Assembler();
+        assembler.Append(Audio(4000), T0);
+
+        Peek(assembler).Should().BeNull();
     }
 
     [Fact]
@@ -264,12 +279,12 @@ public class UtteranceAssemblerTests
     {
         UtteranceAssembler assembler = Assembler();
         assembler.Append(Audio(1600), T0);
-        assembler.Peek(Early);
+        Peek(assembler);
         assembler.Close(T0.AddSeconds(2));
 
         assembler.Append(Audio(1600), T0.AddSeconds(3));
 
-        assembler.Peek(Early).Should().NotBeNull();
+        Peek(assembler).Should().NotBeNull();
     }
 
     [Fact]
@@ -278,6 +293,7 @@ public class UtteranceAssemblerTests
         UtteranceAssembler assembler = Assembler();
         assembler.Append(Audio(5000), T0);
 
-        assembler.Peek(TimeSpan.Zero).Should().BeNull();
+        assembler.Peek(TimeSpan.Zero, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10))
+            .Should().BeNull();
     }
 }

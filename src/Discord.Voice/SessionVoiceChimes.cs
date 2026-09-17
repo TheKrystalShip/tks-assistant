@@ -74,7 +74,7 @@ internal sealed class SessionVoiceChimes : IVoiceChimes
         try
         {
             VoiceResult played = await _sessions()
-                .SpeakAsync(guildId, VoiceChimes.Pcm(chime), WillWait, ct);
+                .PlayToneAsync(guildId, VoiceChimes.Pcm(chime), WillWait, ct);
 
             if (played.IsFailure)
                 _logger.LogTrace("Voice: could not play the {Chime} tone: {Reason}", chime, played.Error);

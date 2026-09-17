@@ -72,6 +72,16 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     /// </remarks>
     private readonly ConcurrentDictionary<ulong, (DateTimeOffset StartedAt, string Asked)> _heardEarly = new();
 
+    /// <summary>
+    /// The sentence each speaker last had its opening read, by when it started.
+    /// </summary>
+    /// <remarks>
+    /// The opening of a sentence is offered until it has been read, because the recogniser may be too
+    /// busy to take the first offer. Once it has been read the answer is in, and every later offer of
+    /// the same sentence is turned away without another recognition pass.
+    /// </remarks>
+    private readonly ConcurrentDictionary<ulong, DateTimeOffset> _readEarly = new();
+
     public RecognisingUtteranceSink(
         ISpeechToText speech,
         VoiceCommandQueue queue,
@@ -139,8 +149,10 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
 
         string? asked = _wake.Match(transcript);
 
-        if (_heardEarly.TryRemove(utterance.SpeakerId, out var early)
-            && early.StartedAt == utterance.StartedAt && asked is null)
+        bool heardEarly = _heardEarly.TryRemove(utterance.SpeakerId, out var early)
+            && early.StartedAt == utterance.StartedAt;
+
+        if (heardEarly && asked is null)
         {
             asked = _wake.Recover(transcript, early.Asked);
             _logger.LogInformation(
@@ -160,8 +172,10 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
 
         // Somebody addressed the bot, and the bot may well be in the middle of talking. Only the
         // trigger does this — an answer to a question it asked, or the rest of a request cut off at
-        // the ceiling, are both people continuing a conversation rather than cutting into one.
-        if (triggered) StopTalking(utterance);
+        // the ceiling, are both people continuing a conversation rather than cutting into one. A
+        // sentence whose opening already carried the trigger has already done this, and whatever the
+        // bot has started saying since is not what this person cut into.
+        if (triggered && !heardEarly) StopTalking(utterance);
 
         if (asked is null)
         {
@@ -271,14 +285,22 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     /// </para>
     /// <para>
     /// <b>Skipped rather than queued when the recogniser is busy.</b> Somebody's finished sentence is
-    /// always worth more than a look ahead at somebody's unfinished one, so a tone is dropped in
-    /// favour of an answer every time.
+    /// always worth more than a look ahead at somebody's unfinished one, so a look ahead never waits in
+    /// front of an answer. A skipped look leaves the sentence unread, and the next offer of it tries
+    /// again; a sentence that has been read is turned away.
     /// </para>
     /// </remarks>
     private async Task NoticeAsync(VoiceUtterance utterance, CancellationToken ct)
     {
-        string? sofar = await _speech.TranscribeIfIdleAsync(utterance, ct);
-        if (sofar is null || _wake.Match(sofar) is not { } asked) return;
+        if (_readEarly.TryGetValue(utterance.SpeakerId, out DateTimeOffset read) && read == utterance.StartedAt)
+            return;
+
+        IdleReading reading = await _speech.TranscribeIfIdleAsync(utterance, ct);
+        if (!reading.Read) return;
+
+        _readEarly[utterance.SpeakerId] = utterance.StartedAt;
+
+        if (reading.Transcript is not { } sofar || _wake.Match(sofar) is not { } asked) return;
 
         // Not a decision: the whole sentence still decides what was asked. This only stops the tone
         // from promising something the whole reading then contradicts.
