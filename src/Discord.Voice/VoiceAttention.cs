@@ -47,6 +47,19 @@ public sealed class VoiceAttention
             ? waiting
             : null;
 
+    /// <summary>
+    /// What this speaker is being waited on for, leaving the window open. Null when nobody is waiting
+    /// on them or the wait has run out.
+    /// </summary>
+    /// <remarks>
+    /// For deciding that their next sound is for the bot, and whether a clear yes or no ends it — both
+    /// before anything has been said that could spend the window.
+    /// </remarks>
+    public VoiceWaiting? Peek(ulong speakerId, ulong channelId, DateTimeOffset now) =>
+        _open.TryGetValue((speakerId, channelId), out VoiceWaiting? waiting) && waiting.Until > now
+            ? waiting
+            : null;
+
     /// <summary>Stops waiting on somebody, without their having said anything.</summary>
     public void Forget(ulong speakerId, ulong channelId) => _open.TryRemove((speakerId, channelId), out _);
 

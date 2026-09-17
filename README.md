@@ -118,17 +118,22 @@ var turn = new AgentTurn
 
 ## `TheKrystalShip.Discord.Voice`
 
-Everything between a voice connection and a finished sentence, and between an answer and the sound of
+Everything between a voice connection and a finished request, and between an answer and the sound of
 it:
 
-- **Utterance assembly.** Discord delivers one audio stream per speaker. A sentence ends when somebody
-  stops talking for long enough, which is the single largest cost on the path from speaking to acting
-  and is `SilenceGapMs`.
+- **Scanning for the trigger while people keep talking.** Discord delivers one audio stream per
+  speaker, and in a channel of open microphones nobody pauses before addressing the bot. So each
+  speaker's last `ScanWindowMs` is read for the trigger every `ScanStrideMs` of new speech, one read
+  at a time per channel, fairly, and never waiting for the recogniser. Finding it plays the listening
+  tone, stops the bot mid-answer, and starts capturing the command from the word before the trigger.
+- **Command capture.** A command ends when its speaker's audio has been quiet for `CommandQuietMs`,
+  at `MaxCommandSeconds`, or as soon as a host's `IVoiceCommandCompleteness` calls the request whole
+  and a second reading agrees — so "pause" is acted on while the room keeps talking.
 - **Wake words, matched against a transcript.** A list rather than one phrase, because whichever way
   the recogniser renders it is what has to match, and a new rendering is a configuration change with
   no model to retrain.
 - **An attention window**, so answering a question the bot just asked does not require addressing it
-  again. It covers one speaker and one utterance spends it.
+  again. It covers one speaker and one command spends it.
 - **48 kHz stereo to 16 kHz mono decimation**, which is what a recogniser wants and a quarter of the
   bytes.
 - **A fifty-frame pad on short output.** Discord.Net buffers, and a sound shorter than the output

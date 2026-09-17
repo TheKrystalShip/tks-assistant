@@ -3,6 +3,45 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Discord.Voice 3.0.0
+
+The trigger is heard in the middle of conversation. In a channel of open microphones nobody pauses,
+so an utterance ended by silence ran to its ceiling. Live on hotbox, "Hey MovieBot. Pause." arrived
+inside 12.7 s of one person talking, the tone never played, and the pause landed after the run ended.
+Each speaker is now scanned: every 500 ms of new speech, the last 3 s is read on the speech daemon's
+scan lane (`ISpeechToText.ScanAsync`, unprimed, never waiting, behind any command). Finding the
+trigger plays the listening tone, stops the bot mid-answer, and starts capturing the command from the
+end of the word before the trigger (`SpeechScan.StartOf`). The command ends after `CommandQuietMs` of
+quiet measured in the audio, at `MaxCommandSeconds`, or early through a host's
+`IVoiceCommandCompleteness`. Early means the longest leading part of the request, up to a boundary
+the recogniser punctuated, is whole, and two readings in a row agree on it. The other speakers'
+windows are handed out one at a time per channel, to whoever has waited longest. A speaker the bot is
+waiting on (`VoiceAttention`, a bare trigger, a request cut at the ceiling) is captured from their
+first sound without a trigger.
+
+Measured with the two-bot harness, three rounds each, against hotbox's P2000 and hotrod's RTX 3060:
+- The trigger said 5 s into 14 s of unbroken talk followed by "pause it": tone at +200 to +395 ms on
+  hotbox, and "pause it" dispatched at +1.35 to +1.74 s while the talk ran on.
+- The same with another speaker holding the recogniser: tone at +400 to +660 ms, "pause it" at +1.1 to
+  +1.4 s.
+- 17 s of chat with no trigger: no tone and no command in 99 scans.
+- No tone was cut off in any run.
+
+Completion needed the punctuation boundary: judged on the whole request, no two readings on the P2000
+ever agreed, because each already held the next sentence.
+
+Breaking:
+- `ISpeechToText.TranscribeIfIdleAsync` and `IdleReading` are replaced by `ScanAsync` and `VoiceScan`.
+- `IVoiceUtteranceSink` gains `OnScanAsync`, `IsAttending` and `IsCompleteAsync`.
+- `UtteranceAssembler` and `UtteranceLimits` are replaced by `SpeakerListener` and `ListeningLimits`.
+- `DiscordVoiceOptions` loses `SilenceGapMs`, `MinUtteranceMs`, `MaxUtteranceSeconds` and
+  `EarlyTriggerMs`, and gains `ScanWindowMs`, `ScanStrideMs`, `CommandQuietMs` and
+  `MaxCommandSeconds`.
+- `VoiceCounts` counts scans, busy scans, triggers, captures, recognised, addressed, answered, early
+  completions and echoes.
+- `VoiceSession.Utterances` is `Captures`.
+- The package depends on `TheKrystalShip.Speech` 1.2.0 for `SpeechScan`.
+
 ## TheKrystalShip.Discord.Voice 2.0.0
 
 The listening tone is no longer cut off by the trigger it answers. Tones went through the same path

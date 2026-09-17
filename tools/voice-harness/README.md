@@ -9,41 +9,47 @@ unit test reaches that.
 
 One process logs in twice:
 
-- **DEVICE**, with kgsm-bot's token, runs the real pipeline (`AddDiscordVoice`) against a speech socket
-  and records every command it would dispatch.
-- **PERSON**, with MovieBot's token, speaks kokoro-synthesised sentences into the channel and records
-  DEVICE's audio stream with arrival timestamps.
+- **DEVICE**, with kgsm-bot's token, runs the real pipeline (`AddDiscordVoice`) against a speech socket,
+  with a completeness check that calls "pause it" whole, and records every command it dispatches.
+- **PERSON**, with MovieBot's token, talks into the channel as an open microphone does — kokoro
+  sentences with the gaps between them written as silence, so frames never stop — and records DEVICE's
+  audio stream with arrival timestamps.
 
-Each trial reports when the listening tone arrived relative to the end of the spoken trigger, how many
-of its audible frames arrived, and whether the session logged cutting a tone off, beside DEVICE's own
-log lines.
+The scenarios: the trigger five seconds into fourteen of talk followed by "pause it" and more talk
+(`mid-talk`), a trigger and a long request then nothing (`one-breath`), seventeen seconds of chat with
+no trigger (`no-trigger`), the trigger alone then the request after a pause (`bare-then-request`), and
+`mid-talk` with another speaker holding the recogniser (`busy`). Each reports when each tone arrived and
+when each command was dispatched, relative to the end of the trigger; how many tones were cut off; and
+the scans, busy scans and early completions it cost, beside DEVICE's log lines.
 
 ```bash
 cd tools/voice-harness/chime && dotnet build
 export DEVICE_TOKEN="$(grep -E '^Discord__Token=' /etc/kgsm-bot/kgsm-bot.env | cut -d= -f2- | tr -d '"')"
 export PERSON_TOKEN="$(ssh hotbox "grep -E '^MOVIEBOT_TOKEN=' /etc/moviebot/moviebot.env | cut -d= -f2- | tr -d '\"'")"
-dotnet bin/Debug/net10.0/VoiceChimeHarness.dll list                     # voice channels and who is in them
-dotnet bin/Debug/net10.0/VoiceChimeHarness.dll run 1183502651950891128 5 # dev-talk, 5 trials per scenario
+dotnet bin/Debug/net10.0/VoiceChimeHarness.dll list                          # voice channels and who is in them
+dotnet bin/Debug/net10.0/VoiceChimeHarness.dll run 1183502651950891128 3      # dev-talk, 3 rounds of every scenario
+dotnet bin/Debug/net10.0/VoiceChimeHarness.dll run 1183502651950891128 3 busy # one scenario
 ```
 
 - The channel must be empty; the harness refuses one with people in it. dev-talk is the usual choice.
 - Synthesis always uses hotrod's `/run/kgsm-speech/speech.sock`. Recognition uses `SPEECH_SOCKET`,
-  defaulting to the same socket; to measure against hotbox's recogniser, forward it first:
-  `ssh -fN -L $PWD/hotbox.sock:/run/moviebot-speech/speech.sock hotbox` and set
-  `SPEECH_SOCKET=$PWD/hotbox.sock`.
-- The tokens are the running bots' own; logging in a second session beside them is fine as long as
-  neither running bot is in a voice channel in that guild.
+  defaulting to the same socket. The daemon must answer scans; to measure against hotbox's card, start
+  a second daemon there (below) and forward its socket.
+- The tokens are the running bots' own. **Joining a voice channel with one moves that bot**: if the live
+  MovieBot is listening in a channel people are watching in, running this pulls it out, and somebody has
+  to `/voice join` it again. Check first, and ask.
 
 Gotchas that each cost a run:
 
 - **Discord.Net rebuilds every input stream after the DAVE handshake.** Key recorders by stream
   instance, not by user, or the replacement stream is never read.
-- **A speaker writing zeros is still talking.** Encoded silence is frames, so the utterance never
-  closes. Stop writing to end one.
+- **A speaker writing zeros is still sending frames.** That is what an open microphone does, and it is
+  why the scenarios write their pauses as zeros: the pipeline has to find quiet in the audio, not in
+  a gap between frames.
 - **The first frames of a talk spurt are lost in transit.** PERSON leads each sentence with 200 ms of
   silence; without it whisper hears "Pay Assistant".
-- **Recognition speed decides whether the self-cut race shows.** hotrod's GPU finishes the early read
-  before the tone ends; hotbox's recogniser is slow enough to reproduce it.
+- **Recognition speed changes what passes.** hotrod's card reads a command in a sixth of a second and
+  hotbox's in a third, and a completion that works on one can fail on the other. Run both.
 
 ## `scan/` — whisper read cost for short windows
 

@@ -1,52 +1,56 @@
 using System.Collections.Concurrent;
 
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace TheKrystalShip.Discord.Voice;
 
 /// <summary>
-/// Recognises every utterance and passes on the ones addressed to the bot.
+/// Looks through everything said for the trigger, and turns what follows it into requests.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Everything is recognised and almost all of it is thrown away.</b> There is no cheaper gate to
-/// put first: finding the trigger means reading the words, and reading the words is the expensive
-/// part. What that buys is that the trigger is a string an operator can change rather than a model
-/// somebody has to train.
+/// <b>Two kinds of reading, for two kinds of audio.</b> Everybody's speech is scanned in short windows,
+/// unprimed, for the trigger and nothing else; a scan never waits for the recogniser. Only what
+/// follows a trigger, or what somebody says while the bot is waiting on them, is captured and read
+/// as a command, primed with this host's names. There is no cheaper gate to put first: finding the
+/// trigger means reading the words, and what that buys is a trigger an operator can change rather
+/// than a model somebody has to train.
 /// </para>
 /// <para>
-/// <b>What is not addressed to the bot leaves no trace.</b> A transcript that does not open with the
-/// trigger is dropped without being logged at information level — the room is full of people talking
-/// to each other, and a bot that writes down their conversation because it was in the channel is
-/// doing something nobody agreed to. Only what somebody said *to* the bot is recorded.
+/// <b>What is not addressed to the bot leaves no trace.</b> A scan's text is dropped without being
+/// logged at information level — the room is full of people talking to each other, and a bot that
+/// writes down their conversation because it was in the channel is doing something nobody agreed
+/// to. Only what somebody said <em>to</em> the bot is recorded.
 /// </para>
 /// <para>
-/// <b>A speaker can be owed more than one utterance, and there are two ways that happens.</b> Saying
+/// <b>Being addressed is answered the moment the trigger is read</b>: the listening tone plays and
+/// the bot stops talking, while the speaker is still saying what they want. Only the trigger does
+/// either — a voice channel is a room where people talk over each other, and any weaker signal would
+/// silence the bot every time two of them did.
+/// </para>
+/// <para>
+/// <b>A speaker can be owed more than one command, and there are two ways that happens.</b> Saying
 /// the trigger alone — "hey assistant", then a pause while they decide on the words — is somebody
 /// getting the bot's attention first, which is how people address assistants. And a request cut at
-/// the utterance ceiling is a sentence with its end missing: measured turning "stop minecraft" into
-/// "stop", which the assistant could only answer by asking which server. Both leave the same thing
-/// pending — this speaker has not finished — so both hold what there is so far and complete it from
-/// what they say next.
-/// </para>
-/// <para>
-/// <b>The trigger also cuts the bot off.</b> Hearing and speaking are separate directions on the same
-/// connection, so the bot is still listening while it talks — and somebody who addresses it part-way
-/// through an answer wants that answer to stop. Only the trigger counts: a voice channel is a room
-/// where people talk over each other, and any weaker signal would silence the bot every time two of
-/// them did.
+/// the ceiling is a sentence with its end missing: measured turning "stop minecraft" into "stop",
+/// which the assistant could only answer by asking which server. Both leave the same thing pending —
+/// this speaker has not finished — so both hold what there is so far and complete it from what they
+/// say next, which needs no second trigger.
 /// </para>
 /// </remarks>
 public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
 {
+    /// <summary>How long to stay quiet about a recogniser that does not answer scans before saying so again.</summary>
+    private static readonly TimeSpan ScanFailureNotice = TimeSpan.FromMinutes(5);
+
     private readonly ISpeechToText _speech;
     private readonly VoiceCommandQueue _queue;
     private readonly IVoiceTally _tally;
     private readonly VoiceAttention _attention;
     private readonly IVoiceChimes _chimes;
     private readonly Func<IVoiceSessions> _sessions;
+    private readonly IVoiceCommandCompleteness? _completeness;
     private readonly ILogger<RecognisingUtteranceSink> _logger;
     private readonly WakeWordDetector _wake;
     private readonly TimeSpan _followUp;
@@ -61,26 +65,29 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     private sealed record Pending(string Text, DateTimeOffset Expires);
 
     /// <summary>
-    /// Sentences whose opening carried the trigger, by speaker: the sentence, by when it started, and
-    /// what the opening asked.
+    /// What each speaker's scan heard asked after the trigger, for a capture whose own reading spells
+    /// the trigger some other way.
     /// </summary>
-    /// <remarks>
-    /// The tone has already told the speaker they were heard, so the whole sentence is taken as
-    /// addressed even when the trigger comes back spelled some other way in it. Keyed on the start of
-    /// the sentence, which the opening and the whole share, so an entry left by a sentence that never
-    /// finished cannot claim the next one.
-    /// </remarks>
-    private readonly ConcurrentDictionary<ulong, (DateTimeOffset StartedAt, string Asked)> _heardEarly = new();
+    private readonly ConcurrentDictionary<ulong, string> _scanned = new();
 
     /// <summary>
-    /// The sentence each speaker last had its opening read, by when it started.
+    /// The last reading of each speaker's command still being said: how much audio it covered, what it
+    /// read as, and the request that made of it.
     /// </summary>
     /// <remarks>
-    /// The opening of a sentence is offered until it has been read, because the recogniser may be too
-    /// busy to take the first offer. Once it has been read the answer is in, and every later offer of
-    /// the same sentence is turned away without another recognition pass.
+    /// A command is complete only when two readings in a row agree on a whole request, and the capture
+    /// that ends there is exactly the audio of the last reading — so its transcript is reused rather
+    /// than read a third time.
     /// </remarks>
-    private readonly ConcurrentDictionary<ulong, DateTimeOffset> _readEarly = new();
+    private readonly ConcurrentDictionary<ulong, Reading> _readings = new();
+
+    /// <param name="Bytes">How much audio was read.</param>
+    /// <param name="Transcript">What it read as.</param>
+    /// <param name="Whole">The part of its request that is already a whole request, or null.</param>
+    /// <param name="Complete">Whether it was called complete, which is what ended the capture.</param>
+    private sealed record Reading(int Bytes, string? Transcript, string? Whole, bool Complete);
+
+    private DateTimeOffset _scanFailureNoticedAt = DateTimeOffset.MinValue;
 
     public RecognisingUtteranceSink(
         ISpeechToText speech,
@@ -90,7 +97,8 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
         IVoiceChimes chimes,
         Func<IVoiceSessions> sessions,
         IOptions<DiscordVoiceOptions> options,
-        ILogger<RecognisingUtteranceSink> logger)
+        ILogger<RecognisingUtteranceSink> logger,
+        IVoiceCommandCompleteness? completeness = null)
     {
         _speech = speech;
         _queue = queue;
@@ -98,6 +106,7 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
         _attention = attention;
         _chimes = chimes;
         _sessions = sessions;
+        _completeness = completeness;
         _logger = logger;
 
         DiscordVoiceOptions voice = options.Value;
@@ -119,24 +128,150 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
 
         if (_logTranscripts)
             _logger.LogWarning(
-                "Voice: transcript logging is ON — everything said in a voice channel is written to "
-                + "this host's log, including conversation not addressed to the bot");
+                "Voice: transcript logging is ON — what is said to the bot is written to this host's log, "
+                + "and at debug level everything said in a voice channel is");
+    }
+
+    public async ValueTask<VoiceScanResult> OnScanAsync(VoiceUtterance window, CancellationToken ct = default)
+    {
+        if (!_speech.IsAvailable) return new VoiceScanResult(VoiceScanOutcome.Failed);
+
+        VoiceScan scan = await _speech.ScanAsync(window, ct);
+
+        switch (scan.Outcome)
+        {
+            case VoiceScanOutcome.Busy:
+                _tally.ScanBusy();
+                return new VoiceScanResult(VoiceScanOutcome.Busy);
+
+            case VoiceScanOutcome.Failed:
+                NoticeScanFailure();
+                return new VoiceScanResult(VoiceScanOutcome.Failed);
+        }
+
+        _tally.Scanned();
+
+        // Debug and transcript logging both, because this is everything anybody in the channel says.
+        if (_logTranscripts)
+            _logger.LogDebug(
+                "Voice: scanned from {Speaker}: \"{Transcript}\"", window.SpeakerName, scan.Scan.Text.Trim());
+
+        if (_wake.Locate(scan.Scan.Text) is not { } found)
+            return new VoiceScanResult(VoiceScanOutcome.Read);
+
+        _tally.Triggered();
+        _scanned[window.SpeakerId] = found.Request;
+        _readings.TryRemove(window.SpeakerId, out _);
+
+        _logger.LogDebug("Voice: {Speaker} is addressing the bot", window.SpeakerName);
+
+        // Stopping an answer undoes nothing — the reply is in the chat and the turn behind it has
+        // finished — while being slow about it is the whole failure: every moment the bot keeps
+        // talking after somebody cut in is a moment the interruption feels ignored.
+        StopTalking(window);
+
+        // Not awaited: a tone waits for whatever is playing, and the channel's next window is read
+        // behind this one.
+        _ = PlayListeningAsync(window.GuildId);
+
+        return new VoiceScanResult(
+            VoiceScanOutcome.Triggered, TimeSpan.FromMilliseconds(scan.Scan.StartOf(found.Index)));
+    }
+
+    public bool IsAttending(ulong speakerId, ulong channelId, DateTimeOffset now) =>
+        (_pending.TryGetValue(speakerId, out Pending? pending) && pending.Expires > now)
+        || _attention.Peek(speakerId, channelId, now) is not null;
+
+    public async ValueTask<bool> IsCompleteAsync(VoiceUtterance soFar, CancellationToken ct = default)
+    {
+        if (!_speech.IsAvailable) return false;
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        VoiceWaiting? answering = _attention.Peek(soFar.SpeakerId, soFar.ChannelId, now);
+        bool confirming = answering?.For == VoiceWaitingFor.Confirmation;
+
+        if (_completeness is null && !confirming) return false;
+
+        string? transcript = await _speech.TranscribeAsync(soFar, ct);
+        string? request = string.IsNullOrWhiteSpace(transcript) ? null : Request(soFar, transcript, answering, now);
+        string? whole = request is null ? null : WholePart(request, confirming);
+
+        _readings.TryGetValue(soFar.SpeakerId, out Reading? before);
+
+        bool complete = whole is not null
+            && before?.Whole is { } previous
+            && before.Bytes < soFar.Audio.Length
+            && SameWords(previous, whole);
+
+        _readings[soFar.SpeakerId] = new Reading(soFar.Audio.Length, transcript, whole, complete);
+        return complete;
+    }
+
+    /// <summary>
+    /// The longest part of a request, from its start, that is already a whole request: the request
+    /// itself, or the words up to a sentence or clause the recogniser closed with punctuation. Null
+    /// when no such part is whole.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>People carry on straight after the request.</b> "Hey MovieBot, pause it. Did you see that?"
+    /// is one breath, so by the time a reading of the command comes back it already holds the next
+    /// sentence — measured on a Quadro P2000, where a reading takes a third of a second, two readings
+    /// of the request alone never happened. Whisper closes the sentence with a full stop, and that
+    /// boundary is what the whole part is cut at.
+    /// </para>
+    /// <para>
+    /// <b>Only at punctuation, never at an arbitrary word.</b> "Pause it when he gets there" holds
+    /// "pause it" and is not a request to pause now; with no boundary after "it", nothing short of the
+    /// whole of it is considered, and the whole of it is not a verb.
+    /// </para>
+    /// </remarks>
+    private string? WholePart(string request, bool confirming)
+    {
+        string[] words = request.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+        for (int end = words.Length; end > 0; end--)
+        {
+            bool boundary = end == words.Length || words[end - 1][^1] is '.' or ',' or '!' or '?' or ';' or ':';
+            if (!boundary) continue;
+
+            string part = string.Join(' ', words[..end]).Trim(' ', '.', ',', '!', '?', ';', ':', '"');
+            if (part.Length == 0) continue;
+
+            bool whole = confirming
+                ? SpokenIntents.Read(part) != SpokenIntent.Unclear
+                : _completeness!.IsComplete(part);
+
+            if (whole) return part;
+        }
+
+        return null;
     }
 
     public async ValueTask OnUtteranceAsync(VoiceUtterance utterance, CancellationToken ct = default)
     {
         if (!_speech.IsAvailable) return;
 
-        if (utterance.Partial)
+        _tally.Captured();
+
+        // The capture that a completion check ended is exactly the audio that check read.
+        Reading? reading = _readings.TryRemove(utterance.SpeakerId, out Reading? r)
+            && r.Bytes == utterance.Audio.Length ? r : null;
+
+        string? transcript = reading is not null
+            ? reading.Transcript
+            : await _speech.TranscribeAsync(utterance, ct);
+
+        bool early = reading?.Complete == true;
+        string? scanned = utterance.Triggered && _scanned.TryRemove(utterance.SpeakerId, out string? s) ? s : null;
+
+        if (string.IsNullOrWhiteSpace(transcript))
         {
-            await NoticeAsync(utterance, ct);
+            // A trigger was heard and then nothing that reads as words: the tone has told them they were
+            // heard, so the door stays open for what they say next rather than closing on silence.
+            if (utterance.Triggered) Hold(utterance, string.Empty, DateTimeOffset.UtcNow);
             return;
         }
-
-        _tally.Heard();
-
-        string? transcript = await _speech.TranscribeAsync(utterance, ct);
-        if (string.IsNullOrWhiteSpace(transcript)) return;
 
         _tally.Recognised();
 
@@ -149,33 +284,27 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
 
         string? asked = _wake.Match(transcript);
 
-        bool heardEarly = _heardEarly.TryRemove(utterance.SpeakerId, out var early)
-            && early.StartedAt == utterance.StartedAt;
-
-        if (heardEarly && asked is null)
+        if (utterance.Triggered && asked is null)
         {
-            asked = _wake.Recover(transcript, early.Asked);
+            asked = _wake.Recover(transcript, scanned ?? string.Empty);
             _logger.LogInformation(
-                "Voice: {Speaker} said the trigger at the start, and the whole sentence came back "
-                + "without it — taking it as addressed", utterance.SpeakerName);
+                "Voice: {Speaker} said the trigger, and the command came back without it — taking it as "
+                + "addressed", utterance.SpeakerName);
         }
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Pending? owed = Take(utterance.SpeakerId, now);
 
-        // Taken whatever else is true, so a window is spent by the next thing this speaker says and
+        // Taken whatever else is true, so a window is spent by the next command from this speaker and
         // can never outlive the question that opened it. Somebody who says the trigger out of habit
         // while the bot is waiting on them is still answering it — dropping the window there would
         // send a "yes" to the assistant as a fresh question and leave the action unconfirmed.
         VoiceWaiting? answering = _attention.Take(utterance.SpeakerId, utterance.ChannelId, now);
         bool triggered = asked is not null;
 
-        // Somebody addressed the bot, and the bot may well be in the middle of talking. Only the
-        // trigger does this — an answer to a question it asked, or the rest of a request cut off at
-        // the ceiling, are both people continuing a conversation rather than cutting into one. A
-        // sentence whose opening already carried the trigger has already done this, and whatever the
-        // bot has started saying since is not what this person cut into.
-        if (triggered && !heardEarly) StopTalking(utterance);
+        // A trigger said inside a capture that no scan started — the bot was waiting on this speaker —
+        // has not yet stopped the bot. One a scan found already has.
+        if (triggered && !utterance.Triggered) StopTalking(utterance);
 
         if (asked is null)
         {
@@ -214,6 +343,10 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
             asked = Join(owed.Text, asked);
         }
 
+        // Ended because part of it was already whole: that part is the request, and whatever the
+        // speaker went on to say after it was said to the room.
+        if (early) asked = reading!.Whole!;
+
         // Everything from here was said to the bot, whether it opened with the trigger or is the rest
         // of something that did.
         _tally.Addressed();
@@ -222,7 +355,7 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
         {
             // The ceiling cut them off mid-sentence: what they say next is the end of this request,
             // not a new one. Dispatching now would put half a sentence to the assistant.
-            _pending[utterance.SpeakerId] = new Pending(asked, now + _followUp);
+            Hold(utterance, asked, now);
             _logger.LogInformation(
                 "Voice: {Speaker} is still talking — holding \"{Partial}\" for the rest",
                 utterance.SpeakerName, asked);
@@ -233,20 +366,23 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
         {
             // The trigger and nothing else. Hold the door open rather than dispatching an empty
             // request, which the assistant could only answer with a question.
-            _pending[utterance.SpeakerId] = new Pending(string.Empty, now + _followUp);
+            Hold(utterance, string.Empty, now);
             _logger.LogInformation(
                 "Voice: {Speaker} said the trigger — listening for what they want", utterance.SpeakerName);
 
-            // The one moment the bot is waiting and has said nothing about it. Somebody who addressed
-            // it and then heard silence has no way to tell a held door from a missed trigger, and the
-            // thing they do about it is say the phrase again.
-            await _chimes.PlayAsync(utterance.GuildId, VoiceChime.Listening, ct);
+            // A trigger a scan found has had its tone already. One that was only read here — said
+            // inside a capture the bot was waiting on — has not, and without it somebody who addressed
+            // the bot and heard silence cannot tell a held door from a missed trigger.
+            if (!utterance.Triggered) await _chimes.PlayAsync(utterance.GuildId, VoiceChime.Listening, ct);
             return;
         }
 
         _logger.LogInformation(
-            "Voice: {Speaker} asked \"{Asked}\" ({Spoken:F1}s)",
-            utterance.SpeakerName, asked, utterance.Duration.TotalSeconds);
+            "Voice: {Speaker} asked \"{Asked}\" ({Spoken:F1}s{Early})",
+            utterance.SpeakerName, asked, utterance.Duration.TotalSeconds,
+            early ? ", acted on before they finished talking" : string.Empty);
+
+        if (early) _tally.CompletedEarly();
 
         var command = new VoiceCommand(
             utterance.SpeakerId, utterance.SpeakerName, utterance.GuildId, utterance.ChannelId,
@@ -255,8 +391,8 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
 
         _tally.Answered();
 
-        // Handed over rather than answered here: answering takes seconds, and this runs on the loop
-        // that closes other speakers' sentences.
+        // Handed over rather than answered here: answering takes seconds, and this runs beside the
+        // loops reading everybody else.
         if (!_queue.Enqueue(command))
             _logger.LogWarning(
                 "Voice: dropped {Speaker}'s request — more arrived than could be answered",
@@ -264,60 +400,61 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     }
 
     /// <summary>
-    /// Reads the opening of a sentence still being spoken, and answers the tone if it was addressed
-    /// to the bot.
+    /// What a command still being said asks for so far, read the way the finished command would be,
+    /// without spending anything.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This path may only make a sound.</b> Nothing is dispatched, nothing is counted and no window
-    /// is opened — the speaker is mid-sentence, and every one of those would be acting on half of an
-    /// instruction they have not finished giving. The same audio arrives again, complete, a moment
-    /// later; that copy is the one that is read and acted on, so a partial reading that is wrong costs
-    /// a tone and nothing else. What it does leave is a note that this sentence opened with the
-    /// trigger, which the whole reading uses only when it cannot find the trigger itself: the tone has
-    /// told the speaker they were heard, and a sentence answered by silence after that is the one
-    /// outcome worse than a wrong tone.
-    /// </para>
-    /// <para>
-    /// <b>That is what makes it safe to be wrong.</b> Whisper given the opening of a sentence is
-    /// working from a fragment and will sometimes invent the end of a word — which is tolerable
-    /// exactly because the only thing riding on it is whether a tone plays.
-    /// </para>
-    /// <para>
-    /// <b>Skipped rather than queued when the recogniser is busy.</b> Somebody's finished sentence is
-    /// always worth more than a look ahead at somebody's unfinished one, so a look ahead never waits in
-    /// front of an answer. A skipped look leaves the sentence unread, and the next offer of it tries
-    /// again; a sentence that has been read is turned away.
-    /// </para>
-    /// </remarks>
-    private async Task NoticeAsync(VoiceUtterance utterance, CancellationToken ct)
+    private string? Request(VoiceUtterance soFar, string transcript, VoiceWaiting? answering, DateTimeOffset now)
     {
-        if (_readEarly.TryGetValue(utterance.SpeakerId, out DateTimeOffset read) && read == utterance.StartedAt)
-            return;
+        string? asked = _wake.Match(transcript);
 
-        IdleReading reading = await _speech.TranscribeIfIdleAsync(utterance, ct);
-        if (!reading.Read) return;
+        if (asked is null && soFar.Triggered)
+            asked = _wake.Recover(transcript, _scanned.TryGetValue(soFar.SpeakerId, out string? s) ? s : string.Empty);
 
-        _readEarly[utterance.SpeakerId] = utterance.StartedAt;
+        if (asked is null && answering is not null) asked = transcript;
 
-        if (reading.Transcript is not { } sofar || _wake.Match(sofar) is not { } asked) return;
+        if (_pending.TryGetValue(soFar.SpeakerId, out Pending? owed) && owed.Expires > now)
+            asked = Join(owed.Text, asked ?? transcript);
 
-        // Not a decision: the whole sentence still decides what was asked. This only stops the tone
-        // from promising something the whole reading then contradicts.
-        _heardEarly[utterance.SpeakerId] = (utterance.StartedAt, asked);
+        return asked;
+    }
 
-        _logger.LogDebug(
-            "Voice: {Speaker} is addressing the bot — answering before they've finished",
-            utterance.SpeakerName);
+    /// <summary>Whether two readings ask for the same thing, whatever the recogniser did with punctuation.</summary>
+    private static bool SameWords(string a, string b) =>
+        Words(a).SequenceEqual(Words(b));
 
-        // The one thing this path does besides making a sound, and it earns the exception: stopping
-        // an answer undoes nothing — the reply is in the chat and the turn behind it has finished —
-        // while being slow about it is the whole failure. Waiting for the finished sentence would
-        // leave the bot talking over the person for another second after they cut in, which is the
-        // second that makes an interruption feel ignored.
-        StopTalking(utterance);
+    private static IEnumerable<string> Words(string text) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => new string([.. w.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]))
+            .Where(w => w.Length > 0);
 
-        await _chimes.PlayAsync(utterance.GuildId, VoiceChime.Listening, ct);
+    private void Hold(VoiceUtterance utterance, string text, DateTimeOffset now) =>
+        _pending[utterance.SpeakerId] = new Pending(text, now + _followUp);
+
+    private async Task PlayListeningAsync(ulong guildId)
+    {
+        try
+        {
+            await _chimes.PlayAsync(guildId, VoiceChime.Listening, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Voice: could not play the listening tone");
+        }
+    }
+
+    /// <summary>
+    /// Says, now and then, that scans are not being answered — which on a host whose speech daemon
+    /// predates scanning is every scan, and means the trigger is never heard.
+    /// </summary>
+    private void NoticeScanFailure()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if (now - _scanFailureNoticedAt < ScanFailureNotice) return;
+        _scanFailureNoticedAt = now;
+
+        _logger.LogWarning(
+            "Voice: the recogniser did not answer a scan, so the trigger cannot be heard — check the speech "
+            + "daemon is running and new enough to scan");
     }
 
     /// <summary>
@@ -325,14 +462,12 @@ public sealed class RecognisingUtteranceSink : IVoiceUtteranceSink
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Silent when the bot was not talking</b>, which is the ordinary case — the same trigger is
-    /// spotted twice for one interruption, once mid-sentence and once from the finished one, and only
-    /// the first of those finds anything to stop.
+    /// <b>Silent when the bot was not talking</b>, which is the ordinary case.
     /// </para>
     /// <para>
     /// <b>Never a fault.</b> The session is resolved on use, and the reasons it might not be there —
     /// no connection, the bot never spoke — are all the ordinary shape of a room. Nothing said here
-    /// is worth failing an utterance over.
+    /// is worth failing a command over.
     /// </para>
     /// </remarks>
     private void StopTalking(VoiceUtterance utterance)

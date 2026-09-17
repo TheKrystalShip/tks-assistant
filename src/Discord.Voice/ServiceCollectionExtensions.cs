@@ -30,6 +30,11 @@ public static class ServiceCollectionExtensions
     /// lookup table, and neither is this library's business.
     /// </para>
     /// <para>
+    /// <b>One more is the host's to offer</b>: an <see cref="IVoiceCommandCompleteness"/>, for a host
+    /// that can tell a whole request the moment it is said and wants it acted on before the speaker
+    /// stops talking. Registered or not, before or after this call.
+    /// </para>
+    /// <para>
     /// Nothing here reads configuration on its own: bind <see cref="DiscordVoiceOptions"/> however
     /// the host binds its settings and register it as <see cref="IOptions{T}"/>.
     /// </para>
@@ -72,7 +77,8 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IVoiceChimes>(),
             sp.GetRequiredService<IVoiceSessions>,
             sp.GetRequiredService<IOptions<DiscordVoiceOptions>>(),
-            sp.GetRequiredService<ILogger<RecognisingUtteranceSink>>()));
+            sp.GetRequiredService<ILogger<RecognisingUtteranceSink>>(),
+            sp.GetService<IVoiceCommandCompleteness>()));
 
         // The voice connections. A singleton because it owns them: Discord allows one per guild, and
         // a second instance would hold a connection the first does not know about and cannot be told

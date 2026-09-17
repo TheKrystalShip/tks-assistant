@@ -8,12 +8,13 @@
     <AssemblyName>TheKrystalShip.Discord.Voice</AssemblyName>
 
     <PackageId>TheKrystalShip.Discord.Voice</PackageId>
-    <Version>2.0.0</Version>
+    <Version>3.0.0</Version>
     <Authors>TheKrystalShip</Authors>
     <Description>
-      Listening and speaking in a Discord voice channel: utterance assembly from per-speaker streams,
-      the silence-gap boundary, wake-word matching against a transcript, the attention window, 48k
-      stereo to 16k mono decimation, and answers spoken piece by piece as they are written.
+      Listening and speaking in a Discord voice channel: per-speaker scanning for the trigger while
+      people keep talking, command capture from just before it, wake-word matching against a
+      transcript, the attention window, 48k stereo to 16k mono decimation, and answers spoken piece by
+      piece as they are written.
     </Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/TheKrystalShip/tks-agent</RepositoryUrl>
@@ -24,6 +25,10 @@
          decoded. Discord.Net resolves libdave by name at runtime for the end-to-end encryption every
          non-stage call requires; packaging/libdave builds it. -->
     <PackageReference Include="Discord.Net" Version="3.20.1" />
+
+    <!-- The speech daemon's contract, for what a scan answers with: the words and when each was said.
+         No models and no natives. -->
+    <PackageReference Include="TheKrystalShip.Speech" Version="1.2.0" />
   </ItemGroup>
 
   <ItemGroup>

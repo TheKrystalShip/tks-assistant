@@ -16,6 +16,34 @@ public class WakeWordDetectorTests
         new(triggers.Length == 0 ? ["hey assistant"] : triggers);
 
     [Fact]
+    public void TheTriggerIsLocatedWhereItsFirstWordStarts()
+    {
+        // A scan turns this position into a time with the recogniser's word timings, which is where
+        // the command is captured from.
+        const string scanned = " and he just laughed at me. \"Hey moviebot pause.\"";
+
+        TriggerLocation found = Detector("hey moviebot").Locate(scanned)!;
+
+        found.Index.Should().Be(scanned.IndexOf("\"Hey", StringComparison.Ordinal));
+        found.Request.Should().Be("pause");
+    }
+
+    [Fact]
+    public void TheLastTriggerIsTheOneLocated()
+    {
+        const string scanned = "hey assistant no wait, hey assistant stop terraria";
+
+        TriggerLocation found = Detector().Locate(scanned)!;
+
+        found.Index.Should().Be(scanned.LastIndexOf("hey", StringComparison.Ordinal));
+        found.Request.Should().Be("stop terraria");
+    }
+
+    [Fact]
+    public void NothingIsLocatedInConversation() =>
+        Detector().Locate("so then I told him about the thing").Should().BeNull();
+
+    [Fact]
     public void TheTriggerFollowedByARequestGivesTheRequest()
     {
         Detector().Match("Hey assistant, restart the factorio server")

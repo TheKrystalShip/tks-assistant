@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace TheKrystalShip.Discord.Voice;
 
 /// <summary>
-/// Holds the bot's voice connections and turns what it hears into utterances.
+/// Holds the bot's voice connections, and looks through what everybody says for the trigger.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,25 +22,29 @@ namespace TheKrystalShip.Discord.Voice;
 /// partial audio to reason about at this level.
 /// </para>
 /// <para>
-/// <b>Nothing is written to disk.</b> An utterance is bytes in memory handed to a sink and then
-/// released. This is a bot that hears a room, not one that records it, and the difference is
-/// structural rather than a setting.
+/// <b>Nothing is written to disk.</b> Audio is bytes in memory, held per speaker only for as long as
+/// a command could still need it. This is a bot that hears a room, not one that records it, and the
+/// difference is structural rather than a setting.
 /// </para>
 /// <para>
-/// <b>The silence that ends a sentence has to be looked for, not waited for.</b> Frames stop
-/// arriving when somebody stops talking, so the read loop simply blocks — it cannot notice the gap
-/// it is sitting in. A ticker runs alongside and asks each assembler whether its speaker has been
-/// quiet long enough, which is the only thing that ever closes an utterance during a conversation.
+/// <b>One scan at a time per channel, fairly.</b> Every speaker is scanned for the trigger as they
+/// talk (<see cref="SpeakerListener"/>), and the recogniser reads one thing at a time for everybody,
+/// so each channel keeps one window out at once and gives the next read to whoever has been waiting
+/// longest. A window the recogniser was too busy for is offered again shortly, with more audio in it.
+/// </para>
+/// <para>
+/// <b>The end of a command has to be looked for, not waited for.</b> A speaker who stops transmitting
+/// sends no frames, so the read loop simply blocks — it cannot notice the quiet it is sitting in. A
+/// ticker runs alongside and asks each speaker whether their command has ended.
 /// </para>
 /// </remarks>
 public sealed class VoiceSessionService : IVoiceSessions, IDisposable
 {
     /// <summary>
-    /// How often to look for a speaker who has stopped talking. It bounds the delay between the end
-    /// of a sentence and the utterance being handed on, and adds to every answer's latency — but a
-    /// tick that outruns the silence gap spends wake-ups finding nothing.
+    /// How often to look for a command that has ended, and for a speaker due a scan whose frames have
+    /// stopped arriving. It bounds the delay between the end of a command and it being acted on.
     /// </summary>
-    private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// How much longer than its own duration a piece of audio may take to go out before the stream is
@@ -48,24 +52,15 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
     /// </summary>
     private static readonly TimeSpan SpeakingGrace = TimeSpan.FromSeconds(10);
 
-    /// <summary>
-    /// How much more of a sentence has to be said before an opening the recogniser did not get to is
-    /// offered again.
-    /// </summary>
-    /// <remarks>
-    /// About one recognition pass: a busy recogniser is usually busy with one other clip, so this is
-    /// roughly when it next comes free, and sooner would mostly find it still occupied.
-    /// </remarks>
-    private static readonly TimeSpan EarlyRetry = TimeSpan.FromMilliseconds(250);
+    /// <summary>How long a channel waits after the recogniser was too busy for a scan before offering another.</summary>
+    /// <remarks>Shorter than any read, longer than a frame: offering one per frame would be fifty refusals a second.</remarks>
+    private static readonly TimeSpan ScanBusyBackoff = TimeSpan.FromMilliseconds(100);
 
-    /// <summary>
-    /// How long past the first offer an opening is still worth reading early.
-    /// </summary>
-    /// <remarks>
-    /// The tone is for the moment somebody addresses the bot. Two seconds on, most sentences have
-    /// finished and are read whole anyway, and a tone that late is marking a moment already gone.
-    /// </remarks>
-    private static readonly TimeSpan EarlyWindow = TimeSpan.FromSeconds(2);
+    /// <summary>How long a channel waits after a scan failed outright before offering another.</summary>
+    private static readonly TimeSpan ScanFailedBackoff = TimeSpan.FromSeconds(2);
+
+    /// <summary>How often a command still being said is read to see whether it is already complete.</summary>
+    private static readonly TimeSpan CompletionEvery = TimeSpan.FromMilliseconds(400);
 
     private readonly DiscordSocketClient _client;
     private readonly IVoiceUtteranceSink _sink;
@@ -73,7 +68,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
     private readonly VoiceDecryptHealth _health;
     private readonly ILogger<VoiceSessionService> _logger;
     private readonly DiscordVoiceOptions _options;
-    private readonly UtteranceLimits _limits;
+    private readonly ListeningLimits _limits;
 
     private readonly ConcurrentDictionary<ulong, Session> _sessions = new();
 
@@ -99,10 +94,11 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         _health = health;
         _logger = logger;
         _options = options.Value;
-        _limits = new UtteranceLimits(
-            SilenceGap: TimeSpan.FromMilliseconds(Math.Max(100, _options.SilenceGapMs)),
-            MinDuration: TimeSpan.FromMilliseconds(Math.Max(100, _options.MinUtteranceMs)),
-            MaxDuration: TimeSpan.FromSeconds(Math.Max(1, _options.MaxUtteranceSeconds)));
+        _limits = new ListeningLimits(
+            ScanWindow: TimeSpan.FromMilliseconds(Math.Max(1000, _options.ScanWindowMs)),
+            ScanStride: TimeSpan.FromMilliseconds(Math.Max(100, _options.ScanStrideMs)),
+            CommandQuiet: TimeSpan.FromMilliseconds(Math.Max(200, _options.CommandQuietMs)),
+            MaxCommand: TimeSpan.FromSeconds(Math.Max(1, _options.MaxCommandSeconds)));
     }
 
     public bool IsEnabled => _options.Enabled;
@@ -158,9 +154,11 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             session.Start();
 
             _logger.LogInformation(
-                "Voice: listening in {Channel} ({Guild}) — silence gap {Gap}ms, utterances {Min}-{Max}",
-                channel.Name, channel.Guild.Name, _options.SilenceGapMs, _options.MinUtteranceMs,
-                _options.MaxUtteranceSeconds * 1000);
+                "Voice: listening in {Channel} ({Guild}) — scanning {Window}ms every {Stride}ms, commands "
+                + "end after {Quiet}ms quiet or {Max}s",
+                channel.Name, channel.Guild.Name, _limits.ScanWindow.TotalMilliseconds,
+                _limits.ScanStride.TotalMilliseconds, _limits.CommandQuiet.TotalMilliseconds,
+                _limits.MaxCommand.TotalSeconds);
 
             return VoiceResult<VoiceSession>.Success(session.Describe());
         }
@@ -277,7 +275,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
     private sealed class Session(
         SocketVoiceChannel channel,
         IAudioClient audio,
-        UtteranceLimits limits,
+        ListeningLimits limits,
         IVoiceUtteranceSink sink,
         DiscordVoiceOptions options,
         VoiceDecryptHealth health,
@@ -309,7 +307,13 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         private long _reciting;
         private long _recitals;
         private readonly DateTimeOffset _joinedAt = DateTimeOffset.UtcNow;
-        private long _utterances;
+        private long _captures;
+
+        /// <summary>One while a window from this channel is out being read, else zero.</summary>
+        private int _scanning;
+
+        /// <summary>No window is offered before this, after the recogniser turned one away.</summary>
+        private DateTimeOffset _scanAfter = DateTimeOffset.MinValue;
 
         /// <summary>
         /// How many audio frames have arrived, ever.
@@ -326,9 +330,6 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         /// <summary>How many of those frames carried sound, the only ones that prove the keys work.</summary>
         private long _sounded;
         private bool _warnedDeaf;
-
-        /// <summary>How much of a sentence to read early, looking for the trigger. Zero is off.</summary>
-        private readonly TimeSpan _early = TimeSpan.FromMilliseconds(Math.Max(0, options.EarlyTriggerMs));
 
         public string ChannelName => channel.Name;
 
@@ -559,7 +560,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
 
         public VoiceSession Describe() => new(
             channel.Guild.Id, channel.Id, channel.Name, _joinedAt,
-            _speakers.Count, Interlocked.Read(ref _utterances),
+            _speakers.Count, Interlocked.Read(ref _captures),
             Interlocked.Read(ref _frames), Others(), DateTimeOffset.UtcNow - _joinedAt);
 
         /// <summary>How many people other than the bot are in the channel.</summary>
@@ -594,7 +595,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             // hiding.
             string name = channel.Guild.GetUser(userId)?.DisplayName ?? userId.ToString();
             var speaker = _speakers.GetOrAdd(userId, id => new Speaker(
-                new UtteranceAssembler(id, name, channel.Guild.Id, channel.Id, limits)));
+                new SpeakerListener(id, name, channel.Guild.Id, channel.Id, limits)));
 
             _ = Task.Run(() => PumpAsync(userId, name, stream, speaker, _cts.Token));
             return Task.CompletedTask;
@@ -602,10 +603,10 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
 
         private async Task OnClientDisconnected(ulong userId)
         {
-            // Somebody who left is not coming back to finish their sentence, so what they had said is
-            // taken now rather than waiting out a silence gap that will never end.
+            // Somebody who left is not coming back to finish their command, so what they had said is
+            // taken now rather than waiting for a quiet that will never be measured.
             if (_speakers.TryRemove(userId, out Speaker? speaker))
-                await EmitAsync(speaker, force: true);
+                await CloseAsync(speaker, force: true);
         }
 
         /// <summary>Drains one speaker's stream for as long as the session lasts.</summary>
@@ -628,20 +629,21 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
                     byte[] mono = PcmDownsampler.ToMono16k(frame.Payload);
                     if (mono.Length == 0) continue;
 
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
                     VoiceUtterance? full;
                     lock (speaker.Gate)
-                        full = speaker.Assembler.Append(mono, DateTimeOffset.UtcNow);
+                        full = speaker.Listener.Append(
+                            mono, now, () => sink.IsAttending(userId, channel.Id, now));
 
-                    // Only the ceiling closes an utterance from in here; every ordinary one is closed
-                    // by the ticker, because the end of a sentence is an absence of frames and this
-                    // loop only runs when there are frames.
+                    // Only the ceiling closes a command from in here; every other one is closed by the
+                    // ticker, which also sees a speaker who has stopped sending frames.
                     if (full is not null) await HandAsync(full);
 
-                    // Looked at here rather than on the tick, because the whole value of reading a
-                    // sentence early is in when it happens: the tick runs five times a second, so
-                    // deciding there spends up to another fifth of a second before anybody hears
-                    // that they were understood. Costs one lock and a comparison per frame.
-                    else PeekAt(speaker);
+                    // Offered here rather than on the tick, because the whole value of a scan is in
+                    // when it happens: the tone for the trigger is waiting on it. Costs a lock and a
+                    // comparison per speaker per frame when nothing is due.
+                    OfferScan(now);
+                    OfferCompletion(speaker, now);
                 }
             }
             catch (OperationCanceledException) { }
@@ -652,7 +654,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             }
         }
 
-        /// <summary>Closes utterances whose speaker has gone quiet, and handles an emptied channel.</summary>
+        /// <summary>Closes commands whose speaker has gone quiet, and handles an emptied channel.</summary>
         private async Task TickAsync(CancellationToken ct)
         {
             using var timer = new PeriodicTimer(TickInterval);
@@ -660,8 +662,14 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             {
                 while (await timer.WaitForNextTickAsync(ct))
                 {
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
                     foreach (Speaker speaker in _speakers.Values)
-                        await EmitAsync(speaker, force: false);
+                    {
+                        await CloseAsync(speaker, force: false);
+                        OfferCompletion(speaker, now);
+                    }
+
+                    OfferScan(now);
 
                     WarnIfDeaf();
 
@@ -698,68 +706,129 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             channel.ConnectedUsers.All(u => u.Id == channel.Guild.CurrentUser.Id);
 
         /// <summary>
-        /// Hands over the opening of a sentence still being spoken, so being addressed can be noticed
-        /// before the speaker has finished addressing anybody.
+        /// Hands out the next window to be read for the trigger, when nothing from this channel is
+        /// being read and somebody is due.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// <b>Started and not awaited.</b> Reading it takes a recognition pass, and this is the loop
-        /// draining a live audio stream — waiting here would stop reading frames in order to look
-        /// ahead at frames already read. The copy is taken under the lock; everything after that is
-        /// off this loop.
+        /// <b>Started and not awaited.</b> Reading takes a recognition pass, and this is called from the
+        /// loops draining live audio streams — waiting here would stop reading frames in order to look
+        /// at frames already read. The copy is taken under the speaker's lock; everything after that
+        /// is off the loop.
         /// </para>
         /// <para>
-        /// <b>Offered again until it has been read</b>, every <see cref="EarlyRetry"/> for
-        /// <see cref="EarlyWindow"/>. The recogniser only reads a sentence early when it is free, and a
-        /// room with several people talking is exactly when it is not — a single offer lost to that
-        /// was a sentence that never got its tone. The sink knows which sentences it has read and
-        /// turns the rest of the offers away. One speaker's opening is never being read twice at once.
+        /// <b>Whoever has waited longest goes first.</b> The recogniser reads one window at a time for
+        /// the whole host, so a channel of four people talking at once is four speakers due and one
+        /// read, and taking them in any fixed order would leave the last of them never scanned.
         /// </para>
         /// </remarks>
-        private void PeekAt(Speaker speaker)
+        private void OfferScan(DateTimeOffset now)
         {
-            if (_early <= TimeSpan.Zero) return;
-            if (Interlocked.CompareExchange(ref speaker.Looking, 1, 0) != 0) return;
+            if (now < _scanAfter) return;
+            if (Interlocked.CompareExchange(ref _scanning, 1, 0) != 0) return;
 
-            VoiceUtterance? sofar;
-            lock (speaker.Gate)
-                sofar = speaker.Assembler.Peek(_early, EarlyRetry, _early + EarlyWindow);
+            Speaker? next = null;
+            ScanTicket? ticket = null;
 
-            if (sofar is null)
+            foreach (Speaker speaker in _speakers.Values
+                .Select(s => (Speaker: s, Since: s.UnscannedSince))
+                .Where(s => s.Since is not null)
+                .OrderBy(s => s.Since)
+                .Select(s => s.Speaker))
             {
-                Interlocked.Exchange(ref speaker.Looking, 0);
+                lock (speaker.Gate) ticket = speaker.Listener.TakeScan();
+                if (ticket is null) continue;
+
+                next = speaker;
+                break;
+            }
+
+            if (next is null || ticket is null)
+            {
+                Interlocked.Exchange(ref _scanning, 0);
                 return;
             }
 
-            _ = LookAsync(speaker, sofar);
+            _ = ScanAsync(next, ticket);
         }
 
-        private async Task LookAsync(Speaker speaker, VoiceUtterance sofar)
+        private async Task ScanAsync(Speaker speaker, ScanTicket ticket)
         {
+            VoiceScanResult result = new(VoiceScanOutcome.Failed);
             try
             {
-                await HandAsync(sofar);
+                result = await sink.OnScanAsync(ticket.Window, _cts.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Voice: sink threw scanning {Speaker}", ticket.Window.SpeakerName);
             }
             finally
             {
-                Interlocked.Exchange(ref speaker.Looking, 0);
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                lock (speaker.Gate) speaker.Listener.Scanned(ticket, result, now);
+
+                _scanAfter = result.Outcome switch
+                {
+                    VoiceScanOutcome.Busy => now + ScanBusyBackoff,
+                    VoiceScanOutcome.Failed => now + ScanFailedBackoff,
+                    _ => DateTimeOffset.MinValue,
+                };
+
+                Interlocked.Exchange(ref _scanning, 0);
             }
+
+            if (!_cts.IsCancellationRequested) OfferScan(DateTimeOffset.UtcNow);
         }
 
-        private async Task EmitAsync(Speaker speaker, bool force)
+        /// <summary>
+        /// Reads a command still being said to see whether it is already whole, and ends it there if so.
+        /// </summary>
+        /// <remarks>
+        /// Started and not awaited, for the same reason as a scan. The sink answers at once, without a
+        /// read, when nothing this host does could make a request complete early — so a host with no
+        /// completeness check pays a lock and a comparison for this and nothing else.
+        /// </remarks>
+        private void OfferCompletion(Speaker speaker, DateTimeOffset now)
+        {
+            CompletionTicket? ticket;
+            lock (speaker.Gate) ticket = speaker.Listener.TakeCompletion(now, CompletionEvery);
+
+            if (ticket is not null) _ = CompleteAsync(speaker, ticket);
+        }
+
+        private async Task CompleteAsync(Speaker speaker, CompletionTicket ticket)
+        {
+            bool complete = false;
+            try
+            {
+                complete = await sink.IsCompleteAsync(ticket.SoFar, _cts.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Voice: sink threw reading {Speaker}'s command so far", ticket.SoFar.SpeakerName);
+            }
+
+            VoiceUtterance? done;
+            lock (speaker.Gate) done = speaker.Listener.Completed(ticket, complete, DateTimeOffset.UtcNow);
+
+            if (done is not null) await HandAsync(done);
+        }
+
+        private async Task CloseAsync(Speaker speaker, bool force)
         {
             VoiceUtterance? utterance;
             lock (speaker.Gate)
-                utterance = speaker.Assembler.Close(DateTimeOffset.UtcNow, force);
+                utterance = speaker.Listener.Close(DateTimeOffset.UtcNow, force);
 
             if (utterance is not null) await HandAsync(utterance);
         }
 
         private async Task HandAsync(VoiceUtterance utterance)
         {
-            // A partial is a copy of a sentence that has not happened yet, and counting it would
-            // report a room as having said twice as much as it did.
-            if (!utterance.Partial) Interlocked.Increment(ref _utterances);
+            Interlocked.Increment(ref _captures);
 
             try
             {
@@ -770,7 +839,7 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
             {
                 // A sink that throws must not take the voice connection down with it: the person is
                 // still talking, and the next thing they say may well be handled fine.
-                logger.LogError(ex, "Voice: sink threw on an utterance from {Speaker}", utterance.SpeakerName);
+                logger.LogError(ex, "Voice: sink threw on a command from {Speaker}", utterance.SpeakerName);
             }
         }
 
@@ -781,13 +850,13 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
 
             await _cts.CancelAsync();
 
-            // Whatever each speaker had said is taken before the connection goes: it was heard, and
-            // dropping it because the bot was told to leave loses a sentence somebody had finished.
+            // A command being captured is taken before the connection goes: it was said to the bot, and
+            // dropping it because the bot was told to leave loses a request somebody had made.
             foreach (Speaker speaker in _speakers.Values)
             {
                 VoiceUtterance? tail;
                 lock (speaker.Gate)
-                    tail = speaker.Assembler.Close(DateTimeOffset.UtcNow, force: true);
+                    tail = speaker.Listener.Close(DateTimeOffset.UtcNow, force: true);
 
                 if (tail is not null)
                 {
@@ -870,16 +939,20 @@ public sealed class VoiceSessionService : IVoiceSessions, IDisposable
         }
 
         /// <summary>
-        /// One speaker's assembler and the lock over it — the read loop appends while the ticker
-        /// closes, and an assembler holding a growing buffer is not safe across the two.
+        /// One speaker's listener and the lock over it — the read loop appends while the ticker closes
+        /// and scans and completion reads come back, and a listener holding a ring of audio is not safe
+        /// across them.
         /// </summary>
-        private sealed class Speaker(UtteranceAssembler assembler)
+        private sealed class Speaker(SpeakerListener listener)
         {
-            public UtteranceAssembler Assembler { get; } = assembler;
+            public SpeakerListener Listener { get; } = listener;
             public object Gate { get; } = new();
 
-            /// <summary>One while the opening of this speaker's sentence is being read, else zero.</summary>
-            public int Looking;
+            /// <summary>Since when this speaker has been owed a scan, read under the lock.</summary>
+            public DateTimeOffset? UnscannedSince
+            {
+                get { lock (Gate) return Listener.UnscannedSince; }
+            }
         }
     }
 }

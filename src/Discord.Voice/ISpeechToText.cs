@@ -1,3 +1,4 @@
+using TheKrystalShip.Speech;
 
 namespace TheKrystalShip.Discord.Voice;
 
@@ -19,7 +20,8 @@ public interface ISpeechToText
     bool IsAvailable { get; }
 
     /// <summary>
-    /// Transcribes 16 kHz mono signed 16-bit PCM.
+    /// Reads a command — 16 kHz mono signed 16-bit PCM — with whatever the host primes the recogniser
+    /// with, waiting for the recogniser if it is busy.
     /// </summary>
     /// <remarks>
     /// Returns null when nothing was recognised, which is a normal outcome — a door closing and a
@@ -29,36 +31,88 @@ public interface ISpeechToText
     Task<string?> TranscribeAsync(VoiceUtterance utterance, CancellationToken ct = default);
 
     /// <summary>
-    /// Transcribes only if the recogniser is free this instant, and gives up rather than queueing.
+    /// Looks through a window of somebody talking for what was said and when, without waiting for
+    /// the recogniser and without priming it.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// For work that is worth doing and never worth waiting for. A recogniser can only run one pass
-    /// at a time, so anything speculative that queued would sit in front of somebody's finished
-    /// sentence — spending the wait it was added to shorten.
+    /// <b>Unprimed, always.</b> A recogniser told the name it is listening for hears that name in
+    /// breath and hiss, and a scan runs over everything everybody says.
     /// </para>
     /// <para>
     /// <b>Busy is its own answer.</b> Nothing recognised and nothing attempted call for different
-    /// things: a clip that was read and held no trigger is done with, while a clip the recogniser was
-    /// too occupied to read is still unread, and the same sentence offered again a moment later is
-    /// worth trying.
+    /// things: a window that was read and held no trigger is done with, while one the recogniser was
+    /// too occupied to read is offered again a moment later with more audio in it.
     /// </para>
     /// </remarks>
-    Task<IdleReading> TranscribeIfIdleAsync(VoiceUtterance utterance, CancellationToken ct = default);
+    Task<VoiceScan> ScanAsync(VoiceUtterance window, CancellationToken ct = default);
+}
+
+/// <summary>What a scan of one window came back with.</summary>
+/// <param name="Outcome">Whether the window was read.</param>
+/// <param name="Scan">The words and their times; empty unless it was read.</param>
+public readonly record struct VoiceScan(VoiceScanOutcome Outcome, SpeechScan Scan)
+{
+    /// <summary>The recogniser was occupied, so the window is still unread.</summary>
+    public static VoiceScan Busy => new(VoiceScanOutcome.Busy, SpeechScan.Empty);
+
+    /// <summary>The recogniser could not be asked, or did not answer.</summary>
+    public static VoiceScan Failed => new(VoiceScanOutcome.Failed, SpeechScan.Empty);
+
+    /// <summary>The window was read, and this is what it held.</summary>
+    public static VoiceScan Of(SpeechScan scan) => new(VoiceScanOutcome.Read, scan);
+}
+
+/// <summary>What became of a window offered for scanning.</summary>
+public enum VoiceScanOutcome
+{
+    /// <summary>Read, and the trigger was not in it.</summary>
+    Read,
+
+    /// <summary>Not read: the recogniser was busy. The same speaker is offered again shortly.</summary>
+    Busy,
+
+    /// <summary>Not read: the recogniser failed or does not answer scans.</summary>
+    Failed,
+
+    /// <summary>Read, and the trigger was in it.</summary>
+    Triggered,
 }
 
 /// <summary>
-/// What a recogniser made of a clip it was asked to read only if it was free.
+/// What scanning a window meant for its speaker.
 /// </summary>
-/// <param name="Read">False when the recogniser was busy and the clip was never looked at.</param>
-/// <param name="Transcript">What was recognised; null when nothing was, or nothing was read.</param>
-public readonly record struct IdleReading(bool Read, string? Transcript)
-{
-    /// <summary>The recogniser was occupied, so the clip is still unread.</summary>
-    public static IdleReading Busy => default;
+/// <param name="Outcome">Whether it was read, and whether it held the trigger.</param>
+/// <param name="CaptureFrom">
+/// For a trigger: how far into the window the command's audio begins — the end of the word before the
+/// trigger, or the start of the window when the trigger was the first thing in it.
+/// </param>
+public readonly record struct VoiceScanResult(VoiceScanOutcome Outcome, TimeSpan CaptureFrom = default);
 
-    /// <summary>The clip was read, and this is what it held.</summary>
-    public static IdleReading Of(string? transcript) => new(true, transcript);
+/// <summary>
+/// Whether a spoken request is already whole, so it can be acted on before the speaker stops talking.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Optional, and a host registers one only for requests it can judge exactly.</b> People keep
+/// talking after "hey MovieBot, pause" — to each other, about the film — and waiting for them to go
+/// quiet leaves the film playing over the very moment somebody wanted to stop it. A host that reads a
+/// closed set of verbs can say "pause" is complete the moment it is heard. A host that sends requests
+/// to a language model cannot, and registers nothing: its commands end when the speaker goes quiet.
+/// </para>
+/// <para>
+/// <b>Asked about the request, and about each leading part of it the recogniser closed with
+/// punctuation</b> — "pause it" in "pause it. Did you see that?" — because people carry straight on
+/// and a reading already holds the next sentence by the time it comes back. The longest part called
+/// whole is acted on once two readings in a row agree on it, so a word cut off mid-syllable is not
+/// taken as the request, and whatever followed it is left to the room. A clear yes or no to a staged
+/// action is complete without asking.
+/// </para>
+/// </remarks>
+public interface IVoiceCommandCompleteness
+{
+    /// <summary>Whether <paramref name="request"/>, with the trigger removed, is a whole request.</summary>
+    bool IsComplete(string request);
 }
 
 /// <summary>
@@ -75,7 +129,7 @@ public readonly record struct IdleReading(bool Read, string? Transcript)
 /// <param name="Spoken">How long the audio ran — the floor under any latency measured from it.</param>
 /// <param name="EndedAt">
 /// When the speaker stopped talking. What a person waits from is this moment, not the moment the
-/// utterance was closed a silence gap later nor the moment recognition finished, so it is the only
+/// capture was closed a quiet interval later nor the moment recognition finished, so it is the only
 /// honest zero for measuring how long a request took to act on. Null for a command not built from
 /// captured audio.
 /// </param>

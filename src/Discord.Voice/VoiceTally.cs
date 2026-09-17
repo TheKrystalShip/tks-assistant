@@ -5,11 +5,11 @@ namespace TheKrystalShip.Discord.Voice;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>"It didn't hear me" has four causes and they need telling apart.</b> Nothing arrived, nothing
-/// was recognised, nothing matched the trigger, or nothing could be answered — and from inside a
-/// voice channel all four are the same silence. Without these numbers the only way to find out which
-/// one it was is to switch on transcript logging, which writes down every private word said in the
-/// room to diagnose a problem that is usually one phrase.
+/// <b>"It didn't hear me" has several causes and they need telling apart.</b> Nothing was scanned,
+/// the recogniser was too busy to scan, the trigger was never read, the command was not recognised,
+/// or nothing could be answered — and from inside a voice channel all of them are the same silence.
+/// Without these numbers the only way to find out which is to switch on transcript logging, which
+/// writes down every private word said in the room to diagnose a problem that is usually one phrase.
 /// </para>
 /// <para>
 /// <b>Counts, not content.</b> Nothing here holds anything anybody said, which is what makes it safe
@@ -23,10 +23,19 @@ namespace TheKrystalShip.Discord.Voice;
 /// </remarks>
 public interface IVoiceTally
 {
-    /// <summary>An utterance reached the recogniser.</summary>
-    void Heard();
+    /// <summary>A window of somebody talking was read for the trigger.</summary>
+    void Scanned();
 
-    /// <summary>The recogniser found words in it.</summary>
+    /// <summary>A window was offered and the recogniser was too busy to read it.</summary>
+    void ScanBusy();
+
+    /// <summary>A scan found the trigger.</summary>
+    void Triggered();
+
+    /// <summary>A command was captured and read.</summary>
+    void Captured();
+
+    /// <summary>The recogniser found words in a captured command.</summary>
     void Recognised();
 
     /// <summary>The words were addressed to the bot, whether by trigger or as a continuation.</summary>
@@ -34,6 +43,9 @@ public interface IVoiceTally
 
     /// <summary>A complete request was handed on to be answered.</summary>
     void Answered();
+
+    /// <summary>A request was acted on before its speaker stopped talking, because it was already whole.</summary>
+    void CompletedEarly();
 
     /// <summary>The recogniser handed back the vocabulary it was primed with instead of speech.</summary>
     void Echoed();
@@ -45,13 +57,18 @@ public interface IVoiceTally
 /// <summary>
 /// What became of everything heard.
 /// </summary>
-/// <param name="Heard">Utterances that reached the recogniser.</param>
+/// <param name="Scanned">Windows read for the trigger.</param>
+/// <param name="ScanBusy">Windows the recogniser was too busy to read, each offered again later.</param>
+/// <param name="Triggered">Scans that found the trigger.</param>
+/// <param name="Captured">Commands captured and read.</param>
 /// <param name="Recognised">Those the recogniser found any words in.</param>
 /// <param name="Addressed">Those addressed to the bot.</param>
 /// <param name="Answered">Complete requests handed on.</param>
+/// <param name="CompletedEarly">Requests acted on before their speaker went quiet.</param>
 /// <param name="Echoed">Transcripts discarded as the primed vocabulary coming back.</param>
 public sealed record VoiceCounts(
-    long Heard, long Recognised, long Addressed, long Answered, long Echoed)
+    long Scanned, long ScanBusy, long Triggered, long Captured, long Recognised, long Addressed,
+    long Answered, long CompletedEarly, long Echoed)
 {
     /// <summary>
     /// The one-line reading of these numbers, for somebody who is not going to interpret them.
@@ -59,16 +76,19 @@ public sealed record VoiceCounts(
     /// <remarks>
     /// Each case is a different thing to go and do, which is the entire point of counting separately.
     /// Deliberately says nothing when the numbers are healthy: a diagnosis printed beside a working
-    /// system is noise, and a diagnosis on two utterances is a guess.
+    /// system is noise, and a diagnosis on two scans is a guess.
     /// </remarks>
     public string? Diagnosis => this switch
     {
-        { Heard: < 5 } => null,
-        { Recognised: 0 } => "Nothing is being recognised — check the model is loaded and that people are audible.",
-        { Addressed: 0 } => "Speech is recognised but nothing matches the trigger — switch on transcript "
-                            + "logging to see how the phrase is being heard, then add that spelling.",
-        { Answered: 0 } => "The bot is being addressed but no request completes — people may be pausing "
-                           + "long enough to be cut off mid-sentence.",
+        { Scanned: < 5, ScanBusy: < 5 } => null,
+        { Scanned: 0 } => "Nothing has been read for the trigger — check the speech daemon answers scans.",
+        _ when ScanBusy > Scanned => "The recogniser is too busy to look for the trigger most of the time, "
+                                     + "so being addressed may be missed or noticed late.",
+        { Triggered: 0, Captured: 0 } => "People are being heard but the trigger has never been read — "
+                                         + "switch on transcript logging at debug level to see how the phrase "
+                                         + "is being heard, then add that spelling.",
+        { Captured: > 0, Answered: 0 } => "The bot is being addressed but no request completes — people may be "
+                                          + "pausing long enough to be cut off mid-sentence.",
         _ => null,
     };
 }
@@ -76,18 +96,27 @@ public sealed record VoiceCounts(
 /// <summary>The counts, kept in memory for the life of the process.</summary>
 public sealed class VoiceTally : IVoiceTally
 {
-    private long _heard, _recognised, _addressed, _answered, _echoed;
+    private long _scanned, _scanBusy, _triggered, _captured, _recognised, _addressed, _answered,
+        _completedEarly, _echoed;
 
-    public void Heard() => Interlocked.Increment(ref _heard);
+    public void Scanned() => Interlocked.Increment(ref _scanned);
+    public void ScanBusy() => Interlocked.Increment(ref _scanBusy);
+    public void Triggered() => Interlocked.Increment(ref _triggered);
+    public void Captured() => Interlocked.Increment(ref _captured);
     public void Recognised() => Interlocked.Increment(ref _recognised);
     public void Addressed() => Interlocked.Increment(ref _addressed);
     public void Answered() => Interlocked.Increment(ref _answered);
+    public void CompletedEarly() => Interlocked.Increment(ref _completedEarly);
     public void Echoed() => Interlocked.Increment(ref _echoed);
 
     public VoiceCounts Read() => new(
-        Interlocked.Read(ref _heard),
+        Interlocked.Read(ref _scanned),
+        Interlocked.Read(ref _scanBusy),
+        Interlocked.Read(ref _triggered),
+        Interlocked.Read(ref _captured),
         Interlocked.Read(ref _recognised),
         Interlocked.Read(ref _addressed),
         Interlocked.Read(ref _answered),
+        Interlocked.Read(ref _completedEarly),
         Interlocked.Read(ref _echoed));
 }

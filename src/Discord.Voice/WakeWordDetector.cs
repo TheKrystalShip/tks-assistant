@@ -17,10 +17,9 @@ namespace TheKrystalShip.Discord.Voice;
 /// <para>
 /// <b>The trigger is found anywhere in what was said, and the request is whatever follows it.</b>
 /// People lead into addressing an assistant — "okay, let me try this — hey assistant, restart
-/// factorio" is one breath and therefore one utterance, and requiring the trigger to come first
-/// refuses it. Utterance boundaries here are drawn by silence, which is a fact about this pipeline
-/// and not about how anybody speaks; a device that listens continuously has no notion of what came
-/// before its wake word, and neither should this.
+/// factorio" is one breath, and a scan window or a capture holds whatever of it fell inside, so
+/// requiring the trigger to come first refuses it. A device that listens continuously has no notion
+/// of what came before its wake word, and neither should this.
 /// </para>
 /// <para>
 /// The cost is a phrase like "so I said hey assistant and nothing happened", which is somebody
@@ -78,17 +77,35 @@ public sealed class WakeWordDetector
     /// An empty command is a real answer, not a failure: somebody said the trigger and nothing else,
     /// which is a person waiting to be listened to rather than a person asking for nothing.
     /// </remarks>
-    public string? Match(string? transcript)
+    public string? Match(string? transcript) => Locate(transcript)?.Request;
+
+    /// <summary>
+    /// Where in <paramref name="transcript"/> the trigger that addresses the bot begins, and what was
+    /// asked after it. Null when it was not addressed to the bot.
+    /// </summary>
+    /// <remarks>
+    /// The position is a character index into the transcript as given, so it can be turned into a
+    /// time with the recogniser's word timings — which is how a scan says where a command starts.
+    /// </remarks>
+    public TriggerLocation? Locate(string? transcript)
     {
         if (string.IsNullOrWhiteSpace(transcript)) return null;
 
-        string[] words = transcript.Split(
-            (char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // Each word with where it starts, so the match can be reported as a place in the text.
+        List<(string Word, int At)> spans = [];
+        for (int i = 0; i < transcript.Length;)
+        {
+            while (i < transcript.Length && char.IsWhiteSpace(transcript[i])) i++;
+            int start = i;
+            while (i < transcript.Length && !char.IsWhiteSpace(transcript[i])) i++;
+            if (i > start) spans.Add((transcript[start..i], start));
+        }
 
         // Normalised once: the inner loop would otherwise re-normalise the same word for every
         // trigger and every start position it appears at.
-        string[] normalised = [.. words.Select(Normalize)];
+        string[] normalised = [.. spans.Select(s => Normalize(s.Word))];
 
+        int bestStart = -1;
         int bestEnd = -1;
         foreach (string[] trigger in _triggers)
         {
@@ -103,36 +120,44 @@ public sealed class WakeWordDetector
                 // Latest wins across every trigger, not merely within one, so a long trigger early in
                 // the sentence cannot beat a short one said later — the later one is the one somebody
                 // meant.
-                bestEnd = Math.Max(bestEnd, start + trigger.Length);
+                if (start + trigger.Length > bestEnd)
+                {
+                    bestEnd = start + trigger.Length;
+                    bestStart = start;
+                }
+
                 break;
             }
         }
 
         if (bestEnd < 0) return null;
 
-        return string.Join(' ', words[bestEnd..]).Trim(RequestEdges);
+        string request = string.Join(' ', spans[bestEnd..].Select(s => s.Word)).Trim(RequestEdges);
+        return new TriggerLocation(spans[bestStart].At, request);
     }
 
     /// <summary>
-    /// What was asked in a sentence whose opening carried the trigger when the whole of it does not.
+    /// What was asked in a command whose scan carried the trigger when the command's own reading does
+    /// not.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Whisper reads the opening of a sentence and the whole sentence as two separate clips, and the
-    /// same sound can come back as a word in one and as something else in the other: measured, "hey
-    /// MovieBot" read early as the trigger and in full as "How you movie bought?". The early reading
-    /// already decided the sentence was addressed to the bot, and a tone has told the speaker so.
+    /// Whisper reads the scan window and the captured command as two separate clips, one unprimed and
+    /// one primed, and the same sound can come back as a word in one and as something else in the
+    /// other: measured, "hey MovieBot" read as the trigger in one clip and as "How you movie bought?"
+    /// in the other. The scan already decided the command was addressed to the bot, and a tone has
+    /// told the speaker so.
     /// </para>
     /// <para>
-    /// The request is found by where the opening's request begins in the whole sentence, since the
-    /// words after the trigger are ordinary ones the two readings agree on. When the opening held
-    /// nothing after the trigger, or its first word is not found — the opening can end in half a
-    /// word — the whole sentence is the request. A mangled trigger in front of a request is a few
-    /// words of noise to whatever reads it next; dropping the request is not recoverable.
+    /// The request is found by where the scan's request begins in the command, since the words after
+    /// the trigger are ordinary ones the two readings agree on. When the scan held nothing after the
+    /// trigger, or its first word is not found — a window can end in half a word — the whole command
+    /// is the request. A mangled trigger in front of a request is a few words of noise to whatever
+    /// reads it next; dropping the request is not recoverable.
     /// </para>
     /// </remarks>
-    /// <param name="transcript">The whole sentence, which the trigger was not found in.</param>
-    /// <param name="openingRequest">What <see cref="Match"/> returned for the opening.</param>
+    /// <param name="transcript">The command, which the trigger was not found in.</param>
+    /// <param name="openingRequest">What <see cref="Match"/> returned for the scan.</param>
     public string Recover(string transcript, string openingRequest)
     {
         string[] words = transcript.Split(
@@ -166,3 +191,8 @@ public sealed class WakeWordDetector
         return builder.ToString();
     }
 }
+
+/// <summary>Where a trigger was found, and what followed it.</summary>
+/// <param name="Index">The character in the transcript the trigger's first word starts at.</param>
+/// <param name="Request">What was asked after it; empty when the trigger was all that was said.</param>
+public sealed record TriggerLocation(int Index, string Request);

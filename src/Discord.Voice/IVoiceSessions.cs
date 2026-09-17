@@ -144,7 +144,7 @@ public interface IVoiceRecital : IDisposable
 /// <param name="ChannelName">That channel's name, for a message somebody reads.</param>
 /// <param name="JoinedAt">When the bot joined.</param>
 /// <param name="Speakers">How many people it currently has audio streams for.</param>
-/// <param name="Utterances">How many utterances it has assembled since joining.</param>
+/// <param name="Captures">How many commands it has captured since joining.</param>
 /// <param name="Frames">
 /// How many audio frames have arrived. Zero, with people in the channel and time gone by, is the one
 /// failure this surface cannot otherwise show: connected and receiving nothing looks identical to
@@ -158,7 +158,7 @@ public sealed record VoiceSession(
     string ChannelName,
     DateTimeOffset JoinedAt,
     int Speakers,
-    long Utterances,
+    long Captures,
     long Frames = 0,
     int Others = 0,
     TimeSpan For = default)
@@ -177,21 +177,40 @@ public sealed record VoiceSession(
 }
 
 /// <summary>
-/// Where a finished utterance goes.
+/// What the session hands audio to: windows to look through, commands to act on.
 /// </summary>
 /// <remarks>
-/// The seam between capturing speech and understanding it. Capture knows nothing about recognition,
-/// which is what lets the recogniser be replaced, run elsewhere, or be absent entirely without the
-/// voice connection knowing.
+/// <para>
+/// The seam between capturing speech and understanding it. The session knows how audio is cut into
+/// windows and commands and nothing about recognition, which is what lets the recogniser be replaced,
+/// run elsewhere, or be absent entirely without the voice connection knowing.
+/// </para>
+/// <para>
+/// Nothing here may throw. Everything is called off the loops draining live audio streams, but a
+/// session reads one window at a time for the whole channel, so a slow answer is a slow channel.
+/// </para>
 /// </remarks>
 public interface IVoiceUtteranceSink
 {
     /// <summary>
-    /// Takes one finished utterance.
+    /// Reads a window of somebody talking for the trigger, and does what being addressed does at the
+    /// moment it is heard — the tone, and stopping the bot mid-answer.
     /// </summary>
-    /// <remarks>
-    /// Must not throw and must not block the capture path: it is called from the loop draining a live
-    /// audio stream, and time spent here is time frames are not being read.
-    /// </remarks>
+    ValueTask<VoiceScanResult> OnScanAsync(VoiceUtterance window, CancellationToken ct = default);
+
+    /// <summary>
+    /// Whether the bot is waiting on this speaker, so that the next thing they say is for it without
+    /// the trigger. Asked for every voiced frame of a speaker not already being captured, so it reads
+    /// state and nothing else.
+    /// </summary>
+    bool IsAttending(ulong speakerId, ulong channelId, DateTimeOffset now);
+
+    /// <summary>
+    /// Whether a command still being said is already a whole request, so it can be acted on without
+    /// waiting for its speaker to go quiet. False at once when nothing could make it so.
+    /// </summary>
+    ValueTask<bool> IsCompleteAsync(VoiceUtterance soFar, CancellationToken ct = default);
+
+    /// <summary>Takes one finished command.</summary>
     ValueTask OnUtteranceAsync(VoiceUtterance utterance, CancellationToken ct = default);
 }

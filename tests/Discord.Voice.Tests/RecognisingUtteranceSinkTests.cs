@@ -6,6 +6,8 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
+using TheKrystalShip.Speech;
+
 using Xunit;
 
 namespace TheKrystalShip.Discord.Voice.Tests;
@@ -395,155 +397,118 @@ public class RecognisingUtteranceSinkTests
             Arg.Any<ulong>(), Arg.Any<VoiceChime>(), Arg.Any<CancellationToken>());
     }
 
-    /// <summary>Feeds the opening of a sentence somebody is still in the middle of saying.</summary>
-    private async Task StartSayingAsync(
-        RecognisingUtteranceSink sink, string sofar, ulong speaker = 1)
+    /// <summary>
+    /// A scan of one window, read as <paramref name="tokens"/>: each token's text and when whisper
+    /// placed it, joined into the scan's text the way the daemon joins them.
+    /// </summary>
+    private async Task<VoiceScanResult> ScanAsync(
+        RecognisingUtteranceSink sink, ulong speaker, params (string Text, int StartMs, int EndMs)[] tokens)
+    {
+        var window = new VoiceUtterance(
+            speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
+            Audio: new byte[96000], Duration: TimeSpan.FromSeconds(3), StartedAt: DateTimeOffset.MinValue);
+
+        var scan = new SpeechScan(
+            string.Concat(tokens.Select(t => t.Text)),
+            [.. tokens.Select(t => new SpokenToken(t.Text, t.StartMs, t.EndMs))]);
+
+        _speech.ScanAsync(window, Arg.Any<CancellationToken>()).Returns(VoiceScan.Of(scan));
+        return await sink.OnScanAsync(window);
+    }
+
+    /// <summary>A command a scan started, with the transcript its own reading produces.</summary>
+    private async Task SayTriggeredAsync(RecognisingUtteranceSink sink, string transcript, ulong speaker = 1)
     {
         var utterance = new VoiceUtterance(
             speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
-            Audio: [], Duration: TimeSpan.FromMilliseconds(1500), StartedAt: DateTimeOffset.UtcNow,
-            Truncated: false, Partial: true);
+            Audio: new byte[64000], Duration: TimeSpan.FromSeconds(2), StartedAt: DateTimeOffset.UtcNow,
+            Triggered: true);
 
-        _speech.TranscribeIfIdleAsync(utterance, Arg.Any<CancellationToken>()).Returns(IdleReading.Of(sofar));
+        _speech.TranscribeAsync(utterance, Arg.Any<CancellationToken>()).Returns(transcript);
         await sink.OnUtteranceAsync(utterance);
     }
 
-    /// <summary>The opening of one sentence, offered with however much of it has been said so far.</summary>
-    private static VoiceUtterance Opening(DateTimeOffset startedAt, int milliseconds) => new(
-        1, "speaker1", GuildId: 7, ChannelId: 9,
-        Audio: [], Duration: TimeSpan.FromMilliseconds(milliseconds), StartedAt: startedAt, Partial: true);
-
     [Fact]
-    public async Task BeingAddressedIsNoticedBeforeTheSentenceIsFinished()
+    public async Task ATriggerSaidMidConversationIsAnsweredWithTheToneAtOnce()
     {
-        // The whole point: the tone that says "go ahead" arrives while somebody is still talking,
-        // rather than after they have already said everything they wanted to.
+        // The whole point: open microphones, nobody pausing, and the tone that says "go ahead" arriving
+        // while they are still talking rather than after the room next goes quiet.
         RecognisingUtteranceSink sink = Sink();
 
-        await StartSayingAsync(sink, "Hey assistant, is min");
+        VoiceScanResult result = await ScanAsync(sink, 1,
+            (" and", 60, 250), (" he", 250, 390), (" laughed", 760, 1060), (".", 1780, 1780),
+            (" Hey", 2380, 2380), (" assistant", 2390, 2550), (" pause", 2550, 2700));
 
+        result.Outcome.Should().Be(VoiceScanOutcome.Triggered);
+        await Task.Delay(50);
         await _chimes.Received(1).PlayAsync(7, VoiceChime.Listening, Arg.Any<CancellationToken>());
+        _tally.Read().Triggered.Should().Be(1);
     }
 
     [Fact]
-    public async Task AnOpeningNotAddressedToTheBotIsSilent()
+    public async Task TheCommandStartsWhereTheWordBeforeTheTriggerEnded()
+    {
+        // Whisper put "Hey" 580 ms after it was said. Starting there would cut "hey assist" off the
+        // command; the end of the word before it was right.
+        RecognisingUtteranceSink sink = Sink();
+
+        VoiceScanResult result = await ScanAsync(sink, 1,
+            (" me", 1720, 1720), (".", 1780, 1780), (" Hey", 2380, 2380), (" assistant", 2390, 2550));
+
+        result.CaptureFrom.Should().Be(TimeSpan.FromMilliseconds(1780));
+    }
+
+    [Fact]
+    public async Task ConversationScannedWithoutTheTriggerIsSilentAndDecidesNothing()
     {
         RecognisingUtteranceSink sink = Sink();
 
-        await StartSayingAsync(sink, "so then I told him that the");
+        VoiceScanResult result = await ScanAsync(sink, 1, (" so", 0, 200), (" then", 200, 400), (" I", 400, 500));
 
+        result.Outcome.Should().Be(VoiceScanOutcome.Read);
         await _chimes.DidNotReceive().PlayAsync(
             Arg.Any<ulong>(), Arg.Any<VoiceChime>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ReadingAheadDecidesNothing()
-    {
-        // The property the whole mechanism rests on. Half a sentence must never reach the
-        // assistant, be counted, or open a window — it is an instruction nobody has finished giving,
-        // and the complete copy arrives a moment later.
-        RecognisingUtteranceSink sink = Sink();
-
-        await StartSayingAsync(sink, "Hey assistant, uninstall min");
-
+        _sessions.DidNotReceive().StopSpeaking(Arg.Any<ulong>());
         _dispatched.Should().BeEmpty();
-        _tally.Read().Heard.Should().Be(0);
-        _tally.Read().Addressed.Should().Be(0);
+        _tally.Read().Scanned.Should().Be(1);
     }
 
     [Fact]
-    public async Task ABusyRecogniserSkipsTheLookAheadRatherThanQueueing()
+    public async Task AScanTheRecogniserWasTooBusyForIsReportedBusy()
     {
-        // Somebody's finished sentence is always worth more than a look at an unfinished one.
+        // Busy is not "nothing said": the window is still unread and is offered again with more in it.
         RecognisingUtteranceSink sink = Sink();
-        VoiceUtterance opening = Opening(DateTimeOffset.UtcNow, 1500);
-        _speech.TranscribeIfIdleAsync(opening, Arg.Any<CancellationToken>()).Returns(IdleReading.Busy);
+        _speech.ScanAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>()).Returns(VoiceScan.Busy);
 
-        await sink.OnUtteranceAsync(opening);
+        VoiceScanResult result = await sink.OnScanAsync(new VoiceUtterance(
+            1, "speaker1", 7, 9, new byte[96000], TimeSpan.FromSeconds(3), DateTimeOffset.MinValue));
 
-        await _chimes.DidNotReceive().PlayAsync(
-            Arg.Any<ulong>(), Arg.Any<VoiceChime>(), Arg.Any<CancellationToken>());
-        _dispatched.Should().BeEmpty();
+        result.Outcome.Should().Be(VoiceScanOutcome.Busy);
+        _tally.Read().ScanBusy.Should().Be(1);
+        _tally.Read().Scanned.Should().Be(0);
     }
 
     [Fact]
-    public async Task AnOpeningTheRecogniserWasTooBusyToReadIsReadWhenOfferedAgain()
+    public async Task ARecogniserThatCannotScanIsReportedFailed()
     {
-        // A room with several people talking is exactly when the recogniser is occupied, and a
-        // single skipped look was a sentence that never got its tone.
         RecognisingUtteranceSink sink = Sink();
-        DateTimeOffset startedAt = DateTimeOffset.UtcNow;
+        _speech.ScanAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>()).Returns(VoiceScan.Failed);
 
-        VoiceUtterance first = Opening(startedAt, 1500);
-        _speech.TranscribeIfIdleAsync(first, Arg.Any<CancellationToken>()).Returns(IdleReading.Busy);
-        await sink.OnUtteranceAsync(first);
+        VoiceScanResult result = await sink.OnScanAsync(new VoiceUtterance(
+            1, "speaker1", 7, 9, new byte[96000], TimeSpan.FromSeconds(3), DateTimeOffset.MinValue));
 
-        VoiceUtterance again = Opening(startedAt, 1750);
-        _speech.TranscribeIfIdleAsync(again, Arg.Any<CancellationToken>())
-            .Returns(IdleReading.Of("Hey assistant, pause the"));
-        await sink.OnUtteranceAsync(again);
-
-        await _chimes.Received(1).PlayAsync(7, VoiceChime.Listening, Arg.Any<CancellationToken>());
+        result.Outcome.Should().Be(VoiceScanOutcome.Failed);
     }
 
     [Fact]
-    public async Task AnOpeningAlreadyReadIsNotReadAgain()
+    public async Task ATriggerScannedAndMisheardInTheCommandIsStillAnswered()
     {
-        // Every look is a recognition pass, and the answer is already in. An opening read with no
-        // trigger in it is read, not skipped.
-        RecognisingUtteranceSink sink = Sink();
-        DateTimeOffset startedAt = DateTimeOffset.UtcNow;
-        _speech.TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>())
-            .Returns(IdleReading.Of("so then I told him"));
-
-        await sink.OnUtteranceAsync(Opening(startedAt, 1500));
-        await sink.OnUtteranceAsync(Opening(startedAt, 1750));
-        await sink.OnUtteranceAsync(Opening(startedAt, 2000));
-
-        await _speech.Received(1).TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task TheNextSentenceHasItsOpeningReadAfresh()
-    {
-        RecognisingUtteranceSink sink = Sink();
-        DateTimeOffset startedAt = DateTimeOffset.UtcNow;
-        _speech.TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>())
-            .Returns(IdleReading.Of("so then I told him"));
-
-        await sink.OnUtteranceAsync(Opening(startedAt, 1500));
-        await sink.OnUtteranceAsync(Opening(startedAt.AddSeconds(5), 1500));
-
-        await _speech.Received(2).TranscribeIfIdleAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>());
-    }
-
-    /// <summary>The opening and the whole of one sentence, which share when it started.</summary>
-    private async Task SaySentenceAsync(
-        RecognisingUtteranceSink sink, string opening, string whole, DateTimeOffset startedAt, ulong speaker = 1)
-    {
-        var partial = new VoiceUtterance(
-            speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
-            Audio: [], Duration: TimeSpan.FromMilliseconds(1500), StartedAt: startedAt, Partial: true);
-        _speech.TranscribeIfIdleAsync(partial, Arg.Any<CancellationToken>()).Returns(IdleReading.Of(opening));
-        await sink.OnUtteranceAsync(partial);
-
-        var complete = new VoiceUtterance(
-            speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
-            Audio: [], Duration: TimeSpan.FromSeconds(4), StartedAt: startedAt);
-        _speech.TranscribeAsync(complete, Arg.Any<CancellationToken>()).Returns(whole);
-        await sink.OnUtteranceAsync(complete);
-    }
-
-    [Fact]
-    public async Task ATriggerHeardEarlyAndMisheardInFullIsStillAnswered()
-    {
-        // Measured: the opening read "Hey MovieBot, Download", the whole sentence "How you movie
-        // bought? Download the second Pirates of the Caribbean movie." The tone had played, and
-        // nothing answered.
+        // Measured: one reading "Hey MovieBot, Download", the other "How you movie bought? Download the
+        // second Pirates of the Caribbean movie." The tone had played, and nothing answered.
         RecognisingUtteranceSink sink = Sink();
 
-        await SaySentenceAsync(sink, "Hey assistant, download",
-            "How you assist then? Download the second Pirates of the Caribbean movie.", DateTimeOffset.UtcNow);
+        await ScanAsync(sink, 1, (" Hey", 0, 100), (" assistant", 100, 600), (",", 600, 600), (" download", 600, 900));
+        await SayTriggeredAsync(sink, "How you assist then? Download the second Pirates of the Caribbean movie.");
 
         _dispatched.Should().ContainSingle();
         _dispatched[0].Text.Should().Be("Download the second Pirates of the Caribbean movie");
@@ -551,41 +516,184 @@ public class RecognisingUtteranceSinkTests
     }
 
     [Fact]
-    public async Task AnEarlyTriggerWithNothingAfterItPassesOnTheWholeSentence()
+    public async Task AScannedTriggerWithNothingAfterItPassesOnTheWholeCommand()
     {
         // No word to find the request by, and a few words of noise in front of a request cost less
         // than the request.
         RecognisingUtteranceSink sink = Sink();
 
-        await SaySentenceAsync(sink, "Hey assistant.", "Hey a sister, restart factorio.", DateTimeOffset.UtcNow);
+        await ScanAsync(sink, 1, (" Hey", 2000, 2100), (" assistant", 2100, 2600), (".", 2600, 2600));
+        await SayTriggeredAsync(sink, "Hey a sister, restart factorio.");
 
         _dispatched.Should().ContainSingle();
         _dispatched[0].Text.Should().Be("Hey a sister, restart factorio");
     }
 
     [Fact]
-    public async Task AnEarlyTriggerDoesNotClaimALaterSentence()
+    public async Task ACommandAScanStartedDoesNotStopTheBotASecondTime()
     {
+        // The scan already stopped the answer. Stopping again when the command is read would cut off
+        // whatever the bot started saying in between, which nobody cut into.
         RecognisingUtteranceSink sink = Sink();
-        var opened = DateTimeOffset.UtcNow;
 
-        await StartSayingAsync(sink, "Hey assistant, stop");
-        await SaySentenceAsync(sink, "so anyway", "so anyway, what did you think", opened.AddSeconds(30));
+        await ScanAsync(sink, 1, (" Hey", 0, 100), (" assistant", 100, 600), (" pause", 600, 900));
+        await SayTriggeredAsync(sink, "Hey assistant, pause the film");
 
+        _sessions.Received(1).StopSpeaking(7);
+        _dispatched.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ATriggerAloneThatWasScannedIsNotTonedTwice()
+    {
+        // The tone played when the scan found the trigger. The door is held open without a second one.
+        RecognisingUtteranceSink sink = Sink();
+
+        await ScanAsync(sink, 1, (" Hey", 0, 100), (" assistant", 100, 600));
+        await SayTriggeredAsync(sink, "Hey assistant.");
+        await Task.Delay(50);
+
+        await _chimes.Received(1).PlayAsync(7, VoiceChime.Listening, Arg.Any<CancellationToken>());
+        sink.IsAttending(1, 9, DateTimeOffset.UtcNow).Should().BeTrue();
         _dispatched.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task TheWholeSentenceIsStillReadAfterItWasNoticedEarly()
+    public async Task ATriggerFollowedByNothingRecognisableKeepsTheDoorOpen()
     {
-        // The look ahead is additive. What it must not do is consume the request.
+        // The tone told them they were heard. Closing on a mumble would answer that with silence.
         RecognisingUtteranceSink sink = Sink();
 
-        await StartSayingAsync(sink, "Hey assistant, stop min");
-        await SayAsync(sink, "Hey assistant, stop minecraft");
+        await ScanAsync(sink, 1, (" Hey", 0, 100), (" assistant", 100, 600));
+        await SayTriggeredAsync(sink, "");
 
-        _dispatched.Should().ContainSingle();
-        _dispatched[0].Text.Should().Be("stop minecraft");
+        sink.IsAttending(1, 9, DateTimeOffset.UtcNow).Should().BeTrue();
+    }
+
+    [Fact]
+    public void NobodyIsAttendedToUntilTheBotIsWaitingOnThem()
+    {
+        RecognisingUtteranceSink sink = Sink();
+
+        sink.IsAttending(1, 9, DateTimeOffset.UtcNow).Should().BeFalse();
+
+        _attention.Expect(1, 9, new VoiceWaiting(VoiceWaitingFor.Answer, DateTimeOffset.UtcNow.AddSeconds(20)));
+
+        sink.IsAttending(1, 9, DateTimeOffset.UtcNow).Should().BeTrue();
+        sink.IsAttending(2, 9, DateTimeOffset.UtcNow).Should().BeFalse("the window is the asked person's");
+        _attention.Peek(1, 9, DateTimeOffset.UtcNow).Should().NotBeNull("asking whether it is open does not spend it");
+    }
+
+    /// <summary>A command still being said, with the transcript a completion read of it produces.</summary>
+    private async Task<bool> SoFarAsync(RecognisingUtteranceSink sink, int bytes, string transcript, ulong speaker = 1)
+    {
+        var soFar = new VoiceUtterance(
+            speaker, $"speaker{speaker}", GuildId: 7, ChannelId: 9,
+            Audio: new byte[bytes], Duration: TimeSpan.FromSeconds(bytes / 32000.0),
+            StartedAt: DateTimeOffset.UtcNow, Partial: true, Triggered: true);
+
+        _speech.TranscribeAsync(soFar, Arg.Any<CancellationToken>()).Returns(transcript);
+        return await sink.IsCompleteAsync(soFar);
+    }
+
+    private sealed class Verbs(params string[] complete) : IVoiceCommandCompleteness
+    {
+        public bool IsComplete(string request) => complete.Contains(request, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private RecognisingUtteranceSink SinkWith(IVoiceCommandCompleteness completeness) =>
+        new(_speech, _queue, _tally, _attention, _chimes, () => _sessions,
+            Options.Create(new DiscordVoiceOptions { Triggers = "hey assistant" }),
+            NullLogger<RecognisingUtteranceSink>.Instance, completeness);
+
+    [Fact]
+    public async Task WithoutACompletenessCheckACommandIsNeverReadEarly()
+    {
+        // A host that sends requests to a model cannot tell a whole one from half of one, and a read
+        // that decides nothing is a read in front of somebody else's command.
+        RecognisingUtteranceSink sink = Sink();
+
+        (await SoFarAsync(sink, 32000, "Hey assistant, pause")).Should().BeFalse();
+
+        await _speech.DidNotReceive().TranscribeAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AWholeVerbReadTheSameTwiceIsCompleteBeforeTheSpeakerStops()
+    {
+        // "Hey MovieBot, pause" and then the room keeps talking: the film should stop now, not when
+        // everybody next goes quiet.
+        RecognisingUtteranceSink sink = SinkWith(new Verbs("pause"));
+
+        (await SoFarAsync(sink, 32000, "Hey assistant, pause")).Should().BeFalse("one reading may be a word cut off");
+        (await SoFarAsync(sink, 44800, "Hey assistant, pause.")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AVerbFollowedStraightAwayByMoreTalkIsCompleteAtItsFullStop()
+    {
+        // Measured on hotbox: people carry on at once, every reading already held the next sentence,
+        // and no two readings of the request alone ever came back.
+        RecognisingUtteranceSink sink = SinkWith(new Verbs("pause it"));
+
+        (await SoFarAsync(sink, 48000, "Hey assistant, pause it. Did you")).Should().BeFalse();
+        (await SoFarAsync(sink, 64000, "Hey assistant, pause it. Did you see the part")).Should().BeTrue();
+
+        var ended = new VoiceUtterance(
+            1, "speaker1", GuildId: 7, ChannelId: 9, Audio: new byte[64000],
+            Duration: TimeSpan.FromSeconds(2), StartedAt: DateTimeOffset.UtcNow, Triggered: true);
+        await sink.OnUtteranceAsync(ended);
+
+        _dispatched.Should().ContainSingle().Which.Text.Should().Be("pause it", "what followed was said to the room");
+    }
+
+    [Fact]
+    public async Task AVerbRunningOnWithoutABoundaryIsNotCutShort()
+    {
+        // "Pause it when he gets there" is not a request to pause now.
+        RecognisingUtteranceSink sink = SinkWith(new Verbs("pause it"));
+
+        (await SoFarAsync(sink, 48000, "Hey assistant, pause it when he")).Should().BeFalse();
+        (await SoFarAsync(sink, 64000, "Hey assistant, pause it when he gets there")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ARequestStillGrowingIsNotComplete()
+    {
+        RecognisingUtteranceSink sink = SinkWith(new Verbs("pause"));
+
+        (await SoFarAsync(sink, 32000, "Hey assistant, pause")).Should().BeFalse();
+        (await SoFarAsync(sink, 44800, "Hey assistant, pause it for a")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TheCommandACompletionEndedIsNotReadAThirdTime()
+    {
+        RecognisingUtteranceSink sink = SinkWith(new Verbs("pause"));
+
+        await SoFarAsync(sink, 32000, "Hey assistant, pause");
+        await SoFarAsync(sink, 44800, "Hey assistant, pause");
+
+        var ended = new VoiceUtterance(
+            1, "speaker1", GuildId: 7, ChannelId: 9, Audio: new byte[44800],
+            Duration: TimeSpan.FromSeconds(1.4), StartedAt: DateTimeOffset.UtcNow, Triggered: true);
+        await sink.OnUtteranceAsync(ended);
+
+        _dispatched.Should().ContainSingle().Which.Text.Should().Be("pause");
+        await _speech.Received(2).TranscribeAsync(Arg.Any<VoiceUtterance>(), Arg.Any<CancellationToken>());
+        _tally.Read().CompletedEarly.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AClearYesToAStagedActionIsCompleteWithoutAHostCheck()
+    {
+        RecognisingUtteranceSink sink = Sink();
+        _attention.Expect(1, 9, new VoiceWaiting(
+            VoiceWaitingFor.Confirmation, DateTimeOffset.UtcNow.AddSeconds(20), ["abc123"]));
+
+        (await SoFarAsync(sink, 24000, "Yes, go ahead")).Should().BeFalse();
+        (await SoFarAsync(sink, 32000, "Yes, go ahead.")).Should().BeTrue();
+        _attention.Peek(1, 9, DateTimeOffset.UtcNow).Should().NotBeNull("the command that ends it spends the window");
     }
 
     [Fact]
@@ -600,26 +708,13 @@ public class RecognisingUtteranceSinkTests
     }
 
     [Fact]
-    public async Task TheTriggerStopsItBeforeTheSentenceIsFinished()
+    public async Task TheTriggerStopsTheBotTheMomentAScanReadsIt()
     {
-        // The whole value of cutting in is in when it happens. Waiting for the finished sentence
-        // would leave the bot talking over the person for another second after they cut in.
+        // The whole value of cutting in is in when it happens. Waiting for the command to finish would
+        // leave the bot talking over the person for as long as they kept talking.
         RecognisingUtteranceSink sink = Sink();
 
-        await StartSayingAsync(sink, "Hey assistant, what's");
-
-        _sessions.Received().StopSpeaking(7);
-    }
-
-    [Fact]
-    public async Task ASentenceStopsTheBotOnceNotAtBothReadings()
-    {
-        // The opening already stopped the answer. Stopping again when the whole sentence is read
-        // would cut off whatever the bot started saying in between, which nobody cut into.
-        RecognisingUtteranceSink sink = Sink();
-
-        await SaySentenceAsync(
-            sink, "Hey assistant, pause", "Hey assistant, pause the film", DateTimeOffset.UtcNow);
+        await ScanAsync(sink, 1, (" Hey", 0, 100), (" assistant", 100, 600), (" what's", 600, 900));
 
         _sessions.Received(1).StopSpeaking(7);
     }

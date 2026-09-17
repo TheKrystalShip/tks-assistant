@@ -6,13 +6,12 @@ using Discord.WebSocket;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using TheKrystalShip.Discord.Voice;
 using TheKrystalShip.Speech;
 
-// Two-bot chime test. DEVICE (kgsm-bot account) runs the Discord.Voice pipeline against a speech
-// socket. PERSON (moviebot account) speaks synthesised sentences into the channel and records what
-// DEVICE sends back, exactly as Discord delivers it. Usage and gotchas: ../README.md.
+// Two-bot voice test. DEVICE (kgsm-bot account) runs the Discord.Voice pipeline against a speech
+// socket. PERSON (moviebot account) talks into the channel without pausing, as an open microphone does,
+// and records what DEVICE sends back exactly as Discord delivers it. Usage and gotchas: ../README.md.
 
 const ulong GuildId = 385730677141929985;
 string SpeechSocket = Environment.GetEnvironmentVariable("SPEECH_SOCKET") ?? "/run/kgsm-speech/speech.sock";
@@ -20,9 +19,9 @@ string SpeechSocket = Environment.GetEnvironmentVariable("SPEECH_SOCKET") ?? "/r
 var clock = Stopwatch.StartNew();
 double Now() => clock.Elapsed.TotalMilliseconds;
 
-string lib = args.Length > 0 ? args[0] : "?";
 string channelArg = args.Length > 1 ? args[1] : "";
-int reps = args.Length > 2 ? int.Parse(args[2]) : 5;
+int reps = args.Length > 2 ? int.Parse(args[2]) : 3;
+string only = args.Length > 3 ? args[3] : "";
 
 string deviceToken = Environment.GetEnvironmentVariable("DEVICE_TOKEN") ?? throw new("DEVICE_TOKEN");
 string personToken = Environment.GetEnvironmentVariable("PERSON_TOKEN") ?? throw new("PERSON_TOKEN");
@@ -93,13 +92,14 @@ builder.Services.AddSingleton(speechClient);
 builder.Services.AddSingleton<ISpeechEngine, Engine>();
 builder.Services.AddSingleton<ISpeechToText, Recogniser>();
 builder.Services.AddSingleton<IVoiceCommandHandler>(new Handler(events, Now));
+builder.Services.AddSingleton<IVoiceCommandCompleteness, Verbs>();
 builder.Services.AddDiscordVoice();
 using IHost host = builder.Build();
 await host.StartAsync();
 
 IVoiceSessions sessions = host.Services.GetRequiredService<IVoiceSessions>();
+IVoiceTally tally = host.Services.GetRequiredService<IVoiceTally>();
 
-// warm the recogniser with speech so neither encoder nor decoder is cold
 byte[] Down(byte[] mono24k) => PcmDownsampler.ToMono16k(PcmUpsampler.ToStereo48k(mono24k));
 
 async Task<byte[]> Say(string text)
@@ -110,19 +110,34 @@ async Task<byte[]> Say(string text)
     return Trim(a);
 }
 
-byte[] trigger = await Say("Hey assistant,");
-byte[] request = await Say("is the factorio server running right now?");
-byte[] gap = new byte[(int)(0.12 * 24000) * 2];
-// lead-in, so the start of a talk spurt lost in transit is silence rather than the trigger
-byte[] leadIn = new byte[(int)(0.2 * 24000) * 2];
-trigger = [.. leadIn, .. trigger];
-byte[] sentence = [.. trigger, .. gap, .. request];
-double triggerEndMs = trigger.Length / 2 / 24.0;
-byte[] shortSentence = [.. trigger, .. gap, .. await Say("pause it.")];
-Console.WriteLine($"short sentence {shortSentence.Length / 2 / 24.0:F0}ms");
-Console.WriteLine($"trigger {triggerEndMs:F0}ms, sentence {sentence.Length / 2 / 24.0:F0}ms");
+// Silence between clips is written as zeros: an open microphone keeps sending frames.
+byte[] Pause(double seconds) => new byte[(int)(seconds * 24000) * 2];
 
-(var warm, _) = await speechClient.TranscribeAsync(Down(sentence), "", false);
+byte[] chat1 = await Say("So anyway I was telling him about the thing at work yesterday and he just laughed at me.");
+byte[] chat2 = await Say("Did you see the part where the ship turned around, I honestly thought they were all going to die.");
+byte[] chat3 = await Say("I think the best bit was when they figured out the fuel problem, that was so clever.");
+byte[] trigger = await Say("Hey assistant,");
+byte[] pauseIt = await Say("pause it.");
+byte[] request = await Say("is the factorio server running right now?");
+
+// Each scenario: its audio, and where in it the trigger ends (negative when there is none).
+var scenarios = new List<(string Name, byte[] Audio, double TriggerEndMs, bool Occupy)>();
+void Add(string name, bool occupy, params byte[][] parts)
+{
+    byte[] audio = [.. Pause(0.2), .. parts.SelectMany(p => p)];
+    int at = 0; double triggerEnd = -1; int offset = Pause(0.2).Length;
+    foreach (byte[] p in parts) { if (ReferenceEquals(p, trigger)) triggerEnd = (offset + at + p.Length) / 2 / 24.0; at += p.Length; }
+    scenarios.Add((name, audio, triggerEnd, occupy));
+}
+
+// The 16:09 incident: the trigger five seconds into talk that never stops, then more talk.
+Add("mid-talk", false, chat1, Pause(0.15), trigger, Pause(0.1), pauseIt, Pause(0.15), chat2, Pause(0.15), chat3);
+Add("one-breath", false, chat1, Pause(0.15), trigger, Pause(0.1), request);
+Add("no-trigger", false, chat1, Pause(0.15), chat2, Pause(0.15), chat3, Pause(0.15), chat1);
+Add("bare-then-request", false, trigger, Pause(1.5), request);
+Add("busy", true, chat1, Pause(0.15), trigger, Pause(0.1), pauseIt, Pause(0.15), chat2);
+
+(var warm, _) = await speechClient.TranscribeAsync(Down([.. trigger, .. request]), "", false);
 Console.WriteLine($"warm-up: {warm}");
 
 // ---- join -----------------------------------------------------------------------------------------
@@ -136,7 +151,6 @@ var pumping = new ConcurrentDictionary<AudioInStream, bool>(ReferenceEqualityCom
 void Pump(ulong user, AudioInStream s)
 {
     if (!pumping.TryAdd(s, true)) return;
-    Console.WriteLine($"recording stream for {user}");
     _ = Task.Run(async () =>
     {
         try
@@ -156,80 +170,73 @@ foreach (var (u, s) in paudio.GetStreams()) Pump(u, s);
 using AudioOutStream mouth = paudio.CreatePCMStream(AudioApplication.Voice, bufferMillis: 100);
 await Task.Delay(5000);
 
-// reference envelope of the chime
 double[] reference = Envelope(VoiceChimes.Pcm(VoiceChime.Listening));
-double refPeak = reference.Max();
-double threshold = refPeak * 0.05;
-int refAudible = reference.Count(r => r > threshold);
-Console.WriteLine($"reference chime: {reference.Length} frames, {refAudible} audible");
+double threshold = reference.Max() * 0.05;
 
 var results = new List<string>();
 
-async Task Trial(string name, byte[] audio24k, double triggerEnd, Func<Task>? occupy)
+async Task Trial(string name, byte[] audio24k, double triggerEnd, bool occupy)
 {
     events.Clear();
     frames.Clear();
+    VoiceCounts before = tally.Read();
     byte[] pcm = PcmUpsampler.ToStereo48k(audio24k);
-    // no trailing audio: a person who stops talking stops sending frames
+    double spokenMs = audio24k.Length / 2 / 24.0;
+
     double t0 = Now();
     Task writing = Task.Run(async () =>
     {
         await mouth.WriteAsync(pcm);
         await mouth.FlushAsync();
     });
-    if (occupy is not null) _ = Task.Run(async () => { await Task.Delay(1250); await occupy(); });
+    if (occupy) _ = Task.Run(async () => { await Task.Delay(Math.Max(0, (int)triggerEnd - 1500)); await Occupy(); });
     await writing;
     await Task.Delay(4000);
-    foreach (var g in pumping.Keys.Count > 0 ? frames.Where(f => f.At >= t0).GroupBy(f => f.User) : [])
-        events.Enqueue((t0, $"[harness] frames from {g.Key}: {g.Count()}, loud {g.Count(f => f.Rms > threshold)}"));
 
-    // group DEVICE's loud frames into bursts
     ulong deviceId = device.CurrentUser.Id;
-    var loud = frames.Where(f => f.User == deviceId && f.At >= t0).OrderBy(f => f.At).ToList();
+    var loud = frames.Where(f => f.User == deviceId && f.At >= t0 && f.Rms > threshold).OrderBy(f => f.At).ToList();
     var bursts = new List<List<(double At, ulong User, double Rms)>>();
     foreach (var f in loud)
     {
-        if (f.Rms <= threshold) continue;
         if (bursts.Count == 0 || f.At - bursts[^1][^1].At > 300) bursts.Add([]);
         bursts[^1].Add(f);
     }
 
-    string chime;
-    if (bursts.Count == 0) chime = "NO CHIME";
-    else
-    {
-        var b = bursts[0];
-        // align received envelope to reference to find missing leading frames
-        int first = loud.IndexOf(b[0]);
-        double[] recv = loud.Skip(first).Take(reference.Length).Select(f => f.Rms).ToArray();
-        (int lag, double score) = Align(reference, recv);
-        chime = $"onset {b[0].At - t0 - triggerEnd,6:F0}ms after trigger end, audible {b.Count}/{refAudible} frames, "
-              + $"leading frames missing {lag}, bursts {bursts.Count}";
-    }
-    var log = events.Where(e => e.At >= t0).Select(e => $"      {e.At - t0,7:F0}ms {e.Line}").ToList();
-    string line = $"{name}: {chime}";
+    double zero = triggerEnd >= 0 ? triggerEnd : 0;
+    string tones = bursts.Count == 0
+        ? "no tone"
+        : string.Join(", ", bursts.Select(b => $"tone at {b[0].At - t0 - zero:+0;-0}ms ({b.Count} frames)"));
+    var commands = events.Where(e => e.At >= t0 && e.Line.StartsWith("[handler]"))
+        .Select(e => $"{e.Line[10..]} at {e.At - t0 - zero:+0;-0}ms").ToList();
+    int cut = events.Count(e => e.At >= t0 && e.Line.Contains("stopped part-way"));
+    VoiceCounts after = tally.Read();
+
+    string line = $"{name}: spoke {spokenMs:F0}ms, trigger ends {(triggerEnd >= 0 ? $"{triggerEnd:F0}ms" : "never")}; "
+        + $"{tones}; {(commands.Count == 0 ? "no command" : string.Join("; ", commands))}; tone cut {cut}; "
+        + $"scans {after.Scanned - before.Scanned} busy {after.ScanBusy - before.ScanBusy} "
+        + $"early {after.CompletedEarly - before.CompletedEarly}";
     results.Add(line);
     Console.WriteLine(line);
-    foreach (var l in log) Console.WriteLine(l);
-    await Task.Delay(name.StartsWith("alone") ? 12000 : 4000);
+    foreach (var e in events.Where(e => e.At >= t0))
+        Console.WriteLine($"      {e.At - t0,7:F0}ms {e.Line}");
+    await Task.Delay(3000);
 }
 
 async Task Occupy()
 {
-    // another speaker's sentences, read back to back, holding the recogniser
+    // another speaker's commands, read back to back, holding the recogniser
     var client = new SpeechClient(SpeechSocket);
-    byte[] other = Down([.. request, .. gap, .. request, .. gap, .. request]);
+    byte[] other = Down([.. request, .. Pause(0.1), .. request, .. Pause(0.1), .. request]);
     double s = Now();
     for (int i = 0; i < 4; i++) await client.TranscribeAsync(other, "", false);
     events.Enqueue((s, $"[harness] recogniser held {Now() - s:F0}ms from here"));
 }
 
-for (int i = 1; i <= reps; i++) await Trial($"one-breath #{i}", sentence, triggerEndMs, null);
-for (int i = 1; i <= reps; i++) await Trial($"short #{i}", shortSentence, triggerEndMs, null);
-for (int i = 1; i <= reps; i++) await Trial($"busy #{i}", sentence, triggerEndMs, Occupy);
-for (int i = 1; i <= Math.Max(2, reps / 2); i++) await Trial($"alone #{i}", trigger, triggerEndMs, null);
+for (int i = 1; i <= reps; i++)
+    foreach (var s in scenarios.Where(s => only.Length == 0 || s.Name == only))
+        await Trial($"{s.Name} #{i}", s.Audio, s.TriggerEndMs, s.Occupy);
 
-Console.WriteLine($"\n==== {lib} ====");
+Console.WriteLine("\n==== results ====");
 foreach (var r in results) Console.WriteLine(r);
 
 await paudio.StopAsync();
@@ -264,22 +271,6 @@ static double[] Envelope(byte[] stereo48k)
     return [.. list];
 }
 
-static (int Lag, double Score) Align(double[] reference, double[] received)
-{
-    int best = 0; double bestScore = double.MinValue;
-    for (int lag = 0; lag < 30; lag++)
-    {
-        double dot = 0, a = 0, b = 0;
-        for (int i = 0; i < received.Length && i + lag < reference.Length; i++)
-        {
-            dot += reference[i + lag] * received[i]; a += reference[i + lag] * reference[i + lag]; b += received[i] * received[i];
-        }
-        double score = a > 0 && b > 0 ? dot / Math.Sqrt(a * b) : 0;
-        if (score > bestScore) { bestScore = score; best = lag; }
-    }
-    return (best, bestScore);
-}
-
 sealed class Engine(SpeechClient client) : ISpeechEngine
 {
     public void Wake() => client.Wake();
@@ -292,16 +283,24 @@ sealed class Recogniser(SpeechClient client) : ISpeechToText
     public async Task<string?> TranscribeAsync(VoiceUtterance u, CancellationToken ct = default)
     {
         var (o, t) = await client.TranscribeAsync(u.Audio, "", false, ct);
+        Harness.Note($"{(u.Partial ? "completion" : "command")} read of {u.Duration.TotalMilliseconds:F0}ms: \"{t.Trim()}\"");
         return o == SpeechProtocol.Outcome.Done ? SpokenTranscript.Clean(t) : null;
     }
 
-    public async Task<IdleReading> TranscribeIfIdleAsync(VoiceUtterance u, CancellationToken ct = default)
+    public async Task<VoiceScan> ScanAsync(VoiceUtterance u, CancellationToken ct = default)
     {
-        var (o, t) = await client.TranscribeAsync(u.Audio, "", true, ct);
-        Harness.Note(o == SpeechProtocol.Outcome.Busy ? $"early read of {u.Duration.TotalMilliseconds:F0}ms: BUSY" : $"early read of {u.Duration.TotalMilliseconds:F0}ms: \"{t.Trim()}\"");
-        return o == SpeechProtocol.Outcome.Busy ? IdleReading.Busy
-            : IdleReading.Of(o == SpeechProtocol.Outcome.Done ? SpokenTranscript.Clean(t) : null);
+        var (o, scan) = await client.ScanAsync(u.Audio, ct);
+        if (o == SpeechProtocol.Outcome.Busy) return VoiceScan.Busy;
+        if (o != SpeechProtocol.Outcome.Done) { Harness.Note($"scan {o}"); return VoiceScan.Failed; }
+        Harness.Note($"scan of {u.Duration.TotalMilliseconds:F0}ms: \"{scan.Text.Trim()}\"");
+        return VoiceScan.Of(scan);
     }
+}
+
+sealed class Verbs : IVoiceCommandCompleteness
+{
+    public bool IsComplete(string request) =>
+        request.Trim(' ', '.', ',', '!').ToLowerInvariant() is "pause it" or "pause" or "resume";
 }
 
 static class Harness
@@ -313,7 +312,7 @@ sealed class Handler(ConcurrentQueue<(double, string)> events, Func<double> now)
 {
     public ValueTask HandleAsync(VoiceCommand command, CancellationToken ct = default)
     {
-        events.Enqueue((now(), $"[handler] command \"{command.Text}\""));
+        events.Enqueue((now(), $"[handler] \"{command.Text}\""));
         return ValueTask.CompletedTask;
     }
 }

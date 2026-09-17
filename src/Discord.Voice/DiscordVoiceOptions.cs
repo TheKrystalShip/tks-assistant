@@ -5,9 +5,9 @@ namespace TheKrystalShip.Discord.Voice;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every value here is a transport decision</b> — when a sentence has ended, how long one may run,
-/// what phrase addresses the bot, whether tones or words mark a state. What is done about a finished
-/// utterance is the host's business and is configured wherever the host configures it.
+/// <b>Every value here is a transport decision</b> — what is looked through for the trigger, where a
+/// command ends, what phrase addresses the bot, whether tones or words mark a state. What is done
+/// about a finished command is the host's business and is configured wherever the host configures it.
 /// </para>
 /// <para>
 /// <b>Plain properties, described by whoever hosts them.</b> A host that renders its settings for an
@@ -16,8 +16,8 @@ namespace TheKrystalShip.Discord.Voice;
 /// anybody's configuration page is built.
 /// </para>
 /// <para>
-/// Nothing here can turn listening into recording: an utterance exists as bytes in memory for as long
-/// as it takes to hand it on, and no value in this class changes that.
+/// Nothing here can turn listening into recording: audio exists as bytes in memory for as long as a
+/// command could still need it, and no value in this class changes that.
 /// </para>
 /// </remarks>
 public class DiscordVoiceOptions
@@ -33,24 +33,43 @@ public class DiscordVoiceOptions
     public bool Enabled { get; set; } = false;
 
     /// <summary>
-    /// How long somebody has to stop talking before their sentence counts as finished.
+    /// How much of each speaker's most recent audio is read at a time, looking for the trigger.
     /// </summary>
     /// <remarks>
-    /// The largest single cost on the path between speaking and acting, and the cheapest one to
-    /// change. Too short cuts people off mid-sentence; too long makes every answer wait.
+    /// Long enough to hold the trigger whole wherever it falls, and short enough to read quickly.
+    /// Measured with whisper-small: three seconds reads the trigger in every window that holds it,
+    /// while a second and a half misreads it. The speech daemon's scan window has to be longer than
+    /// this, or reads run away.
     /// </remarks>
-    public int SilenceGapMs { get; set; } = 800;
-
-    /// <summary>The shortest sound worth passing on: below this it is a cough or a keyboard.</summary>
-    public int MinUtteranceMs { get; set; } = 400;
+    public int ScanWindowMs { get; set; } = 3000;
 
     /// <summary>
-    /// The longest one person may talk before the utterance is cut and taken as it stands.
+    /// How much new speech a speaker has to say before they are scanned again.
     /// </summary>
     /// <remarks>
-    /// Somebody talking without pausing is ordinary; a buffer that grows with them is not.
+    /// The latency between saying the trigger and the tone, and the number of reads a room costs: a
+    /// room of people all talking costs one read per speaker per stride, and the recogniser turns away
+    /// what it cannot keep up with.
     /// </remarks>
-    public int MaxUtteranceSeconds { get; set; } = 20;
+    public int ScanStrideMs { get; set; } = 500;
+
+    /// <summary>
+    /// How long somebody has to stop sounding before their command counts as finished.
+    /// </summary>
+    /// <remarks>
+    /// Measured in the audio rather than in a gap between frames, so it works with an open microphone.
+    /// Too short cuts people off mid-request; too long leaves every answer waiting.
+    /// </remarks>
+    public int CommandQuietMs { get; set; } = 600;
+
+    /// <summary>
+    /// The longest a command may run before it is cut and taken as it stands.
+    /// </summary>
+    /// <remarks>
+    /// Never longer than the recogniser can read at once: audio past its window is not read at all.
+    /// A command cut here is held, and what the speaker says next completes it.
+    /// </remarks>
+    public int MaxCommandSeconds { get; set; } = 8;
 
     /// <summary>Whether the bot leaves once it is the only one left in the channel.</summary>
     public bool LeaveWhenAlone { get; set; } = true;
@@ -66,21 +85,11 @@ public class DiscordVoiceOptions
     public string Triggers { get; set; } = "hey assistant";
 
     /// <summary>
-    /// How much of an unfinished sentence to read while looking for the trigger. Zero waits for the end.
-    /// </summary>
-    /// <remarks>
-    /// A speculative look that must never delay a finished sentence — it runs only while the
-    /// recogniser is otherwise free, and what it buys is the tone marking "go ahead" landing while
-    /// somebody is still talking instead of after they have stopped.
-    /// </remarks>
-    public int EarlyTriggerMs { get; set; } = 1500;
-
-    /// <summary>
     /// How long the same speaker may carry on without repeating the trigger. Zero switches it off.
     /// </summary>
     /// <remarks>
     /// Covers a pause while somebody finds their words, so it is shorter than the wait for an answer
-    /// to a question the bot asked. One utterance spends it.
+    /// to a question the bot asked. One command spends it.
     /// </remarks>
     public int FollowUpSeconds { get; set; } = 10;
 
@@ -99,7 +108,7 @@ public class DiscordVoiceOptions
     public bool Speak { get; set; } = true;
 
     /// <summary>
-    /// Whether somebody talking over the bot cuts off the rest of what it was saying.
+    /// Whether saying the trigger over the bot cuts off the rest of what it was saying.
     /// </summary>
     /// <remarks>
     /// What is dropped is the sound and never the answer: the reply is already in the chat and the
@@ -113,7 +122,8 @@ public class DiscordVoiceOptions
     /// </summary>
     /// <remarks>
     /// Off by default. It is the one setting here that turns speech into a record that outlives the
-    /// moment, and a voice channel is full of things nobody said to the bot.
+    /// moment. Commands are written at information level; what every scan read — everything anybody
+    /// in the channel said — only at debug.
     /// </remarks>
     public bool LogTranscripts { get; set; } = false;
 }
