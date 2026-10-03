@@ -21,7 +21,7 @@ namespace TheKrystalShip.Discord.Voice;
 /// </para>
 /// <para>
 /// <b>It changes who has to say the trigger, never what anybody may do.</b> An utterance let through
-/// here is put to the assistant exactly as a triggered one is: same identity, same tier re-derived at
+/// here is put to the assistant exactly as a triggered one is: same identity, same access evaluated at
 /// the turn, same propose-then-confirm rule. Nothing here can approve anything.
 /// </para>
 /// </remarks>

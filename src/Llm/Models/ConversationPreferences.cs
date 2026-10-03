@@ -20,7 +20,7 @@ namespace TheKrystalShip.Llm.Models;
 /// <param name="Think">Whether the assistant reasons step by step before answering.</param>
 /// <param name="Autorun">
 /// Whether an authorized action runs without a confirmation step. It is <b>intent, not authority</b>:
-/// every gate it passes through narrows it further (the caller's tier, and the surface's own floor),
+/// every gate it passes through narrows it further (the actions the caller holds, and the surface's own floor),
 /// so storing <c>true</c> can never grant what the caller could not otherwise do.
 /// </param>
 public sealed record ConversationPreferences(bool? Think, bool? Autorun)
