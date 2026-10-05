@@ -3,6 +3,42 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Service 1.0.0
+
+What every TheKrystalShip assistant offers a person around the conversation, over HTTP, extracted from
+the KGSM assistant so the MovieBot assistant stands on the same code. Routes, bodies and refusal
+sentences are the KGSM assistant's, byte for byte; `docs/wire-contract.md` documents them.
+
+- `IAssistantCallers`, the seam every route stands on: who the caller is, which conversation a request
+  addresses and whose memory that is, which actions they hold, and who somebody is again from what was
+  recorded with an action they staged. The package decides none of it, so a cluster session and a
+  token's actions both sit behind it.
+- `MapAssistantMemory()`: `GET /memories`, `GET /memories/limits`, `PUT` and `DELETE /memories/{key}`.
+- `AddAssistantCommands()` and `MapAssistantCommands()`: `GET /commands`, `POST /commands/{name}` and
+  `GET /tools`, over a catalog the host composes, with the bodies of the baseline commands (`help`,
+  `tools`, `compact`, `new`, `memory`, `think`) and the host's own beside them. A listed command
+  without a body answers `501`.
+- `AddAssistantPush<T>()` and `MapAssistantPush<T>()`: the device and button stores, the worker that
+  announces a held action once its owner has walked away, the runner of an action approved from a
+  notification, and the routes, the button route anonymous. Generic over the host's held action through
+  `IConfirmationPushHost<T>`. The notification tag's prefix and the interrupted-run sentence are
+  options, so the package names no product.
+- Built on `TheKrystalShip.WebPush` 2.0.0.
+
+## TheKrystalShip.Agent 1.1.0
+
+- `Memory`: `MemoryTools` — `remember`, `forget` and `recall` under the capabilities `memory.write`,
+  `memory.forget` and `memory.read`, refusing in the words the model is shown the other tools by — and
+  `MemoryOwner`, the ambient owner of a turn's memory. Moved from the KGSM assistant unchanged in
+  behaviour.
+- `Commands`: `ChatCommand`, `ChatCommandCatalog` (filtering by held actions, case-insensitive lookup,
+  the on/off switch reading) and `BaselineCommands`, the six every assistant offers, needing the host's
+  chat action.
+- `Confirmations.ConfirmationStager` and `Storage.StateDatabase`, the shared state file the stores of
+  `TheKrystalShip.Agent.Service` open.
+- `docs/wire-contract.md`: the assistant wire contract is the organization's, gaining the memory,
+  command and notification routes.
+
 ## TheKrystalShip.Discord.Voice 3.0.0
 
 The trigger is heard in the middle of conversation. In a channel of open microphones nobody pauses,

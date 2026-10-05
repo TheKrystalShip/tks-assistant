@@ -12,8 +12,13 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 | Package | What it is |
 |---|---|
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, and the conversation it keeps. |
-| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, compaction, and handles for actions waiting on a person. |
+| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, compaction, handles for actions waiting on a person, memory tools and the command catalog. |
+| `TheKrystalShip.Agent.Service` | What every assistant offers a person around the conversation, over HTTP: memory, commands and confirmation notifications. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
+
+**`docs/wire-contract.md` is the contract every TheKrystalShip assistant serves** — the turn stream,
+the confirm channel, commands, memory, notifications and the event stream. A product's own additions
+are documented by that product.
 
 ## `TheKrystalShip.Llm`
 
@@ -73,7 +78,19 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 | `Tools` | `ToolCatalogFile`: `tools.json` read and validated once, and `RequireAgreement`, which refuses a catalog whose tools and the host's implementation disagree in either direction. |
 | `Replies` | The checks a reply is held to before a turn ends on it, and `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`. |
 | `Conversation` | `ContextCompaction`: fold a conversation once the backend reports its window nearly full. |
-| `Confirmations` | `ConfirmationHandle`, the 32-character capability an action waiting on a person is redeemed by, and `HeldActions<T>`, which holds such actions in memory, single-use and expiring. |
+| `Confirmations` | `ConfirmationHandle`, the 32-character capability an action waiting on a person is redeemed by, `HeldActions<T>`, which holds such actions in memory, single-use and expiring, and `ConfirmationStager`, who one was staged by. |
+| `Memory` | `MemoryTools`: `remember`, `forget` and `recall` over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
+| `Commands` | `ChatCommandCatalog`: the commands a deployment answers to, filtered to what a caller holds, and `BaselineCommands`, the ones every assistant offers. |
+| `Storage` | `StateDatabase`: the one SQLite file an assistant's stores share, beside its conversations. |
+
+### Memory is offered, never imposed
+
+`MemoryTools` implements the three capabilities `memory.write`, `memory.forget` and `memory.read`.
+None of them takes an owner: the host opens `MemoryOwner.BeginTurn` with the owner of the
+conversation the turn runs in, in the flow the dispatcher runs on, and every call outside such a scope
+refuses. Whether a model is handed them at all is its `tools.json`'s to say, and what they are called
+there is passed to each call, so a refusal pointing at another of them names it the way the model
+knows it.
 
 ### The text lives on disk, the decisions live in code
 
@@ -115,6 +132,50 @@ var turn = new AgentTurn
     ]),
 };
 ```
+
+## `TheKrystalShip.Agent.Service`
+
+What a person does *around* the conversation is the same on every assistant, so it is one package:
+the routes, their bodies and their refusal sentences are the contract's (`docs/wire-contract.md`
+§4–§6), and an assistant differs only in its prompt and its tools.
+
+**It never decides who a caller is or what they may do.** Every route asks the host's
+`IAssistantCallers`: who this request's caller is, which conversation it addresses (and so whose
+memory that is — a shared conversation owns its own), which actions they hold, and who somebody is
+again from what was recorded when they staged an action, for the notification button that arrives
+with no session. One host answers from a cluster session and a replica of its authority, another from
+an access token's actions; this package works the same over either.
+
+```csharp
+services.AddLocalLlm(configuration);
+services.AddSingleton<IAssistantCallers, MyCallers>();
+services.AddSingleton<IAssistantToolOffer, MyToolOffer>();               // what /tools lists
+services.AddSingleton<IAssistantConversationEvents, MyEvents>();         // optional
+services.AddAssistantCommands(
+    new ChatCommandCatalog([.. BaselineCommands.All("my:chat"), myOwnCommand]),
+    commands => commands.AddBaseline(clearSharedAction: "my:clear-shared")
+                        .Handle(myOwnCommand.Name, MyOwnCommandAsync));
+services.AddAssistantPush<MyHeldAction>();
+services.AddSingleton<IConfirmationPushHost<MyHeldAction>, MyPushHost>();
+
+app.MapAssistantMemory();                    // on whatever group the host authenticates
+app.MapAssistantCommands();
+app.MapAssistantPush<MyHeldAction>(open: app); // the button route is anonymous
+```
+
+- **Commands.** The catalog is the deployment's: the baseline commands' words are the library's and
+  the action they need is the host's, and a host adds its own and may leave any baseline one out. The
+  route checks the caller holds the command's action, reads a switch's `on`/`off`, resolves the
+  conversation, and runs the body; a listed command with no body is a `501`.
+- **Memory.** Read, written by hand and deleted under the owner the seam resolves, with the same
+  sanitising and the same refusals as the tools.
+- **Notifications.** The device store and the per-device button handles live on the shared state
+  file; the VAPID pair is generated once and never again. `IConfirmationPushHost<T>` is everything
+  about the held action: where they wait, how one reads on a lock screen, whether the person may still
+  run it, and running it. The worker announces an action once its owner has been away from every
+  surface for `PresenceGraceSeconds`; the button route re-resolves the stager through the seam and asks
+  the host at the tap and again when the action runs, detached from the request, with the verdict
+  pushed back to the device that approved it.
 
 ## `TheKrystalShip.Discord.Voice`
 

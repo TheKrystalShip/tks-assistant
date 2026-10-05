@@ -1,0 +1,160 @@
+using System.Globalization;
+
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Agent.Memory;
+
+/// <summary>
+/// The names a deployment's catalog gives the three memory tools — what the model is offered and calls
+/// them by, and so what a refusal pointing at another of them has to say.
+/// </summary>
+public sealed record MemoryToolNames(string Remember, string Forget, string Recall);
+
+/// <summary>
+/// Durable memory as the model writes and reads it: <c>remember</c>, <c>forget</c> and <c>recall</c>,
+/// keyed to the owner the turn runs for (<see cref="MemoryOwner"/>) rather than to any one conversation.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Three tools rather than one verb-enum tool</b>, because they are three different acts on the
+/// store and a mistaken verb on a single tool would forget what it was asked to record.
+/// </para>
+/// <para>
+/// <b>None of them takes an owner.</b> It is ambient for the turn, derived from the conversation by the
+/// host. An owner the model could name is one it could get wrong, and getting it wrong writes into
+/// somebody else's memory.
+/// </para>
+/// <para>
+/// <b>Every refusal names the way forward.</b> A refusal that does not gets the identical call re-sent,
+/// and a memory the model believes it stored and did not is worse than one it knows it could not store,
+/// because only the second one gets said out loud.
+/// </para>
+/// <para>
+/// Offered, never imposed: a host composes these into its dispatcher under the capabilities named here,
+/// and its <c>tools.json</c> decides whether its model is handed them and what they are called.
+/// </para>
+/// </remarks>
+public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
+{
+    /// <summary>The capability <c>remember</c> implements.</summary>
+    public const string WriteCapability = "memory.write";
+
+    /// <summary>The capability <c>forget</c> implements.</summary>
+    public const string ForgetCapability = "memory.forget";
+
+    /// <summary>The capability <c>recall</c> implements.</summary>
+    public const string ReadCapability = "memory.read";
+
+    /// <summary>
+    /// The owner whose memory this turn may touch, or a refusal explaining that there is none.
+    /// </summary>
+    /// <remarks>
+    /// A turn whose conversation resolved to nothing has no owner, and the only safe reading of that is
+    /// "no memory", never a namespace shared by everyone in the same position. The refusal names what
+    /// cannot be done rather than reporting an empty memory, which the model would relay as the person
+    /// having none.
+    /// </remarks>
+    private static bool TryOwner(out string owner, out string refusal)
+    {
+        owner = MemoryOwner.Key ?? string.Empty;
+        refusal = owner.Length > 0
+            ? string.Empty
+            : "Error: this conversation has no memory attached to it, so nothing can be remembered or "
+            + "recalled here. Answer from what is in front of you and do not offer to remember anything.";
+        return owner.Length > 0;
+    }
+
+    /// <summary>Writes one thing down about the person so later conversations start knowing it.</summary>
+    public ToolOutput Remember(LlmToolCall call, MemoryToolNames names)
+    {
+        if (!TryOwner(out var owner, out var refusal))
+            return refusal;
+
+        var key = MemoryKey.Sanitize(call.Arg("key"));
+        if (key is null)
+            return $"Error: {names.Remember} needs a 'key' — a short name for this memory, "
+                 + "like 'preferred-test-game', so it can be corrected or forgotten later. Letters and "
+                 + "numbers only.";
+
+        var summary = call.Arg("summary")?.Trim();
+        if (string.IsNullOrWhiteSpace(summary))
+            return $"Error: {names.Remember} needs a 'summary' — the one line that gets "
+                 + "recalled. State the fact itself, not that a note exists.";
+
+        if (summary.Length > options.MaxSummaryLength)
+            return $"Error: that summary is {summary.Length} characters and the limit is "
+                 + $"{options.MaxSummaryLength}. Shorten it to the fact itself and put the "
+                 + "detail in 'body'.";
+
+        var body = call.Arg("body")?.Trim() ?? string.Empty;
+        if (body.Length > options.MaxBodyLength)
+            return $"Error: that body is {body.Length} characters and the limit is "
+                 + $"{options.MaxBodyLength}. Keep what matters and drop the rest.";
+
+        var memory = new MemoryRecord(key, summary, body, DateTimeOffset.UtcNow, owner);
+        if (!memories.Write(owner, memory))
+            return $"Error: this person already has {options.MaxPerOwner} memories, which is the "
+                 + $"limit. Use {names.Forget} on one that no longer matters, then write this "
+                 + "one again.";
+
+        return $"Remembered, under the key '{key}': {summary}\n"
+             + $"It will be there at the start of every later conversation with this person. "
+             + $"Write it again under the same key to correct it, or {names.Forget} to drop it.";
+    }
+
+    /// <summary>Drops one memory. An unknown key lists what does exist, so the model corrects the key
+    /// rather than re-sending the same call.</summary>
+    public ToolOutput Forget(LlmToolCall call, MemoryToolNames names)
+    {
+        if (!TryOwner(out var owner, out var refusal))
+            return refusal;
+
+        var key = MemoryKey.Sanitize(call.Arg("key"));
+        if (key is null)
+            return $"Error: {names.Forget} needs a 'key' — the name of the memory to drop.";
+
+        if (memories.Forget(owner, key))
+            return $"Forgotten: '{key}' is no longer remembered about this person.";
+
+        var standing = memories.List(owner);
+        return standing.Count == 0
+            ? $"Nothing is remembered about this person, so there is no '{key}' to forget."
+            : $"There is no memory called '{key}'. What is remembered: "
+              + $"{Quoted(standing.Select(m => m.Key))}.";
+    }
+
+    /// <summary>Reads one memory in full — the bodies a per-turn index leaves out.</summary>
+    public ToolOutput Recall(LlmToolCall call, MemoryToolNames names)
+    {
+        if (!TryOwner(out var owner, out var refusal))
+            return refusal;
+
+        var key = MemoryKey.Sanitize(call.Arg("key"));
+        if (key is null)
+            return $"Error: {names.Recall} needs a 'key' — the name of the memory to read.";
+
+        if (memories.Get(owner, key) is not { } memory)
+        {
+            var standing = memories.List(owner);
+            return standing.Count == 0
+                ? "Nothing is remembered about this person yet."
+                : $"There is no memory called '{key}'. What is remembered: "
+                  + $"{Quoted(standing.Select(m => m.Key))}.";
+        }
+
+        // Dated. It was written down, not measured — and how long ago is the only thing that says how
+        // much weight it still carries. Host-local with its offset, so it reads against a wall clock.
+        var written = "written "
+            + memory.WrittenAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture);
+        return string.IsNullOrWhiteSpace(memory.Body)
+            ? $"'{memory.Key}' ({written}): {memory.Summary}"
+            : $"'{memory.Key}' ({written}): {memory.Summary}\n\n{memory.Body}";
+    }
+
+    /// <summary>Names in the form the model has to reproduce them — quoted, so the boundary of each
+    /// one is unambiguous in a sentence.</summary>
+    private static string Quoted(IEnumerable<string> names) =>
+        string.Join(", ", names.Select(name => $"'{name}'"));
+}
