@@ -36,4 +36,15 @@ public sealed class AssistantPushOptions
     /// </summary>
     public string InterruptedMessage { get; set; } =
         "The assistant restarted while this was running — check on it before retrying.";
+
+    /// <summary>
+    /// Why a notification's Confirm button cannot carry an action out on this host, or null where it can.
+    /// </summary>
+    /// <remarks>
+    /// For a host whose actions run only with a credential the approving person presents, which a button
+    /// woken on a locked phone does not carry. Set, Confirm answers this sentence and takes nothing, so
+    /// the action keeps waiting where it was staged to be approved there; Cancel still works, because
+    /// declining needs no credential.
+    /// </remarks>
+    public string? ConfirmUnavailable { get; set; }
 }

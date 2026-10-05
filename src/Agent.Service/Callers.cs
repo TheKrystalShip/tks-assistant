@@ -20,7 +20,9 @@ public sealed record AssistantCaller(string OwnerKey, string DisplayName, object
 /// <param name="Key">The stored key — what the conversation store, its preferences and its compaction act on.</param>
 /// <param name="MemoryOwner">
 /// Whose memory belongs to this conversation. A conversation several people share owns its own, so a
-/// room's <c>/memory</c> shows what the room remembers, not what the person asking does.
+/// room's <c>/memory</c> shows what the room remembers, not what the person asking does. Empty for a
+/// conversation the host gives no memory: <c>/memory</c> says nothing is remembered there, and the memory
+/// routes refuse rather than write under a key no one owns.
 /// </param>
 /// <param name="ChatId">
 /// The per-chat id the client named, sanitised by the host; null when it named none. A shared

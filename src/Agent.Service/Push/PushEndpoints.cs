@@ -101,6 +101,7 @@ public static class PushEndpoints
             IAssistantCallers callers,
             IConfirmationPushHost<TAction> host,
             PushConfirmationRunner<TAction> runner,
+            IOptions<AssistantPushOptions> options,
             CancellationToken ct) =>
         {
             if (!pushActions.TryTake(handle, out var pushed))
@@ -119,6 +120,11 @@ public static class PushEndpoints
                 host.TryTake(pushed.ConfirmationHandle, stager, out _);
                 return Results.Ok(new PushActionResponse(true, "Cancelled."));
             }
+
+            // A host that cannot carry an action out from here says why, and the action stays where it
+            // was staged rather than being spent on a tap that could not run it.
+            if (options.Value.ConfirmUnavailable is { Length: > 0 } unavailable)
+                return Results.Ok(new PushActionResponse(false, unavailable));
 
             if (!host.TryTake(pushed.ConfirmationHandle, stager, out var action))
                 return Results.Ok(new PushActionResponse(false, "That action has already been handled or has expired."));

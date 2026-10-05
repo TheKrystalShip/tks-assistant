@@ -132,6 +132,9 @@ internal sealed class TestHost : IAsyncDisposable
         /// <summary>Recorded stagers the host no longer lets act.</summary>
         public HashSet<string> Disabled { get; } = [];
 
+        /// <summary>Whether a room keeps memories of its own, or none at all.</summary>
+        public bool RoomsRemember { get; set; } = true;
+
         public AssistantCaller? Caller(HttpContext http)
         {
             var user = http.Request.Headers[UserHeader].ToString();
@@ -148,7 +151,7 @@ internal sealed class TestHost : IAsyncDisposable
             var chat = string.IsNullOrWhiteSpace(chatId) ? null : chatId.Trim();
             var room = http.Request.Headers[RoomHeader].ToString();
             if (!string.IsNullOrEmpty(room))
-                return new AssistantConversation($"room:{room}", $"room:{room}", chat, Shared: true);
+                return new AssistantConversation($"room:{room}", RoomsRemember ? $"room:{room}" : "", chat, Shared: true);
 
             var key = chat is null ? $"web:{caller.OwnerKey}" : $"web:{caller.OwnerKey}:{chat}";
             return new AssistantConversation(key, MemoryScope.OwnerOf(key), chat, Shared: false);

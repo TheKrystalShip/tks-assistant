@@ -36,6 +36,9 @@ public static class MemoryEndpoints
                 return Results.Unauthorized();
 
             var owner = callers.Conversation(http, caller, chatId: null).MemoryOwner;
+            if (owner.Length == 0)
+                return Unremembered();
+
             return Results.Ok(memories.List(owner).Select(MemoryDto.From).ToArray());
         });
 
@@ -62,6 +65,8 @@ public static class MemoryEndpoints
                 return Results.Unauthorized();
 
             var owner = callers.Conversation(http, caller, chatId: null).MemoryOwner;
+            if (owner.Length == 0)
+                return Unremembered();
 
             // Sanitised exactly as the tool sanitises what the model writes, and idempotently, so a key
             // read out of the listing rewrites the row it was shown rather than filing a near-duplicate.
@@ -116,6 +121,8 @@ public static class MemoryEndpoints
                 return Results.Unauthorized();
 
             var owner = callers.Conversation(http, caller, chatId: null).MemoryOwner;
+            if (owner.Length == 0)
+                return Unremembered();
 
             // Sanitised the same way the tool sanitises what the model writes, so a key shown in a listing
             // addresses the same row when it comes back. Idempotent: forgetting what is already forgotten
@@ -129,4 +136,11 @@ public static class MemoryEndpoints
 
         return routes;
     }
+
+    /// <summary>
+    /// The answer where the host gives the conversation no memory: an owner of nobody is a key every such
+    /// conversation would share, so nothing is read from it or written under it.
+    /// </summary>
+    private static IResult Unremembered() =>
+        Results.Json(new { error = "Nothing is remembered in this conversation." }, statusCode: StatusCodes.Status409Conflict);
 }

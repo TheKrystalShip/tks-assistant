@@ -168,14 +168,17 @@ app.MapAssistantPush<MyHeldAction>(open: app); // the button route is anonymous
   route checks the caller holds the command's action, reads a switch's `on`/`off`, resolves the
   conversation, and runs the body; a listed command with no body is a `501`.
 - **Memory.** Read, written by hand and deleted under the owner the seam resolves, with the same
-  sanitising and the same refusals as the tools.
+  sanitising and the same refusals as the tools. A conversation the seam gives an empty owner keeps
+  no memory: `/memory` says so and the routes refuse.
 - **Notifications.** The device store and the per-device button handles live on the shared state
   file; the VAPID pair is generated once and never again. `IConfirmationPushHost<T>` is everything
   about the held action: where they wait, how one reads on a lock screen, whether the person may still
   run it, and running it. The worker announces an action once its owner has been away from every
   surface for `PresenceGraceSeconds`; the button route re-resolves the stager through the seam and asks
   the host at the tap and again when the action runs, detached from the request, with the verdict
-  pushed back to the device that approved it.
+  pushed back to the device that approved it. A host whose actions need a credential the button does
+  not carry sets `AssistantPushOptions.ConfirmUnavailable`: Confirm answers that sentence and leaves
+  the action waiting, and Cancel still works.
 
 ## `TheKrystalShip.Discord.Voice`
 

@@ -33,6 +33,14 @@ internal static class BaselineCommandHandlers
     {
         // The conversation's owner, so typing this in a room shows what that ROOM remembers rather than
         // what the person asking does.
+        if (run.Conversation.MemoryOwner.Length == 0)
+            return Task.FromResult(Results.Ok(new CommandResultDto(
+                run.Command.Name,
+                run.Conversation.Shared
+                    ? "Nothing is remembered in a conversation several people share. Only your own chats keep memories."
+                    : "Nothing is remembered in this conversation.",
+                Memories: [])));
+
         var memories = run.Http.RequestServices.GetRequiredService<IMemoryStore>();
         var remembered = memories.List(run.Conversation.MemoryOwner).Select(MemoryDto.From).ToArray();
         return Task.FromResult(Results.Ok(new CommandResultDto(

@@ -159,6 +159,41 @@ public sealed class MemoryEndpointTests : IAsyncLifetime
             .Should().BeEquivalentTo(["house-rule"]);
     }
 
+    [Fact]
+    public async Task MemoryCommand_InARoomThatKeepsNoMemory_SaysNothingIsRememberedThere()
+    {
+        _host.Callers.RoomsRemember = false;
+
+        var response = await _host.As("den-member", room: "den")
+            .PostAsJsonAsync("/commands/memory", new CommandRequest(null, null));
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        body.GetProperty("message").GetString().Should().Be(
+            "Nothing is remembered in a conversation several people share. Only your own chats keep memories.");
+        body.GetProperty("memories").EnumerateArray().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheRoutes_WhereTheConversationKeepsNoMemory_TouchNothing()
+    {
+        _host.Callers.RoomsRemember = false;
+        var client = _host.As("den-member", room: "den");
+
+        var listed = await client.GetAsync("/memories");
+        var written = await client.PutAsJsonAsync("/memories/house-rule", new MemoryWriteRequest("No spoilers."));
+        var dropped = await client.DeleteAsync("/memories/house-rule");
+
+        foreach (var response in new[] { listed, written, dropped })
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()
+                .Should().Be("Nothing is remembered in this conversation.");
+        }
+
+        Store.List("").Should().BeEmpty("an owner of nobody is a key every such conversation would share");
+    }
+
     // ---- writing one by hand -----------------------------------------------------------------
 
     [Fact]

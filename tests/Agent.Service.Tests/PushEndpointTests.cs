@@ -207,6 +207,30 @@ public sealed class PushEndpointTests : IAsyncLifetime
         _host.Push.Executed.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task AHostThatCannotConfirmFromANotification_SaysWhy_AndLeavesTheActionWaiting()
+    {
+        await using var host = new TestHost(services => services.Configure<AssistantPushOptions>(o =>
+            o.ConfirmUnavailable = "Open the assistant to approve this."));
+        var expires = DateTimeOffset.UtcNow.AddMinutes(5);
+        var held = host.Push.Stage(Restart, Stager, expires);
+        var buttons = host.Services.GetRequiredService<IPushActionStore>();
+        var confirm = buttons.Mint(PushActionVerb.Confirm, held, Stager, TestBrowser.Endpoint, expires);
+
+        var response = await host.Anonymous().PostAsync($"/push/actions/{confirm}", null);
+
+        (await response.Content.ReadFromJsonAsync<PushActionResponse>())
+            .Should().Be(new PushActionResponse(false, "Open the assistant to approve this."));
+        host.Push.Holds(held).Should().BeTrue("it waits to be approved where it was staged");
+        host.Push.Executed.Should().BeEmpty();
+
+        var cancel = buttons.Mint(PushActionVerb.Cancel, held, Stager, TestBrowser.Endpoint, expires);
+        (await (await host.Anonymous().PostAsync($"/push/actions/{cancel}", null))
+            .Content.ReadFromJsonAsync<PushActionResponse>())
+            .Should().Be(new PushActionResponse(true, "Cancelled."));
+        host.Push.Holds(held).Should().BeFalse();
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         for (var i = 0; i < 100 && !condition(); i++)

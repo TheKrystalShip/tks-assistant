@@ -364,7 +364,10 @@ What the assistant has written down about a person, which its model writes and r
 tools and the person reads, corrects and deletes here. A memory belongs to the **conversation's
 owner**, never to one conversation: a person's chats share theirs, and a conversation several people
 share owns its own. Which one a request addresses is resolved exactly as a turn resolves it, so a
-caller can only ever reach their own — or, speaking into a shared conversation, that one's.
+caller can only ever reach their own — or, speaking into a shared conversation, that one's. A
+deployment may give a conversation no memory at all: there `/memory` answers that nothing is
+remembered, with an empty list, and every route here is a `409`, `Nothing is remembered in this
+conversation.`
 
 | Route | Answers |
 |---|---|
@@ -452,8 +455,13 @@ with no user in front of it and no retry that could help:
 | `false` | `That notification is no longer valid.` — unknown, used or expired; a caller never learns which |
 | `false` | `You are no longer allowed to run that action.` |
 | `false` | `That action has already been handled or has expired.` |
+| `false` | the deployment's own sentence, when its actions cannot be carried out from a notification |
 | `true` | `Cancelled.` |
 | `true` | `Confirmed — running the <verb> now. I'll let you know how it goes.` |
+
+A deployment whose actions run only with a credential the approving person presents cannot carry one
+out from a button, which presents none. Its Confirm answers why and takes nothing, so the action keeps
+waiting to be approved where it was staged; its Cancel works as anywhere else.
 
 A confirmed action runs detached from the request, because a service worker is terminated long before
 a slow action finishes; what the answer claims is only what is known at the tap — that it was

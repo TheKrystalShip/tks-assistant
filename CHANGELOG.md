@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Service 1.1.0
+
+- A conversation the host gives an empty memory owner keeps no memory: `/memory` answers that nothing
+  is remembered there, naming a shared conversation as the reason when it is one, and the memory routes
+  answer `409` `Nothing is remembered in this conversation.` rather than reading or writing under a key
+  every such conversation would share.
+- `AssistantPushOptions.ConfirmUnavailable`: for a host whose actions run only with a credential the
+  approving person presents, which a notification's button does not carry. Confirm answers the
+  sentence and takes nothing, so the action keeps waiting where it was staged; Cancel still works.
+- `docs/wire-contract.md` states both.
+
 ## TheKrystalShip.Agent.Service 1.0.0
 
 What every TheKrystalShip assistant offers a person around the conversation, over HTTP, extracted from
