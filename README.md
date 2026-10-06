@@ -45,6 +45,11 @@ owns that loop and nothing about what the tools do:
   and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
   states, because a template left to its default reasons, and reasoning on a tool call costs three
   times the latency.
+- **The context window is the server's.** Usage is reported, and compaction decided, against the
+  window one request has (`ILlmContextWindow`). llama-server divides its context between its slots and
+  states the per-slot figure in `GET /props`, read at most once a minute; `Llm:ContextWindow` stands
+  until the server has answered once, and is the window outright for Ollama, which takes it per
+  request.
 - **The conversation, kept.** `SqliteConversationStore` appends every finished turn — prompt, tool
   trajectory, reply, usage, outcome — and is both what the model replays and the record. A replayed
   turn keeps its shape (the prompt, the calls, the reply) and never a past call's output, which

@@ -49,9 +49,12 @@ public static class ServiceCollectionExtensions
         {
             case LlmProvider.Ollama:
                 services.AddSingleton<ILlmClient, OllamaLlmClient>();
+                services.AddSingleton<ILlmContextWindow, ConfiguredContextWindow>();
                 break;
             default:
                 services.AddSingleton<ILlmClient, LlamaCppLlmClient>();
+                // The server's own per-slot figure, not the configured one: see LlamaCppContextWindow.
+                services.AddSingleton<ILlmContextWindow, LlamaCppContextWindow>();
                 break;
         }
 

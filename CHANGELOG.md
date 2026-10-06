@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 2.5.0
+
+- The llama.cpp client reports usage against the window llama-server gives one request, read from
+  `GET /props` (`default_generation_settings.n_ctx`, the per-slot figure) at most once a minute, so a
+  server shared between assistants, on another machine or restarted with other slots, needs nothing
+  configured beside each assistant. `Llm:ContextWindow` stands until the server has answered once, and
+  a server that stops answering leaves its last answer standing. `ILlmContextWindow` exposes the
+  figure; Ollama's is the configured value, which it takes per request.
+
 ## tks-model-server 1.0.0
 
 The organization's model server, deployed from `deploy/` and packaged from `packaging/model-server/`

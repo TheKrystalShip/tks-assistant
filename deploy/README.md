@@ -37,10 +37,10 @@ Anything that varies between one assistant's turns therefore belongs in the turn
 conversation, never in the system prompt.
 
 `LLAMA_ARG_CTX_SIZE` is the **total**, divided evenly between the slots. Each slot holds
-`CTX_SIZE / N_PARALLEL` tokens, and that per-slot figure is the `Llm:ContextWindow` every assistant on
-the server is configured with. The server fixes it at launch and a request cannot change it; an
-assistant configured with a larger number measures its usage and compacts against a window it does not
-have.
+`CTX_SIZE / N_PARALLEL` tokens, fixed at launch; a request cannot change it. An assistant on
+`TheKrystalShip.Llm` reads that per-slot figure from `GET /props` and measures its usage and compacts
+against it, so a change to the slots here reaches every assistant without touching their
+configuration.
 
 There is no prompt cache in host RAM (`--cache-ram 0`). The host's RAM and CPU belong to other work,
 and with one slot per family a slot's own cache is what keeps a prefix warm.

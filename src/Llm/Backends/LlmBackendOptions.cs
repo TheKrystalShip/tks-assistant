@@ -45,12 +45,13 @@ public class LlmBackendOptions
     public string Model { get; set; } = "gemma4:12b";
 
     /// <summary>
-    /// Context window in tokens. This is a fixed KV-cache VRAM reservation; it must stay within the
-    /// GPU budget so inference never spills to system RAM.
+    /// Context window in tokens: what one request has, which token usage is reported against and
+    /// compaction decides from (<see cref="Interfaces.ILlmContextWindow"/>).
     /// <para>
-    /// Ollama accepts it per request (<c>num_ctx</c>). llama-server fixes it at launch (<c>-c</c>)
-    /// and ignores anything sent per request, so there the value here must match the flag the
-    /// server was started with — it is still read, because token accounting is reported against it.
+    /// Ollama accepts it per request (<c>num_ctx</c>), so for Ollama this is the window. llama-server
+    /// fixes its context at launch and divides it between its slots; the window it gives a request is
+    /// read from the server's <c>GET /props</c>, and this value stands only until the server has
+    /// answered once.
     /// </para>
     /// </summary>
     public int ContextWindow { get; set; } = 32768;

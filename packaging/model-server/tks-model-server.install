@@ -16,8 +16,8 @@ post_install() {
            sudo -u kgsm tks-model-server-fetch-models
     3. Load it at boot and now:   systemctl enable --now tks-model-server
 
-  Each assistant on it is configured with Llm:Provider=LlamaCpp, its address as Llm:Endpoint, and
-  Llm:ContextWindow = LLAMA_ARG_CTX_SIZE / LLAMA_ARG_N_PARALLEL.
+  Each assistant on it is configured with Llm:Provider=LlamaCpp and its address as Llm:Endpoint;
+  it reads the per-slot context window from the server.
 
   The unit execs /usr/bin/llama-server, which several packages provide and only one can be installed:
   llama.cpp-cuda on an NVIDIA card, -vulkan or -rocm on others, plain llama.cpp otherwise.

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Interfaces;
@@ -38,15 +39,29 @@ public class LlamaCppLlmClient : ILlmClient
     private readonly LlmBackendOptions _options;
     private readonly LlamaCppOptions _llamaCpp;
     private readonly ILogger<LlamaCppLlmClient> _logger;
+    private readonly ILlmContextWindow _contextWindow;
 
+    /// <summary>A client that asks the server for its context window itself.</summary>
     public LlamaCppLlmClient(
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppLlmClient> logger)
+        : this(options, llamaCppOptions, logger,
+               new LlamaCppContextWindow(options, llamaCppOptions, NullLogger<LlamaCppContextWindow>.Instance))
+    {
+    }
+
+    /// <summary>A client whose usage is reported against <paramref name="contextWindow"/>.</summary>
+    public LlamaCppLlmClient(
+        IOptions<LlmBackendOptions> options,
+        IOptions<LlamaCppOptions> llamaCppOptions,
+        ILogger<LlamaCppLlmClient> logger,
+        ILlmContextWindow contextWindow)
     {
         _options = options.Value;
         _llamaCpp = llamaCppOptions.Value;
         _logger = logger;
+        _contextWindow = contextWindow;
         _httpClient = new HttpClient
         {
             BaseAddress = new Uri(_options.Endpoint),
@@ -85,7 +100,8 @@ public class LlamaCppLlmClient : ILlmClient
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
-            if (LlamaCppStreamParser.ParseBuffered(document.RootElement, _options.ContextWindow) is not { } parsed)
+            var window = await _contextWindow.GetAsync(cancellationToken);
+            if (LlamaCppStreamParser.ParseBuffered(document.RootElement, window) is not { } parsed)
             {
                 _logger.LogError("llama-server response missing 'choices[0].message'");
                 return Result.Failure<LlmResponse>("LLM backend returned an unexpected response shape.");
@@ -127,7 +143,7 @@ public class LlamaCppLlmClient : ILlmClient
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream);
 
-        var parser = new LlamaCppStreamParser(_options.ContextWindow);
+        var parser = new LlamaCppStreamParser(await _contextWindow.GetAsync(cancellationToken));
 
         // Server-Sent Events: one `data:` line per frame, blank lines between them. No try/catch
         // around the yield: a mid-stream read failure throws out of MoveNextAsync, which the agent
