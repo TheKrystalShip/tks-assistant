@@ -96,6 +96,23 @@ models_present() {
     done < <(configured_models)
 }
 
+# The keys callers present. Readable by the account the server runs as, and by nobody else.
+KEY_FILE="$(env_value LLAMA_ARG_API_KEY_FILE "${ENV_DIR}/api-keys")"
+
+# Whether the server listens beyond this machine.
+listens_beyond_loopback() {
+    case "$(env_value LLAMA_ARG_HOST 127.0.0.1)" in
+        127.*|localhost|::1) return 1 ;;
+        *)                   return 0 ;;
+    esac
+}
+
+# How many keys the key file holds: its lines that are neither blank nor comments.
+key_count() {
+    [[ -r "$KEY_FILE" ]] || { printf '0'; return 0; }
+    grep -cvE '^[[:space:]]*(#|$)' "$KEY_FILE" || true
+}
+
 # Anything else one-shot and privileged this project needs provisioned. setup.sh calls it once
 # the units are live; deploy.sh never does. Keep it idempotent — setup.sh is re-runnable. Use
 # "$SUDO" for privileged steps.
@@ -103,6 +120,32 @@ setup_project_extras() {
     if [[ ! -d "$MODELS_DIR" ]]; then
         log "creating ${MODELS_DIR} (owned by ${DEPLOY_USER}) — deploy.sh fetches the models into it"
         $SUDO install -d -m 0755 -o "$DEPLOY_USER" -g "$DEPLOY_GROUP" "$MODELS_DIR"
+    fi
+
+    # The key file exists from the start, empty, so the unit's LLAMA_ARG_API_KEY_FILE always names a
+    # file. Its keys are secrets an administrator adds; nothing here writes one.
+    if ! $SUDO test -e "$KEY_FILE"; then
+        log "creating ${KEY_FILE} (no keys yet — the server asks for none until one is added)"
+        printf '# One key per line, under a comment naming the assistant that presents it.\n' \
+            | $SUDO install -m 0640 -g "$DEPLOY_GROUP" /dev/stdin "$KEY_FILE"
+    fi
+
+    # The machines allowed to reach the port, admitted through ufw and nothing else — on a host whose
+    # firewall is its only perimeter, the key alone is not the boundary. A rule is added once; an
+    # address dropped from the list keeps its rule until `ufw delete` removes it.
+    local allow port addr
+    allow="$(env_value TKS_MODEL_SERVER_ALLOW_FROM "")"
+    port="$(env_value LLAMA_ARG_PORT 8080)"
+    if [[ -n "$allow" ]]; then
+        if command -v ufw >/dev/null && $SUDO ufw status 2>/dev/null | grep -q '^Status: active'; then
+            for addr in $allow; do
+                log "admitting ${addr} to port ${port}/tcp through ufw"
+                $SUDO ufw allow proto tcp from "$addr" to any port "$port" comment "$PROJECT" >/dev/null
+            done
+        else
+            warn "TKS_MODEL_SERVER_ALLOW_FROM is set but ufw is not active here — admit ${allow} to"
+            warn "port ${port}/tcp in whatever firewall this host has."
+        fi
     fi
 }
 # ── END PROJECT BLOCK ─────────────────────────────────────────────────────────

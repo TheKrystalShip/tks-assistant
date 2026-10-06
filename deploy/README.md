@@ -27,6 +27,22 @@ an assistant's turn never waits on a load, and the memory it holds is the card's
 meant to have. It answers `/health` with 200 only once the model is loaded, and the unit counts as
 started only from then.
 
+## Who may ask
+
+On `127.0.0.1` the server serves its own machine. To serve assistants on other machines it listens on
+`LLAMA_ARG_HOST=0.0.0.0`, and two things then stand between it and the network:
+
+- **A key per assistant.** `/etc/tks-model-server/api-keys` holds one key per line, each under a
+  `#` comment naming the assistant that presents it, so one can be withdrawn without the others.
+  setup.sh creates it empty and nothing here writes a key; an administrator adds one as the env
+  template shows, restarts the server (deploy.sh does, when the file changed), and gives it to that
+  assistant as `Llm:LlamaCpp:ApiKey`. With a key in the file every caller presents one, loopback
+  included; `/health` alone answers without. deploy.sh refuses a listener beyond loopback with no
+  key in the file.
+- **The firewall.** `TKS_MODEL_SERVER_ALLOW_FROM` names the machines allowed to reach the port, and
+  setup.sh admits each through ufw. On a host whose firewall is its only perimeter, the key alone is
+  not the boundary. A machine dropped from the list keeps its rule until `ufw delete` removes it.
+
 ## Slots, families and the context window
 
 `LLAMA_ARG_N_PARALLEL` is the number of slots, and a slot keeps the KV cache of the last prompt it

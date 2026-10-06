@@ -31,6 +31,13 @@ require_setup
 
 [[ -r "$ENV_FILE" ]] || { err "${ENV_FILE} is not readable by $(id -un) — re-run deploy/setup.sh"; exit 1; }
 
+# A server reachable from the network answers whoever reaches it unless it asks for a key.
+if listens_beyond_loopback && [[ "$(key_count)" -eq 0 ]]; then
+    err "LLAMA_ARG_HOST=$(env_value LLAMA_ARG_HOST '') listens beyond this machine, and ${KEY_FILE}"
+    err "holds no key. Add one per assistant (the env file says how), or listen on 127.0.0.1."
+    exit 1
+fi
+
 # ── 1. The models ─────────────────────────────────────────────────────────────
 "${REPO_DIR}/deploy/fetch-models.sh" --dir "$MODELS_DIR"
 if ! models_present; then
@@ -47,10 +54,10 @@ if [[ "$UNIT_CHANGED" -eq 1 ]]; then
 fi
 
 # ── 3. Restart on a change, start when down ───────────────────────────────────
-# The env file is the host's and is edited outside this script, so what was last deployed is recorded
-# beside the unit and compared.
+# The env file and the key file are the host's and are edited outside this script, so what was last
+# deployed is recorded beside the unit and compared. llama-server reads both only when it starts.
 ENV_STAMP="${UNIT_DIR}/.${PROJECT}.env.sha256"
-env_sum="$(sha256sum "$ENV_FILE" | cut -d' ' -f1)"
+env_sum="$(cat "$ENV_FILE" "$KEY_FILE" 2>/dev/null | sha256sum | cut -d' ' -f1)"
 ENV_CHANGED=0
 [[ "$(cat "$ENV_STAMP" 2>/dev/null)" == "$env_sum" ]] || ENV_CHANGED=1
 
