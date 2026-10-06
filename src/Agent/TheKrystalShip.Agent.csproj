@@ -12,7 +12,7 @@
     <Authors>Heisenberg</Authors>
     <Description>What an assistant built on TheKrystalShip.Llm needs around the loop: its prompts and tool catalog read from disk and held to what the code implements, the checks that hold a reply to what its turn actually did, compaction of a conversation that fills its window, single-use handles for an action waiting on a person, the memory tools, and the command catalog every assistant offers.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/TheKrystalShip/tks-agent</RepositoryUrl>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
     <RepositoryType>GitHub</RepositoryType>
     <NeutralLanguage>en</NeutralLanguage>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

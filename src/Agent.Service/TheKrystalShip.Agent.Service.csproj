@@ -12,7 +12,7 @@
     <Authors>Heisenberg</Authors>
     <Description>The HTTP half of what every TheKrystalShip assistant offers a person around the conversation: the memory routes, the command routes over a catalog the host composes, and confirmation notifications by Web Push with buttons that approve or cancel an action from a lock screen. The host supplies who a caller is and what they may do; this decides how each feature works.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/TheKrystalShip/tks-agent</RepositoryUrl>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
     <RepositoryType>GitHub</RepositoryType>
     <NeutralLanguage>en</NeutralLanguage>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

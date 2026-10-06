@@ -1,7 +1,8 @@
-# tks-agent
+# tks-assistant
 
-Libraries for building an assistant that listens, thinks and answers — belonging to no product in
-particular. Several packages, one repository.
+The organization's assistant base: what an assistant that listens, thinks and answers is built from,
+belonging to no product in particular. A product's assistant is its system prompt, its tools and who
+its callers are, hosted on these packages. Several packages, one repository.
 
 Each is consumed as a versioned `PackageReference` from the org feed
 (`https://nuget.pkg.github.com/TheKrystalShip/index.json`, keyed `github`). Nothing here references a

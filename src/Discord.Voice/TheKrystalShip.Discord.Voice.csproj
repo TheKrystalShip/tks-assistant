@@ -17,7 +17,7 @@
       piece as they are written.
     </Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/TheKrystalShip/tks-agent</RepositoryUrl>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>
