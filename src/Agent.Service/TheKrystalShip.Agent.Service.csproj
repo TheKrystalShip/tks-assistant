@@ -8,7 +8,7 @@
     <AssemblyName>TheKrystalShip.Agent.Service</AssemblyName>
 
     <PackageId>TheKrystalShip.Agent.Service</PackageId>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>A TheKrystalShip assistant as an HTTP service: the turn engine and its event stream, the conversations, the confirm channel, and what a person does around the conversation — memory, commands over a catalog the host composes, and confirmation notifications by Web Push. The host supplies who a caller is, what they may do, what a turn says and what a confirmation does; this decides how every route works.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

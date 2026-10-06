@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Service 2.1.0
+
+- The surface that asks for a streamed turn is attached as its first watcher before the turn begins
+  running (`ITurnRegistry.AdmitWatched`, `TurnWatch`), so it receives every frame the turn produces. A
+  frame produced before a watcher attaches reaches it only through the `turn.attach` snapshot, which
+  does not restate a product's own frames, `audio.delta` or `progress`.
+
 ## TheKrystalShip.Agent.Service.Speech 1.0.0
 
 The voice plugin, from the KGSM assistant's speech adapters: `AddAssistantSpeech(socketPath)` reads a

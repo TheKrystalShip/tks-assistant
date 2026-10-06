@@ -29,6 +29,24 @@ public enum TurnAdmission
 public sealed record TurnAdmissionResult(TurnAdmission Outcome, TurnSession? Session);
 
 /// <summary>
+/// The first watcher of a turn, attached before the turn began running, so it misses nothing — not even
+/// a frame the snapshot does not restate.
+/// </summary>
+public sealed class TurnWatch
+{
+    internal TurnWatch(TurnConsumer consumer, TurnAttachEvent attach)
+    {
+        Consumer = consumer;
+        Attach = attach;
+    }
+
+    internal TurnConsumer Consumer { get; }
+
+    /// <summary>The turn as it stood when the watcher attached.</summary>
+    public TurnAttachEvent Attach { get; }
+}
+
+/// <summary>
 /// The running turns, one per conversation, and what is waiting behind each.
 /// </summary>
 /// <remarks>
@@ -41,6 +59,13 @@ public interface ITurnRegistry
 {
     /// <summary>Start the turn, or queue it behind what is running, or refuse it.</summary>
     TurnAdmissionResult Admit(AssistantCaller caller, AssistantConversation conversation, TurnRun run);
+
+    /// <summary>
+    /// <see cref="Admit"/>, with the caller attached as the turn's first watcher before it begins running.
+    /// The watch is null when the turn was refused.
+    /// </summary>
+    (TurnAdmissionResult Admission, TurnWatch? Watch) AdmitWatched(
+        AssistantCaller caller, AssistantConversation conversation, TurnRun run);
 
     /// <summary>The turn running on a conversation, by its stored key, if any.</summary>
     TurnSession? Running(string conversationId);
@@ -102,7 +127,15 @@ internal sealed class TurnRegistry : ITurnRegistry
         public readonly List<TurnSession> Queue = [];
     }
 
-    public TurnAdmissionResult Admit(AssistantCaller caller, AssistantConversation conversation, TurnRun run)
+    public TurnAdmissionResult Admit(AssistantCaller caller, AssistantConversation conversation, TurnRun run) =>
+        AdmitCore(caller, conversation, run, watched: false).Admission;
+
+    public (TurnAdmissionResult Admission, TurnWatch? Watch) AdmitWatched(
+        AssistantCaller caller, AssistantConversation conversation, TurnRun run) =>
+        AdmitCore(caller, conversation, run, watched: true);
+
+    private (TurnAdmissionResult Admission, TurnWatch? Watch) AdmitCore(
+        AssistantCaller caller, AssistantConversation conversation, TurnRun run, bool watched)
     {
         var turns = _byConversation.GetOrAdd(conversation.Key, _ => new ConversationTurns());
         TurnSession session;
@@ -111,7 +144,7 @@ internal sealed class TurnRegistry : ITurnRegistry
         lock (turns.Gate)
         {
             if (turns.Running is not null && turns.Queue.Count >= QueueDepth)
-                return new TurnAdmissionResult(TurnAdmission.QueueFull, null);
+                return (new TurnAdmissionResult(TurnAdmission.QueueFull, null), null);
 
             session = new TurnSession("t_" + Guid.NewGuid().ToString("N"), caller, conversation, run);
             _byTurnId[session.TurnId] = session;
@@ -123,13 +156,23 @@ internal sealed class TurnRegistry : ITurnRegistry
 
         if (startNow)
         {
-            Launch(turns, session);
-            return new TurnAdmissionResult(TurnAdmission.Running, session);
+            var started = Launch(turns, session, watched);
+            return (new TurnAdmissionResult(TurnAdmission.Running, session), started);
         }
+
+        // A watcher of a queued turn is attached before anything else can happen to it, and is told when
+        // it starts running by the attach frame its launch publishes.
+        var waiting = watched ? Watch(session) : null;
 
         // The queue is part of what every attached surface can see, so a prompt never waits invisibly.
         PublishQueue(session);
-        return new TurnAdmissionResult(TurnAdmission.Queued, session);
+        return (new TurnAdmissionResult(TurnAdmission.Queued, session), waiting);
+    }
+
+    private TurnWatch Watch(TurnSession session)
+    {
+        var (consumer, attach) = session.Attach(Queued(session.ConversationId));
+        return new TurnWatch(consumer, attach);
     }
 
     public TurnSession? Running(string conversationId) =>
@@ -190,7 +233,11 @@ internal sealed class TurnRegistry : ITurnRegistry
         PublishQueue(session);
     }
 
-    private void Launch(ConversationTurns turns, TurnSession session)
+    /// <summary>
+    /// Start the turn running. A watcher asked for is attached after the turn has announced itself and
+    /// before its runner produces anything, so its snapshot says running and it misses no frame.
+    /// </summary>
+    private TurnWatch? Launch(ConversationTurns turns, TurnSession session, bool watched = false)
     {
         session.MarkRunning();
 
@@ -199,6 +246,8 @@ internal sealed class TurnRegistry : ITurnRegistry
         // answering has been holding a queued session, and this is what tells it its turn is now running.
         Publish(session, new TurnFrame(
             ConversationStream.TurnAttach, session.Snapshot(Queued(session.ConversationId))));
+
+        var watch = watched ? Watch(session) : null;
 
         _ = Task.Run(async () =>
         {
@@ -224,6 +273,8 @@ internal sealed class TurnRegistry : ITurnRegistry
                 StartNext(turns, session);
             }
         });
+
+        return watch;
     }
 
     /// <summary>

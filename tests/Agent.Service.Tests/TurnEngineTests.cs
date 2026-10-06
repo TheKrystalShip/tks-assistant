@@ -156,6 +156,22 @@ public sealed class TurnEngineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_asking_surface_misses_no_frame_even_one_produced_the_instant_the_turn_starts()
+    {
+        // A frame of the product's own is not restated in a snapshot, so a watcher attached after the turn
+        // produced one would never see it. The asking surface is attached before the turn runs.
+        await using var host = new TestHost(services => services.AddSingleton<IAssistantTurnRunner>(new InstantRunner()));
+
+        for (var i = 0; i < 25; i++)
+        {
+            await using var turn = await SseStream.TurnAsync(host.As("lia"), $"instant {i}", $"chat-instant-{i}");
+            var frames = await turn.UntilAsync(TurnStream.Done);
+            frames.Select(f => f.Name).Should().Equal(ConversationStream.TurnAttach, "launch", TurnStream.Done);
+            frames[0].Data.GetProperty("state").GetString().Should().Be("running");
+        }
+    }
+
+    [Fact]
     public async Task A_turn_asked_to_be_spoken_says_every_sentence_before_it_is_done()
     {
         var voice = new EchoVoice();
@@ -287,6 +303,18 @@ public sealed class TurnEngineTests : IAsyncDisposable
         var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
         request.Headers.Add(AssistantHeaders.Origin, origin);
         return client.SendAsync(request);
+    }
+
+    /// <summary>A turn that puts a product's frame out before anything else, with no wait at all.</summary>
+    private sealed class InstantRunner : IAssistantTurnRunner
+    {
+        public async IAsyncEnumerable<TurnFrame> RunAsync(
+            AssistantTurnContext turn, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            yield return new TurnFrame("launch", new { name = "at once" });
+            yield return new TurnFrame(TurnStream.Done, new DoneEvent("", DateTimeOffset.UtcNow));
+            await Task.CompletedTask;
+        }
     }
 
     /// <summary>A voice that "says" each sentence as its own text.</summary>

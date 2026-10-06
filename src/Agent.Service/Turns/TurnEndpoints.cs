@@ -76,14 +76,15 @@ public static class TurnEndpoints
             if (!wantsStream)
                 return await requests.BufferedAsync(http, caller, prepared, ct);
 
-            var admission = turns.Admit(caller, prepared.Conversation, prepared.Run);
+            var (admission, watch) = turns.AdmitWatched(caller, prepared.Conversation, prepared.Run);
             if (admission.Outcome == TurnAdmission.QueueFull)
                 return QueueFull();
 
-            // This response is the session's first consumer. Leaving detaches it and nothing more: the turn
-            // belongs to the session, and whether it keeps running is a question about whether its person is
-            // still around, not about whether this connection survived.
-            await SseTurnWriter.AttachAsync(http, admission.Session!, turns);
+            // This response is the session's first consumer, attached before the turn produced anything, so
+            // it misses nothing. Leaving detaches it and nothing more: the turn belongs to the session, and
+            // whether it keeps running is a question about whether its person is still around, not about
+            // whether this connection survived.
+            await SseTurnWriter.AttachAsync(http, admission.Session!, turns, watch!);
 
             // Published even when the turn was cut short: one abandoned part-way may still have been
             // recorded, and saying so when nothing changed costs one re-read.

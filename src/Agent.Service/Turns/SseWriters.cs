@@ -41,13 +41,23 @@ public static class SseTurnWriter
     /// Attach this response to <paramref name="session"/> and write its frames until the turn ends or the
     /// caller goes away. Leaving detaches; the session runs on for whoever else is watching.
     /// </summary>
-    public static async Task AttachAsync(HttpContext http, TurnSession session, ITurnRegistry registry)
+    public static Task AttachAsync(HttpContext http, TurnSession session, ITurnRegistry registry)
+    {
+        var (consumer, attach) = session.Attach(registry.Queued(session.ConversationId));
+        return WriteAsync(http, session, registry, consumer, attach);
+    }
+
+    /// <summary>Write the turn to the watcher that was attached when it was admitted.</summary>
+    public static Task AttachAsync(HttpContext http, TurnSession session, ITurnRegistry registry, TurnWatch watch) =>
+        WriteAsync(http, session, registry, watch.Consumer, watch.Attach);
+
+    private static async Task WriteAsync(
+        HttpContext http, TurnSession session, ITurnRegistry registry, TurnConsumer consumer, TurnAttachEvent attach)
     {
         OpenStream(http);
         var response = http.Response;
         var ct = http.RequestAborted;
 
-        var (consumer, attach) = session.Attach(registry.Queued(session.ConversationId));
         try
         {
             await WriteEventAsync(response, ConversationStream.TurnAttach, attach, ct);
