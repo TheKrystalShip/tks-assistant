@@ -1,0 +1,58 @@
+# Maintainer: Cristian Moraru <info@thekrystalship.com>
+#
+# Build from this directory:  cd packaging/model-server && makepkg
+#
+# The organization's model server: the unit, its env template and the model fetcher. The server itself
+# is llama.cpp's /usr/bin/llama-server and the models are fetched onto the host, so nothing is built
+# and nothing compiled ships here.
+#
+# Its own directory and its own version, on the `model-server-v` tag prefix: the rest of this
+# repository is NuGet packages, each on its own clock, and none of them is this. pkgver moves when a
+# file below changes.
+
+pkgname=tks-model-server
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="TheKrystalShip model server — llama.cpp holding the chat model every assistant talks to"
+arch=('any')   # a unit, an env template and a shell script
+url="https://github.com/TheKrystalShip/tks-assistant"
+license=('GPL-3.0-or-later')
+options=('!debug')
+
+# kgsm-base declares the fleet's one service account, which the unit runs as.
+depends=('kgsm-base' 'systemd' 'curl')
+# The unit execs /usr/bin/llama-server. Several packages provide that one binary and only one can be
+# installed, so naming a single hard dependency would refuse the GPU build a host with a card wants.
+optdepends=(
+    'llama.cpp-cuda: provides /usr/bin/llama-server on an NVIDIA card (llama.cpp, -vulkan and -rocm provide the same binary)'
+)
+# Both serve a chat model on 127.0.0.1:8081 out of /var/lib/llama; one card holds one of them.
+conflicts=('kgsm-llm-llamacpp')
+backup=('etc/tks-model-server/tks-model-server.env')
+install="tks-model-server.install"
+
+package() {
+    local repo="${startdir}/../.."
+
+    # Installed verbatim: the committed unit already names /usr/bin/llama-server and the packaged kgsm
+    # account, so there is nothing to rewrite.
+    install -Dm644 "${repo}/deploy/tks-model-server.service" \
+        "${pkgdir}/usr/lib/systemd/system/tks-model-server.service"
+
+    # The model, the address, the slots and the context. Required: the unit reads it with a bare
+    # EnvironmentFile=. Listed in backup=(), so an upgrade writes .pacnew beside what a host chose.
+    install -Dm640 -g 0 "${repo}/deploy/tks-model-server.env.example" \
+        "${pkgdir}/etc/tks-model-server/tks-model-server.env"
+
+    # Where the GGUFs go. The unit reads them under ReadOnlyPaths=/var/lib/llama as the kgsm account,
+    # which is also what fetches them.
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/tmpfiles.d/${pkgname}.conf" <<'TMPFILES'
+d /var/lib/llama         0755 kgsm kgsm -
+d /var/lib/llama/models  0755 kgsm kgsm -
+TMPFILES
+
+    install -Dm755 "${repo}/deploy/fetch-models.sh" "${pkgdir}/usr/bin/tks-model-server-fetch-models"
+
+    install -Dm644 "${repo}/deploy/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    install -Dm644 "${repo}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

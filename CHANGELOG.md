@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-model-server 1.0.0
+
+The organization's model server, deployed from `deploy/` and packaged from `packaging/model-server/`
+on the `model-server-v` tag prefix: llama.cpp's `llama-server` holding the chat model every assistant
+talks to, loaded at boot and never unloaded. Two slots of 16,384 tokens (one per assistant's prompt
+family), no prompt cache in host RAM, the multi-token-prediction draft head on.
+
 ## TheKrystalShip.Agent.Service 2.1.0
 
 - The surface that asks for a streamed turn is attached as its first watcher before the turn begins

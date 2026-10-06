@@ -1,0 +1,34 @@
+# The preset policy in kgsm-base leaves this unit off. A host runs the model server because somebody
+# chose to give it the card, so the package installs it and the administrator enables it.
+#
+# post_install only: an administrator's enable or disable survives every later version.
+
+post_install() {
+    systemctl preset tks-model-server.service > /dev/null 2>&1 || true
+
+    cat <<'MSG'
+
+  The model server is installed and not running. Three steps put it to work:
+
+    1. Check the model, the address, the slots and the context in
+       /etc/tks-model-server/tks-model-server.env
+    2. Fetch the models into /var/lib/llama/models, as the account that runs the server:
+           sudo -u kgsm tks-model-server-fetch-models
+    3. Load it at boot and now:   systemctl enable --now tks-model-server
+
+  Each assistant on it is configured with Llm:Provider=LlamaCpp, its address as Llm:Endpoint, and
+  Llm:ContextWindow = LLAMA_ARG_CTX_SIZE / LLAMA_ARG_N_PARALLEL.
+
+  The unit execs /usr/bin/llama-server, which several packages provide and only one can be installed:
+  llama.cpp-cuda on an NVIDIA card, -vulkan or -rocm on others, plain llama.cpp otherwise.
+
+MSG
+}
+
+post_upgrade() {
+    cat <<'MSG'
+
+  If pacman wrote a .pacnew beside /etc/tks-model-server/tks-model-server.env, merge it.
+
+MSG
+}

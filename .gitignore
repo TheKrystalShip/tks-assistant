@@ -2,3 +2,8 @@ bin/
 obj/
 artifacts/
 *.user
+
+# makepkg's working directories and output.
+packaging/model-server/pkg/
+packaging/model-server/src/
+packaging/model-server/*.pkg.tar.zst*

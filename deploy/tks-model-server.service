@@ -1,0 +1,62 @@
+[Unit]
+# The organization's model server: one llama.cpp process holding the chat model every assistant on
+# the network talks to. It names no product. Loaded at boot and never unloaded, so no assistant's
+# first turn pays the load. Setup and the flag rationale: README.md beside this file.
+Description=TheKrystalShip model server (llama.cpp)
+Documentation=https://github.com/ggml-org/llama.cpp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kgsm
+Group=kgsm
+
+# The model, its projector, the address, the context and the slot count are this host's choices, and
+# they live in the env file as the LLAMA_ARG_* variables llama-server reads itself. What stays below is
+# what every host runs with.
+EnvironmentFile=/etc/tks-model-server/tks-model-server.env
+
+# --jinja is REQUIRED: without it llama-server accepts the tools array and never emits a tool call, so
+#   an assistant answers normally and silently never acts. It also selects the model's own tool format,
+#   parsed under a constrained grammar. GET /props reports what loaded.
+# --cache-type-k/v q8_0 halves KV-cache memory. It is also the knob to reach for first if tool calling
+#   degrades — llama.cpp's own docs warn that quantized KV hurts it.
+# -r "</s>" restores the stop this model loses. A vocabulary holding BOTH <|tool_response> and </s> as
+#   end-of-generation makes llama.cpp re-attribute </s> as a NORMAL token, after which a reply ending
+#   on it is emitted as literal text and generation runs until the caller times out. A stop STRING
+#   catches what the removed stop token would have.
+# --cache-ram 0: no prompt cache in host RAM. The RAM and CPU of the host this runs on belong to other
+#   work, and with one slot per prompt family a slot's own KV cache is what keeps a prefix warm.
+# --ctx-checkpoints 4 bounds the per-slot checkpoints the sliding-window layers need for a prefix to be
+#   reused at all.
+# There is deliberately NO --n-predict cap. A tool argument can carry a whole file — a 3.5 KB config is
+#   about 2,870 tokens — and a cap sized to catch a hang truncates it mid-argument. A client timeout
+#   fails safe; a truncated write does not.
+ExecStart=/usr/bin/llama-server \
+    --jinja \
+    -r "</s>" \
+    -ngl 999 \
+    --cache-type-k q8_0 --cache-type-v q8_0 \
+    --flash-attn on \
+    -b 512 -ub 512 \
+    --cache-ram 0 --ctx-checkpoints 4 \
+    --context-shift --keep 4 \
+    --no-webui
+
+# Started means serving: the model takes several seconds to load, and a unit ordered After= this one
+# should find it answering.
+ExecStartPost=/bin/sh -c 'until curl -sf -o /dev/null "http://${LLAMA_ARG_HOST}:${LLAMA_ARG_PORT}/health"; do sleep 0.5; done'
+TimeoutStartSec=300
+
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/lib/llama
+
+[Install]
+WantedBy=multi-user.target

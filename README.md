@@ -25,6 +25,14 @@ speech surface. A product's own additions are documented by that product.
 **A product's assistant is its own small service on these packages**: its system prompt and tools, who
 its callers are, what its turns say and what its confirmations do. Everything else is here.
 
+## The model server
+
+The repository also deploys the organization's model server, **`tks-model-server`**: llama.cpp holding
+the chat model every assistant on the network talks to, loaded at boot and never unloaded, one slot per
+assistant's prompt family. `deploy/setup.sh` once and `deploy/deploy.sh` after, or the
+`tks-model-server` package from `packaging/model-server/`. `deploy/README.md` holds its flags, the
+slot and context rules an assistant is configured by, and what it costs on the card.
+
 ## `TheKrystalShip.Llm`
 
 A turn is the model and a set of tools taking turns until the model answers in words. The library
