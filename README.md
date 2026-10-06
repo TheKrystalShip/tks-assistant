@@ -14,12 +14,16 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 |---|---|
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, and the conversation it keeps. |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, compaction, handles for actions waiting on a person, memory tools and the command catalog. |
-| `TheKrystalShip.Agent.Service` | What every assistant offers a person around the conversation, over HTTP: memory, commands and confirmation notifications. |
+| `TheKrystalShip.Agent.Service` | An assistant as an HTTP service: the turn engine and its stream, the conversations, the confirm channel, and what a person does around the conversation — memory, commands, notifications. |
+| `TheKrystalShip.Agent.Service.Speech` | The voice plugin: replies read aloud as they are written, and recordings transcribed, through a speech daemon. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
 
 **`docs/wire-contract.md` is the contract every TheKrystalShip assistant serves** — the turn stream,
-the confirm channel, commands, memory, notifications and the event stream. A product's own additions
-are documented by that product.
+the confirm channel, commands, memory, notifications, the event stream with the conversations, and the
+speech surface. A product's own additions are documented by that product.
+
+**A product's assistant is its own small service on these packages**: its system prompt and tools, who
+its callers are, what its turns say and what its confirmations do. Everything else is here.
 
 ## `TheKrystalShip.Llm`
 
@@ -136,34 +140,61 @@ var turn = new AgentTurn
 
 ## `TheKrystalShip.Agent.Service`
 
-What a person does *around* the conversation is the same on every assistant, so it is one package:
-the routes, their bodies and their refusal sentences are the contract's (`docs/wire-contract.md`
-§4–§6), and an assistant differs only in its prompt and its tools.
+An assistant as an HTTP service is the same on every product, so it is one package: the routes, their
+bodies and their refusal sentences are the contract's (`docs/wire-contract.md`), and an assistant differs
+only in what its turns say and what its confirmations do.
 
 **It never decides who a caller is or what they may do.** Every route asks the host's
 `IAssistantCallers`: who this request's caller is, which conversation it addresses (and so whose
-memory that is — a shared conversation owns its own), which actions they hold, and who somebody is
-again from what was recorded when they staged an action, for the notification button that arrives
-with no session. One host answers from a cluster session and a replica of its authority, another from
-an access token's actions; this package works the same over either.
+memory that is — a shared conversation owns its own), which of the caller's own chats an id names and
+the prefix they are stored under, which actions they hold, and who somebody is again from what was
+recorded when they staged an action, for the notification button that arrives with no session. One
+host answers from a cluster session and a replica of its authority, another from an access token's
+actions; this package works the same over either.
 
 ```csharp
 services.AddLocalLlm(configuration);
 services.AddSingleton<IAssistantCallers, MyCallers>();
+services.AddSingleton<IAssistantTurnRunner, MyTurns>();                  // what a turn says, as frames
+services.AddSingleton<IAssistantConfirmations, MyConfirmations>();       // what a token redeems
 services.AddSingleton<IAssistantToolOffer, MyToolOffer>();               // what /tools lists
-services.AddSingleton<IAssistantConversationEvents, MyEvents>();         // optional
+services.AddAssistantTurns();
 services.AddAssistantCommands(
     new ChatCommandCatalog([.. BaselineCommands.All("my:chat"), myOwnCommand]),
     commands => commands.AddBaseline(clearSharedAction: "my:clear-shared")
                         .Handle(myOwnCommand.Name, MyOwnCommandAsync));
 services.AddAssistantPush<MyHeldAction>();
 services.AddSingleton<IConfirmationPushHost<MyHeldAction>, MyPushHost>();
+services.AddAssistantSpeech("/run/my-speech/speech.sock");              // optional: the voice plugin
 
-app.MapAssistantMemory();                    // on whatever group the host authenticates
+app.MapAssistantTurns();                     // on whatever group the host authenticates
+app.MapAssistantConversations();
+app.MapAssistantConfirm();
+app.MapAssistantSpeech();
+app.MapAssistantMemory();
 app.MapAssistantCommands();
 app.MapAssistantPush<MyHeldAction>(open: app); // the button route is anonymous
 ```
 
+Every `Map…` hands back its routes, so the host adds its own metadata — the action a route needs, an
+endpoint filter — without the package naming any.
+
+- **Turns.** A turn is a session, not a request: one at a time per conversation with up to three
+  waiting, the request that asked is only its first watcher, every other surface of that person can
+  attach to it, and a stop is a call any of them can make. The host's `IAssistantTurnRunner` produces
+  the frames once and the engine hands every watcher the same ones, a late or lagging watcher the
+  whole turn so far (`turn.attach`), and the event stream of every surface looking at that
+  conversation the rest. A running turn whose person has left every surface for a minute is stopped;
+  a turn that left the context window nearly full is compacted before the next one runs. A product's
+  own frames pass through untouched. `IAssistantTurnRequests` is how a host reads a request beyond the
+  standard fields and what it answers a caller that asked for no stream; without one, the body's chat
+  id names the conversation and a buffered turn runs through the engine and is answered whole.
+- **Conversations.** The caller's own chats, listed with the switches standing on each, read back
+  whole with what still waits on them (`IAssistantPendingProposals`), hidden, rated per turn, and
+  compacted on demand — each change told to the caller's other surfaces.
+- **Confirm.** `IAssistantConfirmations` decides everything that can refuse before anything is
+  written, then hands over the work; the route answers it whole or streams its steps, a keep-alive and
+  a terminal `result`.
 - **Commands.** The catalog is the deployment's: the baseline commands' words are the library's and
   the action they need is the host's, and a host adds its own and may leave any baseline one out. The
   route checks the caller holds the command's action, reads a switch's `on`/`off`, resolves the
@@ -180,6 +211,24 @@ app.MapAssistantPush<MyHeldAction>(open: app); // the button route is anonymous
   pushed back to the device that approved it. A host whose actions need a credential the button does
   not carry sets `AssistantPushOptions.ConfirmUnavailable`: Confirm answers that sentence and leaves
   the action waiting, and Cancel still works.
+
+## `TheKrystalShip.Agent.Service.Speech`
+
+The voice plugin. `AddAssistantSpeech(socketPath)` points an assistant at a speech daemon through the
+`TheKrystalShip.Speech` client; without it the assistant answers `/speech` as one that neither hears nor
+speaks and never emits an audio frame.
+
+- **Read aloud while it is written.** A turn asked to be spoken has each sentence synthesised the moment
+  it is complete, in order and one at a time, on its own task, so the first sentence plays while the
+  model writes the third and nothing the reader receives waits for it. The engine holds the turn's
+  `done` until the last sentence has been said. A sentence that fails is skipped: the reader has it as
+  text.
+- **Heard with the assistant's own names.** `/transcribe` primes the recogniser with what the host's
+  `IAssistantSpeechVocabulary` composes, read again every two minutes, and discards a transcript that is
+  only that priming coming back. A host without one primes nothing.
+
+The Discord half of a voice — listening in a voice channel, waking on a trigger word — is
+`TheKrystalShip.Discord.Voice`, below.
 
 ## `TheKrystalShip.Discord.Voice`
 

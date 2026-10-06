@@ -3,7 +3,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using TheKrystalShip.Agent.Commands;
 using TheKrystalShip.Agent.Service.Commands;
+using TheKrystalShip.Agent.Service.Conversations;
 using TheKrystalShip.Agent.Service.Push;
+using TheKrystalShip.Agent.Service.Speech;
+using TheKrystalShip.Agent.Service.Turns;
 using TheKrystalShip.WebPush;
 
 namespace TheKrystalShip.Agent.Service;
@@ -34,6 +37,38 @@ public static class AssistantServiceCollectionExtensions
         compose(builder);
         services.AddSingleton(new AssistantCommands(catalog, builder.Handlers));
         services.TryAddSingleton<IAssistantConversationEvents, NoConversationEvents>();
+        return services;
+    }
+
+    /// <summary>
+    /// The turn engine and what stands beside it: the event bus every surface of a person shares, the
+    /// registry running one turn at a time per conversation, the worker stopping a turn whose person has
+    /// left, and the defaults a host overrides by registering its own — the turn request reader, the
+    /// proposals restated in a transcript, the stream guard, and a voice that neither hears nor speaks.
+    /// </summary>
+    /// <remarks>
+    /// The host registers its <see cref="IAssistantTurnRunner"/>, and its <see cref="IAssistantConfirmations"/>
+    /// when it maps <c>/confirm</c>. With the bus here, a command's changes reach the caller's other surfaces
+    /// through it, in place of the host-less default <see cref="AddAssistantCommands"/> registers.
+    /// </remarks>
+    public static IServiceCollection AddAssistantTurns(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IConversationEventBus, ConversationEventBus>();
+        services.TryAddSingleton<ITurnRegistry, TurnRegistry>();
+        services.AddHostedService<TurnPresenceWorker>();
+
+        services.TryAddSingleton<IAssistantTurnRequests, StandardTurnRequests>();
+        services.TryAddSingleton<IAssistantPendingProposals, NoPendingProposals>();
+        services.TryAddSingleton<IAssistantStreamGuard, OpenStreams>();
+        services.TryAddSingleton<ISpokenReplies, NoSpokenReplies>();
+        services.TryAddSingleton<ISpokenWords, NoSpokenWords>();
+
+        var silent = services.FirstOrDefault(d =>
+            d.ServiceType == typeof(IAssistantConversationEvents) && d.ImplementationType == typeof(NoConversationEvents));
+        if (silent is not null)
+            services.Remove(silent);
+        services.TryAddSingleton<IAssistantConversationEvents, BusConversationEvents>();
         return services;
     }
 

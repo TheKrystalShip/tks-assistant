@@ -61,6 +61,19 @@ public interface IAssistantCallers
     AssistantConversation Conversation(HttpContext http, AssistantCaller caller, string? chatId);
 
     /// <summary>
+    /// The caller's own chat named <paramref name="chatId"/> (null for their bare conversation), whatever
+    /// the request is about — what the conversation listing, a transcript, a delete and an event stream's
+    /// attach address. Never a conversation several people share.
+    /// </summary>
+    AssistantConversation OwnChat(AssistantCaller caller, string? chatId);
+
+    /// <summary>
+    /// The prefix every one of the caller's own chats is stored under: the bare conversation is keyed by it
+    /// alone, and a chat by it, a colon and the chat id. What <c>GET /conversations</c> lists.
+    /// </summary>
+    string ChatsOf(AssistantCaller caller);
+
+    /// <summary>
     /// Which actions <paramref name="caller"/> holds, as a predicate over the host's action names —
     /// evaluated now, so a grant removed since sign-in is already gone.
     /// </summary>

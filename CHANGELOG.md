@@ -3,6 +3,40 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Service.Speech 1.0.0
+
+The voice plugin, from the KGSM assistant's speech adapters: `AddAssistantSpeech(socketPath)` reads a
+turn aloud sentence by sentence while it is written and hears recordings, through a speech daemon
+reached by the `TheKrystalShip.Speech` client. `IAssistantSpeechVocabulary` is the host's priming text,
+read again every two minutes; a transcript that is only that priming coming back answers as an empty
+room.
+
+## TheKrystalShip.Agent.Service 2.0.0
+
+An assistant as an HTTP service, extracted from the KGSM assistant so every TheKrystalShip assistant runs
+the same engine. Routes, bodies, frames and refusals are the KGSM assistant's, byte for byte.
+
+- **Breaking:** `IAssistantCallers` gains `OwnChat` (the caller's own chat an id names, never a shared
+  one) and `ChatsOf` (the prefix the caller's own chats are stored under).
+- The turn engine (`AddAssistantTurns()`, `MapAssistantTurns()`): `POST /turn`, `DELETE /turns/{id}`,
+  `GET /events` and `POST /events/attach`. A turn is a session with up to three waiting behind it per
+  conversation, every surface of its person can watch it, a late or lagging watcher is handed the turn
+  so far, a turn whose person has left is stopped, and a nearly full context is compacted before the
+  next turn. The host's `IAssistantTurnRunner` produces the frames; a product's own frames pass through.
+  `IAssistantTurnRequests` reads a request beyond the standard fields and answers a buffered one; without
+  it a buffered turn runs through the engine and is answered with `TurnAnswer`.
+- The standard frames and the wire's JSON options (`TurnWire.cs`, `AssistantWire.Json`).
+- `MapAssistantConversations()`: `GET /conversations`, `GET` and `DELETE /conversations/{id}`, turn
+  feedback and `/compact`, with `IAssistantPendingProposals` restating what still waits.
+- `MapAssistantConfirm()` over the host's `IAssistantConfirmations`: refused cleanly, answered whole,
+  or streamed with its steps, a keep-alive and a terminal `result`.
+- `MapAssistantSpeech()`: `/speech` and `/transcribe` over `ISpokenReplies` and `ISpokenWords`, which an
+  assistant without the voice plugin answers as one that neither hears nor speaks.
+- `IAssistantStreamGuard`: whether an open event stream's caller may still hold it, checked on every
+  heartbeat.
+- With the bus registered, a command's changes reach the caller's other surfaces through it, in place of
+  the default that announced nothing.
+
 ## TheKrystalShip.Agent.Service 1.1.0
 
 - A conversation the host gives an empty memory owner keeps no memory: `/memory` answers that nothing

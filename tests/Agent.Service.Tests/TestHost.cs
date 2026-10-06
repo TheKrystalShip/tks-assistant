@@ -14,8 +14,11 @@ using NSubstitute;
 using TheKrystalShip.Agent.Commands;
 using TheKrystalShip.Agent.Confirmations;
 using TheKrystalShip.Agent.Service.Commands;
+using TheKrystalShip.Agent.Service.Conversations;
 using TheKrystalShip.Agent.Service.Memory;
 using TheKrystalShip.Agent.Service.Push;
+using TheKrystalShip.Agent.Service.Speech;
+using TheKrystalShip.Agent.Service.Turns;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
@@ -83,14 +86,26 @@ internal sealed class TestHost : IAsyncDisposable
         });
         builder.Services.AddHttpClient<WebPushSender>().ConfigurePrimaryHttpMessageHandler(() => PushService);
 
+        builder.Services.AddAssistantTurns();
+        builder.Services.AddSingleton<IAssistantTurnRunner>(Runner);
+        builder.Services.AddSingleton<IAssistantConfirmations>(Confirmations);
+
         configure?.Invoke(builder.Services);
 
         _app = builder.Build();
         _app.MapAssistantMemory();
         _app.MapAssistantCommands();
         _app.MapAssistantPush<TestAction>(_app);
+        _app.MapAssistantTurns();
+        _app.MapAssistantConversations();
+        _app.MapAssistantConfirm();
+        _app.MapAssistantSpeech();
         _app.StartAsync().GetAwaiter().GetResult();
     }
+
+    public ScriptedRunner Runner { get; } = new();
+
+    public TestConfirmations Confirmations { get; } = new();
 
     public IConversationCompactor Compactor { get; } = Substitute.For<IConversationCompactor>();
 
@@ -153,9 +168,17 @@ internal sealed class TestHost : IAsyncDisposable
             if (!string.IsNullOrEmpty(room))
                 return new AssistantConversation($"room:{room}", RoomsRemember ? $"room:{room}" : "", chat, Shared: true);
 
-            var key = chat is null ? $"web:{caller.OwnerKey}" : $"web:{caller.OwnerKey}:{chat}";
+            return OwnChat(caller, chat);
+        }
+
+        public AssistantConversation OwnChat(AssistantCaller caller, string? chatId)
+        {
+            var chat = string.IsNullOrWhiteSpace(chatId) ? null : chatId.Trim();
+            var key = chat is null ? ChatsOf(caller) : $"{ChatsOf(caller)}:{chat}";
             return new AssistantConversation(key, MemoryScope.OwnerOf(key), chat, Shared: false);
         }
+
+        public string ChatsOf(AssistantCaller caller) => $"web:{caller.OwnerKey}";
 
         public ValueTask<Func<string, bool>> HeldAsync(AssistantCaller caller, CancellationToken ct)
         {
@@ -194,6 +217,71 @@ internal sealed class TestHost : IAsyncDisposable
 
         public void SwitchesChanged(AssistantCaller caller, AssistantConversation conversation, string? origin) =>
             Seen.Enqueue($"switches {conversation.Key} {origin}");
+    }
+}
+
+/// <summary>
+/// The test's assistant: each turn says the frames the test scripted for its prompt, and a turn whose
+/// prompt names a gate waits on it before answering, so a test can hold one turn while another queues.
+/// </summary>
+internal sealed class ScriptedRunner : IAssistantTurnRunner
+{
+    private readonly ConcurrentDictionary<string, TaskCompletionSource> _gates = new();
+
+    /// <summary>The turns run, in order, as their prompts.</summary>
+    public ConcurrentQueue<string> Ran { get; } = new();
+
+    /// <summary>Makes every turn whose prompt contains <paramref name="name"/> wait until <see cref="Open"/>.</summary>
+    public void Gate(string name) => _gates[name] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Open(string name)
+    {
+        if (_gates.TryGetValue(name, out var gate))
+            gate.TrySetResult();
+    }
+
+    public async IAsyncEnumerable<TurnFrame> RunAsync(
+        AssistantTurnContext turn, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        Ran.Enqueue(turn.Run.Prompt);
+
+        yield return new TurnFrame(TurnStream.TextDelta, new TokenEvent("Hello. "));
+
+        foreach (var (name, gate) in _gates)
+        {
+            if (turn.Run.Prompt.Contains(name, StringComparison.Ordinal))
+                await gate.Task.WaitAsync(ct);
+        }
+
+        yield return new TurnFrame(TurnStream.ToolStart, new ToolStartEvent(
+            "call_1", "look_around", new Dictionary<string, string?> { ["where"] = "here" }, "Looking around"));
+        yield return new TurnFrame(TurnStream.ToolResult, new ToolResultEvent("call_1", "look_around", "Nothing here."));
+        yield return new TurnFrame(TurnStream.CommandProposed, new { id = "cmd_0", verb = "wave", token = "tok" });
+        yield return new TurnFrame("launch", new { name = "a thing of the product's own" });
+        yield return new TurnFrame(TurnStream.TextDelta, new TokenEvent($"You said {turn.Run.Prompt}."));
+        yield return new TurnFrame(TurnStream.Done, new DoneEvent(
+            $"Hello. You said {turn.Run.Prompt}.", DateTimeOffset.UtcNow, new UsageDto(10, 5, 15, 100, 85), 7));
+    }
+}
+
+/// <summary>Confirmations by token: <c>refuse</c> is refused, anything else runs and reports two steps.</summary>
+internal sealed class TestConfirmations : IAssistantConfirmations
+{
+    public ValueTask<ConfirmPreparation> PrepareAsync(
+        HttpContext http, AssistantCaller caller, System.Text.Json.JsonElement body, CancellationToken ct)
+    {
+        var token = body.TryGetProperty("token", out var t) ? t.GetString() : null;
+        if (token is null or "refuse")
+            return ValueTask.FromResult(ConfirmPreparation.Refused(
+                Results.BadRequest(new { error = "Invalid or expired confirmation." })));
+
+        return ValueTask.FromResult(ConfirmPreparation.Run(async (progress, c) =>
+        {
+            progress.Report(new ProgressEvent("wave", "lift", "Lifting the hand", "active"));
+            await Task.Yield();
+            progress.Report(new ProgressEvent("wave", "wave", "Waving", "active"));
+            return new { text = $"Waved for {caller.DisplayName}.", success = true };
+        }));
     }
 }
 

@@ -8,13 +8,14 @@ additive changes are free, anything else is a version bump.
 
 This document covers what every assistant serves: the **turn stream** (`POST /turn`), the **confirm
 channel** (`POST /confirm`), the **command surface** (`GET /commands`, `POST /commands/{name}`,
-`GET /tools`), **memory** (`/memories`), **confirmation notifications** (`/push/*`) and the
-**conversation event stream** (`GET /events`). The memory, command and notification routes are served
-by `TheKrystalShip.Agent.Service`, so they are the same code on every assistant; the rest each
-assistant serves itself, to these shapes.
+`GET /tools`), **memory** (`/memories`), **confirmation notifications** (`/push/*`), the
+**conversation event stream** (`GET /events`) with the conversation routes, and the **speech surface**
+(`GET /speech`, `POST /transcribe`). All of them are served by `TheKrystalShip.Agent.Service`, so they
+are the same code on every assistant; what a turn says and what a confirmation does are the assistant's
+own.
 
 A deployment's own additions — frames, request fields, verbs and routes that only one product has — are
-documented by that product, beside its code, and are additive to this contract by the rules of §8.
+documented by that product, beside its code, and are additive to this contract by the rules of §9.
 How a caller authenticates is each deployment's own; every route here except a notification's button
 (§6) requires a caller the deployment accepts and answers `401` without one.
 
@@ -565,7 +566,42 @@ the sign-out that was meant to end it.
 
 ---
 
-## 8 · Compatibility
+## 8 · The speech surface — `GET /speech`, `POST /transcribe`
+
+The other direction of `audio.delta`: a person speaking to the assistant rather than being read to. An
+assistant has a voice when it is built with `TheKrystalShip.Agent.Service.Speech`, which reaches a speech
+daemon; one without it answers both routes as an assistant that neither hears nor speaks.
+
+`GET /speech` answers `{ "hear": bool, "speak": bool }` — whether this assistant can transcribe, and
+whether it can synthesise. **Ask before offering the control, not after the attempt fails**: a microphone
+button on an assistant with no voice is a recording nobody can read. The two are reported separately
+because a client acts on them separately, and neither is derived from the other. The answer costs nothing
+to produce and starts nothing.
+
+`POST /transcribe` takes **one whole utterance as a raw request body** and answers `{ "text": "…" }`.
+
+- **The body is 16kHz mono signed 16-bit PCM, little-endian** — whisper's native input — sent as
+  `application/octet-stream`. Raw rather than a container: the sample rate is the contract, and a header
+  restating it is a second place for the two to disagree. A browser has the decoded samples already and
+  resamples in one pass over a buffer it holds.
+- **The ceiling is three minutes** (5,760,000 bytes). Above it, and on an odd byte count — which is not
+  the documented format, and would transcribe half a sample out for the whole run rather than fail — the
+  answer is `400`.
+- **An empty `text` is a `200` and a real answer**: the pass ran and found nothing recognisable, which is
+  what a recording of a quiet room is. `502` is the pass not happening, `503` is an assistant with no
+  voice. A client that folds those together tells somebody they said nothing when the truth is that
+  nobody listened.
+- **The transcript is returned, never sent.** Recognition is wrong often enough that a surface turning a
+  voice note straight into a turn would ask the assistant things nobody said — so what comes back is a
+  draft for the person to look at, and starting a turn is a separate call they make.
+- **The recogniser is primed with the assistant's own names** — its servers, its films — which the
+  assistant composes (`IAssistantSpeechVocabulary`), because a recogniser knows English and not that a
+  server is called `Ketchup`. It is not a client input: which names to name is the assistant's answer,
+  and a client supplying one could steer a transcript.
+
+---
+
+## 9 · Compatibility
 
 The contract version at the top of this document changes when a client must change with it.
 
