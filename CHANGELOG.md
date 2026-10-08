@@ -3,6 +3,56 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent 2.0.0
+
+- **Breaking:** `TheKrystalShip.Agent` takes `TheKrystalShip.Agent.Contracts` and builds the harness's
+  per-turn behaviour from a plugin's profile.
+- `ProfileValidator.Validate(profile, baseToolNames, options)` returns every problem with a profile,
+  each naming the tool or skill at fault: tool names unique, `[a-z0-9_]`, at most 64 characters and
+  clear of the harness's own tools; every parameter schema a JSON object schema the call validator
+  reads; tool class, result limit and timeout in range; skill names and descriptions within the Agent
+  Skills specification; skill bodies and reference files within `MaxSkillBodyChars` (16,000 by
+  default); reference paths relative and inside the skill; guard limits and claim verbs well formed.
+- `ProfileGate` is the per-message gate of one turn. It counts calls per tool class against the
+  profile's `perMessageLimits` and refuses an over-limit call with a reason the model reads. A search
+  or fetch repeated with the same arguments (strings trimmed, whitespace-collapsed, case-folded) is
+  refused without being counted. `Acted` says whether a staged or write call has been let through.
+  Authorization is not here; a plugin refuses at execution.
+- `ProfileReplyReview.Create` composes the fabricated-figures check and the unbacked-action check from
+  the profile's guard data into `AgentTurn.ReviewReply`, with the re-prompt-once-then-correct semantics
+  of `ReplyGuard`. Verbs are plain words matched literally; the harness supplies the correction and
+  retry sentences a profile leaves empty.
+- `MeasuringToolDispatcher` notes every tool result into the turn's `MeasuredValues`, so the ledger
+  does not depend on a dispatcher's own code. `MeasuredValues` is safe for the concurrent tool calls of
+  one round.
+- Skills: `SkillCatalog.Render` writes the sorted `<available_skills>` block under a one-line lead-in.
+  `SkillTools` is the base tool `use_skill(name, file?)`: it returns a body in a `<skill_content>`
+  block with a line listing the skill's reference files, or one reference file's content; an unknown
+  name or file answers with the names that exist. A load whose result the conversation already holds
+  returns a short stub; `SkillTools.LoadedIn` reads the held results from the turns still in context.
+
+## TheKrystalShip.Agent.Contracts 1.0.0
+
+- The wire contract between the harness and its plugins. `PluginProfile` carries the plugin id and
+  version, the prompt appendix, the tools (`ProfileTool`: name, description, JSON Schema parameters,
+  class, parallel, replay, result limit, timeout, deferred), the skills (`ProfileSkill`: name,
+  description, body, references) and the guards (`ProfileGuards`: the figures check switch, the
+  `ActionClaimGuard` verbs and sentences, per-message limits by tool class).
+- A reader ignores JSON properties it does not know, and every field added later has a default.
+- `AgentContractsJsonContext` is the source-generated camelCase context; `PluginProfile.FromJson` and
+  `ToJson` use it. The package is AOT-compatible and depends on nothing beyond the base class library.
+- `PluginProfile.ContentHash()` is a SHA-256 over a canonical serialization (`CanonicalJson`): stable
+  across property order and whitespace, and across a field left at its default.
+
+## TheKrystalShip.Llm 3.2.0
+
+- `ModelContextProjection.SkillTool` (`use_skill`) results replay verbatim, and every call of that
+  tool replays whatever its position in the turn, so a loaded skill stays in the model's context until
+  a compaction checkpoint folds the turn. Other tool results replay as the placeholder.
+- `ToolSchema.Problems(schema)` lists why a schema is not a tool-argument schema the call validator
+  reads: a root that is not an object schema, a keyword of the wrong shape, an unknown type, a
+  required name the schema does not declare.
+
 ## TheKrystalShip.Llm 3.1.0
 
 - Tool calls are repaired before they are gated or dispatched. A name differing from an offered

@@ -119,6 +119,110 @@ public static class ToolSchema
         return document.RootElement.Clone();
     }
 
+    private static readonly HashSet<string> SchemaTypes =
+        new(StringComparer.Ordinal) { "object", "array", "string", "boolean", "null", "number", "integer" };
+
+    /// <summary>The deepest nesting <see cref="Problems"/> reads before calling a schema too deep.</summary>
+    private const int MaxSchemaDepth = 12;
+
+    /// <summary>
+    /// The ways <paramref name="schema"/> fails to be a tool-argument schema the call validator reads:
+    /// the root is a JSON object of <c>type</c> <c>object</c>, and the keywords the validator checks
+    /// (<c>type</c>, <c>properties</c>, <c>required</c>, <c>enum</c>, <c>items</c>,
+    /// <c>additionalProperties</c>) have the shapes it expects. Each problem is a sentence naming the
+    /// place in the schema; empty when the schema is sound.
+    /// </summary>
+    public static IReadOnlyList<string> Problems(JsonElement schema)
+    {
+        var problems = new List<string>();
+        if (schema.ValueKind != JsonValueKind.Object)
+        {
+            problems.Add("the parameters schema must be a JSON object");
+            return problems;
+        }
+
+        if (!schema.TryGetProperty("type", out var type)
+            || type.ValueKind != JsonValueKind.String || type.GetString() != "object")
+            problems.Add("the parameters schema must declare \"type\": \"object\"");
+
+        CheckSchema(schema, "the parameters schema", 0, problems);
+        return problems;
+    }
+
+    private static void CheckSchema(JsonElement schema, string where, int depth, List<string> problems)
+    {
+        if (depth > MaxSchemaDepth)
+        {
+            problems.Add($"{where} is nested deeper than {MaxSchemaDepth} levels");
+            return;
+        }
+
+        if (schema.TryGetProperty("type", out var type))
+        {
+            var names = type.ValueKind switch
+            {
+                JsonValueKind.String => [type.GetString()!],
+                JsonValueKind.Array when type.GetArrayLength() > 0
+                    && type.EnumerateArray().All(t => t.ValueKind == JsonValueKind.String)
+                    => type.EnumerateArray().Select(t => t.GetString()!).ToList(),
+                _ => null,
+            };
+            if (names is null)
+                problems.Add($"{where} has a \"type\" that is neither a type name nor a list of them");
+            else
+                foreach (var name in names.Where(n => !SchemaTypes.Contains(n)))
+                    problems.Add($"{where} has the unknown type \"{name}\"");
+        }
+
+        var propertyNames = new HashSet<string>(StringComparer.Ordinal);
+        if (schema.TryGetProperty("properties", out var properties))
+        {
+            if (properties.ValueKind != JsonValueKind.Object)
+                problems.Add($"{where} has \"properties\" that is not an object");
+            else
+                foreach (var property in properties.EnumerateObject())
+                {
+                    propertyNames.Add(property.Name);
+                    var path = $"property '{property.Name}' of {where}";
+                    if (property.Value.ValueKind == JsonValueKind.Object)
+                        CheckSchema(property.Value, path, depth + 1, problems);
+                    else
+                        problems.Add($"{path} is not a schema object");
+                }
+        }
+
+        if (schema.TryGetProperty("required", out var required))
+        {
+            if (required.ValueKind != JsonValueKind.Array
+                || required.EnumerateArray().Any(n => n.ValueKind != JsonValueKind.String))
+                problems.Add($"{where} has \"required\" that is not a list of property names");
+            else
+                foreach (var name in required.EnumerateArray().Select(n => n.GetString()!)
+                             .Where(n => !propertyNames.Contains(n)))
+                    problems.Add($"{where} requires '{name}', which it does not declare");
+        }
+
+        if (schema.TryGetProperty("enum", out var allowed)
+            && (allowed.ValueKind != JsonValueKind.Array || allowed.GetArrayLength() == 0))
+            problems.Add($"{where} has an \"enum\" that is not a non-empty list");
+
+        if (schema.TryGetProperty("items", out var items))
+        {
+            if (items.ValueKind == JsonValueKind.Object)
+                CheckSchema(items, $"the items of {where}", depth + 1, problems);
+            else
+                problems.Add($"{where} has \"items\" that is not a schema object");
+        }
+
+        if (schema.TryGetProperty("additionalProperties", out var additional))
+        {
+            if (additional.ValueKind == JsonValueKind.Object)
+                CheckSchema(additional, $"the additional properties of {where}", depth + 1, problems);
+            else if (additional.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                problems.Add($"{where} has \"additionalProperties\" that is neither a boolean nor a schema object");
+        }
+    }
+
     /// <summary>
     /// The top-level properties of an object schema as a flat list. A property that is not itself a
     /// schema object is skipped; a missing <c>type</c> reads as a string.

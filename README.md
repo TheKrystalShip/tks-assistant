@@ -13,7 +13,8 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 | Package | What it is |
 |---|---|
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, and the conversation it keeps. |
-| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, compaction, handles for actions waiting on a person, memory tools and the command catalog. |
+| `TheKrystalShip.Agent.Contracts` | The wire contract between the assistant harness and its plugins: the profile a plugin registers, with its source-generated JSON context and content hash. |
+| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, compaction, handles for actions waiting on a person, memory tools and the command catalog. |
 | `TheKrystalShip.Agent.Service` | An assistant as an HTTP service: the turn engine and its stream, the conversations, the confirm channel, and what a person does around the conversation — memory, commands, notifications. |
 | `TheKrystalShip.Agent.Service.Speech` | The voice plugin: replies read aloud as they are written, and recordings transcribed, through a speech daemon. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
@@ -125,7 +126,9 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 |---|---|
 | `Prompts` | `PromptDirectory`: prompt text read from disk on every call, blank counted as absent, with an optional variant subdirectory that answers first. `PromptLabel` quotes free text for the model. |
 | `Tools` | `ToolCatalogFile`: `tools.json` read and validated once, and `RequireAgreement`, which refuses a catalog whose tools and the host's implementation disagree in either direction. |
-| `Replies` | The checks a reply is held to before a turn ends on it, and `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`. |
+| `Replies` | The checks a reply is held to before a turn ends on it, `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`, and `MeasuringToolDispatcher`, which feeds every tool result to the figures check. |
+| `Profiles` | `ProfileValidator`, `ProfileGate` and `ProfileReplyReview`: a plugin's profile checked, and turned into the per-message gate and the reply review of a turn. |
+| `Skills` | `SkillCatalog`, the `<available_skills>` prompt block, and `SkillTools`, the base tool `use_skill`. |
 | `Conversation` | `ContextCompaction`: fold a conversation once the backend reports its window nearly full. |
 | `Confirmations` | `ConfirmationHandle`, the 32-character capability an action waiting on a person is redeemed by, `HeldActions<T>`, which holds such actions in memory, single-use and expiring, and `ConfirmationStager`, who one was staged by. |
 | `Memory` | `MemoryTools`: `remember`, `forget` and `recall` over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
@@ -182,6 +185,55 @@ var turn = new AgentTurn
     ]),
 };
 ```
+
+### A plugin's profile drives the turn
+
+A plugin registers a static **profile** (`TheKrystalShip.Agent.Contracts.PluginProfile`) and the
+harness derives the rest from it. The JSON a plugin sends, camelCase, unknown fields ignored and every
+field optional but the names:
+
+```json
+{
+  "id": "kgsm",
+  "version": "1.0.0",
+  "promptAppendix": "You manage game servers.",
+  "tools": [
+    {
+      "name": "stop_server",
+      "description": "Proposes stopping a server.",
+      "parameters": { "type": "object", "properties": { "instance": { "type": "string" } }, "required": ["instance"] },
+      "class": "staged",
+      "parallel": false,
+      "replay": false,
+      "resultLimit": 4000,
+      "timeoutSeconds": 30
+    }
+  ],
+  "skills": [
+    { "name": "backups", "description": "How backups are taken and restored.", "body": "...", "references": { "restore.md": "..." } }
+  ],
+  "guards": {
+    "fabricatedFigures": true,
+    "actionClaims": { "completedVerbs": ["stopped", "backed up"], "offeredVerbs": ["stop", "back up"] },
+    "perMessageLimits": { "staged": 3, "search": 4, "fetch": 2 }
+  }
+}
+```
+
+- **`ProfileValidator`** returns every problem, each naming the tool or skill at fault.
+- **`ProfileGate`** is the per-message gate of one turn: calls counted per tool class against
+  `perMessageLimits`, a repeated search or fetch refused without being counted. It never authorizes;
+  the plugin refuses at execution.
+- **`ProfileReplyReview`** builds `AgentTurn.ReviewReply` from `guards`: the figures check over
+  `MeasuredValues` (fed by wrapping the dispatcher in `MeasuringToolDispatcher`) and the unbacked-action
+  check over the profile's verbs.
+- **Skills** follow [agentskills.io](https://agentskills.io/specification). `SkillCatalog.Render`
+  puts names and descriptions in the prompt; `SkillTools` is `use_skill(name, file?)`, which returns a
+  body into the conversation, where it replays verbatim until a compaction checkpoint, and answers a
+  repeat load with a stub.
+
+`PluginProfile.ContentHash()` identifies a profile by content, stable across property order and
+whitespace.
 
 ## `TheKrystalShip.Agent.Service`
 

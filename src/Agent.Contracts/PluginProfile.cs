@@ -1,0 +1,207 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace TheKrystalShip.Agent.Contracts;
+
+// The members of these types have public setters rather than init accessors. The source generator
+// seats an init-only member through an object initializer that passes the type's default for every
+// member the JSON leaves out, so a field's declared default would never apply to a profile read from
+// text, which is the case the compatibility rule exists for.
+
+/// <summary>
+/// What a plugin registers with the harness: the prompt text it adds to the base assistant, the tools
+/// it runs, the skills it offers and the data the harness's reply guards need. A profile is static
+/// between turns; the harness keys it by plugin id and <see cref="ContentHash"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Compatibility rule.</b> A reader ignores every JSON property it does not know, and every field
+/// added to any type of this contract has a default that means "as before". A profile written against
+/// an older contract therefore reads under a newer one, and a profile from a newer plugin reads under
+/// an older harness with the new fields dropped.
+/// </para>
+/// <para>
+/// The text of a profile is the camelCase JSON the generated <see cref="AgentContractsJsonContext"/>
+/// reads and writes (<see cref="FromJson"/>, <see cref="ToJson"/>).
+/// </para>
+/// </remarks>
+public sealed record PluginProfile
+{
+    /// <summary>The plugin's identifier: the key its conversations, tools and skills are namespaced by.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>The plugin's own version string, informational; the hash identifies the content.</summary>
+    public string Version { get; set; } = "";
+
+    /// <summary>The plugin's domain instructions, appended to the base system prompt.</summary>
+    public string PromptAppendix { get; set; } = "";
+
+    /// <summary>The tools the plugin runs, in the order the model is offered them.</summary>
+    public IReadOnlyList<ProfileTool> Tools { get; set; } = [];
+
+    /// <summary>The skills the plugin offers, loaded on demand.</summary>
+    public IReadOnlyList<ProfileSkill> Skills { get; set; } = [];
+
+    /// <summary>The data the harness's reply guards and per-message gate are driven by.</summary>
+    public ProfileGuards Guards { get; set; } = new();
+
+    /// <summary>
+    /// A SHA-256, in lowercase hex, of the profile's canonical form: the profile serialized with this
+    /// contract, then written compact with every object's properties in ordinal order at every depth
+    /// (<see cref="CanonicalJson"/>). The same profile hashes the same whatever order its properties
+    /// were written in and however its JSON was spaced; a field left at its default hashes as one
+    /// written out, and a property this contract does not know has no effect. Order that carries
+    /// meaning, the order of the tools, the skills and each list, is part of the hash.
+    /// </summary>
+    public string ContentHash()
+    {
+        var element = JsonSerializer.SerializeToElement(this, AgentContractsJsonContext.Default.PluginProfile);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
+    }
+
+    /// <summary>The profile as camelCase JSON text.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, AgentContractsJsonContext.Default.PluginProfile);
+
+    /// <summary>A profile from its JSON text; null when the text is the JSON value <c>null</c>.</summary>
+    /// <exception cref="JsonException">The text is not JSON of the profile's shape.</exception>
+    public static PluginProfile? FromJson(string json) =>
+        JsonSerializer.Deserialize(json, AgentContractsJsonContext.Default.PluginProfile);
+}
+
+/// <summary>The classes a tool is declared as; the gate counts and limits calls per class.</summary>
+public static class ToolClasses
+{
+    /// <summary>Reads state and changes nothing. Not limited unless the profile limits it.</summary>
+    public const string Read = "read";
+
+    /// <summary>Proposes an action that runs only once a person confirms it.</summary>
+    public const string Staged = "staged";
+
+    /// <summary>Looks something up in a corpus or on the web; a query repeated within a message is refused.</summary>
+    public const string Search = "search";
+
+    /// <summary>Fetches a document by address; an address repeated within a message is refused.</summary>
+    public const string Fetch = "fetch";
+
+    /// <summary>Acts at once, without a confirmation step.</summary>
+    public const string Write = "write";
+
+    /// <summary>Every class, in the order they are documented.</summary>
+    public static IReadOnlyList<string> All { get; } = [Read, Staged, Search, Fetch, Write];
+}
+
+/// <summary>One tool a plugin runs when the harness sends a call for it.</summary>
+public sealed record ProfileTool
+{
+    private static readonly JsonElement NoParameters =
+        JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement;
+
+    /// <summary>What the model calls the tool: lowercase letters, digits and underscores.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>What the tool does, as the model reads it.</summary>
+    public string Description { get; set; } = "";
+
+    /// <summary>The JSON Schema of the tool's arguments; an object schema. Absent reads as a tool that takes none.</summary>
+    public JsonElement Parameters { get; set; } = NoParameters;
+
+    /// <summary>One of <see cref="ToolClasses"/>.</summary>
+    public string Class { get; set; } = ToolClasses.Read;
+
+    /// <summary>Whether a call may run alongside other calls of the same round.</summary>
+    public bool Parallel { get; set; } = true;
+
+    /// <summary>
+    /// Whether a past call of this tool may be shown to the model again in a later turn. A staged
+    /// tool is never replayed, whatever this says (<see cref="MayReplay"/>).
+    /// </summary>
+    public bool Replay { get; set; } = true;
+
+    /// <summary>The most characters of a result the model is shown; the harness default applies when null.</summary>
+    public int? ResultLimit { get; set; }
+
+    /// <summary>The seconds a call may stay unanswered before the harness answers it with a failure; the harness default applies when null.</summary>
+    public int? TimeoutSeconds { get; set; }
+
+    /// <summary>Whether the tool is kept out of the catalog and reached through tool search.</summary>
+    public bool Deferred { get; set; }
+
+    /// <summary>Whether a past call of this tool is shown to the model again: <see cref="Replay"/> and not staged.</summary>
+    [JsonIgnore]
+    public bool MayReplay => Replay && Class != ToolClasses.Staged;
+}
+
+/// <summary>
+/// A skill in the Agent Skills form (agentskills.io): a name, a description, markdown instructions
+/// and reference files beside them. Only the name and description sit in the prompt; the body is
+/// loaded when the model asks for it.
+/// </summary>
+public sealed record ProfileSkill
+{
+    /// <summary>The longest a skill name may be.</summary>
+    public const int MaxNameLength = 64;
+
+    /// <summary>The longest a skill description may be.</summary>
+    public const int MaxDescriptionLength = 1024;
+
+    /// <summary>Lowercase letters, digits and single hyphens, not starting or ending with a hyphen; at most <see cref="MaxNameLength"/> characters.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>What the skill does and when to use it; at most <see cref="MaxDescriptionLength"/> characters.</summary>
+    public string Description { get; set; } = "";
+
+    /// <summary>The skill's instructions, markdown.</summary>
+    public string Body { get; set; } = "";
+
+    /// <summary>Reference files by relative path, each loadable on its own.</summary>
+    public IReadOnlyDictionary<string, string> References { get; set; } = new Dictionary<string, string>();
+}
+
+/// <summary>
+/// The data the harness's guards run on. It holds no code: the harness owns the checks and the
+/// profile supplies the words and numbers they need.
+/// </summary>
+public sealed record ProfileGuards
+{
+    /// <summary>
+    /// Whether a reply is held to the figures the turn was given. Applies to a turn that called a tool.
+    /// </summary>
+    public bool FabricatedFigures { get; set; } = true;
+
+    /// <summary>The words the plugin's claims of acting are made in; null leaves claims unchecked.</summary>
+    public ActionClaimGuard? ActionClaims { get; set; }
+
+    /// <summary>
+    /// The most calls of a tool class one user message may make, by class name (<see cref="ToolClasses"/>).
+    /// A class absent here is unlimited.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> PerMessageLimits { get; set; } = new Dictionary<string, int>();
+}
+
+/// <summary>
+/// The domain words of the unbacked-action check: a reply that says the assistant did something, on a
+/// turn that staged and ran nothing, is sent back once and then corrected. The shapes of a claim are
+/// the harness's; the verbs are the plugin's, because a game server is stopped and a film is paused.
+/// </summary>
+public sealed record ActionClaimGuard
+{
+    /// <summary>
+    /// First-person verbs, past tense, that assert a completed or staged act: <c>staged</c>,
+    /// <c>stopped</c>, <c>backed up</c>. A space in a phrase matches any run of spaces and hyphens.
+    /// </summary>
+    public IReadOnlyList<string> CompletedVerbs { get; set; } = [];
+
+    /// <summary>
+    /// The bare verbs an offer is made with: <c>stage</c>, <c>stop</c>, <c>back up</c>. "I can stage
+    /// that" is an offer and never a claim.
+    /// </summary>
+    public IReadOnlyList<string> OfferedVerbs { get; set; } = [];
+
+    /// <summary>Appended to a reply whose claim nothing backs; empty uses the harness's sentence.</summary>
+    public string Correction { get; set; } = "";
+
+    /// <summary>Shown in place of the correction when the turn is given a second attempt; empty uses the harness's sentence.</summary>
+    public string RetryNotice { get; set; } = "";
+}

@@ -1,0 +1,122 @@
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Agent.Skills;
+
+/// <summary>
+/// The base tool <c>use_skill(name, file?)</c>: it returns a skill's instructions into the
+/// conversation, or one of the skill's reference files.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The body stays in context.</b> The conversation replays a past <c>use_skill</c> result verbatim
+/// (<see cref="ModelContextProjection.SkillTool"/>), so a skill loaded earlier is still in front of the
+/// model until a compaction checkpoint folds the turn. Loading it again would spend the same tokens
+/// twice, so a repeat of a result the conversation already holds returns a short stub instead.
+/// </para>
+/// <para>
+/// "Already holds" is exact: the result about to be returned is compared with the results the turn so
+/// far and the history (<see cref="LoadedIn"/>) contain. A skill whose body changed since it was
+/// loaded renders differently and loads again. Build one instance per turn.
+/// </para>
+/// </remarks>
+public sealed class SkillTools : IToolDispatcher
+{
+    /// <summary>The name the model calls the tool by.</summary>
+    public static Tool Tool => ModelContextProjection.SkillTool;
+
+    /// <summary>What the model reads about the tool.</summary>
+    public static LlmToolDefinition Definition { get; } = new(
+        Tool,
+        "Loads the instructions of one of the available skills. Pass a skill's name from the "
+        + "available_skills list. Pass file to read one of the skill's reference files instead of its "
+        + "instructions; the instructions list the files a skill has.",
+        ToolSchema.BuildParameters(
+        [
+            new LlmToolParameter("name", "The skill's name, from the available_skills list."),
+            new LlmToolParameter("file", "A reference file of the skill, by the path the skill lists.", Required: false),
+        ]));
+
+    private readonly Dictionary<string, ProfileSkill> _skills;
+    private readonly HashSet<string> _held;
+    private readonly object _lock = new();
+
+    /// <param name="skills">The skills the plugin offers.</param>
+    /// <param name="held">Results the conversation already holds, from <see cref="LoadedIn"/>.</param>
+    public SkillTools(IEnumerable<ProfileSkill> skills, IEnumerable<string>? held = null)
+    {
+        _skills = skills.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
+        _held = new HashSet<string>(held ?? [], StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The text of every successful <c>use_skill</c> result in <paramref name="turns"/>, which are the
+    /// turns still in the model's context: the ones after the latest compaction checkpoint.
+    /// </summary>
+    public static IReadOnlyList<string> LoadedIn(IEnumerable<ConversationTurnRecord> turns) =>
+    [
+        .. turns
+            .SelectMany(turn => turn.Tools)
+            .Where(call => call.Name == Tool && !call.IsError)
+            .Select(call => call.Summary),
+    ];
+
+    public Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
+    {
+        if (call.Name != Tool)
+            return Task.FromResult(ToolOutput.Failure($"'{call.Name}' is not a skill tool."));
+
+        return Task.FromResult(Load(call.GetString("name")?.Trim(), call.GetString("file")?.Trim()));
+    }
+
+    private ToolOutput Load(string? name, string? file)
+    {
+        if (string.IsNullOrEmpty(name) || !_skills.TryGetValue(name, out var skill))
+            return ToolOutput.Failure(
+                (string.IsNullOrEmpty(name) ? "use_skill needs a skill name." : $"There is no skill named '{name}'.")
+                + (_skills.Count == 0
+                    ? " No skills are available."
+                    : $" Available skills: {string.Join(", ", _skills.Values.Select(s => s.Name).Order(StringComparer.Ordinal))}."));
+
+        string text;
+        if (string.IsNullOrEmpty(file))
+        {
+            text = Body(skill);
+        }
+        else if (skill.References.TryGetValue(file, out var content))
+        {
+            text = content;
+        }
+        else
+        {
+            return ToolOutput.Failure(
+                $"Skill '{skill.Name}' has no reference file '{file}'."
+                + (skill.References.Count == 0
+                    ? " It has no reference files."
+                    : $" Its reference files: {string.Join(", ", skill.References.Keys.Order(StringComparer.Ordinal))}."));
+        }
+
+        lock (_lock)
+        {
+            if (!_held.Add(text))
+                return string.IsNullOrEmpty(file)
+                    ? $"Skill '{skill.Name}' is already loaded above; its instructions are earlier in this conversation."
+                    : $"File '{file}' of skill '{skill.Name}' is already loaded above; it is earlier in this conversation.";
+        }
+
+        return text;
+    }
+
+    private static string Body(ProfileSkill skill)
+    {
+        var text = $"<skill_content name=\"{skill.Name}\">\n{skill.Body.TrimEnd()}\n";
+        if (skill.References.Count > 0)
+            text += $"\nReference files: {string.Join(", ", skill.References.Keys.Order(StringComparer.Ordinal))}. "
+                    + $"Load one with use_skill(name=\"{skill.Name}\", file=\"<path>\").\n";
+
+        return text + "</skill_content>";
+    }
+}

@@ -27,11 +27,24 @@ public static class MeasuredValues
 {
     private static readonly AsyncLocal<Ledger?> Current = new();
 
+    /// <summary>Tools of one round run concurrently and note into the same ledger, so every access locks.</summary>
     private sealed class Ledger
     {
-        public readonly StringBuilder Text = new();
+        private readonly StringBuilder _text = new();
 
         public bool AnyToolReported;
+
+        public void Add(string text)
+        {
+            lock (_text)
+                _text.Append(text).Append('\n');
+        }
+
+        public string Read()
+        {
+            lock (_text)
+                return _text.ToString();
+        }
     }
 
     /// <summary>
@@ -39,7 +52,7 @@ public static class MeasuredValues
     /// "nothing is known to have been given" and makes the review stay quiet rather than flag every
     /// figure in the reply.
     /// </summary>
-    public static string Given => Current.Value?.Text.ToString() ?? string.Empty;
+    public static string Given => Current.Value?.Read() ?? string.Empty;
 
     /// <summary>Whether a turn is open.</summary>
     public static bool IsOpen => Current.Value is not null;
@@ -79,7 +92,7 @@ public static class MeasuredValues
     private static void Append(Ledger ledger, string? text)
     {
         if (!string.IsNullOrEmpty(text))
-            ledger.Text.Append(text).Append('\n');
+            ledger.Add(text);
     }
 
     private sealed class Turn : IDisposable

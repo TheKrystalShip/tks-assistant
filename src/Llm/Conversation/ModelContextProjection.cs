@@ -19,6 +19,12 @@ namespace TheKrystalShip.Llm.Conversation;
 /// <see cref="ReplayedToolResult"/>, which says so and asks for a fresh call, so a follow-up
 /// re-queries live data.
 /// </para>
+/// <para>
+/// The exception is <see cref="SkillTool"/>: a skill's instructions are not a reading of anything, and
+/// the model must still hold them on the turn after it loaded them. Its results replay verbatim, every
+/// call of it replays whatever its position in the turn, and they stay in the history for as long as
+/// the turn does, which is until a compaction checkpoint folds it.
+/// </para>
 /// </summary>
 public static class ModelContextProjection
 {
@@ -28,6 +34,11 @@ public static class ModelContextProjection
     /// </summary>
     internal const string ReplayedToolResult =
         "(from an earlier turn — the result is not replayed. Call the tool again for current data.)";
+
+    /// <summary>
+    /// The tool that loads a skill's instructions into the conversation. Its results replay verbatim.
+    /// </summary>
+    public static readonly Tool SkillTool = new("use_skill");
 
     /// <summary>
     /// How many of a turn's calls replay. The point is the shape of the turn, which the first few
@@ -50,17 +61,17 @@ public static class ModelContextProjection
 
         if (turn.Tools.Count > 0)
         {
-            var calls = turn.Tools
-                .Take(MaxReplayedCallsPerTurn)
-                .Select(t => new LlmToolCall(t.Name, t.Arguments))
+            var replayed = turn.Tools
+                .Where((t, index) => index < MaxReplayedCallsPerTurn || t.Name == SkillTool)
                 .ToList();
+            var calls = replayed.Select(t => new LlmToolCall(t.Name, t.Arguments)).ToList();
 
             // One assistant turn requesting the calls, then one result message per call — the same
             // pairing the live loop feeds back, which is what makes a replayed turn read as a turn
             // that used tools rather than one that guessed.
             messages.Add(LlmMessage.AssistantToolCalls(calls));
-            foreach (var call in calls)
-                messages.Add(LlmMessage.Tool(call.Name, ReplayedToolResult));
+            foreach (var call in replayed)
+                messages.Add(LlmMessage.Tool(call.Name, call.Name == SkillTool ? call.Summary : ReplayedToolResult));
         }
 
         if (!string.IsNullOrWhiteSpace(turn.Final))

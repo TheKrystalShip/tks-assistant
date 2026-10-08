@@ -8,9 +8,9 @@
     <AssemblyName>TheKrystalShip.Agent</AssemblyName>
 
     <PackageId>TheKrystalShip.Agent</PackageId>
-    <Version>1.1.0</Version>
+    <Version>2.0.0</Version>
     <Authors>Heisenberg</Authors>
-    <Description>What an assistant built on TheKrystalShip.Llm needs around the loop: its prompts and tool catalog read from disk and held to what the code implements, the checks that hold a reply to what its turn actually did, compaction of a conversation that fills its window, single-use handles for an action waiting on a person, the memory tools, and the command catalog every assistant offers.</Description>
+    <Description>What an assistant built on TheKrystalShip.Llm needs around the loop: its prompts and tool catalog read from disk and held to what the code implements, the checks that hold a reply to what its turn actually did, the gate and reply review driven by a plugin's profile, skills loaded on demand, compaction of a conversation that fills its window, single-use handles for an action waiting on a person, the memory tools, and the command catalog every assistant offers.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
     <RepositoryType>GitHub</RepositoryType>
@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Llm\TheKrystalShip.Llm.csproj" />
+    <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

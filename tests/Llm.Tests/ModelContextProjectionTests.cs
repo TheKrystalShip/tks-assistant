@@ -1,0 +1,78 @@
+using System.Text.Json;
+
+using FluentAssertions;
+
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Llm.Tests;
+
+public sealed class ModelContextProjectionTests
+{
+    private static readonly JsonElement NoArguments = JsonDocument.Parse("{}").RootElement.Clone();
+
+    private static ConversationTurnRecord Turn(params RecordedToolCall[] tools) => new()
+    {
+        ConversationId = "c",
+        StartedAt = DateTimeOffset.UnixEpoch,
+        CompletedAt = DateTimeOffset.UnixEpoch,
+        UserPrompt = "go",
+        SystemPromptHash = "h",
+        Tools = tools,
+        Iterations = 1,
+        Outcome = TurnOutcome.Ok,
+        Think = false,
+        Final = "done",
+    };
+
+    private static RecordedToolCall Call(string name, string summary) =>
+        new(new Tool(name), NoArguments, summary, 1);
+
+    [Fact]
+    public void OrdinaryResults_ReplayAsAPlaceholder()
+    {
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(messages, Turn(Call("get_status", "running 27015")), attributeSpeakers: false);
+
+        messages.Single(m => m.Role == LlmRole.Tool).Content.Should().Be(ModelContextProjection.ReplayedToolResult);
+    }
+
+    [Fact]
+    public void ASkillResult_ReplaysVerbatim()
+    {
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(
+            messages, Turn(Call("use_skill", "<skill_content name=\"x\">\nBody\n</skill_content>")), attributeSpeakers: false);
+
+        messages.Single(m => m.Role == LlmRole.Tool).Content.Should().Be("<skill_content name=\"x\">\nBody\n</skill_content>");
+    }
+
+    [Fact]
+    public void ASkillCall_PastTheReplayCap_StillReplays()
+    {
+        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call("use_skill", "BODY")).ToArray();
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(messages, Turn(calls), attributeSpeakers: false);
+
+        var results = messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
+        results.Should().HaveCount(9);
+        results.Last().Should().Be("BODY");
+        messages.Single(m => m.ToolCalls is { Count: > 0 }).ToolCalls!.Should().HaveCount(9);
+    }
+
+    [Fact]
+    public void ASchemaProblem_IsNamedByItsPlace()
+    {
+        ToolSchema.Problems(JsonDocument.Parse("""{"type":"object","properties":{"a":{"type":"strng"}}}""").RootElement)
+            .Should().ContainSingle().Which.Should().Contain("property 'a'").And.Contain("strng");
+        ToolSchema.Problems(JsonDocument.Parse("""{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]}""").RootElement)
+            .Should().BeEmpty();
+        ToolSchema.Problems(JsonDocument.Parse("[]").RootElement).Should().ContainSingle().Which.Should().Contain("JSON object");
+        ToolSchema.Problems(JsonDocument.Parse("""{"properties":{}}""").RootElement).Should().ContainSingle()
+            .Which.Should().Contain("\"type\": \"object\"");
+    }
+}

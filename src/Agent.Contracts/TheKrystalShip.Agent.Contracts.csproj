@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Agent.Contracts</RootNamespace>
+    <AssemblyName>TheKrystalShip.Agent.Contracts</AssemblyName>
+
+    <!-- Plain records and a source-generated JSON context: no reflection, no dependency beyond the
+         base class library. A plugin builds its profile from these types and the harness reads the
+         same ones, so the wire shape is one definition compiled into both. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+
+    <PackageId>TheKrystalShip.Agent.Contracts</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Heisenberg</Authors>
+    <Description>The wire contract between the assistant harness and its plugins: the profile a plugin registers (prompt appendix, tools with JSON Schemas, skills, reply-guard data) and the source-generated camelCase JSON context both sides serialize it with.</Description>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
+    <RepositoryType>GitHub</RepositoryType>
+    <NeutralLanguage>en</NeutralLanguage>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Tests" />
+  </ItemGroup>
+
+</Project>
