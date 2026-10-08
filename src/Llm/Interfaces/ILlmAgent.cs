@@ -10,14 +10,19 @@ namespace TheKrystalShip.Llm.Interfaces;
 /// </summary>
 public interface ILlmAgent
 {
+    /// <summary>
+    /// Runs the turn and answers with its reply: the final <see cref="AgentEvent"/> of
+    /// <see cref="RunStreamAsync"/>, read off the same stream, so a buffered caller and a streaming one
+    /// get the same turn. A failure in the backend is a failed result; a cancellation through
+    /// <paramref name="cancellationToken"/> is recorded as a cancelled turn and rethrown.
+    /// </summary>
     Task<Result<AgentRunResult>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Streaming counterpart to <see cref="RunAsync"/>: drives the same model↔tool loop but yields
-    /// <see cref="AgentEvent"/>s as they happen — content <c>Token</c>s for the final reply,
-    /// <c>Status</c> notes around tool rounds — ending with exactly one terminal <c>Final</c> (the
-    /// full reply text) or <c>Error</c>. Conversation persistence is identical to
-    /// <see cref="RunAsync"/>: only the user prompt and the final assistant text are stored.
+    /// Drives the model↔tool loop and yields <see cref="AgentEvent"/>s as they happen — content
+    /// <c>Token</c>s for the reply, <c>ToolStart</c>/<c>ToolResult</c> around tool rounds — ending with
+    /// exactly one terminal <c>Final</c> (the full reply text) or <c>Error</c>. The whole turn is
+    /// recorded once, at its end: the prompt, the tool trajectory and the final reply.
     /// </summary>
     IAsyncEnumerable<AgentEvent> RunStreamAsync(AgentTurn turn, CancellationToken cancellationToken = default);
 }

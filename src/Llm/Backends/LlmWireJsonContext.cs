@@ -10,10 +10,10 @@ namespace TheKrystalShip.Llm.Backends;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The two request bodies and the tool-argument dictionary nested inside a llama.cpp tool call are
-/// the whole of what this library serializes on the outbound path. Declaring them here is what lets
-/// a trimmed or ahead-of-time-compiled host talk to a model: a reflective serializer needs types it
-/// can only discover at runtime, which such a host has thrown away.
+/// The two request bodies are the whole of what this library serializes on the outbound path; the
+/// tool schemas and tool-call arguments inside them are raw JSON written as they were given.
+/// Declaring the bodies here is what lets a trimmed or ahead-of-time-compiled host talk to a model: a
+/// reflective serializer needs types it can only discover at runtime, which such a host has thrown away.
 /// </para>
 /// <para>
 /// Nothing configures the options. A wire body is compared byte for byte against what a server was
@@ -29,5 +29,4 @@ namespace TheKrystalShip.Llm.Backends;
 /// </remarks>
 [JsonSerializable(typeof(LlamaCppChatRequest))]
 [JsonSerializable(typeof(OllamaChatRequest))]
-[JsonSerializable(typeof(Dictionary<string, string?>))]
 public sealed partial class LlmWireJsonContext : JsonSerializerContext;

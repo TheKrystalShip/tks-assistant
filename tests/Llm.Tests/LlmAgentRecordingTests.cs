@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 using FluentAssertions;
 
@@ -37,6 +38,7 @@ public class LlmAgentRecordingTests
 
     private static AgentTurn Turn() => new()
     {
+        Consumer = "tests",
         ConversationId = Conversation,
         UserPrompt = "do the thing",
         SystemPrompt = "system",
@@ -45,7 +47,7 @@ public class LlmAgentRecordingTests
     };
 
     private static LlmStreamChunk Content(string delta) => new(delta, null, false);
-    private static LlmStreamChunk ToolFrame(string name, Dictionary<string, string?> args) =>
+    private static LlmStreamChunk ToolFrame(string name, JsonElement args) =>
         new(null, new[] { new LlmToolCall(new Tool(name), args) }, false);
     private static LlmStreamChunk DoneFrame() => new(null, null, true);
     private static LlmStreamChunk DoneFrame(LlmUsage usage) => new(null, null, true, usage);
@@ -61,7 +63,7 @@ public class LlmAgentRecordingTests
     [Fact]
     public async Task StreamingTurn_WithToolRound_RecordsOk_WithFullTrajectory()
     {
-        var args = new Dictionary<string, string?> { ["instance"] = "terraria" };
+        var args = ToolArguments.Of(("instance", "terraria"));
         var client = new ScriptedStreamClient(new[]
         {
             new[] { ToolFrame("get_status", args), DoneFrame() },               // round 1: tool
@@ -81,7 +83,7 @@ public class LlmAgentRecordingTests
 
         var tool = rec.Tools.Should().ContainSingle().Subject;
         Assert.Equal("get_status", tool.Name.Name);
-        tool.Arguments.Should().Contain("instance", "terraria");
+        tool.Arguments.GetProperty("instance").GetString().Should().Be("terraria");
         tool.Summary.Should().Be("Done.");   // the RAW dispatcher output, captured for analysis
     }
 
@@ -129,7 +131,7 @@ public class LlmAgentRecordingTests
         // user bail-out — it must never pollute the "cancelled" bucket.
         var client = new ScriptedStreamClient(new[]
         {
-            new[] { ToolFrame("boom", new Dictionary<string, string?>()), DoneFrame() },
+            new[] { ToolFrame("boom", ToolArguments.Empty), DoneFrame() },
         });
         var agent = CreateAgent(client);
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>())
@@ -158,8 +160,8 @@ public class LlmAgentRecordingTests
     public async Task BufferedTurn_LlmFailure_RecordsError()
     {
         var llm = Substitute.For<ILlmClient>();
-        llm.ChatAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<LlmResponse>("backend down"));
+        llm.ChatStreamAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ResponseStream.Of(Result.Failure<LlmResponse>("backend down")));
 
         var result = await CreateAgent(llm).RunAsync(Turn());
 
@@ -173,8 +175,9 @@ public class LlmAgentRecordingTests
     public async Task BufferedTurn_IterationCap_RecordsCapHit_WithTrajectory()
     {
         var llm = Substitute.For<ILlmClient>();
-        llm.ChatAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Result.Success(new LlmResponse(null, new[] { new LlmToolCall(new Tool("tool_a"), new Dictionary<string, string?>()) })));
+        llm.ChatStreamAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ResponseStream.Of(Result.Success(
+                new LlmResponse(null, new[] { new LlmToolCall(new Tool("tool_a"), ToolArguments.Empty) }))));
 
         await CreateAgent(llm, maxIterations: 3).RunAsync(Turn());
 

@@ -25,11 +25,17 @@ public sealed class ConversationCompactorTests : IDisposable
     private readonly ILlmClient _llm = Substitute.For<ILlmClient>();
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"kgsm-conv-compactor-{Guid.NewGuid():N}.db");
-    private readonly SqliteConversationStore _store;
+    private const string Consumer = "tests";
 
-    public ConversationCompactorTests() =>
-        _store = new SqliteConversationStore(
+    private readonly SqliteConversationStore _sqlite;
+    private readonly SyncConversationStore _store;
+
+    public ConversationCompactorTests()
+    {
+        _sqlite = new SqliteConversationStore(
             Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
+        _store = new SyncConversationStore(_sqlite, Consumer);
+    }
 
     public void Dispose()
     {
@@ -42,7 +48,7 @@ public sealed class ConversationCompactorTests : IDisposable
     private int _calls;
 
     private ConversationCompactor Create() =>
-        new(_llm, _store, NullLogger<ConversationCompactor>.Instance);
+        new(_llm, _sqlite, NullLogger<ConversationCompactor>.Instance);
 
     private void ScriptModel(Result<LlmResponse> response) =>
         _llm.ChatAsync(
@@ -78,7 +84,7 @@ public sealed class ConversationCompactorTests : IDisposable
     {
         ScriptModel(Result.Success(LlmResponse.Text("unused")));
 
-        var result = await Create().CompactAsync(Conversation);
+        var result = await Create().CompactAsync(Consumer, Conversation);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Compacted.Should().BeFalse();
@@ -93,7 +99,7 @@ public sealed class ConversationCompactorTests : IDisposable
         SeedTurn("is terraria up?", final: null);
         ScriptModel(Result.Success(LlmResponse.Text("unused")));
 
-        var result = await Create().CompactAsync(Conversation);
+        var result = await Create().CompactAsync(Consumer, Conversation);
 
         result.Value!.Compacted.Should().BeFalse();
         _calls.Should().Be(0);
@@ -107,7 +113,7 @@ public sealed class ConversationCompactorTests : IDisposable
         SeedTurn("how much RAM is it using?", "About 1.2 GB.");
         ScriptModel(Result.Success(LlmResponse.Text("User asked about terraria-1: it is up, ~1.2 GB RAM.")));
 
-        var result = await Create().CompactAsync(Conversation);
+        var result = await Create().CompactAsync(Consumer, Conversation);
 
         // Outcome reports the context size folded into the checkpoint (2 turns → 4 messages).
         result.IsSuccess.Should().BeTrue();
@@ -134,13 +140,28 @@ public sealed class ConversationCompactorTests : IDisposable
     }
 
     [Fact]
+    public async Task Compaction_OfOneConsumersConversation_LeavesAnothersAlone()
+    {
+        SeedTurn("is terraria up?", "Yes, terraria-1 is running.");
+        SeedTurn("how much RAM is it using?", "About 1.2 GB.");
+        ScriptModel(Result.Success(LlmResponse.Text("A summary.")));
+
+        // The same conversation id under another consumer is another conversation, with nothing in it.
+        var result = await Create().CompactAsync("someone-else", Conversation);
+
+        result.Value!.Compacted.Should().BeFalse();
+        _calls.Should().Be(0);
+        CheckpointCount().Should().Be(0);
+    }
+
+    [Fact]
     public async Task ModelFailure_ReturnsFailure_AndAddsNoCheckpoint()
     {
         SeedTurn("a", "b");
         SeedTurn("c", "d");
         ScriptModel(Result.Failure<LlmResponse>("ollama unreachable"));
 
-        var result = await Create().CompactAsync(Conversation);
+        var result = await Create().CompactAsync(Consumer, Conversation);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Contain("ollama unreachable");
@@ -155,7 +176,7 @@ public sealed class ConversationCompactorTests : IDisposable
         SeedTurn("c", "d");
         ScriptModel(Result.Success(LlmResponse.Text("   ")));
 
-        var result = await Create().CompactAsync(Conversation);
+        var result = await Create().CompactAsync(Consumer, Conversation);
 
         result.IsFailure.Should().BeTrue();
         TurnCount().Should().Be(2);

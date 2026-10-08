@@ -122,6 +122,47 @@ public class LlamaCppStreamParserTests
     }
 
     [Fact]
+    public void Arguments_ArriveAsTheJsonObjectTheModelWrote()
+    {
+        var parser = Parser();
+
+        var chunk = parser.ParseFrame(
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"open_port","arguments":"{\"port\":27015,\"opts\":{\"udp\":true}}"}}]},"finish_reason":"tool_calls"}]}""");
+
+        var call = chunk!.ToolCalls![0];
+        call.Arguments.GetRawText().Should().Be("""{"port":27015,"opts":{"udp":true}}""");
+        call.GetInt("port").Should().Be(27015);
+        call.Arguments.GetProperty("opts").GetProperty("udp").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheBackendsCallId_IsKept_WhenItArrivesInAnyFragment()
+    {
+        var parser = Parser();
+
+        parser.ParseFrame(
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","function":{"name":"first","arguments":"{"}}]},"finish_reason":null}]}""");
+        parser.ParseFrame(
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}},{"index":1,"function":{"name":"second","arguments":"{}"}}]},"finish_reason":null}]}""");
+        var chunk = parser.ParseFrame("""data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""");
+
+        chunk!.ToolCalls!.Select(c => c.Id).Should().Equal("call_a", null);
+    }
+
+    [Fact]
+    public void BufferedResponse_CarriesTheCallIdAndTheArgumentObject()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(
+            """{"choices":[{"message":{"content":null,"tool_calls":[{"id":"call_z","type":"function","function":{"name":"open_port","arguments":"{\"port\":8080}"}}]}}]}""");
+
+        var response = LlamaCppStreamParser.ParseBuffered(document.RootElement, 4096);
+
+        var call = response!.ToolCalls.Should().ContainSingle().Subject;
+        call.Id.Should().Be("call_z");
+        call.GetInt("port").Should().Be(8080);
+    }
+
+    [Fact]
     public void Usage_RidesTheTerminalFrame_NotTheFrameItArrivedOn()
     {
         var parser = Parser();

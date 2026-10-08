@@ -31,34 +31,38 @@ public static class ConversationEndpoints
     {
         // Each row carries the switches standing on that conversation, so this one call re-states what
         // every chat is set to.
-        var list = routes.MapGet("/conversations", (
-            HttpContext http, IAssistantCallers callers, IConversationStore store, IOptions<LlmBackendOptions> llm) =>
+        var list = routes.MapGet("/conversations", async (
+            HttpContext http, IAssistantCallers callers, IConversationStore store, IOptions<LlmBackendOptions> llm,
+            IOptions<AssistantConsumerOptions> consumer, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var chats = callers.ChatsOf(caller);
-            return Results.Ok(store.ListConversations(chats)
+            return Results.Ok((await store.ListConversationsAsync(consumer.Value.Consumer, chats, cancellationToken: ct))
                 .Select(s => ConversationHistory.Summary(s, chats, llm.Value.Think))
                 .ToArray());
         });
 
         // One chat's whole transcript, oldest first, with the switches resolved as the next turn will
         // resolve them and what still waits on the caller in it.
-        var read = routes.MapGet("/conversations/{id}", (
+        var read = routes.MapGet("/conversations/{id}", async (
             string id,
             HttpContext http,
             IAssistantCallers callers,
             IConversationStore store,
             IAssistantPendingProposals pending,
-            IOptions<LlmBackendOptions> llm) =>
+            IOptions<LlmBackendOptions> llm,
+            IOptions<AssistantConsumerOptions> consumer,
+            CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var own = callers.OwnChat(caller, id);
-            var entries = store.GetHistory(own.Key).Select(ConversationHistory.Entry).ToArray();
-            var preferences = store.GetPreferences(own.Key);
+            var entries = (await store.GetHistoryAsync(consumer.Value.Consumer, own.Key, ct))
+                .Select(ConversationHistory.Entry).ToArray();
+            var preferences = await store.GetPreferencesAsync(consumer.Value.Consumer, own.Key, ct);
 
             return Results.Ok(new ConversationHistoryDto(
                 own.ChatId ?? string.Empty,
@@ -70,14 +74,15 @@ public static class ConversationEndpoints
 
         // Hides one of the caller's chats from their list and keeps the whole transcript in the append-only
         // history. Idempotent; a later turn on the same id brings it back.
-        var delete = routes.MapDelete("/conversations/{id}", (
-            string id, HttpContext http, IAssistantCallers callers, IConversationStore store, IConversationEventBus bus) =>
+        var delete = routes.MapDelete("/conversations/{id}", async (
+            string id, HttpContext http, IAssistantCallers callers, IConversationStore store, IConversationEventBus bus,
+            IOptions<AssistantConsumerOptions> consumer, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var own = callers.OwnChat(caller, id);
-            store.SoftDelete(own.Key);
+            await store.SoftDeleteAsync(consumer.Value.Consumer, own.Key, ct);
             bus.Publish(caller.OwnerKey, new ConversationEvent(
                 ConversationStream.Deleted,
                 new ConversationChanged(own.ChatId ?? string.Empty, ConversationEventsExtensions.OriginOf(http))));
@@ -87,14 +92,16 @@ public static class ConversationEndpoints
         // How the caller judged one of their own answers — the only signal in the record that says whether
         // an answer was any good, as opposed to how it ran. The store also checks the turn belongs to the
         // conversation, so neither the route nor the id reaches another person's turn.
-        var feedback = routes.MapPost("/conversations/{id}/turns/{turnId:long}/feedback", (
+        var feedback = routes.MapPost("/conversations/{id}/turns/{turnId:long}/feedback", async (
             string id,
             long turnId,
             TurnFeedbackRequest request,
             HttpContext http,
             IAssistantCallers callers,
             IConversationStore store,
-            IConversationEventBus bus) =>
+            IConversationEventBus bus,
+            IOptions<AssistantConsumerOptions> consumer,
+            CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
@@ -115,7 +122,7 @@ public static class ConversationEndpoints
             // answer the person said was fine.
             var note = rating == TurnFeedbackRating.Down ? request.Note : null;
 
-            if (!store.SetTurnFeedback(own.Key, turnId, rating, note))
+            if (!await store.SetTurnFeedbackAsync(consumer.Value.Consumer, own.Key, turnId, rating, note, ct))
                 return Results.NotFound(new { error = "unknown turn." });
 
             // Sent to every one of the caller's streams, not only the attached ones: a turn id addresses one
@@ -141,13 +148,14 @@ public static class ConversationEndpoints
             IAssistantCallers callers,
             IConversationCompactor compactor,
             IConversationEventBus bus,
+            IOptions<AssistantConsumerOptions> consumer,
             CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var conversation = callers.Conversation(http, caller, id);
-            var result = await compactor.CompactAsync(conversation.Key, ct);
+            var result = await compactor.CompactAsync(consumer.Value.Consumer, conversation.Key, ct);
             if (result.IsFailure)
                 return Results.Problem(result.Error, statusCode: StatusCodes.Status502BadGateway);
 
@@ -175,16 +183,18 @@ internal sealed class BusConversationEvents(
     IConversationEventBus bus,
     IAssistantCallers callers,
     IConversationStore conversations,
-    IOptions<LlmBackendOptions> llm) : Commands.IAssistantConversationEvents
+    IOptions<LlmBackendOptions> llm,
+    IOptions<AssistantConsumerOptions> consumer) : Commands.IAssistantConversationEvents
 {
-    public object? Started(AssistantCaller caller, AssistantConversation conversation, string? origin)
+    public async Task<object?> StartedAsync(
+        AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct)
     {
         var started = conversation.ChatId ?? string.Empty;
         bus.Publish(caller.OwnerKey, new ConversationEvent(
             ConversationStream.Started, new ConversationChanged(started, origin)));
 
         var chats = callers.ChatsOf(caller);
-        var row = conversations.ListConversations(chats)
+        var row = (await conversations.ListConversationsAsync(consumer.Value.Consumer, chats, cancellationToken: ct))
             .FirstOrDefault(c => ConversationHistory.ChatIdOf(c.ConversationId, chats) == started);
         return row is null ? null : ConversationHistory.Summary(row, chats, llm.Value.Think);
     }
@@ -193,9 +203,10 @@ internal sealed class BusConversationEvents(
         bus.Publish(caller.OwnerKey, new ConversationEvent(
             ConversationStream.Activity, new ConversationChanged(conversation.ChatId ?? string.Empty, origin)));
 
-    public void SwitchesChanged(AssistantCaller caller, AssistantConversation conversation, string? origin)
+    public async Task SwitchesChangedAsync(
+        AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct)
     {
-        var standing = conversations.GetPreferences(conversation.Key);
+        var standing = await conversations.GetPreferencesAsync(consumer.Value.Consumer, conversation.Key, ct);
         bus.Publish(caller.OwnerKey, new ConversationEvent(
             ConversationStream.Switches,
             new SwitchesChanged(

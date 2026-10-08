@@ -60,8 +60,9 @@ public sealed class MemoryScopeTests : IDisposable
     [Fact]
     public void OwnerOf_AgreesWithTheStoresActorGrouping()
     {
-        var store = new SqliteConversationStore(
-            Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
+        var store = new SyncConversationStore(
+            new SqliteConversationStore(Options.Create(new ConversationOptions { DatabasePath = _dbPath })),
+            "tests");
 
         string[] ids =
         [

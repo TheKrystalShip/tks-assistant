@@ -61,11 +61,11 @@ public static class ServiceCollectionExtensions
         // The canonical conversation history: SQLite-backed, append-only (per-turn deltas + checkpoints).
         // It is BOTH the model's continuity memory AND the durable record mined for self-improvement —
         // one log, never trimmed. Path comes from ConversationOptions.DatabasePath (a host points it at
-        // its state dir). The old separate JSONL recorder is retired; the agent loop writes turns here.
+        // its state dir). The agent loop writes turns here.
         services.AddSingleton<IConversationStore, SqliteConversationStore>();
 
         // Durable memory: what was written down in one conversation and is read back in later ones.
-        // Separate from the conversation store because it is keyed to an OWNER rather than to a
+        // Separate from the conversation store because it is keyed to a PERSON rather than to a
         // conversation, and shares that store's database file — one file is this assistant's state.
         services.AddSingleton<IMemoryStore, SqliteMemoryStore>();
 

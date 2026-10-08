@@ -26,7 +26,8 @@ public sealed class MemoryEndpointTests : IAsyncLifetime
     /// <summary>Writes straight into the store, so a test can set up what is remembered without a turn.</summary>
     private void Remember(string owner, string key, string summary, string body = "") =>
         _host.Services.GetRequiredService<IMemoryStore>()
-            .Write(owner, new MemoryRecord(key, summary, body, DateTimeOffset.UtcNow, owner));
+            .WriteAsync(owner, new MemoryRecord(key, summary, body, DateTimeOffset.UtcNow, owner, "assistant"))
+            .GetAwaiter().GetResult();
 
     private IMemoryStore Store => _host.Services.GetRequiredService<IMemoryStore>();
 
@@ -117,7 +118,7 @@ public sealed class MemoryEndpointTests : IAsyncLifetime
         // It answers 204 — the ATTACKER has no such memory, and that is the honest outcome. What matters
         // is that the victim's is untouched: the key never addressed it.
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
-        Store.Get("web:victim", "keep-this").Should().NotBeNull();
+        (await Store.GetAsync("web:victim", "keep-this")).Should().NotBeNull();
     }
 
     [Fact]
@@ -191,7 +192,7 @@ public sealed class MemoryEndpointTests : IAsyncLifetime
                 .Should().Be("Nothing is remembered in this conversation.");
         }
 
-        Store.List("").Should().BeEmpty("an owner of nobody is a key every such conversation would share");
+        (await Store.ListAsync("")).Should().BeEmpty("an owner of nobody is a key every such conversation would share");
     }
 
     // ---- writing one by hand -----------------------------------------------------------------
@@ -220,7 +221,11 @@ public sealed class MemoryEndpointTests : IAsyncLifetime
         var listed = await client.GetFromJsonAsync<MemoryDto[]>("/memories");
         listed.Should().ContainSingle().Which.Summary.Should().Be("Tests with Factorio.");
 
-        Store.Get("web:writing-user", "preferred-game").Should().NotBeNull();
+        var stored = await Store.GetAsync("web:writing-user", "preferred-game");
+        stored.Should().NotBeNull();
+        // The host's own consumer name is recorded as the one that made it, and rides the listing.
+        stored!.Consumer.Should().Be("assistant");
+        listed!.Single().Consumer.Should().Be("assistant");
     }
 
     [Fact]
@@ -368,7 +373,7 @@ public sealed class MemoryEndpointTests : IAsyncLifetime
         // It succeeds — for the ATTACKER, who now has a memory of their own by that name. The victim's is
         // untouched, because the key never addressed it.
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        Store.Get("web:write-victim", "keep-this")!.Summary.Should().Be("Still true.");
+        (await Store.GetAsync("web:write-victim", "keep-this"))!.Summary.Should().Be("Still true.");
     }
 
     [Fact]

@@ -28,7 +28,8 @@ public sealed class TurnEngineTests : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _host.DisposeAsync();
 
-    private IConversationStore Conversations => _host.Services.GetRequiredService<IConversationStore>();
+    private SyncConversations Conversations =>
+        new(_host.Services.GetRequiredService<IConversationStore>());
 
     [Fact]
     public async Task A_streamed_turn_opens_with_its_attach_then_the_runners_frames_each_named_in_band()

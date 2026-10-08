@@ -1,6 +1,8 @@
 using System.Text;
 using System.Threading.Channels;
 
+using TheKrystalShip.Llm.Models;
+
 namespace TheKrystalShip.Agent.Service.Turns;
 
 /// <summary>Where a turn stands. A queued turn has not been offered to the model yet.</summary>
@@ -203,7 +205,7 @@ public sealed class TurnSession
                 var at = _tools.FindLastIndex(t => t.Id == result.Id);
                 var done = new TurnToolState(
                     result.Id, result.Tool,
-                    at >= 0 ? _tools[at].Arguments : new Dictionary<string, string?>(),
+                    at >= 0 ? _tools[at].Arguments : ToolArguments.Empty,
                     "done", result.Summary, result.Result);
                 if (at >= 0) _tools[at] = done; else _tools.Add(done);
                 break;

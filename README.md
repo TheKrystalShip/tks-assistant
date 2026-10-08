@@ -50,11 +50,29 @@ owns that loop and nothing about what the tools do:
   states the per-slot figure in `GET /props`, read at most once a minute; `Llm:ContextWindow` stands
   until the server has answered once, and is the window outright for Ollama, which takes it per
   request.
+- **One loop.** `LlmAgent.RunStreamAsync` is the loop; `RunAsync` reads its answer off the same
+  stream, so a buffered caller and a streaming one get the same turn and leave the same record.
+- **Tools are JSON.** A tool's parameters are a JSON Schema (`LlmToolDefinition.ParametersSchema`)
+  both backends send verbatim; a flat list of `LlmToolParameter` builds one (`ToolSchema`). A call's
+  `Arguments` are the JSON object the model sent, read through `GetString`, `GetInt` and `GetBool`,
+  and carry the backend's call id when it gives one, which pairs a result with its call. A tool's card
+  (`ToolOutput.Data`) is raw JSON, passed to the surface and into the record untouched.
 - **The conversation, kept.** `SqliteConversationStore` appends every finished turn — prompt, tool
   trajectory, reply, usage, outcome — and is both what the model replays and the record. A replayed
   turn keeps its shape (the prompt, the calls, the reply) and never a past call's output, which
   belongs to the moment it was read. `ConversationCompactor` folds the front of a long
   conversation into a summary without deleting it.
+- **Conversations belong to a consumer.** A conversation is the pair (consumer, conversation id):
+  every store call names the consumer it acts for, and the same id under two consumers is two
+  conversations. `AgentTurn.Consumer` says whose a turn is.
+- **Memory belongs to a person.** `SqliteMemoryStore` keys a note by an opaque subject string and
+  records the consumer that wrote it. A person's notes are one set across consumers: reading returns
+  all of them, each tagged with its source, and the cap counts all of them.
+- **The stores' file carries a schema version** (`PRAGMA user_version`). A file written by another
+  schema is refused with an error that names it and is left unmodified; nothing is migrated.
+- **Ahead-of-time ready.** The package builds with the trim and AOT analyzers at zero: stored and
+  wire JSON go through source-generated contexts, and options bind through the configuration binding
+  generator.
 - **Several people in one conversation.** `AgentTurn.Speaker` names who asked; the model reads the
   label and the record keeps the words as they were said.
 
@@ -64,6 +82,7 @@ Everything in `AgentTurn` is policy, and all of it is the host's:
 
 | Field | What it is for |
 |---|---|
+| `Consumer` | Whose conversation this is. Required. |
 | `SystemPrompt` | The standing instructions. Rendered ahead of the tool catalog, so it should change only when the instructions do. |
 | `Tools` | The tools offered this turn. The set is the whitelist. |
 | `Context` | What is true right now, sent after the replayed history and before the prompt, and never recorded. |
@@ -108,7 +127,8 @@ None of them takes an owner: the host opens `MemoryOwner.BeginTurn` with the own
 conversation the turn runs in, in the flow the dispatcher runs on, and every call outside such a scope
 refuses. Whether a model is handed them at all is its `tools.json`'s to say, and what they are called
 there is passed to each call, so a refusal pointing at another of them names it the way the model
-knows it.
+knows it. `MemoryTools` is built for a consumer, which it records on every note it writes, and a note
+another consumer wrote is recalled with that consumer named.
 
 ### The text lives on disk, the decisions live in code
 
@@ -191,6 +211,9 @@ app.MapAssistantPush<MyHeldAction>(open: app); // the button route is anonymous
 
 Every `Map…` hands back its routes, so the host adds its own metadata — the action a route needs, an
 endpoint filter — without the package naming any.
+
+The routes file conversations and memories under `AssistantConsumerOptions.Consumer`
+(`Assistant:Consumer`), the name of the consumer the host is.
 
 - **Turns.** A turn is a session, not a request: one at a time per conversation with up to three
   waiting, the request that asked is only its first watcher, every other surface of that person can

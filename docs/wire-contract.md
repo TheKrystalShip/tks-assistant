@@ -159,9 +159,9 @@ generally not.
 
 ### `tool.start` / `tool.result`
 
-`id` pairs the two. It is synthesised (`tc_<n>`) because a model server need not provide a native
-tool-call id; without it a renderer cannot pair two calls to the *same* tool. `arguments` is the
-resolved argument map.
+`id` pairs the two. It is the model server's own tool-call id where it gives one and is otherwise
+synthesised (`tc_<n>`); without it a renderer cannot pair two calls to the *same* tool. `arguments` is
+the JSON object the model sent, untouched.
 
 `tool.start` carries **no display label**. A client derives a display name from `tool`, or from the
 description it already has from `GET /tools` (§4).

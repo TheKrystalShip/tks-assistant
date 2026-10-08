@@ -3,6 +3,39 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 3.0.0
+
+- One loop. `LlmAgent.RunStreamAsync` is the implementation and `RunAsync` reads its answer off the
+  same stream: gating, reply review, the iteration cap, the canned replies and the recorded outcomes
+  are the same for a buffered caller and a streaming one. A reply the review sent back stays in the
+  answer, ahead of the re-prompted one, on both.
+- **Breaking:** tool payloads are raw JSON. `ToolOutput.Data`, `AgentEvent.ToolData`,
+  `RecordedToolCall.Card` and `ToolArguments` are `JsonElement`, carried untouched from a dispatcher to
+  the stream and into the record. `ToolOutput.Card<T>(summary, card, typeInfo)` serializes a card of
+  the host's own type through its source-generated context.
+- **Breaking:** `LlmToolDefinition` carries a full JSON Schema for its parameters
+  (`ParametersSchema`, `LlmToolDefinition.FromSchema`), which the llama.cpp and Ollama request builders
+  send verbatim. A flat `LlmToolParameter` list builds the schema (`ToolSchema.BuildParameters`), and
+  `Parameters` reads one back from any schema.
+- **Breaking:** `LlmToolCall.Arguments` is the JSON object the model sent, read with `GetString`,
+  `GetInt`, `GetBool` and `Has`, or built from strings with `LlmToolCall.Create`. The call carries the
+  backend's id when it gives one (`Id`), `LlmMessage.ToolCallId` names the call a result answers, and
+  the llama.cpp request pairs results with calls by that id, falling back to the tool name.
+- **Breaking:** `IConversationStore` and `IMemoryStore` are asynchronous, and `ConversationCompactor`
+  and `ContextCompaction` take the consumer. A conversation is the pair (consumer, conversation id):
+  every store call names the consumer it acts for, listing, history, checkpoints, preferences,
+  feedback and statistics included, and `AgentTurn.Consumer` is required.
+- **Breaking:** memory is keyed by person, an opaque subject string. `MemoryRecord.Consumer` records
+  which consumer wrote a note; reading a person's memories returns every consumer's, and the cap counts
+  all of them.
+- The conversation and memory stores serialize through a source-generated context, with enums as
+  camelCase names. The database file carries a schema version in `PRAGMA user_version`: a file written
+  by another schema is refused with an error naming it and is left unmodified.
+- `RetryingToolDispatcher` never retries a cancellation requested by the caller's token and rethrows
+  it. A failure it gives up on returns an `Error:` result carrying the cause and the attempt count.
+- The package is `IsAotCompatible`: the trim and AOT analyzers report nothing, and options bind
+  through the configuration binding generator.
+
 ## TheKrystalShip.Llm 2.5.0
 
 - The llama.cpp client reports usage against the window llama-server gives one request, read from

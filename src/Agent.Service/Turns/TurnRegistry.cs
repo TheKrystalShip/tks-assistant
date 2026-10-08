@@ -289,6 +289,7 @@ internal sealed class TurnRegistry : ITurnRegistry
             var usage = session.Done?.Usage;
             await ContextCompaction.CompactIfFullAsync(
                 scope.ServiceProvider.GetRequiredService<IConversationCompactor>(),
+                scope.ServiceProvider.GetRequiredService<IOptions<AssistantConsumerOptions>>().Value.Consumer,
                 session.ConversationId,
                 usage is null ? null : new LlmUsage(usage.PromptTokens, usage.ResponseTokens, usage.ContextWindow),
                 _conversationOptions.Value.CompactAtPercent,

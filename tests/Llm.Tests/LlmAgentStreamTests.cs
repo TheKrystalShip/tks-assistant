@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 using FluentAssertions;
 
@@ -15,9 +16,9 @@ using TheKrystalShip.Llm.Backends.Ollama;
 namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
-/// Streaming counterpart to <see cref="LlmAgentTests"/>: drives <c>RunStreamAsync</c> with a fake
-/// chunk-yielding <see cref="ILlmClient"/> and verifies the event sequence, tool-round dispatch,
-/// and that conversation persistence is IDENTICAL to the buffered path.
+/// Drives <c>RunStreamAsync</c> — the loop <see cref="LlmAgentTests"/> reads its buffered answers off —
+/// with a fake chunk-yielding <see cref="ILlmClient"/> and verifies the event sequence, tool-round
+/// dispatch, and conversation persistence.
 /// </summary>
 public class LlmAgentStreamTests
 {
@@ -35,6 +36,7 @@ public class LlmAgentStreamTests
 
     private static AgentTurn Turn() => new()
     {
+        Consumer = "tests",
         ConversationId = Conversation,
         UserPrompt = "do the thing",
         SystemPrompt = "system",
@@ -45,7 +47,7 @@ public class LlmAgentStreamTests
     private static LlmStreamChunk Content(string delta) => new(delta, null, false);
     private static LlmStreamChunk Thinking(string delta) => new(null, null, false, null, delta);
     private static LlmStreamChunk ToolFrame(params string[] names) =>
-        new(null, names.Select(n => new LlmToolCall(new Tool(n), new Dictionary<string, string?>())).ToArray(), false);
+        new(null, names.Select(n => new LlmToolCall(new Tool(n), ToolArguments.Empty)).ToArray(), false);
     private static LlmStreamChunk DoneFrame() => new(null, null, true);
     private static LlmStreamChunk DoneFrame(LlmUsage usage) => new(null, null, true, usage);
 
@@ -115,7 +117,7 @@ public class LlmAgentStreamTests
         await _dispatcher.Received(1).ExecuteAsync(
             Arg.Is<LlmToolCall>(c => c.Name == new Tool("tool_a")), Arg.Any<CancellationToken>());
 
-        // Replay parity with the buffered loop: the call comes back, its output does not.
+        // The call comes back on replay, its output does not.
         _store.Messages.Select(m => m.Role).Should().Equal(
             LlmRole.User, LlmRole.Assistant, LlmRole.Tool, LlmRole.Assistant);
         _store.Messages[1].ToolCalls.Should().ContainSingle().Which.Name.Should().Be(new Tool("tool_a"));
@@ -217,7 +219,8 @@ public class LlmAgentStreamTests
         });
         var agent = CreateAgent(client);
 
-        var card = new { kind = "health", overall = "pass" };
+        using var cardDocument = JsonDocument.Parse("""{"kind":"health","overall":"pass","nested":[1,2,{"x":null}]}""");
+        var card = cardDocument.RootElement.Clone();
         // Re-configure AFTER CreateAgent (whose default "Done." would otherwise win the last-config race).
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>())
             .Returns(new ToolOutput("Healthy.", card));
@@ -226,7 +229,9 @@ public class LlmAgentStreamTests
 
         var toolResult = events.Single(e => e.Kind == AgentEventKind.ToolResult);
         toolResult.ToolSummary.Should().Be("Healthy.");   // model-facing string (fed back into the conversation)
-        toolResult.ToolData.Should().BeSameAs(card);      // opaque surface card (never shown to the model)
+        // The card is raw JSON that reaches the stream and the record untouched (never shown to the model).
+        toolResult.ToolData!.Value.GetRawText().Should().Be(card.GetRawText());
+        _store.Turns.Single().Tools.Single().Card!.Value.GetRawText().Should().Be(card.GetRawText());
     }
 
     [Fact]

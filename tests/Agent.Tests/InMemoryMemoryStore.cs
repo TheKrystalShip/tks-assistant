@@ -6,40 +6,51 @@ namespace TheKrystalShip.Agent.Tests;
 /// <summary>
 /// An <see cref="IMemoryStore"/> held in a dictionary — the durable store's resolved behaviour without a
 /// database file. Its append-only shape is not modelled, because nothing above the store can observe it:
-/// a caller sees only what stands, which is what the tests here assert on.
+/// a caller sees only what stands, which is what the tests here assert on. The synchronous reads
+/// (<see cref="Get"/>, <see cref="List"/>, <see cref="Count"/>) are the same answers without an
+/// <c>await</c>, for a test that only looks.
 /// </summary>
-internal sealed class InMemoryMemoryStore(int maxPerOwner = 64) : IMemoryStore
+internal sealed class InMemoryMemoryStore(int maxPerPerson = 64) : IMemoryStore
 {
-    private readonly Dictionary<string, Dictionary<string, MemoryRecord>> _byOwner = [];
+    private readonly Dictionary<string, Dictionary<string, MemoryRecord>> _byPerson = [];
 
-    private Dictionary<string, MemoryRecord> Owner(string ownerKey) =>
-        _byOwner.TryGetValue(ownerKey, out var owned) ? owned : _byOwner[ownerKey] = [];
+    private Dictionary<string, MemoryRecord> Person(string person) =>
+        _byPerson.TryGetValue(person, out var owned) ? owned : _byPerson[person] = [];
 
-    public IReadOnlyList<MemoryRecord> List(string ownerKey) =>
-        string.IsNullOrEmpty(ownerKey)
+    public IReadOnlyList<MemoryRecord> List(string person) =>
+        string.IsNullOrEmpty(person)
             ? []
-            : [.. Owner(ownerKey).Values.OrderByDescending(m => m.WrittenAt).ThenBy(m => m.Key)];
+            : [.. Person(person).Values.OrderByDescending(m => m.WrittenAt).ThenBy(m => m.Key)];
 
-    public MemoryRecord? Get(string ownerKey, string key) =>
-        string.IsNullOrEmpty(ownerKey) || string.IsNullOrEmpty(key)
+    public MemoryRecord? Get(string person, string key) =>
+        string.IsNullOrEmpty(person) || string.IsNullOrEmpty(key)
             ? null
-            : Owner(ownerKey).GetValueOrDefault(key);
+            : Person(person).GetValueOrDefault(key);
 
-    public bool Write(string ownerKey, MemoryRecord memory)
+    public int Count(string person) => string.IsNullOrEmpty(person) ? 0 : Person(person).Count;
+
+    public Task<IReadOnlyList<MemoryRecord>> ListAsync(string person, CancellationToken cancellationToken = default) =>
+        Task.FromResult(List(person));
+
+    public Task<MemoryRecord?> GetAsync(string person, string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Get(person, key));
+
+    public Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(ownerKey) || string.IsNullOrEmpty(memory.Key))
-            return false;
+        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(memory.Key))
+            return Task.FromResult(false);
 
-        var owned = Owner(ownerKey);
-        if (!owned.ContainsKey(memory.Key) && owned.Count >= maxPerOwner)
-            return false;
+        var owned = Person(person);
+        if (!owned.ContainsKey(memory.Key) && owned.Count >= maxPerPerson)
+            return Task.FromResult(false);
 
         owned[memory.Key] = memory;
-        return true;
+        return Task.FromResult(true);
     }
 
-    public bool Forget(string ownerKey, string key) =>
-        !string.IsNullOrEmpty(ownerKey) && !string.IsNullOrEmpty(key) && Owner(ownerKey).Remove(key);
+    public Task<bool> ForgetAsync(string person, string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(!string.IsNullOrEmpty(person) && !string.IsNullOrEmpty(key) && Person(person).Remove(key));
 
-    public int Count(string ownerKey) => string.IsNullOrEmpty(ownerKey) ? 0 : Owner(ownerKey).Count;
+    public Task<int> CountAsync(string person, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Count(person));
 }

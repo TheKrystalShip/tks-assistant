@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>The kind of event emitted while streaming an agent turn.</summary>
@@ -34,19 +36,19 @@ public sealed record AgentEvent(
     string? Text = null,
     string? ErrorMessage = null,
     Tool? ToolName = null,
-    IReadOnlyDictionary<string, string?>? ToolArguments = null,
+    JsonElement? ToolArguments = null,
     string? ToolSummary = null,
     LlmUsage? Usage = null,
     string? ToolCallId = null,
-    object? ToolData = null,
+    JsonElement? ToolData = null,
     long TurnId = 0)
 {
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);
-    public static AgentEvent ToolStart(Tool tool, IReadOnlyDictionary<string, string?> arguments, string? id = null) =>
+    public static AgentEvent ToolStart(Tool tool, JsonElement arguments, string? id = null) =>
         new(AgentEventKind.ToolStart, ToolName: tool, ToolArguments: arguments, ToolCallId: id);
-    // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), carried opaquely.
-    public static AgentEvent ToolResult(Tool tool, string summary, string? id = null, object? data = null) =>
+    // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), raw JSON carried untouched.
+    public static AgentEvent ToolResult(Tool tool, string summary, string? id = null, JsonElement? data = null) =>
         new(AgentEventKind.ToolResult, ToolName: tool, ToolSummary: summary, ToolCallId: id, ToolData: data);
 
     /// <summary>

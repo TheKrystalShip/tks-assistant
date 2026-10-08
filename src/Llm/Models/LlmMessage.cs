@@ -26,6 +26,13 @@ public record LlmMessage(LlmRole Role, string Content)
     public Tool? ToolName { get; init; }
 
     /// <summary>
+    /// The id of the call this message answers (tool turns only), when the call had one. A backend
+    /// that pairs a result with its call by id reads it from here; one that pairs by tool name reads
+    /// <see cref="ToolName"/>.
+    /// </summary>
+    public string? ToolCallId { get; init; }
+
+    /// <summary>
     /// Images shown to the model beside <see cref="Content"/>, on a turn that carries any.
     /// </summary>
     /// <remarks>
@@ -48,6 +55,6 @@ public record LlmMessage(LlmRole Role, string Content)
         new(LlmRole.Assistant, string.Empty) { ToolCalls = toolCalls };
 
     /// <summary>A tool-result turn feeding output back to the model.</summary>
-    public static LlmMessage Tool(Tool toolName, string content) =>
-        new(LlmRole.Tool, content) { ToolName = toolName };
+    public static LlmMessage Tool(Tool toolName, string content, string? callId = null) =>
+        new(LlmRole.Tool, content) { ToolName = toolName, ToolCallId = callId };
 }

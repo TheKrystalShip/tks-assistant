@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
@@ -13,11 +11,12 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 /// <item>images travel inside <c>content</c> as typed parts, not in a field of their own.</item>
 /// </list>
 /// <para>
-/// <see cref="LlmMessage"/> carries no call id — it identifies a result by the tool it came from,
-/// which is all Ollama needs. Ids are therefore assigned here, per request, by walking the history
-/// in order: each assistant tool call takes the next id, and each tool result claims the oldest
-/// outstanding call of the same name. The conversation is rebuilt on every request, so the same
-/// history always produces the same ids and none of this has to be persisted.
+/// A call and its result are paired by id wherever both carry one: the id the backend gave the call
+/// travels with it, and the result names it. A call that has no id (a replayed turn, whose calls
+/// are rebuilt from the recorded trajectory) is assigned one here, per request, by walking the
+/// history in order, and a result that names none claims the oldest outstanding call of the same
+/// tool name. The conversation is rebuilt on every request, so the same history always produces the
+/// same ids and none of this has to be persisted.
 /// </para>
 /// <para>
 /// A Gemma 4 template pairs a result with its call by <b>position</b> — llama.cpp folds the
@@ -110,7 +109,7 @@ public static class LlamaCppRequestBuilder
                     var calls = new List<LlamaCppToolCall>(message.ToolCalls.Count);
                     foreach (var call in message.ToolCalls)
                     {
-                        var id = $"call_{nextId++}";
+                        var id = string.IsNullOrEmpty(call.Id) ? $"call_{nextId++}" : call.Id;
                         outstanding.Add((call.Name.Name, id));
                         calls.Add(new LlamaCppToolCall
                         {
@@ -118,7 +117,7 @@ public static class LlamaCppRequestBuilder
                             Function = new LlamaCppToolCallFunction
                             {
                                 Name = call.Name.Name,
-                                Arguments = SerializeArguments(call.Arguments),
+                                Arguments = ToolArguments.Raw(call.Arguments),
                             },
                         });
                     }
@@ -137,7 +136,7 @@ public static class LlamaCppRequestBuilder
                     {
                         Role = "tool",
                         Content = message.Content ?? string.Empty,
-                        ToolCallId = ClaimCallId(outstanding, message.ToolName?.Name),
+                        ToolCallId = ClaimCallId(outstanding, message.ToolCallId, message.ToolName?.Name),
                     });
                     break;
 
@@ -157,19 +156,22 @@ public static class LlamaCppRequestBuilder
         return payloads;
     }
 
-    private static string SerializeArguments(IReadOnlyDictionary<string, string?> arguments) =>
-        JsonSerializer.Serialize(
-            new Dictionary<string, string?>(arguments, StringComparer.Ordinal),
-            LlmWireJsonContext.Default.DictionaryStringString);
-
     /// <summary>
-    /// Takes the oldest outstanding call of the given tool, or the oldest of any tool when the name
-    /// matches nothing — a replayed history that was trimmed mid-round can hold a result whose call
-    /// is no longer in the window, and dropping the id there would make the whole request invalid.
-    /// Returns null only when nothing is outstanding at all.
+    /// The id a result is sent under. A result that names its call keeps that id, and the call it
+    /// names is no longer outstanding. Otherwise it takes the oldest outstanding call of the given
+    /// tool, or the oldest of any tool when the name matches nothing — a replayed history that was
+    /// trimmed mid-round can hold a result whose call is no longer in the window, and dropping the id
+    /// there would make the whole request invalid. Returns null only when the result names no call and
+    /// nothing is outstanding at all.
     /// </summary>
-    private static string? ClaimCallId(List<(string Name, string Id)> outstanding, string? toolName)
+    private static string? ClaimCallId(List<(string Name, string Id)> outstanding, string? callId, string? toolName)
     {
+        if (!string.IsNullOrEmpty(callId))
+        {
+            outstanding.RemoveAll(c => string.Equals(c.Id, callId, StringComparison.Ordinal));
+            return callId;
+        }
+
         if (outstanding.Count == 0)
             return null;
 

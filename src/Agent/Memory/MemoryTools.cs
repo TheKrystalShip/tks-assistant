@@ -36,7 +36,10 @@ public sealed record MemoryToolNames(string Remember, string Forget, string Reca
 /// and its <c>tools.json</c> decides whether its model is handed them and what they are called.
 /// </para>
 /// </remarks>
-public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
+/// <param name="memories">The store a person's memory lives in.</param>
+/// <param name="options">The bounds a memory is written within.</param>
+/// <param name="consumer">The consumer these tools run for, recorded on every memory they write.</param>
+public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, string consumer)
 {
     /// <summary>The capability <c>remember</c> implements.</summary>
     public const string WriteCapability = "memory.write";
@@ -67,7 +70,8 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
     }
 
     /// <summary>Writes one thing down about the person so later conversations start knowing it.</summary>
-    public ToolOutput Remember(LlmToolCall call, MemoryToolNames names)
+    public async Task<ToolOutput> RememberAsync(
+        LlmToolCall call, MemoryToolNames names, CancellationToken cancellationToken = default)
     {
         if (!TryOwner(out var owner, out var refusal))
             return refusal;
@@ -93,8 +97,8 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
             return $"Error: that body is {body.Length} characters and the limit is "
                  + $"{options.MaxBodyLength}. Keep what matters and drop the rest.";
 
-        var memory = new MemoryRecord(key, summary, body, DateTimeOffset.UtcNow, owner);
-        if (!memories.Write(owner, memory))
+        var memory = new MemoryRecord(key, summary, body, DateTimeOffset.UtcNow, owner, consumer);
+        if (!await memories.WriteAsync(owner, memory, cancellationToken))
             return $"Error: this person already has {options.MaxPerOwner} memories, which is the "
                  + $"limit. Use {names.Forget} on one that no longer matters, then write this "
                  + "one again.";
@@ -106,7 +110,8 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
 
     /// <summary>Drops one memory. An unknown key lists what does exist, so the model corrects the key
     /// rather than re-sending the same call.</summary>
-    public ToolOutput Forget(LlmToolCall call, MemoryToolNames names)
+    public async Task<ToolOutput> ForgetAsync(
+        LlmToolCall call, MemoryToolNames names, CancellationToken cancellationToken = default)
     {
         if (!TryOwner(out var owner, out var refusal))
             return refusal;
@@ -115,10 +120,10 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
         if (key is null)
             return $"Error: {names.Forget} needs a 'key' — the name of the memory to drop.";
 
-        if (memories.Forget(owner, key))
+        if (await memories.ForgetAsync(owner, key, cancellationToken))
             return $"Forgotten: '{key}' is no longer remembered about this person.";
 
-        var standing = memories.List(owner);
+        var standing = await memories.ListAsync(owner, cancellationToken);
         return standing.Count == 0
             ? $"Nothing is remembered about this person, so there is no '{key}' to forget."
             : $"There is no memory called '{key}'. What is remembered: "
@@ -126,7 +131,8 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
     }
 
     /// <summary>Reads one memory in full — the bodies a per-turn index leaves out.</summary>
-    public ToolOutput Recall(LlmToolCall call, MemoryToolNames names)
+    public async Task<ToolOutput> RecallAsync(
+        LlmToolCall call, MemoryToolNames names, CancellationToken cancellationToken = default)
     {
         if (!TryOwner(out var owner, out var refusal))
             return refusal;
@@ -135,9 +141,9 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
         if (key is null)
             return $"Error: {names.Recall} needs a 'key' — the name of the memory to read.";
 
-        if (memories.Get(owner, key) is not { } memory)
+        if (await memories.GetAsync(owner, key, cancellationToken) is not { } memory)
         {
-            var standing = memories.List(owner);
+            var standing = await memories.ListAsync(owner, cancellationToken);
             return standing.Count == 0
                 ? "Nothing is remembered about this person yet."
                 : $"There is no memory called '{key}'. What is remembered: "
@@ -147,7 +153,9 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options)
         // Dated. It was written down, not measured — and how long ago is the only thing that says how
         // much weight it still carries. Host-local with its offset, so it reads against a wall clock.
         var written = "written "
-            + memory.WrittenAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture);
+            + memory.WrittenAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture)
+            // A note another product wrote says which one, so it is not read as something said here.
+            + (string.Equals(memory.Consumer, consumer, StringComparison.Ordinal) ? string.Empty : $" via {memory.Consumer}");
         return string.IsNullOrWhiteSpace(memory.Body)
             ? $"'{memory.Key}' ({written}): {memory.Summary}"
             : $"'{memory.Key}' ({written}): {memory.Summary}\n\n{memory.Body}";

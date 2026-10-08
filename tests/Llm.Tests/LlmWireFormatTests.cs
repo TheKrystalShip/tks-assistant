@@ -43,8 +43,7 @@ public class LlmWireFormatTests
         LlmMessage.System("you are a thing"),
         LlmMessage.User("status?"),
         LlmMessage.AssistantToolCalls([
-            new LlmToolCall(new Tool("server_command"),
-                new Dictionary<string, string?> { ["instance"] = "terraria", ["verb"] = "start" })
+            new LlmToolCall(new Tool("server_command"), ToolArguments.Of(("instance", "terraria"), ("verb", "start")))
         ]),
         LlmMessage.Tool(new Tool("server_command"), "running"),
         LlmMessage.Assistant("it is running"),

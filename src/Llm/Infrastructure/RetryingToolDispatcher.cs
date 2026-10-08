@@ -1,34 +1,40 @@
-namespace TheKrystalShip.Llm.Infrastructure;
-
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
+namespace TheKrystalShip.Llm.Infrastructure;
+
 /// <summary>
-/// A decorator for IToolDispatcher that adds retry logic with exponential backoff
-/// and jitter to handle transient failures during tool execution.
+/// A decorator for <see cref="IToolDispatcher"/> that retries transient failures with exponential
+/// backoff and jitter.
+/// <para>
+/// A cancellation requested through the caller's token is never retried: it is rethrown at once,
+/// because the caller has stopped waiting. A failure that is not transient, and a transient one that
+/// outlasts the attempts, comes back as an <c>Error:</c> result naming the cause, so the model — and a
+/// person reading the trajectory — sees why the tool did not run rather than that it did not.
+/// </para>
 /// </summary>
 public class RetryingToolDispatcher : IToolDispatcher
 {
     private readonly IToolDispatcher _inner;
-    private readonly int _maxRetries;
+    private readonly int _maxAttempts;
     private readonly TimeSpan _initialDelay;
 
+    /// <param name="inner">The dispatcher whose failures are retried.</param>
+    /// <param name="maxRetries">How many attempts a call gets in all; a value below one means three.</param>
+    /// <param name="initialDelayMs">The wait before the second attempt; each later wait doubles.</param>
     public RetryingToolDispatcher(
-        IToolDispatcher inner, 
-        int maxRetries = 3, 
+        IToolDispatcher inner,
+        int maxRetries = 3,
         int initialDelayMs = 1000)
     {
         _inner = inner;
-        _maxRetries = maxRetries > 0 ? maxRetries : 3;
+        _maxAttempts = maxRetries > 0 ? maxRetries : 3;
         _initialDelay = TimeSpan.FromMilliseconds(initialDelayMs);
     }
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
-        int attempts = 0;
+        var attempts = 0;
         while (true)
         {
             attempts++;
@@ -36,33 +42,35 @@ public class RetryingToolDispatcher : IToolDispatcher
             {
                 return await _inner.ExecuteAsync(call, cancellationToken);
             }
-            catch (Exception ex) when (IsTransient(ex) && attempts < _maxRetries)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                var delay = CalculateBackoff(attempts);
-                await Task.Delay(delay, cancellationToken);
+                throw;
             }
-            catch (Exception)
+            catch (Exception ex) when (IsTransient(ex) && attempts < _maxAttempts)
             {
-                return "Error: Tool execution failed after multiple attempts.";
+                await Task.Delay(CalculateBackoff(attempts), cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                return IsTransient(ex)
+                    ? $"Error: the '{call.Name}' tool failed after {attempts} attempts: {ex.Message}"
+                    : $"Error: the '{call.Name}' tool failed: {ex.Message}";
             }
         }
     }
 
     private TimeSpan CalculateBackoff(int attempt)
     {
-        // Exponential backoff: initial * 2^(attempt-1)
-        double exp = Math.Pow(2, attempt - 1);
-        var baseDelay = _initialDelay.TotalMilliseconds * exp;
-        
-        // Add jitter (±10% of the current delay)
-        var rand = new Random();
-        double jitterFactor = 0.9 + (rand.NextDouble() * 0.2);
+        // Exponential backoff: initial * 2^(attempt-1), with ±10% jitter on the current delay.
+        var baseDelay = _initialDelay.TotalMilliseconds * Math.Pow(2, attempt - 1);
+        var jitterFactor = 0.9 + (Random.Shared.NextDouble() * 0.2);
         return TimeSpan.FromMilliseconds(baseDelay * jitterFactor);
     }
 
-    private bool IsTransient(Exception ex)
-    {
-        if (ex is TaskCanceledException || ex is OperationCanceledException) return true;
-        return false;
-    }
+    /// <summary>
+    /// A failure worth another attempt: a timeout, a dropped connection, or an I/O error. A
+    /// cancellation that did not come from the caller's token is a timeout inside the tool.
+    /// </summary>
+    private static bool IsTransient(Exception ex) =>
+        ex is TimeoutException or HttpRequestException or IOException or OperationCanceledException;
 }

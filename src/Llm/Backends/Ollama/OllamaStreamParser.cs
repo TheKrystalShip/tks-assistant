@@ -119,9 +119,9 @@ public static class OllamaStreamParser
             if (string.IsNullOrWhiteSpace(name))
                 continue;
 
-            var arguments = new Dictionary<string, string?>();
-            if (function.TryGetProperty("arguments", out var argsElement))
-                JsonArgumentReader.Read(argsElement, arguments);
+            var arguments = function.TryGetProperty("arguments", out var argsElement)
+                ? ToolArguments.FromElement(argsElement)
+                : ToolArguments.Empty;
 
             toolCalls.Add(new LlmToolCall(new Tool(name), arguments));
         }

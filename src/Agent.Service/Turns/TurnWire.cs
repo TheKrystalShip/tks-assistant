@@ -136,7 +136,7 @@ public sealed record ThinkingEvent(string Text);
 public sealed record ToolStartEvent(
     string Id,
     string Tool,
-    IReadOnlyDictionary<string, string?> Arguments,
+    JsonElement Arguments,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null);
 
 /// <summary>
@@ -148,7 +148,7 @@ public sealed record ToolResultEvent(
     string Id,
     string Tool,
     string Summary,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Result = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Result = null);
 
 /// <summary>
 /// <c>progress</c> — one step of a long-running tool's own progress, reported while it runs, so a client
@@ -186,10 +186,10 @@ public sealed record StreamErrorEvent(string Code, string Message);
 public sealed record TurnToolState(
     string Id,
     string Name,
-    IReadOnlyDictionary<string, string?> Arguments,
+    JsonElement Arguments,
     string State,
     string? Summary,
-    object? Card);
+    JsonElement? Card);
 
 /// <summary>A queued turn as a snapshot names it: enough to show it and to cancel it.</summary>
 public sealed record QueuedTurn(string TurnId, string Prompt);

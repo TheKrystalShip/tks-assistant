@@ -1,7 +1,7 @@
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
-/// One thing the assistant wrote down about an owner, to be read back in later conversations.
+/// One thing the assistant wrote down about a person, to be read back in later conversations.
 /// <para>
 /// A memory carries what it was <b>told</b>, never what a tool <b>measured</b>. Preferences,
 /// decisions, standing instructions, corrections and the words a person uses for things all keep their
@@ -28,11 +28,16 @@ namespace TheKrystalShip.Llm.Models;
 /// <param name="Origin">
 /// The conversation it was written in, or <c>null</c> when it was not written by a turn (a person
 /// entering one by hand). Provenance only: it answers "where did it learn that" for a surface showing
-/// the memory, and nothing resolves an owner from it.
+/// the memory, and nothing resolves a person from it.
+/// </param>
+/// <param name="Consumer">
+/// The consumer that wrote it. A person's memory is one set shared by every consumer, so this is how a
+/// surface says which product a note came from; it is never a filter on who may read it.
 /// </param>
 public sealed record MemoryRecord(
     string Key,
     string Summary,
     string Body,
     DateTimeOffset WrittenAt,
-    string? Origin);
+    string? Origin,
+    string Consumer);

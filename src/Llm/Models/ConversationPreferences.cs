@@ -7,7 +7,7 @@ namespace TheKrystalShip.Llm.Models;
 /// silence as "off" would override that configuration with a value nobody chose.
 /// <para>
 /// The same shape serves as a DELTA when writing
-/// (<see cref="Interfaces.IConversationStore.SetPreferences"/>), where null means "this write says
+/// (<see cref="Interfaces.IConversationStore.SetPreferencesAsync"/>), where null means "this write says
 /// nothing about that switch" — so the two can be set independently.
 /// </para>
 /// <para>

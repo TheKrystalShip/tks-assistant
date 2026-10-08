@@ -30,6 +30,7 @@ namespace TheKrystalShip.Agent.Conversation;
 public static class ContextCompaction
 {
     /// <param name="compactor">What folds the conversation.</param>
+    /// <param name="consumer">The consumer the conversation belongs to.</param>
     /// <param name="conversationId">The conversation the turn ran in.</param>
     /// <param name="usage">What the backend reported the turn occupied, or null when it reported nothing.</param>
     /// <param name="atPercent">How full the window has to be, in percent. Zero or less never compacts.</param>
@@ -38,6 +39,7 @@ public static class ContextCompaction
     /// <returns>Whether the conversation was compacted.</returns>
     public static async Task<bool> CompactIfFullAsync(
         IConversationCompactor compactor,
+        string consumer,
         string conversationId,
         LlmUsage? usage,
         int atPercent,
@@ -52,7 +54,7 @@ public static class ContextCompaction
 
         try
         {
-            var result = await compactor.CompactAsync(conversationId, cancellationToken);
+            var result = await compactor.CompactAsync(consumer, conversationId, cancellationToken);
             if (result.IsFailure)
             {
                 logger.LogWarning(

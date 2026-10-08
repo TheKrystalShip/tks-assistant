@@ -73,8 +73,7 @@ public class LlamaCppRequestBuilderTests
     [Fact]
     public void ToolCallArguments_AreSerialisedAsAJsonString()
     {
-        var call = new LlmToolCall(new Tool("get_server_status"),
-            new Dictionary<string, string?> { ["instance"] = "terraria" });
+        var call = new LlmToolCall(new Tool("get_server_status"), ToolArguments.Of(("instance", "terraria")));
 
         var body = Build([
             LlmMessage.User("status?"),
@@ -96,7 +95,7 @@ public class LlamaCppRequestBuilderTests
         var body = Build([
             LlmMessage.User("status?"),
             LlmMessage.AssistantToolCalls([
-                new LlmToolCall(new Tool("get_server_status"), new Dictionary<string, string?>())
+                new LlmToolCall(new Tool("get_server_status"), ToolArguments.Empty)
             ]),
             LlmMessage.Tool(new Tool("get_server_status"), "running")
         ]);
@@ -109,13 +108,49 @@ public class LlamaCppRequestBuilderTests
     }
 
     [Fact]
+    public void ABackendsCallId_IsSentOnTheCall_AndNamedByItsResult()
+    {
+        // The id the backend gave a call travels with it, and the result is paired by that id — so two
+        // calls of the same tool in one round cannot be crossed, whatever order the results come back in.
+        var body = Build([
+            LlmMessage.User("two?"),
+            LlmMessage.AssistantToolCalls([
+                new LlmToolCall(new Tool("probe"), ToolArguments.Of(("n", "1")), "id-first"),
+                new LlmToolCall(new Tool("probe"), ToolArguments.Of(("n", "2")), "id-second")
+            ]),
+            LlmMessage.Tool(new Tool("probe"), "two", "id-second"),
+            LlmMessage.Tool(new Tool("probe"), "one", "id-first")
+        ]);
+
+        var messages = body.GetProperty("messages");
+        messages[1].GetProperty("tool_calls")[0].GetProperty("id").GetString().Should().Be("id-first");
+        messages[1].GetProperty("tool_calls")[1].GetProperty("id").GetString().Should().Be("id-second");
+        messages[2].GetProperty("tool_call_id").GetString().Should().Be("id-second");
+        messages[3].GetProperty("tool_call_id").GetString().Should().Be("id-first");
+    }
+
+    [Fact]
+    public void ToolArguments_AreSentAsTheModelWroteThem()
+    {
+        // Raw JSON passes through: a number stays a number and a nested object stays an object.
+        var call = new LlmToolCall(
+            new Tool("open_port"), ToolArguments.Parse("""{"port":27015,"opts":{"udp":true}}"""));
+
+        var body = Build([LlmMessage.User("open"), LlmMessage.AssistantToolCalls([call])]);
+
+        var arguments = body.GetProperty("messages")[1]
+            .GetProperty("tool_calls")[0].GetProperty("function").GetProperty("arguments").GetString()!;
+        arguments.Should().Be("""{"port":27015,"opts":{"udp":true}}""");
+    }
+
+    [Fact]
     public void SeveralCallsInOneRound_AreMatchedToResultsByName()
     {
         var body = Build([
             LlmMessage.User("both?"),
             LlmMessage.AssistantToolCalls([
-                new LlmToolCall(new Tool("alpha"), new Dictionary<string, string?>()),
-                new LlmToolCall(new Tool("beta"), new Dictionary<string, string?>())
+                new LlmToolCall(new Tool("alpha"), ToolArguments.Empty),
+                new LlmToolCall(new Tool("beta"), ToolArguments.Empty)
             ]),
             // Deliberately answered out of order — a result names its tool, never a position.
             LlmMessage.Tool(new Tool("beta"), "b"),
@@ -134,9 +169,9 @@ public class LlamaCppRequestBuilderTests
     public void RepeatedCallsToOneTool_ClaimTheOldestOutstandingIdFirst()
     {
         var body = Build([
-            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("probe"), new Dictionary<string, string?>())]),
+            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("probe"), ToolArguments.Empty)]),
             LlmMessage.Tool(new Tool("probe"), "first"),
-            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("probe"), new Dictionary<string, string?>())]),
+            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("probe"), ToolArguments.Empty)]),
             LlmMessage.Tool(new Tool("probe"), "second")
         ]);
 
@@ -153,7 +188,7 @@ public class LlamaCppRequestBuilderTests
         // A trimmed history can replay a result whose call is no longer present. Dropping the id
         // would make the whole request invalid, so the oldest outstanding one is claimed instead.
         var body = Build([
-            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("alpha"), new Dictionary<string, string?>())]),
+            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("alpha"), ToolArguments.Empty)]),
             LlmMessage.Tool(new Tool("vanished"), "orphan")
         ]);
 
@@ -185,6 +220,21 @@ public class LlamaCppRequestBuilderTests
             .Should().Equal("start", "stop");
 
         body.GetProperty("parallel_tool_calls").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public void ASchemaGivenWhole_IsSentVerbatim()
+    {
+        // A definition carrying a full JSON Schema (nested objects, arrays, constraints) reaches the
+        // wire exactly as written; nothing is flattened to the string parameters of the convenience form.
+        const string schema =
+            """{"type":"object","properties":{"ports":{"type":"array","items":{"type":"integer"},"minItems":1},"opts":{"type":"object","properties":{"udp":{"type":"boolean"}}}},"required":["ports"]}""";
+        var definition = LlmToolDefinition.FromSchema(new Tool("open_ports"), "Opens ports", schema);
+
+        var body = Build([LlmMessage.User("go")], [definition]);
+
+        body.GetProperty("tools")[0].GetProperty("function").GetProperty("parameters").GetRawText()
+            .Should().Be(schema);
     }
 
     [Fact]

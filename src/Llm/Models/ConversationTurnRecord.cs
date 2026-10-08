@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
@@ -29,16 +31,17 @@ public enum TurnOutcome
 /// second schema: the tool the model picked (<see cref="Name"/>), the <see cref="Arguments"/> it passed,
 /// the model-facing <see cref="Summary"/> string (the <b>raw, pre-truncation</b> output), and the
 /// optional structured <see cref="Card"/> (the §5·a <c>tool.result.result</c> card — present only for
-/// tools that emit one, e.g. <c>run_health_check</c>; <c>null</c> otherwise). <see cref="DurationMs"/> is
-/// analysis-only (the §5·a projection omits it). A refused call carries the refusal string as its
-/// <see cref="Summary"/> with a zero duration (it never reached the dispatcher).
+/// tools that emit one, e.g. <c>run_health_check</c>; <c>null</c> otherwise). <see cref="Arguments"/> and
+/// <see cref="Card"/> are raw JSON, stored and read back as they were handed over.
+/// <see cref="DurationMs"/> is analysis-only (the §5·a projection omits it). A refused call carries the
+/// refusal string as its <see cref="Summary"/> with a zero duration (it never reached the dispatcher).
 /// </summary>
 public sealed record RecordedToolCall(
     Tool Name,
-    IReadOnlyDictionary<string, string?> Arguments,
+    JsonElement Arguments,
     string Summary,
     long DurationMs,
-    object? Card = null);
+    JsonElement? Card = null);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

@@ -2,7 +2,7 @@ namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
 /// One user's whole footprint in the conversation log — the row
-/// <see cref="Interfaces.IConversationStore.ListActors"/> returns, so a surface can offer "whose
+/// <see cref="Interfaces.IConversationStore.ListActorsAsync"/> returns, so a surface can offer "whose
 /// conversations do you want to read" without loading a single transcript.
 /// <para>
 /// An actor is a <c>surface:user</c> namespace, derived from the ids already in the log rather than

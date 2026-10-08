@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using FluentAssertions;
 
 using Microsoft.Extensions.Options;
@@ -18,8 +20,12 @@ public sealed class SqliteConversationStoreTests : IDisposable
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"kgsm-conv-store-{Guid.NewGuid():N}.db");
 
-    private SqliteConversationStore Create() =>
+    private const string TestConsumer = "tests";
+
+    private SqliteConversationStore Open() =>
         new(Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
+
+    private SyncConversationStore Create(string consumer = TestConsumer) => new(Open(), consumer);
 
     public void Dispose()
     {
@@ -345,13 +351,13 @@ public sealed class SqliteConversationStoreTests : IDisposable
     public void Turn_WithToolsThinkingAndCard_RoundTripsThroughHistory()
     {
         var store = Create();
-        var card = new Dictionary<string, object?> { ["overall"] = "warn", ["passed"] = 1 };
+        using var card = JsonDocument.Parse("""{"overall":"warn","passed":1,"nested":{"ok":[true,false]}}""");
         var tools = new[]
         {
             new RecordedToolCall(
                 new Tool("run_health_check"),
-                new Dictionary<string, string?> { ["instance"] = "factorio" },
-                "passed with warnings", 42, card),
+                ToolArguments.Of(("instance", "factorio")),
+                "passed with warnings", 42, card.RootElement.Clone()),
         };
         store.AppendTurn(Turn("c1", "check it", "all good", tools: tools, thinking: "let me check the health", think: true));
 
@@ -365,10 +371,12 @@ public sealed class SqliteConversationStoreTests : IDisposable
 
         var tool = turn.Tools.Should().ContainSingle().Subject;
         tool.Name.Name.Should().Be("run_health_check");
-        tool.Arguments.Should().Contain("instance", "factorio");
+        tool.Arguments.GetProperty("instance").GetString().Should().Be("factorio");
         tool.Summary.Should().Be("passed with warnings");
         tool.DurationMs.Should().Be(42);
-        tool.Card.Should().NotBeNull();   // the §5·a structured card survived the round-trip (as JSON)
+        // The §5·a structured card comes back as the JSON it went in as.
+        tool.Card.Should().NotBeNull();
+        tool.Card!.Value.GetRawText().Should().Be("""{"overall":"warn","passed":1,"nested":{"ok":[true,false]}}""");
     }
 
     // ---- the review path: include-deleted, per-conversation signal, and the actor index ----------
@@ -596,9 +604,9 @@ public sealed class SqliteConversationStoreTests : IDisposable
         var store = Create();
         store.AppendTurn(StatTurn("web:u:a", TurnOutcome.Ok, tools: new[]
         {
-            new RecordedToolCall(new Tool("get_status"), new Dictionary<string, string?>(), "fine", 100),
-            new RecordedToolCall(new Tool("get_status"), new Dictionary<string, string?>(), "fine", 300),
-            new RecordedToolCall(new Tool("open_ports"), new Dictionary<string, string?>(), "Error: nope", 0),
+            new RecordedToolCall(new Tool("get_status"), ToolArguments.Empty, "fine", 100),
+            new RecordedToolCall(new Tool("get_status"), ToolArguments.Empty, "fine", 300),
+            new RecordedToolCall(new Tool("open_ports"), ToolArguments.Empty, "Error: nope", 0),
         }));
         store.AppendTurn(StatTurn("web:u:a", TurnOutcome.Ok));
 
@@ -623,7 +631,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
         var store = Create();
         store.AppendTurn(StatTurn("web:u:a", TurnOutcome.Ok, tools: new[]
         {
-            new RecordedToolCall(new Tool("google_search"), new Dictionary<string, string?>(),
+            new RecordedToolCall(new Tool("google_search"), ToolArguments.Empty,
                 "Error: 'google_search' is not a known tool.", 0),
         }));
 
@@ -1095,5 +1103,181 @@ public sealed class SqliteConversationStoreTests : IDisposable
         // tombstone and quietly un-hide the conversation.
         store.CreateConversation("web:u:a").Should().BeFalse();
         Create().ListConversations("web:u").Should().BeEmpty();
+    }
+
+    // ---- consumers: a conversation is the pair (consumer, id) --------------------------------------
+
+    [Fact]
+    public void TheSameConversationId_UnderTwoConsumers_IsTwoConversations()
+    {
+        var kgsm = Create("kgsm");
+        var movies = Create("moviebot");
+        kgsm.AppendTurn(Turn("web:u:chat", "is terraria up?", "Yes."));
+        movies.AppendTurn(Turn("web:u:chat", "what is on tonight?", "A western."));
+        movies.AppendTurn(Turn("web:u:chat", "any subtitles?", "Spanish."));
+
+        kgsm.GetHistory("web:u:chat").Should().ContainSingle();
+        movies.GetHistory("web:u:chat").Should().HaveCount(2);
+        kgsm.GetModelContext("web:u:chat").Select(m => m.Content).Should().Equal("is terraria up?", "Yes.");
+        movies.GetModelContext("web:u:chat").Select(m => m.Content)
+            .Should().Equal("what is on tonight?", "A western.", "any subtitles?", "Spanish.");
+    }
+
+    [Fact]
+    public void Listing_ReturnsOnlyTheAskingConsumersConversations()
+    {
+        Create("kgsm").AppendTurn(Turn("web:u:a", "kgsm question", "kgsm answer"));
+        Create("moviebot").AppendTurn(Turn("web:u:b", "movie question", "movie answer"));
+
+        Create("kgsm").ListConversations("web:u").Should().ContainSingle()
+            .Which.ConversationId.Should().Be("web:u:a");
+        Create("moviebot").ListConversations("web:u").Should().ContainSingle()
+            .Which.ConversationId.Should().Be("web:u:b");
+        Create("nobody").ListConversations("web:u").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Actors_AndStats_AreScopedToTheAskingConsumer()
+    {
+        Create("kgsm").AppendTurn(Turn("web:alice:a", "q", "a", display: "Alice"));
+        Create("moviebot").AppendTurn(Turn("web:bob:a", "q", "a", display: "Bob"));
+        Create("moviebot").AppendTurn(Turn("web:bob:b", "q2", "a2", display: "Bob"));
+
+        Create("kgsm").ListActors("web").Should().ContainSingle().Which.UserId.Should().Be("alice");
+        Create("moviebot").ListActors("web").Should().ContainSingle().Which.UserId.Should().Be("bob");
+        Create("kgsm").GetStats("web").Turns.Should().Be(1);
+        Create("moviebot").GetStats("web").Turns.Should().Be(2);
+    }
+
+    [Fact]
+    public void ACheckpoint_ReachesOnlyItsOwnConsumersConversation()
+    {
+        var kgsm = Create("kgsm");
+        var movies = Create("moviebot");
+        kgsm.AppendTurn(Turn("room:r", "hello", "hi"));
+        movies.AppendTurn(Turn("room:r", "hello", "hi"));
+
+        kgsm.Reset("room:r");
+
+        kgsm.GetModelContext("room:r").Should().BeEmpty();
+        movies.GetModelContext("room:r").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Preferences_AndTombstones_AreScopedToTheirConsumer()
+    {
+        var kgsm = Create("kgsm");
+        var movies = Create("moviebot");
+        kgsm.AppendTurn(Turn("web:u:a", "hello", "hi"));
+        movies.AppendTurn(Turn("web:u:a", "hello", "hi"));
+
+        kgsm.SetPreferences("web:u:a", new ConversationPreferences(true, null));
+        kgsm.SoftDelete("web:u:a");
+
+        kgsm.GetPreferences("web:u:a").Think.Should().BeTrue();
+        movies.GetPreferences("web:u:a").Should().Be(ConversationPreferences.Unset);
+        kgsm.ListConversations("web:u").Should().BeEmpty();
+        movies.ListConversations("web:u").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Feedback_CannotBeLeftOnAnotherConsumersTurn()
+    {
+        var kgsm = Create("kgsm");
+        var movies = Create("moviebot");
+        var turnId = kgsm.AppendTurn(Turn("web:u:a", "hello", "hi"));
+        movies.AppendTurn(Turn("web:u:a", "hello", "hi"));
+
+        // Same conversation id, a turn id that exists — but not in the other consumer's conversation.
+        movies.SetTurnFeedback("web:u:a", turnId, TurnFeedbackRating.Down, "no").Should().BeFalse();
+        kgsm.SetTurnFeedback("web:u:a", turnId, TurnFeedbackRating.Up, null).Should().BeTrue();
+
+        kgsm.GetHistory("web:u:a").Single().Feedback!.Rating.Should().Be(TurnFeedbackRating.Up);
+        movies.GetHistory("web:u:a").Single().Feedback.Should().BeNull();
+    }
+
+    [Fact]
+    public void CreateConversation_IsPerConsumer()
+    {
+        Create("kgsm").CreateConversation("web:u:a").Should().BeTrue();
+        Create("moviebot").CreateConversation("web:u:a").Should().BeTrue();
+        Create("kgsm").CreateConversation("web:u:a").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ACallWithNoConsumer_IsRefused()
+    {
+        var store = Open();
+
+        var act = async () => await store.GetHistoryAsync("", "web:u:a");
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    // ---- the file: a schema marker, and no migration -----------------------------------------------
+
+    [Fact]
+    public void AFileFromAnEarlierSchema_IsRefusedAndLeftAsItWas()
+    {
+        // The shape the stores wrote before conversations had a consumer: no marker, a table without
+        // the column. Nothing is migrated, so the file is refused and its contents stay exactly as found.
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}"))
+        {
+            connection.Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText =
+                """
+                CREATE TABLE conversation_entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL,
+                    kind TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);
+                INSERT INTO conversation_entries (conversation_id, kind, created_at, payload)
+                VALUES ('web:u:a', 'turn', '2026-01-01T00:00:00Z', '{}');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var open = () => Open();
+
+        open.Should().Throw<InvalidOperationException>().WithMessage("*earlier schema*Nothing is migrated*");
+
+        using var after = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}");
+        after.Open();
+        using var count = after.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM conversation_entries;";
+        Convert.ToInt32(count.ExecuteScalar()).Should().Be(1);
+        count.CommandText = "PRAGMA user_version;";
+        Convert.ToInt32(count.ExecuteScalar()).Should().Be(0, "the refused file is not stamped");
+    }
+
+    [Fact]
+    public void AFreshFile_IsStampedWithTheSchemaVersion()
+    {
+        Create().AppendTurn(Turn("c1", "hello", "hi"));
+
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}");
+        connection.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version;";
+        Convert.ToInt32(cmd.ExecuteScalar()).Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public void TheMemoryStore_RefusesTheSameEarlierFile()
+    {
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}"))
+        {
+            connection.Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText =
+                "CREATE TABLE memory_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_key TEXT NOT NULL, "
+                + "memory_key TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);";
+            cmd.ExecuteNonQuery();
+        }
+
+        var open = () => new SqliteMemoryStore(
+            Options.Create(new ConversationOptions { DatabasePath = _dbPath }),
+            Options.Create(new MemoryOptions()));
+
+        open.Should().Throw<InvalidOperationException>().WithMessage("*earlier schema*");
     }
 }

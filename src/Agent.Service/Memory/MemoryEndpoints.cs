@@ -30,7 +30,8 @@ public static class MemoryEndpoints
     /// <summary>Maps <c>GET /memories</c>, <c>GET /memories/limits</c>, <c>PUT /memories/{key}</c> and <c>DELETE /memories/{key}</c>.</summary>
     public static IEndpointRouteBuilder MapAssistantMemory(this IEndpointRouteBuilder routes)
     {
-        routes.MapGet("/memories", (HttpContext http, IAssistantCallers callers, IMemoryStore memories) =>
+        routes.MapGet("/memories", async (
+            HttpContext http, IAssistantCallers callers, IMemoryStore memories, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
@@ -39,7 +40,7 @@ public static class MemoryEndpoints
             if (owner.Length == 0)
                 return Unremembered();
 
-            return Results.Ok(memories.List(owner).Select(MemoryDto.From).ToArray());
+            return Results.Ok((await memories.ListAsync(owner, ct)).Select(MemoryDto.From).ToArray());
         });
 
         // The bounds a surface writes within, so an editor's counters are read from the host rather than
@@ -57,9 +58,10 @@ public static class MemoryEndpoints
         // Every refusal names the limit it hit and what to do about it, in the same terms the remember
         // tool refuses the model with — a person correcting a memory is owed the same sentence the
         // assistant gets.
-        routes.MapPut("/memories/{key}", (
+        routes.MapPut("/memories/{key}", async (
             string key, MemoryWriteRequest request, HttpContext http,
-            IAssistantCallers callers, IMemoryStore memories, IOptions<MemoryOptions> options) =>
+            IAssistantCallers callers, IMemoryStore memories, IOptions<MemoryOptions> options,
+            IOptions<AssistantConsumerOptions> consumer, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
@@ -101,11 +103,12 @@ public static class MemoryEndpoints
             // Origin null, which is what the record reserves for a memory a person entered themselves. It
             // applies to a correction too: once somebody has rewritten the sentence, it is theirs and no
             // longer an account of what some conversation concluded.
-            var record = new MemoryRecord(sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null);
+            var record = new MemoryRecord(
+                sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null, consumer.Value.Consumer);
 
             // A refusal here is only ever "this would be a NEW memory past the cap" — the store allows a
             // rewrite at the cap on purpose, so a full owner can still correct one that is wrong.
-            if (!memories.Write(owner, record))
+            if (!await memories.WriteAsync(owner, record, ct))
                 return Results.Json(new
                 {
                     error = $"You already have {limits.MaxPerOwner} memories, which is the limit. Forget one "
@@ -115,7 +118,8 @@ public static class MemoryEndpoints
             return Results.Ok(MemoryDto.From(record));
         });
 
-        routes.MapDelete("/memories/{key}", (string key, HttpContext http, IAssistantCallers callers, IMemoryStore memories) =>
+        routes.MapDelete("/memories/{key}", async (
+            string key, HttpContext http, IAssistantCallers callers, IMemoryStore memories, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
@@ -129,7 +133,7 @@ public static class MemoryEndpoints
             // is the state the caller asked for, not an error to handle.
             var sanitized = MemoryKey.Sanitize(key);
             if (sanitized is not null)
-                memories.Forget(owner, sanitized);
+                await memories.ForgetAsync(owner, sanitized, ct);
 
             return Results.NoContent();
         });

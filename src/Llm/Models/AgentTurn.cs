@@ -26,6 +26,13 @@ public sealed record ToolGate(bool Allowed, string? RefusalMessage)
 public sealed record AgentTurn
 {
     /// <summary>
+    /// The consumer this turn belongs to: the product the conversation is held through. A
+    /// conversation is identified by this together with <see cref="ConversationId"/>, so two
+    /// consumers may use the same conversation id without sharing a transcript.
+    /// </summary>
+    public required string Consumer { get; init; }
+
+    /// <summary>
     /// Opaque key identifying the conversation for memory purposes (e.g. a
     /// Discord "{userId}:{channelId}", or a web session id). History is stored
     /// and retrieved per conversation id.

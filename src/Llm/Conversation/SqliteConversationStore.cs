@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
@@ -19,6 +18,12 @@ namespace TheKrystalShip.Llm.Conversation;
 /// summary plus the turns after it, each shaped by <see cref="ModelContextProjection"/>. Compaction is non-destructive — it
 /// appends a checkpoint, leaving prior turns intact. Each call opens a pooled connection; writes are
 /// serialised through a process lock (SQLite is single-writer) while WAL lets reads run concurrently.
+/// </para>
+/// <para>
+/// Every entry carries the consumer that owns its conversation, and every query is scoped to one, so
+/// a conversation is the pair (consumer, conversation id). SQLite performs its work synchronously on
+/// the calling thread; the async methods complete before they return and honour only a cancellation
+/// requested before the call.
 /// </para>
 /// </summary>
 public sealed class SqliteConversationStore : IConversationStore
@@ -47,16 +52,8 @@ public sealed class SqliteConversationStore : IConversationStore
     private const string CheckpointPreamble =
         "(Summary of our conversation so far — earlier turns were compacted to save context.)\n\n";
 
-    // Web defaults (camelCase + case-insensitive reads) with enums AS camelCase strings — the SAME shape
-    // the live /turn SSE emits (SseTurnWriter). A §5·a card stored here is therefore byte-identical to the
-    // one streamed live, so the reverse path (which re-emits the stored card verbatim) renders a replayed
-    // card through the very same client path as a live one — the whole point of the §5·a alignment.
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
-    };
-
     private readonly string _connectionString;
+    private readonly string _databasePath;
     // SQLite is single-writer; serialise writes so concurrent turns never hit "database is locked".
     private readonly object _writeGate = new();
 
@@ -66,17 +63,17 @@ public sealed class SqliteConversationStore : IConversationStore
 
         // A configured path wins; otherwise default beside the host binary so the store always has a
         // home (the deployed Service points this at its state dir via Conversation:DatabasePath).
-        var databasePath = string.IsNullOrWhiteSpace(value.DatabasePath)
+        _databasePath = string.IsNullOrWhiteSpace(value.DatabasePath)
             ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
             : value.DatabasePath;
 
-        var directory = Path.GetDirectoryName(Path.GetFullPath(databasePath));
+        var directory = Path.GetDirectoryName(Path.GetFullPath(_databasePath));
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
         _connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = databasePath,
+            DataSource = _databasePath,
             Mode = SqliteOpenMode.ReadWriteCreate, // created on first open if missing
             DefaultTimeout = 5,                     // wait briefly under a transient writer lock
         }.ToString();
@@ -87,6 +84,8 @@ public sealed class SqliteConversationStore : IConversationStore
     private void Initialize()
     {
         using var connection = Open();
+        StoreSchema.Ensure(connection, _databasePath);
+
         using var cmd = connection.CreateCommand();
         // WAL: durable across restarts and lets a read run while a write is in flight. The schema is
         // idempotent (CREATE IF NOT EXISTS) — the store's "EnsureCreated".
@@ -95,16 +94,121 @@ public sealed class SqliteConversationStore : IConversationStore
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS conversation_entries (
                 id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                consumer        TEXT    NOT NULL,
                 conversation_id TEXT    NOT NULL,
                 kind            TEXT    NOT NULL,
                 created_at      TEXT    NOT NULL,
                 payload         TEXT    NOT NULL
             );
             CREATE INDEX IF NOT EXISTS ix_conversation
-                ON conversation_entries (conversation_id, id);
+                ON conversation_entries (consumer, conversation_id, id);
             """;
         cmd.ExecuteNonQuery();
     }
+
+    // A conversation belongs to a consumer; an empty one would file a transcript under nobody, where
+    // it could never be listed or read back by the product that held it.
+    private static string Required(string consumer) =>
+        string.IsNullOrWhiteSpace(consumer)
+            ? throw new ArgumentException("A conversation needs the consumer it belongs to.", nameof(consumer))
+            : consumer;
+
+    // The store's work is synchronous, so a call completes before it returns. A failure is carried on
+    // the returned task, as an async method would carry it, rather than thrown at the call site.
+    private static Task<T> Complete<T>(CancellationToken cancellationToken, Func<T> work)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<T>(cancellationToken);
+
+        try
+        {
+            return Task.FromResult(work());
+        }
+        catch (Exception ex)
+        {
+            return Task.FromException<T>(ex);
+        }
+    }
+
+    private static Task Complete(CancellationToken cancellationToken, Action work)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled(cancellationToken);
+
+        try
+        {
+            work();
+            return Task.CompletedTask;
+        }
+        catch (Exception ex)
+        {
+            return Task.FromException(ex);
+        }
+    }
+
+    public Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
+        string consumer, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListConversations(Required(consumer), scopeKey, includeDeleted));
+
+    public Task<IReadOnlyList<ConversationActor>> ListActorsAsync(
+        string consumer, string surfacePrefix, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListActors(Required(consumer), surfacePrefix));
+
+    public Task<ConversationStats> GetStatsAsync(
+        string consumer, string surfacePrefix, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetStats(Required(consumer), surfacePrefix));
+
+    public Task<IReadOnlyList<ConversationEntry>> GetHistoryAsync(
+        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete<IReadOnlyList<ConversationEntry>>(
+            cancellationToken, () => LoadEntries(Required(consumer), conversationId));
+
+    public Task<IReadOnlyList<LlmMessage>> GetModelContextAsync(
+        string consumer, string conversationId, bool attributeSpeakers = false,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetModelContext(Required(consumer), conversationId, attributeSpeakers));
+
+    public Task<long> AppendTurnAsync(
+        string consumer, ConversationTurnRecord turn, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Insert(
+            Required(consumer), turn.ConversationId, KindTurn, turn.CompletedAt,
+            JsonSerializer.Serialize(turn, StoreJsonContext.Default.ConversationTurnRecord)));
+
+    public Task AddCheckpointAsync(
+        string consumer, string conversationId, string summary, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+            Insert(Required(consumer), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary));
+
+    public Task ResetAsync(string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        // A checkpoint carrying nothing. Compaction folds the history into a summary and replays that;
+        // this folds it into silence — the same boundary, the same append, and one code path deciding
+        // where a replay begins.
+        Complete(cancellationToken, () =>
+            Insert(Required(consumer), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, string.Empty));
+
+    public Task SoftDeleteAsync(string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        // Append-only tombstone: hides the conversation from ListConversations while keeping every turn
+        // in the log. The payload is empty — the marker's kind and position (newest id) are all that matter.
+        Complete(cancellationToken, () =>
+            Insert(Required(consumer), conversationId, KindDeleted, DateTimeOffset.UtcNow, string.Empty));
+
+    public Task<bool> SetTurnFeedbackAsync(
+        string consumer, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => SetTurnFeedback(Required(consumer), conversationId, turnId, rating, note));
+
+    public Task<ConversationPreferences> GetPreferencesAsync(
+        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetPreferences(Required(consumer), conversationId));
+
+    public Task SetPreferencesAsync(
+        string consumer, string conversationId, ConversationPreferences delta,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => SetPreferences(Required(consumer), conversationId, delta));
+
+    public Task<bool> CreateConversationAsync(
+        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => CreateConversation(Required(consumer), conversationId));
 
     // The actor namespace of a conversation id: everything up to its SECOND ':' — {surface}:{user} —
     // or the whole id when it carries no chat segment (the bare per-user conversation). Derived from
@@ -137,7 +241,8 @@ public sealed class SqliteConversationStore : IConversationStore
     // The verdict that stands for each rated turn: the newest feedback row per turn id, since re-rating
     // appends rather than rewrites. A cleared verdict is the newest row too and carries a null rating,
     // which is how un-rating resolves back to "no verdict". Turn ids are log-wide unique, so partitioning
-    // by the id alone is enough. Expects $feedback plus a scope predicate supplied by the caller.
+    // by the id alone is enough. Expects $feedback and $consumer plus a scope predicate supplied by the
+    // caller.
     private const string LatestVerdictSql =
         """
         SELECT conversation_id,
@@ -147,10 +252,10 @@ public sealed class SqliteConversationStore : IConversationStore
                created_at                        AS rated_at,
                ROW_NUMBER() OVER (PARTITION BY json_extract(payload, '$.turnId') ORDER BY id DESC) AS rn
         FROM conversation_entries
-        WHERE kind = $feedback
+        WHERE kind = $feedback AND consumer = $consumer
         """;
 
-    public IReadOnlyList<ConversationSummary> ListConversations(string scopeKey, bool includeDeleted = false)
+    private IReadOnlyList<ConversationSummary> ListConversations(string consumer, string scopeKey, bool includeDeleted)
     {
         // Match the scope key itself (the bare per-user conversation) OR its ":"-children (per-chat ids).
         // scopeKey is surface:userId — neither segment carries a LIKE wildcard (% or _), so the pattern
@@ -176,7 +281,8 @@ public sealed class SqliteConversationStore : IConversationStore
                 $"""
                 (SELECT json_extract(p.payload, '$.{field}')
                  FROM conversation_entries p
-                 WHERE p.conversation_id = conversation_entries.conversation_id
+                 WHERE p.consumer = $consumer
+                   AND p.conversation_id = conversation_entries.conversation_id
                    AND p.kind = $preference
                    AND json_extract(p.payload, '$.{field}') IS NOT NULL
                  ORDER BY p.id DESC LIMIT 1)
@@ -207,18 +313,20 @@ public sealed class SqliteConversationStore : IConversationStore
                        -- The newest name any turn recorded; null when none carries one.
                        (SELECT json_extract(n.payload, '$.userDisplay')
                         FROM conversation_entries n
-                        WHERE n.conversation_id = conversation_entries.conversation_id
+                        WHERE n.consumer = $consumer
+                          AND n.conversation_id = conversation_entries.conversation_id
                           AND n.kind = $turn
                           AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
                         ORDER BY n.id DESC LIMIT 1) AS display,
                        {StandingSwitch("think")} AS think,
                        {StandingSwitch("autorun")} AS autorun
                 FROM conversation_entries
-                WHERE conversation_id = $scope OR conversation_id LIKE $child
+                WHERE consumer = $consumer AND (conversation_id = $scope OR conversation_id LIKE $child)
                 GROUP BY conversation_id
                 HAVING ({HasContentSql}) AND ($includeDeleted OR NOT ({DeletedExpr}))
                 ORDER BY last DESC;
                 """;
+            agg.Parameters.AddWithValue("$consumer", consumer);
             agg.Parameters.AddWithValue("$turn", KindTurn);
             agg.Parameters.AddWithValue("$deleted", KindDeleted);
             agg.Parameters.AddWithValue("$feedback", KindFeedback);
@@ -256,17 +364,20 @@ public sealed class SqliteConversationStore : IConversationStore
                 JOIN (
                     SELECT conversation_id, MIN(id) AS first_turn_id
                     FROM conversation_entries
-                    WHERE kind = $turn AND (conversation_id = $scope OR conversation_id LIKE $child)
+                    WHERE kind = $turn AND consumer = $consumer
+                      AND (conversation_id = $scope OR conversation_id LIKE $child)
                     GROUP BY conversation_id
                 ) f ON e.id = f.first_turn_id;
                 """;
+            firsts.Parameters.AddWithValue("$consumer", consumer);
             firsts.Parameters.AddWithValue("$turn", KindTurn);
             firsts.Parameters.AddWithValue("$scope", scopeKey);
             firsts.Parameters.AddWithValue("$child", childPattern);
             using var reader = firsts.ExecuteReader();
             while (reader.Read())
             {
-                var turn = JsonSerializer.Deserialize<ConversationTurnRecord>(reader.GetString(1), Json);
+                var turn = JsonSerializer.Deserialize(
+                    reader.GetString(1), StoreJsonContext.Default.ConversationTurnRecord);
                 if (turn is not null)
                     titles[reader.GetString(0)] = turn.UserPrompt;
             }
@@ -285,6 +396,7 @@ public sealed class SqliteConversationStore : IConversationStore
                 WHERE rn = 1 AND rating = 'down'
                 GROUP BY conversation_id;
                 """;
+            down.Parameters.AddWithValue("$consumer", consumer);
             down.Parameters.AddWithValue("$feedback", KindFeedback);
             down.Parameters.AddWithValue("$scope", scopeKey);
             down.Parameters.AddWithValue("$child", childPattern);
@@ -310,7 +422,7 @@ public sealed class SqliteConversationStore : IConversationStore
         }).ToList();
     }
 
-    public IReadOnlyList<ConversationActor> ListActors(string surfacePrefix)
+    private IReadOnlyList<ConversationActor> ListActors(string consumer, string surfacePrefix)
     {
         // The actor namespace is the id up to its SECOND ':' — {surface}:{user} — or the whole id when
         // it has no chat segment (the bare per-user conversation). Derived in SQL from the ids
@@ -335,7 +447,7 @@ public sealed class SqliteConversationStore : IConversationStore
                        MAX(CASE WHEN kind = $deleted THEN id ELSE 0 END)
                            > MAX(CASE WHEN kind <> $deleted AND {NotBookkeepingSql} THEN id ELSE 0 END) AS is_deleted
                 FROM conversation_entries
-                WHERE conversation_id = $surface OR conversation_id LIKE $pattern
+                WHERE consumer = $consumer AND (conversation_id = $surface OR conversation_id LIKE $pattern)
                 GROUP BY conversation_id
                 HAVING {HasContentSql}
             )
@@ -347,7 +459,8 @@ public sealed class SqliteConversationStore : IConversationStore
                    MAX(last) AS last_at,
                    (SELECT json_extract(n.payload, '$.userDisplay')
                     FROM conversation_entries n
-                    WHERE (n.conversation_id = per_conversation.actor
+                    WHERE n.consumer = $consumer
+                      AND (n.conversation_id = per_conversation.actor
                            OR n.conversation_id LIKE per_conversation.actor || ':%')
                       AND n.kind = $turn
                       AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
@@ -356,6 +469,7 @@ public sealed class SqliteConversationStore : IConversationStore
             GROUP BY actor
             ORDER BY last_at DESC;
             """;
+        cmd.Parameters.AddWithValue("$consumer", consumer);
         cmd.Parameters.AddWithValue("$turn", KindTurn);
         cmd.Parameters.AddWithValue("$deleted", KindDeleted);
         cmd.Parameters.AddWithValue("$feedback", KindFeedback);
@@ -386,7 +500,7 @@ public sealed class SqliteConversationStore : IConversationStore
         return actors;
     }
 
-    public ConversationStats GetStats(string surfacePrefix)
+    private ConversationStats GetStats(string consumer, string surfacePrefix)
     {
         var surface = surfacePrefix.TrimEnd(':');
         var pattern = surface + ":%";
@@ -408,12 +522,13 @@ public sealed class SqliteConversationStore : IConversationStore
                            MAX(CASE WHEN kind = $deleted THEN id ELSE 0 END)
                                > MAX(CASE WHEN kind <> $deleted AND {NotBookkeepingSql} THEN id ELSE 0 END) AS is_deleted
                     FROM conversation_entries
-                    WHERE conversation_id = $surface OR conversation_id LIKE $pattern
+                    WHERE consumer = $consumer AND (conversation_id = $surface OR conversation_id LIKE $pattern)
                     GROUP BY conversation_id
                     HAVING {HasContentSql}
                 )
                 SELECT COUNT(*), SUM(is_deleted), COUNT(DISTINCT actor) FROM per_conversation;
                 """;
+            shape.Parameters.AddWithValue("$consumer", consumer);
             shape.Parameters.AddWithValue("$deleted", KindDeleted);
             shape.Parameters.AddWithValue("$feedback", KindFeedback);
             shape.Parameters.AddWithValue("$preference", KindPreference);
@@ -455,6 +570,7 @@ public sealed class SqliteConversationStore : IConversationStore
                 FROM ({LatestVerdictSql} AND (conversation_id = $surface OR conversation_id LIKE $pattern))
                 WHERE rn = 1 AND rating IS NOT NULL;
                 """;
+            judged.Parameters.AddWithValue("$consumer", consumer);
             judged.Parameters.AddWithValue("$feedback", KindFeedback);
             judged.Parameters.AddWithValue("$surface", surface);
             judged.Parameters.AddWithValue("$pattern", pattern);
@@ -488,8 +604,10 @@ public sealed class SqliteConversationStore : IConversationStore
                        id,
                        json_extract(payload, '$.userPrompt')
                 FROM conversation_entries
-                WHERE kind = $turn AND (conversation_id = $surface OR conversation_id LIKE $pattern);
+                WHERE kind = $turn AND consumer = $consumer
+                  AND (conversation_id = $surface OR conversation_id LIKE $pattern);
                 """;
+            perTurn.Parameters.AddWithValue("$consumer", consumer);
             perTurn.Parameters.AddWithValue("$turn", KindTurn);
             perTurn.Parameters.AddWithValue("$surface", surface);
             perTurn.Parameters.AddWithValue("$pattern", pattern);
@@ -590,8 +708,10 @@ public sealed class SqliteConversationStore : IConversationStore
                        json_extract(t.value, '$.durationMs'),
                        json_extract(t.value, '$.summary')
                 FROM conversation_entries e, json_each(e.payload, '$.tools') t
-                WHERE e.kind = $turn AND (e.conversation_id = $surface OR e.conversation_id LIKE $pattern);
+                WHERE e.kind = $turn AND e.consumer = $consumer
+                  AND (e.conversation_id = $surface OR e.conversation_id LIKE $pattern);
                 """;
+            tools.Parameters.AddWithValue("$consumer", consumer);
             tools.Parameters.AddWithValue("$turn", KindTurn);
             tools.Parameters.AddWithValue("$surface", surface);
             tools.Parameters.AddWithValue("$pattern", pattern);
@@ -697,16 +817,12 @@ public sealed class SqliteConversationStore : IConversationStore
         return Math.Round(sorted[Math.Clamp(rank - 1, 0, sorted.Count - 1)], 1);
     }
 
-    public IReadOnlyList<ConversationEntry> GetHistory(string conversationId) =>
-        LoadEntries(conversationId);
-
-    public IReadOnlyList<LlmMessage> GetModelContext(string conversationId, bool attributeSpeakers = false)
+    private IReadOnlyList<LlmMessage> GetModelContext(string consumer, string conversationId, bool attributeSpeakers)
     {
         // Only what the model will actually replay. The whole log is the corpus and grows without
         // bound — a room keyed to a channel is one conversation for the life of that channel — while
-        // the projection is the latest checkpoint and the turns after it. Loading all of it to build
-        // those few messages made every turn cost the conversation's entire history.
-        var entries = LoadEntries(conversationId, fromLastCheckpoint: true);
+        // the projection is the latest checkpoint and the turns after it, so only that is read.
+        var entries = LoadEntries(consumer, conversationId, fromLastCheckpoint: true);
 
         // Replay from the latest checkpoint forward (or the whole conversation if there is none).
         var lastCheckpoint = -1;
@@ -745,41 +861,21 @@ public sealed class SqliteConversationStore : IConversationStore
         return messages;
     }
 
-    public long AppendTurn(ConversationTurnRecord turn)
-        => Insert(turn.ConversationId, KindTurn, turn.CompletedAt, JsonSerializer.Serialize(turn, Json));
-
-    public void AddCheckpoint(string conversationId, string summary)
-    {
-        Insert(conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary);
-    }
-
-    public void Reset(string conversationId)
-    {
-        // A checkpoint carrying nothing. Compaction folds the history into a summary and replays that;
-        // this folds it into silence — the same boundary, the same append, and one code path deciding
-        // where a replay begins.
-        Insert(conversationId, KindCheckpoint, DateTimeOffset.UtcNow, string.Empty);
-    }
-
-    public void SoftDelete(string conversationId)
-    {
-        // Append-only tombstone: hides the conversation from ListConversations while keeping every turn in
-        // the log. The payload is empty — the marker's kind and position (newest id) are all that matter.
-        Insert(conversationId, KindDeleted, DateTimeOffset.UtcNow, string.Empty);
-    }
-
-    public bool SetTurnFeedback(string conversationId, long turnId, TurnFeedbackRating? rating, string? note)
+    private bool SetTurnFeedback(
+        string consumer, string conversationId, long turnId, TurnFeedbackRating? rating, string? note)
     {
         // Entry ids are sequential across the WHOLE log, so an id alone says nothing about who owns it.
-        // Confirm this id is a turn of THIS conversation before recording anything against it: without
-        // that, a caller correctly scoped to its own conversation could still rate a stranger's turn by
-        // naming a neighbouring id.
+        // Confirm this id is a turn of THIS conversation of THIS consumer before recording anything
+        // against it: without that, a caller correctly scoped to its own conversation could still rate
+        // a stranger's turn by naming a neighbouring id.
         using (var connection = Open())
         using (var check = connection.CreateCommand())
         {
             check.CommandText =
-                "SELECT 1 FROM conversation_entries WHERE id = $id AND conversation_id = $cid AND kind = $turn;";
+                "SELECT 1 FROM conversation_entries "
+                + "WHERE id = $id AND consumer = $consumer AND conversation_id = $cid AND kind = $turn;";
             check.Parameters.AddWithValue("$id", turnId);
+            check.Parameters.AddWithValue("$consumer", consumer);
             check.Parameters.AddWithValue("$cid", conversationId);
             check.Parameters.AddWithValue("$turn", KindTurn);
             if (check.ExecuteScalar() is null)
@@ -789,26 +885,13 @@ public sealed class SqliteConversationStore : IConversationStore
         // A cleared rating is stored as a record with a null rating rather than by removing the earlier
         // one — latest-wins resolution then reads it as "no verdict", and the log stays append-only.
         var payload = JsonSerializer.Serialize(
-            new FeedbackPayload(turnId, rating, string.IsNullOrWhiteSpace(note) ? null : note.Trim()), Json);
-        Insert(conversationId, KindFeedback, DateTimeOffset.UtcNow, payload);
+            new FeedbackPayload(turnId, rating, string.IsNullOrWhiteSpace(note) ? null : note.Trim()),
+            StoreJsonContext.Default.FeedbackPayload);
+        Insert(consumer, conversationId, KindFeedback, DateTimeOffset.UtcNow, payload);
         return true;
     }
 
-    /// <summary>
-    /// The stored shape of a <see cref="KindFeedback"/> entry. A null <see cref="Rating"/> is a cleared
-    /// verdict, which is why the property is nullable rather than the record being absent.
-    /// </summary>
-    private sealed record FeedbackPayload(long TurnId, TurnFeedbackRating? Rating, string? Note);
-
-    /// <summary>
-    /// The stored shape of a <see cref="KindPreference"/> entry: a DELTA, so a null field is "this
-    /// append said nothing about that switch" rather than "unset it". Resolution takes the newest
-    /// non-null value per field, which is what lets the two switches be set independently without
-    /// either one having to read the other first.
-    /// </summary>
-    private sealed record PreferencePayload(bool? Think, bool? Autorun);
-
-    public ConversationPreferences GetPreferences(string conversationId)
+    private ConversationPreferences GetPreferences(string consumer, string conversationId)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
@@ -818,9 +901,10 @@ public sealed class SqliteConversationStore : IConversationStore
         cmd.CommandText =
             """
             SELECT payload FROM conversation_entries
-            WHERE conversation_id = $cid AND kind = $preference
+            WHERE consumer = $consumer AND conversation_id = $cid AND kind = $preference
             ORDER BY id DESC;
             """;
+        cmd.Parameters.AddWithValue("$consumer", consumer);
         cmd.Parameters.AddWithValue("$cid", conversationId);
         cmd.Parameters.AddWithValue("$preference", KindPreference);
 
@@ -828,7 +912,7 @@ public sealed class SqliteConversationStore : IConversationStore
         using var reader = cmd.ExecuteReader();
         while (reader.Read() && (think is null || autorun is null))
         {
-            var recorded = JsonSerializer.Deserialize<PreferencePayload>(reader.GetString(0), Json);
+            var recorded = JsonSerializer.Deserialize(reader.GetString(0), StoreJsonContext.Default.PreferencePayload);
             if (recorded is null)
                 continue;
             think ??= recorded.Think;
@@ -838,18 +922,19 @@ public sealed class SqliteConversationStore : IConversationStore
         return new ConversationPreferences(think, autorun);
     }
 
-    public void SetPreferences(string conversationId, ConversationPreferences delta)
+    private void SetPreferences(string consumer, string conversationId, ConversationPreferences delta)
     {
         // An append saying nothing is still an append — and it would sit in the log claiming a switch was
         // touched when none was. Nothing to record is not an error, it is simply no entry.
         if (delta.Think is null && delta.Autorun is null)
             return;
 
-        Insert(conversationId, KindPreference, DateTimeOffset.UtcNow,
-            JsonSerializer.Serialize(new PreferencePayload(delta.Think, delta.Autorun), Json));
+        Insert(consumer, conversationId, KindPreference, DateTimeOffset.UtcNow,
+            JsonSerializer.Serialize(
+                new PreferencePayload(delta.Think, delta.Autorun), StoreJsonContext.Default.PreferencePayload));
     }
 
-    public bool CreateConversation(string conversationId)
+    private bool CreateConversation(string consumer, string conversationId)
     {
         lock (_writeGate)
         {
@@ -860,7 +945,8 @@ public sealed class SqliteConversationStore : IConversationStore
                 // conversation, and re-creating it would append a second birth to a log that already
                 // says when it started. Under the write gate so two callers cannot both find it absent.
                 exists.CommandText =
-                    "SELECT 1 FROM conversation_entries WHERE conversation_id = $cid LIMIT 1;";
+                    "SELECT 1 FROM conversation_entries WHERE consumer = $consumer AND conversation_id = $cid LIMIT 1;";
+                exists.Parameters.AddWithValue("$consumer", consumer);
                 exists.Parameters.AddWithValue("$cid", conversationId);
                 if (exists.ExecuteScalar() is not null)
                     return false;
@@ -870,9 +956,10 @@ public sealed class SqliteConversationStore : IConversationStore
             using var cmd = connection2.CreateCommand();
             cmd.CommandText =
                 """
-                INSERT INTO conversation_entries (conversation_id, kind, created_at, payload)
-                VALUES ($cid, $kind, $createdAt, '{}');
+                INSERT INTO conversation_entries (consumer, conversation_id, kind, created_at, payload)
+                VALUES ($consumer, $cid, $kind, $createdAt, '{}');
                 """;
+            cmd.Parameters.AddWithValue("$consumer", consumer);
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", KindCreated);
             cmd.Parameters.AddWithValue("$createdAt", DateTimeOffset.UtcNow.ToString("O"));
@@ -881,7 +968,7 @@ public sealed class SqliteConversationStore : IConversationStore
         }
     }
 
-    private long Insert(string conversationId, string kind, DateTimeOffset createdAt, string payload)
+    private long Insert(string consumer, string conversationId, string kind, DateTimeOffset createdAt, string payload)
     {
         lock (_writeGate)
         {
@@ -889,10 +976,11 @@ public sealed class SqliteConversationStore : IConversationStore
             using var cmd = connection.CreateCommand();
             cmd.CommandText =
                 """
-                INSERT INTO conversation_entries (conversation_id, kind, created_at, payload)
-                VALUES ($cid, $kind, $createdAt, $payload);
+                INSERT INTO conversation_entries (consumer, conversation_id, kind, created_at, payload)
+                VALUES ($consumer, $cid, $kind, $createdAt, $payload);
                 SELECT last_insert_rowid();
                 """;
+            cmd.Parameters.AddWithValue("$consumer", consumer);
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", kind);
             cmd.Parameters.AddWithValue("$createdAt", createdAt.ToString("O"));
@@ -917,16 +1005,19 @@ public sealed class SqliteConversationStore : IConversationStore
     /// resolved from a truncated log would answer from the newest fragment as though nothing preceded it.
     /// </para>
     /// </remarks>
-    private List<ConversationEntry> LoadEntries(string conversationId, bool fromLastCheckpoint = false)
+    private List<ConversationEntry> LoadEntries(string consumer, string conversationId, bool fromLastCheckpoint = false)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = fromLastCheckpoint
             ? "SELECT id, kind, created_at, payload FROM conversation_entries "
-              + "WHERE conversation_id = $cid AND id >= COALESCE("
-              + "(SELECT MAX(id) FROM conversation_entries WHERE conversation_id = $cid AND kind = $checkpoint), 0) "
+              + "WHERE consumer = $consumer AND conversation_id = $cid AND id >= COALESCE("
+              + "(SELECT MAX(id) FROM conversation_entries "
+              + "WHERE consumer = $consumer AND conversation_id = $cid AND kind = $checkpoint), 0) "
               + "ORDER BY id ASC;"
-            : "SELECT id, kind, created_at, payload FROM conversation_entries WHERE conversation_id = $cid ORDER BY id ASC;";
+            : "SELECT id, kind, created_at, payload FROM conversation_entries "
+              + "WHERE consumer = $consumer AND conversation_id = $cid ORDER BY id ASC;";
+        cmd.Parameters.AddWithValue("$consumer", consumer);
         cmd.Parameters.AddWithValue("$cid", conversationId);
         if (fromLastCheckpoint)
             cmd.Parameters.AddWithValue("$checkpoint", KindCheckpoint);
@@ -952,7 +1043,7 @@ public sealed class SqliteConversationStore : IConversationStore
             }
             if (kind == KindFeedback)
             {
-                var recorded = JsonSerializer.Deserialize<FeedbackPayload>(payload, Json);
+                var recorded = JsonSerializer.Deserialize(payload, StoreJsonContext.Default.FeedbackPayload);
                 if (recorded is not null)
                 {
                     feedback[recorded.TurnId] = recorded.Rating is null
@@ -974,7 +1065,7 @@ public sealed class SqliteConversationStore : IConversationStore
             }
             else
             {
-                var turn = JsonSerializer.Deserialize<ConversationTurnRecord>(payload, Json);
+                var turn = JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord);
                 if (turn is not null)
                     entries.Add(ConversationEntry.ForTurn(turn) with { Id = id });
             }

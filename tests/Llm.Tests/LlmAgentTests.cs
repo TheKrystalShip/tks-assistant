@@ -13,6 +13,7 @@ namespace TheKrystalShip.Llm.Tests;
 
 public class LlmAgentTests
 {
+    private const string Consumer = "tests";
     private const string Conversation = "user-1:channel-2";
 
     private const string ToolA = "tool_a";
@@ -31,21 +32,21 @@ public class LlmAgentTests
         return new LlmAgent(_llm, _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
     }
 
-    private void ScriptLlm(params Result<LlmResponse>[] responses) =>
-        _llm.ChatAsync(
-                Arg.Do<IReadOnlyList<LlmMessage>>(m => _seen.Add(m.ToList())),
-                Arg.Any<IReadOnlyList<LlmToolDefinition>>(),
-                Arg.Any<bool>(),
-                Arg.Any<CancellationToken>())
-            .Returns(responses[0], responses.Skip(1).ToArray());
+    // The loop reads the model through the chunk stream; each scripted response is replayed as the
+    // stream a backend would have produced for it. The last response repeats once the script runs out.
+    private void ScriptLlm(params Result<LlmResponse>[] responses)
+    {
+        var remaining = new Queue<Result<LlmResponse>>(responses);
+        ScriptLlmAlways(() => remaining.Count > 1 ? remaining.Dequeue() : remaining.Peek());
+    }
 
     private void ScriptLlmAlways(Func<Result<LlmResponse>> factory) =>
-        _llm.ChatAsync(
+        _llm.ChatStreamAsync(
                 Arg.Do<IReadOnlyList<LlmMessage>>(m => _seen.Add(m.ToList())),
                 Arg.Any<IReadOnlyList<LlmToolDefinition>>(),
                 Arg.Any<bool>(),
                 Arg.Any<CancellationToken>())
-            .Returns(_ => factory());
+            .Returns(_ => ResponseStream.Of(factory()));
 
     private static Result<LlmResponse> Tools(params LlmToolCall[] calls) =>
         Result.Success(new LlmResponse(null, calls));
@@ -54,13 +55,14 @@ public class LlmAgentTests
         Result.Success(new LlmResponse(text, Array.Empty<LlmToolCall>()));
 
     private static LlmToolCall Call(string name) =>
-        new(new Tool(name), new Dictionary<string, string?> { ["instance_name"] = "x" });
+        new(new Tool(name), ToolArguments.Of(("instance_name", "x")));
 
     private static AgentTurn Turn(
         IReadOnlyList<LlmToolDefinition>? tools = null,
         Func<LlmToolCall, ToolGate>? gate = null) =>
         new()
         {
+            Consumer = Consumer,
             ConversationId = Conversation,
             UserPrompt = "do the thing",
             SystemPrompt = "system",
@@ -184,11 +186,11 @@ public class LlmAgentTests
     }
 
     /// <summary>
-    /// On the buffered path the rejected reply has been shown to nobody — it exists only inside the
-    /// call — so the re-prompted answer replaces it outright rather than carrying it along.
+    /// The buffered answer is read off the stream, so a rejected reply stays in it — with the amendment
+    /// that qualifies it — exactly as it stays in the text a streaming surface was shown.
     /// </summary>
     [Fact]
-    public async Task ARejectedReply_IsDropped_AndTheRePromptedOneIsTheAnswer()
+    public async Task ARejectedReply_StaysInTheAnswer_AheadOfTheRePromptedOne()
     {
         ScriptLlm(Text("I stopped it."), Text("Stopping it now."));
         var asked = false;
@@ -203,8 +205,8 @@ public class LlmAgentTests
 
         var result = await CreateAgent().RunAsync(Turn() with { ReviewReply = Review });
 
-        result.Value!.Text.Should().Be("Stopping it now.");
-        _store.Messages.Last().Content.Should().Be("Stopping it now.");
+        result.Value!.Text.Should().Be("I stopped it.[amended]Stopping it now.");
+        _store.Messages.Last().Content.Should().Be("I stopped it.[amended]Stopping it now.");
         // The nudge and the reply it refers to are what the second round reads.
         _seen.Last().Should().Contain(m => m.Role == LlmRole.Assistant && m.Content == "I stopped it.");
         _seen.Last().Last().Content.Should().Be("call the tool");
@@ -321,6 +323,85 @@ public class LlmAgentTests
         result.Value!.Text.Should().Be("done");
         result.Value.Usage.Should().Be(usage);
         result.Value.Usage!.UsedTokens.Should().Be(1850);
+    }
+
+    /// <summary>
+    /// There is one loop. The buffered answer is the stream's terminal event, and the record the turn
+    /// leaves behind is the same whichever way it was asked for.
+    /// </summary>
+    [Fact]
+    public async Task TheBufferedAnswer_IsTheStreamsFinalEvent_AndLeavesTheSameRecord()
+    {
+        var usage = new LlmUsage(1720, 130, 32768);
+        Result<LlmResponse>[] script =
+        [
+            Tools(Call(ToolA), Call(ToolB)),
+            Result.Success(new LlmResponse("All done.", Array.Empty<LlmToolCall>(), usage)),
+        ];
+        ReplyReview Review(string _) => ReplyReview.Amend(" [checked]");
+
+        ScriptLlm(script);
+        var buffered = await CreateAgent().RunAsync(Turn() with { ReviewReply = Review });
+
+        var streamStore = new TestConversationStore();
+        ScriptLlm(script);
+        var streamed = new List<AgentEvent>();
+        await foreach (var agentEvent in new LlmAgent(
+                           _llm, _dispatcher, streamStore, Options.Create(new LlmAgentOptions()),
+                           NullLogger<LlmAgent>.Instance)
+                       .RunStreamAsync(Turn() with { ReviewReply = Review }))
+            streamed.Add(agentEvent);
+
+        var final = streamed[^1];
+        final.Kind.Should().Be(AgentEventKind.Final);
+        buffered.Value!.Text.Should().Be(final.Text).And.Be("All done. [checked]");
+        buffered.Value.Usage.Should().Be(final.Usage).And.Be(usage);
+        buffered.Value.TurnId.Should().Be(final.TurnId);
+
+        var left = _store.Turns.Should().ContainSingle().Subject;
+        var streamedRecord = streamStore.Turns.Should().ContainSingle().Subject;
+        (left.Outcome, left.Iterations, left.Final, left.Usage).Should().Be(
+            (streamedRecord.Outcome, streamedRecord.Iterations, streamedRecord.Final, streamedRecord.Usage));
+        left.Tools.Select(t => (t.Name, t.Summary)).Should().Equal(
+            streamedRecord.Tools.Select(t => (t.Name, t.Summary)));
+    }
+
+    [Fact]
+    public async Task ACancelledBufferedTurn_IsRecordedAsCancelled_AndRethrown()
+    {
+        using var cts = new CancellationTokenSource();
+        _llm.ChatStreamAsync(
+                Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(),
+                Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                cts.Cancel();
+                return ResponseStream.Of(Text("never delivered"), call.ArgAt<CancellationToken>(3));
+            });
+
+        var run = async () => await CreateAgent().RunAsync(Turn(), cts.Token);
+
+        await run.Should().ThrowAsync<OperationCanceledException>();
+        _store.Turns.Should().ContainSingle().Which.Outcome.Should().Be(TurnOutcome.Cancelled);
+    }
+
+    [Fact]
+    public async Task ABackendsCallIds_TravelWithTheCallsAndTheirResults()
+    {
+        // A call the backend named keeps its name; one it did not is given one. Either way the result
+        // message the model reads next names the call it answers, so a backend that pairs by id can.
+        ScriptLlm(
+            Tools(Call(ToolA) with { Id = "backend-id" }, Call(ToolB)),
+            Text("ok"));
+
+        await CreateAgent().RunAsync(Turn());
+
+        var results = _seen.Last().Where(m => m.Role == LlmRole.Tool).ToList();
+        results.Select(m => m.ToolName).Should().Equal(new Tool(ToolA), new Tool(ToolB));
+        results[0].ToolCallId.Should().Be("backend-id");
+        results[1].ToolCallId.Should().NotBeNullOrEmpty().And.NotBe("backend-id");
+        var calls = _seen.Last().Single(m => m.ToolCalls is not null).ToolCalls!;
+        calls.Select(c => c.Id).Should().Equal(results.Select(m => m.ToolCallId));
     }
 
     [Fact]

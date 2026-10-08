@@ -11,12 +11,14 @@ namespace TheKrystalShip.Llm.Interfaces;
 public interface IConversationCompactor
 {
     /// <summary>
-    /// Summarizes the conversation identified by <paramref name="conversationId"/> and replaces
-    /// its history with that summary. A no-op (returning <see cref="CompactionOutcome.Nothing"/>)
-    /// when there is too little history to be worth a model round-trip. Returns a failure if the
-    /// model call fails; the stored history is left untouched on failure or cancellation.
+    /// Summarizes the conversation identified by <paramref name="consumer"/> and
+    /// <paramref name="conversationId"/> and replaces its history with that summary. A no-op
+    /// (returning <see cref="CompactionOutcome.Nothing"/>) when there is too little history to be
+    /// worth a model round-trip. Returns a failure if the model call fails; the stored history is
+    /// left untouched on failure or cancellation.
     /// </summary>
     Task<Result<CompactionOutcome>> CompactAsync(
+        string consumer,
         string conversationId,
         CancellationToken cancellationToken = default);
 }

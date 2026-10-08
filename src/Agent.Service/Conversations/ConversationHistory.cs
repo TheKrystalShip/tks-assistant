@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using TheKrystalShip.Agent.Service.Turns;
 using TheKrystalShip.Llm.Models;
 
@@ -90,9 +92,9 @@ public sealed record ConversationTurnDto(
 /// </summary>
 public sealed record ConversationToolDto(
     string Tool,
-    IReadOnlyDictionary<string, string?> Arguments,
+    JsonElement Arguments,
     string Summary,
-    object? Result = null);
+    JsonElement? Result = null);
 
 /// <summary>Projects the store's log into the read-back shapes. Pure mapping: no storage, no identity.</summary>
 public static class ConversationHistory

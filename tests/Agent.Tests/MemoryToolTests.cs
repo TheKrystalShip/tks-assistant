@@ -13,18 +13,24 @@ public sealed class MemoryToolTests
 {
     private static readonly MemoryToolNames Names = new("remember", "forget", "recall");
 
-    private readonly InMemoryMemoryStore _memories = new(maxPerOwner: 3);
+    private const string Consumer = "kgsm";
 
-    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxPerOwner = 3, MaxSummaryLength = 200 });
+    private readonly InMemoryMemoryStore _memories = new(maxPerPerson: 3);
 
-    private string Remember(params (string Key, string? Value)[] args) => Tools.Remember(Call("remember", args), Names).Summary;
+    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxPerOwner = 3, MaxSummaryLength = 200 }, Consumer);
 
-    private string Forget(params (string Key, string? Value)[] args) => Tools.Forget(Call("forget", args), Names).Summary;
+    // The in-memory store completes every call before it returns, so a test can read the answer directly.
+    private string Remember(params (string Key, string? Value)[] args) =>
+        Tools.RememberAsync(Call("remember", args), Names).GetAwaiter().GetResult().Summary;
 
-    private string Recall(params (string Key, string? Value)[] args) => Tools.Recall(Call("recall", args), Names).Summary;
+    private string Forget(params (string Key, string? Value)[] args) =>
+        Tools.ForgetAsync(Call("forget", args), Names).GetAwaiter().GetResult().Summary;
+
+    private string Recall(params (string Key, string? Value)[] args) =>
+        Tools.RecallAsync(Call("recall", args), Names).GetAwaiter().GetResult().Summary;
 
     private static LlmToolCall Call(string name, (string Key, string? Value)[] args) =>
-        new(new Tool(name), args.ToDictionary(p => p.Key, p => p.Value));
+        LlmToolCall.Create(new Tool(name), args.ToDictionary(p => p.Key, p => p.Value));
 
     // ── writing ──────────────────────────────────────────────────────────────
 
@@ -173,6 +179,28 @@ public sealed class MemoryToolTests
 
         using (var _ = MemoryOwner.BeginTurn("web:bob"))
             Recall(("key", "game")).Should().NotContain("Alice's.");
+    }
+
+    [Fact]
+    public void AMemoryTheToolWrites_RecordsTheConsumerItRunsFor()
+    {
+        using var _ = MemoryOwner.BeginTurn("sub-1");
+
+        Remember(("key", "game"), ("summary", "Factorio."));
+
+        _memories.Get("sub-1", "game")!.Consumer.Should().Be(Consumer);
+    }
+
+    [Fact]
+    public async Task AMemoryAnotherConsumerWrote_IsRecalled_AndSaysWhoseItWas()
+    {
+        await _memories.WriteAsync("sub-1",
+            new MemoryRecord("subs", "Wants subtitles on.", "", DateTimeOffset.UtcNow, null, "moviebot"));
+        using var _ = MemoryOwner.BeginTurn("sub-1");
+
+        Recall(("key", "subs")).Should().Contain("Wants subtitles on.").And.Contain(" via moviebot):");
+        Remember(("key", "game"), ("summary", "Factorio."));
+        Recall(("key", "game")).Should().NotContain("via");
     }
 
     [Fact]

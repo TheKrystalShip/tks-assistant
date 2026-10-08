@@ -107,11 +107,11 @@ public sealed class LlamaCppStreamParser
                 if (string.IsNullOrWhiteSpace(name))
                     continue;
 
-                var arguments = new Dictionary<string, string?>();
-                if (function.TryGetProperty("arguments", out var argsElement))
-                    JsonArgumentReader.Read(argsElement, arguments);
+                var arguments = function.TryGetProperty("arguments", out var argsElement)
+                    ? ToolArguments.FromElement(argsElement)
+                    : ToolArguments.Empty;
 
-                toolCalls.Add(new LlmToolCall(new Tool(name), arguments));
+                toolCalls.Add(new LlmToolCall(new Tool(name), arguments, ReadNonEmptyString(element, "id")));
             }
         }
 
@@ -221,6 +221,9 @@ public sealed class LlamaCppStreamParser
             if (ReadNonEmptyString(function, "name") is { } name)
                 partial.Name ??= name;
 
+            if (ReadNonEmptyString(element, "id") is { } id)
+                partial.Id ??= id;
+
             if (function.TryGetProperty("arguments", out var argsElement) &&
                 argsElement.ValueKind == JsonValueKind.String)
                 partial.Arguments.Append(argsElement.GetString());
@@ -236,9 +239,8 @@ public sealed class LlamaCppStreamParser
             if (string.IsNullOrWhiteSpace(partial.Name))
                 continue;
 
-            var arguments = new Dictionary<string, string?>();
-            JsonArgumentReader.ReadObjectString(partial.Arguments.ToString(), arguments);
-            assembled.Add(new LlmToolCall(new Tool(partial.Name), arguments));
+            assembled.Add(new LlmToolCall(
+                new Tool(partial.Name), ToolArguments.Parse(partial.Arguments.ToString()), partial.Id));
         }
 
         _partials.Clear();
@@ -275,6 +277,7 @@ public sealed class LlamaCppStreamParser
     private sealed class PartialToolCall
     {
         public string? Name { get; set; }
+        public string? Id { get; set; }
         public StringBuilder Arguments { get; } = new();
     }
 }

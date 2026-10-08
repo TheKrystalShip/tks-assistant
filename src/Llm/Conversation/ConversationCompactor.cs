@@ -35,12 +35,13 @@ public sealed class ConversationCompactor : IConversationCompactor
     }
 
     public async Task<Result<CompactionOutcome>> CompactAsync(
+        string consumer,
         string conversationId,
         CancellationToken cancellationToken = default)
     {
         // The model's CURRENT context (latest checkpoint summary + turns since) — what we fold into a
         // fresh checkpoint. The full history on disk is untouched.
-        var context = _store.GetModelContext(conversationId);
+        var context = await _store.GetModelContextAsync(consumer, conversationId, cancellationToken: cancellationToken);
         if (context.Count < MinMessagesToCompact)
             return Result.Success(CompactionOutcome.Nothing());
 
@@ -63,10 +64,11 @@ public sealed class ConversationCompactor : IConversationCompactor
         // Append a checkpoint (non-destructive): prior turns remain in the canon history; the model
         // replays from this summary forward. The store wraps the raw summary as a recap message when it
         // projects the model context, so we store the bare summary here.
-        _store.AddCheckpoint(conversationId, summary);
+        await _store.AddCheckpointAsync(consumer, conversationId, summary, cancellationToken);
 
         _logger.LogDebug(
-            "Checkpointed {Count} context messages for conversation {Conversation}", context.Count, conversationId);
+            "Checkpointed {Count} context messages for conversation {Conversation} of {Consumer}",
+            context.Count, conversationId, consumer);
         return Result.Success(CompactionOutcome.Done(context.Count, summary));
     }
 
@@ -97,7 +99,7 @@ public sealed class ConversationCompactor : IConversationCompactor
     }
 
     private static string RenderCall(LlmToolCall call) =>
-        $"{call.Name}({string.Join(", ", call.Arguments.Select(a => $"{a.Key}={a.Value}"))})";
+        $"{call.Name}({string.Join(", ", call.ArgumentPairs().Select(a => $"{a.Key}={a.Value}"))})";
 
     private const string SummarizerPrompt =
         """

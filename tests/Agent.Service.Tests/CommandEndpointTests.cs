@@ -25,7 +25,8 @@ public sealed class CommandEndpointTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _host.DisposeAsync();
 
-    private IConversationStore Conversations => _host.Services.GetRequiredService<IConversationStore>();
+    private SyncConversations Conversations =>
+        new(_host.Services.GetRequiredService<IConversationStore>());
 
     private static async Task<JsonElement> RunAsync(
         HttpClient client, string command, string? conversationId = null, string? argument = null)
@@ -308,7 +309,7 @@ public sealed class CommandEndpointTests : IAsyncLifetime
     [Fact]
     public async Task Compact_WithNothingToCompact_SaysSo_AndAnnouncesNothing()
     {
-        _host.Compactor.CompactAsync("web:compactor:quiet", Arg.Any<CancellationToken>())
+        _host.Compactor.CompactAsync("assistant", "web:compactor:quiet", Arg.Any<CancellationToken>())
             .Returns(Result<CompactionOutcome>.Success(CompactionOutcome.Nothing()));
 
         var result = await RunAsync(_host.As("compactor"), "compact", "quiet");
@@ -321,7 +322,7 @@ public sealed class CommandEndpointTests : IAsyncLifetime
     [Fact]
     public async Task Compact_ThatFolds_ReportsHowMuch_AndAnnouncesTheChange()
     {
-        _host.Compactor.CompactAsync("web:compactor:busy", Arg.Any<CancellationToken>())
+        _host.Compactor.CompactAsync("assistant", "web:compactor:busy", Arg.Any<CancellationToken>())
             .Returns(Result<CompactionOutcome>.Success(CompactionOutcome.Done(4, "The gist.")));
 
         var result = await RunAsync(_host.As("compactor"), "compact", "busy");
@@ -334,7 +335,7 @@ public sealed class CommandEndpointTests : IAsyncLifetime
     [Fact]
     public async Task Compact_WhenTheModelFails_IsABadGateway()
     {
-        _host.Compactor.CompactAsync("web:compactor:broken", Arg.Any<CancellationToken>())
+        _host.Compactor.CompactAsync("assistant", "web:compactor:broken", Arg.Any<CancellationToken>())
             .Returns(Result<CompactionOutcome>.Failure("model unreachable"));
 
         var response = await _host.As("compactor").PostAsJsonAsync("/commands/compact", new CommandRequest("broken"));

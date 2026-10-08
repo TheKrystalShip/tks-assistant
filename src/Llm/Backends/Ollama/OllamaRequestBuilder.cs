@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using TheKrystalShip.Llm.Models;
@@ -63,7 +64,7 @@ public sealed record OllamaToolCall
 public sealed record OllamaToolCallFunction
 {
     [JsonPropertyName("name")] public string Name { get; init; } = "";
-    [JsonPropertyName("arguments")] public Dictionary<string, string?> Arguments { get; init; } = [];
+    [JsonPropertyName("arguments")] public JsonElement Arguments { get; init; } = ToolArguments.Empty;
 }
 
 /// <summary>Builds the <c>/api/chat</c> request body.</summary>
@@ -102,7 +103,7 @@ public static class OllamaRequestBuilder
                 Function = new OllamaToolCallFunction
                 {
                     Name = call.Name.Name,
-                    Arguments = new Dictionary<string, string?>(call.Arguments, StringComparer.Ordinal),
+                    Arguments = call.Arguments.ValueKind == JsonValueKind.Object ? call.Arguments : ToolArguments.Empty,
                 },
             }).ToList()
             : null,

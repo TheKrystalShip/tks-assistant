@@ -1,12 +1,12 @@
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
-/// A one-line index entry for a stored conversation — the shape <see cref="Interfaces.IConversationStore.ListConversations"/>
+/// A one-line index entry for a stored conversation — the shape <see cref="Interfaces.IConversationStore.ListConversationsAsync"/>
 /// returns so a surface can render a "your past chats" list without loading every transcript. Derived
 /// cheaply from the append-only log: <see cref="Title"/> is what it is called (see
 /// <see cref="ConversationTitle"/>), the timestamps bound the log, and
 /// <see cref="TurnCount"/> is how many turns it holds. The full transcript is fetched separately by
-/// <see cref="Interfaces.IConversationStore.GetHistory"/>.
+/// <see cref="Interfaces.IConversationStore.GetHistoryAsync"/>.
 /// </summary>
 public sealed record ConversationSummary
 {
@@ -59,7 +59,7 @@ public sealed record ConversationSummary
     /// <summary>
     /// The switches standing on the conversation, as stored — a null field means nothing has ever set
     /// it, which the caller resolves against its own default exactly as
-    /// <see cref="Interfaces.IConversationStore.GetPreferences"/> would. Carried on the index so one
+    /// <see cref="Interfaces.IConversationStore.GetPreferencesAsync"/> would. Carried on the index so one
     /// listing answers what every conversation is set to: a surface that shows the switches then has
     /// them for the chat it opens without a second read, and cannot show a value it cached earlier.
     /// </summary>

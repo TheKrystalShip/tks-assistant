@@ -15,8 +15,9 @@ public class MemoryOptions
     public const string Section = "Memory";
 
     /// <summary>
-    /// The most memories one owner may hold. Every one of them costs a line in every system prompt
-    /// that owner's turns are built from, so this is a context budget rather than a storage limit.
+    /// The most memories one person may hold, counted across every consumer. Every one of them costs a
+    /// line in every system prompt that person's turns are built from, so this is a context budget
+    /// rather than a storage limit.
     /// </summary>
     /// <remarks>
     /// A write past the cap is <b>refused</b>, naming the cap. It is not an eviction: dropping the

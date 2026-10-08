@@ -107,21 +107,27 @@ public interface IAssistantConversationEvents
     /// <paramref name="conversation"/> was started by <c>/new</c>. Returns the row the host's
     /// conversation listing states it as, which the command hands back, or null.
     /// </summary>
-    object? Started(AssistantCaller caller, AssistantConversation conversation, string? origin);
+    Task<object?> StartedAsync(
+        AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct);
 
     /// <summary>The transcript of <paramref name="conversation"/> changed, as compaction changes it.</summary>
     void Changed(AssistantCaller caller, AssistantConversation conversation, string? origin);
 
     /// <summary>The switches standing on <paramref name="conversation"/> changed.</summary>
-    void SwitchesChanged(AssistantCaller caller, AssistantConversation conversation, string? origin);
+    Task SwitchesChangedAsync(
+        AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct);
 }
 
 /// <summary>A host with no event stream: nothing is announced, and a started conversation has no row.</summary>
 internal sealed class NoConversationEvents : IAssistantConversationEvents
 {
-    public object? Started(AssistantCaller caller, AssistantConversation conversation, string? origin) => null;
+    public Task<object?> StartedAsync(
+        AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct) =>
+        Task.FromResult<object?>(null);
 
     public void Changed(AssistantCaller caller, AssistantConversation conversation, string? origin) { }
 
-    public void SwitchesChanged(AssistantCaller caller, AssistantConversation conversation, string? origin) { }
+    public Task SwitchesChangedAsync(
+        AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct) =>
+        Task.CompletedTask;
 }

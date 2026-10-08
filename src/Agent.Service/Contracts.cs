@@ -133,16 +133,21 @@ public sealed record CompactionResultDto(
 /// for one the assistant drew out of a chat. Derived from <see cref="MemoryRecord.Origin"/> rather than
 /// carrying it: the origin holds an owner key, which a surface has no reason to print.
 /// </param>
+/// <param name="Consumer">
+/// The product that wrote it. A person's memory is shared by every product, so a surface says which one
+/// a note came from.
+/// </param>
 public sealed record MemoryDto(
     string Key,
     string Summary,
     string Body,
     DateTimeOffset WrittenAt,
-    string Source)
+    string Source,
+    string Consumer)
 {
     public static MemoryDto From(MemoryRecord memory) =>
         new(memory.Key, memory.Summary, memory.Body, memory.WrittenAt,
-            memory.Origin is null ? "you" : "conversation");
+            memory.Origin is null ? "you" : "conversation", memory.Consumer);
 }
 
 /// <summary>

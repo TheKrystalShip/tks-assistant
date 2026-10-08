@@ -17,9 +17,12 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"kgsm-mem-store-{Guid.NewGuid():N}.db");
 
-    private SqliteMemoryStore Create(int maxPerOwner = 64) =>
-        new(Options.Create(new ConversationOptions { DatabasePath = _dbPath }),
-            Options.Create(new MemoryOptions { MaxPerOwner = maxPerOwner }));
+    private const string TestConsumer = "tests";
+
+    private SyncMemoryStore Create(int maxPerOwner = 64) =>
+        new(new SqliteMemoryStore(
+            Options.Create(new ConversationOptions { DatabasePath = _dbPath }),
+            Options.Create(new MemoryOptions { MaxPerOwner = maxPerOwner })));
 
     public void Dispose()
     {
@@ -28,8 +31,8 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     private static MemoryRecord Memory(string key, string summary = "a summary", string body = "a body",
-        string? origin = "web:alice:chat1") =>
-        new(key, summary, body, DateTimeOffset.UtcNow, origin);
+        string? origin = "web:alice:chat1", string consumer = TestConsumer) =>
+        new(key, summary, body, DateTimeOffset.UtcNow, origin, consumer);
 
     [Fact]
     public void UnknownOwner_RemembersNothing()
@@ -171,8 +174,8 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     public void List_IsNewestWrittenFirst()
     {
         var store = Create();
-        var older = new MemoryRecord("older", "Older.", "b", DateTimeOffset.UtcNow.AddDays(-2), null);
-        var newer = new MemoryRecord("newer", "Newer.", "b", DateTimeOffset.UtcNow, null);
+        var older = new MemoryRecord("older", "Older.", "b", DateTimeOffset.UtcNow.AddDays(-2), null, TestConsumer);
+        var newer = new MemoryRecord("newer", "Newer.", "b", DateTimeOffset.UtcNow, null, TestConsumer);
         store.Write("web:alice", older);
         store.Write("web:alice", newer);
 
@@ -206,16 +209,69 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Get("", "game").Should().BeNull();
     }
 
+    /// <summary>
+    /// A person's memory is one set for every consumer: whichever consumer asks reads all of it, each
+    /// note tagged with the consumer that wrote it.
+    /// </summary>
+    [Fact]
+    public void ReadingAPersonsMemories_ReturnsEveryConsumersNotes_TaggedWithTheirSource()
+    {
+        var store = Create();
+        store.Write("sub-1", Memory("kgsm-pref", "Tests with Factorio.", consumer: "kgsm"));
+        store.Write("sub-1", Memory("movie-pref", "Likes subtitles on.", consumer: "moviebot"));
+
+        var listed = store.List("sub-1");
+
+        listed.Should().HaveCount(2);
+        listed.Single(m => m.Key == "kgsm-pref").Consumer.Should().Be("kgsm");
+        listed.Single(m => m.Key == "movie-pref").Consumer.Should().Be("moviebot");
+        store.Get("sub-1", "movie-pref")!.Consumer.Should().Be("moviebot");
+        store.Count("sub-1").Should().Be(2);
+    }
+
+    [Fact]
+    public void ARewrite_ByAnotherConsumer_SupersedesTheKey_AndTakesOverItsSource()
+    {
+        var store = Create();
+        store.Write("sub-1", Memory("language", "Prefers English.", consumer: "kgsm"));
+        store.Write("sub-1", Memory("language", "Prefers Spanish.", consumer: "moviebot"));
+
+        var standing = store.List("sub-1").Should().ContainSingle().Subject;
+        standing.Summary.Should().Be("Prefers Spanish.");
+        standing.Consumer.Should().Be("moviebot");
+    }
+
+    [Fact]
+    public void TheCap_CountsAPersonsNotesAcrossConsumers()
+    {
+        var store = Create(maxPerOwner: 2);
+        store.Write("sub-1", Memory("a", consumer: "kgsm")).Should().BeTrue();
+        store.Write("sub-1", Memory("b", consumer: "moviebot")).Should().BeTrue();
+
+        store.Write("sub-1", Memory("c", consumer: "kgsm")).Should().BeFalse();
+        // A rewrite adds nothing to the count, so a person at the cap can still correct a note, whoever
+        // wrote it first.
+        store.Write("sub-1", Memory("b", "Corrected.", consumer: "kgsm")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AMemoryWithNoConsumer_IsRefused()
+    {
+        var store = Create();
+        var act = () => store.Write("sub-1", Memory("a", consumer: ""));
+        act.Should().Throw<ArgumentException>();
+    }
+
     /// <summary>Rows in the raw append-only table for one key — how a test sees that nothing was
     /// removed, since every read path resolves the log rather than exposing it.</summary>
-    private int RawRowCount(string ownerKey, string memoryKey)
+    private int RawRowCount(string person, string memoryKey)
     {
         using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}");
         connection.Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
-            "SELECT COUNT(*) FROM memory_entries WHERE owner_key = $owner AND memory_key = $key;";
-        cmd.Parameters.AddWithValue("$owner", ownerKey);
+            "SELECT COUNT(*) FROM memory_entries WHERE person = $person AND memory_key = $key;";
+        cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$key", memoryKey);
         return Convert.ToInt32(cmd.ExecuteScalar());
     }

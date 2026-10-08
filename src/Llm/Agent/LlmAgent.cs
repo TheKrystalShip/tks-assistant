@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -16,11 +17,14 @@ namespace TheKrystalShip.Llm.Agent;
 /// only knows how to call the model, gate-then-dispatch tool calls, feed results
 /// back, and persist the conversation.
 ///
+/// One loop: <see cref="RunStreamAsync"/> is the implementation, and <see cref="RunAsync"/> reads the
+/// buffered answer off the same stream, so the two can never behave differently.
+///
 /// Persistence: each completed turn is appended to the canonical <see cref="IConversationStore"/> as
 /// one rich <see cref="ConversationTurnRecord"/> — the user prompt, the model's thinking, this turn's
 /// full tool trajectory, the final reply, token usage and outcome. That single append-only log is BOTH
 /// the model's continuity memory and the durable record mined for self-improvement. The model only
-/// replays a projection of it (<see cref="IConversationStore.GetModelContext"/>): the prompt, the tool
+/// replays a projection of it (<see cref="IConversationStore.GetModelContextAsync"/>): the prompt, the tool
 /// calls and the final reply of prior turns, plus the latest checkpoint summary. A past call's OUTPUT
 /// is not replayed — the projection stands a placeholder in its place, so follow-ups re-query live
 /// data fresh (<see cref="Conversation.ModelContextProjection"/>).
@@ -56,92 +60,20 @@ public class LlmAgent : ILlmAgent
 
     public async Task<Result<AgentRunResult>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default)
     {
-        var startedAt = DateTimeOffset.UtcNow;
-        var trajectory = new List<RecordedToolCall>();
-        var iterationsRun = 0;
-        var replyRetries = 0;
-
-        var working = Opening(turn);
-
-        var tools = turn.Tools;
-        var gate = turn.Gate;
-
-        try
+        await foreach (var agentEvent in RunStreamAsync(turn, cancellationToken))
         {
-            for (var iteration = 0; iteration < _options.MaxIterations; iteration++)
+            switch (agentEvent.Kind)
             {
-                iterationsRun = iteration + 1;
-
-                var response = await _llmClient.ChatAsync(working, tools, turn.Think, cancellationToken);
-                if (response.IsFailure)
-                {
-                    PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Error, null, null, response.Error, null);
-                    return Result.Failure<AgentRunResult>(response.Error!);
-                }
-
-                var message = response.Value!;
-
-                if (!message.HasToolCalls)
-                {
-                    var text = message.Content ?? string.Empty;
-                    var review = turn.ReviewReply?.Invoke(text) ?? ReplyReview.Accept;
-
-                    if (review.WantsRetry && replyRetries < MaxReplyRetries)
-                    {
-                        replyRetries++;
-                        _logger.LogWarning(
-                            "Reply rejected by the turn's review; re-prompting once for conversation {Conversation}",
-                            turn.ConversationId);
-                        // Nothing has been shown on this path — the reply only exists here — so the
-                        // rejected attempt is dropped rather than carried into the answer. It stays in
-                        // the working list, where it is what the nudge refers to.
-                        working.Add(LlmMessage.Assistant(text));
-                        working.Add(LlmMessage.User(review.Nudge!));
-                        continue;
-                    }
-
-                    if (review.HasAmendment)
-                        text += review.Amendment;
-
-                    // A turn that ran to completion and wrote nothing is not a success. Handing an
-                    // empty string to a surface is indistinguishable from being ignored, so it is
-                    // recorded as Empty and answered with something a person can hear.
-                    if (string.IsNullOrWhiteSpace(text))
-                    {
-                        _logger.LogWarning(
-                            "Model produced an empty reply for conversation {Conversation} after {Iterations} iteration(s)",
-                            turn.ConversationId, iterationsRun);
-                        var emptyTurnId = PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, _options.EmptyReplyReply, message.Usage, null, null);
-                        return Result.Success(new AgentRunResult(_options.EmptyReplyReply, message.Usage, emptyTurnId));
-                    }
-
-                    // Usage of the producing (final) call — the turn's context occupancy.
-                    var turnId = PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Ok, text, message.Usage, null, null);
-                    return Result.Success(new AgentRunResult(text, message.Usage, turnId));
-                }
-
-                await ExecuteToolRoundAsync(message.ToolCalls, working, gate, trajectory, cancellationToken);
+                case AgentEventKind.Final:
+                    return Result.Success(new AgentRunResult(agentEvent.Text!, agentEvent.Usage, agentEvent.TurnId));
+                case AgentEventKind.Error:
+                    return Result.Failure<AgentRunResult>(agentEvent.ErrorMessage!);
             }
+        }
 
-            _logger.LogWarning(
-                "Agent hit the {Max}-iteration cap for conversation {Conversation}",
-                _options.MaxIterations, turn.ConversationId);
-            var cappedTurnId = PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, _options.IterationLimitReply, null, null, null);
-            return Result.Success(new AgentRunResult(_options.IterationLimitReply, null, cappedTurnId));
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // The user/host abandoned the turn mid-flight — analytically interesting, so capture it.
-            PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Cancelled, null, null, null, null);
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // An unexpected throw (a dispatcher that doesn't swallow, or a non-token cancellation) is
-            // an errored turn, not a user bail-out — record it as such, then propagate unchanged.
-            PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Error, null, null, ex.Message, null);
-            throw;
-        }
+        // The stream ends with a Final or an Error; an enumeration that stops short of both has nothing
+        // to hand back.
+        return Result.Failure<AgentRunResult>("The turn ended without a reply.");
     }
 
     public async IAsyncEnumerable<AgentEvent> RunStreamAsync(
@@ -169,13 +101,14 @@ public class LlmAgent : ILlmAgent
         var shown = new StringBuilder();
         var replyRetries = 0;
 
-        var working = Opening(turn);
+        var working = await OpeningAsync(turn, cancellationToken);
 
         var tools = turn.Tools;
         var gate = turn.Gate;
-        // Monotonic across the whole turn (every round) so each tool call gets a unique, stable id
-        // that pairs its tool.start with its tool.result. Ollama supplies no native tool-call id.
+        // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
+        // stable one that pairs its tool.start with its tool.result.
         var toolCallSeq = 0;
+        var usedCallIds = new HashSet<string>(StringComparer.Ordinal);
 
         try
         {
@@ -227,7 +160,7 @@ public class LlmAgent : ILlmAgent
                         yield return AgentEvent.Thinking(chunk.ThinkingDelta);
                     }
 
-                    // Tool calls arrive complete in one frame (probe-verified) — capture, don't accumulate.
+                    // Tool calls arrive complete in one frame — capture, don't accumulate.
                     if (chunk.ToolCalls is { Count: > 0 })
                         toolCalls = chunk.ToolCalls.ToList();
 
@@ -241,7 +174,7 @@ public class LlmAgent : ILlmAgent
 
                 if (error is not null)
                 {
-                    PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Error, null, null, error, thinking.ToString());
+                    await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Error, null, null, error, thinking.ToString());
                     recorded = true;
                     yield return AgentEvent.Error(error);
                     yield break;
@@ -249,32 +182,37 @@ public class LlmAgent : ILlmAgent
 
                 if (toolCalls is { Count: > 0 })
                 {
-                    // A tool round emits no user-facing prose; intermediate content is NOT replayed
-                    // (parity with RunAsync). Surface per-tool events: all tool.start (input order)
-                    // BEFORE dispatch, then all tool.result (input order) after — a deterministic,
-                    // batched order that matches the model-feedback append order below. (Dispatch/gate/
-                    // truncate stay centralised in the shared helpers so the paths can't drift.)
-                    working.Add(LlmMessage.AssistantToolCalls(toolCalls));
-                    // Mint the per-call ids once, up front, so the matching tool.start/tool.result
-                    // (emitted in separate loops, same index order) carry the SAME id.
-                    var callIds = new string[toolCalls.Count];
-                    for (int i = 0; i < toolCalls.Count; i++)
-                        callIds[i] = $"tc_{toolCallSeq++}";
-                    for (int i = 0; i < toolCalls.Count; i++)
-                        yield return AgentEvent.ToolStart(toolCalls[i].Name, toolCalls[i].Arguments, callIds[i]);
-
-                    var outputs = await DispatchRoundAsync(toolCalls, gate, cancellationToken);
-
-                    for (int i = 0; i < toolCalls.Count; i++)
+                    // A tool round emits no user-facing prose; intermediate content is NOT replayed.
+                    // Surface per-tool events: all tool.start (input order) BEFORE dispatch, then all
+                    // tool.result (input order) after — a deterministic, batched order that matches the
+                    // model-feedback append order below.
+                    // Each call is named once, up front, so the matching tool.start/tool.result (emitted
+                    // in separate loops, same index order) carry the SAME id, and so does the dispatcher.
+                    var calls = new List<LlmToolCall>(toolCalls.Count);
+                    foreach (var call in toolCalls)
                     {
-                        working.Add(LlmMessage.Tool(toolCalls[i].Name, Truncate(outputs[i].Output, _options.MaxToolOutputChars)));
+                        var id = !string.IsNullOrEmpty(call.Id) && usedCallIds.Add(call.Id)
+                            ? call.Id
+                            : MintCallId(ref toolCallSeq, usedCallIds);
+                        calls.Add(call with { Id = id });
+                    }
+
+                    working.Add(LlmMessage.AssistantToolCalls(calls));
+                    foreach (var call in calls)
+                        yield return AgentEvent.ToolStart(call.Name, call.Arguments, call.Id);
+
+                    var outputs = await DispatchRoundAsync(calls, gate, cancellationToken);
+
+                    for (int i = 0; i < calls.Count; i++)
+                    {
+                        working.Add(LlmMessage.Tool(calls[i].Name, Truncate(outputs[i].Output, _options.MaxToolOutputChars), calls[i].Id));
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
                         // re-scaffold the §5·a tool.result (summary + card) from history.
                         trajectory.Add(new RecordedToolCall(
-                            toolCalls[i].Name, toolCalls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data));
-                        // Data also rides the live event opaquely to the streaming surface.
-                        yield return AgentEvent.ToolResult(toolCalls[i].Name, outputs[i].Output, callIds[i], outputs[i].Data);
+                            calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data));
+                        // Data also rides the live event untouched to the streaming surface.
+                        yield return AgentEvent.ToolResult(calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data);
                     }
                     continue;
                 }
@@ -309,34 +247,37 @@ public class LlmAgent : ILlmAgent
                 if (shown.Length > 0)
                     text = shown + text;
 
-                // Nothing written across the whole turn — see the buffered path. The canned reply is
-                // streamed as a token as well as carried in the Final, because no token has been
-                // emitted at all here and a client that renders the live stream and never re-reads
-                // the final text would otherwise show an empty answer.
+                // A turn that ran to completion and wrote nothing is not a success. Handing an empty
+                // string to a surface is indistinguishable from being ignored, so it is recorded as
+                // Empty and answered with something a person can hear. The canned reply is streamed as
+                // a token as well as carried in the Final, because no token has been emitted at all
+                // here and a client that renders the live stream and never re-reads the final text
+                // would otherwise show an empty answer.
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     _logger.LogWarning(
-                        "Model produced an empty reply (stream) for conversation {Conversation} after {Iterations} iteration(s)",
+                        "Model produced an empty reply for conversation {Conversation} after {Iterations} iteration(s)",
                         turn.ConversationId, iterationsRun);
-                    var emptyTurnId = PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, _options.EmptyReplyReply, usage, null, thinking.ToString());
+                    var emptyTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, _options.EmptyReplyReply, usage, null, thinking.ToString());
                     recorded = true;
                     yield return AgentEvent.Token(_options.EmptyReplyReply);
                     yield return AgentEvent.Final(_options.EmptyReplyReply, usage, emptyTurnId);
                     yield break;
                 }
 
-                var turnId = PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Ok, text, usage, null, thinking.ToString());
+                // Usage of the producing (final) call — the turn's context occupancy.
+                var turnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Ok, text, usage, null, thinking.ToString());
                 recorded = true;
                 yield return AgentEvent.Final(text, usage, turnId);
                 yield break;
             }
 
             _logger.LogWarning(
-                "Agent hit the {Max}-iteration cap (stream) for conversation {Conversation}",
+                "Agent hit the {Max}-iteration cap for conversation {Conversation}",
                 _options.MaxIterations, turn.ConversationId);
-            // Same reasoning as the ordinary finish: what was already shown stays in the answer.
+            // What was already shown stays in the answer.
             var cappedText = shown.Length > 0 ? shown + _options.IterationLimitReply : _options.IterationLimitReply;
-            var cappedTurnId = PersistTurn(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, null, null, thinking.ToString());
+            var cappedTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, null, null, thinking.ToString());
             recorded = true;
             yield return AgentEvent.Final(cappedText, turnId: cappedTurnId);
         }
@@ -346,46 +287,36 @@ public class LlmAgent : ILlmAgent
             // unwinding the iterator before a terminal record — including a consumer that stops
             // enumerating after Ctrl-C (disposal runs this finally). A genuine cancellation has the
             // token requested by now → Cancelled; an unexpected throw (e.g. a dispatcher that doesn't
-            // swallow) records Error instead of masquerading as a user bail-out. The buffered path
-            // discriminates the same way via its catch filter.
+            // swallow) records Error instead of masquerading as a user bail-out.
             //
             // The record carries whatever reply text was streamed before it ended. A surface that
             // watched the turn and one that reads it back afterwards must describe it the same way,
             // and a stopped turn holding nothing would make them describe two different things.
             if (!recorded)
-                PersistTurn(turn, startedAt, trajectory, iterationsRun,
+                await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun,
                     cancellationToken.IsCancellationRequested ? TurnOutcome.Cancelled : TurnOutcome.Error,
                     streamed.Length == 0 ? null : streamed.ToString(), null, null, thinking.ToString());
         }
     }
 
     /// <summary>
-    /// Runs one tool round for the buffered path: append the assistant's tool-call turn,
-    /// gate-then-dispatch, then append one tool-result message per call, in order, recording each into
-    /// <paramref name="trajectory"/>. Delegates the gate/dispatch to <see cref="DispatchRoundAsync"/>
-    /// (shared with the streaming path).
+    /// The next unused call id of the form <c>tc_N</c>. A backend that names its calls keeps its names;
+    /// one that does not (Ollama) gets these.
     /// </summary>
-    private async Task ExecuteToolRoundAsync(
-        IReadOnlyList<LlmToolCall> toolCalls,
-        List<LlmMessage> working,
-        Func<LlmToolCall, ToolGate>? gate,
-        List<RecordedToolCall> trajectory,
-        CancellationToken cancellationToken)
+    private static string MintCallId(ref int sequence, HashSet<string> used)
     {
-        working.Add(LlmMessage.AssistantToolCalls(toolCalls));
-        var outputs = await DispatchRoundAsync(toolCalls, gate, cancellationToken);
-        for (int i = 0; i < toolCalls.Count; i++)
+        string id;
+        do
         {
-            working.Add(LlmMessage.Tool(toolCalls[i].Name, Truncate(outputs[i].Output, _options.MaxToolOutputChars)));
-            trajectory.Add(new RecordedToolCall(
-                toolCalls[i].Name, toolCalls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data));
+            id = $"tc_{sequence++}";
         }
+        while (!used.Add(id));
+        return id;
     }
 
     /// <summary>
     /// Gate-then-dispatch one tool round concurrently (a refused call yields its refusal string
-    /// instead of executing) and return one timed output per call, in input order. The single source
-    /// of gate/dispatch semantics for both <see cref="RunAsync"/> and <see cref="RunStreamAsync"/>.
+    /// instead of executing) and return one timed output per call, in input order.
     /// </summary>
     private async Task<ToolExecution[]> DispatchRoundAsync(
         IReadOnlyList<LlmToolCall> toolCalls,
@@ -411,18 +342,19 @@ public class LlmAgent : ILlmAgent
     }
 
     /// <summary>
-    /// The messages a turn opens with, the same for both paths: the system prompt, the replayed
-    /// history, the turn's context, and the prompt. The prompt is not yet in the store — it is
-    /// persisted with the whole turn at completion.
+    /// The messages a turn opens with: the system prompt, the replayed history, the turn's context, and
+    /// the prompt. The prompt is not yet in the store — it is persisted with the whole turn at
+    /// completion.
     /// </summary>
-    private List<LlmMessage> Opening(AgentTurn turn)
+    private async Task<List<LlmMessage>> OpeningAsync(AgentTurn turn, CancellationToken cancellationToken)
     {
         var working = new List<LlmMessage> { LlmMessage.System(turn.SystemPrompt) };
 
         // A turn that names its speaker is a turn in a conversation several people share, so the
         // history replays with speakers too — the live prompt and the transcript above it are
         // attributed the same way or not at all, never one of each.
-        working.AddRange(_conversationStore.GetModelContext(turn.ConversationId, turn.Speaker is not null));
+        working.AddRange(await _conversationStore.GetModelContextAsync(
+            turn.Consumer, turn.ConversationId, turn.Speaker is not null, cancellationToken));
 
         // After the history, so a request differs from the previous one no earlier than here.
         if (!string.IsNullOrWhiteSpace(turn.Context))
@@ -435,15 +367,16 @@ public class LlmAgent : ILlmAgent
     /// <summary>
     /// Appends one completed turn to the canonical conversation store, failure-isolated: a store write
     /// error is logged, never propagated — a turn must not fail over its own bookkeeping. Returns the id
-    /// the turn was stored under, or 0 when the write failed and the turn has no durable handle.
+    /// the turn was stored under, or 0 when the write failed and the turn has no durable handle. The
+    /// write is not tied to the caller's token: a turn that was cancelled is recorded as cancelled.
     /// </summary>
-    private long PersistTurn(
+    private async Task<long> PersistTurnAsync(
         AgentTurn turn, DateTimeOffset startedAt, IReadOnlyList<RecordedToolCall> trajectory,
         int iterations, TurnOutcome outcome, string? final, LlmUsage? usage, string? error, string? thinking)
     {
         try
         {
-            return _conversationStore.AppendTurn(new ConversationTurnRecord
+            return await _conversationStore.AppendTurnAsync(turn.Consumer, new ConversationTurnRecord
             {
                 ConversationId = turn.ConversationId,
                 UserDisplay = turn.UserDisplay,
@@ -461,7 +394,7 @@ public class LlmAgent : ILlmAgent
                 Final = final,
                 Usage = usage,
                 Error = error,
-            });
+            }, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -477,7 +410,7 @@ public class LlmAgent : ILlmAgent
         => text.Length <= max ? text : text[..max] + "\n…(truncated)";
 
     /// <summary>One tool call's raw output and how long the dispatch took.</summary>
-    // Output = the model-facing summary; Data = the dispatcher's optional opaque surface card
+    // Output = the model-facing summary; Data = the dispatcher's optional surface card
     // (ToolOutput.Data), index-aligned to its call by Task.WhenAll's input-order guarantee.
-    private readonly record struct ToolExecution(string Output, long DurationMs, object? Data = null);
+    private readonly record struct ToolExecution(string Output, long DurationMs, JsonElement? Data = null);
 }

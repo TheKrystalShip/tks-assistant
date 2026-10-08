@@ -206,17 +206,22 @@ internal sealed class TestHost : IAsyncDisposable
     {
         public ConcurrentQueue<string> Seen { get; } = new();
 
-        public object? Started(AssistantCaller caller, AssistantConversation conversation, string? origin)
+        public Task<object?> StartedAsync(
+            AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct)
         {
             Seen.Enqueue($"started {conversation.Key} {origin}");
-            return new { id = conversation.ChatId, title = "New chat" };
+            return Task.FromResult<object?>(new { id = conversation.ChatId, title = "New chat" });
         }
 
         public void Changed(AssistantCaller caller, AssistantConversation conversation, string? origin) =>
             Seen.Enqueue($"changed {conversation.Key} {origin}");
 
-        public void SwitchesChanged(AssistantCaller caller, AssistantConversation conversation, string? origin) =>
+        public Task SwitchesChangedAsync(
+            AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct)
+        {
             Seen.Enqueue($"switches {conversation.Key} {origin}");
+            return Task.CompletedTask;
+        }
     }
 }
 
@@ -254,7 +259,7 @@ internal sealed class ScriptedRunner : IAssistantTurnRunner
         }
 
         yield return new TurnFrame(TurnStream.ToolStart, new ToolStartEvent(
-            "call_1", "look_around", new Dictionary<string, string?> { ["where"] = "here" }, "Looking around"));
+            "call_1", "look_around", ToolArguments.Of(("where", "here")), "Looking around"));
         yield return new TurnFrame(TurnStream.ToolResult, new ToolResultEvent("call_1", "look_around", "Nothing here."));
         yield return new TurnFrame(TurnStream.CommandProposed, new { id = "cmd_0", verb = "wave", token = "tok" });
         yield return new TurnFrame("launch", new { name = "a thing of the product's own" });

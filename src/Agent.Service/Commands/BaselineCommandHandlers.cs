@@ -29,32 +29,33 @@ internal static class BaselineCommandHandlers
             Tools: await offer.OfferedAsync(run.Caller, ct)));
     }
 
-    public static Task<IResult> Memory(CommandInvocation run, CancellationToken ct)
+    public static async Task<IResult> Memory(CommandInvocation run, CancellationToken ct)
     {
         // The conversation's owner, so typing this in a room shows what that ROOM remembers rather than
         // what the person asking does.
         if (run.Conversation.MemoryOwner.Length == 0)
-            return Task.FromResult(Results.Ok(new CommandResultDto(
+            return Results.Ok(new CommandResultDto(
                 run.Command.Name,
                 run.Conversation.Shared
                     ? "Nothing is remembered in a conversation several people share. Only your own chats keep memories."
                     : "Nothing is remembered in this conversation.",
-                Memories: [])));
+                Memories: []));
 
         var memories = run.Http.RequestServices.GetRequiredService<IMemoryStore>();
-        var remembered = memories.List(run.Conversation.MemoryOwner).Select(MemoryDto.From).ToArray();
-        return Task.FromResult(Results.Ok(new CommandResultDto(
+        var remembered = (await memories.ListAsync(run.Conversation.MemoryOwner, ct)).Select(MemoryDto.From).ToArray();
+        return Results.Ok(new CommandResultDto(
             run.Command.Name,
             remembered.Length == 0
                 ? "I haven't written anything down yet."
                 : $"Here's what I remember ({remembered.Length}).",
-            Memories: remembered)));
+            Memories: remembered));
     }
 
-    public static Task<IResult> New(CommandInvocation run, string clearSharedAction, CancellationToken ct)
+    public static async Task<IResult> New(CommandInvocation run, string clearSharedAction, CancellationToken ct)
     {
         var services = run.Http.RequestServices;
         var conversations = services.GetRequiredService<IConversationStore>();
+        var consumer = services.GetRequiredService<IOptions<AssistantConsumerOptions>>().Value.Consumer;
 
         // A shared conversation has nowhere to start over TO. Its key is derived from the place it
         // happens in, so the next thing said there resolves back to the same key however many ids are
@@ -65,13 +66,13 @@ internal static class BaselineCommandHandlers
             // Its own action, where the same command in a private chat needs nothing more. Clearing a
             // shared conversation is one person acting on a conversation everybody there is holding.
             if (!run.Held(clearSharedAction))
-                return Task.FromResult(Results.Json(
+                return Results.Json(
                     new { error = $"Clearing a shared conversation needs {clearSharedAction}." },
-                    statusCode: StatusCodes.Status403Forbidden));
+                    statusCode: StatusCodes.Status403Forbidden);
 
-            conversations.Reset(run.Conversation.Key);
-            return Task.FromResult(Results.Ok(new CommandResultDto(
-                run.Command.Name, "Cleared this conversation. I've forgotten what we were talking about.")));
+            await conversations.ResetAsync(consumer, run.Conversation.Key, ct);
+            return Results.Ok(new CommandResultDto(
+                run.Command.Name, "Cleared this conversation. I've forgotten what we were talking about."));
         }
 
         // The id is the client's to offer (it is what the next turn will carry), but the conversation is
@@ -79,33 +80,35 @@ internal static class BaselineCommandHandlers
         // the moment it is started rather than only once it is spoken into.
         var chatId = run.Conversation.ChatId;
         if (string.IsNullOrEmpty(chatId))
-            return Task.FromResult(Results.BadRequest(new { error = "/new needs the id of the conversation to start." }));
+            return Results.BadRequest(new { error = "/new needs the id of the conversation to start." });
 
         // The offered id is taken up only while it holds nothing — a surface that minted one and is
         // asking for it to be brought into being. Typed INTO a conversation that has been spoken in,
         // "start a fresh conversation" has to mean a different one, so the assistant names it and the
         // surface follows: the answer always says which conversation is now the fresh one.
-        var started = conversations.GetHistory(run.Conversation.Key).Count == 0
+        var started = (await conversations.GetHistoryAsync(consumer, run.Conversation.Key, ct)).Count == 0
             ? chatId
             : Guid.NewGuid().ToString("N");
 
         var callers = services.GetRequiredService<IAssistantCallers>();
         var fresh = callers.Conversation(run.Http, run.Caller, started);
-        conversations.CreateConversation(fresh.Key);
+        await conversations.CreateConversationAsync(consumer, fresh.Key, ct);
 
         // The conversation itself rides the answer, not only its id, read back by the host as its
         // listing states it — so the surface that asked adopts the identical row every other surface
         // reads.
-        var row = services.GetRequiredService<IAssistantConversationEvents>().Started(run.Caller, fresh, run.Origin);
-        return Task.FromResult(Results.Ok(new CommandResultDto(
-            run.Command.Name, "Started a fresh conversation.", ConversationId: started, Conversation: row)));
+        var row = await services.GetRequiredService<IAssistantConversationEvents>()
+            .StartedAsync(run.Caller, fresh, run.Origin, ct);
+        return Results.Ok(new CommandResultDto(
+            run.Command.Name, "Started a fresh conversation.", ConversationId: started, Conversation: row));
     }
 
     public static async Task<IResult> Compact(CommandInvocation run, CancellationToken ct)
     {
         var services = run.Http.RequestServices;
+        var consumer = services.GetRequiredService<IOptions<AssistantConsumerOptions>>().Value.Consumer;
         var result = await services.GetRequiredService<IConversationCompactor>()
-            .CompactAsync(run.Conversation.Key, ct);
+            .CompactAsync(consumer, run.Conversation.Key, ct);
         if (result.IsFailure)
             return Results.Problem(result.Error, statusCode: StatusCodes.Status502BadGateway);
 
@@ -123,22 +126,24 @@ internal static class BaselineCommandHandlers
             Compaction: new CompactionResultDto(outcome.Compacted, n, outcome.Summary)));
     }
 
-    public static Task<IResult> Think(CommandInvocation run, CancellationToken ct)
+    public static async Task<IResult> Think(CommandInvocation run, CancellationToken ct)
     {
         var services = run.Http.RequestServices;
         var conversations = services.GetRequiredService<IConversationStore>();
+        var consumer = services.GetRequiredService<IOptions<AssistantConsumerOptions>>().Value.Consumer;
         var thinkDefault = services.GetRequiredService<IOptions<LlmBackendOptions>>().Value.Think;
 
-        var standing = conversations.GetPreferences(run.Conversation.Key).Think ?? thinkDefault;
+        var standing = (await conversations.GetPreferencesAsync(consumer, run.Conversation.Key, ct)).Think ?? thinkDefault;
         var next = run.Requested ?? !standing;
-        conversations.SetPreferences(run.Conversation.Key, new ConversationPreferences(next, null));
-        services.GetRequiredService<IAssistantConversationEvents>().SwitchesChanged(run.Caller, run.Conversation, run.Origin);
+        await conversations.SetPreferencesAsync(consumer, run.Conversation.Key, new ConversationPreferences(next, null), ct);
+        await services.GetRequiredService<IAssistantConversationEvents>()
+            .SwitchesChangedAsync(run.Caller, run.Conversation, run.Origin, ct);
 
-        return Task.FromResult(Results.Ok(new CommandResultDto(
+        return Results.Ok(new CommandResultDto(
             run.Command.Name,
             next
                 ? "Thinking on — I'll reason it through before answering."
                 : "Thinking off — I'll answer directly.",
-            State: next)));
+            State: next));
     }
 }

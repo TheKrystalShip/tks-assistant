@@ -15,12 +15,12 @@ public sealed class ContextCompactionTests
     private readonly IConversationCompactor _compactor = Substitute.For<IConversationCompactor>();
 
     private Task<bool> RunAsync(LlmUsage? usage, int atPercent = 70) =>
-        ContextCompaction.CompactIfFullAsync(_compactor, "room:1", usage, atPercent, NullLogger.Instance);
+        ContextCompaction.CompactIfFullAsync(_compactor, "cinema", "room:1", usage, atPercent, NullLogger.Instance);
 
     [Fact]
     public async Task A_window_past_the_threshold_is_compacted()
     {
-        _compactor.CompactAsync("room:1", Arg.Any<CancellationToken>())
+        _compactor.CompactAsync("cinema", "room:1", Arg.Any<CancellationToken>())
             .Returns(Result.Success(new CompactionOutcome(true, 12, "They were watching Heat.")));
 
         (await RunAsync(new LlmUsage(5_700, 100, 8_192))).Should().BeTrue();
@@ -34,16 +34,16 @@ public sealed class ContextCompactionTests
     {
         (await RunAsync(reported ? new LlmUsage(used, 0, window) : null, at)).Should().BeFalse();
 
-        await _compactor.DidNotReceiveWithAnyArgs().CompactAsync(default!, default);
+        await _compactor.DidNotReceiveWithAnyArgs().CompactAsync(default!, default!, default);
     }
 
     [Fact]
     public async Task A_compaction_that_fails_or_throws_is_swallowed()
     {
-        _compactor.CompactAsync("room:1", Arg.Any<CancellationToken>()).Returns(Result.Failure<CompactionOutcome>("model down"));
+        _compactor.CompactAsync("cinema", "room:1", Arg.Any<CancellationToken>()).Returns(Result.Failure<CompactionOutcome>("model down"));
         (await RunAsync(new LlmUsage(8_000, 0, 8_192))).Should().BeFalse();
 
-        _compactor.CompactAsync("room:1", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("gone"));
+        _compactor.CompactAsync("cinema", "room:1", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("gone"));
         (await RunAsync(new LlmUsage(8_000, 0, 8_192))).Should().BeFalse();
     }
 }
