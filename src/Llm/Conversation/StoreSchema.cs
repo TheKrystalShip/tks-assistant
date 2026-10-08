@@ -9,7 +9,7 @@ namespace TheKrystalShip.Llm.Conversation;
 /// <remarks>
 /// The marker is SQLite's <c>user_version</c> pragma. A file that carries it is read as it stands. An
 /// empty file is stamped with it. A file that holds either store's table but no marker was written by
-/// a schema these stores do not read — a conversation there has no consumer, a memory no person — and
+/// a schema these stores do not read — a conversation there has no plugin, a memory no person — and
 /// is refused with an error that says so rather than modified: nothing is migrated, and a store that
 /// quietly rewrote a file it did not make would destroy the only copy of it.
 /// </remarks>

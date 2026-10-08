@@ -13,16 +13,16 @@ namespace TheKrystalShip.Llm.Interfaces;
 /// erase prior turns. The system prompt is NOT stored here; it is rebuilt fresh each turn.
 /// </para>
 /// <para>
-/// A conversation is identified by a <b>consumer</b> and a conversation id together. Every method takes
-/// the consumer first and acts only on that consumer's conversations: the same id under two consumers
-/// is two conversations, and nothing one consumer asks reaches the other's. The consumer is the
+/// A conversation is identified by a <b>plugin</b> and a conversation id together. Every method takes
+/// the plugin first and acts only on that plugin's conversations: the same id under two plugins
+/// is two conversations, and nothing one plugin asks reaches the other's. The plugin is the
 /// caller's own identity, never a value that arrived from a person or a model.
 /// </para>
 /// </summary>
 public interface IConversationStore
 {
     /// <summary>
-    /// One <see cref="ConversationSummary"/> per conversation of <paramref name="consumer"/> under
+    /// One <see cref="ConversationSummary"/> per conversation of <paramref name="plugin"/> under
     /// <paramref name="scopeKey"/> — the key itself and every conversation whose id begins with
     /// <c><paramref name="scopeKey"/>:</c> (its per-chat children), most-recently-active first. This is
     /// the reverse-path index: a surface passes its per-user scope (e.g. <c>web:{userId}</c>) to
@@ -36,21 +36,21 @@ public interface IConversationStore
     /// </para>
     /// </summary>
     Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
-        string consumer, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default);
+        string plugin, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// One <see cref="ConversationActor"/> per distinct <c>{surfacePrefix}:{user}</c> namespace in the
-    /// consumer's log, most-recently-active first — the reverse of <see cref="ListConversationsAsync"/>,
+    /// plugin's log, most-recently-active first — the reverse of <see cref="ListConversationsAsync"/>,
     /// which needs a scope key the caller already knows. This is what lets a review surface enumerate
     /// WHO has talked to the assistant: the store keeps no user registry, so the answer is derived from
     /// the ids themselves. Counts include soft-deleted conversations
     /// (<see cref="ConversationActor.DeletedCount"/> says how many). Empty when the surface has none.
     /// </summary>
     Task<IReadOnlyList<ConversationActor>> ListActorsAsync(
-        string consumer, string surfacePrefix, CancellationToken cancellationToken = default);
+        string plugin, string surfacePrefix, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The whole-corpus roll-up for one surface of one consumer — outcome mix, answer-time
+    /// The whole-corpus roll-up for one surface of one plugin — outcome mix, answer-time
     /// distribution, per-tool behaviour, prompt-version buckets and daily volume — derived on demand
     /// from the same append-only log the transcripts come from, so a figure here can never disagree
     /// with the turns behind it. Soft-deleted conversations are <b>included</b>: their turns are part of
@@ -59,14 +59,14 @@ public interface IConversationStore
     /// <see cref="ConversationStats"/>).
     /// </summary>
     Task<ConversationStats> GetStatsAsync(
-        string consumer, string surfacePrefix, CancellationToken cancellationToken = default);
+        string plugin, string surfacePrefix, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The full conversation history (turns and checkpoints), oldest first — for display and analysis.
-    /// Empty when the conversation is unknown to this consumer.
+    /// Empty when the conversation is unknown to this plugin.
     /// </summary>
     Task<IReadOnlyList<ConversationEntry>> GetHistoryAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default);
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The messages the model should replay as context: the latest checkpoint's summary (if any) as a
@@ -85,7 +85,7 @@ public interface IConversationStore
     /// </para>
     /// </summary>
     Task<IReadOnlyList<LlmMessage>> GetModelContextAsync(
-        string consumer, string conversationId, bool attributeSpeakers = false,
+        string plugin, string conversationId, bool attributeSpeakers = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -95,14 +95,14 @@ public interface IConversationStore
     /// without having to guess which turn "the last one" was.
     /// </summary>
     Task<long> AppendTurnAsync(
-        string consumer, ConversationTurnRecord turn, CancellationToken cancellationToken = default);
+        string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Appends a compaction checkpoint carrying <paramref name="summary"/>. Non-destructive: prior
     /// turns remain in the history; subsequent <see cref="GetModelContextAsync"/> replays from here forward.
     /// </summary>
     Task AddCheckpointAsync(
-        string consumer, string conversationId, string summary, CancellationToken cancellationToken = default);
+        string plugin, string conversationId, string summary, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Starts the conversation over: subsequent <see cref="GetModelContextAsync"/> replays nothing that came
@@ -122,7 +122,7 @@ public interface IConversationStore
     /// because the next thing said in that room resolves back to the same key.
     /// </para>
     /// </remarks>
-    Task ResetAsync(string consumer, string conversationId, CancellationToken cancellationToken = default);
+    Task ResetAsync(string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Soft-deletes a conversation: stops it appearing in <see cref="ListConversationsAsync"/> WITHOUT erasing
@@ -130,7 +130,7 @@ public interface IConversationStore
     /// and idempotent; a later <see cref="AppendTurnAsync"/> to the same id (a resume) supersedes the
     /// soft-delete and the conversation reappears. <see cref="GetHistoryAsync"/> still returns its transcript.
     /// </summary>
-    Task SoftDeleteAsync(string consumer, string conversationId, CancellationToken cancellationToken = default);
+    Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Records the owner's verdict on one turn, or clears it when <paramref name="rating"/> is
@@ -138,13 +138,13 @@ public interface IConversationStore
     /// it never rewrites the turn, and the turn record itself is untouched either way.
     /// <para>
     /// <paramref name="turnId"/> is checked to be a turn <b>of <paramref name="conversationId"/> under
-    /// <paramref name="consumer"/></b> and <c>false</c> is returned when it is not. Entry ids are
+    /// <paramref name="plugin"/></b> and <c>false</c> is returned when it is not. Entry ids are
     /// sequential across the whole log, so without that check a caller scoped to its own conversation
     /// could still rate someone else's turn by naming a neighbouring id.
     /// </para>
     /// </summary>
     Task<bool> SetTurnFeedbackAsync(
-        string consumer, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
+        string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -155,7 +155,7 @@ public interface IConversationStore
     /// exist yet has set nothing, which is the same answer.
     /// </summary>
     Task<ConversationPreferences> GetPreferencesAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default);
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Records a change to one or both switches, as an append. <paramref name="delta"/> is read as a
@@ -163,15 +163,15 @@ public interface IConversationStore
     /// set independently without a read-modify-write. A delta that says nothing at all writes nothing.
     /// </summary>
     Task SetPreferencesAsync(
-        string consumer, string conversationId, ConversationPreferences delta,
+        string plugin, string conversationId, ConversationPreferences delta,
         CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Brings a conversation into being before it holds any turn, so it exists, lists, and is
     /// resumable from another device the moment it is started. Returns whether this call created it —
-    /// <c>false</c> when the id was already known to this consumer, which makes starting a conversation
+    /// <c>false</c> when the id was already known to this plugin, which makes starting a conversation
     /// idempotent rather than an error to be handled.
     /// </summary>
     Task<bool> CreateConversationAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default);
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
 }

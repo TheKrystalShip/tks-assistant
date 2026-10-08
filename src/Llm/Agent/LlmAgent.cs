@@ -20,6 +20,13 @@ namespace TheKrystalShip.Llm.Agent;
 /// One loop: <see cref="RunStreamAsync"/> is the implementation, and <see cref="RunAsync"/> reads the
 /// buffered answer off the same stream, so the two can never behave differently.
 ///
+/// A tool call is repaired before it is gated or dispatched: a name differing from an offered tool's
+/// only in case is mapped to it, and the arguments are coerced and validated against the tool's JSON
+/// Schema. A call to an unknown tool, one whose input still fails the schema, and the third identical
+/// call in a row are answered with an error result the model reads and can correct, never dispatched
+/// and never a failed turn. When <see cref="LlmAgentOptions.MaxIterations"/> is reached the model is
+/// told so and takes one last step with no tools, and that step's text is the reply.
+///
 /// Persistence: each completed turn is appended to the canonical <see cref="IConversationStore"/> as
 /// one rich <see cref="ConversationTurnRecord"/> — the user prompt, the model's thinking, this turn's
 /// full tool trajectory, the final reply, token usage and outcome. That single append-only log is BOTH
@@ -109,6 +116,7 @@ public class LlmAgent : ILlmAgent
         // stable one that pairs its tool.start with its tool.result.
         var toolCallSeq = 0;
         var usedCallIds = new HashSet<string>(StringComparer.Ordinal);
+        var repeats = new RepeatedCallGuard();
 
         try
         {
@@ -116,61 +124,15 @@ public class LlmAgent : ILlmAgent
             {
                 iterationsRun = iteration + 1;
 
-                var content = new StringBuilder();
-                List<LlmToolCall>? toolCalls = null;
-                string? error = null;
-                LlmUsage? usage = null;
+                var step = new StepState();
+                await foreach (var streamEvent in StreamStepAsync(
+                    working, tools, turn.Think, step, streamed, thinking, cancellationToken))
+                    yield return streamEvent;
 
-                // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
-                // captured and surfaced as a terminal error event, and C# forbids `yield` in a catch.
-                await using var chunks = _llmClient
-                    .ChatStreamAsync(working, tools, turn.Think, cancellationToken)
-                    .GetAsyncEnumerator(cancellationToken);
-
-                while (true)
-                {
-                    LlmStreamChunk? chunk = null;
-                    try
-                    {
-                        if (await chunks.MoveNextAsync())
-                            chunk = chunks.Current;
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        throw; // genuine cancellation (e.g. the client disconnected) — let it propagate
-                    }
-                    catch (Exception ex)
-                    {
-                        error = ex.Message;
-                    }
-
-                    if (error is not null || chunk is null)
-                        break;
-
-                    if (!string.IsNullOrEmpty(chunk.ContentDelta))
-                    {
-                        content.Append(chunk.ContentDelta);
-                        streamed.Append(chunk.ContentDelta);
-                        yield return AgentEvent.Token(chunk.ContentDelta);
-                    }
-
-                    if (!string.IsNullOrEmpty(chunk.ThinkingDelta))
-                    {
-                        thinking.Append(chunk.ThinkingDelta);
-                        yield return AgentEvent.Thinking(chunk.ThinkingDelta);
-                    }
-
-                    // Tool calls arrive complete in one frame — capture, don't accumulate.
-                    if (chunk.ToolCalls is { Count: > 0 })
-                        toolCalls = chunk.ToolCalls.ToList();
-
-                    // Token counts ride the terminal done frame of this generation.
-                    if (chunk.Usage is not null)
-                        usage = chunk.Usage;
-
-                    if (chunk.Done)
-                        break;
-                }
+                var content = step.Content;
+                var toolCalls = step.ToolCalls;
+                var error = step.Error;
+                var usage = step.Usage;
 
                 if (error is not null)
                 {
@@ -188,31 +150,41 @@ public class LlmAgent : ILlmAgent
                     // model-feedback append order below.
                     // Each call is named once, up front, so the matching tool.start/tool.result (emitted
                     // in separate loops, same index order) carry the SAME id, and so does the dispatcher.
-                    var calls = new List<LlmToolCall>(toolCalls.Count);
+                    // Each is then repaired against the offered tools: the call the model sees, the
+                    // events carry and the dispatcher receives is the repaired one.
+                    var prepared = new List<PreparedCall>(toolCalls.Count);
                     foreach (var call in toolCalls)
                     {
                         var id = !string.IsNullOrEmpty(call.Id) && usedCallIds.Add(call.Id)
                             ? call.Id
                             : MintCallId(ref toolCallSeq, usedCallIds);
-                        calls.Add(call with { Id = id });
+                        var candidate = ToolCallRepair.Prepare(call with { Id = id }, tools);
+                        // Every call is counted, so a loop is seen whether or not its calls were valid.
+                        if (repeats.IsRepeat(candidate.Call) && candidate.Refusal is null)
+                            candidate = candidate with { Refusal = RepeatedCallGuard.Refusal(candidate.Call.Name) };
+                        prepared.Add(candidate);
                     }
 
+                    var calls = prepared.Select(p => p.Call).ToList();
                     working.Add(LlmMessage.AssistantToolCalls(calls));
                     foreach (var call in calls)
                         yield return AgentEvent.ToolStart(call.Name, call.Arguments, call.Id);
 
-                    var outputs = await DispatchRoundAsync(calls, gate, cancellationToken);
+                    var outputs = await DispatchRoundAsync(prepared, gate, cancellationToken);
 
                     for (int i = 0; i < calls.Count; i++)
                     {
-                        working.Add(LlmMessage.Tool(calls[i].Name, Truncate(outputs[i].Output, _options.MaxToolOutputChars), calls[i].Id));
+                        var limit = prepared[i].Tool?.ResultLimit ?? _options.MaxToolOutputChars;
+                        working.Add(LlmMessage.Tool(calls[i].Name, ToolResultText.Truncate(outputs[i].Output, limit), calls[i].Id));
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
                         // re-scaffold the §5·a tool.result (summary + card) from history.
                         trajectory.Add(new RecordedToolCall(
-                            calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data));
+                            calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
+                            outputs[i].IsError));
                         // Data also rides the live event untouched to the streaming surface.
-                        yield return AgentEvent.ToolResult(calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data);
+                        yield return AgentEvent.ToolResult(
+                            calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError);
                     }
                     continue;
                 }
@@ -275,11 +247,45 @@ public class LlmAgent : ILlmAgent
             _logger.LogWarning(
                 "Agent hit the {Max}-iteration cap for conversation {Conversation}",
                 _options.MaxIterations, turn.ConversationId);
+
+            // The cap ends in a reply: the model is told the limit is reached and takes one more step
+            // with no tools on offer, so what it has found is said rather than thrown away.
+            working.Add(LlmMessage.User(_options.IterationLimitNote));
+            var closing = new StepState();
+            await foreach (var streamEvent in StreamStepAsync(
+                working, Array.Empty<LlmToolDefinition>(), turn.Think, closing, streamed, thinking, cancellationToken))
+                yield return streamEvent;
+
+            if (closing.Error is not null)
+                _logger.LogWarning(
+                    "The closing step after the iteration cap failed for conversation {Conversation}: {Error}",
+                    turn.ConversationId, closing.Error);
+
+            var cappedText = closing.Content.ToString().Trim();
+            if (cappedText.Length > 0)
+            {
+                var closingReview = turn.ReviewReply?.Invoke(cappedText) ?? ReplyReview.Accept;
+                if (closingReview.HasAmendment)
+                {
+                    cappedText += closingReview.Amendment;
+                    streamed.Append(closingReview.Amendment);
+                    yield return AgentEvent.Token(closingReview.Amendment!);
+                }
+            }
+            else
+            {
+                // Nothing came of the closing step either. No token has reached a surface for it, so
+                // the canned reply is streamed as well as carried in the Final.
+                cappedText = _options.IterationLimitReply;
+                yield return AgentEvent.Token(cappedText);
+            }
+
             // What was already shown stays in the answer.
-            var cappedText = shown.Length > 0 ? shown + _options.IterationLimitReply : _options.IterationLimitReply;
-            var cappedTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, null, null, thinking.ToString());
+            if (shown.Length > 0)
+                cappedText = shown + cappedText;
+            var cappedTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, closing.Usage, null, thinking.ToString());
             recorded = true;
-            yield return AgentEvent.Final(cappedText, turnId: cappedTurnId);
+            yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId);
         }
         finally
         {
@@ -314,17 +320,97 @@ public class LlmAgent : ILlmAgent
         return id;
     }
 
+    /// <summary>What one model generation produced, read off its chunk stream.</summary>
+    private sealed class StepState
+    {
+        public StringBuilder Content { get; } = new();
+        public List<LlmToolCall>? ToolCalls { get; set; }
+        public string? Error { get; set; }
+        public LlmUsage? Usage { get; set; }
+    }
+
     /// <summary>
-    /// Gate-then-dispatch one tool round concurrently (a refused call yields its refusal string
-    /// instead of executing) and return one timed output per call, in input order.
+    /// One model generation: calls the backend with <paramref name="tools"/> on offer, yields the token
+    /// and thinking events as they arrive, and leaves the generation's reply text, tool calls, usage
+    /// and any backend failure in <paramref name="step"/>. The reply text is also added to
+    /// <paramref name="streamed"/> and the reasoning to <paramref name="thinking"/>.
+    /// </summary>
+    private async IAsyncEnumerable<AgentEvent> StreamStepAsync(
+        IReadOnlyList<LlmMessage> working,
+        IReadOnlyList<LlmToolDefinition> tools,
+        bool think,
+        StepState step,
+        StringBuilder streamed,
+        StringBuilder thinking,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
+        // captured and surfaced as a terminal error event, and C# forbids `yield` in a catch.
+        await using var chunks = _llmClient
+            .ChatStreamAsync(working, tools, think, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+
+        while (true)
+        {
+            LlmStreamChunk? chunk = null;
+            try
+            {
+                if (await chunks.MoveNextAsync())
+                    chunk = chunks.Current;
+            }
+            catch (OperationCanceledException)
+            {
+                throw; // genuine cancellation (e.g. the client disconnected) — let it propagate
+            }
+            catch (Exception ex)
+            {
+                step.Error = ex.Message;
+            }
+
+            if (step.Error is not null || chunk is null)
+                break;
+
+            if (!string.IsNullOrEmpty(chunk.ContentDelta))
+            {
+                step.Content.Append(chunk.ContentDelta);
+                streamed.Append(chunk.ContentDelta);
+                yield return AgentEvent.Token(chunk.ContentDelta);
+            }
+
+            if (!string.IsNullOrEmpty(chunk.ThinkingDelta))
+            {
+                thinking.Append(chunk.ThinkingDelta);
+                yield return AgentEvent.Thinking(chunk.ThinkingDelta);
+            }
+
+            // Tool calls arrive complete in one frame — capture, don't accumulate.
+            if (chunk.ToolCalls is { Count: > 0 })
+                step.ToolCalls = chunk.ToolCalls.ToList();
+
+            // Token counts ride the terminal done frame of this generation.
+            if (chunk.Usage is not null)
+                step.Usage = chunk.Usage;
+
+            if (chunk.Done)
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Dispatch one tool round concurrently and return one timed output per call, in input order. A call
+    /// that repair refused, or that the gate refuses, yields its refusal string instead of executing.
     /// </summary>
     private async Task<ToolExecution[]> DispatchRoundAsync(
-        IReadOnlyList<LlmToolCall> toolCalls,
+        IReadOnlyList<PreparedCall> toolCalls,
         Func<LlmToolCall, ToolGate>? gate,
         CancellationToken cancellationToken)
     {
-        return await Task.WhenAll(toolCalls.Select(async call =>
+        return await Task.WhenAll(toolCalls.Select(async prepared =>
         {
+            var call = prepared.Call;
+            if (prepared.Refusal is not null)
+                return new ToolExecution(prepared.Refusal, 0, IsError: true);
+
             var decision = gate?.Invoke(call) ?? ToolGate.Allow;
             if (!decision.Allowed)
             {
@@ -337,7 +423,7 @@ public class LlmAgent : ILlmAgent
             var started = Stopwatch.GetTimestamp();
             var output = await _dispatcher.ExecuteAsync(call, cancellationToken);
             return new ToolExecution(
-                output.Summary, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, output.Data);
+                output.Summary, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, output.Data, output.IsError);
         }));
     }
 
@@ -354,7 +440,7 @@ public class LlmAgent : ILlmAgent
         // history replays with speakers too — the live prompt and the transcript above it are
         // attributed the same way or not at all, never one of each.
         working.AddRange(await _conversationStore.GetModelContextAsync(
-            turn.Consumer, turn.ConversationId, turn.Speaker is not null, cancellationToken));
+            turn.Plugin, turn.ConversationId, turn.Speaker is not null, cancellationToken));
 
         // After the history, so a request differs from the previous one no earlier than here.
         if (!string.IsNullOrWhiteSpace(turn.Context))
@@ -376,7 +462,7 @@ public class LlmAgent : ILlmAgent
     {
         try
         {
-            return await _conversationStore.AppendTurnAsync(turn.Consumer, new ConversationTurnRecord
+            return await _conversationStore.AppendTurnAsync(turn.Plugin, new ConversationTurnRecord
             {
                 ConversationId = turn.ConversationId,
                 UserDisplay = turn.UserDisplay,
@@ -406,11 +492,9 @@ public class LlmAgent : ILlmAgent
         }
     }
 
-    private static string Truncate(string text, int max)
-        => text.Length <= max ? text : text[..max] + "\n…(truncated)";
-
     /// <summary>One tool call's raw output and how long the dispatch took.</summary>
     // Output = the model-facing summary; Data = the dispatcher's optional surface card
     // (ToolOutput.Data), index-aligned to its call by Task.WhenAll's input-order guarantee.
-    private readonly record struct ToolExecution(string Output, long DurationMs, JsonElement? Data = null);
+    private readonly record struct ToolExecution(
+        string Output, long DurationMs, JsonElement? Data = null, bool IsError = false);
 }

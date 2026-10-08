@@ -19,8 +19,20 @@ namespace TheKrystalShip.Llm.Models;
 /// </summary>
 /// <param name="Summary">The model-grounding text — the conversational tool result.</param>
 /// <param name="Data">An optional structured payload for a surface; raw JSON, hidden from the model.</param>
-public sealed record ToolOutput(string Summary, JsonElement? Data = null)
+/// <param name="IsError">
+/// Whether the call failed. The flag rides the tool-result event and the recorded call, so a surface
+/// and an analysis read failures from it rather than from the text. The loop sets it on the results it
+/// writes itself; a dispatcher sets it on a failure it reports, usually through <see cref="Failure"/>.
+/// </param>
+public sealed record ToolOutput(string Summary, JsonElement? Data = null, bool IsError = false)
 {
+    /// <summary>
+    /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless
+    /// it already starts that way.
+    /// </summary>
+    public static ToolOutput Failure(string message) =>
+        new(message.StartsWith("Error:", StringComparison.Ordinal) ? message : $"Error: {message}", IsError: true);
+
     /// <summary>
     /// A summary-only output. Lets a dispatcher keep returning a bare <c>string</c> (e.g.
     /// <c>return "Error: …";</c>) unchanged while the loop's contract carries an optional card.

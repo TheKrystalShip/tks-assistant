@@ -8,18 +8,18 @@ namespace TheKrystalShip.Llm.Tests;
 /// In-memory <see cref="IConversationStore"/> test double: records the appended turns and checkpoints,
 /// and mirrors the real store's model-context projection. <see cref="Messages"/> is that projection —
 /// what the model replays for each turn after the latest checkpoint (prompt, tool calls, reply) — the
-/// view the agent tests assert persistence against. Conversations are scoped by consumer, as the real
+/// view the agent tests assert persistence against. Conversations are scoped by plugin, as the real
 /// store scopes them; <see cref="Messages"/>, <see cref="Turns"/> and <see cref="Checkpoints"/> span all
 /// of them, which is the same thing in a test that uses one.
 /// </summary>
 internal sealed class TestConversationStore : IConversationStore
 {
     private readonly List<ConversationEntry> _entries = new();
-    // Per-conversation entries, in append order, keyed by (consumer, conversation id).
-    private readonly Dictionary<(string Consumer, string Id), List<ConversationEntry>> _byConversation = new();
+    // Per-conversation entries, in append order, keyed by (plugin, conversation id).
+    private readonly Dictionary<(string Plugin, string Id), List<ConversationEntry>> _byConversation = new();
     // Soft-deleted conversations (hidden from ListConversations). Latest-wins: appending content to a
     // conversation un-hides it (see Track), mirroring the real store's newest-entry rule.
-    private readonly HashSet<(string Consumer, string Id)> _deleted = new();
+    private readonly HashSet<(string Plugin, string Id)> _deleted = new();
 
     /// <summary>Every turn appended, in order.</summary>
     public List<ConversationTurnRecord> Turns { get; } = new();
@@ -28,17 +28,17 @@ internal sealed class TestConversationStore : IConversationStore
     public List<string> Checkpoints { get; } = new();
 
     public Task<IReadOnlyList<ConversationEntry>> GetHistoryAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ConversationEntry>>(
-            _byConversation.TryGetValue((consumer, conversationId), out var entries) ? entries.ToArray() : []);
+            _byConversation.TryGetValue((plugin, conversationId), out var entries) ? entries.ToArray() : []);
 
     public Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
-        string consumer, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default)
+        string plugin, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default)
     {
         // Mirror the real store: the scope key itself OR its ":"-children, most-recently-active first.
         var prefix = scopeKey + ":";
         IReadOnlyList<ConversationSummary> summaries = _byConversation
-            .Where(kv => kv.Key.Consumer == consumer
+            .Where(kv => kv.Key.Plugin == plugin
                          && (kv.Key.Id == scopeKey || kv.Key.Id.StartsWith(prefix, StringComparison.Ordinal))
                          && (includeDeleted || !_deleted.Contains(kv.Key))
                          && kv.Value.Count > 0)
@@ -49,13 +49,13 @@ internal sealed class TestConversationStore : IConversationStore
     }
 
     public Task<IReadOnlyList<ConversationActor>> ListActorsAsync(
-        string consumer, string surfacePrefix, CancellationToken cancellationToken = default)
+        string plugin, string surfacePrefix, CancellationToken cancellationToken = default)
     {
         // Mirror the real store: group by the id up to its SECOND ':' ({surface}:{user}), or the whole
         // id when it has no chat segment.
         var surface = surfacePrefix.TrimEnd(':');
         IReadOnlyList<ConversationActor> actors = _byConversation
-            .Where(kv => kv.Key.Consumer == consumer
+            .Where(kv => kv.Key.Plugin == plugin
                          && (kv.Key.Id == surface || kv.Key.Id.StartsWith(surface + ":", StringComparison.Ordinal)))
             .GroupBy(kv =>
             {
@@ -82,7 +82,7 @@ internal sealed class TestConversationStore : IConversationStore
         return Task.FromResult(actors);
     }
 
-    private ConversationSummary Summarize((string Consumer, string Id) key, List<ConversationEntry> entries)
+    private ConversationSummary Summarize((string Plugin, string Id) key, List<ConversationEntry> entries)
     {
         var turns = entries.Where(e => e.Kind == ConversationEntryKind.Turn).ToList();
         return new ConversationSummary
@@ -101,10 +101,10 @@ internal sealed class TestConversationStore : IConversationStore
     }
 
     public Task<IReadOnlyList<LlmMessage>> GetModelContextAsync(
-        string consumer, string conversationId, bool attributeSpeakers = false,
+        string plugin, string conversationId, bool attributeSpeakers = false,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(Project(
-            _byConversation.TryGetValue((consumer, conversationId), out var entries) ? entries : [],
+            _byConversation.TryGetValue((plugin, conversationId), out var entries) ? entries : [],
             attributeSpeakers));
 
     private static IReadOnlyList<LlmMessage> Project(IReadOnlyList<ConversationEntry> entries, bool attributeSpeakers)
@@ -144,14 +144,14 @@ internal sealed class TestConversationStore : IConversationStore
     }
 
     public Task<long> AppendTurnAsync(
-        string consumer, ConversationTurnRecord turn, CancellationToken cancellationToken = default)
+        string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default)
     {
         Turns.Add(turn);
         // Ids ascend across the whole log, like the real store's rowid — enough for a caller to tell one
         // turn from another, which is all the agent tests observe.
         var entry = ConversationEntry.ForTurn(turn) with { Id = ++_nextId };
         _entries.Add(entry);
-        Track((consumer, turn.ConversationId), entry);
+        Track((plugin, turn.ConversationId), entry);
         return Task.FromResult(entry.Id);
     }
 
@@ -161,12 +161,12 @@ internal sealed class TestConversationStore : IConversationStore
     public Dictionary<long, TurnFeedback?> Feedback { get; } = new();
 
     public Task<bool> SetTurnFeedbackAsync(
-        string consumer, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
+        string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default)
     {
         // Mirror the real store's ownership check: an id that is not a turn of THIS conversation of THIS
-        // consumer is refused, so a test can assert the guard without reaching for SQLite.
-        var owned = _byConversation.TryGetValue((consumer, conversationId), out var entries)
+        // plugin is refused, so a test can assert the guard without reaching for SQLite.
+        var owned = _byConversation.TryGetValue((plugin, conversationId), out var entries)
             && entries.Any(e => e.Kind == ConversationEntryKind.Turn && e.Id == turnId);
         if (!owned) return Task.FromResult(false);
 
@@ -178,11 +178,11 @@ internal sealed class TestConversationStore : IConversationStore
     public Dictionary<string, ConversationPreferences> Preferences { get; } = new(StringComparer.Ordinal);
 
     public Task<ConversationPreferences> GetPreferencesAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Preferences.TryGetValue(conversationId, out var p) ? p : ConversationPreferences.Unset);
 
     public async Task SetPreferencesAsync(
-        string consumer, string conversationId, ConversationPreferences delta,
+        string plugin, string conversationId, ConversationPreferences delta,
         CancellationToken cancellationToken = default)
     {
         // Mirror the real store: the write is a DELTA, so a null field leaves what stands rather than
@@ -190,40 +190,40 @@ internal sealed class TestConversationStore : IConversationStore
         if (delta.Think is null && delta.Autorun is null)
             return;
 
-        var standing = await GetPreferencesAsync(consumer, conversationId, cancellationToken);
+        var standing = await GetPreferencesAsync(plugin, conversationId, cancellationToken);
         Preferences[conversationId] = new ConversationPreferences(
             delta.Think ?? standing.Think,
             delta.Autorun ?? standing.Autorun);
     }
 
     public Task<bool> CreateConversationAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default)
+        string plugin, string conversationId, CancellationToken cancellationToken = default)
     {
         // Idempotent by existence, like the real store: a conversation that already holds entries is a
         // conversation, and re-creating it would claim a second beginning.
-        if (_byConversation.ContainsKey((consumer, conversationId)))
+        if (_byConversation.ContainsKey((plugin, conversationId)))
             return Task.FromResult(false);
-        _byConversation[(consumer, conversationId)] = new List<ConversationEntry>();
+        _byConversation[(plugin, conversationId)] = new List<ConversationEntry>();
         return Task.FromResult(true);
     }
 
     public Task AddCheckpointAsync(
-        string consumer, string conversationId, string summary, CancellationToken cancellationToken = default)
+        string plugin, string conversationId, string summary, CancellationToken cancellationToken = default)
     {
         Checkpoints.Add(summary);
         var entry = ConversationEntry.ForCheckpoint(summary, DateTimeOffset.UtcNow) with { Id = ++_nextId };
         _entries.Add(entry);
-        Track((consumer, conversationId), entry);
+        Track((plugin, conversationId), entry);
         return Task.CompletedTask;
     }
 
     /// <summary>A checkpoint carrying nothing, exactly as the real store records one.</summary>
-    public Task ResetAsync(string consumer, string conversationId, CancellationToken cancellationToken = default) =>
-        AddCheckpointAsync(consumer, conversationId, string.Empty, cancellationToken);
+    public Task ResetAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        AddCheckpointAsync(plugin, conversationId, string.Empty, cancellationToken);
 
-    public Task SoftDeleteAsync(string consumer, string conversationId, CancellationToken cancellationToken = default)
+    public Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default)
     {
-        _deleted.Add((consumer, conversationId));
+        _deleted.Add((plugin, conversationId));
         return Task.CompletedTask;
     }
 
@@ -233,10 +233,10 @@ internal sealed class TestConversationStore : IConversationStore
     /// need real numbers use <c>SqliteConversationStore</c> against a temp file.
     /// </summary>
     public Task<ConversationStats> GetStatsAsync(
-        string consumer, string surfacePrefix, CancellationToken cancellationToken = default) =>
+        string plugin, string surfacePrefix, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("TestConversationStore does not derive statistics; use SqliteConversationStore.");
 
-    private void Track((string Consumer, string Id) key, ConversationEntry entry)
+    private void Track((string Plugin, string Id) key, ConversationEntry entry)
     {
         _deleted.Remove(key);   // new content supersedes a prior soft-delete (a resume)
         if (!_byConversation.TryGetValue(key, out var list))

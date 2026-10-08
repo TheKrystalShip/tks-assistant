@@ -38,8 +38,8 @@ public sealed record MemoryToolNames(string Remember, string Forget, string Reca
 /// </remarks>
 /// <param name="memories">The store a person's memory lives in.</param>
 /// <param name="options">The bounds a memory is written within.</param>
-/// <param name="consumer">The consumer these tools run for, recorded on every memory they write.</param>
-public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, string consumer)
+/// <param name="plugin">The plugin these tools run for, recorded on every memory they write.</param>
+public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, string plugin)
 {
     /// <summary>The capability <c>remember</c> implements.</summary>
     public const string WriteCapability = "memory.write";
@@ -97,7 +97,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
             return $"Error: that body is {body.Length} characters and the limit is "
                  + $"{options.MaxBodyLength}. Keep what matters and drop the rest.";
 
-        var memory = new MemoryRecord(key, summary, body, DateTimeOffset.UtcNow, owner, consumer);
+        var memory = new MemoryRecord(key, summary, body, DateTimeOffset.UtcNow, owner, plugin);
         if (!await memories.WriteAsync(owner, memory, cancellationToken))
             return $"Error: this person already has {options.MaxPerOwner} memories, which is the "
                  + $"limit. Use {names.Forget} on one that no longer matters, then write this "
@@ -155,7 +155,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
         var written = "written "
             + memory.WrittenAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture)
             // A note another product wrote says which one, so it is not read as something said here.
-            + (string.Equals(memory.Consumer, consumer, StringComparison.Ordinal) ? string.Empty : $" via {memory.Consumer}");
+            + (string.Equals(memory.Plugin, plugin, StringComparison.Ordinal) ? string.Empty : $" via {memory.Plugin}");
         return string.IsNullOrWhiteSpace(memory.Body)
             ? $"'{memory.Key}' ({written}): {memory.Summary}"
             : $"'{memory.Key}' ({written}): {memory.Summary}\n\n{memory.Body}";

@@ -9,9 +9,9 @@ namespace TheKrystalShip.Llm.Interfaces;
 /// that person holds and reaches nobody else's.
 /// <para>
 /// A person is an opaque subject string the caller supplies (the identity its sign-in established);
-/// the store neither parses nor verifies it. Memory is shared across consumers: every memory records
-/// the consumer that made it (<see cref="MemoryRecord.Consumer"/>), and reading a person's memories
-/// returns all of them whichever consumer asks.
+/// the store neither parses nor verifies it. Memory is shared across plugins: every memory records
+/// the plugin that made it (<see cref="MemoryRecord.Plugin"/>), and reading a person's memories
+/// returns all of them whichever plugin asks.
 /// </para>
 /// <para>
 /// Append-only, resolved latest-wins per key — the same shape as the conversation store's tombstone,
@@ -43,13 +43,13 @@ public interface IMemoryStore
 
     /// <summary>
     /// Writes <paramref name="memory"/> down for <paramref name="person"/>, superseding whatever stood
-    /// under its key and recording <see cref="MemoryRecord.Consumer"/> as the one that made it. Returns
+    /// under its key and recording <see cref="MemoryRecord.Plugin"/> as the one that made it. Returns
     /// <see langword="false"/> when the person already holds
     /// <see cref="Conversation.MemoryOptions.MaxPerOwner"/> memories and this key is a new one — the
     /// caller reports that as a refusal naming the cap, because silently evicting the oldest would
     /// discard something a person asked to be kept.
     /// <para>
-    /// Rewriting a key that already stands always succeeds, cap or no cap, whichever consumer wrote it
+    /// Rewriting a key that already stands always succeeds, cap or no cap, whichever plugin wrote it
     /// first: it adds nothing to the count, and refusing it would leave a person at the cap unable to
     /// correct a memory that is wrong.
     /// </para>

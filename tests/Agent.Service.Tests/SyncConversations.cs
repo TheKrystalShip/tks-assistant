@@ -4,23 +4,23 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Agent.Service.Tests;
 
 /// <summary>
-/// The host's conversation store as its own consumer sees it, with the calls made synchronous. The
-/// routes file everything under <see cref="AssistantConsumerOptions.Consumer"/>, so a test that looks
-/// at what a route wrote, or seeds what a route will read, does so as that consumer.
+/// The host's conversation store as its own plugin sees it, with the calls made synchronous. The
+/// routes file everything under <see cref="AssistantPluginOptions.Plugin"/>, so a test that looks
+/// at what a route wrote, or seeds what a route will read, does so as that plugin.
 /// </summary>
 internal sealed class SyncConversations(IConversationStore store)
 {
-    private static readonly string Consumer = new AssistantConsumerOptions().Consumer;
+    private static readonly string Plugin = new AssistantPluginOptions().Plugin;
 
     public IReadOnlyList<ConversationSummary> ListConversations(string scopeKey) =>
-        store.ListConversationsAsync(Consumer, scopeKey).GetAwaiter().GetResult();
+        store.ListConversationsAsync(Plugin, scopeKey).GetAwaiter().GetResult();
 
     public IReadOnlyList<ConversationEntry> GetHistory(string conversationId) =>
-        store.GetHistoryAsync(Consumer, conversationId).GetAwaiter().GetResult();
+        store.GetHistoryAsync(Plugin, conversationId).GetAwaiter().GetResult();
 
     public ConversationPreferences GetPreferences(string conversationId) =>
-        store.GetPreferencesAsync(Consumer, conversationId).GetAwaiter().GetResult();
+        store.GetPreferencesAsync(Plugin, conversationId).GetAwaiter().GetResult();
 
     public long AppendTurn(ConversationTurnRecord turn) =>
-        store.AppendTurnAsync(Consumer, turn).GetAwaiter().GetResult();
+        store.AppendTurnAsync(Plugin, turn).GetAwaiter().GetResult();
 }

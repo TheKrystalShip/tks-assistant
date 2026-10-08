@@ -61,7 +61,7 @@ public static class MemoryEndpoints
         routes.MapPut("/memories/{key}", async (
             string key, MemoryWriteRequest request, HttpContext http,
             IAssistantCallers callers, IMemoryStore memories, IOptions<MemoryOptions> options,
-            IOptions<AssistantConsumerOptions> consumer, CancellationToken ct) =>
+            IOptions<AssistantPluginOptions> plugin, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
@@ -104,7 +104,7 @@ public static class MemoryEndpoints
             // applies to a correction too: once somebody has rewritten the sentence, it is theirs and no
             // longer an account of what some conversation concluded.
             var record = new MemoryRecord(
-                sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null, consumer.Value.Consumer);
+                sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null, plugin.Value.Plugin);
 
             // A refusal here is only ever "this would be a NEW memory past the cap" — the store allows a
             // rewrite at the cap on purpose, so a full owner can still correct one that is wrong.

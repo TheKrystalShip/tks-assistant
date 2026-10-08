@@ -55,7 +55,7 @@ internal static class BaselineCommandHandlers
     {
         var services = run.Http.RequestServices;
         var conversations = services.GetRequiredService<IConversationStore>();
-        var consumer = services.GetRequiredService<IOptions<AssistantConsumerOptions>>().Value.Consumer;
+        var plugin = services.GetRequiredService<IOptions<AssistantPluginOptions>>().Value.Plugin;
 
         // A shared conversation has nowhere to start over TO. Its key is derived from the place it
         // happens in, so the next thing said there resolves back to the same key however many ids are
@@ -70,7 +70,7 @@ internal static class BaselineCommandHandlers
                     new { error = $"Clearing a shared conversation needs {clearSharedAction}." },
                     statusCode: StatusCodes.Status403Forbidden);
 
-            await conversations.ResetAsync(consumer, run.Conversation.Key, ct);
+            await conversations.ResetAsync(plugin, run.Conversation.Key, ct);
             return Results.Ok(new CommandResultDto(
                 run.Command.Name, "Cleared this conversation. I've forgotten what we were talking about."));
         }
@@ -86,13 +86,13 @@ internal static class BaselineCommandHandlers
         // asking for it to be brought into being. Typed INTO a conversation that has been spoken in,
         // "start a fresh conversation" has to mean a different one, so the assistant names it and the
         // surface follows: the answer always says which conversation is now the fresh one.
-        var started = (await conversations.GetHistoryAsync(consumer, run.Conversation.Key, ct)).Count == 0
+        var started = (await conversations.GetHistoryAsync(plugin, run.Conversation.Key, ct)).Count == 0
             ? chatId
             : Guid.NewGuid().ToString("N");
 
         var callers = services.GetRequiredService<IAssistantCallers>();
         var fresh = callers.Conversation(run.Http, run.Caller, started);
-        await conversations.CreateConversationAsync(consumer, fresh.Key, ct);
+        await conversations.CreateConversationAsync(plugin, fresh.Key, ct);
 
         // The conversation itself rides the answer, not only its id, read back by the host as its
         // listing states it — so the surface that asked adopts the identical row every other surface
@@ -106,9 +106,9 @@ internal static class BaselineCommandHandlers
     public static async Task<IResult> Compact(CommandInvocation run, CancellationToken ct)
     {
         var services = run.Http.RequestServices;
-        var consumer = services.GetRequiredService<IOptions<AssistantConsumerOptions>>().Value.Consumer;
+        var plugin = services.GetRequiredService<IOptions<AssistantPluginOptions>>().Value.Plugin;
         var result = await services.GetRequiredService<IConversationCompactor>()
-            .CompactAsync(consumer, run.Conversation.Key, ct);
+            .CompactAsync(plugin, run.Conversation.Key, ct);
         if (result.IsFailure)
             return Results.Problem(result.Error, statusCode: StatusCodes.Status502BadGateway);
 
@@ -130,12 +130,12 @@ internal static class BaselineCommandHandlers
     {
         var services = run.Http.RequestServices;
         var conversations = services.GetRequiredService<IConversationStore>();
-        var consumer = services.GetRequiredService<IOptions<AssistantConsumerOptions>>().Value.Consumer;
+        var plugin = services.GetRequiredService<IOptions<AssistantPluginOptions>>().Value.Plugin;
         var thinkDefault = services.GetRequiredService<IOptions<LlmBackendOptions>>().Value.Think;
 
-        var standing = (await conversations.GetPreferencesAsync(consumer, run.Conversation.Key, ct)).Think ?? thinkDefault;
+        var standing = (await conversations.GetPreferencesAsync(plugin, run.Conversation.Key, ct)).Think ?? thinkDefault;
         var next = run.Requested ?? !standing;
-        await conversations.SetPreferencesAsync(consumer, run.Conversation.Key, new ConversationPreferences(next, null), ct);
+        await conversations.SetPreferencesAsync(plugin, run.Conversation.Key, new ConversationPreferences(next, null), ct);
         await services.GetRequiredService<IAssistantConversationEvents>()
             .SwitchesChangedAsync(run.Caller, run.Conversation, run.Origin, ct);
 

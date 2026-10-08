@@ -7,8 +7,10 @@ namespace TheKrystalShip.Llm.Interfaces;
 /// back into the conversation: its <see cref="ToolOutput.Summary"/> is the model-facing result
 /// string, plus an optional surface-facing <see cref="ToolOutput.Data"/> card the loop carries
 /// opaquely to a streaming consumer (never shown to the model). Implementations must never throw:
-/// execution failures (unknown tool, bad arguments, backend errors) are returned as result
-/// summaries so the model can recover within the agent loop.
+/// execution failures (backend errors, a target that does not exist) are returned as result
+/// summaries so the model can recover within the agent loop, and are marked with
+/// <see cref="ToolOutput.IsError"/> (<see cref="ToolOutput.Failure"/> builds one). The loop has
+/// already refused calls to tools that are not offered and arguments that break the tool's schema.
 ///
 /// A summary-only tool can still <c>return "…";</c> directly — <see cref="ToolOutput"/>'s implicit
 /// <see cref="string"/> conversion keeps those call sites unchanged.

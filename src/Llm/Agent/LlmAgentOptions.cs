@@ -17,14 +17,23 @@ public class LlmAgentOptions
     public int MaxIterations { get; set; } = 25;
 
     /// <summary>
-    /// Tool outputs are truncated to this many characters before being fed back to
-    /// the model, to protect the context window.
+    /// Tool outputs are cut to this many characters, at a line break, before being fed back to the
+    /// model, to protect the context window. A tool whose definition sets
+    /// <see cref="Models.LlmToolDefinition.ResultLimit"/> uses that instead.
     /// </summary>
     public int MaxToolOutputChars { get; set; } = 1500;
 
     /// <summary>
-    /// Reply returned when the loop hits <see cref="MaxIterations"/> without the
-    /// model producing a final text answer.
+    /// What the model is told when the turn reaches <see cref="MaxIterations"/>. The loop then runs one
+    /// more step with no tools offered, and that step's text is the reply.
+    /// </summary>
+    public string IterationLimitNote { get; set; } =
+        "The step limit for this turn is reached, so no more tools are available. Answer now with what you "
+        + "have: say what you found and done, and what is still missing.";
+
+    /// <summary>
+    /// Reply returned when the loop hits <see cref="MaxIterations"/> and the final step, taken without
+    /// tools, also produces no text.
     /// </summary>
     public string IterationLimitReply { get; set; } =
         "I wasn't able to finish that after a few steps — could you rephrase or break it down?";

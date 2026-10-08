@@ -5,52 +5,52 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
-/// A <see cref="SqliteConversationStore"/> read as one consumer, with its calls made synchronous. The
+/// A <see cref="SqliteConversationStore"/> read as one plugin, with its calls made synchronous. The
 /// store's work is synchronous underneath its async surface, so a test can state what it asserts without
-/// an <c>await</c> on every line; the consumer is fixed per instance, so a test of scoping builds two over
+/// an <c>await</c> on every line; the plugin is fixed per instance, so a test of scoping builds two over
 /// one file.
 /// </summary>
-internal sealed class SyncConversationStore(IConversationStore store, string consumer)
+internal sealed class SyncConversationStore(IConversationStore store, string plugin)
 {
 
     public IReadOnlyList<ConversationSummary> ListConversations(string scopeKey, bool includeDeleted = false) =>
-        store.ListConversationsAsync(consumer, scopeKey, includeDeleted).GetAwaiter().GetResult();
+        store.ListConversationsAsync(plugin, scopeKey, includeDeleted).GetAwaiter().GetResult();
 
     public IReadOnlyList<ConversationActor> ListActors(string surfacePrefix) =>
-        store.ListActorsAsync(consumer, surfacePrefix).GetAwaiter().GetResult();
+        store.ListActorsAsync(plugin, surfacePrefix).GetAwaiter().GetResult();
 
     public ConversationStats GetStats(string surfacePrefix) =>
-        store.GetStatsAsync(consumer, surfacePrefix).GetAwaiter().GetResult();
+        store.GetStatsAsync(plugin, surfacePrefix).GetAwaiter().GetResult();
 
     public IReadOnlyList<ConversationEntry> GetHistory(string conversationId) =>
-        store.GetHistoryAsync(consumer, conversationId).GetAwaiter().GetResult();
+        store.GetHistoryAsync(plugin, conversationId).GetAwaiter().GetResult();
 
     public IReadOnlyList<LlmMessage> GetModelContext(string conversationId, bool attributeSpeakers = false) =>
-        store.GetModelContextAsync(consumer, conversationId, attributeSpeakers).GetAwaiter().GetResult();
+        store.GetModelContextAsync(plugin, conversationId, attributeSpeakers).GetAwaiter().GetResult();
 
     public long AppendTurn(ConversationTurnRecord turn) =>
-        store.AppendTurnAsync(consumer, turn).GetAwaiter().GetResult();
+        store.AppendTurnAsync(plugin, turn).GetAwaiter().GetResult();
 
     public void AddCheckpoint(string conversationId, string summary) =>
-        store.AddCheckpointAsync(consumer, conversationId, summary).GetAwaiter().GetResult();
+        store.AddCheckpointAsync(plugin, conversationId, summary).GetAwaiter().GetResult();
 
     public void Reset(string conversationId) =>
-        store.ResetAsync(consumer, conversationId).GetAwaiter().GetResult();
+        store.ResetAsync(plugin, conversationId).GetAwaiter().GetResult();
 
     public void SoftDelete(string conversationId) =>
-        store.SoftDeleteAsync(consumer, conversationId).GetAwaiter().GetResult();
+        store.SoftDeleteAsync(plugin, conversationId).GetAwaiter().GetResult();
 
     public bool SetTurnFeedback(string conversationId, long turnId, TurnFeedbackRating? rating, string? note) =>
-        store.SetTurnFeedbackAsync(consumer, conversationId, turnId, rating, note).GetAwaiter().GetResult();
+        store.SetTurnFeedbackAsync(plugin, conversationId, turnId, rating, note).GetAwaiter().GetResult();
 
     public ConversationPreferences GetPreferences(string conversationId) =>
-        store.GetPreferencesAsync(consumer, conversationId).GetAwaiter().GetResult();
+        store.GetPreferencesAsync(plugin, conversationId).GetAwaiter().GetResult();
 
     public void SetPreferences(string conversationId, ConversationPreferences delta) =>
-        store.SetPreferencesAsync(consumer, conversationId, delta).GetAwaiter().GetResult();
+        store.SetPreferencesAsync(plugin, conversationId, delta).GetAwaiter().GetResult();
 
     public bool CreateConversation(string conversationId) =>
-        store.CreateConversationAsync(consumer, conversationId).GetAwaiter().GetResult();
+        store.CreateConversationAsync(plugin, conversationId).GetAwaiter().GetResult();
 }
 
 /// <summary>An <see cref="IMemoryStore"/> with its calls made synchronous, for the same reason.</summary>

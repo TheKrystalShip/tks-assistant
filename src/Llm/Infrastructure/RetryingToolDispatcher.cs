@@ -52,9 +52,9 @@ public class RetryingToolDispatcher : IToolDispatcher
             }
             catch (Exception ex)
             {
-                return IsTransient(ex)
-                    ? $"Error: the '{call.Name}' tool failed after {attempts} attempts: {ex.Message}"
-                    : $"Error: the '{call.Name}' tool failed: {ex.Message}";
+                return ToolOutput.Failure(IsTransient(ex)
+                    ? $"the '{call.Name}' tool failed after {attempts} attempts: {ex.Message}"
+                    : $"the '{call.Name}' tool failed: {ex.Message}");
             }
         }
     }

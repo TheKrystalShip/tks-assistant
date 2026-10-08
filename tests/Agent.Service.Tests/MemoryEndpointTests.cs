@@ -223,9 +223,9 @@ public sealed class MemoryEndpointTests : IAsyncLifetime
 
         var stored = await Store.GetAsync("web:writing-user", "preferred-game");
         stored.Should().NotBeNull();
-        // The host's own consumer name is recorded as the one that made it, and rides the listing.
-        stored!.Consumer.Should().Be("assistant");
-        listed!.Single().Consumer.Should().Be("assistant");
+        // The host's own plugin name is recorded as the one that made it, and rides the listing.
+        stored!.Plugin.Should().Be("assistant");
+        listed!.Single().Plugin.Should().Be("assistant");
     }
 
     [Fact]

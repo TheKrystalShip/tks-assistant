@@ -50,6 +50,13 @@ public sealed record LlmToolDefinition(Tool Tool, string Description, JsonElemen
     public string Name => Tool.Name;
 
     /// <summary>
+    /// The most characters of this tool's result the model is shown, cut at a line break with a footer
+    /// saying how much was left out. When null, <see cref="Agent.LlmAgentOptions.MaxToolOutputChars"/>
+    /// applies. A tool that pages its own output declares the page it returns here.
+    /// </summary>
+    public int? ResultLimit { get; init; }
+
+    /// <summary>
     /// The schema's top-level properties as a flat list, for a surface that lists a tool's parameters.
     /// A parameter whose schema has no <c>type</c> reads as a string.
     /// </summary>

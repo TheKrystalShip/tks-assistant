@@ -35,13 +35,16 @@ public enum TurnOutcome
 /// <see cref="Card"/> are raw JSON, stored and read back as they were handed over.
 /// <see cref="DurationMs"/> is analysis-only (the §5·a projection omits it). A refused call carries the
 /// refusal string as its <see cref="Summary"/> with a zero duration (it never reached the dispatcher).
+/// <see cref="IsError"/> is set when the call failed or the loop declined to run it (an unknown tool,
+/// input the schema rejects, a call repeated too often).
 /// </summary>
 public sealed record RecordedToolCall(
     Tool Name,
     JsonElement Arguments,
     string Summary,
     long DurationMs,
-    JsonElement? Card = null);
+    JsonElement? Card = null,
+    bool IsError = false);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

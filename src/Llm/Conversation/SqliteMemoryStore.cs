@@ -13,7 +13,7 @@ namespace TheKrystalShip.Llm.Conversation;
 /// resolved latest-wins per <c>(person, key)</c>. Rewriting a memory appends; forgetting one appends;
 /// nothing is ever updated or deleted in place, so the log keeps what a memory used to say.
 /// <para>
-/// A memory belongs to a person and is read by every consumer; the consumer that wrote it is recorded
+/// A memory belongs to a person and is read by every plugin; the plugin that wrote it is recorded
 /// on its entry and returned with it. The store shares the conversation store's database file
 /// (<see cref="ConversationOptions.DatabasePath"/>) — one file holds this assistant's whole durable
 /// state, as it already does for the pending confirmations and the session registry. Each call opens a
@@ -79,7 +79,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
             CREATE TABLE IF NOT EXISTS memory_entries (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 person      TEXT    NOT NULL,
-                consumer    TEXT    NOT NULL,
+                plugin    TEXT    NOT NULL,
                 memory_key  TEXT    NOT NULL,
                 kind        TEXT    NOT NULL,
                 created_at  TEXT    NOT NULL,
@@ -93,13 +93,13 @@ public sealed class SqliteMemoryStore : IMemoryStore
 
     /// <summary>
     /// The row that stands for each of a person's keys: the newest entry per key, whatever its kind
-    /// and whichever consumer wrote it. A tombstone winning is how a forgotten memory disappears
+    /// and whichever plugin wrote it. A tombstone winning is how a forgotten memory disappears
     /// without anything being removed, and a write winning over a tombstone is how re-remembering
     /// works — one ordering, both behaviours. Expects a <c>$person</c> parameter.
     /// </summary>
     private const string StandingSql =
         """
-        SELECT memory_key, kind, created_at, payload, consumer,
+        SELECT memory_key, kind, created_at, payload, plugin,
                ROW_NUMBER() OVER (PARTITION BY memory_key ORDER BY id DESC) AS rn
         FROM memory_entries
         WHERE person = $person
@@ -146,7 +146,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
             $"""
-             SELECT memory_key, kind, created_at, payload, consumer FROM (
+             SELECT memory_key, kind, created_at, payload, plugin FROM (
                  {StandingSql}
              ) WHERE rn = 1 AND kind = $write
              ORDER BY created_at DESC, memory_key;
@@ -176,7 +176,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         // does. Reading only the newest is why forgetting never has to find the writes it hides.
         cmd.CommandText =
             """
-            SELECT kind, created_at, payload, consumer FROM memory_entries
+            SELECT kind, created_at, payload, plugin FROM memory_entries
             WHERE person = $person AND memory_key = $key
             ORDER BY id DESC LIMIT 1;
             """;
@@ -195,8 +195,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
         if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(memory.Key))
             return false;
 
-        if (string.IsNullOrWhiteSpace(memory.Consumer))
-            throw new ArgumentException("A memory records the consumer that made it.", nameof(memory));
+        if (string.IsNullOrWhiteSpace(memory.Plugin))
+            throw new ArgumentException("A memory records the plugin that made it.", nameof(memory));
 
         lock (_writeGate)
         {
@@ -207,7 +207,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
             if (Get(person, memory.Key) is null && Count(person) >= _options.MaxPerOwner)
                 return false;
 
-            Insert(person, memory.Consumer, memory.Key, KindWrite, memory.WrittenAt,
+            Insert(person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
                 JsonSerializer.Serialize(
                     new MemoryPayload(memory.Summary, memory.Body, memory.Origin), StoreJsonContext.Default.MemoryPayload));
             return true;
@@ -255,7 +255,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
     /// than throwing: one unreadable row must not take out the listing that carries every other
     /// memory the person has.
     /// </summary>
-    private static MemoryRecord? Read(string key, string createdAt, string payload, string consumer)
+    private static MemoryRecord? Read(string key, string createdAt, string payload, string plugin)
     {
         MemoryPayload? stored;
         try
@@ -271,21 +271,21 @@ public sealed class SqliteMemoryStore : IMemoryStore
             return null;
 
         var writtenAt = DateTimeOffset.TryParse(createdAt, out var parsed) ? parsed : DateTimeOffset.MinValue;
-        return new MemoryRecord(key, stored.Summary, stored.Body, writtenAt, stored.Origin, consumer);
+        return new MemoryRecord(key, stored.Summary, stored.Body, writtenAt, stored.Origin, plugin);
     }
 
     private void Insert(
-        string person, string consumer, string key, string kind, DateTimeOffset createdAt, string payload)
+        string person, string plugin, string key, string kind, DateTimeOffset createdAt, string payload)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
             """
-            INSERT INTO memory_entries (person, consumer, memory_key, kind, created_at, payload)
-            VALUES ($person, $consumer, $key, $kind, $createdAt, $payload);
+            INSERT INTO memory_entries (person, plugin, memory_key, kind, created_at, payload)
+            VALUES ($person, $plugin, $key, $kind, $createdAt, $payload);
             """;
         cmd.Parameters.AddWithValue("$person", person);
-        cmd.Parameters.AddWithValue("$consumer", consumer);
+        cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$kind", kind);
         cmd.Parameters.AddWithValue("$createdAt", createdAt.ToString("O"));

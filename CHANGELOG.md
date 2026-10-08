@@ -3,6 +3,36 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 3.1.0
+
+- Tool calls are repaired before they are gated or dispatched. A name differing from an offered
+  tool's only in case is mapped to it, and the arguments are coerced against the tool's JSON Schema:
+  a numeric string becomes the number for an `integer` or `number` property, `"true"`/`"false"` become
+  booleans, a string holding a JSON array or object becomes it, a scalar for an `array` property
+  becomes a one-element array, a number or boolean for a `string` property becomes its text, and a
+  null for an optional property is dropped. A value the schema does not allow and that none of these
+  fit is kept as sent. The coerced call is validated for required properties, types, `enum`
+  membership, `items` and `additionalProperties`.
+- A call to a tool that is not offered, one whose input still fails validation, and the third identical
+  call in a row are not dispatched and never fail the turn. The model is answered with an `Error:`
+  result: an unknown tool lists the tools offered, a rejected input lists each problem and asks for a
+  rewrite, a repeat says it was already made. The gate sees only calls that passed.
+- At `LlmAgentOptions.MaxIterations` the model is told the step limit is reached
+  (`IterationLimitNote`) and takes one more step with no tools offered; its text is the reply, passed
+  through the turn's reply review, and the turn is recorded as `CapHit`. `IterationLimitReply` is the
+  reply only when that step says nothing or fails.
+- One truncation for every tool result: whole lines within `LlmToolDefinition.ResultLimit`
+  (`MaxToolOutputChars` when unset), ending in a footer that states how many characters were left out
+  and that the tool can be called again for the rest.
+- `ToolOutput.IsError` (and `ToolOutput.Failure`) marks a failed call. It rides
+  `AgentEvent.ToolIsError` and `RecordedToolCall.IsError`, is set on every result the loop writes
+  itself and on `RetryingToolDispatcher`'s give-up results, and counts as a failure in the store's
+  tool statistics beside the `Error:` lead.
+- The vocabulary is plugin: the central service is the harness and a product is a plugin to it.
+  `AgentTurn.Plugin`, `MemoryRecord.Plugin`, the `plugin` column of the conversation and memory
+  stores, and the `plugin` parameter of the store and compactor calls name whose conversation or note
+  it is. The schema version is unchanged.
+
 ## TheKrystalShip.Llm 3.0.0
 
 - One loop. `LlmAgent.RunStreamAsync` is the implementation and `RunAsync` reads its answer off the
@@ -22,11 +52,11 @@ a heading names the package it belongs to.
   backend's id when it gives one (`Id`), `LlmMessage.ToolCallId` names the call a result answers, and
   the llama.cpp request pairs results with calls by that id, falling back to the tool name.
 - **Breaking:** `IConversationStore` and `IMemoryStore` are asynchronous, and `ConversationCompactor`
-  and `ContextCompaction` take the consumer. A conversation is the pair (consumer, conversation id):
-  every store call names the consumer it acts for, listing, history, checkpoints, preferences,
-  feedback and statistics included, and `AgentTurn.Consumer` is required.
-- **Breaking:** memory is keyed by person, an opaque subject string. `MemoryRecord.Consumer` records
-  which consumer wrote a note; reading a person's memories returns every consumer's, and the cap counts
+  and `ContextCompaction` take the plugin. A conversation is the pair (plugin, conversation id):
+  every store call names the plugin it acts for, listing, history, checkpoints, preferences,
+  feedback and statistics included, and `AgentTurn.Plugin` is required.
+- **Breaking:** memory is keyed by person, an opaque subject string. `MemoryRecord.Plugin` records
+  which plugin wrote a note; reading a person's memories returns every plugin's, and the cap counts
   all of them.
 - The conversation and memory stores serialize through a source-generated context, with enums as
   camelCase names. The database file carries a schema version in `PRAGMA user_version`: a file written

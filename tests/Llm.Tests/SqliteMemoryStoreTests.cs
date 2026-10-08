@@ -17,7 +17,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"kgsm-mem-store-{Guid.NewGuid():N}.db");
 
-    private const string TestConsumer = "tests";
+    private const string TestPlugin = "tests";
 
     private SyncMemoryStore Create(int maxPerOwner = 64) =>
         new(new SqliteMemoryStore(
@@ -31,8 +31,8 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     private static MemoryRecord Memory(string key, string summary = "a summary", string body = "a body",
-        string? origin = "web:alice:chat1", string consumer = TestConsumer) =>
-        new(key, summary, body, DateTimeOffset.UtcNow, origin, consumer);
+        string? origin = "web:alice:chat1", string plugin = TestPlugin) =>
+        new(key, summary, body, DateTimeOffset.UtcNow, origin, plugin);
 
     [Fact]
     public void UnknownOwner_RemembersNothing()
@@ -174,8 +174,8 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     public void List_IsNewestWrittenFirst()
     {
         var store = Create();
-        var older = new MemoryRecord("older", "Older.", "b", DateTimeOffset.UtcNow.AddDays(-2), null, TestConsumer);
-        var newer = new MemoryRecord("newer", "Newer.", "b", DateTimeOffset.UtcNow, null, TestConsumer);
+        var older = new MemoryRecord("older", "Older.", "b", DateTimeOffset.UtcNow.AddDays(-2), null, TestPlugin);
+        var newer = new MemoryRecord("newer", "Newer.", "b", DateTimeOffset.UtcNow, null, TestPlugin);
         store.Write("web:alice", older);
         store.Write("web:alice", newer);
 
@@ -210,55 +210,55 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     /// <summary>
-    /// A person's memory is one set for every consumer: whichever consumer asks reads all of it, each
-    /// note tagged with the consumer that wrote it.
+    /// A person's memory is one set for every plugin: whichever plugin asks reads all of it, each
+    /// note tagged with the plugin that wrote it.
     /// </summary>
     [Fact]
-    public void ReadingAPersonsMemories_ReturnsEveryConsumersNotes_TaggedWithTheirSource()
+    public void ReadingAPersonsMemories_ReturnsEveryPluginsNotes_TaggedWithTheirSource()
     {
         var store = Create();
-        store.Write("sub-1", Memory("kgsm-pref", "Tests with Factorio.", consumer: "kgsm"));
-        store.Write("sub-1", Memory("movie-pref", "Likes subtitles on.", consumer: "moviebot"));
+        store.Write("sub-1", Memory("kgsm-pref", "Tests with Factorio.", plugin: "kgsm"));
+        store.Write("sub-1", Memory("movie-pref", "Likes subtitles on.", plugin: "moviebot"));
 
         var listed = store.List("sub-1");
 
         listed.Should().HaveCount(2);
-        listed.Single(m => m.Key == "kgsm-pref").Consumer.Should().Be("kgsm");
-        listed.Single(m => m.Key == "movie-pref").Consumer.Should().Be("moviebot");
-        store.Get("sub-1", "movie-pref")!.Consumer.Should().Be("moviebot");
+        listed.Single(m => m.Key == "kgsm-pref").Plugin.Should().Be("kgsm");
+        listed.Single(m => m.Key == "movie-pref").Plugin.Should().Be("moviebot");
+        store.Get("sub-1", "movie-pref")!.Plugin.Should().Be("moviebot");
         store.Count("sub-1").Should().Be(2);
     }
 
     [Fact]
-    public void ARewrite_ByAnotherConsumer_SupersedesTheKey_AndTakesOverItsSource()
+    public void ARewrite_ByAnotherPlugin_SupersedesTheKey_AndTakesOverItsSource()
     {
         var store = Create();
-        store.Write("sub-1", Memory("language", "Prefers English.", consumer: "kgsm"));
-        store.Write("sub-1", Memory("language", "Prefers Spanish.", consumer: "moviebot"));
+        store.Write("sub-1", Memory("language", "Prefers English.", plugin: "kgsm"));
+        store.Write("sub-1", Memory("language", "Prefers Spanish.", plugin: "moviebot"));
 
         var standing = store.List("sub-1").Should().ContainSingle().Subject;
         standing.Summary.Should().Be("Prefers Spanish.");
-        standing.Consumer.Should().Be("moviebot");
+        standing.Plugin.Should().Be("moviebot");
     }
 
     [Fact]
-    public void TheCap_CountsAPersonsNotesAcrossConsumers()
+    public void TheCap_CountsAPersonsNotesAcrossPlugins()
     {
         var store = Create(maxPerOwner: 2);
-        store.Write("sub-1", Memory("a", consumer: "kgsm")).Should().BeTrue();
-        store.Write("sub-1", Memory("b", consumer: "moviebot")).Should().BeTrue();
+        store.Write("sub-1", Memory("a", plugin: "kgsm")).Should().BeTrue();
+        store.Write("sub-1", Memory("b", plugin: "moviebot")).Should().BeTrue();
 
-        store.Write("sub-1", Memory("c", consumer: "kgsm")).Should().BeFalse();
+        store.Write("sub-1", Memory("c", plugin: "kgsm")).Should().BeFalse();
         // A rewrite adds nothing to the count, so a person at the cap can still correct a note, whoever
         // wrote it first.
-        store.Write("sub-1", Memory("b", "Corrected.", consumer: "kgsm")).Should().BeTrue();
+        store.Write("sub-1", Memory("b", "Corrected.", plugin: "kgsm")).Should().BeTrue();
     }
 
     [Fact]
-    public void AMemoryWithNoConsumer_IsRefused()
+    public void AMemoryWithNoPlugin_IsRefused()
     {
         var store = Create();
-        var act = () => store.Write("sub-1", Memory("a", consumer: ""));
+        var act = () => store.Write("sub-1", Memory("a", plugin: ""));
         act.Should().Throw<ArgumentException>();
     }
 

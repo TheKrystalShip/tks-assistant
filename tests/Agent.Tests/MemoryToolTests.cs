@@ -13,11 +13,11 @@ public sealed class MemoryToolTests
 {
     private static readonly MemoryToolNames Names = new("remember", "forget", "recall");
 
-    private const string Consumer = "kgsm";
+    private const string Plugin = "kgsm";
 
     private readonly InMemoryMemoryStore _memories = new(maxPerPerson: 3);
 
-    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxPerOwner = 3, MaxSummaryLength = 200 }, Consumer);
+    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxPerOwner = 3, MaxSummaryLength = 200 }, Plugin);
 
     // The in-memory store completes every call before it returns, so a test can read the answer directly.
     private string Remember(params (string Key, string? Value)[] args) =>
@@ -182,17 +182,17 @@ public sealed class MemoryToolTests
     }
 
     [Fact]
-    public void AMemoryTheToolWrites_RecordsTheConsumerItRunsFor()
+    public void AMemoryTheToolWrites_RecordsThePluginItRunsFor()
     {
         using var _ = MemoryOwner.BeginTurn("sub-1");
 
         Remember(("key", "game"), ("summary", "Factorio."));
 
-        _memories.Get("sub-1", "game")!.Consumer.Should().Be(Consumer);
+        _memories.Get("sub-1", "game")!.Plugin.Should().Be(Plugin);
     }
 
     [Fact]
-    public async Task AMemoryAnotherConsumerWrote_IsRecalled_AndSaysWhoseItWas()
+    public async Task AMemoryAnotherPluginWrote_IsRecalled_AndSaysWhoseItWas()
     {
         await _memories.WriteAsync("sub-1",
             new MemoryRecord("subs", "Wants subtitles on.", "", DateTimeOffset.UtcNow, null, "moviebot"));

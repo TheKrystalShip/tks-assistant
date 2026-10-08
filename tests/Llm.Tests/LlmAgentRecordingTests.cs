@@ -38,11 +38,11 @@ public class LlmAgentRecordingTests
 
     private static AgentTurn Turn() => new()
     {
-        Consumer = "tests",
+        Plugin = "tests",
         ConversationId = Conversation,
         UserPrompt = "do the thing",
         SystemPrompt = "system",
-        Tools = Array.Empty<LlmToolDefinition>(),
+        Tools = TestTools.Permissive,
         Gate = null,
     };
 

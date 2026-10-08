@@ -30,8 +30,8 @@ namespace TheKrystalShip.Llm.Models;
 /// entering one by hand). Provenance only: it answers "where did it learn that" for a surface showing
 /// the memory, and nothing resolves a person from it.
 /// </param>
-/// <param name="Consumer">
-/// The consumer that wrote it. A person's memory is one set shared by every consumer, so this is how a
+/// <param name="Plugin">
+/// The plugin that wrote it. A person's memory is one set shared by every plugin, so this is how a
 /// surface says which product a note came from; it is never a filter on who may read it.
 /// </param>
 public sealed record MemoryRecord(
@@ -40,4 +40,4 @@ public sealed record MemoryRecord(
     string Body,
     DateTimeOffset WrittenAt,
     string? Origin,
-    string Consumer);
+    string Plugin);

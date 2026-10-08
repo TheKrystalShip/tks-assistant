@@ -20,8 +20,8 @@ namespace TheKrystalShip.Llm.Conversation;
 /// serialised through a process lock (SQLite is single-writer) while WAL lets reads run concurrently.
 /// </para>
 /// <para>
-/// Every entry carries the consumer that owns its conversation, and every query is scoped to one, so
-/// a conversation is the pair (consumer, conversation id). SQLite performs its work synchronously on
+/// Every entry carries the plugin that owns its conversation, and every query is scoped to one, so
+/// a conversation is the pair (plugin, conversation id). SQLite performs its work synchronously on
 /// the calling thread; the async methods complete before they return and honour only a cancellation
 /// requested before the call.
 /// </para>
@@ -94,24 +94,24 @@ public sealed class SqliteConversationStore : IConversationStore
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS conversation_entries (
                 id              INTEGER PRIMARY KEY AUTOINCREMENT,
-                consumer        TEXT    NOT NULL,
+                plugin        TEXT    NOT NULL,
                 conversation_id TEXT    NOT NULL,
                 kind            TEXT    NOT NULL,
                 created_at      TEXT    NOT NULL,
                 payload         TEXT    NOT NULL
             );
             CREATE INDEX IF NOT EXISTS ix_conversation
-                ON conversation_entries (consumer, conversation_id, id);
+                ON conversation_entries (plugin, conversation_id, id);
             """;
         cmd.ExecuteNonQuery();
     }
 
-    // A conversation belongs to a consumer; an empty one would file a transcript under nobody, where
+    // A conversation belongs to a plugin; an empty one would file a transcript under nobody, where
     // it could never be listed or read back by the product that held it.
-    private static string Required(string consumer) =>
-        string.IsNullOrWhiteSpace(consumer)
-            ? throw new ArgumentException("A conversation needs the consumer it belongs to.", nameof(consumer))
-            : consumer;
+    private static string Required(string plugin) =>
+        string.IsNullOrWhiteSpace(plugin)
+            ? throw new ArgumentException("A conversation needs the plugin it belongs to.", nameof(plugin))
+            : plugin;
 
     // The store's work is synchronous, so a call completes before it returns. A failure is carried on
     // the returned task, as an async method would carry it, rather than thrown at the call site.
@@ -147,68 +147,68 @@ public sealed class SqliteConversationStore : IConversationStore
     }
 
     public Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
-        string consumer, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => ListConversations(Required(consumer), scopeKey, includeDeleted));
+        string plugin, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListConversations(Required(plugin), scopeKey, includeDeleted));
 
     public Task<IReadOnlyList<ConversationActor>> ListActorsAsync(
-        string consumer, string surfacePrefix, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => ListActors(Required(consumer), surfacePrefix));
+        string plugin, string surfacePrefix, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListActors(Required(plugin), surfacePrefix));
 
     public Task<ConversationStats> GetStatsAsync(
-        string consumer, string surfacePrefix, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => GetStats(Required(consumer), surfacePrefix));
+        string plugin, string surfacePrefix, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetStats(Required(plugin), surfacePrefix));
 
     public Task<IReadOnlyList<ConversationEntry>> GetHistoryAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete<IReadOnlyList<ConversationEntry>>(
-            cancellationToken, () => LoadEntries(Required(consumer), conversationId));
+            cancellationToken, () => LoadEntries(Required(plugin), conversationId));
 
     public Task<IReadOnlyList<LlmMessage>> GetModelContextAsync(
-        string consumer, string conversationId, bool attributeSpeakers = false,
+        string plugin, string conversationId, bool attributeSpeakers = false,
         CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => GetModelContext(Required(consumer), conversationId, attributeSpeakers));
+        Complete(cancellationToken, () => GetModelContext(Required(plugin), conversationId, attributeSpeakers));
 
     public Task<long> AppendTurnAsync(
-        string consumer, ConversationTurnRecord turn, CancellationToken cancellationToken = default) =>
+        string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Insert(
-            Required(consumer), turn.ConversationId, KindTurn, turn.CompletedAt,
+            Required(plugin), turn.ConversationId, KindTurn, turn.CompletedAt,
             JsonSerializer.Serialize(turn, StoreJsonContext.Default.ConversationTurnRecord)));
 
     public Task AddCheckpointAsync(
-        string consumer, string conversationId, string summary, CancellationToken cancellationToken = default) =>
+        string plugin, string conversationId, string summary, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () =>
-            Insert(Required(consumer), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary));
+            Insert(Required(plugin), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary));
 
-    public Task ResetAsync(string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+    public Task ResetAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         // A checkpoint carrying nothing. Compaction folds the history into a summary and replays that;
         // this folds it into silence — the same boundary, the same append, and one code path deciding
         // where a replay begins.
         Complete(cancellationToken, () =>
-            Insert(Required(consumer), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, string.Empty));
+            Insert(Required(plugin), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, string.Empty));
 
-    public Task SoftDeleteAsync(string consumer, string conversationId, CancellationToken cancellationToken = default) =>
+    public Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         // Append-only tombstone: hides the conversation from ListConversations while keeping every turn
         // in the log. The payload is empty — the marker's kind and position (newest id) are all that matter.
         Complete(cancellationToken, () =>
-            Insert(Required(consumer), conversationId, KindDeleted, DateTimeOffset.UtcNow, string.Empty));
+            Insert(Required(plugin), conversationId, KindDeleted, DateTimeOffset.UtcNow, string.Empty));
 
     public Task<bool> SetTurnFeedbackAsync(
-        string consumer, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
+        string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => SetTurnFeedback(Required(consumer), conversationId, turnId, rating, note));
+        Complete(cancellationToken, () => SetTurnFeedback(Required(plugin), conversationId, turnId, rating, note));
 
     public Task<ConversationPreferences> GetPreferencesAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => GetPreferences(Required(consumer), conversationId));
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetPreferences(Required(plugin), conversationId));
 
     public Task SetPreferencesAsync(
-        string consumer, string conversationId, ConversationPreferences delta,
+        string plugin, string conversationId, ConversationPreferences delta,
         CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => SetPreferences(Required(consumer), conversationId, delta));
+        Complete(cancellationToken, () => SetPreferences(Required(plugin), conversationId, delta));
 
     public Task<bool> CreateConversationAsync(
-        string consumer, string conversationId, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => CreateConversation(Required(consumer), conversationId));
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => CreateConversation(Required(plugin), conversationId));
 
     // The actor namespace of a conversation id: everything up to its SECOND ':' — {surface}:{user} —
     // or the whole id when it carries no chat segment (the bare per-user conversation). Derived from
@@ -241,7 +241,7 @@ public sealed class SqliteConversationStore : IConversationStore
     // The verdict that stands for each rated turn: the newest feedback row per turn id, since re-rating
     // appends rather than rewrites. A cleared verdict is the newest row too and carries a null rating,
     // which is how un-rating resolves back to "no verdict". Turn ids are log-wide unique, so partitioning
-    // by the id alone is enough. Expects $feedback and $consumer plus a scope predicate supplied by the
+    // by the id alone is enough. Expects $feedback and $plugin plus a scope predicate supplied by the
     // caller.
     private const string LatestVerdictSql =
         """
@@ -252,10 +252,10 @@ public sealed class SqliteConversationStore : IConversationStore
                created_at                        AS rated_at,
                ROW_NUMBER() OVER (PARTITION BY json_extract(payload, '$.turnId') ORDER BY id DESC) AS rn
         FROM conversation_entries
-        WHERE kind = $feedback AND consumer = $consumer
+        WHERE kind = $feedback AND plugin = $plugin
         """;
 
-    private IReadOnlyList<ConversationSummary> ListConversations(string consumer, string scopeKey, bool includeDeleted)
+    private IReadOnlyList<ConversationSummary> ListConversations(string plugin, string scopeKey, bool includeDeleted)
     {
         // Match the scope key itself (the bare per-user conversation) OR its ":"-children (per-chat ids).
         // scopeKey is surface:userId — neither segment carries a LIKE wildcard (% or _), so the pattern
@@ -281,7 +281,7 @@ public sealed class SqliteConversationStore : IConversationStore
                 $"""
                 (SELECT json_extract(p.payload, '$.{field}')
                  FROM conversation_entries p
-                 WHERE p.consumer = $consumer
+                 WHERE p.plugin = $plugin
                    AND p.conversation_id = conversation_entries.conversation_id
                    AND p.kind = $preference
                    AND json_extract(p.payload, '$.{field}') IS NOT NULL
@@ -313,7 +313,7 @@ public sealed class SqliteConversationStore : IConversationStore
                        -- The newest name any turn recorded; null when none carries one.
                        (SELECT json_extract(n.payload, '$.userDisplay')
                         FROM conversation_entries n
-                        WHERE n.consumer = $consumer
+                        WHERE n.plugin = $plugin
                           AND n.conversation_id = conversation_entries.conversation_id
                           AND n.kind = $turn
                           AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
@@ -321,12 +321,12 @@ public sealed class SqliteConversationStore : IConversationStore
                        {StandingSwitch("think")} AS think,
                        {StandingSwitch("autorun")} AS autorun
                 FROM conversation_entries
-                WHERE consumer = $consumer AND (conversation_id = $scope OR conversation_id LIKE $child)
+                WHERE plugin = $plugin AND (conversation_id = $scope OR conversation_id LIKE $child)
                 GROUP BY conversation_id
                 HAVING ({HasContentSql}) AND ($includeDeleted OR NOT ({DeletedExpr}))
                 ORDER BY last DESC;
                 """;
-            agg.Parameters.AddWithValue("$consumer", consumer);
+            agg.Parameters.AddWithValue("$plugin", plugin);
             agg.Parameters.AddWithValue("$turn", KindTurn);
             agg.Parameters.AddWithValue("$deleted", KindDeleted);
             agg.Parameters.AddWithValue("$feedback", KindFeedback);
@@ -364,12 +364,12 @@ public sealed class SqliteConversationStore : IConversationStore
                 JOIN (
                     SELECT conversation_id, MIN(id) AS first_turn_id
                     FROM conversation_entries
-                    WHERE kind = $turn AND consumer = $consumer
+                    WHERE kind = $turn AND plugin = $plugin
                       AND (conversation_id = $scope OR conversation_id LIKE $child)
                     GROUP BY conversation_id
                 ) f ON e.id = f.first_turn_id;
                 """;
-            firsts.Parameters.AddWithValue("$consumer", consumer);
+            firsts.Parameters.AddWithValue("$plugin", plugin);
             firsts.Parameters.AddWithValue("$turn", KindTurn);
             firsts.Parameters.AddWithValue("$scope", scopeKey);
             firsts.Parameters.AddWithValue("$child", childPattern);
@@ -396,7 +396,7 @@ public sealed class SqliteConversationStore : IConversationStore
                 WHERE rn = 1 AND rating = 'down'
                 GROUP BY conversation_id;
                 """;
-            down.Parameters.AddWithValue("$consumer", consumer);
+            down.Parameters.AddWithValue("$plugin", plugin);
             down.Parameters.AddWithValue("$feedback", KindFeedback);
             down.Parameters.AddWithValue("$scope", scopeKey);
             down.Parameters.AddWithValue("$child", childPattern);
@@ -422,7 +422,7 @@ public sealed class SqliteConversationStore : IConversationStore
         }).ToList();
     }
 
-    private IReadOnlyList<ConversationActor> ListActors(string consumer, string surfacePrefix)
+    private IReadOnlyList<ConversationActor> ListActors(string plugin, string surfacePrefix)
     {
         // The actor namespace is the id up to its SECOND ':' — {surface}:{user} — or the whole id when
         // it has no chat segment (the bare per-user conversation). Derived in SQL from the ids
@@ -447,7 +447,7 @@ public sealed class SqliteConversationStore : IConversationStore
                        MAX(CASE WHEN kind = $deleted THEN id ELSE 0 END)
                            > MAX(CASE WHEN kind <> $deleted AND {NotBookkeepingSql} THEN id ELSE 0 END) AS is_deleted
                 FROM conversation_entries
-                WHERE consumer = $consumer AND (conversation_id = $surface OR conversation_id LIKE $pattern)
+                WHERE plugin = $plugin AND (conversation_id = $surface OR conversation_id LIKE $pattern)
                 GROUP BY conversation_id
                 HAVING {HasContentSql}
             )
@@ -459,7 +459,7 @@ public sealed class SqliteConversationStore : IConversationStore
                    MAX(last) AS last_at,
                    (SELECT json_extract(n.payload, '$.userDisplay')
                     FROM conversation_entries n
-                    WHERE n.consumer = $consumer
+                    WHERE n.plugin = $plugin
                       AND (n.conversation_id = per_conversation.actor
                            OR n.conversation_id LIKE per_conversation.actor || ':%')
                       AND n.kind = $turn
@@ -469,7 +469,7 @@ public sealed class SqliteConversationStore : IConversationStore
             GROUP BY actor
             ORDER BY last_at DESC;
             """;
-        cmd.Parameters.AddWithValue("$consumer", consumer);
+        cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$turn", KindTurn);
         cmd.Parameters.AddWithValue("$deleted", KindDeleted);
         cmd.Parameters.AddWithValue("$feedback", KindFeedback);
@@ -500,7 +500,7 @@ public sealed class SqliteConversationStore : IConversationStore
         return actors;
     }
 
-    private ConversationStats GetStats(string consumer, string surfacePrefix)
+    private ConversationStats GetStats(string plugin, string surfacePrefix)
     {
         var surface = surfacePrefix.TrimEnd(':');
         var pattern = surface + ":%";
@@ -522,13 +522,13 @@ public sealed class SqliteConversationStore : IConversationStore
                            MAX(CASE WHEN kind = $deleted THEN id ELSE 0 END)
                                > MAX(CASE WHEN kind <> $deleted AND {NotBookkeepingSql} THEN id ELSE 0 END) AS is_deleted
                     FROM conversation_entries
-                    WHERE consumer = $consumer AND (conversation_id = $surface OR conversation_id LIKE $pattern)
+                    WHERE plugin = $plugin AND (conversation_id = $surface OR conversation_id LIKE $pattern)
                     GROUP BY conversation_id
                     HAVING {HasContentSql}
                 )
                 SELECT COUNT(*), SUM(is_deleted), COUNT(DISTINCT actor) FROM per_conversation;
                 """;
-            shape.Parameters.AddWithValue("$consumer", consumer);
+            shape.Parameters.AddWithValue("$plugin", plugin);
             shape.Parameters.AddWithValue("$deleted", KindDeleted);
             shape.Parameters.AddWithValue("$feedback", KindFeedback);
             shape.Parameters.AddWithValue("$preference", KindPreference);
@@ -570,7 +570,7 @@ public sealed class SqliteConversationStore : IConversationStore
                 FROM ({LatestVerdictSql} AND (conversation_id = $surface OR conversation_id LIKE $pattern))
                 WHERE rn = 1 AND rating IS NOT NULL;
                 """;
-            judged.Parameters.AddWithValue("$consumer", consumer);
+            judged.Parameters.AddWithValue("$plugin", plugin);
             judged.Parameters.AddWithValue("$feedback", KindFeedback);
             judged.Parameters.AddWithValue("$surface", surface);
             judged.Parameters.AddWithValue("$pattern", pattern);
@@ -604,10 +604,10 @@ public sealed class SqliteConversationStore : IConversationStore
                        id,
                        json_extract(payload, '$.userPrompt')
                 FROM conversation_entries
-                WHERE kind = $turn AND consumer = $consumer
+                WHERE kind = $turn AND plugin = $plugin
                   AND (conversation_id = $surface OR conversation_id LIKE $pattern);
                 """;
-            perTurn.Parameters.AddWithValue("$consumer", consumer);
+            perTurn.Parameters.AddWithValue("$plugin", plugin);
             perTurn.Parameters.AddWithValue("$turn", KindTurn);
             perTurn.Parameters.AddWithValue("$surface", surface);
             perTurn.Parameters.AddWithValue("$pattern", pattern);
@@ -706,12 +706,13 @@ public sealed class SqliteConversationStore : IConversationStore
                 """
                 SELECT json_extract(t.value, '$.name.name'),
                        json_extract(t.value, '$.durationMs'),
-                       json_extract(t.value, '$.summary')
+                       json_extract(t.value, '$.summary'),
+                       json_extract(t.value, '$.isError')
                 FROM conversation_entries e, json_each(e.payload, '$.tools') t
-                WHERE e.kind = $turn AND e.consumer = $consumer
+                WHERE e.kind = $turn AND e.plugin = $plugin
                   AND (e.conversation_id = $surface OR e.conversation_id LIKE $pattern);
                 """;
-            tools.Parameters.AddWithValue("$consumer", consumer);
+            tools.Parameters.AddWithValue("$plugin", plugin);
             tools.Parameters.AddWithValue("$turn", KindTurn);
             tools.Parameters.AddWithValue("$surface", surface);
             tools.Parameters.AddWithValue("$pattern", pattern);
@@ -726,11 +727,11 @@ public sealed class SqliteConversationStore : IConversationStore
                 // never reached the dispatcher and carries none — counting only timed calls would drop
                 // exactly the ones a review most wants to see.
                 if (!reader.IsDBNull(1)) bucket.Durations.Add(reader.GetInt64(1));
-                // The dispatcher contract: a failed call's model-facing output is an "Error: …" string
-                // (ToolOutput). Reading the recorded output is a measurement; nothing else in the log
-                // says whether a call worked.
-                var failed = !reader.IsDBNull(2)
-                    && reader.GetString(2).StartsWith("Error:", StringComparison.Ordinal);
+                // A call failed when it was recorded as an error, or when its model-facing output leads
+                // with "Error:" — the spelling a dispatcher that sets no flag still uses.
+                var failed = (!reader.IsDBNull(3) && reader.GetInt64(3) == 1)
+                    || (!reader.IsDBNull(2)
+                        && reader.GetString(2).StartsWith("Error:", StringComparison.Ordinal));
                 toolCalls[name] = (bucket.Calls + 1, bucket.Durations, bucket.Failed + (failed ? 1 : 0));
             }
         }
@@ -817,12 +818,12 @@ public sealed class SqliteConversationStore : IConversationStore
         return Math.Round(sorted[Math.Clamp(rank - 1, 0, sorted.Count - 1)], 1);
     }
 
-    private IReadOnlyList<LlmMessage> GetModelContext(string consumer, string conversationId, bool attributeSpeakers)
+    private IReadOnlyList<LlmMessage> GetModelContext(string plugin, string conversationId, bool attributeSpeakers)
     {
         // Only what the model will actually replay. The whole log is the corpus and grows without
         // bound — a room keyed to a channel is one conversation for the life of that channel — while
         // the projection is the latest checkpoint and the turns after it, so only that is read.
-        var entries = LoadEntries(consumer, conversationId, fromLastCheckpoint: true);
+        var entries = LoadEntries(plugin, conversationId, fromLastCheckpoint: true);
 
         // Replay from the latest checkpoint forward (or the whole conversation if there is none).
         var lastCheckpoint = -1;
@@ -862,10 +863,10 @@ public sealed class SqliteConversationStore : IConversationStore
     }
 
     private bool SetTurnFeedback(
-        string consumer, string conversationId, long turnId, TurnFeedbackRating? rating, string? note)
+        string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note)
     {
         // Entry ids are sequential across the WHOLE log, so an id alone says nothing about who owns it.
-        // Confirm this id is a turn of THIS conversation of THIS consumer before recording anything
+        // Confirm this id is a turn of THIS conversation of THIS plugin before recording anything
         // against it: without that, a caller correctly scoped to its own conversation could still rate
         // a stranger's turn by naming a neighbouring id.
         using (var connection = Open())
@@ -873,9 +874,9 @@ public sealed class SqliteConversationStore : IConversationStore
         {
             check.CommandText =
                 "SELECT 1 FROM conversation_entries "
-                + "WHERE id = $id AND consumer = $consumer AND conversation_id = $cid AND kind = $turn;";
+                + "WHERE id = $id AND plugin = $plugin AND conversation_id = $cid AND kind = $turn;";
             check.Parameters.AddWithValue("$id", turnId);
-            check.Parameters.AddWithValue("$consumer", consumer);
+            check.Parameters.AddWithValue("$plugin", plugin);
             check.Parameters.AddWithValue("$cid", conversationId);
             check.Parameters.AddWithValue("$turn", KindTurn);
             if (check.ExecuteScalar() is null)
@@ -887,11 +888,11 @@ public sealed class SqliteConversationStore : IConversationStore
         var payload = JsonSerializer.Serialize(
             new FeedbackPayload(turnId, rating, string.IsNullOrWhiteSpace(note) ? null : note.Trim()),
             StoreJsonContext.Default.FeedbackPayload);
-        Insert(consumer, conversationId, KindFeedback, DateTimeOffset.UtcNow, payload);
+        Insert(plugin, conversationId, KindFeedback, DateTimeOffset.UtcNow, payload);
         return true;
     }
 
-    private ConversationPreferences GetPreferences(string consumer, string conversationId)
+    private ConversationPreferences GetPreferences(string plugin, string conversationId)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
@@ -901,10 +902,10 @@ public sealed class SqliteConversationStore : IConversationStore
         cmd.CommandText =
             """
             SELECT payload FROM conversation_entries
-            WHERE consumer = $consumer AND conversation_id = $cid AND kind = $preference
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind = $preference
             ORDER BY id DESC;
             """;
-        cmd.Parameters.AddWithValue("$consumer", consumer);
+        cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$cid", conversationId);
         cmd.Parameters.AddWithValue("$preference", KindPreference);
 
@@ -922,19 +923,19 @@ public sealed class SqliteConversationStore : IConversationStore
         return new ConversationPreferences(think, autorun);
     }
 
-    private void SetPreferences(string consumer, string conversationId, ConversationPreferences delta)
+    private void SetPreferences(string plugin, string conversationId, ConversationPreferences delta)
     {
         // An append saying nothing is still an append — and it would sit in the log claiming a switch was
         // touched when none was. Nothing to record is not an error, it is simply no entry.
         if (delta.Think is null && delta.Autorun is null)
             return;
 
-        Insert(consumer, conversationId, KindPreference, DateTimeOffset.UtcNow,
+        Insert(plugin, conversationId, KindPreference, DateTimeOffset.UtcNow,
             JsonSerializer.Serialize(
                 new PreferencePayload(delta.Think, delta.Autorun), StoreJsonContext.Default.PreferencePayload));
     }
 
-    private bool CreateConversation(string consumer, string conversationId)
+    private bool CreateConversation(string plugin, string conversationId)
     {
         lock (_writeGate)
         {
@@ -945,8 +946,8 @@ public sealed class SqliteConversationStore : IConversationStore
                 // conversation, and re-creating it would append a second birth to a log that already
                 // says when it started. Under the write gate so two callers cannot both find it absent.
                 exists.CommandText =
-                    "SELECT 1 FROM conversation_entries WHERE consumer = $consumer AND conversation_id = $cid LIMIT 1;";
-                exists.Parameters.AddWithValue("$consumer", consumer);
+                    "SELECT 1 FROM conversation_entries WHERE plugin = $plugin AND conversation_id = $cid LIMIT 1;";
+                exists.Parameters.AddWithValue("$plugin", plugin);
                 exists.Parameters.AddWithValue("$cid", conversationId);
                 if (exists.ExecuteScalar() is not null)
                     return false;
@@ -956,10 +957,10 @@ public sealed class SqliteConversationStore : IConversationStore
             using var cmd = connection2.CreateCommand();
             cmd.CommandText =
                 """
-                INSERT INTO conversation_entries (consumer, conversation_id, kind, created_at, payload)
-                VALUES ($consumer, $cid, $kind, $createdAt, '{}');
+                INSERT INTO conversation_entries (plugin, conversation_id, kind, created_at, payload)
+                VALUES ($plugin, $cid, $kind, $createdAt, '{}');
                 """;
-            cmd.Parameters.AddWithValue("$consumer", consumer);
+            cmd.Parameters.AddWithValue("$plugin", plugin);
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", KindCreated);
             cmd.Parameters.AddWithValue("$createdAt", DateTimeOffset.UtcNow.ToString("O"));
@@ -968,7 +969,7 @@ public sealed class SqliteConversationStore : IConversationStore
         }
     }
 
-    private long Insert(string consumer, string conversationId, string kind, DateTimeOffset createdAt, string payload)
+    private long Insert(string plugin, string conversationId, string kind, DateTimeOffset createdAt, string payload)
     {
         lock (_writeGate)
         {
@@ -976,11 +977,11 @@ public sealed class SqliteConversationStore : IConversationStore
             using var cmd = connection.CreateCommand();
             cmd.CommandText =
                 """
-                INSERT INTO conversation_entries (consumer, conversation_id, kind, created_at, payload)
-                VALUES ($consumer, $cid, $kind, $createdAt, $payload);
+                INSERT INTO conversation_entries (plugin, conversation_id, kind, created_at, payload)
+                VALUES ($plugin, $cid, $kind, $createdAt, $payload);
                 SELECT last_insert_rowid();
                 """;
-            cmd.Parameters.AddWithValue("$consumer", consumer);
+            cmd.Parameters.AddWithValue("$plugin", plugin);
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", kind);
             cmd.Parameters.AddWithValue("$createdAt", createdAt.ToString("O"));
@@ -1005,19 +1006,19 @@ public sealed class SqliteConversationStore : IConversationStore
     /// resolved from a truncated log would answer from the newest fragment as though nothing preceded it.
     /// </para>
     /// </remarks>
-    private List<ConversationEntry> LoadEntries(string consumer, string conversationId, bool fromLastCheckpoint = false)
+    private List<ConversationEntry> LoadEntries(string plugin, string conversationId, bool fromLastCheckpoint = false)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = fromLastCheckpoint
             ? "SELECT id, kind, created_at, payload FROM conversation_entries "
-              + "WHERE consumer = $consumer AND conversation_id = $cid AND id >= COALESCE("
+              + "WHERE plugin = $plugin AND conversation_id = $cid AND id >= COALESCE("
               + "(SELECT MAX(id) FROM conversation_entries "
-              + "WHERE consumer = $consumer AND conversation_id = $cid AND kind = $checkpoint), 0) "
+              + "WHERE plugin = $plugin AND conversation_id = $cid AND kind = $checkpoint), 0) "
               + "ORDER BY id ASC;"
             : "SELECT id, kind, created_at, payload FROM conversation_entries "
-              + "WHERE consumer = $consumer AND conversation_id = $cid ORDER BY id ASC;";
-        cmd.Parameters.AddWithValue("$consumer", consumer);
+              + "WHERE plugin = $plugin AND conversation_id = $cid ORDER BY id ASC;";
+        cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$cid", conversationId);
         if (fromLastCheckpoint)
             cmd.Parameters.AddWithValue("$checkpoint", KindCheckpoint);

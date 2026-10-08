@@ -20,12 +20,12 @@ public sealed class SqliteConversationStoreTests : IDisposable
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"kgsm-conv-store-{Guid.NewGuid():N}.db");
 
-    private const string TestConsumer = "tests";
+    private const string TestPlugin = "tests";
 
     private SqliteConversationStore Open() =>
         new(Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
 
-    private SyncConversationStore Create(string consumer = TestConsumer) => new(Open(), consumer);
+    private SyncConversationStore Create(string plugin = TestPlugin) => new(Open(), plugin);
 
     public void Dispose()
     {
@@ -1105,10 +1105,10 @@ public sealed class SqliteConversationStoreTests : IDisposable
         Create().ListConversations("web:u").Should().BeEmpty();
     }
 
-    // ---- consumers: a conversation is the pair (consumer, id) --------------------------------------
+    // ---- plugins: a conversation is the pair (plugin, id) --------------------------------------
 
     [Fact]
-    public void TheSameConversationId_UnderTwoConsumers_IsTwoConversations()
+    public void TheSameConversationId_UnderTwoPlugins_IsTwoConversations()
     {
         var kgsm = Create("kgsm");
         var movies = Create("moviebot");
@@ -1124,7 +1124,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
-    public void Listing_ReturnsOnlyTheAskingConsumersConversations()
+    public void Listing_ReturnsOnlyTheAskingPluginsConversations()
     {
         Create("kgsm").AppendTurn(Turn("web:u:a", "kgsm question", "kgsm answer"));
         Create("moviebot").AppendTurn(Turn("web:u:b", "movie question", "movie answer"));
@@ -1137,7 +1137,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
-    public void Actors_AndStats_AreScopedToTheAskingConsumer()
+    public void Actors_AndStats_AreScopedToTheAskingPlugin()
     {
         Create("kgsm").AppendTurn(Turn("web:alice:a", "q", "a", display: "Alice"));
         Create("moviebot").AppendTurn(Turn("web:bob:a", "q", "a", display: "Bob"));
@@ -1150,7 +1150,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
-    public void ACheckpoint_ReachesOnlyItsOwnConsumersConversation()
+    public void ACheckpoint_ReachesOnlyItsOwnPluginsConversation()
     {
         var kgsm = Create("kgsm");
         var movies = Create("moviebot");
@@ -1164,7 +1164,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
-    public void Preferences_AndTombstones_AreScopedToTheirConsumer()
+    public void Preferences_AndTombstones_AreScopedToTheirPlugin()
     {
         var kgsm = Create("kgsm");
         var movies = Create("moviebot");
@@ -1181,14 +1181,14 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
-    public void Feedback_CannotBeLeftOnAnotherConsumersTurn()
+    public void Feedback_CannotBeLeftOnAnotherPluginsTurn()
     {
         var kgsm = Create("kgsm");
         var movies = Create("moviebot");
         var turnId = kgsm.AppendTurn(Turn("web:u:a", "hello", "hi"));
         movies.AppendTurn(Turn("web:u:a", "hello", "hi"));
 
-        // Same conversation id, a turn id that exists — but not in the other consumer's conversation.
+        // Same conversation id, a turn id that exists — but not in the other plugin's conversation.
         movies.SetTurnFeedback("web:u:a", turnId, TurnFeedbackRating.Down, "no").Should().BeFalse();
         kgsm.SetTurnFeedback("web:u:a", turnId, TurnFeedbackRating.Up, null).Should().BeTrue();
 
@@ -1197,7 +1197,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
-    public void CreateConversation_IsPerConsumer()
+    public void CreateConversation_IsPerPlugin()
     {
         Create("kgsm").CreateConversation("web:u:a").Should().BeTrue();
         Create("moviebot").CreateConversation("web:u:a").Should().BeTrue();
@@ -1205,7 +1205,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task ACallWithNoConsumer_IsRefused()
+    public async Task ACallWithNoPlugin_IsRefused()
     {
         var store = Open();
 
@@ -1219,7 +1219,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     [Fact]
     public void AFileFromAnEarlierSchema_IsRefusedAndLeftAsItWas()
     {
-        // The shape the stores wrote before conversations had a consumer: no marker, a table without
+        // The shape the stores wrote before conversations had a plugin: no marker, a table without
         // the column. Nothing is migrated, so the file is refused and its contents stay exactly as found.
         using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}"))
         {

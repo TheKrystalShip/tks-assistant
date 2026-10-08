@@ -1,0 +1,357 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace TheKrystalShip.Llm.Agent;
+
+/// <summary>
+/// Checks a tool call's arguments against the tool's JSON Schema and, before that, coerces the
+/// arguments a small model gets slightly wrong. It reads the subset of JSON Schema tool definitions
+/// use: <c>type</c> (one name or several), <c>properties</c>, <c>required</c>, <c>enum</c>,
+/// <c>items</c> and <c>additionalProperties</c>. A keyword outside that subset is not checked.
+/// </summary>
+internal static class ToolSchemaValidator
+{
+    /// <summary>
+    /// The ways <paramref name="value"/> fails <paramref name="schema"/>, each one a sentence a model
+    /// can act on; empty when it satisfies it.
+    /// </summary>
+    public static IReadOnlyList<string> Validate(JsonElement schema, JsonElement value)
+    {
+        var problems = new List<string>();
+        Check(schema, value, string.Empty, problems);
+        return problems;
+    }
+
+    /// <summary>
+    /// <paramref name="arguments"/> with each value brought to the type its schema asks for, where that
+    /// can be done without guessing: a string holding a number becomes the number for an
+    /// <c>integer</c> or <c>number</c> property, <c>"true"</c> and <c>"false"</c> become booleans, a
+    /// string holding a JSON array or object becomes it, and a scalar given for an <c>array</c>
+    /// property becomes a one-element array, and a number or boolean given for a <c>string</c> property
+    /// becomes its JSON spelling as text. A null for an optional property that does not allow null
+    /// is dropped. Anything else is kept exactly as sent.
+    /// </summary>
+    public static JsonElement Coerce(JsonElement schema, JsonElement arguments)
+    {
+        if (schema.ValueKind != JsonValueKind.Object || arguments.ValueKind != JsonValueKind.Object)
+            return arguments;
+
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+            WriteCoerced(writer, schema, arguments);
+
+        using var document = JsonDocument.Parse(buffer.ToArray());
+        return document.RootElement.Clone();
+    }
+
+    // ── Validation ──────────────────────────────────────────────────────────────────────────────
+
+    private static void Check(JsonElement schema, JsonElement value, string path, List<string> problems)
+    {
+        if (schema.ValueKind != JsonValueKind.Object)
+            return;
+
+        var types = TypeNames(schema);
+        if (types.Count > 0 && !types.Any(type => IsType(value, type)))
+        {
+            problems.Add($"{Label(path)} must be {string.Join(" or ", types.Select(Article))} but is {KindName(value)}");
+            return;
+        }
+
+        if (schema.TryGetProperty("enum", out var allowed) && allowed.ValueKind == JsonValueKind.Array
+            && !allowed.EnumerateArray().Any(candidate => Same(candidate, value)))
+        {
+            problems.Add(
+                $"{Label(path)} must be one of {string.Join(", ", allowed.EnumerateArray().Select(a => a.GetRawText()))}"
+                + $" but is {value.GetRawText()}");
+            return;
+        }
+
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                CheckObject(schema, value, path, problems);
+                break;
+            case JsonValueKind.Array when schema.TryGetProperty("items", out var items):
+                var index = 0;
+                foreach (var element in value.EnumerateArray())
+                    Check(items, element, $"{path}[{index++}]", problems);
+                break;
+        }
+    }
+
+    private static void CheckObject(JsonElement schema, JsonElement value, string path, List<string> problems)
+    {
+        var properties = Properties(schema);
+
+        // A required property sent as null counts as missing, and is reported once.
+        var missing = new HashSet<string>(StringComparer.Ordinal);
+        if (schema.TryGetProperty("required", out var required) && required.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var name in required.EnumerateArray())
+            {
+                if (name.ValueKind != JsonValueKind.String)
+                    continue;
+                if (!value.TryGetProperty(name.GetString()!, out var present) || present.ValueKind == JsonValueKind.Null)
+                {
+                    missing.Add(name.GetString()!);
+                    problems.Add($"missing required property '{Join(path, name.GetString()!)}'");
+                }
+            }
+        }
+
+        foreach (var property in value.EnumerateObject())
+        {
+            if (missing.Contains(property.Name))
+                continue;
+
+            if (properties is not null && properties.Value.TryGetProperty(property.Name, out var propertySchema))
+            {
+                Check(propertySchema, property.Value, Join(path, property.Name), problems);
+                continue;
+            }
+
+            if (!schema.TryGetProperty("additionalProperties", out var additional))
+                continue;
+
+            if (additional.ValueKind == JsonValueKind.False)
+            {
+                var known = properties is null
+                    ? string.Empty
+                    : $" (known properties: {string.Join(", ", properties.Value.EnumerateObject().Select(p => p.Name))})";
+                problems.Add($"unknown property '{Join(path, property.Name)}'{known}");
+            }
+            else if (additional.ValueKind == JsonValueKind.Object)
+            {
+                Check(additional, property.Value, Join(path, property.Name), problems);
+            }
+        }
+    }
+
+    private static List<string> TypeNames(JsonElement schema)
+    {
+        var names = new List<string>();
+        if (!schema.TryGetProperty("type", out var type))
+            return names;
+
+        if (type.ValueKind == JsonValueKind.String)
+            names.Add(type.GetString()!);
+        else if (type.ValueKind == JsonValueKind.Array)
+            names.AddRange(type.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!));
+
+        return names;
+    }
+
+    private static JsonElement? Properties(JsonElement schema) =>
+        schema.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+            ? properties
+            : null;
+
+    private static bool IsType(JsonElement value, string type) => type switch
+    {
+        "object" => value.ValueKind == JsonValueKind.Object,
+        "array" => value.ValueKind == JsonValueKind.Array,
+        "string" => value.ValueKind == JsonValueKind.String,
+        "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+        "null" => value.ValueKind == JsonValueKind.Null,
+        "number" => value.ValueKind == JsonValueKind.Number,
+        "integer" => value.ValueKind == JsonValueKind.Number && IsWhole(value),
+        _ => true,
+    };
+
+    private static bool IsWhole(JsonElement number) =>
+        number.TryGetInt64(out _)
+        || (number.TryGetDouble(out var d) && double.IsFinite(d) && d == Math.Floor(d));
+
+    private static bool Same(JsonElement a, JsonElement b)
+    {
+        if (a.ValueKind == JsonValueKind.Number && b.ValueKind == JsonValueKind.Number)
+            return a.TryGetDouble(out var x) && b.TryGetDouble(out var y) && x == y;
+        if (a.ValueKind != b.ValueKind)
+            return false;
+        return a.ValueKind switch
+        {
+            JsonValueKind.String => string.Equals(a.GetString(), b.GetString(), StringComparison.Ordinal),
+            JsonValueKind.Object or JsonValueKind.Array => a.GetRawText() == b.GetRawText(),
+            _ => true,
+        };
+    }
+
+    private static string Label(string path) => path.Length == 0 ? "the arguments" : $"'{path}'";
+
+    private static string Join(string path, string name) => path.Length == 0 ? name : $"{path}.{name}";
+
+    private static string Article(string type) => type switch
+    {
+        "object" => "an object",
+        "array" => "an array",
+        "string" => "a string",
+        "boolean" => "a boolean",
+        "integer" => "an integer",
+        "number" => "a number",
+        "null" => "null",
+        _ => type,
+    };
+
+    private static string KindName(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => "an object",
+        JsonValueKind.Array => "an array",
+        JsonValueKind.String => "a string",
+        JsonValueKind.Number => "a number",
+        JsonValueKind.True or JsonValueKind.False => "a boolean",
+        _ => "null",
+    };
+
+    // ── Coercion ────────────────────────────────────────────────────────────────────────────────
+
+    private static void WriteCoerced(Utf8JsonWriter writer, JsonElement schema, JsonElement value)
+    {
+        var types = schema.ValueKind == JsonValueKind.Object ? TypeNames(schema) : [];
+        if (types.Count == 0 || types.Any(type => IsType(value, type)))
+        {
+            WriteStructure(writer, schema, value);
+            return;
+        }
+
+        foreach (var type in types)
+        {
+            if (value.ValueKind == JsonValueKind.String && TryWriteFromString(writer, schema, type, value.GetString()!))
+                return;
+        }
+
+        // A number or flag where text is wanted reads as its JSON spelling, as ToolArguments reads it.
+        if (types.Contains("string") && value.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+        {
+            writer.WriteStringValue(value.GetRawText());
+            return;
+        }
+
+        if (types.Contains("array") && value.ValueKind is JsonValueKind.String or JsonValueKind.Number
+                or JsonValueKind.True or JsonValueKind.False)
+        {
+            writer.WriteStartArray();
+            WriteCoerced(writer, schema.TryGetProperty("items", out var items) ? items : default, value);
+            writer.WriteEndArray();
+            return;
+        }
+
+        value.WriteTo(writer);
+    }
+
+    // A value already of an accepted kind: only its children may need coercing.
+    private static void WriteStructure(Utf8JsonWriter writer, JsonElement schema, JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                WriteObject(writer, schema, value);
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                var items = schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("items", out var itemSchema)
+                    ? itemSchema
+                    : default;
+                foreach (var element in value.EnumerateArray())
+                    WriteCoerced(writer, items, element);
+                writer.WriteEndArray();
+                break;
+            default:
+                value.WriteTo(writer);
+                break;
+        }
+    }
+
+    private static void WriteObject(Utf8JsonWriter writer, JsonElement schema, JsonElement value)
+    {
+        var properties = schema.ValueKind == JsonValueKind.Object ? Properties(schema) : null;
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        if (schema.ValueKind == JsonValueKind.Object
+            && schema.TryGetProperty("required", out var names) && names.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var name in names.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.String))
+                required.Add(name.GetString()!);
+        }
+
+        writer.WriteStartObject();
+        foreach (var property in value.EnumerateObject())
+        {
+            JsonElement propertySchema = default;
+            var known = properties is not null && properties.Value.TryGetProperty(property.Name, out propertySchema);
+            if (!known && schema.ValueKind == JsonValueKind.Object
+                && schema.TryGetProperty("additionalProperties", out var additional)
+                && additional.ValueKind == JsonValueKind.Object)
+                propertySchema = additional;
+
+            if (property.Value.ValueKind == JsonValueKind.Null && known && !required.Contains(property.Name)
+                && propertySchema.ValueKind == JsonValueKind.Object && !TypeNames(propertySchema).Contains("null"))
+                continue;
+
+            writer.WritePropertyName(property.Name);
+            WriteCoerced(writer, propertySchema, property.Value);
+        }
+        writer.WriteEndObject();
+    }
+
+    private static bool TryWriteFromString(Utf8JsonWriter writer, JsonElement schema, string type, string text)
+    {
+        var trimmed = text.Trim();
+        switch (type)
+        {
+            case "integer":
+                if (long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole))
+                {
+                    writer.WriteNumberValue(whole);
+                    return true;
+                }
+                return false;
+
+            case "number":
+                if (long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exact))
+                {
+                    writer.WriteNumberValue(exact);
+                    return true;
+                }
+                if (double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var real) && double.IsFinite(real))
+                {
+                    writer.WriteNumberValue(real);
+                    return true;
+                }
+                return false;
+
+            case "boolean":
+                if (trimmed.Equals("true", StringComparison.OrdinalIgnoreCase))
+                {
+                    writer.WriteBooleanValue(true);
+                    return true;
+                }
+                if (trimmed.Equals("false", StringComparison.OrdinalIgnoreCase))
+                {
+                    writer.WriteBooleanValue(false);
+                    return true;
+                }
+                return false;
+
+            case "array":
+            case "object":
+                var wanted = type == "array" ? JsonValueKind.Array : JsonValueKind.Object;
+                if (trimmed.Length == 0 || trimmed[0] != (type == "array" ? '[' : '{'))
+                    return false;
+                try
+                {
+                    using var document = JsonDocument.Parse(trimmed);
+                    if (document.RootElement.ValueKind != wanted)
+                        return false;
+                    WriteStructure(writer, schema, document.RootElement);
+                    return true;
+                }
+                catch (JsonException)
+                {
+                    return false;
+                }
+
+            default:
+                return false;
+        }
+    }
+}

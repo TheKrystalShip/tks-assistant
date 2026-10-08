@@ -13,7 +13,7 @@ namespace TheKrystalShip.Llm.Tests;
 
 public class LlmAgentTests
 {
-    private const string Consumer = "tests";
+    private const string Plugin = "tests";
     private const string Conversation = "user-1:channel-2";
 
     private const string ToolA = "tool_a";
@@ -62,11 +62,11 @@ public class LlmAgentTests
         Func<LlmToolCall, ToolGate>? gate = null) =>
         new()
         {
-            Consumer = Consumer,
+            Plugin = Plugin,
             ConversationId = Conversation,
             UserPrompt = "do the thing",
             SystemPrompt = "system",
-            Tools = tools ?? Array.Empty<LlmToolDefinition>(),
+            Tools = tools ?? TestTools.Permissive,
             Gate = gate,
         };
 
@@ -263,7 +263,10 @@ public class LlmAgentTests
     public async Task GateCounterClosure_EnforcesAHostDefinedCap()
     {
         // Six tool calls in one assistant turn; host gate caps allowed dispatches at 2.
-        var six = Enumerable.Range(0, 6).Select(_ => Call(ToolA)).ToArray();
+        // Each call differs, so the repeated-call guard has nothing to say and the gate decides.
+        var six = Enumerable.Range(0, 6)
+            .Select(i => new LlmToolCall(new Tool(ToolA), ToolArguments.Of(("instance_name", $"x{i}"))))
+            .ToArray();
         ScriptLlm(Tools(six), Text("done"));
 
         var allowed = 0;

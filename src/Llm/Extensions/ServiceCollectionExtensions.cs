@@ -24,7 +24,7 @@ public static class ServiceCollectionExtensions
     /// only place the choice appears: the agent loop, the compactor and every tool see
     /// <see cref="ILlmClient"/> and nothing below it.
     ///
-    /// The consumer MUST additionally register an <see cref="IToolDispatcher"/>
+    /// The host MUST additionally register an <see cref="IToolDispatcher"/>
     /// (the application's tool implementations); the agent depends on it. Tools,
     /// system prompt, and per-call policy are supplied per turn via
     /// <see cref="Models.AgentTurn"/>.

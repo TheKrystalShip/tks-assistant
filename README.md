@@ -38,9 +38,21 @@ slot and context rules an assistant is configured by, and what it costs on the c
 A turn is the model and a set of tools taking turns until the model answers in words. The library
 owns that loop and nothing about what the tools do:
 
-- **The loop.** Call the model, gate each tool call it asks for, dispatch the ones allowed, feed the
-  results back, repeat. `LlmAgentOptions.MaxIterations` stops a runaway loop rather than rationing
-  work, and tool output is truncated before the model reads it.
+- **The loop.** Call the model, repair each tool call it asks for, gate it, dispatch the ones allowed,
+  feed the results back, repeat. `LlmAgentOptions.MaxIterations` stops a runaway loop rather than
+  rationing work: at the cap the model is told so and takes one last step with no tools, and that
+  step's text is the reply.
+- **A bad call is a result, not a failure.** A tool name differing from an offered tool's only in case
+  is mapped to it, and the arguments are coerced against the tool's schema (`"42"` to 42, `"true"` to
+  true, a JSON-encoded string to its array or object, a scalar into a one-element array), keeping what
+  was sent when unsure. A call to a tool that is not offered, input the schema still rejects, and the
+  third identical call in a row are not dispatched: the model is handed a result saying what was wrong
+  and to rewrite the call. Those results, and a dispatcher's failures (`ToolOutput.Failure`), carry
+  `IsError` on the tool-result event and the recorded call.
+- **Results fit the context.** A tool result is cut after the last whole line within
+  `LlmToolDefinition.ResultLimit` (`LlmAgentOptions.MaxToolOutputChars` when unset), with a footer
+  saying how many characters were left out and that the tool can be called again for the rest. The
+  stream and the record carry the result whole.
 - **Two backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server` or Ollama,
   and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
   states, because a template left to its default reasons, and reasoning on a tool call costs three
@@ -62,11 +74,11 @@ owns that loop and nothing about what the tools do:
   turn keeps its shape (the prompt, the calls, the reply) and never a past call's output, which
   belongs to the moment it was read. `ConversationCompactor` folds the front of a long
   conversation into a summary without deleting it.
-- **Conversations belong to a consumer.** A conversation is the pair (consumer, conversation id):
-  every store call names the consumer it acts for, and the same id under two consumers is two
-  conversations. `AgentTurn.Consumer` says whose a turn is.
+- **Conversations belong to a plugin.** A conversation is the pair (plugin, conversation id):
+  every store call names the plugin it acts for, and the same id under two plugins is two
+  conversations. `AgentTurn.Plugin` says whose a turn is.
 - **Memory belongs to a person.** `SqliteMemoryStore` keys a note by an opaque subject string and
-  records the consumer that wrote it. A person's notes are one set across consumers: reading returns
+  records the plugin that wrote it. A person's notes are one set across plugins: reading returns
   all of them, each tagged with its source, and the cap counts all of them.
 - **The stores' file carries a schema version** (`PRAGMA user_version`). A file written by another
   schema is refused with an error that names it and is left unmodified; nothing is migrated.
@@ -82,7 +94,7 @@ Everything in `AgentTurn` is policy, and all of it is the host's:
 
 | Field | What it is for |
 |---|---|
-| `Consumer` | Whose conversation this is. Required. |
+| `Plugin` | Whose conversation this is. Required. |
 | `SystemPrompt` | The standing instructions. Rendered ahead of the tool catalog, so it should change only when the instructions do. |
 | `Tools` | The tools offered this turn. The set is the whitelist. |
 | `Context` | What is true right now, sent after the replayed history and before the prompt, and never recorded. |
@@ -127,8 +139,8 @@ None of them takes an owner: the host opens `MemoryOwner.BeginTurn` with the own
 conversation the turn runs in, in the flow the dispatcher runs on, and every call outside such a scope
 refuses. Whether a model is handed them at all is its `tools.json`'s to say, and what they are called
 there is passed to each call, so a refusal pointing at another of them names it the way the model
-knows it. `MemoryTools` is built for a consumer, which it records on every note it writes, and a note
-another consumer wrote is recalled with that consumer named.
+knows it. `MemoryTools` is built for a plugin, which it records on every note it writes, and a note
+another plugin wrote is recalled with that plugin named.
 
 ### The text lives on disk, the decisions live in code
 
@@ -212,8 +224,8 @@ app.MapAssistantPush<MyHeldAction>(open: app); // the button route is anonymous
 Every `Map…` hands back its routes, so the host adds its own metadata — the action a route needs, an
 endpoint filter — without the package naming any.
 
-The routes file conversations and memories under `AssistantConsumerOptions.Consumer`
-(`Assistant:Consumer`), the name of the consumer the host is.
+The routes file conversations and memories under `AssistantPluginOptions.Plugin`
+(`Assistant:Plugin`), the name of the plugin the host is.
 
 - **Turns.** A turn is a session, not a request: one at a time per conversation with up to three
   waiting, the request that asked is only its first watcher, every other surface of that person can

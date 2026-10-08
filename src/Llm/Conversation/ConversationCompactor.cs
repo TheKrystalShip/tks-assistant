@@ -35,13 +35,13 @@ public sealed class ConversationCompactor : IConversationCompactor
     }
 
     public async Task<Result<CompactionOutcome>> CompactAsync(
-        string consumer,
+        string plugin,
         string conversationId,
         CancellationToken cancellationToken = default)
     {
         // The model's CURRENT context (latest checkpoint summary + turns since) — what we fold into a
         // fresh checkpoint. The full history on disk is untouched.
-        var context = await _store.GetModelContextAsync(consumer, conversationId, cancellationToken: cancellationToken);
+        var context = await _store.GetModelContextAsync(plugin, conversationId, cancellationToken: cancellationToken);
         if (context.Count < MinMessagesToCompact)
             return Result.Success(CompactionOutcome.Nothing());
 
@@ -64,11 +64,11 @@ public sealed class ConversationCompactor : IConversationCompactor
         // Append a checkpoint (non-destructive): prior turns remain in the canon history; the model
         // replays from this summary forward. The store wraps the raw summary as a recap message when it
         // projects the model context, so we store the bare summary here.
-        await _store.AddCheckpointAsync(consumer, conversationId, summary, cancellationToken);
+        await _store.AddCheckpointAsync(plugin, conversationId, summary, cancellationToken);
 
         _logger.LogDebug(
-            "Checkpointed {Count} context messages for conversation {Conversation} of {Consumer}",
-            context.Count, conversationId, consumer);
+            "Checkpointed {Count} context messages for conversation {Conversation} of {Plugin}",
+            context.Count, conversationId, plugin);
         return Result.Success(CompactionOutcome.Done(context.Count, summary));
     }
 

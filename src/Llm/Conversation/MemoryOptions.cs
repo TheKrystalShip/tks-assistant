@@ -15,7 +15,7 @@ public class MemoryOptions
     public const string Section = "Memory";
 
     /// <summary>
-    /// The most memories one person may hold, counted across every consumer. Every one of them costs a
+    /// The most memories one person may hold, counted across every plugin. Every one of them costs a
     /// line in every system prompt that person's turns are built from, so this is a context budget
     /// rather than a storage limit.
     /// </summary>

@@ -33,13 +33,13 @@ public static class ConversationEndpoints
         // every chat is set to.
         var list = routes.MapGet("/conversations", async (
             HttpContext http, IAssistantCallers callers, IConversationStore store, IOptions<LlmBackendOptions> llm,
-            IOptions<AssistantConsumerOptions> consumer, CancellationToken ct) =>
+            IOptions<AssistantPluginOptions> plugin, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var chats = callers.ChatsOf(caller);
-            return Results.Ok((await store.ListConversationsAsync(consumer.Value.Consumer, chats, cancellationToken: ct))
+            return Results.Ok((await store.ListConversationsAsync(plugin.Value.Plugin, chats, cancellationToken: ct))
                 .Select(s => ConversationHistory.Summary(s, chats, llm.Value.Think))
                 .ToArray());
         });
@@ -53,16 +53,16 @@ public static class ConversationEndpoints
             IConversationStore store,
             IAssistantPendingProposals pending,
             IOptions<LlmBackendOptions> llm,
-            IOptions<AssistantConsumerOptions> consumer,
+            IOptions<AssistantPluginOptions> plugin,
             CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var own = callers.OwnChat(caller, id);
-            var entries = (await store.GetHistoryAsync(consumer.Value.Consumer, own.Key, ct))
+            var entries = (await store.GetHistoryAsync(plugin.Value.Plugin, own.Key, ct))
                 .Select(ConversationHistory.Entry).ToArray();
-            var preferences = await store.GetPreferencesAsync(consumer.Value.Consumer, own.Key, ct);
+            var preferences = await store.GetPreferencesAsync(plugin.Value.Plugin, own.Key, ct);
 
             return Results.Ok(new ConversationHistoryDto(
                 own.ChatId ?? string.Empty,
@@ -76,13 +76,13 @@ public static class ConversationEndpoints
         // history. Idempotent; a later turn on the same id brings it back.
         var delete = routes.MapDelete("/conversations/{id}", async (
             string id, HttpContext http, IAssistantCallers callers, IConversationStore store, IConversationEventBus bus,
-            IOptions<AssistantConsumerOptions> consumer, CancellationToken ct) =>
+            IOptions<AssistantPluginOptions> plugin, CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var own = callers.OwnChat(caller, id);
-            await store.SoftDeleteAsync(consumer.Value.Consumer, own.Key, ct);
+            await store.SoftDeleteAsync(plugin.Value.Plugin, own.Key, ct);
             bus.Publish(caller.OwnerKey, new ConversationEvent(
                 ConversationStream.Deleted,
                 new ConversationChanged(own.ChatId ?? string.Empty, ConversationEventsExtensions.OriginOf(http))));
@@ -100,7 +100,7 @@ public static class ConversationEndpoints
             IAssistantCallers callers,
             IConversationStore store,
             IConversationEventBus bus,
-            IOptions<AssistantConsumerOptions> consumer,
+            IOptions<AssistantPluginOptions> plugin,
             CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
@@ -122,7 +122,7 @@ public static class ConversationEndpoints
             // answer the person said was fine.
             var note = rating == TurnFeedbackRating.Down ? request.Note : null;
 
-            if (!await store.SetTurnFeedbackAsync(consumer.Value.Consumer, own.Key, turnId, rating, note, ct))
+            if (!await store.SetTurnFeedbackAsync(plugin.Value.Plugin, own.Key, turnId, rating, note, ct))
                 return Results.NotFound(new { error = "unknown turn." });
 
             // Sent to every one of the caller's streams, not only the attached ones: a turn id addresses one
@@ -148,14 +148,14 @@ public static class ConversationEndpoints
             IAssistantCallers callers,
             IConversationCompactor compactor,
             IConversationEventBus bus,
-            IOptions<AssistantConsumerOptions> consumer,
+            IOptions<AssistantPluginOptions> plugin,
             CancellationToken ct) =>
         {
             if (callers.Caller(http) is not { } caller)
                 return Results.Unauthorized();
 
             var conversation = callers.Conversation(http, caller, id);
-            var result = await compactor.CompactAsync(consumer.Value.Consumer, conversation.Key, ct);
+            var result = await compactor.CompactAsync(plugin.Value.Plugin, conversation.Key, ct);
             if (result.IsFailure)
                 return Results.Problem(result.Error, statusCode: StatusCodes.Status502BadGateway);
 
@@ -184,7 +184,7 @@ internal sealed class BusConversationEvents(
     IAssistantCallers callers,
     IConversationStore conversations,
     IOptions<LlmBackendOptions> llm,
-    IOptions<AssistantConsumerOptions> consumer) : Commands.IAssistantConversationEvents
+    IOptions<AssistantPluginOptions> plugin) : Commands.IAssistantConversationEvents
 {
     public async Task<object?> StartedAsync(
         AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct)
@@ -194,7 +194,7 @@ internal sealed class BusConversationEvents(
             ConversationStream.Started, new ConversationChanged(started, origin)));
 
         var chats = callers.ChatsOf(caller);
-        var row = (await conversations.ListConversationsAsync(consumer.Value.Consumer, chats, cancellationToken: ct))
+        var row = (await conversations.ListConversationsAsync(plugin.Value.Plugin, chats, cancellationToken: ct))
             .FirstOrDefault(c => ConversationHistory.ChatIdOf(c.ConversationId, chats) == started);
         return row is null ? null : ConversationHistory.Summary(row, chats, llm.Value.Think);
     }
@@ -206,7 +206,7 @@ internal sealed class BusConversationEvents(
     public async Task SwitchesChangedAsync(
         AssistantCaller caller, AssistantConversation conversation, string? origin, CancellationToken ct)
     {
-        var standing = await conversations.GetPreferencesAsync(consumer.Value.Consumer, conversation.Key, ct);
+        var standing = await conversations.GetPreferencesAsync(plugin.Value.Plugin, conversation.Key, ct);
         bus.Publish(caller.OwnerKey, new ConversationEvent(
             ConversationStream.Switches,
             new SwitchesChanged(
