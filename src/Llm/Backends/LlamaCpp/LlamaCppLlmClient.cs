@@ -40,6 +40,7 @@ public class LlamaCppLlmClient : ILlmClient
     private readonly LlamaCppOptions _llamaCpp;
     private readonly ILogger<LlamaCppLlmClient> _logger;
     private readonly ILlmContextWindow _contextWindow;
+    private readonly IToolSchemaSanitizer? _sanitizer;
 
     /// <summary>A client that asks the server for its context window itself.</summary>
     public LlamaCppLlmClient(
@@ -56,16 +57,33 @@ public class LlamaCppLlmClient : ILlmClient
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppLlmClient> logger,
-        ILlmContextWindow contextWindow)
+        ILlmContextWindow contextWindow,
+        IToolSchemaSanitizer? sanitizer = null)
+        : this(options, llamaCppOptions, logger, contextWindow, sanitizer, handler: null)
+    {
+    }
+
+    internal LlamaCppLlmClient(
+        IOptions<LlmBackendOptions> options,
+        IOptions<LlamaCppOptions> llamaCppOptions,
+        ILogger<LlamaCppLlmClient> logger,
+        ILlmContextWindow contextWindow,
+        IToolSchemaSanitizer? sanitizer,
+        HttpMessageHandler? handler)
     {
         _options = options.Value;
         _llamaCpp = llamaCppOptions.Value;
         _logger = logger;
         _contextWindow = contextWindow;
-        _httpClient = new HttpClient
+        _sanitizer = sanitizer;
+
+        // No whole-call timeout: the connect timeout bounds opening a connection, the idle timeout
+        // bounds a silent stream, and a buffered call carries its own cap. A stream that keeps producing
+        // runs as long as it needs.
+        _httpClient = new HttpClient(handler ?? new SocketsHttpHandler { ConnectTimeout = _options.ConnectTimeout })
         {
             BaseAddress = new Uri(_options.Endpoint),
-            Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds)
+            Timeout = Timeout.InfiniteTimeSpan
         };
 
         if (!string.IsNullOrWhiteSpace(_llamaCpp.ApiKey))
@@ -76,29 +94,34 @@ public class LlamaCppLlmClient : ILlmClient
     public async Task<Result<LlmResponse>> ChatAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools = null,
-        bool think = false,
+        LlmRequestOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
             var json = JsonSerializer.Serialize(
-                LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: false, think),
+                LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: false, options, _sanitizer),
                 LlmWireJsonContext.Default.LlamaCppChatRequest);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            using var response = await _httpClient.PostAsync(ChatPath, content, cancellationToken);
+            // A buffered response is silent until it is complete, so the whole call is what gets capped.
+            using var cap = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cap.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
+            var token = cap.Token;
+
+            using var response = await _httpClient.PostAsync(ChatPath, content, token);
 
             if (!response.IsSuccessStatusCode)
             {
-                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                var errorBody = await response.Content.ReadAsStringAsync(token);
                 _logger.LogError(
                     "llama-server returned {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
                 return Result.Failure<LlmResponse>(
                     $"LLM backend returned status {(int)response.StatusCode}.");
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            await using var stream = await response.Content.ReadAsStreamAsync(token);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
 
             var window = await _contextWindow.GetAsync(cancellationToken);
             if (LlamaCppStreamParser.ParseBuffered(document.RootElement, window) is not { } parsed)
@@ -124,11 +147,11 @@ public class LlamaCppLlmClient : ILlmClient
     public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools = null,
-        bool think = false,
+        LlmRequestOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var json = JsonSerializer.Serialize(
-            LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: true, think),
+            LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: true, options, _sanitizer),
             LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, ChatPath)
@@ -136,11 +159,15 @@ public class LlamaCppLlmClient : ILlmClient
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         };
 
+        // The idle watch times the wait for the first byte (the server reads the whole prompt first)
+        // and every wait after it; time spent handling a line is not counted.
+        using var idle = new IdleWatch(_options.IdleTimeout, cancellationToken);
+
         // ResponseHeadersRead so we get the stream as soon as headers land, not after the whole
         // body — that's the whole point of streaming. Failures throw LlamaCppBackendException; the
         // agent loop maps that to a terminal error event.
-        using var response = await OpenStreamAsync(request, cancellationToken);
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var response = await OpenStreamAsync(request, idle, cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(idle.Token);
         using var reader = new StreamReader(stream);
 
         var parser = new LlamaCppStreamParser(await _contextWindow.GetAsync(cancellationToken));
@@ -148,9 +175,24 @@ public class LlamaCppLlmClient : ILlmClient
         // Server-Sent Events: one `data:` line per frame, blank lines between them. No try/catch
         // around the yield: a mid-stream read failure throws out of MoveNextAsync, which the agent
         // loop catches; disposing this iterator early aborts the HTTP read.
-        string? line;
-        while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
+        while (true)
         {
+            string? line;
+            idle.Arm();
+            try
+            {
+                line = await reader.ReadLineAsync(idle.Token);
+            }
+            catch (OperationCanceledException) when (idle.Stalled)
+            {
+                _logger.LogError("llama-server stream went silent for {Idle}", _options.IdleTimeout);
+                throw new LlamaCppBackendException("The LLM stopped responding.");
+            }
+            idle.Disarm();
+
+            if (line is null)
+                break;
+
             var chunk = parser.ParseFrame(line);
             if (chunk is null)
                 continue;
@@ -166,17 +208,19 @@ public class LlamaCppLlmClient : ILlmClient
     }
 
     private async Task<HttpResponseMessage> OpenStreamAsync(
-        HttpRequestMessage request, CancellationToken cancellationToken)
+        HttpRequestMessage request, IdleWatch idle, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
         {
+            idle.Arm();
             response = await _httpClient.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                request, HttpCompletionOption.ResponseHeadersRead, idle.Token);
+            idle.Disarm();
         }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (idle.Stalled)
         {
-            _logger.LogError("llama-server stream timed out after {Timeout}s", _options.TimeoutSeconds);
+            _logger.LogError("llama-server sent nothing for {Idle}", _options.IdleTimeout);
             throw new LlamaCppBackendException("The LLM took too long to respond.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

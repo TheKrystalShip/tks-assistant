@@ -33,7 +33,7 @@ public class LlmAgentRecordingTests
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns("Done.");
         var options = Options.Create(new LlmAgentOptions { MaxIterations = maxIterations });
-        return new LlmAgent(client, _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
+        return new LlmAgent(TestScheduler.Over(client), _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
     }
 
     private static AgentTurn Turn() => new()
@@ -160,7 +160,7 @@ public class LlmAgentRecordingTests
     public async Task BufferedTurn_LlmFailure_RecordsError()
     {
         var llm = Substitute.For<ILlmClient>();
-        llm.ChatStreamAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        llm.ChatStreamAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
             .Returns(_ => ResponseStream.Of(Result.Failure<LlmResponse>("backend down")));
 
         var result = await CreateAgent(llm).RunAsync(Turn());
@@ -175,7 +175,7 @@ public class LlmAgentRecordingTests
     public async Task BufferedTurn_IterationCap_RecordsCapHit_WithTrajectory()
     {
         var llm = Substitute.For<ILlmClient>();
-        llm.ChatStreamAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        llm.ChatStreamAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
             .Returns(_ => ResponseStream.Of(Result.Success(
                 new LlmResponse(null, new[] { new LlmToolCall(new Tool("tool_a"), ToolArguments.Empty) }))));
 
@@ -201,14 +201,14 @@ public class LlmAgentRecordingTests
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages,
             IReadOnlyList<LlmToolDefinition>? tools = null,
-            bool think = false,
+            LlmRequestOptions? options = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("This fake only streams.");
 
         public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
             IReadOnlyList<LlmMessage> messages,
             IReadOnlyList<LlmToolDefinition>? tools = null,
-            bool think = false,
+            LlmRequestOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var script = _scripts.Count > 0 ? _scripts.Dequeue() : Array.Empty<LlmStreamChunk>();
@@ -238,14 +238,14 @@ public class LlmAgentRecordingTests
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages,
             IReadOnlyList<LlmToolDefinition>? tools = null,
-            bool think = false,
+            LlmRequestOptions? options = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("This fake only streams.");
 
         public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
             IReadOnlyList<LlmMessage> messages,
             IReadOnlyList<LlmToolDefinition>? tools = null,
-            bool think = false,
+            LlmRequestOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.Yield();

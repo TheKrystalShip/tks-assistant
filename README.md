@@ -63,6 +63,16 @@ owns that loop and nothing about what the tools do:
   states the per-slot figure in `GET /props`, read at most once a minute; `Llm:ContextWindow` stands
   until the server has answered once, and is the window outright for Ollama, which takes it per
   request.
+- **A scheduler in front of the client.** The loop and the compactor reach the model through
+  `IBackendScheduler`, never `ILlmClient` directly; see "Slots, families and warm-up" below.
+- **Per-call options.** `LlmRequestOptions` carries what one request chooses (think, temperature,
+  top-p, top-k, tool choice, a token cap, a llama.cpp slot). An unset field leaves the default
+  standing: the request's own value wins over the model's rule in `Llm:Sampling`, which wins over
+  `Llm:Temperature` and the server's own.
+- **Timeouts.** `Llm:ConnectTimeout` bounds opening a connection; `Llm:IdleTimeout` bounds a stream
+  that receives no byte, from sending the request and again from every line, so a long stream that
+  keeps producing never times out. A buffered call has no idle signal and is capped as a whole by
+  `Llm:TimeoutSeconds`.
 - **One loop.** `LlmAgent.RunStreamAsync` is the loop; `RunAsync` reads its answer off the same
   stream, so a buffered caller and a streaming one get the same turn and leave the same record.
 - **Tools are JSON.** A tool's parameters are a JSON Schema (`LlmToolDefinition.ParametersSchema`)
@@ -89,6 +99,42 @@ owns that loop and nothing about what the tools do:
 - **Several people in one conversation.** `AgentTurn.Speaker` names who asked; the model reads the
   label and the record keeps the words as they were said.
 
+### Slots, families and warm-up
+
+llama-server keeps one KV cache per slot, and a request can name its slot (`id_slot`). A slot that
+alternates between two prompts reads a whole prompt again at every change, so each prompt family
+should own a slot. A **family** is an opaque key naming one prompt (`AgentTurn.PromptFamily`; a harness
+passes the profile hash), and `BackendScheduler` does the bookkeeping:
+
+- **Affinity.** The slot count is read from `GET /props` (`total_slots`) by the same poll that reads
+  the window. A family keeps the slot it first took and every request for it carries that `id_slot`
+  with `cache_prompt: true`. A family that finds every slot assigned takes the slot of the least
+  recently used family, preferring one with nothing running or waiting; the eviction is counted and
+  logged, and `State.Oversubscribed` says the families outnumber the slots.
+- **Admission.** One request per slot at a time, the rest in a FIFO queue of `Llm:Scheduler:MaxQueuePerSlot`.
+  A full queue fails the request at once with a busy message, which the loop turns into an error
+  event. Cancelling a queued request removes it. Ollama has no slots: it admits
+  `Llm:Scheduler:Concurrency` requests and ignores families.
+- **Warm-up.** `WarmAsync(family, systemPrompt, tools)` has the family's slot compute its prefix with a
+  one-token generation. The payload is remembered, and when the topology reports a restart (the server
+  answers again after a failed look, or answers with another window or slot count) every remembered
+  family is warmed again, least recently used first. A harness that wants a restart noticed while no one
+  is talking calls `CheckBackendAsync` on a timer; a failed request also makes the next look immediate.
+- **State.** `IBackendScheduler.State` lists each slot with its family, running and queued requests,
+  and the eviction and refusal counts and the last restart seen.
+
+```json
+{
+  "Llm": {
+    "Sampling": [ { "Match": "gemma", "Temperature": 1.0, "TopP": 0.95, "TopK": 64 } ],
+    "Scheduler": { "MaxQueuePerSlot": 8, "Concurrency": 1 }
+  }
+}
+```
+
+A tool schema goes out through `IToolSchemaSanitizer`, which a host registers to rewrite keywords its
+backend family rejects; the default sends schemas as registered.
+
 ### What the host supplies, per turn
 
 Everything in `AgentTurn` is policy, and all of it is the host's:
@@ -96,6 +142,7 @@ Everything in `AgentTurn` is policy, and all of it is the host's:
 | Field | What it is for |
 |---|---|
 | `Plugin` | Whose conversation this is. Required. |
+| `PromptFamily` | The key naming this turn's prompt, which decides the slot it runs on. |
 | `SystemPrompt` | The standing instructions. Rendered ahead of the tool catalog, so it should change only when the instructions do. |
 | `Tools` | The tools offered this turn. The set is the whitelist. |
 | `Context` | What is true right now, sent after the replayed history and before the prompt, and never recorded. |

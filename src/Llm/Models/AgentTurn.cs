@@ -125,6 +125,14 @@ public sealed record AgentTurn
     public bool Think { get; init; }
 
     /// <summary>
+    /// Names the prompt this turn runs: every turn with the same system prompt and tool catalog passes
+    /// the same key, and the scheduler sends them to the slot that holds that prompt's cached prefix.
+    /// The key is opaque to the library; a harness passes the profile's content hash. Null runs under
+    /// <see cref="Interfaces.IBackendScheduler.DefaultFamily"/>.
+    /// </summary>
+    public string? PromptFamily { get; init; }
+
+    /// <summary>
     /// Optional display name of the user this turn is for, recorded verbatim onto the turn
     /// (<see cref="ConversationTurnRecord.UserDisplay"/>). The library neither parses nor derives it —
     /// only the host knows who the opaque <see cref="ConversationId"/> belongs to. Leave null and the

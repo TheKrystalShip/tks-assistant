@@ -106,9 +106,9 @@ internal static class BaselineCommandHandlers
     public static async Task<IResult> Compact(CommandInvocation run, CancellationToken ct)
     {
         var services = run.Http.RequestServices;
-        var plugin = services.GetRequiredService<IOptions<AssistantPluginOptions>>().Value.Plugin;
+        var host = services.GetRequiredService<IOptions<AssistantPluginOptions>>().Value;
         var result = await services.GetRequiredService<IConversationCompactor>()
-            .CompactAsync(plugin, run.Conversation.Key, ct);
+            .CompactAsync(host.Plugin, run.Conversation.Key, host.Family, ct);
         if (result.IsFailure)
             return Results.Problem(result.Error, statusCode: StatusCodes.Status502BadGateway);
 

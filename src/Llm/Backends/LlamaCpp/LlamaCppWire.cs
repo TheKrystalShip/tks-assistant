@@ -67,6 +67,31 @@ public sealed record LlamaCppChatRequest
     [JsonPropertyName("dry_penalty_last_n")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DryPenaltyLastN { get; init; }
+
+    [JsonPropertyName("top_p")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TopP { get; init; }
+
+    [JsonPropertyName("top_k")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TopK { get; init; }
+
+    [JsonPropertyName("max_tokens")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxTokens { get; init; }
+
+    /// <summary>
+    /// The slot that serves the request. llama-server copies every body field it does not translate
+    /// into the task it builds, so <c>id_slot</c> and <c>cache_prompt</c> reach the scheduler of
+    /// <c>/v1/chat/completions</c> as they do that of <c>/completion</c>.
+    /// </summary>
+    [JsonPropertyName("id_slot")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? IdSlot { get; init; }
+
+    [JsonPropertyName("cache_prompt")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CachePrompt { get; init; }
 }
 
 /// <summary>

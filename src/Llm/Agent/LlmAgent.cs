@@ -38,20 +38,20 @@ namespace TheKrystalShip.Llm.Agent;
 /// </summary>
 public class LlmAgent : ILlmAgent
 {
-    private readonly ILlmClient _llmClient;
+    private readonly IBackendScheduler _scheduler;
     private readonly IToolDispatcher _dispatcher;
     private readonly IConversationStore _conversationStore;
     private readonly LlmAgentOptions _options;
     private readonly ILogger<LlmAgent> _logger;
 
     public LlmAgent(
-        ILlmClient llmClient,
+        IBackendScheduler scheduler,
         IToolDispatcher dispatcher,
         IConversationStore conversationStore,
         IOptions<LlmAgentOptions> options,
         ILogger<LlmAgent> logger)
     {
-        _llmClient = llmClient;
+        _scheduler = scheduler;
         _dispatcher = dispatcher;
         _conversationStore = conversationStore;
         _options = options.Value;
@@ -126,7 +126,7 @@ public class LlmAgent : ILlmAgent
 
                 var step = new StepState();
                 await foreach (var streamEvent in StreamStepAsync(
-                    working, tools, turn.Think, step, streamed, thinking, cancellationToken))
+                    working, tools, turn, step, streamed, thinking, cancellationToken))
                     yield return streamEvent;
 
                 var content = step.Content;
@@ -253,7 +253,7 @@ public class LlmAgent : ILlmAgent
             working.Add(LlmMessage.User(_options.IterationLimitNote));
             var closing = new StepState();
             await foreach (var streamEvent in StreamStepAsync(
-                working, Array.Empty<LlmToolDefinition>(), turn.Think, closing, streamed, thinking, cancellationToken))
+                working, Array.Empty<LlmToolDefinition>(), turn, closing, streamed, thinking, cancellationToken))
                 yield return streamEvent;
 
             if (closing.Error is not null)
@@ -338,7 +338,7 @@ public class LlmAgent : ILlmAgent
     private async IAsyncEnumerable<AgentEvent> StreamStepAsync(
         IReadOnlyList<LlmMessage> working,
         IReadOnlyList<LlmToolDefinition> tools,
-        bool think,
+        AgentTurn turn,
         StepState step,
         StringBuilder streamed,
         StringBuilder thinking,
@@ -346,8 +346,8 @@ public class LlmAgent : ILlmAgent
     {
         // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
         // captured and surfaced as a terminal error event, and C# forbids `yield` in a catch.
-        await using var chunks = _llmClient
-            .ChatStreamAsync(working, tools, think, cancellationToken)
+        await using var chunks = _scheduler
+            .ChatStreamAsync(turn.PromptFamily, working, tools, new LlmRequestOptions { Think = turn.Think }, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
 
         while (true)

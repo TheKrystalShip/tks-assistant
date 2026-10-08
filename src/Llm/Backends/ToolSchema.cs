@@ -39,15 +39,18 @@ public static class ToolSchema
     /// <summary>The schema of a tool that takes no arguments.</summary>
     public static JsonElement NoParameters { get; } = BuildParameters([]);
 
-    /// <summary>Wraps a tool as <c>{"type":"function","function":{…}}</c>.</summary>
-    public static ToolFunctionPayload BuildFunction(LlmToolDefinition tool) => new()
+    /// <summary>
+    /// Wraps a tool as <c>{"type":"function","function":{…}}</c>, its schema passed through
+    /// <paramref name="sanitizer"/> when one is given.
+    /// </summary>
+    public static ToolFunctionPayload BuildFunction(LlmToolDefinition tool, IToolSchemaSanitizer? sanitizer = null) => new()
     {
         Function = new ToolFunctionBody
         {
             Name = tool.Name,
             Description = tool.Description,
             Parameters = tool.ParametersSchema.ValueKind == JsonValueKind.Object
-                ? tool.ParametersSchema
+                ? sanitizer?.Sanitize(tool.ParametersSchema) ?? tool.ParametersSchema
                 : NoParameters,
         },
     };

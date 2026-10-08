@@ -34,16 +34,31 @@ public static class LlamaCppRequestBuilder
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools,
         bool stream,
-        bool think)
+        LlmRequestOptions? request = null,
+        IToolSchemaSanitizer? sanitizer = null)
     {
         bool hasTools = tools is { Count: > 0 };
+
+        // A value is the request's own if it set one, else the model's sampling rule, else the
+        // backend's default.
+        var rule = SamplingTable.For(options);
+        var think = request?.Think ?? options.Think;
+        var toolChoice = request?.ToolChoice ?? llamaCpp.ToolChoice;
 
         return new LlamaCppChatRequest
         {
             Model = options.Model,
             Stream = stream,
-            Temperature = options.Temperature,
+            Temperature = request?.Temperature ?? rule?.Temperature ?? options.Temperature,
             Messages = BuildMessages(messages),
+            TopP = request?.TopP ?? rule?.TopP,
+            TopK = request?.TopK ?? rule?.TopK,
+            MaxTokens = request?.MaxTokens,
+
+            // A request that names its slot gets the slot's cached prefix, so the prompt it shares with
+            // the slot's last request is not read again.
+            IdSlot = request?.Slot,
+            CachePrompt = request?.Slot is null ? null : true,
 
             // Only sent when explicitly configured (the eval harness's reproducible-run mode); an
             // absent seed leaves the backend's own unseeded sampling untouched.
@@ -53,12 +68,12 @@ public static class LlamaCppRequestBuilder
             // usage as unknown.
             StreamOptions = stream ? new LlamaCppStreamOptions() : null,
 
-            Tools = hasTools ? tools!.Select(ToolSchema.BuildFunction).ToList() : null,
+            Tools = hasTools ? tools!.Select(t => ToolSchema.BuildFunction(t, sanitizer)).ToList() : null,
             ParallelToolCalls = hasTools ? llamaCpp.ParallelToolCalls : null,
 
             // Only meaningful alongside a tool set; a server told to require a call from none of them
             // has nothing to do but fail.
-            ToolChoice = hasTools && !string.IsNullOrWhiteSpace(llamaCpp.ToolChoice) ? llamaCpp.ToolChoice : null,
+            ToolChoice = hasTools && !string.IsNullOrWhiteSpace(toolChoice) ? toolChoice : null,
 
             // Reasoning is a property of the chat template, reached through the variable it declares.
             // A template that declares none ignores this, which is the same outcome as not sending it.

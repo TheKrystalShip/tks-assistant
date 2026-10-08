@@ -56,7 +56,7 @@ public class OllamaToolPayloadTests
         var def = LlmToolDefinition.FromSchema(new Tool("open_ports"), "Opens ports", schema);
 
         var request = OllamaRequestBuilder.Build(
-            new LlmBackendOptions { Model = "m" }, [LlmMessage.User("go")], [def], stream: false, think: false);
+            new LlmBackendOptions { Model = "m" }, [LlmMessage.User("go")], [def], stream: false, request: new LlmRequestOptions { Think = false });
 
         JsonSerializer.SerializeToElement(request)
             .GetProperty("tools")[0].GetProperty("function").GetProperty("parameters").GetRawText()
@@ -70,7 +70,7 @@ public class OllamaToolPayloadTests
 
         var request = OllamaRequestBuilder.Build(
             new LlmBackendOptions { Model = "m" },
-            [LlmMessage.User("open"), LlmMessage.AssistantToolCalls([call])], null, stream: false, think: false);
+            [LlmMessage.User("open"), LlmMessage.AssistantToolCalls([call])], null, stream: false, request: new LlmRequestOptions { Think = false });
 
         var arguments = JsonSerializer.SerializeToElement(request)
             .GetProperty("messages")[1].GetProperty("tool_calls")[0].GetProperty("function").GetProperty("arguments");

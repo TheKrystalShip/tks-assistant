@@ -57,7 +57,7 @@ public class LlmWireFormatTests
     {
         var json = JsonSerializer.Serialize(
             LlamaCppRequestBuilder.Build(Backend, new LlamaCppOptions(), Conversation(), [Tool],
-                stream: true, think: false),
+                stream: true, request: new LlmRequestOptions { Think = false }),
             LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         json.Should().Be(Recorded("llamacpp-chat-request.json"));
@@ -67,7 +67,7 @@ public class LlmWireFormatTests
     public void Ollama_SendsTheRecordedBody()
     {
         var json = JsonSerializer.Serialize(
-            OllamaRequestBuilder.Build(Backend, Conversation(), [Tool], stream: false, think: true),
+            OllamaRequestBuilder.Build(Backend, Conversation(), [Tool], stream: false, request: new LlmRequestOptions { Think = true }),
             LlmWireJsonContext.Default.OllamaChatRequest);
 
         json.Should().Be(Recorded("ollama-chat-request.json"));
@@ -85,7 +85,7 @@ public class LlmWireFormatTests
             LlamaCppRequestBuilder.Build(
                 new LlmBackendOptions { Model = "m" },
                 new LlamaCppOptions { DryMultiplier = 0, ThinkingTemplateKwarg = "" },
-                [LlmMessage.User("hi")], null, stream: false, think: false),
+                [LlmMessage.User("hi")], null, stream: false, request: new LlmRequestOptions { Think = false }),
             LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         json.Should().NotContain("null");
@@ -103,7 +103,7 @@ public class LlmWireFormatTests
         static string Body(LlamaCppOptions options, IReadOnlyList<LlmToolDefinition>? tools) =>
             JsonSerializer.Serialize(
                 LlamaCppRequestBuilder.Build(Backend, options, [LlmMessage.User("hi")], tools,
-                    stream: false, think: false),
+                    stream: false, request: new LlmRequestOptions { Think = false }),
                 LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         Body(new LlamaCppOptions(), [Tool]).Should().NotContain("tool_choice");
@@ -127,7 +127,7 @@ public class LlmWireFormatTests
             JsonSerializer.Serialize(
                 LlamaCppRequestBuilder.Build(Backend, new LlamaCppOptions(),
                     [LlmMessage.System("you are a thing"), LlmMessage.User("what is this?", images)],
-                    null, stream: false, think: false),
+                    null, stream: false, request: new LlmRequestOptions { Think = false }),
                 LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         Body(Photo).Should().Be(Recorded("llamacpp-one-image.json"));
@@ -145,7 +145,7 @@ public class LlmWireFormatTests
             JsonSerializer.Serialize(
                 OllamaRequestBuilder.Build(Backend,
                     [LlmMessage.System("you are a thing"), LlmMessage.User("what is this?", images)],
-                    null, stream: false, think: false),
+                    null, stream: false, request: new LlmRequestOptions { Think = false }),
                 LlmWireJsonContext.Default.OllamaChatRequest);
 
         Body(Photo).Should().Be(Recorded("ollama-one-image.json"));
@@ -162,12 +162,12 @@ public class LlmWireFormatTests
     {
         JsonSerializer.Serialize(
             LlamaCppRequestBuilder.Build(Backend, new LlamaCppOptions(), [LlmMessage.User("hi")], null,
-                stream: false, think: false),
+                stream: false, request: new LlmRequestOptions { Think = false }),
             LlmWireJsonContext.Default.LlamaCppChatRequest)
             .Should().Contain("\"content\":\"hi\"").And.NotContain("image");
 
         JsonSerializer.Serialize(
-            OllamaRequestBuilder.Build(Backend, [LlmMessage.User("hi")], null, stream: false, think: false),
+            OllamaRequestBuilder.Build(Backend, [LlmMessage.User("hi")], null, stream: false, request: new LlmRequestOptions { Think = false }),
             LlmWireJsonContext.Default.OllamaChatRequest)
             .Should().Contain("\"content\":\"hi\"").And.NotContain("images");
     }
@@ -180,7 +180,7 @@ public class LlmWireFormatTests
     public void TheGeneratedContextAndReflectionAgreeOnEveryField()
     {
         var request = LlamaCppRequestBuilder.Build(Backend, new LlamaCppOptions(), Conversation(), [Tool],
-            stream: true, think: false);
+            stream: true, request: new LlmRequestOptions { Think = false });
 
         JsonSerializer.Serialize(request, LlmWireJsonContext.Default.LlamaCppChatRequest)
             .Should().Be(JsonSerializer.Serialize(request));

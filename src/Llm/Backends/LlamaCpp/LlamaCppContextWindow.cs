@@ -9,23 +9,30 @@ using TheKrystalShip.Llm.Interfaces;
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
 /// <summary>
-/// The window llama-server gives one request, as the server itself reports it.
+/// What llama-server says about itself in <c>GET /props</c>: the window one request has, how many
+/// slots it serves at once, and, from the way those answers come and go, whether it restarted.
 /// </summary>
 /// <remarks>
 /// <para>
 /// llama-server fixes its context at launch and divides it evenly between its slots, so a request has
 /// <c>-c / -np</c> tokens — and a server shared by several assistants may sit on another machine, where
 /// a number configured beside each assistant drifts the moment the server's slots change. The server
-/// states the per-slot figure in <c>GET /props</c> as <c>default_generation_settings.n_ctx</c>, so that
-/// is what is used.
+/// states the per-slot figure in <c>GET /props</c> as <c>default_generation_settings.n_ctx</c> and the
+/// slot count as <c>total_slots</c>, so those are what is used.
 /// </para>
 /// <para>
 /// Asked at most once a minute: a restart with another slot count is noticed within that, and a turn
-/// costs no extra round trip in between. Where the server cannot be asked, the last answer it gave
-/// stands, and before it has given one <c>Llm:ContextWindow</c> does.
+/// costs no extra round trip in between. A request that fails makes the next look immediate. Where the
+/// server cannot be asked, the last answer it gave stands, and before it has given one
+/// <c>Llm:ContextWindow</c> does.
+/// </para>
+/// <para>
+/// A restart is seen when the server answers again after a look that failed, or answers with another
+/// window or slot count than before. A restart that finishes between two looks and changes neither is
+/// not seen by a poll alone; the failed request that it caused is what prompts the look that would.
 /// </para>
 /// </remarks>
-public sealed class LlamaCppContextWindow : ILlmContextWindow, IDisposable
+public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology, IDisposable
 {
     private const string PropsPath = "/props";
 
@@ -37,10 +44,15 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IDisposable
     private readonly int _configured;
     private readonly TimeProvider _time;
     private readonly ILogger<LlamaCppContextWindow> _logger;
+    private readonly SemaphoreSlim _asking = new(1, 1);
 
     private int? _reported;
+    private int _slots;
     private DateTimeOffset _askAgainAt = DateTimeOffset.MinValue;
     private bool _failing;
+    private volatile bool _askNow;
+    private long _epoch;
+    private DateTimeOffset? _lastRestart;
 
     public LlamaCppContextWindow(
         IOptions<LlmBackendOptions> options,
@@ -73,46 +85,89 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IDisposable
 
     public int Current => _reported ?? _configured;
 
+    public int Slots => Volatile.Read(ref _slots);
+
+    public long Epoch => Interlocked.Read(ref _epoch);
+
+    public DateTimeOffset? LastRestartSeen => _lastRestart;
+
     public async Task<int> GetAsync(CancellationToken cancellationToken = default)
     {
-        var now = _time.GetUtcNow();
-        if (now < _askAgainAt)
-            return Current;
-
-        var reported = await AskAsync(cancellationToken).ConfigureAwait(false);
-        if (reported is { } window)
-        {
-            if (window != _reported)
-            {
-                if (window != _configured)
-                    _logger.LogInformation(
-                        "The model server gives a request {Window} tokens; Llm:ContextWindow says {Configured}, and the server's figure is used",
-                        window, _configured);
-                else
-                    _logger.LogInformation("The model server gives a request {Window} tokens", window);
-            }
-            if (_failing)
-                _logger.LogInformation("The model server reports its context window again");
-
-            _reported = window;
-            _failing = false;
-            _askAgainAt = now + RefreshAfter;
-        }
-        else
-        {
-            if (!_failing)
-                _logger.LogWarning(
-                    "Could not read the model server's context window from {Path}; using {Window} tokens until it answers",
-                    PropsPath, Current);
-
-            _failing = true;
-            _askAgainAt = now + RetryAfter;
-        }
-
+        await RefreshAsync(force: false, cancellationToken).ConfigureAwait(false);
         return Current;
     }
 
-    private async Task<int?> AskAsync(CancellationToken cancellationToken)
+    public void ReportUnreachable() => _askNow = true;
+
+    public async Task RefreshAsync(bool force, CancellationToken cancellationToken = default)
+    {
+        if (!force && !_askNow && _time.GetUtcNow() < _askAgainAt)
+            return;
+
+        await _asking.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // Another caller may have asked while this one waited its turn.
+            var now = _time.GetUtcNow();
+            if (!force && !_askNow && now < _askAgainAt)
+                return;
+            _askNow = false;
+
+            var answer = await AskAsync(cancellationToken).ConfigureAwait(false);
+            if (answer is { } props)
+            {
+                Accept(props, now);
+                _askAgainAt = now + RefreshAfter;
+            }
+            else
+            {
+                if (!_failing)
+                    _logger.LogWarning(
+                        "Could not read the model server's context window from {Path}; using {Window} tokens until it answers",
+                        PropsPath, Current);
+
+                _failing = true;
+                _askAgainAt = now + RetryAfter;
+            }
+        }
+        finally
+        {
+            _asking.Release();
+        }
+    }
+
+    private void Accept((int Window, int Slots) props, DateTimeOffset now)
+    {
+        var previousWindow = _reported;
+        var previousSlots = _slots;
+
+        if (props.Window != previousWindow)
+        {
+            if (props.Window != _configured)
+                _logger.LogInformation(
+                    "The model server gives a request {Window} tokens; Llm:ContextWindow says {Configured}, and the server's figure is used",
+                    props.Window, _configured);
+            else
+                _logger.LogInformation("The model server gives a request {Window} tokens", props.Window);
+        }
+
+        var changed = previousWindow is not null
+                      && (props.Window != previousWindow || props.Slots != previousSlots);
+        if (_failing)
+            _logger.LogInformation("The model server answers again");
+
+        if (_failing || changed)
+        {
+            _lastRestart = now;
+            Interlocked.Increment(ref _epoch);
+        }
+
+        _reported = props.Window;
+        Volatile.Write(ref _slots, props.Slots);
+        _failing = false;
+    }
+
+    private async Task<(int Window, int Slots)?> AskAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -124,12 +179,17 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IDisposable
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
-            return document.RootElement.TryGetProperty("default_generation_settings", out var settings)
-                   && settings.TryGetProperty("n_ctx", out var nCtx)
-                   && nCtx.TryGetInt32(out var window)
-                   && window > 0
-                ? window
-                : null;
+            var root = document.RootElement;
+            if (!(root.TryGetProperty("default_generation_settings", out var settings)
+                  && settings.TryGetProperty("n_ctx", out var nCtx)
+                  && nCtx.TryGetInt32(out var window)
+                  && window > 0))
+                return null;
+
+            var slots = root.TryGetProperty("total_slots", out var total) && total.TryGetInt32(out var count) && count > 0
+                ? count
+                : 0;
+            return (window, slots);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -141,5 +201,9 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IDisposable
         }
     }
 
-    public void Dispose() => _httpClient.Dispose();
+    public void Dispose()
+    {
+        _httpClient.Dispose();
+        _asking.Dispose();
+    }
 }

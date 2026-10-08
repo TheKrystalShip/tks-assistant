@@ -17,8 +17,16 @@ public interface IConversationCompactor
     /// worth a model round-trip. Returns a failure if the model call fails; the stored history is
     /// left untouched on failure or cancellation.
     /// </summary>
+    /// <param name="plugin">The plugin the conversation belongs to.</param>
+    /// <param name="conversationId">The conversation to summarize.</param>
+    /// <param name="cancellationToken">Cancels the compaction.</param>
+    /// <param name="family">
+    /// The prompt family the conversation's turns run under. The summary request runs on that family's
+    /// slot, so the only cached prefix it can disturb is the conversation's own.
+    /// </param>
     Task<Result<CompactionOutcome>> CompactAsync(
         string plugin,
         string conversationId,
+        string family,
         CancellationToken cancellationToken = default);
 }

@@ -29,7 +29,7 @@ public class LlmAgentTests
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns("Done.");
         var options = Options.Create(new LlmAgentOptions { MaxIterations = maxIterations });
-        return new LlmAgent(_llm, _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
+        return new LlmAgent(TestScheduler.Over(_llm), _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
     }
 
     // The loop reads the model through the chunk stream; each scripted response is replayed as the
@@ -44,7 +44,7 @@ public class LlmAgentTests
         _llm.ChatStreamAsync(
                 Arg.Do<IReadOnlyList<LlmMessage>>(m => _seen.Add(m.ToList())),
                 Arg.Any<IReadOnlyList<LlmToolDefinition>>(),
-                Arg.Any<bool>(),
+                Arg.Any<LlmRequestOptions?>(),
                 Arg.Any<CancellationToken>())
             .Returns(_ => ResponseStream.Of(factory()));
 
@@ -350,7 +350,7 @@ public class LlmAgentTests
         ScriptLlm(script);
         var streamed = new List<AgentEvent>();
         await foreach (var agentEvent in new LlmAgent(
-                           _llm, _dispatcher, streamStore, Options.Create(new LlmAgentOptions()),
+                           TestScheduler.Over(_llm), _dispatcher, streamStore, Options.Create(new LlmAgentOptions()),
                            NullLogger<LlmAgent>.Instance)
                        .RunStreamAsync(Turn() with { ReviewReply = Review }))
             streamed.Add(agentEvent);
@@ -375,7 +375,7 @@ public class LlmAgentTests
         using var cts = new CancellationTokenSource();
         _llm.ChatStreamAsync(
                 Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(),
-                Arg.Any<bool>(), Arg.Any<CancellationToken>())
+                Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 cts.Cancel();

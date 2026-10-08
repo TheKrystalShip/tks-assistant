@@ -32,6 +32,7 @@ public static class ContextCompaction
     /// <param name="compactor">What folds the conversation.</param>
     /// <param name="plugin">The plugin the conversation belongs to.</param>
     /// <param name="conversationId">The conversation the turn ran in.</param>
+    /// <param name="family">The prompt family the turn ran under; the compaction runs on its slot.</param>
     /// <param name="usage">What the backend reported the turn occupied, or null when it reported nothing.</param>
     /// <param name="atPercent">How full the window has to be, in percent. Zero or less never compacts.</param>
     /// <param name="logger">Where a compaction, or a failed one, is reported.</param>
@@ -41,6 +42,7 @@ public static class ContextCompaction
         IConversationCompactor compactor,
         string plugin,
         string conversationId,
+        string family,
         LlmUsage? usage,
         int atPercent,
         ILogger logger,
@@ -54,7 +56,7 @@ public static class ContextCompaction
 
         try
         {
-            var result = await compactor.CompactAsync(plugin, conversationId, cancellationToken);
+            var result = await compactor.CompactAsync(plugin, conversationId, family, cancellationToken);
             if (result.IsFailure)
             {
                 logger.LogWarning(

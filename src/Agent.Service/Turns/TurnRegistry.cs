@@ -287,10 +287,12 @@ internal sealed class TurnRegistry : ITurnRegistry
         {
             using var scope = _scopes.CreateScope();
             var usage = session.Done?.Usage;
+            var host = scope.ServiceProvider.GetRequiredService<IOptions<AssistantPluginOptions>>().Value;
             await ContextCompaction.CompactIfFullAsync(
                 scope.ServiceProvider.GetRequiredService<IConversationCompactor>(),
-                scope.ServiceProvider.GetRequiredService<IOptions<AssistantPluginOptions>>().Value.Plugin,
+                host.Plugin,
                 session.ConversationId,
+                host.Family,
                 usage is null ? null : new LlmUsage(usage.PromptTokens, usage.ResponseTokens, usage.ContextWindow),
                 _conversationOptions.Value.CompactAtPercent,
                 _log);

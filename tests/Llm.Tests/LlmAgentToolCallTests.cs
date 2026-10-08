@@ -63,7 +63,7 @@ public class LlmAgentToolCallTests
             MaxIterations = maxIterations,
             MaxToolOutputChars = maxToolOutputChars,
         });
-        return new LlmAgent(client, _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
+        return new LlmAgent(TestScheduler.Over(client), _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
     }
 
     private static AgentTurn Turn(params LlmToolDefinition[] tools) => new()
@@ -464,12 +464,12 @@ public class LlmAgentToolCallTests
 
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
-            bool think = false, CancellationToken cancellationToken = default) =>
+            LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("This fake only streams.");
 
         public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
-            bool think = false, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+            LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             ToolsOffered.Add(tools);
             Sent.Add([.. messages]);

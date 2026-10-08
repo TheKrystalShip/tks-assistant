@@ -34,7 +34,7 @@ public class LlamaCppRequestBuilderTests
         bool think = false,
         LlamaCppOptions? llamaCpp = null) =>
         JsonSerializer.SerializeToElement(
-            LlamaCppRequestBuilder.Build(Backend, llamaCpp ?? LlamaCpp, messages, tools, stream, think));
+            LlamaCppRequestBuilder.Build(Backend, llamaCpp ?? LlamaCpp, messages, tools, stream, new LlmRequestOptions { Think = think }));
 
     [Fact]
     public void ContextWindow_IsNeverSent_BecauseTheServerFixesItAtLaunch()
@@ -66,7 +66,7 @@ public class LlamaCppRequestBuilderTests
 
         var seeded = new LlmBackendOptions { Model = "m", Seed = 42 };
         JsonSerializer.SerializeToElement(
-                LlamaCppRequestBuilder.Build(seeded, LlamaCpp, [LlmMessage.User("hi")], null, false, false))
+                LlamaCppRequestBuilder.Build(seeded, LlamaCpp, [LlmMessage.User("hi")], null, false))
             .GetProperty("seed").GetInt32().Should().Be(42);
     }
 

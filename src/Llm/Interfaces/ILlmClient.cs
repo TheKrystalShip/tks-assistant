@@ -4,7 +4,8 @@ namespace TheKrystalShip.Llm.Interfaces;
 
 /// <summary>
 /// Abstraction over a local LLM backend (e.g. Ollama). Supports plain text
-/// completion and tool calling.
+/// completion and tool calling. The agent loop and the compactor reach it through
+/// <see cref="IBackendScheduler"/>, which decides which slot a request runs on and when.
 /// </summary>
 public interface ILlmClient
 {
@@ -17,14 +18,15 @@ public interface ILlmClient
     /// Tools the model is allowed to call this turn. This set is the whitelist;
     /// pass null/empty for a plain text completion.
     /// </param>
-    /// <param name="think">
-    /// When true, enables the model's thinking/reasoning mode for this request.
+    /// <param name="options">
+    /// What this request chooses for itself (thinking, sampling, tool choice, token cap, slot). Null
+    /// leaves every choice to the configured defaults.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task<Result<LlmResponse>> ChatAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools = null,
-        bool think = false,
+        LlmRequestOptions? options = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -37,6 +39,6 @@ public interface ILlmClient
     IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools = null,
-        bool think = false,
+        LlmRequestOptions? options = null,
         CancellationToken cancellationToken = default);
 }

@@ -1,0 +1,27 @@
+namespace TheKrystalShip.Llm.Backends.Scheduling;
+
+/// <summary>
+/// How the scheduler admits requests. Bound from <c>Llm:Scheduler</c>.
+/// </summary>
+public class SchedulerOptions
+{
+    public const string Section = "Llm:Scheduler";
+
+    /// <summary>
+    /// How many requests may wait for one slot. A request that finds the queue full is refused at
+    /// once rather than left to time out behind a long generation. 0 refuses whatever finds the slot busy.
+    /// </summary>
+    public int MaxQueuePerSlot { get; set; } = 8;
+
+    /// <summary>
+    /// How many requests a backend without slots (Ollama) serves at once. Requests beyond it wait in
+    /// one queue bounded by <see cref="MaxQueuePerSlot"/>.
+    /// </summary>
+    public int Concurrency { get; set; } = 1;
+
+    /// <summary>
+    /// The user message a warm-up carries after the system prompt. A chat template needs a turn to
+    /// render a prompt from; the text is short, and the prefix being warmed is everything before it.
+    /// </summary>
+    public string WarmupMessage { get; set; } = "Ready?";
+}

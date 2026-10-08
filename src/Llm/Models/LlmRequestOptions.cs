@@ -1,0 +1,41 @@
+namespace TheKrystalShip.Llm.Models;
+
+/// <summary>
+/// What one request chooses for itself. Every field is optional, and an unset field leaves the
+/// backend's configured default (<see cref="Backends.LlmBackendOptions"/>, then the sampling rule for
+/// the model, then the server's own) standing; only what is set is said on the wire.
+/// </summary>
+public sealed record LlmRequestOptions
+{
+    /// <summary>
+    /// Whether the model reasons before answering. Unset reads <see cref="Backends.LlmBackendOptions.Think"/>.
+    /// The value is sent in both states, because a template left to its default reasons.
+    /// </summary>
+    public bool? Think { get; init; }
+
+    /// <summary>Sampling temperature. Unset reads the model's sampling rule, then <see cref="Backends.LlmBackendOptions.Temperature"/>.</summary>
+    public double? Temperature { get; init; }
+
+    /// <summary>Nucleus sampling cut-off. Unset reads the model's sampling rule, then the server's own.</summary>
+    public double? TopP { get; init; }
+
+    /// <summary>Number of most probable tokens sampling is limited to. Unset reads the model's sampling rule, then the server's own.</summary>
+    public int? TopK { get; init; }
+
+    /// <summary>
+    /// How hard the model is pushed to answer with a tool call: <c>auto</c>, <c>required</c> or
+    /// <c>none</c>. llama.cpp only, and only sent on a request that offers tools. Unset reads
+    /// <c>Llm:LlamaCpp:ToolChoice</c>.
+    /// </summary>
+    public string? ToolChoice { get; init; }
+
+    /// <summary>The most tokens the reply may run to. Unset leaves generation unbounded.</summary>
+    public int? MaxTokens { get; init; }
+
+    /// <summary>
+    /// The llama.cpp slot that serves the request, which is what keeps a prompt family's cached
+    /// prefix warm. The scheduler sets it; a caller that goes to a client directly may pin one. Ollama
+    /// has no slots and ignores it.
+    /// </summary>
+    public int? Slot { get; init; }
+}

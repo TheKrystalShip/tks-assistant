@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Backends.Ollama;
+using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 
@@ -16,13 +18,13 @@ namespace TheKrystalShip.Llm.Extensions;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the LLM client for the configured backend, the durable SQLite conversation store,
-    /// and the agent loop. Options are bound from the configuration sections
-    /// "Llm", "Conversation", and "LlmAgent".
+    /// Registers the LLM client for the configured backend, the scheduler in front of it, the durable
+    /// SQLite conversation store, and the agent loop. Options are bound from the configuration
+    /// sections "Llm" (with "Llm:LlamaCpp" and "Llm:Scheduler"), "Conversation", and "LlmAgent".
     ///
     /// <c>Llm:Provider</c> selects which inference server answers — Ollama or llama.cpp. It is the
-    /// only place the choice appears: the agent loop, the compactor and every tool see
-    /// <see cref="ILlmClient"/> and nothing below it.
+    /// only place the choice appears: the agent loop and the compactor reach the model through
+    /// <see cref="IBackendScheduler"/>, which sees <see cref="ILlmClient"/> and nothing below it.
     ///
     /// The host MUST additionally register an <see cref="IToolDispatcher"/>
     /// (the application's tool implementations); the agent depends on it. Tools,
@@ -37,6 +39,7 @@ public static class ServiceCollectionExtensions
 
         services.Configure<LlmBackendOptions>(backendSection);
         services.Configure<LlamaCppOptions>(configuration.GetSection(LlamaCppOptions.Section));
+        services.Configure<SchedulerOptions>(configuration.GetSection(SchedulerOptions.Section));
         services.Configure<ConversationOptions>(configuration.GetSection(ConversationOptions.Section));
         services.Configure<MemoryOptions>(configuration.GetSection(MemoryOptions.Section));
         services.Configure<LlmAgentOptions>(configuration.GetSection(LlmAgentOptions.Section));
@@ -50,13 +53,25 @@ public static class ServiceCollectionExtensions
             case LlmProvider.Ollama:
                 services.AddSingleton<ILlmClient, OllamaLlmClient>();
                 services.AddSingleton<ILlmContextWindow, ConfiguredContextWindow>();
+                // No slots to address and no restart to detect: requests are admitted by concurrency.
+                services.AddSingleton<IBackendTopology, NoSlotsTopology>();
                 break;
             default:
                 services.AddSingleton<ILlmClient, LlamaCppLlmClient>();
-                // The server's own per-slot figure, not the configured one: see LlamaCppContextWindow.
-                services.AddSingleton<ILlmContextWindow, LlamaCppContextWindow>();
+                // The server's own per-slot figure and slot count, not the configured ones: see
+                // LlamaCppContextWindow. One object answers both questions, so one poll serves both.
+                services.AddSingleton<LlamaCppContextWindow>();
+                services.AddSingleton<ILlmContextWindow>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
+                services.AddSingleton<IBackendTopology>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
                 break;
         }
+
+        // Tool schemas go out as registered unless a host supplies a rewrite for its backend family.
+        services.TryAddSingleton<IToolSchemaSanitizer>(PassThroughToolSchemaSanitizer.Instance);
+
+        // The loop and the compactor reach the model through the scheduler, which owns which slot a
+        // request runs on and when.
+        services.AddSingleton<IBackendScheduler, BackendScheduler>();
 
         // The canonical conversation history: SQLite-backed, append-only (per-turn deltas + checkpoints).
         // It is BOTH the model's continuity memory AND the durable record mined for self-improvement —

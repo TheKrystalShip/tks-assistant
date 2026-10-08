@@ -1,0 +1,264 @@
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Backends.LlamaCpp;
+using TheKrystalShip.Llm.Backends.Ollama;
+using TheKrystalShip.Llm.Models;
+
+using Xunit;
+
+namespace TheKrystalShip.Llm.Tests;
+
+/// <summary>
+/// The clients against a fake server: what the per-call options put on the wire, and the timeouts. A
+/// connection that opens and then goes silent fails after the idle timeout; a stream that keeps
+/// producing never does, however long it runs.
+/// </summary>
+public class BackendClientTests
+{
+    private static readonly TimeSpan Idle = TimeSpan.FromMilliseconds(300);
+
+    private sealed class Server(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> answer)
+        : HttpMessageHandler
+    {
+        public List<string> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Bodies.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct));
+            return await answer(request, ct);
+        }
+    }
+
+    /// <summary>A response body that delivers its pieces after their delays, then ends or goes silent.</summary>
+    private sealed class PacedStream(IEnumerable<(TimeSpan Delay, string Text)> pieces, bool silentAtEnd) : Stream
+    {
+        private readonly Queue<(TimeSpan Delay, string Text)> _pieces = new(pieces);
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_pieces.TryDequeue(out var piece))
+            {
+                if (silentAtEnd)
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+
+            await Task.Delay(piece.Delay, cancellationToken);
+            var bytes = Encoding.UTF8.GetBytes(piece.Text);
+            bytes.CopyTo(buffer);
+            return bytes.Length;
+        }
+    }
+
+    private static HttpResponseMessage Streaming(Stream body) => new(HttpStatusCode.OK) { Content = new StreamContent(body) };
+
+    private static string LlamaFrame(string text) =>
+        $$$"""data: {"choices":[{"index":0,"delta":{"content":"{{{text}}}"}}]}""" + "\n\n";
+
+    private static string OllamaFrame(string text) =>
+        $$$"""{"message":{"role":"assistant","content":"{{{text}}}"},"done":false}""" + "\n";
+
+    private static readonly LlamaCppOptions NoDry = new();
+
+    private static LlamaCppLlmClient LlamaClient(Server server, LlmBackendOptions? options = null)
+    {
+        options ??= new LlmBackendOptions { Model = "m", IdleTimeout = Idle };
+        return new LlamaCppLlmClient(
+            Options.Create(options), Options.Create(NoDry), NullLogger<LlamaCppLlmClient>.Instance,
+            new ConfiguredContextWindow(Options.Create(options)), sanitizer: null, server);
+    }
+
+    private static OllamaLlmClient OllamaClient(Server server) =>
+        new(Options.Create(new LlmBackendOptions { Model = "m", Endpoint = "http://ollama.test:11434", IdleTimeout = Idle }),
+            NullLogger<OllamaLlmClient>.Instance, sanitizer: null, server);
+
+    private static async Task<List<LlmStreamChunk>> Drain(IAsyncEnumerable<LlmStreamChunk> stream, CancellationToken ct = default)
+    {
+        var chunks = new List<LlmStreamChunk>();
+        await foreach (var chunk in stream.WithCancellation(ct))
+            chunks.Add(chunk);
+        return chunks;
+    }
+
+    private static IReadOnlyList<LlmMessage> Hi => [LlmMessage.User("hi")];
+
+    // ---- per-call options on the wire -------------------------------------------------------
+
+    [Fact]
+    public async Task ABufferedLlamaCppRequest_CarriesItsSlotAndCaps_OnTheWire()
+    {
+        var server = new Server((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"choices":[{"message":{"role":"assistant","content":"x"}}]}"""),
+        }));
+
+        var result = await LlamaClient(server).ChatAsync(
+            Hi, null, new LlmRequestOptions { Slot = 1, MaxTokens = 1, Think = false });
+
+        result.IsSuccess.Should().BeTrue();
+        var body = JsonDocument.Parse(server.Bodies.Single()).RootElement;
+        body.GetProperty("id_slot").GetInt32().Should().Be(1);
+        body.GetProperty("cache_prompt").GetBoolean().Should().BeTrue();
+        body.GetProperty("max_tokens").GetInt32().Should().Be(1);
+        body.GetProperty("stream").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AStreamedLlamaCppRequest_CarriesItsSlot_OnTheWire()
+    {
+        var server = new Server((_, _) => Task.FromResult(Streaming(
+            new PacedStream([(TimeSpan.Zero, LlamaFrame("a") + "data: [DONE]\n\n")], silentAtEnd: false))));
+
+        var chunks = await Drain(LlamaClient(server).ChatStreamAsync(Hi, null, new LlmRequestOptions { Slot = 0 }));
+
+        chunks.Should().Contain(c => c.ContentDelta == "a");
+        var body = JsonDocument.Parse(server.Bodies.Single()).RootElement;
+        body.GetProperty("id_slot").GetInt32().Should().Be(0);
+        body.GetProperty("stream").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnOllamaRequest_NeverCarriesASlot()
+    {
+        var server = new Server((_, _) => Task.FromResult(Streaming(
+            new PacedStream([(TimeSpan.Zero, OllamaFrame("a") + """{"message":{"content":""},"done":true}""" + "\n")], false))));
+
+        await Drain(OllamaClient(server).ChatStreamAsync(Hi, null, new LlmRequestOptions { Slot = 1, MaxTokens = 5 }));
+
+        var body = JsonDocument.Parse(server.Bodies.Single()).RootElement;
+        body.TryGetProperty("id_slot", out _).Should().BeFalse();
+        body.GetProperty("options").GetProperty("num_predict").GetInt32().Should().Be(5);
+    }
+
+    // ---- idle timeout -----------------------------------------------------------------------
+
+    [Fact]
+    public async Task ALlamaCppStreamThatGoesSilent_FailsAfterTheIdleTimeout_NotBefore()
+    {
+        var server = new Server((_, _) => Task.FromResult(Streaming(
+            new PacedStream([(TimeSpan.Zero, LlamaFrame("a"))], silentAtEnd: true))));
+        var seen = new List<LlmStreamChunk>();
+
+        var clock = Stopwatch.StartNew();
+        var run = async () =>
+        {
+            await foreach (var chunk in LlamaClient(server).ChatStreamAsync(Hi))
+                seen.Add(chunk);
+        };
+
+        var failure = await run.Should().ThrowAsync<LlamaCppBackendException>();
+        clock.Elapsed.Should().BeGreaterThanOrEqualTo(Idle - TimeSpan.FromMilliseconds(50)).And.BeLessThan(TimeSpan.FromSeconds(10));
+        failure.Which.Message.Should().Contain("stopped responding");
+        seen.Should().ContainSingle(c => c.ContentDelta == "a", "what arrived before the silence was delivered");
+    }
+
+    [Fact]
+    public async Task ALlamaCppStreamThatKeepsProducing_NeverTimesOut_HoweverLongItRuns()
+    {
+        var frames = Enumerable.Range(0, 10)
+            .Select(i => (TimeSpan.FromMilliseconds(120), LlamaFrame($"t{i}")))
+            .Append((TimeSpan.FromMilliseconds(120), "data: [DONE]\n\n"));
+        var server = new Server((_, _) => Task.FromResult(Streaming(new PacedStream(frames, silentAtEnd: false))));
+
+        var clock = Stopwatch.StartNew();
+        var chunks = await Drain(LlamaClient(server).ChatStreamAsync(Hi));
+
+        clock.Elapsed.Should().BeGreaterThan(Idle * 3, "the whole stream outlasted the idle timeout several times over");
+        chunks.Count(c => c.ContentDelta is not null).Should().Be(10);
+        chunks[^1].Done.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ALlamaCppServerThatNeverAnswers_FailsAfterTheIdleTimeout()
+    {
+        var server = new Server(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var run = async () => await Drain(LlamaClient(server).ChatStreamAsync(Hi));
+
+        (await run.Should().ThrowAsync<LlamaCppBackendException>()).Which.Message.Should().Contain("too long");
+    }
+
+    [Fact]
+    public async Task TheCallersOwnCancellation_IsNotMistakenForAStall()
+    {
+        var server = new Server((_, _) => Task.FromResult(Streaming(
+            new PacedStream([(TimeSpan.Zero, LlamaFrame("a"))], silentAtEnd: true))));
+        using var cts = new CancellationTokenSource();
+
+        var run = async () =>
+        {
+            await foreach (var _ in LlamaClient(server).ChatStreamAsync(Hi, cancellationToken: cts.Token))
+                cts.Cancel();
+        };
+
+        await run.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task AnOllamaStreamThatGoesSilent_FailsAfterTheIdleTimeout()
+    {
+        var server = new Server((_, _) => Task.FromResult(Streaming(
+            new PacedStream([(TimeSpan.Zero, OllamaFrame("a"))], silentAtEnd: true))));
+
+        var run = async () => await Drain(OllamaClient(server).ChatStreamAsync(Hi));
+
+        (await run.Should().ThrowAsync<OllamaBackendException>()).Which.Message.Should().Contain("stopped responding");
+    }
+
+    [Fact]
+    public async Task AnOllamaStreamThatKeepsProducing_NeverTimesOut()
+    {
+        var frames = Enumerable.Range(0, 10)
+            .Select(i => (TimeSpan.FromMilliseconds(120), OllamaFrame($"t{i}")))
+            .Append((TimeSpan.FromMilliseconds(120), """{"message":{"content":""},"done":true}""" + "\n"));
+        var server = new Server((_, _) => Task.FromResult(Streaming(new PacedStream(frames, silentAtEnd: false))));
+
+        var clock = Stopwatch.StartNew();
+        var chunks = await Drain(OllamaClient(server).ChatStreamAsync(Hi));
+
+        clock.Elapsed.Should().BeGreaterThan(Idle * 3);
+        chunks.Count(c => c.ContentDelta is not null).Should().Be(10);
+    }
+
+    [Fact]
+    public async Task ABufferedCall_IsCappedAsAWhole_BecauseItHasNoIdleSignal()
+    {
+        var options = new LlmBackendOptions { Model = "m", TimeoutSeconds = 1, IdleTimeout = TimeSpan.FromMinutes(5) };
+        var server = new Server(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var clock = Stopwatch.StartNew();
+        var result = await LlamaClient(server, options).ChatAsync(Hi);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Contain("too long");
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+    }
+}

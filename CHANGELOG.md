@@ -3,6 +3,50 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 3.3.0
+
+- **Breaking:** `ILlmClient.ChatAsync` and `ChatStreamAsync` take an `LlmRequestOptions?` where they
+  took `bool think`. The options carry think, temperature, top-p, top-k, tool choice, a token cap and
+  a llama.cpp slot; each is optional, and an unset one leaves the configured default standing. Both
+  backends honour them. `LlamaCppRequestBuilder.Build` and `OllamaRequestBuilder.Build` take the
+  options in the same place, and a request that sets no `Think` reads `Llm:Think`.
+- `IBackendScheduler` stands between the loop (and the compactor) and `ILlmClient`. A request names its
+  prompt family, an opaque key, and the scheduler keeps a family-to-slot map over the server's slots:
+  a family returns to the slot that holds its cached prefix, sent as `id_slot` with
+  `cache_prompt: true`. When families outnumber slots the least recently used family loses its slot
+  (a slot with nothing running or waiting is preferred); each eviction is counted and logged at
+  Information.
+- A slot serves one request at a time. The rest wait in a FIFO queue per slot, bounded by
+  `Llm:Scheduler:MaxQueuePerSlot`; a request that finds it full fails at once (`BackendBusyException`
+  to a stream, a failed result to a buffered call), which the loop reports as an error event. A queued
+  request that is cancelled leaves the queue. A backend without slots (Ollama) admits
+  `Llm:Scheduler:Concurrency` requests and ignores families.
+- `WarmAsync(family, systemPrompt, tools, options)` sends the prefix plus a one-token generation on the
+  family's slot, and remembers the payload. After the backend restarts, every remembered family is
+  warmed again, least recently used first. `CheckBackendAsync` asks for a restart on demand, for a
+  harness timer. `State` reports the slots, which family holds each, queue depths, evictions, refusals
+  and when a restart was last seen.
+- `IBackendTopology` is what the scheduler reads about the server: its slot count and a restart epoch.
+  `LlamaCppContextWindow` implements it beside `ILlmContextWindow`, so one `GET /props` poll answers
+  both. It now reads `total_slots`, and counts a restart when the server answers again after a failed
+  look or answers with another window or slot count. A request that fails makes the next look
+  immediate.
+- Sampling per model family: `Llm:Sampling` is a list of rules (`Match`, `Temperature`, `TopP`,
+  `TopK`); the first whose `Match` the model id contains, ignoring case, applies. A request's own
+  options win over the rule, which wins over the backend's defaults. `AgentTurn.PromptFamily` names the
+  family a turn runs under.
+- `IConversationCompactor.CompactAsync` takes the prompt family of the conversation's turns, and the
+  summary request runs on that family's slot, so the only cached prefix a compaction can disturb is the
+  conversation's own. `ContextCompaction.CompactIfFullAsync` takes the same family.
+  `Assistant:PromptFamily` (default: the plugin name) is the family a host's conversations compact under.
+- `IToolSchemaSanitizer` rewrites a tool's parameter schema as it goes on the wire, per backend
+  family. The registered default passes schemas through unchanged.
+- Timeouts: `Llm:ConnectTimeout` bounds opening a connection, and `Llm:IdleTimeout` bounds a streamed
+  request that receives no byte, from sending the request and again from every line. A stream that
+  keeps producing never times out. `Llm:TimeoutSeconds` caps a buffered call as a whole, because a
+  buffered response is silent until it is complete.
+- `AddLocalLlm` registers the scheduler, the topology and the sanitizer, and binds `Llm:Scheduler`.
+
 ## TheKrystalShip.Agent 2.0.0
 
 - **Breaking:** `TheKrystalShip.Agent` takes `TheKrystalShip.Agent.Contracts` and builds the harness's

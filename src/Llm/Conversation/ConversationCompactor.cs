@@ -13,23 +13,23 @@ namespace TheKrystalShip.Llm.Conversation;
 /// later turns keep continuity on a fraction of the context. <b>Non-destructive</b> — the prior turns
 /// stay in the canon history (the user still sees the whole conversation); the checkpoint only changes
 /// what the assistant replays from here forward. Backend-agnostic — it depends only on
-/// <see cref="ILlmClient"/> and <see cref="IConversationStore"/>.
+/// <see cref="IBackendScheduler"/> and <see cref="IConversationStore"/>.
 /// </summary>
 public sealed class ConversationCompactor : IConversationCompactor
 {
     /// <summary>Below this, compaction isn't worth a model round-trip — there's nothing to fold.</summary>
     private const int MinMessagesToCompact = 2;
 
-    private readonly ILlmClient _llmClient;
+    private readonly IBackendScheduler _scheduler;
     private readonly IConversationStore _store;
     private readonly ILogger<ConversationCompactor> _logger;
 
     public ConversationCompactor(
-        ILlmClient llmClient,
+        IBackendScheduler scheduler,
         IConversationStore store,
         ILogger<ConversationCompactor> logger)
     {
-        _llmClient = llmClient;
+        _scheduler = scheduler;
         _store = store;
         _logger = logger;
     }
@@ -37,6 +37,7 @@ public sealed class ConversationCompactor : IConversationCompactor
     public async Task<Result<CompactionOutcome>> CompactAsync(
         string plugin,
         string conversationId,
+        string family,
         CancellationToken cancellationToken = default)
     {
         // The model's CURRENT context (latest checkpoint summary + turns since) — what we fold into a
@@ -53,7 +54,8 @@ public sealed class ConversationCompactor : IConversationCompactor
             LlmMessage.User(RenderTranscript(context)),
         };
 
-        var response = await _llmClient.ChatAsync(request, tools: null, think: false, cancellationToken);
+        var response = await _scheduler.ChatAsync(
+            family, request, tools: null, new LlmRequestOptions { Think = false }, cancellationToken);
         if (response.IsFailure)
             return Result.Failure<CompactionOutcome>(response.Error!);
 

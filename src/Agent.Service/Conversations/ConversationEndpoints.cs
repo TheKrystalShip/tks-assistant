@@ -155,7 +155,7 @@ public static class ConversationEndpoints
                 return Results.Unauthorized();
 
             var conversation = callers.Conversation(http, caller, id);
-            var result = await compactor.CompactAsync(plugin.Value.Plugin, conversation.Key, ct);
+            var result = await compactor.CompactAsync(plugin.Value.Plugin, conversation.Key, plugin.Value.Family, ct);
             if (result.IsFailure)
                 return Results.Problem(result.Error, statusCode: StatusCodes.Status502BadGateway);
 

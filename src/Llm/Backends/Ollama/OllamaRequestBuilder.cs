@@ -35,6 +35,18 @@ public sealed record OllamaOptions
     [JsonPropertyName("seed")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Seed { get; init; }
+
+    [JsonPropertyName("top_p")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TopP { get; init; }
+
+    [JsonPropertyName("top_k")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TopK { get; init; }
+
+    [JsonPropertyName("num_predict")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? NumPredict { get; init; }
 }
 
 public sealed record OllamaMessage
@@ -67,7 +79,12 @@ public sealed record OllamaToolCallFunction
     [JsonPropertyName("arguments")] public JsonElement Arguments { get; init; } = ToolArguments.Empty;
 }
 
-/// <summary>Builds the <c>/api/chat</c> request body.</summary>
+/// <summary>
+/// Builds the <c>/api/chat</c> request body. A request's own sampling wins over the model's rule in
+/// <see cref="LlmBackendOptions.Sampling"/>, which wins over the backend's defaults. Ollama has no slots
+/// and no tool choice, so <see cref="LlmRequestOptions.Slot"/> and <see cref="LlmRequestOptions.ToolChoice"/>
+/// are not sent.
+/// </summary>
 public static class OllamaRequestBuilder
 {
     public static OllamaChatRequest Build(
@@ -75,23 +92,31 @@ public static class OllamaRequestBuilder
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools,
         bool stream,
-        bool think) => new()
+        LlmRequestOptions? request = null,
+        IToolSchemaSanitizer? sanitizer = null)
+    {
+        var rule = SamplingTable.For(options);
+        return new OllamaChatRequest
         {
             Model = options.Model,
             Stream = stream,
-            Think = think,
+            Think = request?.Think ?? options.Think,
             Messages = messages.Select(BuildMessage).ToList(),
             Options = new OllamaOptions
             {
                 NumCtx = options.ContextWindow,
-                Temperature = options.Temperature,
+                Temperature = request?.Temperature ?? rule?.Temperature ?? options.Temperature,
+                TopP = request?.TopP ?? rule?.TopP,
+                TopK = request?.TopK ?? rule?.TopK,
+                NumPredict = request?.MaxTokens,
 
                 // Only sent when explicitly configured (the eval harness's reproducible-run mode); an
                 // absent seed leaves Ollama's default unseeded sampling untouched.
                 Seed = options.Seed,
             },
-            Tools = tools is { Count: > 0 } ? tools.Select(ToolSchema.BuildFunction).ToList() : null,
+            Tools = tools is { Count: > 0 } ? tools.Select(t => ToolSchema.BuildFunction(t, sanitizer)).ToList() : null,
         };
+    }
 
     private static OllamaMessage BuildMessage(LlmMessage message) => new()
     {

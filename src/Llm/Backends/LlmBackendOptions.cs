@@ -56,14 +56,41 @@ public class LlmBackendOptions
     /// </summary>
     public int ContextWindow { get; set; } = 32768;
 
-    /// <summary>Request timeout in seconds (long generations can take a while).</summary>
+    /// <summary>
+    /// How long a connection may take to open. A server that is down or unreachable fails the request
+    /// after this, not after the time a generation is allowed.
+    /// </summary>
+    public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How long a streamed request may go without receiving a byte, counted from sending the request
+    /// (the server reads the whole prompt before the first token) and again from every line. A stream
+    /// that keeps producing never times out however long it runs. The default clears a cold read of a
+    /// full window with room to spare.
+    /// </summary>
+    public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// The longest a buffered request (<see cref="Interfaces.ILlmClient.ChatAsync"/>) may take, in
+    /// seconds. A buffered response sends nothing until it is complete, so there is no idle signal to
+    /// time and the whole call is capped instead.
+    /// </summary>
     public int TimeoutSeconds { get; set; } = 300;
 
     /// <summary>
     /// Sampling temperature. Kept low so tool routing stays reliable/deterministic
-    /// while replies remain natural.
+    /// while replies remain natural. A model with a rule in <see cref="Sampling"/> uses that rule's
+    /// temperature instead, and a request's own (<see cref="Models.LlmRequestOptions.Temperature"/>)
+    /// wins over both.
     /// </summary>
     public double Temperature { get; set; } = 0.3;
+
+    /// <summary>
+    /// Sampling defaults per model family: the first rule whose <c>Match</c> the <see cref="Model"/> id
+    /// contains applies, and a model matching none samples with <see cref="Temperature"/> and the
+    /// server's own top-p and top-k.
+    /// </summary>
+    public List<ModelSamplingRule> Sampling { get; set; } = [];
 
     /// <summary>
     /// Optional RNG seed for sampling. When set, a backend produces reproducible output for an
@@ -79,6 +106,7 @@ public class LlmBackendOptions
     /// <see cref="Models.LlmStreamChunk.ThinkingDelta"/> and is never persisted to conversation
     /// history. Off by default — thinking adds latency and token cost.
     /// <para>
+    /// This is the default for a request that does not say (<see cref="Models.LlmRequestOptions.Think"/>).
     /// The value is sent to the backend on every request, in both states. A backend left to its own
     /// default enables reasoning, so "off" has to be said rather than left unsaid.
     /// </para>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
+using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -26,6 +27,7 @@ public sealed class ConversationCompactorTests : IDisposable
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"kgsm-conv-compactor-{Guid.NewGuid():N}.db");
     private const string Plugin = "tests";
+    private const string Family = "tests-family";
 
     private readonly SqliteConversationStore _sqlite;
     private readonly SyncConversationStore _store;
@@ -48,13 +50,13 @@ public sealed class ConversationCompactorTests : IDisposable
     private int _calls;
 
     private ConversationCompactor Create() =>
-        new(_llm, _sqlite, NullLogger<ConversationCompactor>.Instance);
+        new(TestScheduler.Over(_llm), _sqlite, NullLogger<ConversationCompactor>.Instance);
 
     private void ScriptModel(Result<LlmResponse> response) =>
         _llm.ChatAsync(
                 Arg.Do<IReadOnlyList<LlmMessage>>(m => { _sent = m.ToList(); _calls++; }),
                 Arg.Do<IReadOnlyList<LlmToolDefinition>?>(t => _tools = t),
-                Arg.Any<bool>(),
+                Arg.Any<LlmRequestOptions?>(),
                 Arg.Any<CancellationToken>())
             .Returns(response);
 
@@ -84,7 +86,7 @@ public sealed class ConversationCompactorTests : IDisposable
     {
         ScriptModel(Result.Success(LlmResponse.Text("unused")));
 
-        var result = await Create().CompactAsync(Plugin, Conversation);
+        var result = await Create().CompactAsync(Plugin, Conversation, Family);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Compacted.Should().BeFalse();
@@ -99,11 +101,45 @@ public sealed class ConversationCompactorTests : IDisposable
         SeedTurn("is terraria up?", final: null);
         ScriptModel(Result.Success(LlmResponse.Text("unused")));
 
-        var result = await Create().CompactAsync(Plugin, Conversation);
+        var result = await Create().CompactAsync(Plugin, Conversation, Family);
 
         result.Value!.Compacted.Should().BeFalse();
         _calls.Should().Be(0);
         CheckpointCount().Should().Be(0);
+    }
+
+    private sealed class FixedSlots(int slots) : IBackendTopology
+    {
+        public int Slots => slots;
+        public long Epoch => 0;
+        public DateTimeOffset? LastRestartSeen => null;
+        public Task RefreshAsync(bool force, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void ReportUnreachable() { }
+    }
+
+    [Fact]
+    public async Task ACompaction_RunsOnTheConversationsFamilySlot_AndEvictsNobody()
+    {
+        SeedTurn("is terraria up?", "Yes, terraria-1 is running.");
+        SeedTurn("how much RAM is it using?", "About 1.2 GB.");
+        var slots = new List<int?>();
+        _llm.ChatAsync(
+                Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>?>(),
+                Arg.Do<LlmRequestOptions?>(o => slots.Add(o?.Slot)), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(LlmResponse.Text("A summary.")));
+
+        using var scheduler = new BackendScheduler(
+            _llm, new FixedSlots(2), Options.Create(new SchedulerOptions()), NullLogger<BackendScheduler>.Instance);
+        await scheduler.ChatAsync("other", [LlmMessage.User("hi")]);
+        await scheduler.ChatAsync(Family, [LlmMessage.User("hi")]);
+        var compactor = new ConversationCompactor(scheduler, _sqlite, NullLogger<ConversationCompactor>.Instance);
+
+        var result = await compactor.CompactAsync(Plugin, Conversation, Family);
+
+        result.Value!.Compacted.Should().BeTrue();
+        slots.Should().Equal(0, 1, 1);
+        scheduler.State.Evictions.Should().Be(0);
+        scheduler.State.FamilySlots.Keys.Should().BeEquivalentTo("other", Family);
     }
 
     [Fact]
@@ -113,7 +149,7 @@ public sealed class ConversationCompactorTests : IDisposable
         SeedTurn("how much RAM is it using?", "About 1.2 GB.");
         ScriptModel(Result.Success(LlmResponse.Text("User asked about terraria-1: it is up, ~1.2 GB RAM.")));
 
-        var result = await Create().CompactAsync(Plugin, Conversation);
+        var result = await Create().CompactAsync(Plugin, Conversation, Family);
 
         // Outcome reports the context size folded into the checkpoint (2 turns → 4 messages).
         result.IsSuccess.Should().BeTrue();
@@ -147,7 +183,7 @@ public sealed class ConversationCompactorTests : IDisposable
         ScriptModel(Result.Success(LlmResponse.Text("A summary.")));
 
         // The same conversation id under another plugin is another conversation, with nothing in it.
-        var result = await Create().CompactAsync("someone-else", Conversation);
+        var result = await Create().CompactAsync("someone-else", Conversation, Family);
 
         result.Value!.Compacted.Should().BeFalse();
         _calls.Should().Be(0);
@@ -161,7 +197,7 @@ public sealed class ConversationCompactorTests : IDisposable
         SeedTurn("c", "d");
         ScriptModel(Result.Failure<LlmResponse>("ollama unreachable"));
 
-        var result = await Create().CompactAsync(Plugin, Conversation);
+        var result = await Create().CompactAsync(Plugin, Conversation, Family);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Contain("ollama unreachable");
@@ -176,7 +212,7 @@ public sealed class ConversationCompactorTests : IDisposable
         SeedTurn("c", "d");
         ScriptModel(Result.Success(LlmResponse.Text("   ")));
 
-        var result = await Create().CompactAsync(Plugin, Conversation);
+        var result = await Create().CompactAsync(Plugin, Conversation, Family);
 
         result.IsFailure.Should().BeTrue();
         TurnCount().Should().Be(2);

@@ -29,46 +29,65 @@ public class OllamaLlmClient : ILlmClient
     private readonly HttpClient _httpClient;
     private readonly LlmBackendOptions _options;
     private readonly ILogger<OllamaLlmClient> _logger;
+    private readonly IToolSchemaSanitizer? _sanitizer;
 
     public OllamaLlmClient(
         IOptions<LlmBackendOptions> options,
-        ILogger<OllamaLlmClient> logger)
+        ILogger<OllamaLlmClient> logger,
+        IToolSchemaSanitizer? sanitizer = null)
+        : this(options, logger, sanitizer, handler: null)
+    {
+    }
+
+    internal OllamaLlmClient(
+        IOptions<LlmBackendOptions> options,
+        ILogger<OllamaLlmClient> logger,
+        IToolSchemaSanitizer? sanitizer,
+        HttpMessageHandler? handler)
     {
         _options = options.Value;
         _logger = logger;
-        _httpClient = new HttpClient
+        _sanitizer = sanitizer;
+
+        // No whole-call timeout: see LlamaCppLlmClient.
+        _httpClient = new HttpClient(handler ?? new SocketsHttpHandler { ConnectTimeout = _options.ConnectTimeout })
         {
             BaseAddress = new Uri(_options.Endpoint),
-            Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds)
+            Timeout = Timeout.InfiniteTimeSpan
         };
     }
 
     public async Task<Result<LlmResponse>> ChatAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools = null,
-        bool think = false,
+        LlmRequestOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
             var json = JsonSerializer.Serialize(
-                OllamaRequestBuilder.Build(_options, messages, tools, stream: false, think),
+                OllamaRequestBuilder.Build(_options, messages, tools, stream: false, options, _sanitizer),
                 LlmWireJsonContext.Default.OllamaChatRequest);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            using var response = await _httpClient.PostAsync("/api/chat", content, cancellationToken);
+            // A buffered response is silent until it is complete, so the whole call is what gets capped.
+            using var cap = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cap.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
+            var token = cap.Token;
+
+            using var response = await _httpClient.PostAsync("/api/chat", content, token);
 
             if (!response.IsSuccessStatusCode)
             {
-                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                var errorBody = await response.Content.ReadAsStringAsync(token);
                 _logger.LogError(
                     "Ollama returned {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
                 return Result.Failure<LlmResponse>(
                     $"LLM backend returned status {(int)response.StatusCode}.");
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            await using var stream = await response.Content.ReadAsStreamAsync(token);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
 
             if (!document.RootElement.TryGetProperty("message", out var messageElement))
             {
@@ -100,11 +119,11 @@ public class OllamaLlmClient : ILlmClient
     public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools = null,
-        bool think = false,
+        LlmRequestOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var json = JsonSerializer.Serialize(
-            OllamaRequestBuilder.Build(_options, messages, tools, stream: true, think),
+            OllamaRequestBuilder.Build(_options, messages, tools, stream: true, options, _sanitizer),
             LlmWireJsonContext.Default.OllamaChatRequest);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat")
@@ -112,19 +131,38 @@ public class OllamaLlmClient : ILlmClient
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         };
 
+        // The idle watch times the wait for the first byte (the model may have to load first) and every
+        // wait after it; time spent handling a line is not counted.
+        using var idle = new IdleWatch(_options.IdleTimeout, cancellationToken);
+
         // ResponseHeadersRead so we get the stream as soon as headers land, not after the whole
         // body — that's the whole point of streaming. Failures throw OllamaBackendException; the
         // agent loop maps that to a terminal error event.
-        using var response = await OpenStreamAsync(request, cancellationToken);
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var response = await OpenStreamAsync(request, idle, cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(idle.Token);
         using var reader = new StreamReader(stream);
 
         // Ollama streams newline-delimited JSON — one frame per line. Parse, yield, stop on done.
         // No try/catch around the yield: a mid-stream read failure throws out of MoveNextAsync,
         // which the agent loop catches; disposing this iterator early aborts the HTTP read.
-        string? line;
-        while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
+        while (true)
         {
+            string? line;
+            idle.Arm();
+            try
+            {
+                line = await reader.ReadLineAsync(idle.Token);
+            }
+            catch (OperationCanceledException) when (idle.Stalled)
+            {
+                _logger.LogError("Ollama stream went silent for {Idle}", _options.IdleTimeout);
+                throw new OllamaBackendException("The LLM stopped responding.");
+            }
+            idle.Disarm();
+
+            if (line is null)
+                break;
+
             var chunk = OllamaStreamParser.ParseFrame(line, _options.ContextWindow);
             if (chunk is null)
                 continue;
@@ -135,17 +173,19 @@ public class OllamaLlmClient : ILlmClient
     }
 
     private async Task<HttpResponseMessage> OpenStreamAsync(
-        HttpRequestMessage request, CancellationToken cancellationToken)
+        HttpRequestMessage request, IdleWatch idle, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
         {
+            idle.Arm();
             response = await _httpClient.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                request, HttpCompletionOption.ResponseHeadersRead, idle.Token);
+            idle.Disarm();
         }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (idle.Stalled)
         {
-            _logger.LogError("Ollama stream timed out after {Timeout}s", _options.TimeoutSeconds);
+            _logger.LogError("Ollama sent nothing for {Idle}", _options.IdleTimeout);
             throw new OllamaBackendException("The LLM took too long to respond.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

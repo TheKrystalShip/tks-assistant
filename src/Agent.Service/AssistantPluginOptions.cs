@@ -10,4 +10,14 @@ public sealed class AssistantPluginOptions
 
     /// <summary>The plugin name this host's conversations and memories are filed under.</summary>
     public string Plugin { get; set; } = "assistant";
+
+    /// <summary>
+    /// The prompt family this host's turns run under, which its turn runner sets as
+    /// <c>AgentTurn.PromptFamily</c>. A conversation compacted through the host runs on that family's
+    /// slot. Blank means <see cref="Plugin"/>.
+    /// </summary>
+    public string? PromptFamily { get; set; }
+
+    /// <summary>The family conversations are compacted under.</summary>
+    public string Family => string.IsNullOrWhiteSpace(PromptFamily) ? Plugin : PromptFamily;
 }
