@@ -9,7 +9,7 @@ using TheKrystalShip.Speech;
 string live = args[0], scan = args[1];
 var detector = new WakeWordDetector(["hey moviebot", "hey movie bot"]);
 
-using var voice = new SpeechClient("/run/kgsm-speech/speech.sock");
+using var voice = new SpeechClient("/run/tks-speech/speech.sock");
 async Task<byte[]> Say(string text)
 {
     byte[] mono24k = await voice.SynthesizeAsync(text) ?? throw new("synth " + text);

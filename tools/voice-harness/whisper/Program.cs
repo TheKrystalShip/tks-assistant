@@ -5,7 +5,7 @@ using Whisper.net;
 using Whisper.net.LibraryLoader;
 
 // Two commands, because synthesis lives on hotrod and the card being measured may not:
-//   clips <dir>                          synthesise the test windows into <dir> (needs kgsm-speech)
+//   clips <dir>                          synthesise the test windows into <dir> (needs tks-speech)
 //   probe <dir> <model> <libwhisper.so> [config]  read them with each scan-processor configuration, or one
 //   lane <dir> <socket>                  put them through a daemon's scan lane, alone and against reads
 // Usage: ../README.md.
@@ -92,7 +92,7 @@ static async Task Lane(string dir, string socket)
 static async Task Clips(string dir)
 {
     Directory.CreateDirectory(dir);
-    using var voice = new SpeechClient("/run/kgsm-speech/speech.sock");
+    using var voice = new SpeechClient("/run/tks-speech/speech.sock");
     async Task<byte[]> Say(string text) =>
         PcmDownsampler.ToMono16k(PcmUpsampler.ToStereo48k(await voice.SynthesizeAsync(text) ?? throw new("synth " + text)));
 

@@ -14,7 +14,7 @@ using TheKrystalShip.Speech;
 // and records what DEVICE sends back exactly as Discord delivers it. Usage and gotchas: ../README.md.
 
 const ulong GuildId = 385730677141929985;
-string SpeechSocket = Environment.GetEnvironmentVariable("SPEECH_SOCKET") ?? "/run/kgsm-speech/speech.sock";
+string SpeechSocket = Environment.GetEnvironmentVariable("SPEECH_SOCKET") ?? "/run/tks-speech/speech.sock";
 
 var clock = Stopwatch.StartNew();
 double Now() => clock.Elapsed.TotalMilliseconds;
@@ -104,7 +104,7 @@ byte[] Down(byte[] mono24k) => PcmDownsampler.ToMono16k(PcmUpsampler.ToStereo48k
 
 async Task<byte[]> Say(string text)
 {
-    using var voice = new SpeechClient("/run/kgsm-speech/speech.sock");
+    using var voice = new SpeechClient("/run/tks-speech/speech.sock");
     byte[]? a = await voice.SynthesizeAsync(text);
     if (a is null) throw new("synthesis failed: " + text);
     return Trim(a);
