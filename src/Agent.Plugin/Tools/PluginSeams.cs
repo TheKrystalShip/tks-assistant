@@ -20,6 +20,17 @@ public interface IPluginPeople
     ValueTask<PluginPerson?> ResolveAsync(HttpContext http);
 }
 
+/// <summary>
+/// Who may read conversations across people. The harness never decides this: the plugin answers it
+/// against its own permissions, in front of the <c>review</c> routes. A plugin that registers none
+/// refuses every review request.
+/// </summary>
+public interface IPluginReviewAccess
+{
+    /// <summary>Whether <paramref name="person"/>, resolved by the plugin's sign-in for this request, may review.</summary>
+    ValueTask<bool> MayReviewAsync(PluginPerson person, HttpContext http);
+}
+
 /// <summary>The live state a plugin sends with each turn: blocks the model reads after the conversation.</summary>
 public interface IPluginTurnContext
 {

@@ -161,6 +161,13 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
             return _held.GetValueOrDefault(handle);
     }
 
+    /// <summary>The actions still waiting on a decision, oldest first.</summary>
+    public IReadOnlyList<HeldAction> Waiting()
+    {
+        lock (_gate)
+            return [.. _held.Values.Where(a => a.State == HeldState.Waiting).OrderBy(a => a.ExpiresAt)];
+    }
+
     /// <summary>The harness took the descriptor: the person is being shown the proposal.</summary>
     public void MarkProposed(string handle)
     {

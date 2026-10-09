@@ -91,6 +91,10 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/conversations/{id}/compact` | compact a conversation now |
 | `POST /people/{subject}/conversations/{id}/confirmations/{handle}` | record how a proposal ended (§6.1); `204` |
 | `GET /people/{subject}/events?after=<seq>` | a person's event stream (§9.1) |
+| `GET /review/people` | who has talked to the plugin's assistant (§9.2) |
+| `GET /review/conversations` | the plugin's conversations across people, filterable and paged (§9.2) |
+| `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.2) |
+| `GET /review/usage` | the plugin's usage over a window (§9.2) |
 | `GET /people/{subject}/memories` | a person's memories, from every plugin (§10) |
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
@@ -470,6 +474,41 @@ dropped after `Harness:LogRetention`. A reader whose position is older than the 
 anything in it because the harness restarted, is told with `log.gap { firstSeq }` and replayed what is
 held; it re-reads the conversation list. Nothing is promised for a reader that is not connected, so the
 stream is an optimisation and a surface without it is correct, only slower to notice.
+
+### 9.2 Review across people
+
+Four read-only routes let a plugin's reviewers read the plugin's whole corpus. Like every route they are
+scoped to the calling plugin by its key, so one plugin never reads another's. **The harness decides
+nothing about who may review**: it answers whoever holds the key, and the plugin puts its own permission
+in front of its relay of them (`IPluginReviewAccess`).
+
+Conversations are addressed by the person's `subject` and the plugin's own conversation id, as everywhere
+else; there is no separate handle. A conversation a person hid stays listed and readable in full, flagged
+`hidden`. The query dates (`from`, inclusive; `until`, exclusive) are ISO 8601 and read as UTC when they
+carry no offset.
+
+| Route | Answer |
+|---|---|
+| `GET /review/people` | `{ people: [{ subject, displayName?, conversationCount, hiddenCount, turnCount, firstActivityAt, lastActivityAt }] }`, most recently active first |
+| `GET /review/conversations?person=&from=&until=&deleted=&limit=&offset=` | `{ total, offset, conversations: [{ person, personDisplayName?, id, title, createdAt, lastActivityAt, turnCount, hidden, errorTurns, capHitTurns, emptyTurns, ratedUp, ratedDown }] }`, newest activity first. `person` is one subject; `from` and `until` bound `lastActivityAt`; `deleted` is `include` (the default), `only` or `exclude`; `limit` is 1 to 200 (50 by default). `total` counts the matches before paging |
+| `GET /review/people/{subject}/conversations/{id}` | `{ person, personDisplayName?, id, title, hidden, createdAt, lastActivityAt, entries }` with `entries` in the shape of a person's own history (§9): every turn with its prompt, reasoning, tool calls and their results, proposals and how they ended, outcome, usage and verdict, and the compaction checkpoints. `404 not-found` when the plugin has no such conversation |
+| `GET /review/usage?from=&until=` | the plugin's turns completed in the window (all of them without one), below |
+
+A bad date, `deleted`, `limit` or `offset` is `400 bad-request`.
+
+`GET /review/usage` answers `{ from?, until?, turns, people, conversations, outcomes, medianTurnMs?,
+p95TurnMs?, tokens, feedback, tools, daily, feedbackNotes }`:
+
+- `outcomes` is `{ ok, error, capHit, cancelled, empty }`.
+- `tokens` is measured from the usage each turn records, which is its closing model request's: `{
+  turnsWithUsage, promptTokens, responseTokens, cachedTokens, promptTokensWithCache, prefixReuse? }`.
+  `prefixReuse` is `cachedTokens` over `promptTokensWithCache`, taken over the turns whose backend said
+  how much it cached, and is absent when none did. A turn with no usage is in none of these figures.
+- `feedback` is `{ rated, up, down, satisfaction? }` over the turns whose verdict stands.
+- `tools` lists `{ tool, calls, failed, medianMs?, maxMs? }`, most called first; `daily` is `{ date, turns }`
+  per UTC day; `feedbackNotes` is the latest fifty notes left with thumbs-downs, each `{ person,
+  conversationId, recordId, note, prompt, at }`.
+- A figure that was not measured is absent, never zero.
 
 ## 10 · Memory
 

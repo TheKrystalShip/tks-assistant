@@ -1065,6 +1065,134 @@
         }
       }
     },
+    "/review/people": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "reviewPeople",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPeople"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review/conversations": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "reviewConversations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewConversationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review/people/{subject}/conversations/{id}": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "reviewConversation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewConversation"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review/usage": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "reviewUsage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewUsage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/memories": {
       "get": {
         "tags": [
@@ -2840,6 +2968,406 @@
         },
         "description": "\u0060question\u0060 \u2014 the model asked the person one to four questions. The turn ends after the call\u0027s \u0060tool.success\u0060 with its normal \u0060turn.final\u0060, which holds no reply text; the answer is the person\u0027s next message."
       },
+      "ReviewConversation": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "personDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            },
+            "description": "Every entry, oldest first, in the shape the person\u0027s own history has: each turn with its prompt, reasoning, tool calls and their results, proposals and how they ended, outcome, usage and verdict; and the checkpoints compaction wrote."
+          }
+        },
+        "description": "The answer to \u0060GET /review/people/{subject}/conversations/{id}\u0060: the whole transcript."
+      },
+      "ReviewConversationInfo": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string",
+            "description": "The person it belongs to."
+          },
+          "personDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "description": "The plugin\u0027s own id for the conversation."
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "turnCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether the person hid it. A hidden conversation is read in full all the same."
+          },
+          "errorTurns": {
+            "type": "integer",
+            "description": "Turns that failed.",
+            "format": "int32"
+          },
+          "capHitTurns": {
+            "type": "integer",
+            "description": "Turns that stopped at the iteration cap with no answer.",
+            "format": "int32"
+          },
+          "emptyTurns": {
+            "type": "integer",
+            "description": "Turns that ended with no reply.",
+            "format": "int32"
+          },
+          "ratedUp": {
+            "type": "integer",
+            "description": "Turns whose standing verdict is a thumbs-up.",
+            "format": "int32"
+          },
+          "ratedDown": {
+            "type": "integer",
+            "description": "Turns whose standing verdict is a thumbs-down.",
+            "format": "int32"
+          }
+        },
+        "description": "One conversation of a listing across people."
+      },
+      "ReviewConversationList": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "The conversations that match, before paging.",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewConversationInfo"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /review/conversations\u0060: one page, newest activity first."
+      },
+      "ReviewDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "\u0060yyyy-MM-dd\u0060."
+          },
+          "turns": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "Turns on one UTC day."
+      },
+      "ReviewFeedback": {
+        "type": "object",
+        "properties": {
+          "rated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "up": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "down": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "satisfaction": {
+            "type": "number",
+            "description": "up over rated, 0 to 1; absent when nothing was rated.",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "description": "The verdicts people left in a window."
+      },
+      "ReviewFeedbackNote": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "integer",
+            "description": "The turn\u0027s \u0060recordId\u0060 in the transcript.",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The prompt the note is about."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "The note left with a thumbs-down."
+      },
+      "ReviewOutcomes": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capHit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancelled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "empty": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "How the turns of a window ended."
+      },
+      "ReviewPeople": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewPerson"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /review/people\u0060, most recently active first."
+      },
+      "ReviewPerson": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "The tks-auth subject the plugin named the person by."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The newest display name recorded on one of their turns; absent when none carries one.",
+            "nullable": true
+          },
+          "conversationCount": {
+            "type": "integer",
+            "description": "Their conversations, hidden ones included.",
+            "format": "int32"
+          },
+          "hiddenCount": {
+            "type": "integer",
+            "description": "How many of conversationCount they hid.",
+            "format": "int32"
+          },
+          "turnCount": {
+            "type": "integer",
+            "description": "Their completed turns.",
+            "format": "int32"
+          },
+          "firstActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "One person who has talked to the plugin\u0027s assistant."
+      },
+      "ReviewTokens": {
+        "type": "object",
+        "properties": {
+          "turnsWithUsage": {
+            "type": "integer",
+            "description": "Turns that recorded usage.",
+            "format": "int32"
+          },
+          "promptTokens": {
+            "type": "integer",
+            "description": "Prompt tokens of the closing requests, cached ones included.",
+            "format": "int64"
+          },
+          "responseTokens": {
+            "type": "integer",
+            "description": "Tokens those requests generated.",
+            "format": "int64"
+          },
+          "cachedTokens": {
+            "type": "integer",
+            "description": "Prompt tokens the backend read from its cache, summed over the turns that said (a backend that does not say is not the same as none).",
+            "format": "int64"
+          },
+          "promptTokensWithCache": {
+            "type": "integer",
+            "description": "The prompt tokens of the turns that reported cachedTokens, the denominator of double? ReviewTokens.PrefixReuse.",
+            "format": "int64"
+          },
+          "prefixReuse": {
+            "type": "number",
+            "description": "cachedTokens over promptTokensWithCache, 0 to 1; absent when no turn reported a cache figure.",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "description": "Token figures of a window. Each turn records the usage of its closing model request, so these are sums over those requests: a measure of prompt size and reuse, not of every request a turn made. Turns whose backend reported no usage are left out of every figure and counted in turnsWithUsage\u0027s complement."
+      },
+      "ReviewToolUsage": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "medianMs": {
+            "type": "integer",
+            "description": "Median duration in milliseconds over calls that recorded one; absent when none did.",
+            "format": "int64",
+            "nullable": true
+          },
+          "maxMs": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "description": "A tool\u0027s calls over a window."
+      },
+      "ReviewUsage": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The window\u0027s start, inclusive; absent when it has none.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "until": {
+            "type": "string",
+            "description": "The window\u0027s end, exclusive; absent when it has none.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "turns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "people": {
+            "type": "integer",
+            "description": "Distinct people with a turn in the window.",
+            "format": "int32"
+          },
+          "conversations": {
+            "type": "integer",
+            "description": "Distinct conversations with a turn in the window.",
+            "format": "int32"
+          },
+          "outcomes": {
+            "$ref": "#/components/schemas/ReviewOutcomes"
+          },
+          "medianTurnMs": {
+            "type": "integer",
+            "description": "Median turn duration (start to completion) in milliseconds; absent when the window is empty.",
+            "format": "int64",
+            "nullable": true
+          },
+          "p95TurnMs": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/ReviewTokens"
+          },
+          "feedback": {
+            "$ref": "#/components/schemas/ReviewFeedback"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewToolUsage"
+            },
+            "description": "Per tool, most called first."
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewDay"
+            },
+            "description": "Turns per UTC day, oldest first, for the days that had any."
+          },
+          "feedbackNotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewFeedbackNote"
+            },
+            "description": "The notes left with thumbs-downs, newest first, at most the latest fifty."
+          }
+        },
+        "description": "The answer to \u0060GET /review/usage\u0060: the plugin\u0027s turns completed in a window."
+      },
       "SpeechCapabilities": {
         "type": "object",
         "properties": {
@@ -3750,6 +4278,9 @@
     },
     {
       "name": "events"
+    },
+    {
+      "name": "review"
     },
     {
       "name": "memory"

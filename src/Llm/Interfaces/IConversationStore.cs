@@ -39,6 +39,23 @@ public interface IConversationStore
         string plugin, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Every conversation of <paramref name="plugin"/>, whoever holds it, most-recently-active first. For
+    /// a review that reads across people; <paramref name="includeDeleted"/> keeps the soft-deleted ones,
+    /// flagged on each summary.
+    /// </summary>
+    Task<IReadOnlyList<ConversationSummary>> ListAllConversationsAsync(
+        string plugin, bool includeDeleted = true, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every turn of <paramref name="plugin"/> completed from <paramref name="from"/> (inclusive) to
+    /// <paramref name="until"/> (exclusive), oldest first, each carrying the verdict that stands for it.
+    /// A turn's conversation is the <see cref="ConversationTurnRecord.ConversationId"/> it records. The
+    /// soft-deleted conversations' turns are included: they are part of what the assistant did.
+    /// </summary>
+    Task<IReadOnlyList<ConversationEntry>> ListTurnsAsync(
+        string plugin, DateTimeOffset? from = null, DateTimeOffset? until = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// One <see cref="ConversationActor"/> per distinct <c>{surfacePrefix}:{user}</c> namespace in the
     /// plugin's log, most-recently-active first — the reverse of <see cref="ListConversationsAsync"/>,
     /// which needs a scope key the caller already knows. This is what lets a review surface enumerate

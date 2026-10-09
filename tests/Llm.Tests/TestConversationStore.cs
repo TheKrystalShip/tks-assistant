@@ -48,6 +48,24 @@ internal sealed class TestConversationStore : IConversationStore
         return Task.FromResult(summaries);
     }
 
+    public Task<IReadOnlyList<ConversationSummary>> ListAllConversationsAsync(
+        string plugin, bool includeDeleted = true, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ConversationSummary>>(_byConversation
+            .Where(kv => kv.Key.Plugin == plugin && (includeDeleted || !_deleted.Contains(kv.Key)) && kv.Value.Count > 0)
+            .Select(kv => Summarize(kv.Key, kv.Value))
+            .OrderByDescending(s => s.LastActivityAt)
+            .ToList());
+
+    public Task<IReadOnlyList<ConversationEntry>> ListTurnsAsync(
+        string plugin, DateTimeOffset? from = null, DateTimeOffset? until = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ConversationEntry>>(_byConversation
+            .Where(kv => kv.Key.Plugin == plugin)
+            .SelectMany(kv => kv.Value)
+            .Where(e => e.Kind == ConversationEntryKind.Turn
+                        && (from is null || e.CreatedAt >= from) && (until is null || e.CreatedAt < until))
+            .OrderBy(e => e.CreatedAt)
+            .ToList());
+
     public Task<IReadOnlyList<ConversationActor>> ListActorsAsync(
         string plugin, string surfacePrefix, CancellationToken cancellationToken = default)
     {

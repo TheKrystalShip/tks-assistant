@@ -36,6 +36,13 @@ public interface IAssistantPluginBuilder
     /// <summary>Registers the live terms a recording of each person is primed with.</summary>
     IAssistantPluginBuilder AddSpeechVocabulary<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TVocabulary>()
         where TVocabulary : class, ISpeechVocabulary;
+
+    /// <summary>
+    /// Registers who may review conversations across people. Without one the review routes answer
+    /// <c>403</c> to everybody.
+    /// </summary>
+    IAssistantPluginBuilder AddReviewAccess<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TAccess>()
+        where TAccess : class, IPluginReviewAccess;
 }
 
 public static class PluginServiceCollectionExtensions
@@ -174,6 +181,13 @@ public static class PluginServiceCollectionExtensions
             where TVocabulary : class, ISpeechVocabulary
         {
             services.Replace(ServiceDescriptor.Singleton<ISpeechVocabulary, TVocabulary>());
+            return this;
+        }
+
+        public IAssistantPluginBuilder AddReviewAccess<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TAccess>()
+            where TAccess : class, IPluginReviewAccess
+        {
+            services.Replace(ServiceDescriptor.Singleton<IPluginReviewAccess, TAccess>());
             return this;
         }
     }

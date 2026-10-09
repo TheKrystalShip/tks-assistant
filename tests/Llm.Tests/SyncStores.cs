@@ -16,6 +16,12 @@ internal sealed class SyncConversationStore(IConversationStore store, string plu
     public IReadOnlyList<ConversationSummary> ListConversations(string scopeKey, bool includeDeleted = false) =>
         store.ListConversationsAsync(plugin, scopeKey, includeDeleted).GetAwaiter().GetResult();
 
+    public IReadOnlyList<ConversationSummary> ListAll(bool includeDeleted = true) =>
+        store.ListAllConversationsAsync(plugin, includeDeleted).GetAwaiter().GetResult();
+
+    public IReadOnlyList<ConversationEntry> ListTurns(DateTimeOffset? from = null, DateTimeOffset? until = null) =>
+        store.ListTurnsAsync(plugin, from, until).GetAwaiter().GetResult();
+
     public IReadOnlyList<ConversationActor> ListActors(string surfacePrefix) =>
         store.ListActorsAsync(plugin, surfacePrefix).GetAwaiter().GetResult();
 

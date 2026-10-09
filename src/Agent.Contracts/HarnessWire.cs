@@ -79,6 +79,23 @@ public static class HarnessRoutes
     public static string Conversation(string subject, string conversationId) =>
         $"{Conversations(subject)}/{Uri.EscapeDataString(conversationId)}";
 
+    /// <summary><c>GET</c>: the people who have talked to the plugin's assistant.</summary>
+    public const string ReviewPeople = "/review/people";
+
+    /// <summary>
+    /// <c>GET</c>: the plugin's conversations across people, newest activity first. The query takes
+    /// <c>person</c>, <c>from</c>, <c>until</c> (ISO 8601), <c>deleted</c> (<see cref="ReviewDeleted"/>),
+    /// <c>limit</c> and <c>offset</c>.
+    /// </summary>
+    public const string ReviewConversations = "/review/conversations";
+
+    /// <summary><c>GET</c>: one conversation of one person, in full, hidden or not.</summary>
+    public static string ReviewConversation(string subject, string conversationId) =>
+        $"/review/people/{Uri.EscapeDataString(subject)}/conversations/{Uri.EscapeDataString(conversationId)}";
+
+    /// <summary><c>GET</c>: the plugin's usage over a window; the query takes <c>from</c> and <c>until</c>.</summary>
+    public const string ReviewUsage = "/review/usage";
+
     /// <summary><c>POST</c>: records a person's verdict on a turn of the conversation.</summary>
     public static string Feedback(string subject, string conversationId, long recordId) =>
         $"{Conversation(subject, conversationId)}/turns/{recordId}/feedback";

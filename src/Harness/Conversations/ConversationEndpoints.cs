@@ -318,7 +318,7 @@ internal static class ConversationEndpoints
         Think = row.Preferences.Think ?? thinkDefault,
     };
 
-    private static HistoryEntry EntryOf(ConversationEntry entry, DateTimeOffset now) =>
+    internal static HistoryEntry EntryOf(ConversationEntry entry, DateTimeOffset now) =>
         entry.Kind == ConversationEntryKind.Checkpoint
             ? new HistoryEntry { Kind = "checkpoint", CreatedAt = entry.CreatedAt, CheckpointSummary = entry.CheckpointSummary }
             : new HistoryEntry

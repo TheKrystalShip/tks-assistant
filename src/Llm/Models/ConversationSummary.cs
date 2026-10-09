@@ -56,6 +56,9 @@ public sealed record ConversationSummary
     /// </summary>
     public int NegativeTurns { get; init; }
 
+    /// <summary>Turns whose owner marked the answer helpful, counted from the verdict that currently stands.</summary>
+    public int PositiveTurns { get; init; }
+
     /// <summary>
     /// The switches standing on the conversation, as stored — a null field means nothing has ever set
     /// it, which the caller resolves against its own default exactly as

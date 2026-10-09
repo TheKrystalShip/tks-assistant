@@ -3,6 +3,58 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.4.0
+
+Review. Takes `TheKrystalShip.Agent.Contracts` 1.7.0 and `TheKrystalShip.Llm` 4.9.0.
+
+- **Four read-only routes, plugin-key authenticated and scoped to the calling plugin:** `GET /review/people`,
+  `GET /review/conversations` (across people; filter by `person`, `from`, `until`, `deleted`; paged with
+  `limit` and `offset`; newest activity first), `GET /review/people/{subject}/conversations/{id}` (the whole
+  transcript: tool calls with their results, proposals with how they ended, usage and verdicts) and
+  `GET /review/usage` (turns, people, outcomes, tokens, prefix reuse, verdicts, tools, days and the notes
+  left with thumbs-downs, over a window). A conversation a person hid is listed flagged and read in full.
+  Figures not measured are absent, never zero; token figures are the sums of each turn's closing request.
+  The harness never decides who may review; the plugin does.
+- `docs/harness-protocol.md` section 9.2 and `docs/harness-openapi.json` describe the routes.
+- Tests: people, listing (order, hidden, person, dates, paging, bad queries), transcripts with tool results
+  and proposal endings, scoping to the plugin, authentication, usage over a window.
+
+## TheKrystalShip.Llm 4.9.0
+
+- `IConversationStore.ListAllConversationsAsync` (every conversation of a plugin, whoever holds it) and
+  `ListTurnsAsync` (the plugin's turns in a window, each with its standing verdict).
+  `ConversationSummary.PositiveTurns` counts thumbs-ups.
+- A conversation's last activity no longer moves when it is hidden: hiding a conversation is not activity
+  in it.
+
+## TheKrystalShip.Agent.Contracts 1.7.0
+
+- `ReviewPeople`, `ReviewConversationList`, `ReviewConversation`, `ReviewUsage` and the types under them;
+  `ReviewDeleted`; `HarnessRoutes.ReviewPeople`, `ReviewConversations`, `ReviewConversation(subject, id)`
+  and `ReviewUsage`.
+
+## Agent.Plugin 1.0.0-dev.7
+
+Takes `TheKrystalShip.Agent.Contracts` 1.7.0.
+
+- **`{prefix}/review/people`, `/review/conversations`, `/review/people/{subject}/conversations/{id}` and
+  `/review/usage`** relay the harness's review routes behind **`IPluginReviewAccess`**
+  (`AddReviewAccess<T>()`), which the plugin implements against its own permissions. With none registered
+  every request is `403 forbidden`; nobody signed in is `401`. The query string reaches the harness as sent.
+- **`MapAssistantSite(directory, prefix)`** serves the standalone site bundle: files as they are, the
+  single-page app's `index.html` for a path with no extension that matches no file, `404` for a missing file
+  that has one. Files under `assets/` and files with a content hash are `public, max-age=31536000, immutable`;
+  `index.html`, `sw.js` and the manifest are `no-cache`; the rest are `public, max-age=3600`. Every file has an
+  `ETag` and answers `304`; no path leaves the directory. Mapping a directory with no `index.html` fails at
+  startup.
+- **`PluginToolContext.ForTesting` stages and confirms.** `Proposals` lists what `Stage` left waiting;
+  `ConfirmAsync(handle, by?, onProgress?)` runs the staged action as the confirming person under the same
+  rules as the confirm route (only the stager, once, before it expires; an action that throws ends
+  `failed`) and answers a `StagedConfirmation`; `Decline(handle, by?)` ends it without running it. A plugin's
+  tests need no reflection.
+- Tests: the relay with and without access, the query and transcript, the site's files, fallback, caching,
+  304 and traversal, and the confirm helper.
+
 ## Harness (tks-assistant) 1.3.4, TheKrystalShip.Llm 4.8.0
 
 - **Copied numbers come back as they were.** DRY sampling ends a run at every digit, bracket, hyphen,

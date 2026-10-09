@@ -30,6 +30,7 @@ internal sealed class AssistantRelay(
     PushStores pushStores,
     PushTapRunner pushTaps,
     PluginSpeech speech,
+    IEnumerable<IPluginReviewAccess> reviewAccess,
     TimeProvider clock,
     ILogger<AssistantRelay> logger)
 {
@@ -71,6 +72,12 @@ internal sealed class AssistantRelay(
         Route(group, "GET", "/commands", http => Pass(http, "GET", _ => HarnessRoutes.Commands));
         Route(group, "POST", "/commands/{name}", CommandAsync);
         Route(group, "GET", "/tools", ToolsAsync);
+
+        Route(group, "GET", "/review/people", http => ReviewAsync(http, HarnessRoutes.ReviewPeople));
+        Route(group, "GET", "/review/conversations", http => ReviewAsync(http, HarnessRoutes.ReviewConversations));
+        Route(group, "GET", "/review/people/{subject}/conversations/{id}",
+            http => ReviewAsync(http, HarnessRoutes.ReviewConversation(Value(http, "subject"), Value(http, "id"))));
+        Route(group, "GET", "/review/usage", http => ReviewAsync(http, HarnessRoutes.ReviewUsage));
 
         Route(group, "GET", "/speech", SpeechCapabilitiesAsync);
         Route(group, "POST", "/speech/wake", SpeechWakeAsync);
@@ -613,6 +620,35 @@ internal sealed class AssistantRelay(
             http.Response.ContentType = reply.ContentType ?? "application/json";
             await http.Response.Body.WriteAsync(reply.Body);
         }
+    }
+
+    // ---- review -------------------------------------------------------------------------------
+
+    // The harness answers for the plugin's whole corpus, so the plugin decides who may ask. The query
+    // string goes to the harness as it came.
+    private async Task ReviewAsync(HttpContext http, string path)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        if (!await MayReviewAsync(person, http))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status403Forbidden, "You may not review conversations.", HarnessErrors.Forbidden);
+            return;
+        }
+
+        await ForwardAsync(http, () => harness.ForwardAsync(
+            HttpMethod.Get, path + http.Request.QueryString.Value, null, http.RequestAborted));
+    }
+
+    private async Task<bool> MayReviewAsync(PluginPerson person, HttpContext http)
+    {
+        foreach (var access in reviewAccess)
+            if (!await access.MayReviewAsync(person, http))
+                return false;
+
+        return reviewAccess.Any();
     }
 
     // ---- speech -------------------------------------------------------------------------------

@@ -150,6 +150,14 @@ public sealed class SqliteConversationStore : IConversationStore
         string plugin, string scopeKey, bool includeDeleted = false, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => ListConversations(Required(plugin), scopeKey, includeDeleted));
 
+    public Task<IReadOnlyList<ConversationSummary>> ListAllConversationsAsync(
+        string plugin, bool includeDeleted = true, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListConversations(Required(plugin), null, includeDeleted));
+
+    public Task<IReadOnlyList<ConversationEntry>> ListTurnsAsync(
+        string plugin, DateTimeOffset? from = null, DateTimeOffset? until = null, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListTurns(Required(plugin), from, until));
+
     public Task<IReadOnlyList<ConversationActor>> ListActorsAsync(
         string plugin, string surfacePrefix, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => ListActors(Required(plugin), surfacePrefix));
@@ -274,12 +282,13 @@ public sealed class SqliteConversationStore : IConversationStore
         WHERE kind = $feedback AND plugin = $plugin
         """;
 
-    private IReadOnlyList<ConversationSummary> ListConversations(string plugin, string scopeKey, bool includeDeleted)
+    private IReadOnlyList<ConversationSummary> ListConversations(string plugin, string? scopeKey, bool includeDeleted)
     {
         // Match the scope key itself (the bare per-user conversation) OR its ":"-children (per-chat ids).
         // scopeKey is surface:userId — neither segment carries a LIKE wildcard (% or _), so the pattern
-        // is literal-safe without an ESCAPE clause.
-        var childPattern = scopeKey + ":%";
+        // is literal-safe without an ESCAPE clause. No scope key matches every conversation of the plugin.
+        var childPattern = scopeKey is null ? "%" : scopeKey + ":%";
+        scopeKey ??= string.Empty;
 
         using var connection = Open();
 
@@ -320,7 +329,11 @@ public sealed class SqliteConversationStore : IConversationStore
                 $"""
                 SELECT conversation_id,
                        MIN(CASE WHEN {NotBookkeepingSql} THEN created_at END) AS created,
-                       MAX(CASE WHEN {NotBookkeepingSql} THEN created_at END) AS last,
+                       -- Hiding a conversation is not activity in it; an id holding nothing but its
+                       -- tombstone has no other time to report.
+                       COALESCE(
+                           MAX(CASE WHEN {NotBookkeepingSql} AND kind <> $deleted THEN created_at END),
+                           MAX(CASE WHEN {NotBookkeepingSql} THEN created_at END)) AS last,
                        SUM(CASE WHEN kind = $turn THEN 1 ELSE 0 END) AS turns,
                        {DeletedExpr} AS is_deleted,
                        SUM(CASE WHEN kind = $turn AND json_extract(payload, '$.outcome') = 'error'
@@ -406,22 +419,23 @@ public sealed class SqliteConversationStore : IConversationStore
         // worth reading in a review listing. Counted from the verdict that STANDS for each turn, so a
         // thumbs-down later changed to a thumbs-up (or cleared) stops counting.
         var negatives = new Dictionary<string, int>(StringComparer.Ordinal);
-        using (var down = connection.CreateCommand())
+        var positives = new Dictionary<string, int>(StringComparer.Ordinal);
+        using (var verdicts = connection.CreateCommand())
         {
-            down.CommandText =
+            verdicts.CommandText =
                 $"""
-                SELECT conversation_id, COUNT(*)
+                SELECT conversation_id, rating, COUNT(*)
                 FROM ({LatestVerdictSql} AND (conversation_id = $scope OR conversation_id LIKE $child))
-                WHERE rn = 1 AND rating = 'down'
-                GROUP BY conversation_id;
+                WHERE rn = 1 AND rating IN ('up', 'down')
+                GROUP BY conversation_id, rating;
                 """;
-            down.Parameters.AddWithValue("$plugin", plugin);
-            down.Parameters.AddWithValue("$feedback", KindFeedback);
-            down.Parameters.AddWithValue("$scope", scopeKey);
-            down.Parameters.AddWithValue("$child", childPattern);
-            using var reader = down.ExecuteReader();
+            verdicts.Parameters.AddWithValue("$plugin", plugin);
+            verdicts.Parameters.AddWithValue("$feedback", KindFeedback);
+            verdicts.Parameters.AddWithValue("$scope", scopeKey);
+            verdicts.Parameters.AddWithValue("$child", childPattern);
+            using var reader = verdicts.ExecuteReader();
             while (reader.Read())
-                negatives[reader.GetString(0)] = reader.GetInt32(1);
+                (reader.GetString(1) == "down" ? negatives : positives)[reader.GetString(0)] = reader.GetInt32(2);
         }
 
         return summaries.Select(s => new ConversationSummary
@@ -437,6 +451,7 @@ public sealed class SqliteConversationStore : IConversationStore
             CapHitTurns = s.CapHits,
             EmptyTurns = s.Empties,
             NegativeTurns = negatives.TryGetValue(s.Id, out var n) ? n : 0,
+            PositiveTurns = positives.TryGetValue(s.Id, out var p) ? p : 0,
             Preferences = new ConversationPreferences(s.Think, s.Autorun),
         }).ToList();
     }
@@ -1106,6 +1121,46 @@ public sealed class SqliteConversationStore : IConversationStore
         }
 
         return entries;
+    }
+
+    // Every turn of the plugin completed in [from, until), oldest first, each with the verdict that
+    // stands for it. A turn's conversation is the ConversationId its record carries.
+    private IReadOnlyList<ConversationEntry> ListTurns(string plugin, DateTimeOffset? from, DateTimeOffset? until)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            "SELECT id, kind, created_at, payload FROM conversation_entries "
+            + "WHERE plugin = $plugin AND kind IN ($turn, $feedback) ORDER BY id ASC;";
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$turn", KindTurn);
+        cmd.Parameters.AddWithValue("$feedback", KindFeedback);
+
+        var turns = new List<ConversationEntry>();
+        var feedback = new Dictionary<long, TurnFeedback?>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var id = reader.GetInt64(0);
+            var createdAt = DateTimeOffset.Parse(reader.GetString(2));
+            var payload = reader.GetString(3);
+            if (reader.GetString(1) == KindFeedback)
+            {
+                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.FeedbackPayload) is { } recorded)
+                    feedback[recorded.TurnId] = recorded.Rating is null ? null : new TurnFeedback(recorded.Rating.Value, recorded.Note, createdAt);
+                continue;
+            }
+
+            if ((from is { } start && createdAt < start) || (until is { } end && createdAt >= end))
+                continue;
+            if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
+                turns.Add(ConversationEntry.ForTurn(turn) with { Id = id, CreatedAt = createdAt });
+        }
+
+        for (var i = 0; i < turns.Count; i++)
+            if (feedback.TryGetValue(turns[i].Id, out var verdict) && verdict is not null)
+                turns[i] = turns[i] with { Feedback = verdict };
+        return turns;
     }
 
     // The recorded calls with each proposal's ending attached to the call that proposed it.

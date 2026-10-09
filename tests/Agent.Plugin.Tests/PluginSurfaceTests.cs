@@ -59,6 +59,91 @@ public class PluginSurfaceTests
         await report.Should().NotThrowAsync();
     }
 
+    // ---- confirming a staged proposal in a test -----------------------------------------------
+
+    private static PluginToolResult Stage(PluginToolContext context, Func<StagedRun, Task<StagedResult>> run) =>
+        context.Stage("clear", "notes", "Clear all notes?", run);
+
+    [Fact]
+    public async Task A_staged_action_runs_only_when_the_test_confirms_it_and_reports_what_it_did()
+    {
+        var context = PluginToolContext.ForTesting(new PluginPerson("u9", "Una"));
+        var ran = new List<string>();
+        var staged = Stage(context, async run =>
+        {
+            await run.ReportProgressAsync("clearing");
+            ran.Add(run.Person.Subject);
+            return StagedResult.Ok("Cleared.");
+        });
+        ran.Should().BeEmpty("a staged action waits for a decision");
+        context.Proposals.Should().ContainSingle().Which.Handle.Should().Be(staged.Pending!.Handle);
+        context.Proposals[0].Verb.Should().Be("clear");
+
+        var steps = new List<string>();
+        var outcome = await context.ConfirmAsync(staged.Pending.Handle, onProgress: text =>
+        {
+            steps.Add(text);
+            return Task.CompletedTask;
+        });
+
+        outcome.Status.Should().Be("confirmed");
+        outcome.Result.Text.Should().Be("Cleared.");
+        ran.Should().Equal("u9");
+        steps.Should().Equal("clearing");
+        context.Proposals.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_proposal_is_taken_once_and_only_by_the_person_who_staged_it()
+    {
+        var context = PluginToolContext.ForTesting(new PluginPerson("u9", "Una"));
+        var handle = Stage(context, _ => Task.FromResult(StagedResult.Ok("done"))).Pending!.Handle;
+
+        var stranger = () => context.ConfirmAsync(handle, new PluginPerson("u2", "Bo"));
+        await stranger.Should().ThrowAsync<InvalidOperationException>().WithMessage("*NotYours*");
+        await context.ConfirmAsync(handle);
+        var again = () => context.ConfirmAsync(handle);
+        await again.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Handled*");
+        var unknown = () => context.ConfirmAsync("nope");
+        await unknown.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Unknown*");
+    }
+
+    [Fact]
+    public async Task A_declined_proposal_never_runs_and_an_action_that_throws_ends_failed()
+    {
+        var context = PluginToolContext.ForTesting();
+        var ran = false;
+        var declined = Stage(context, _ =>
+        {
+            ran = true;
+            return Task.FromResult(StagedResult.Ok("no"));
+        }).Pending!.Handle;
+        var throwing = Stage(context, _ => throw new InvalidOperationException("boom")).Pending!.Handle;
+
+        context.Decline(declined);
+        var outcome = await context.ConfirmAsync(throwing);
+
+        ran.Should().BeFalse();
+        outcome.Status.Should().Be("failed");
+        outcome.Result.Success.Should().BeFalse();
+        outcome.Result.Text.Should().Be("The clear failed unexpectedly.");
+        context.Proposals.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_proposal_past_its_lifetime_cannot_be_confirmed()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var context = PluginToolContext.ForTesting(clock: clock);
+        var handle = context.Stage(
+            "clear", "notes", "Clear?", _ => Task.FromResult(StagedResult.Ok("x")), lifetime: TimeSpan.FromMinutes(1)).Pending!.Handle;
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+
+        var late = () => context.ConfirmAsync(handle);
+        await late.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Expired*");
+    }
+
     // ---- the sign-in's refusals ---------------------------------------------------------------
 
     private sealed class ModalPeople : IPluginPeople

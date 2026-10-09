@@ -53,6 +53,58 @@ public sealed class PluginToolContext
             new ConfirmationBook(clock ?? TimeProvider.System, Microsoft.Extensions.Options.Options.Create(new AssistantPluginOptions())),
             cancellationToken);
 
+    /// <summary>
+    /// The proposals this context's <see cref="Stage"/> calls left waiting, oldest first. For a context
+    /// made by <see cref="ForTesting"/>.
+    /// </summary>
+    public IReadOnlyList<PendingConfirmation> Proposals => [.. _confirmations.Waiting().Select(a => a.Describe())];
+
+    /// <summary>
+    /// Confirms the proposal under <paramref name="handle"/> as <paramref name="by"/> (the person who
+    /// staged it when absent) and runs its staged action, as the plugin's confirm route does: only the
+    /// stager may redeem it, once, before it expires. An action that throws ends as <c>failed</c>.
+    /// For a context made by <see cref="ForTesting"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The handle is unknown, not <paramref name="by"/>'s, already handled or expired.</exception>
+    public async Task<StagedConfirmation> ConfirmAsync(
+        string handle, PluginPerson? by = null, Func<string, Task>? onProgress = null, bool fromNotification = false)
+    {
+        var action = Claim(handle, by ?? Person);
+        var run = new StagedRun(
+            by ?? Person, action.Stager, action.ConversationId, action.Handle, fromNotification,
+            text => onProgress?.Invoke(text) ?? Task.CompletedTask, CancellationToken);
+
+        StagedResult result;
+        try
+        {
+            result = await action.Execute(run);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            result = StagedResult.Fail($"The {action.Verb} failed unexpectedly.");
+        }
+
+        var status = result.Success ? ConfirmationStatuses.Confirmed : ConfirmationStatuses.Failed;
+        _confirmations.Settle(action, status);
+        return new StagedConfirmation(status, result);
+    }
+
+    /// <summary>
+    /// Declines the proposal under <paramref name="handle"/> as <paramref name="by"/> (the stager when
+    /// absent); its action never runs. For a context made by <see cref="ForTesting"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">As <see cref="ConfirmAsync"/>.</exception>
+    public void Decline(string handle, PluginPerson? by = null) =>
+        _confirmations.Settle(Claim(handle, by ?? Person), ConfirmationStatuses.Declined);
+
+    private HeldAction Claim(string handle, PluginPerson by)
+    {
+        var outcome = _confirmations.Claim(handle, by.Subject, out var action);
+        return outcome == ClaimOutcome.Claimed
+            ? action!
+            : throw new InvalidOperationException($"The proposal '{handle}' cannot be taken: {outcome}.");
+    }
+
     /// <summary>The person who opened the turn, as the plugin resolved them then.</summary>
     public PluginPerson Person { get; }
 
@@ -115,6 +167,9 @@ public sealed class PluginToolContext
         };
     }
 }
+
+/// <summary>How a confirmed proposal ended in a test: <see cref="ConfirmationStatuses.Confirmed"/> or <see cref="ConfirmationStatuses.Failed"/>, and what the action answered.</summary>
+public sealed record StagedConfirmation(string Status, StagedResult Result);
 
 /// <summary>What a tool answers.</summary>
 public sealed record PluginToolResult

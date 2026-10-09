@@ -12,7 +12,7 @@ resolves the caller with the product's own sign-in, and relays to the harness fo
 harness's frames and routes (`harness-protocol.md`) are the plugin's input and are not exposed: a
 client sees only what this document describes. A product's own additions, whether frames, request
 fields, routes or the shape of a tool's `result`, are documented by that product beside its code and
-are additive to this contract by the rules of §12.
+are additive to this contract by the rules of §14.
 
 How a caller authenticates is each product's own. Every route here requires a caller the product
 accepts and answers `401` without one. The harness never sees a caller's credential.
@@ -21,7 +21,9 @@ This document covers the **turn** (`POST /turn`) with its **cancel** and **reatt
 **conversations**, **memory**, the **commands** and the **tool catalog**, and what a person does about
 an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/push/*`) and
 the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
-read aloud, a recording heard, a window scanned, a line said (`/speech/*`).
+read aloud, a recording heard, a window scanned, a line said (`/speech/*`), and **review**: reading
+conversations across people, for the people a product allows (`/review/*`, §12). A product that serves a
+static site of its own with the plugin package is described in §13.
 
 ---
 
@@ -585,7 +587,49 @@ A client that meets an unrecognised code shows `error`.
 
 ---
 
-## 12 · Compatibility
+## 12 · Review: `/review/*`
+
+Conversation review for the people a product lets read other people's conversations: an administrator
+tuning the assistant, an operator following up on a complaint. Four read-only routes, relayed from the
+harness (`harness-protocol.md` §9.2 describes the shapes in full). **The product decides who may call
+them**, with `IPluginReviewAccess` against its own permissions; a product that registers none answers
+`403 forbidden` to everybody, and a caller nobody signed in is `401` as everywhere.
+
+| Route | Answers |
+|---|---|
+| `GET /review/people` | who has talked to the assistant: `{ people: [{ subject, displayName?, conversationCount, hiddenCount, turnCount, firstActivityAt, lastActivityAt }] }` |
+| `GET /review/conversations` | conversations across people, newest activity first, one page: `{ total, offset, conversations: [...] }`. Query: `person`, `from`, `until`, `deleted` (`include`, `only`, `exclude`), `limit` (1 to 200), `offset` |
+| `GET /review/people/{subject}/conversations/{id}` | one transcript in full, in the shape of a person's own history (§4) with the person and the `hidden` flag beside it |
+| `GET /review/usage` | turns, people, outcomes, tokens and prefix reuse, verdicts, tools, days and the notes left with thumbs-downs, over `from` to `until` |
+
+A conversation a person hid is listed (`hidden: true`) and read in full: hiding it removed it from their
+own list and nothing else. A transcript is a client's to draw with the renderer it draws a person's own
+history with. A figure the harness did not measure is absent rather than zero, and a client says so
+rather than drawing a zero.
+
+---
+
+## 13 · Serving the site
+
+A product that ships the standalone assistant site serves the built bundle with the plugin package:
+`MapAssistantSite(directory, prefix)`.
+
+- A file in the directory is served as it is. A path with no extension that matches no file is
+  `index.html`, which the app routes itself; a missing file that has an extension is `404`, so a missing
+  script is never a page of HTML.
+- **Caching.** A file under `assets/`, or one whose name carries a content hash, is
+  `public, max-age=31536000, immutable`. `index.html`, the service worker (`sw.js`) and the web manifest
+  are `no-cache`, so a deploy reaches the next load. Every other file is `public, max-age=3600`. All carry
+  an `ETag` and answer `304` to a matching `If-None-Match`.
+- Only `GET` and `HEAD` are answered, and no path leaves the directory.
+- The routes of the assistant itself (§2 onward) are mapped more specifically and win. A path under the
+  site's prefix that matches no route is the app, so a mistyped assistant route under the same prefix
+  answers with the page and not a `404`: serve the site at the origin's root and the assistant under its
+  own prefix.
+
+---
+
+## 14 · Compatibility
 
 The contract version at the top of this document changes when a client must change with it.
 
