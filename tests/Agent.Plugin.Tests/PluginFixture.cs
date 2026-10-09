@@ -168,6 +168,7 @@ internal sealed class PluginFixture : IAsyncDisposable
             {
                 options.RegistrationRetryInitial = TimeSpan.FromMilliseconds(20);
                 options.RegistrationRetryMax = TimeSpan.FromMilliseconds(100);
+                options.RegistrationWatchInterval = TimeSpan.FromMilliseconds(20);
                 options.ReattachDelay = TimeSpan.FromMilliseconds(10);
 
                 // Timers never fire inside a test; a test drives the sweeps it is about.

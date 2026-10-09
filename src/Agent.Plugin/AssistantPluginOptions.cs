@@ -37,8 +37,14 @@ public sealed class AssistantPluginOptions
     /// </summary>
     public TimeSpan RegistrationStartupWait { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>The longest wait between registration retries.</summary>
-    public TimeSpan RegistrationRetryMax { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>The longest wait between registration retries while the harness is unreachable.</summary>
+    public TimeSpan RegistrationRetryMax { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How often the plugin asks the harness whether it still holds the profile. A harness that restarted
+    /// holds none, and the plugin registers it again within this wait.
+    /// </summary>
+    public TimeSpan RegistrationWatchInterval { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// How long a finished turn stays known to the plugin, so its person can still reattach to it and

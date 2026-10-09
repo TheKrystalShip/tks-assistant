@@ -45,8 +45,10 @@ public class RegistrationTests
     [Fact]
     public async Task A_harness_that_forgot_the_profile_is_told_it_again_and_the_turn_goes_through()
     {
+        // The watch is off so the turn is what finds the profile missing.
         await using var fx = await new PluginFixture(
-            harnessSettings: new Dictionary<string, string?> { ["Harness:MaxProfilesPerPlugin"] = "1" }).StartAsync();
+            harnessSettings: new Dictionary<string, string?> { ["Harness:MaxProfilesPerPlugin"] = "1" },
+            services: s => s.Configure<AssistantPluginOptions>(o => o.RegistrationWatchInterval = TimeSpan.FromHours(1))).StartAsync();
         await fx.WaitForRegistrationAsync();
         var hash = fx.Registration.Hash;
 
@@ -67,6 +69,37 @@ public class RegistrationTests
         fx.Registration.Hash.Should().Be(hash);
         fx.Gate.Seen.Count(r => r == "PUT /profiles/notes").Should().Be(2);
         fx.Gate.Seen.Count(r => r == "POST /turns").Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_harness_that_goes_away_and_comes_back_without_the_profile_is_told_it_again_with_no_turn()
+    {
+        await using var fx = await new PluginFixture(
+            harnessSettings: new Dictionary<string, string?> { ["Harness:MaxProfilesPerPlugin"] = "1" }).StartAsync();
+        await fx.WaitForRegistrationAsync();
+        var hash = fx.Registration.Hash!;
+
+        fx.Gate.Open = false;
+        await Task.Delay(150);
+
+        // The profile the harness holds when it returns is not the plugin's, as after a restart it holds none.
+        using (var direct = fx.HarnessClientDirect())
+        {
+            var other = fx.Registration.Profile with { PromptAppendix = "Something else." };
+            (await direct.PutAsync("/profiles/notes", JsonContent.Create(other, AgentContractsJsonContext.Default.PluginProfile)))
+                .EnsureSuccessStatusCode();
+        }
+
+        fx.Gate.Open = true;
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!(await fx.Harness.StatusAsync()).Profiles.Any(p => p.Plugin == "notes" && p.Hash == hash))
+        {
+            DateTime.UtcNow.Should().BeBefore(deadline, "the plugin registers the profile again on its own");
+            await Task.Delay(20);
+        }
+
+        fx.Gate.Seen.Count(r => r == "POST /turns").Should().Be(0);
     }
 
     [Fact]

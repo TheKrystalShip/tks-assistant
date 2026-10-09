@@ -9,7 +9,7 @@ namespace TheKrystalShip.Agent.Plugin;
 /// <summary>
 /// The plugin's profile and the hash the harness holds it under. A turn names the hash; a harness that
 /// restarted no longer holds it and answers <c>profile-unknown</c>, which <see cref="WithProfileAsync{T}"/>
-/// heals by registering again and trying once more.
+/// heals by registering again and trying once more; <see cref="PluginRegistrationService"/> notices the loss without waiting for a turn.
 /// </summary>
 public sealed class PluginRegistration
 {
@@ -96,6 +96,27 @@ public sealed class PluginRegistration
     }
 
     /// <summary>
+    /// Registers the profile when the harness does not list it under this plugin's hash: before the first
+    /// registration, or after the harness lost it. A harness that cannot be reached is a
+    /// <see cref="HarnessException"/>.
+    /// </summary>
+    public async Task EnsureHeldAsync(CancellationToken cancellationToken = default)
+    {
+        if (_hash is not { } hash)
+        {
+            await RegisterAsync(null, cancellationToken);
+            return;
+        }
+
+        var status = await _harness.StatusAsync(cancellationToken);
+        if (status.Profiles.Any(p => p.Plugin == Profile.Id && p.Hash == hash))
+            return;
+
+        _logger.LogInformation("The harness does not hold the profile of {Plugin}; registering it again", Profile.Id);
+        await RegisterAsync(hash, cancellationToken);
+    }
+
+    /// <summary>
     /// Runs <paramref name="action"/> with the profile's hash. When the harness answers
     /// <c>profile-unknown</c> the profile is registered again and the action runs once more with the new
     /// hash; a second refusal is the caller's.
@@ -116,9 +137,10 @@ public sealed class PluginRegistration
 }
 
 /// <summary>
-/// Checks the tools at startup and registers the profile in the background, retrying with a growing
-/// wait while the harness is unreachable. The plugin starts either way: a turn opened before the
-/// registration succeeded registers it first.
+/// Checks the tools at startup and keeps the profile registered for as long as the plugin runs: it
+/// registers it, then asks the harness on an interval whether it still holds it, and registers it
+/// again when it does not. The wait between attempts grows while the harness is unreachable. The plugin
+/// starts either way: a turn opened before the registration succeeded registers it first.
 /// </summary>
 internal sealed class PluginRegistrationService(
     PluginRegistration registration, IOptions<AssistantPluginOptions> options, ILogger<PluginRegistrationService> logger)
@@ -140,7 +162,6 @@ internal sealed class PluginRegistrationService(
         try
         {
             await registration.HashAsync(first.Token);
-            return;
         }
         catch (HarnessException ex) when (ex.Error == HarnessErrors.ProfileInvalid)
         {
@@ -163,13 +184,20 @@ internal sealed class PluginRegistrationService(
     private async Task RunAsync()
     {
         var settings = options.Value;
-        var wait = settings.RegistrationRetryInitial;
+        var retry = settings.RegistrationRetryInitial;
+        var down = false;
         while (!_stopping.IsCancellationRequested)
         {
+            TimeSpan wait;
             try
             {
-                await registration.HashAsync(_stopping.Token);
-                return;
+                await registration.EnsureHeldAsync(_stopping.Token);
+                if (down)
+                    logger.LogInformation("The harness is reachable again and holds the profile of {Plugin}", registration.Profile.Id);
+
+                down = false;
+                retry = settings.RegistrationRetryInitial;
+                wait = settings.RegistrationWatchInterval;
             }
             catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
             {
@@ -184,11 +212,16 @@ internal sealed class PluginRegistrationService(
                     registration.Profile.Id, string.Join("; ", ex.Problems));
                 return;
             }
-            catch (HarnessException ex)
+            catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
             {
-                logger.LogWarning(
-                    "Registering the profile of {Plugin} failed ({Error}); trying again in {Wait}",
-                    registration.Profile.Id, ex.Error, wait);
+                if (!down)
+                    logger.LogWarning(
+                        "The harness cannot be reached or refused the profile of {Plugin} ({Reason}); trying again every {Wait} at most",
+                        registration.Profile.Id, ex is HarnessException h ? h.Error : "timeout", settings.RegistrationRetryMax);
+
+                down = true;
+                wait = retry;
+                retry = TimeSpan.FromTicks(Math.Min(retry.Ticks * 2, settings.RegistrationRetryMax.Ticks));
             }
 
             try
@@ -199,8 +232,6 @@ internal sealed class PluginRegistrationService(
             {
                 return;
             }
-
-            wait = TimeSpan.FromTicks(Math.Min(wait.Ticks * 2, settings.RegistrationRetryMax.Ticks));
         }
     }
 

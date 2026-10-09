@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.10
+
+A plugin keeps its profile registered across a harness restart.
+
+- **The plugin registers the profile again within seconds of the harness returning.** The profile was
+  registered once at startup and healed only when a turn answered `profile-unknown`, so a plugin that
+  nobody was chatting through stayed unregistered after the harness restarted. Now the registration
+  service asks `GET /status` every `RegistrationWatchInterval` (3 s) whether the harness holds the
+  profile under the plugin's hash, registers it again when it does not, and logs both the loss and the
+  recovery. While the harness is unreachable it retries with a wait that doubles from
+  `RegistrationRetryInitial` up to `RegistrationRetryMax` (now 5 s), logging the outage once.
+- Test: the harness goes away, comes back holding another profile, and the plugin's is registered
+  again with no turn.
+
 ## Harness (tks-assistant) 1.7.0
 
 A tool that keeps failing ends the turn. Takes `TheKrystalShip.Llm` 4.10.0.

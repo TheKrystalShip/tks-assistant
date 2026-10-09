@@ -14,7 +14,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Plugin</PackageId>
-    <Version>1.0.0-dev.9</Version>
+    <Version>1.0.0-dev.10</Version>
     <Authors>Heisenberg</Authors>
     <Description>Everything a product needs to be a plugin of the assistant harness that is not its domain: the harness client, the profile read from a directory and registered (again after a harness restart), the tool host that answers tool calls on a turn's stream, and the routes a plugin's people call, relayed to the harness.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
