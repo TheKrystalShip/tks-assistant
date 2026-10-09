@@ -116,6 +116,8 @@ public class LlamaCppLlmClient : ILlmClient
                 var errorBody = await response.Content.ReadAsStringAsync(token);
                 _logger.LogError(
                     "llama-server returned {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
+                if (ContextExceededException.From((int)response.StatusCode, errorBody) is not null)
+                    return Result.Failure<LlmResponse>(ContextExceededException.UserMessage);
                 return Result.Failure<LlmResponse>(
                     $"LLM backend returned status {(int)response.StatusCode}.");
             }
@@ -234,7 +236,10 @@ public class LlamaCppLlmClient : ILlmClient
 
         var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
         _logger.LogError("llama-server returned {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
+        var statusCode = (int)response.StatusCode;
         response.Dispose();
+        if (ContextExceededException.From(statusCode, errorBody) is { } exceeded)
+            throw exceeded;
         throw new LlamaCppBackendException($"LLM backend returned status {(int)response.StatusCode}.");
     }
 }

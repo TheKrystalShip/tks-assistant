@@ -9,7 +9,7 @@ namespace TheKrystalShip.Llm.Interfaces;
 /// <para>
 /// Storage is the full history; what the model replays is a <em>projection</em>: the latest checkpoint
 /// summary plus the user/assistant text of the turns after it (<see cref="GetModelContextAsync"/>).
-/// Compaction is non-destructive — it appends a checkpoint (<see cref="AddCheckpointAsync"/>), it does not
+/// Compaction is non-destructive — it appends a checkpoint (<see cref="AddCheckpointAsync(string, string, string, long?, CancellationToken)"/>), it does not
 /// erase prior turns. The system prompt is NOT stored here; it is rebuilt fresh each turn.
 /// </para>
 /// <para>
@@ -70,8 +70,8 @@ public interface IConversationStore
 
     /// <summary>
     /// The messages the model should replay as context: the latest checkpoint's summary (if any) as a
-    /// leading assistant message, then every turn after it (or the whole conversation when there is no
-    /// checkpoint), each projected by <see cref="Conversation.ModelContextProjection"/> — prompt, tool
+    /// leading assistant message behind its lead-in, then the turns the checkpoint keeps and every turn
+    /// after it (or the whole conversation when there is no checkpoint), each projected by <see cref="Conversation.ModelContextProjection"/> — prompt, tool
     /// calls, reply. A past call's output and the model's thinking are never replayed.
     /// <para>
     /// <paramref name="attributeSpeakers"/> prefixes each replayed user message with the display name
@@ -105,8 +105,26 @@ public interface IConversationStore
         string plugin, string conversationId, string summary, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Appends a checkpoint that keeps a verbatim tail: the turn <paramref name="replayFromTurnId"/> and
+    /// every turn after it replay in full behind the summary, and the turns before it are folded into
+    /// the summary. A null id keeps nothing, exactly as
+    /// <see cref="AddCheckpointAsync(string, string, string, CancellationToken)"/> does.
+    /// </summary>
+    Task AddCheckpointAsync(
+        string plugin, string conversationId, string summary, long? replayFromTurnId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// What the conversation replays, as turn entries with their ids: the latest checkpoint's summary
+    /// and the turns after it, including the verbatim tail the checkpoint keeps.
+    /// <see cref="GetModelContextAsync"/> is the projection of this.
+    /// </summary>
+    Task<ConversationReplay> GetReplayAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Starts the conversation over: subsequent <see cref="GetModelContextAsync"/> replays nothing that came
-    /// before this point. Non-destructive in exactly the way <see cref="AddCheckpointAsync"/> is — every turn
+    /// before this point. Non-destructive in exactly the way <see cref="AddCheckpointAsync(string, string, string, CancellationToken)"/> is — every turn
     /// stays in the history, and a transcript still shows the whole thing.
     /// </summary>
     /// <remarks>

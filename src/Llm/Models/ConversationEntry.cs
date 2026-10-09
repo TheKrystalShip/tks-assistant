@@ -46,6 +46,19 @@ public sealed record ConversationEntry
     public static ConversationEntry ForTurn(ConversationTurnRecord turn) =>
         new() { Kind = ConversationEntryKind.Turn, CreatedAt = turn.CompletedAt, Turn = turn };
 
-    public static ConversationEntry ForCheckpoint(string summary, DateTimeOffset createdAt) =>
-        new() { Kind = ConversationEntryKind.Checkpoint, CreatedAt = createdAt, CheckpointSummary = summary };
+    /// <summary>
+    /// For a checkpoint, the id of the oldest turn that still replays verbatim after the summary: the
+    /// verbatim tail a compaction keeps. <c>null</c> when nothing before the checkpoint replays.
+    /// </summary>
+    public long? ReplayFromId { get; init; }
+
+    public static ConversationEntry ForCheckpoint(
+        string summary, DateTimeOffset createdAt, long? replayFromId = null) =>
+        new()
+        {
+            Kind = ConversationEntryKind.Checkpoint,
+            CreatedAt = createdAt,
+            CheckpointSummary = summary,
+            ReplayFromId = replayFromId,
+        };
 }

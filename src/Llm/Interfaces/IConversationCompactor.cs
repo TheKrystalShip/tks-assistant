@@ -3,7 +3,7 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Llm.Interfaces;
 
 /// <summary>
-/// Compresses a conversation's stored history into a single summary message — preserving
+/// Folds a conversation's replayed history into a checkpoint summary — preserving
 /// continuity while freeing context. The programmatic analogue of a "/compact" command, and
 /// surface-agnostic: any host (CLI REPL, Discord bot, web session) can offer it over the same
 /// <see cref="IConversationStore"/>.
@@ -12,7 +12,7 @@ public interface IConversationCompactor
 {
     /// <summary>
     /// Summarizes the conversation identified by <paramref name="plugin"/> and
-    /// <paramref name="conversationId"/> and replaces its history with that summary. A no-op
+    /// <paramref name="conversationId"/> and replays that summary in place of its history. A no-op
     /// (returning <see cref="CompactionOutcome.Nothing"/>) when there is too little history to be
     /// worth a model round-trip. Returns a failure if the model call fails; the stored history is
     /// left untouched on failure or cancellation.
@@ -28,5 +28,18 @@ public interface IConversationCompactor
         string plugin,
         string conversationId,
         string family,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Folds the front of the conversation into a checkpoint and keeps its newest turns verbatim behind
+    /// it, as many whole turns as fit in <paramref name="keepTailTokens"/>. Zero keeps none, which is
+    /// what <see cref="CompactAsync(string, string, string, CancellationToken)"/> does. The checkpoint
+    /// merges into the previous one when there is one.
+    /// </summary>
+    Task<Result<CompactionOutcome>> CompactAsync(
+        string plugin,
+        string conversationId,
+        string family,
+        int keepTailTokens,
         CancellationToken cancellationToken = default);
 }

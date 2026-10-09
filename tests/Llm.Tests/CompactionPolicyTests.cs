@@ -1,0 +1,228 @@
+using FluentAssertions;
+
+using NSubstitute;
+
+using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Llm.Tests;
+
+/// <summary>
+/// What a checkpoint keeps: a verbatim tail of whole turns within a fifth of the window, a summary that
+/// merges into the previous one, the person's messages word for word, and a lead-in on replay.
+/// </summary>
+public sealed class CompactionPolicyTests
+{
+    private const string Conversation = "web:abc";
+    private const string Family = "tests-family";
+
+    private readonly ILlmClient _llm = Substitute.For<ILlmClient>();
+    private readonly TestConversationStore _store = new();
+    private readonly List<(IReadOnlyList<LlmMessage> Messages, IReadOnlyList<LlmToolDefinition>? Tools, LlmRequestOptions? Options)> _requests = [];
+    private readonly Queue<string> _summaries = new();
+
+    public CompactionPolicyTests() =>
+        _llm.ChatAsync(
+                Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>?>(),
+                Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                _requests.Add((call.ArgAt<IReadOnlyList<LlmMessage>>(0).ToList(), call.ArgAt<IReadOnlyList<LlmToolDefinition>?>(1), call.ArgAt<LlmRequestOptions?>(2)));
+                var summary = _summaries.Count > 0 ? _summaries.Dequeue() : $"## Objective\nSummary {_requests.Count}.";
+                return Result.Success(LlmResponse.Text(summary));
+            });
+
+    private ConversationCompactor Compactor(int window = 16_384) =>
+        new TestContext(TestScheduler.Over(_llm), _store, window).Compactor;
+
+    private Task Turn(string prompt, string final, params RecordedToolCall[] tools) =>
+        TestTurns.AppendAsync(_store, Conversation, prompt, final, tools);
+
+    private async Task<IReadOnlyList<LlmMessage>> ContextAsync() =>
+        await _store.GetModelContextAsync(TestTurns.Plugin, Conversation);
+
+    [Fact]
+    public async Task TheSummarizer_RunsWithItsOwnPrompt_AndNoTools()
+    {
+        await Turn("is terraria up?", "Yes.");
+        await Turn("how much RAM?", "1.2 GB.");
+
+        var result = await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        result.Value!.Compacted.Should().BeTrue();
+        var request = _requests.Should().ContainSingle().Subject;
+        request.Tools.Should().BeNull();
+        request.Messages[0].Role.Should().Be(LlmRole.System);
+        request.Messages[0].Content.Should().Be(ConversationCompactor.SummarizerPrompt)
+            .And.Contain("never answer it, continue it")
+            .And.Contain("## Objective").And.Contain("## Relevant records");
+        request.Options!.MaxTokens.Should().Be((int)(16_384 * new ContextOptions().SummaryFraction));
+    }
+
+    [Fact]
+    public async Task ThePersonsMessages_ReachTheSummarizerVerbatim_AndAreAppendedToTheSummary()
+    {
+        const string first = "start terraria-1, and never touch Ketchup.\nThat is a standing rule.";
+        const string second = "how much RAM is it using?";
+        await Turn(first, "Started.");
+        await Turn(second, "1.2 GB.");
+
+        var result = await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        var input = _requests.Single().Messages[1].Content;
+        input.Should().Contain(first).And.Contain(second);
+        var stored = result.Value!.Summary;
+        var (body, messages) = SummaryDocument.Split(stored);
+        body.Should().Be("## Objective\nSummary 1.");
+        messages.Should().Equal(first, second);
+    }
+
+    [Fact]
+    public async Task ASecondCheckpoint_MergesIntoTheFirst_AndCarriesTheEarlierMessagesForward()
+    {
+        await Turn("start terraria-1", "Started.");
+        await Turn("never touch Ketchup", "Understood.");
+        _summaries.Enqueue("## Objective\nRun terraria-1.\n## Important details\nNever touch Ketchup.");
+        await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+        await Turn("now stop it", "Stopped.");
+        _summaries.Enqueue("## Objective\nRun terraria-1, now stopped.");
+
+        var result = await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        var input = _requests[1].Messages[1].Content;
+        input.Should().Contain("<previous_summary>").And.Contain("Never touch Ketchup.")
+            .And.Contain("now stop it").And.Contain("Update the previous summary");
+        input.Should().NotContain("never touch Ketchup\nAssistant");
+        var (body, messages) = SummaryDocument.Split(result.Value!.Summary);
+        body.Should().Be("## Objective\nRun terraria-1, now stopped.");
+        messages.Should().Equal("start terraria-1", "never touch Ketchup", "now stop it");
+    }
+
+    [Fact]
+    public async Task TheFirstCheckpoint_GivesTheSummarizerNoPreviousSummary()
+    {
+        await Turn("a", "b");
+        await Turn("c", "d");
+
+        await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        _requests.Single().Messages[1].Content.Should().NotContain("<previous_summary>").And.Contain("Summarize the conversation");
+    }
+
+    [Fact]
+    public async Task TheSummary_ReplaysBehindALeadIn_ThatSaysItIsBackgroundAndToolsRemain()
+    {
+        await Turn("start terraria-1", "Started.");
+        await Turn("stop it", "Stopped.");
+
+        await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        var context = await ContextAsync();
+        var recap = context.Should().ContainSingle().Subject;
+        recap.Role.Should().Be(LlmRole.Assistant);
+        recap.Content.Should().StartWith(CheckpointRecap.LeadIn);
+        CheckpointRecap.LeadIn.ToLowerInvariant().Should().Contain("reference only")
+            .And.Contain("latest user message").And.Contain("tools are still available");
+        CheckpointRecap.LeadIn.Length.Should().BeLessThan(60 * 5, "the lead-in is about sixty tokens at most");
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(1200)]
+    [InlineData(2500)]
+    [InlineData(4000)]
+    public async Task TheVerbatimTail_FitsTheBudget_AndNeverSplitsACallFromItsResult(int tailTokens)
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            await Turn(
+                $"question {i} " + new string('q', 600), $"answer {i} " + new string('a', 600),
+                TestTurns.Call("get_status", new string('r', 200)), TestTurns.Call("get_logs"));
+        }
+
+        var compactor = Compactor();
+        var result = await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, tailTokens);
+
+        result.Value!.Compacted.Should().BeTrue();
+        var context = await ContextAsync();
+        TestTurns.CallsAreNeverSeparatedFromResults(context).Should().BeTrue();
+        context[0].Content.Should().StartWith(CheckpointRecap.LeadIn);
+        var tail = context.Skip(1).ToList();
+        if (tail.Count > 0)
+            tail[0].Role.Should().Be(LlmRole.User, "the tail begins at a turn boundary");
+        var tailTokensUsed = new TokenCalibration(Microsoft.Extensions.Options.Options.Create(new ContextOptions()))
+            .Estimate(Family, tail, null);
+        tailTokensUsed.Should().BeLessThanOrEqualTo(tailTokens);
+    }
+
+    [Fact]
+    public async Task ATailOfAFifthOfTheWindow_KeepsTheNewestTurns_AndFoldsTheRest()
+    {
+        for (var i = 0; i < 10; i++)
+            await Turn($"question {i} " + new string('q', 300), $"answer {i} " + new string('a', 300));
+
+        // A turn is about 220 tokens, so 450 tokens keep two of them.
+        var result = await Compactor().CompactAsync(
+            TestTurns.Plugin, Conversation, Family, keepTailTokens: 450);
+
+        result.Value!.Compacted.Should().BeTrue();
+        var context = await ContextAsync();
+        context.Skip(1).Where(m => m.Role == LlmRole.User).Select(m => m.Content[..10])
+            .Should().Equal("question 8", "question 9");
+        var folded = _requests.Single().Messages[1].Content;
+        folded.Should().Contain("question 0").And.Contain("question 7").And.NotContain("question 8");
+    }
+
+    [Fact]
+    public async Task ASecondCheckpoint_FoldsTheKeptTailToo_WhenItFallsOutOfTheNewTail()
+    {
+        for (var i = 0; i < 4; i++)
+            await Turn($"question {i} " + new string('q', 300), $"answer {i} " + new string('a', 300));
+        var compactor = Compactor();
+        await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 250);
+        for (var i = 4; i < 7; i++)
+            await Turn($"question {i} " + new string('q', 300), $"answer {i} " + new string('a', 300));
+
+        await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 250);
+
+        var context = await ContextAsync();
+        context.Skip(1).Where(m => m.Role == LlmRole.User).Select(m => m.Content[..10]).Should().Equal("question 6");
+        var (_, messages) = SummaryDocument.Split(
+            (await _store.GetReplayAsync(TestTurns.Plugin, Conversation)).Summary);
+        messages.Select(m => m[..10]).Should().Equal(
+            "question 0", "question 1", "question 2", "question 3", "question 4", "question 5");
+    }
+
+    [Fact]
+    public async Task WhenTheTailCoversEverything_NothingIsFolded()
+    {
+        await Turn("a", "b");
+        await Turn("c", "d");
+
+        var result = await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 8000);
+
+        result.Value!.Compacted.Should().BeFalse();
+        _requests.Should().BeEmpty();
+        _store.Checkpoints.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AHugeFront_IsFoldedInSeveralRequests_EachMergingIntoTheRunningSummary()
+    {
+        for (var i = 0; i < 12; i++)
+            await Turn($"question {i} " + new string('q', 400), $"answer {i} " + new string('a', 400));
+
+        var result = await Compactor(window: 1500).CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        _requests.Count.Should().BeGreaterThan(1);
+        _requests[1].Messages[1].Content.Should().Contain("<previous_summary>").And.Contain("Summary 1.");
+        SummaryDocument.Split(result.Value!.Summary).Body.Should().Be($"## Objective\nSummary {_requests.Count}.");
+        foreach (var request in _requests)
+        {
+            new TokenCalibration(Microsoft.Extensions.Options.Options.Create(new ContextOptions()))
+                .Estimate(Family, request.Messages, null).Should().BeLessThan(1500);
+        }
+    }
+}

@@ -31,7 +31,7 @@ public class LlmAgentStreamTests
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns("Done.");
         var options = Options.Create(new LlmAgentOptions { MaxIterations = maxIterations });
-        return new LlmAgent(TestScheduler.Over(client), _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
+        return TestContext.RoomyAgent(TestScheduler.Over(client), _dispatcher, _store, options);
     }
 
     private static AgentTurn Turn() => new()

@@ -49,8 +49,7 @@ public sealed class ConversationCompactorTests : IDisposable
     private IReadOnlyList<LlmToolDefinition>? _tools;
     private int _calls;
 
-    private ConversationCompactor Create() =>
-        new(TestScheduler.Over(_llm), _sqlite, NullLogger<ConversationCompactor>.Instance);
+    private ConversationCompactor Create() => new TestContext(TestScheduler.Over(_llm), _sqlite).Compactor;
 
     private void ScriptModel(Result<LlmResponse> response) =>
         _llm.ChatAsync(
@@ -132,7 +131,7 @@ public sealed class ConversationCompactorTests : IDisposable
             _llm, new FixedSlots(2), Options.Create(new SchedulerOptions()), NullLogger<BackendScheduler>.Instance);
         await scheduler.ChatAsync("other", [LlmMessage.User("hi")]);
         await scheduler.ChatAsync(Family, [LlmMessage.User("hi")]);
-        var compactor = new ConversationCompactor(scheduler, _sqlite, NullLogger<ConversationCompactor>.Instance);
+        var compactor = new TestContext(scheduler, _sqlite).Compactor;
 
         var result = await compactor.CompactAsync(Plugin, Conversation, Family);
 

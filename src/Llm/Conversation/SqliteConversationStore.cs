@@ -47,11 +47,6 @@ public sealed class SqliteConversationStore : IConversationStore
     // is what makes an empty conversation exist and list.
     private const string KindCreated = "created";
 
-    // The recap wording prepended to a checkpoint summary when projected into the model's context, so
-    // the model reads it as a compacted recap rather than a normal assistant message.
-    private const string CheckpointPreamble =
-        "(Summary of our conversation so far — earlier turns were compacted to save context.)\n\n";
-
     private readonly string _connectionString;
     private readonly string _databasePath;
     // SQLite is single-writer; serialise writes so concurrent turns never hit "database is locked".
@@ -98,7 +93,8 @@ public sealed class SqliteConversationStore : IConversationStore
                 conversation_id TEXT    NOT NULL,
                 kind            TEXT    NOT NULL,
                 created_at      TEXT    NOT NULL,
-                payload         TEXT    NOT NULL
+                payload         TEXT    NOT NULL,
+                replay_from     INTEGER
             );
             CREATE INDEX IF NOT EXISTS ix_conversation
                 ON conversation_entries (plugin, conversation_id, id);
@@ -178,6 +174,16 @@ public sealed class SqliteConversationStore : IConversationStore
         string plugin, string conversationId, string summary, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () =>
             Insert(Required(plugin), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary));
+
+    public Task AddCheckpointAsync(
+        string plugin, string conversationId, string summary, long? replayFromTurnId,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+            Insert(Required(plugin), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary, replayFromTurnId));
+
+    public Task<ConversationReplay> GetReplayAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetReplay(Required(plugin), conversationId));
 
     public Task ResetAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         // A checkpoint carrying nothing. Compaction folds the history into a summary and replays that;
@@ -818,48 +824,32 @@ public sealed class SqliteConversationStore : IConversationStore
         return Math.Round(sorted[Math.Clamp(rank - 1, 0, sorted.Count - 1)], 1);
     }
 
-    private IReadOnlyList<LlmMessage> GetModelContext(string plugin, string conversationId, bool attributeSpeakers)
+    private IReadOnlyList<LlmMessage> GetModelContext(string plugin, string conversationId, bool attributeSpeakers) =>
+        ModelContextProjection.Replay(GetReplay(plugin, conversationId), attributeSpeakers);
+
+    private ConversationReplay GetReplay(string plugin, string conversationId)
     {
         // Only what the model will actually replay. The whole log is the corpus and grows without
         // bound — a room keyed to a channel is one conversation for the life of that channel — while
-        // the projection is the latest checkpoint and the turns after it, so only that is read.
+        // the replay is the latest checkpoint, the verbatim tail it keeps and the turns after it, so
+        // only that is read.
         var entries = LoadEntries(plugin, conversationId, fromLastCheckpoint: true);
 
-        // Replay from the latest checkpoint forward (or the whole conversation if there is none).
-        var lastCheckpoint = -1;
+        string? summary = null;
         for (var i = entries.Count - 1; i >= 0; i--)
         {
             if (entries[i].Kind == ConversationEntryKind.Checkpoint)
             {
-                lastCheckpoint = i;
+                summary = entries[i].CheckpointSummary;
                 break;
             }
         }
 
-        var messages = new List<LlmMessage>();
-        var start = 0;
-        if (lastCheckpoint >= 0)
-        {
-            var summary = entries[lastCheckpoint].CheckpointSummary;
-
-            // A checkpoint carrying nothing is a RESET: the conversation continues from here with no
-            // memory of what came before. The recap line is skipped rather than emitted empty — a
-            // preamble announcing a summary and then showing none tells the model there was a
-            // conversation it cannot see, which is worse than the clean slate that was asked for.
-            if (!string.IsNullOrWhiteSpace(summary))
-                messages.Add(LlmMessage.Assistant(CheckpointPreamble + summary));
-
-            start = lastCheckpoint + 1;
-        }
-
-        for (var i = start; i < entries.Count; i++)
-        {
-            if (entries[i].Kind != ConversationEntryKind.Turn)
-                continue;
-            ModelContextProjection.AppendTurn(messages, entries[i].Turn!, attributeSpeakers);
-        }
-
-        return messages;
+        // A checkpoint carrying nothing is a RESET: the conversation continues from here with no
+        // memory of what came before.
+        return new ConversationReplay(
+            string.IsNullOrWhiteSpace(summary) ? null : summary,
+            entries.Where(e => e.Kind == ConversationEntryKind.Turn).ToList());
     }
 
     private bool SetTurnFeedback(
@@ -969,7 +959,9 @@ public sealed class SqliteConversationStore : IConversationStore
         }
     }
 
-    private long Insert(string plugin, string conversationId, string kind, DateTimeOffset createdAt, string payload)
+    private long Insert(
+        string plugin, string conversationId, string kind, DateTimeOffset createdAt, string payload,
+        long? replayFrom = null)
     {
         lock (_writeGate)
         {
@@ -977,10 +969,11 @@ public sealed class SqliteConversationStore : IConversationStore
             using var cmd = connection.CreateCommand();
             cmd.CommandText =
                 """
-                INSERT INTO conversation_entries (plugin, conversation_id, kind, created_at, payload)
-                VALUES ($plugin, $cid, $kind, $createdAt, $payload);
+                INSERT INTO conversation_entries (plugin, conversation_id, kind, created_at, payload, replay_from)
+                VALUES ($plugin, $cid, $kind, $createdAt, $payload, $replayFrom);
                 SELECT last_insert_rowid();
                 """;
+            cmd.Parameters.AddWithValue("$replayFrom", replayFrom is { } from ? from : DBNull.Value);
             cmd.Parameters.AddWithValue("$plugin", plugin);
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", kind);
@@ -1010,13 +1003,15 @@ public sealed class SqliteConversationStore : IConversationStore
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
+        // The read starts at the latest checkpoint, or at the oldest turn it keeps when it keeps a tail.
         cmd.CommandText = fromLastCheckpoint
-            ? "SELECT id, kind, created_at, payload FROM conversation_entries "
+            ? "SELECT id, kind, created_at, payload, replay_from FROM conversation_entries "
               + "WHERE plugin = $plugin AND conversation_id = $cid AND id >= COALESCE("
-              + "(SELECT MAX(id) FROM conversation_entries "
-              + "WHERE plugin = $plugin AND conversation_id = $cid AND kind = $checkpoint), 0) "
+              + "(SELECT COALESCE(replay_from, id) FROM conversation_entries "
+              + "WHERE plugin = $plugin AND conversation_id = $cid AND kind = $checkpoint "
+              + "ORDER BY id DESC LIMIT 1), 0) "
               + "ORDER BY id ASC;"
-            : "SELECT id, kind, created_at, payload FROM conversation_entries "
+            : "SELECT id, kind, created_at, payload, replay_from FROM conversation_entries "
               + "WHERE plugin = $plugin AND conversation_id = $cid ORDER BY id ASC;";
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$cid", conversationId);
@@ -1062,7 +1057,8 @@ public sealed class SqliteConversationStore : IConversationStore
             }
             if (kind == KindCheckpoint)
             {
-                entries.Add(ConversationEntry.ForCheckpoint(payload, createdAt) with { Id = id });
+                long? replayFrom = reader.IsDBNull(4) ? null : reader.GetInt64(4);
+                entries.Add(ConversationEntry.ForCheckpoint(payload, createdAt, replayFrom) with { Id = id });
             }
             else
             {

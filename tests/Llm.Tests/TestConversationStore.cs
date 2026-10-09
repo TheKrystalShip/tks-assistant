@@ -103,13 +103,22 @@ internal sealed class TestConversationStore : IConversationStore
     public Task<IReadOnlyList<LlmMessage>> GetModelContextAsync(
         string plugin, string conversationId, bool attributeSpeakers = false,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(Project(
+        Task.FromResult<IReadOnlyList<LlmMessage>>(Project(
             _byConversation.TryGetValue((plugin, conversationId), out var entries) ? entries : [],
             attributeSpeakers));
 
-    private static IReadOnlyList<LlmMessage> Project(IReadOnlyList<ConversationEntry> entries, bool attributeSpeakers)
+    public Task<ConversationReplay> GetReplayAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Replay(_byConversation.TryGetValue((plugin, conversationId), out var entries) ? entries : []));
+
+    private static List<LlmMessage> Project(IReadOnlyList<ConversationEntry> entries, bool attributeSpeakers) =>
+        // The same projection the real store uses, so a test observes what the model observes.
+        ModelContextProjection.Replay(Replay(entries), attributeSpeakers);
+
+    // Mirrors the real store: the latest checkpoint's summary, the turns it keeps behind it, and every
+    // turn after it. A checkpoint carrying nothing is a reset and replays no summary.
+    private static ConversationReplay Replay(IReadOnlyList<ConversationEntry> entries)
     {
-        var messages = new List<LlmMessage>();
         var lastCheckpoint = -1;
         for (var i = entries.Count - 1; i >= 0; i--)
         {
@@ -120,27 +129,15 @@ internal sealed class TestConversationStore : IConversationStore
             }
         }
 
-        var start = 0;
-        if (lastCheckpoint >= 0)
-        {
-            // A checkpoint carrying nothing is a reset — no recap message, so the replay is exactly the
-            // turns after it. Mirrors the real store, which is what makes this double worth asserting on.
-            var summary = entries[lastCheckpoint].CheckpointSummary;
-            if (!string.IsNullOrWhiteSpace(summary))
-                messages.Add(LlmMessage.Assistant(summary));
-
-            start = lastCheckpoint + 1;
-        }
-
-        for (var i = start; i < entries.Count; i++)
-        {
-            if (entries[i].Kind != ConversationEntryKind.Turn)
-                continue;
-            // The same projection the real store uses, so a test observes what the model observes.
-            ModelContextProjection.AppendTurn(messages, entries[i].Turn!, attributeSpeakers);
-        }
-
-        return messages;
+        var summary = lastCheckpoint >= 0 ? entries[lastCheckpoint].CheckpointSummary : null;
+        var replayFrom = lastCheckpoint >= 0 ? entries[lastCheckpoint].ReplayFromId : null;
+        var turns = entries
+            .Select((entry, index) => (entry, index))
+            .Where(p => p.entry.Kind == ConversationEntryKind.Turn
+                && (p.index > lastCheckpoint || (replayFrom is { } from && p.entry.Id >= from)))
+            .Select(p => p.entry)
+            .ToList();
+        return new ConversationReplay(string.IsNullOrWhiteSpace(summary) ? null : summary, turns);
     }
 
     public Task<long> AppendTurnAsync(
@@ -208,10 +205,16 @@ internal sealed class TestConversationStore : IConversationStore
     }
 
     public Task AddCheckpointAsync(
-        string plugin, string conversationId, string summary, CancellationToken cancellationToken = default)
+        string plugin, string conversationId, string summary, CancellationToken cancellationToken = default) =>
+        AddCheckpointAsync(plugin, conversationId, summary, null, cancellationToken);
+
+    public Task AddCheckpointAsync(
+        string plugin, string conversationId, string summary, long? replayFromTurnId,
+        CancellationToken cancellationToken = default)
     {
         Checkpoints.Add(summary);
-        var entry = ConversationEntry.ForCheckpoint(summary, DateTimeOffset.UtcNow) with { Id = ++_nextId };
+        var entry = ConversationEntry.ForCheckpoint(summary, DateTimeOffset.UtcNow, replayFromTurnId)
+            with { Id = ++_nextId };
         _entries.Add(entry);
         Track((plugin, conversationId), entry);
         return Task.CompletedTask;

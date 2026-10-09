@@ -54,8 +54,8 @@ conversation, never in the system prompt.
 
 `LLAMA_ARG_CTX_SIZE` is the **total**, divided evenly between the slots. Each slot holds
 `CTX_SIZE / N_PARALLEL` tokens, fixed at launch; a request cannot change it. An assistant on
-`TheKrystalShip.Llm` reads that per-slot figure from `GET /props` and measures its usage and compacts
-against it, so a change to the slots here reaches every assistant without touching their
+`TheKrystalShip.Llm` reads that per-slot figure from `GET /props` and measures its usage and fits each
+request to it, so a change to the slots here reaches every assistant without touching their
 configuration.
 
 There is no prompt cache in host RAM (`--cache-ram 0`). The host's RAM and CPU belong to other work,

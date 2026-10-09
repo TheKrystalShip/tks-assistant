@@ -2,6 +2,16 @@ using System.Text.Json;
 
 namespace TheKrystalShip.Llm.Models;
 
+/// <summary>The stages of reducing a request to the window, as <see cref="AgentEventKind.Compacting"/> names them.</summary>
+public static class CompactionStage
+{
+    /// <summary>Old tool outputs are replaced with a placeholder.</summary>
+    public const string Clearing = "clearing";
+
+    /// <summary>The history is being folded into a checkpoint summary by a model call.</summary>
+    public const string Summarizing = "summarizing";
+}
+
 /// <summary>The kind of event emitted while streaming an agent turn.</summary>
 public enum AgentEventKind
 {
@@ -16,6 +26,13 @@ public enum AgentEventKind
 
     /// <summary>A tool finished; carries its name, a summary of the result, and an optional opaque card.</summary>
     ToolResult,
+
+    /// <summary>
+    /// The context is being reduced to fit the model's window; <see cref="AgentEvent.Text"/> names the
+    /// stage (<see cref="CompactionStage"/>). A summarizing stage is a model call, announced before it
+    /// runs so a surface can show the wait.
+    /// </summary>
+    Compacting,
 
     /// <summary>The turn is complete; <see cref="AgentEvent.Text"/> holds the full final reply.</summary>
     Final,
@@ -46,6 +63,7 @@ public sealed record AgentEvent(
 {
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);
+    public static AgentEvent Compacting(string stage) => new(AgentEventKind.Compacting, Text: stage);
     public static AgentEvent ToolStart(Tool tool, JsonElement arguments, string? id = null) =>
         new(AgentEventKind.ToolStart, ToolName: tool, ToolArguments: arguments, ToolCallId: id);
     // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), raw JSON carried untouched.

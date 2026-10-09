@@ -63,7 +63,7 @@ public class LlmAgentToolCallTests
             MaxIterations = maxIterations,
             MaxToolOutputChars = maxToolOutputChars,
         });
-        return new LlmAgent(TestScheduler.Over(client), _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
+        return TestContext.RoomyAgent(TestScheduler.Over(client), _dispatcher, _store, options);
     }
 
     private static AgentTurn Turn(params LlmToolDefinition[] tools) => new()

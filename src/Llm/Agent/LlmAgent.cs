@@ -6,6 +6,8 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -27,6 +29,11 @@ namespace TheKrystalShip.Llm.Agent;
 /// and never a failed turn. When <see cref="LlmAgentOptions.MaxIterations"/> is reached the model is
 /// told so and takes one last step with no tools, and that step's text is the reply.
 ///
+/// Each request is fitted to its slot's window before it is sent (<see cref="ContextFitter"/>): before
+/// the turn's first request and before every round after a tool round, old tool outputs are cleared
+/// and, if that is not enough, the replayed history is folded into a checkpoint. A request the backend
+/// refuses as too large is reduced the same way and sent once more before the turn fails.
+///
 /// Persistence: each completed turn is appended to the canonical <see cref="IConversationStore"/> as
 /// one rich <see cref="ConversationTurnRecord"/> — the user prompt, the model's thinking, this turn's
 /// full tool trajectory, the final reply, token usage and outcome. That single append-only log is BOTH
@@ -41,6 +48,8 @@ public class LlmAgent : ILlmAgent
     private readonly IBackendScheduler _scheduler;
     private readonly IToolDispatcher _dispatcher;
     private readonly IConversationStore _conversationStore;
+    private readonly ContextFitter _fitter;
+    private readonly TokenCalibration _calibration;
     private readonly LlmAgentOptions _options;
     private readonly ILogger<LlmAgent> _logger;
 
@@ -48,12 +57,16 @@ public class LlmAgent : ILlmAgent
         IBackendScheduler scheduler,
         IToolDispatcher dispatcher,
         IConversationStore conversationStore,
+        ContextFitter fitter,
+        TokenCalibration calibration,
         IOptions<LlmAgentOptions> options,
         ILogger<LlmAgent> logger)
     {
         _scheduler = scheduler;
         _dispatcher = dispatcher;
         _conversationStore = conversationStore;
+        _fitter = fitter;
+        _calibration = calibration;
         _options = options.Value;
         _logger = logger;
     }
@@ -107,8 +120,11 @@ public class LlmAgent : ILlmAgent
         // the turn the same way whether it watched the tokens or read the record afterwards.
         var shown = new StringBuilder();
         var replyRetries = 0;
+        // A summary that could not be written is not tried again by the next round of this turn; an
+        // overflow still tries it.
+        var summaryFailed = false;
 
-        var working = await OpeningAsync(turn, cancellationToken);
+        var (working, turnStart) = await OpeningAsync(turn, cancellationToken);
 
         var tools = turn.Tools;
         var gate = turn.Gate;
@@ -124,10 +140,45 @@ public class LlmAgent : ILlmAgent
             {
                 iterationsRun = iteration + 1;
 
-                var step = new StepState();
-                await foreach (var streamEvent in StreamStepAsync(
-                    working, tools, turn, step, streamed, thinking, cancellationToken))
-                    yield return streamEvent;
+                // Checked before the turn's first request and again before each round that follows a
+                // tool round, so a turn that gathers a lot is fitted as it grows.
+                var fitted = new FitResult();
+                await foreach (var fitEvent in FitAsync(
+                    turn, working, tools, turnStart, overflowed: false, allowSummary: !summaryFailed, fitted, cancellationToken))
+                    yield return fitEvent;
+                var fit = fitted.Fit;
+                turnStart = fit.TurnStart;
+                summaryFailed |= fit.SummaryFailed;
+
+                // An overflow is answered once per request: the context is reduced as far as it will
+                // go and the same request goes again.
+                var overflowRetried = false;
+                StepState step;
+                while (true)
+                {
+                    step = new StepState();
+                    var requestChars = TokenCalibration.Characters(working, tools);
+                    await foreach (var streamEvent in StreamStepAsync(
+                        working, tools, turn, step, streamed, thinking, cancellationToken))
+                        yield return streamEvent;
+
+                    Calibrate(turn, requestChars, step);
+                    if (step.Overflow is null || overflowRetried)
+                        break;
+
+                    overflowRetried = true;
+                    _logger.LogWarning(
+                        "The backend refused a request of conversation {Conversation} as too large; compacting and retrying once",
+                        turn.ConversationId);
+                    var refitted = new FitResult();
+                    await foreach (var fitEvent in FitAsync(
+                        turn, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, cancellationToken))
+                        yield return fitEvent;
+                    var refit = refitted.Fit;
+                    turnStart = refit.TurnStart;
+                    if (!refit.Changed)
+                        break;
+                }
 
                 var content = step.Content;
                 var toolCalls = step.ToolCalls;
@@ -251,6 +302,10 @@ public class LlmAgent : ILlmAgent
             // The cap ends in a reply: the model is told the limit is reached and takes one more step
             // with no tools on offer, so what it has found is said rather than thrown away.
             working.Add(LlmMessage.User(_options.IterationLimitNote));
+            await foreach (var fitEvent in FitAsync(
+                turn, working, Array.Empty<LlmToolDefinition>(), turnStart, overflowed: false,
+                allowSummary: !summaryFailed, new FitResult(), cancellationToken))
+                yield return fitEvent;
             var closing = new StepState();
             await foreach (var streamEvent in StreamStepAsync(
                 working, Array.Empty<LlmToolDefinition>(), turn, closing, streamed, thinking, cancellationToken))
@@ -327,6 +382,63 @@ public class LlmAgent : ILlmAgent
         public List<LlmToolCall>? ToolCalls { get; set; }
         public string? Error { get; set; }
         public LlmUsage? Usage { get; set; }
+
+        /// <summary>Set when the backend refused the request as larger than the slot's window.</summary>
+        public ContextExceededException? Overflow { get; set; }
+    }
+
+    /// <summary>
+    /// Fits the request to the slot's window before it is sent; see <see cref="ContextFitter"/>.
+    /// <paramref name="working"/> is rewritten in place.
+    /// </summary>
+    private async IAsyncEnumerable<AgentEvent> FitAsync(
+        AgentTurn turn, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
+        bool overflowed, bool allowSummary, FitResult result,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var request = new ContextFitRequest
+        {
+            Plugin = turn.Plugin,
+            ConversationId = turn.ConversationId,
+            Family = turn.PromptFamily ?? IBackendScheduler.DefaultFamily,
+            Messages = working,
+            Tools = tools,
+            TurnStart = turnStart,
+            AttributeSpeakers = turn.Speaker is not null,
+            Overflowed = overflowed,
+            AllowSummary = allowSummary,
+        };
+
+        // The summary is a model call a surface would otherwise wait on in silence, so it is announced
+        // before it starts.
+        var clearing = await _fitter.ClearAsync(request, cancellationToken);
+        if (clearing.Cleared > 0)
+            yield return AgentEvent.Compacting(CompactionStage.Clearing);
+
+        if (!clearing.NeedsSummary)
+        {
+            result.Fit = clearing.ToFit(turnStart);
+            yield break;
+        }
+
+        yield return AgentEvent.Compacting(CompactionStage.Summarizing);
+        result.Fit = await _fitter.SummarizeAsync(request, clearing, cancellationToken);
+    }
+
+    /// <summary>Carries the outcome of <see cref="FitAsync"/>, which streams events and cannot return it.</summary>
+    private sealed class FitResult
+    {
+        public ContextFit Fit { get; set; } = null!;
+    }
+
+    /// <summary>
+    /// Teaches the token estimate what the backend counted for the request just sent: from the usage a
+    /// finished step reports, or from the figures an overflow refusal carries.
+    /// </summary>
+    private void Calibrate(AgentTurn turn, int requestChars, StepState step)
+    {
+        var tokens = step.Usage?.PromptTokens ?? step.Overflow?.PromptTokens ?? 0;
+        _calibration.Observe(turn.PromptFamily ?? IBackendScheduler.DefaultFamily, requestChars, tokens);
     }
 
     /// <summary>
@@ -361,6 +473,11 @@ public class LlmAgent : ILlmAgent
             catch (OperationCanceledException)
             {
                 throw; // genuine cancellation (e.g. the client disconnected) — let it propagate
+            }
+            catch (ContextExceededException ex)
+            {
+                step.Overflow = ex;
+                step.Error = ex.Message;
             }
             catch (Exception ex)
             {
@@ -432,7 +549,8 @@ public class LlmAgent : ILlmAgent
     /// the prompt. The prompt is not yet in the store — it is persisted with the whole turn at
     /// completion.
     /// </summary>
-    private async Task<List<LlmMessage>> OpeningAsync(AgentTurn turn, CancellationToken cancellationToken)
+    private async Task<(List<LlmMessage> Working, int TurnStart)> OpeningAsync(
+        AgentTurn turn, CancellationToken cancellationToken)
     {
         var working = new List<LlmMessage> { LlmMessage.System(turn.SystemPrompt) };
 
@@ -442,12 +560,15 @@ public class LlmAgent : ILlmAgent
         working.AddRange(await _conversationStore.GetModelContextAsync(
             turn.Plugin, turn.ConversationId, turn.Speaker is not null, cancellationToken));
 
+        // Where the turn's own messages begin: what stands before it is history a summary may replace.
+        var turnStart = working.Count;
+
         // After the history, so a request differs from the previous one no earlier than here.
         if (!string.IsNullOrWhiteSpace(turn.Context))
             working.Add(LlmMessage.System(turn.Context));
 
         working.Add(SpeakerAttribution.Message(turn.Speaker, turn.UserPrompt));
-        return working;
+        return (working, turnStart);
     }
 
     /// <summary>

@@ -3,6 +3,58 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 4.0.0
+
+- A request is fitted to its slot's window before it is sent. `ContextFitter` estimates the request's
+  tokens (`TokenCalibration`: characters over a ratio learned per prompt family from the prompt sizes
+  the backend reports, 3.0 until it has reported one; no extra round trip) and compares it with the
+  window less a reserve for the reply. `LlmAgent` checks before the turn's first request and before
+  every request after a tool round. `Llm:Context` holds `Enabled`, `ReserveFraction` (0.15),
+  `TailFraction` (0.2), `CharsPerToken`, the calibration bounds and weight, `SummaryFraction`,
+  `UserMessagesFraction` and the placeholder text.
+- Stage 1 replaces tool outputs earlier than the latest round with a short placeholder, oldest first,
+  until the request fits, without a model call. The latest round stays whole and a `use_skill` result is
+  never cleared.
+- Stage 2 folds the replayed history into a checkpoint when stage 1 is not enough. The summarizer
+  request has its own system prompt, which forbids continuing the conversation, and no tools; it sees
+  the previous summary and the turns to fold in, so a checkpoint merges into the last one, and a front
+  too large for one request is folded in several, each merging into the running summary. The summary has
+  the sections Objective, Important details, Completed, Active, Blocked, Next move and Relevant
+  records, followed by a `User messages` section the harness appends: the person's messages word for
+  word, newest kept when they do not all fit. A verbatim tail of whole turns, at most `TailFraction` of
+  the window, stays behind the summary.
+- A summary replays behind a short reference-only lead-in (`CheckpointRecap`) saying it is background,
+  that the latest user message is what to answer and that tools remain available.
+- A backend's refusal of an oversized prompt is `ContextExceededException` (llama-server's 400
+  `exceed_context_size_error`; a buffered call reports `ContextExceededException.UserMessage`). The
+  loop answers it once per request: it clears every earlier tool output, folds the history and sends
+  the request again; a second refusal, or a refusal with nothing to reduce, ends the turn with the
+  error. The refusal's prompt size calibrates the estimate.
+- `IConversationCompactor.CompactAsync(plugin, conversation, family, keepTailTokens, ct)` keeps the
+  newest whole turns that fit `keepTailTokens` verbatim; the overload without it keeps none and is the
+  manual compaction. `ConversationCompactor` takes `ILlmContextWindow`, `TokenCalibration` and
+  `ContextOptions`.
+- `IConversationStore.AddCheckpointAsync(plugin, conversation, summary, replayFromTurnId, ct)` writes a
+  checkpoint that keeps its tail, and `GetReplayAsync` returns the summary and the replayed turns with
+  their ids. The entries table has a nullable `replay_from` column.
+  `ConversationEntry.ReplayFromId` carries it. `GetModelContextAsync` is the projection of the replay.
+- `AgentEventKind.Compacting` (`AgentEvent.Compacting(stage)`, stages in `CompactionStage`) is emitted
+  when a request is being reduced: `clearing` after outputs are cleared, `summarizing` before the
+  summarizer request runs, so a surface can show the wait. Agent.Service names the frame
+  `context.compacting` (`TurnStream.Compacting`, `CompactingEvent`) and `docs/wire-contract.md` lists it.
+- `ContextFitter.ClearAsync` and `SummarizeAsync` are the two stages `FitAsync` runs in turn.
+- `LlmAgent` takes a `ContextFitter` and a `TokenCalibration`; `AddLocalLlm` registers them and binds
+  `Llm:Context`.
+- **Breaking:** `ConversationOptions.CompactAtPercent` is not read. Compaction is decided before a
+  request, never after a turn.
+
+## TheKrystalShip.Agent 3.0.0
+
+- **Breaking:** `ContextCompaction.CompactIfFullAsync` is not part of the package. The Llm loop fits
+  each request to the window before it is sent, and the manual compaction (`/compact`, the compact
+  route) calls `IConversationCompactor` directly. `TurnRegistry` in Agent.Service no longer compacts
+  after a turn.
+
 ## TheKrystalShip.Llm 3.3.0
 
 - **Breaking:** `ILlmClient.ChatAsync` and `ChatStreamAsync` take an `LlmRequestOptions?` where they

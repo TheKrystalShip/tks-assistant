@@ -5,7 +5,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using TheKrystalShip.Agent.Conversation;
 using TheKrystalShip.Agent.Service.Speech;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
@@ -100,7 +99,6 @@ internal sealed class TurnRegistry : ITurnRegistry
     private readonly IAssistantTurnRunner _runner;
     private readonly IConversationEventBus _bus;
     private readonly ISpokenReplies _voice;
-    private readonly IOptions<ConversationOptions> _conversationOptions;
     private readonly ILogger<TurnRegistry> _log;
 
     public TurnRegistry(
@@ -108,14 +106,12 @@ internal sealed class TurnRegistry : ITurnRegistry
         IAssistantTurnRunner runner,
         IConversationEventBus bus,
         ISpokenReplies voice,
-        IOptions<ConversationOptions> conversationOptions,
         ILogger<TurnRegistry> log)
     {
         _scopes = scopes;
         _runner = runner;
         _bus = bus;
         _voice = voice;
-        _conversationOptions = conversationOptions;
         _log = log;
     }
 
@@ -264,43 +260,11 @@ internal sealed class TurnRegistry : ITurnRegistry
                 session.Finish();
                 _byTurnId.TryRemove(session.TurnId, out _);
 
-                // Before the next turn rather than after this one's reply, which are the same moment from
-                // here: the answer has been delivered, so nothing a person waits on is delayed — and a turn
-                // queued behind this one inherits the smaller context instead of racing the checkpoint
-                // being written under it.
-                await CompactIfFullAsync(session);
-
                 StartNext(turns, session);
             }
         });
 
         return watch;
-    }
-
-    /// <summary>
-    /// Folds the conversation into a checkpoint when the turn that just ran left the context window close
-    /// to full, by what the backend measured; <see cref="ContextCompaction"/> holds the rule.
-    /// </summary>
-    private async Task CompactIfFullAsync(TurnSession session)
-    {
-        try
-        {
-            using var scope = _scopes.CreateScope();
-            var usage = session.Done?.Usage;
-            var host = scope.ServiceProvider.GetRequiredService<IOptions<AssistantPluginOptions>>().Value;
-            await ContextCompaction.CompactIfFullAsync(
-                scope.ServiceProvider.GetRequiredService<IConversationCompactor>(),
-                host.Plugin,
-                session.ConversationId,
-                host.Family,
-                usage is null ? null : new LlmUsage(usage.PromptTokens, usage.ResponseTokens, usage.ContextWindow),
-                _conversationOptions.Value.CompactAtPercent,
-                _log);
-        }
-        catch (Exception ex)
-        {
-            _log.LogWarning(ex, "Could not compact {Conversation}", session.ConversationId);
-        }
     }
 
     /// <summary>Hand the conversation to whatever was waiting, skipping anything cancelled meanwhile.</summary>

@@ -120,6 +120,7 @@ what is listed is what a button can still act on.
 |---|---|---|
 | `text.delta` | `{ text }` | one slice of the reply |
 | `thinking.delta` | `{ text }` | one slice of model reasoning; emitted only when the conversation's thinking switch is on |
+| `context.compacting` | `{ stage }` | the context is being reduced to fit the model's window; `stage` is `clearing` or `summarizing`, the latter sent before a model call that can take seconds. A client shows it as a wait and treats it as optional |
 | `tool.start` | `{ id, tool, arguments }` | a tool is about to run |
 | `tool.result` | `{ id, tool, summary, result? }` | that tool finished |
 | `progress` | `{ tool, key, label, status, id? }` | a step *inside* a still-running tool |

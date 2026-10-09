@@ -1,0 +1,283 @@
+using FluentAssertions;
+
+using NSubstitute;
+
+using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Llm.Tests;
+
+/// <summary>
+/// Stage 1 clears old tool outputs without a model call; stage 2 writes a checkpoint only when that is
+/// not enough. Every size is a share of the window under test, which is run at three sizes: the
+/// thresholds are proportions, so the behaviour must not depend on the window.
+/// </summary>
+public sealed class ContextFitterTests
+{
+    private const string Conversation = "web:abc";
+    private const string Family = "tests-family";
+    private const double CharsPerToken = 3.0;
+
+    private readonly TestConversationStore _store = new();
+    private readonly IConversationCompactor _compactor = Substitute.For<IConversationCompactor>();
+    private readonly ContextOptions _options = new();
+
+    public static TheoryData<int> Windows => new() { 8_192, 16_384, 65_536 };
+
+    private ContextFitter Create(int window) => new(
+        new FixedWindow(window), new TokenCalibration(Microsoft.Extensions.Options.Options.Create(_options)),
+        _store, _compactor, Microsoft.Extensions.Options.Options.Create(_options),
+        Microsoft.Extensions.Logging.Abstractions.NullLogger<ContextFitter>.Instance);
+
+    private int Budget(int window) => window - (int)(window * _options.ReserveFraction);
+
+    // A string of about this share of the window's budget, in tokens at the default ratio.
+    private string Share(int window, double ofBudget, char c = 'x') =>
+        new(c, (int)(Budget(window) * ofBudget * CharsPerToken));
+
+    private ContextFitRequest Request(List<LlmMessage> messages, int turnStart = 1, bool overflowed = false) => new()
+    {
+        Plugin = TestTurns.Plugin,
+        ConversationId = Conversation,
+        Family = Family,
+        Messages = messages,
+        TurnStart = turnStart,
+        Overflowed = overflowed,
+    };
+
+    private static List<LlmMessage> Rounds(params (string Tool, string Output)[] rounds)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System("system"), LlmMessage.User("do the thing") };
+        for (var i = 0; i < rounds.Length; i++)
+            messages.AddRange(TestTurns.Round(rounds[i].Tool, rounds[i].Output, $"call_{i}"));
+        return messages;
+    }
+
+    private static List<string> Outputs(List<LlmMessage> messages) =>
+        messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task UnderBudget_ChangesNothing_AndSpendsNoModelCall(int window)
+    {
+        var messages = Rounds(("get_status", Share(window, 0.2, 'a')), ("get_status", Share(window, 0.2, 'b')));
+
+        var fit = await Create(window).FitAsync(Request(messages));
+
+        fit.Fits.Should().BeTrue();
+        fit.Changed.Should().BeFalse();
+        Outputs(messages).Select(o => o.Length).Should().Equal(Share(window, 0.2).Length, Share(window, 0.2).Length);
+        await _compactor.DidNotReceiveWithAnyArgs().CompactAsync(default!, default!, default!, default, default);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage1_ClearsTheOldestOutputsFirst_AndStopsOnceUnderBudget(int window)
+    {
+        var messages = Rounds(
+            ("get_status", Share(window, 0.4, 'a')),
+            ("get_status", Share(window, 0.4, 'b')),
+            ("get_status", Share(window, 0.4, 'c')));
+
+        var fit = await Create(window).FitAsync(Request(messages));
+
+        var outputs = Outputs(messages);
+        outputs[0].Should().Be(_options.ClearedOutput);
+        outputs[1].Should().Be(Share(window, 0.4, 'b'));
+        outputs[2].Should().Be(Share(window, 0.4, 'c'));
+        fit.ClearedOutputs.Should().Be(1);
+        fit.Fits.Should().BeTrue();
+        fit.Summarized.Should().BeFalse();
+        await _compactor.DidNotReceiveWithAnyArgs().CompactAsync(default!, default!, default!, default, default);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage1_KeepsTheLatestRoundWhole_EvenWhenItAloneIsTooBig(int window)
+    {
+        var messages = Rounds(("get_status", Share(window, 0.2, 'a')), ("get_status", Share(window, 1.5, 'b')));
+
+        var fit = await Create(window).FitAsync(Request(messages));
+
+        var outputs = Outputs(messages);
+        outputs[0].Should().Be(_options.ClearedOutput);
+        outputs[1].Should().Be(Share(window, 1.5, 'b'));
+        fit.Fits.Should().BeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage1_KeepsAllOfTheLatestRoundsParallelOutputs(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System("system"), LlmMessage.User("go") };
+        messages.AddRange(TestTurns.Round("get_status", Share(window, 0.6, 'a'), "call_0"));
+        messages.Add(LlmMessage.AssistantToolCalls(
+        [
+            new LlmToolCall(new Tool("get_status"), ToolArguments.Of(("instance_name", "x")), "call_1"),
+            new LlmToolCall(new Tool("get_status"), ToolArguments.Of(("instance_name", "y")), "call_2"),
+        ]));
+        messages.Add(LlmMessage.Tool(new Tool("get_status"), Share(window, 0.3, 'b'), "call_1"));
+        messages.Add(LlmMessage.Tool(new Tool("get_status"), Share(window, 0.3, 'c'), "call_2"));
+
+        await Create(window).FitAsync(Request(messages));
+
+        var outputs = Outputs(messages);
+        outputs[0].Should().Be(_options.ClearedOutput);
+        outputs[1].Should().Be(Share(window, 0.3, 'b'));
+        outputs[2].Should().Be(Share(window, 0.3, 'c'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage1_NeverClearsASkillBody(int window)
+    {
+        var messages = Rounds(
+            (ModelContextProjection.SkillTool.Name, Share(window, 0.5, 's')),
+            ("get_status", Share(window, 0.5, 'a')),
+            ("get_status", Share(window, 0.5, 'b')));
+
+        await Create(window).FitAsync(Request(messages));
+
+        var outputs = Outputs(messages);
+        outputs[0].Should().Be(Share(window, 0.5, 's'));
+        outputs[1].Should().Be(_options.ClearedOutput);
+        outputs[2].Should().Be(Share(window, 0.5, 'b'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage2_IsNotReached_WhenThereIsNoHistoryToFold(int window)
+    {
+        var messages = Rounds(("get_status", Share(window, 0.5, 'a')), ("get_status", Share(window, 1.5, 'b')));
+
+        var fit = await Create(window).FitAsync(Request(messages, turnStart: 1));
+
+        fit.Summarized.Should().BeFalse();
+        await _compactor.DidNotReceiveWithAnyArgs().CompactAsync(default!, default!, default!, default, default);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage2_RunsWhenStage1IsNotEnough_WithATailOfAFifthOfTheWindow(int window)
+    {
+        var tail = (int)(window * _options.TailFraction);
+        _compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, tail, Arg.Any<CancellationToken>())
+            .Returns(Result.Success(CompactionOutcome.Nothing()));
+        var messages = new List<LlmMessage> { LlmMessage.System("system") };
+        for (var i = 0; i < 6; i++)
+        {
+            messages.Add(LlmMessage.User(Share(window, 1.3 / 12, 'u')));
+            messages.Add(LlmMessage.Assistant(Share(window, 1.3 / 12, 'r')));
+        }
+
+        var turnStart = messages.Count;
+        messages.Add(LlmMessage.User("now"));
+
+        var fit = await Create(window).FitAsync(Request(messages, turnStart));
+
+        await _compactor.Received(1).CompactAsync(TestTurns.Plugin, Conversation, Family, tail, Arg.Any<CancellationToken>());
+        fit.Summarized.Should().BeFalse();
+        fit.SummaryFailed.Should().BeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage2_IsNotRun_WhenStage1IsEnough_EvenWithHistory(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System("system"), LlmMessage.User(Share(window, 0.1, 'h')) };
+        var turnStart = messages.Count;
+        messages.Add(LlmMessage.User("now"));
+        messages.AddRange(TestTurns.Round("get_status", Share(window, 0.5, 'a'), "call_0"));
+        messages.AddRange(TestTurns.Round("get_status", Share(window, 0.5, 'b'), "call_1"));
+
+        var fit = await Create(window).FitAsync(Request(messages, turnStart));
+
+        fit.ClearedOutputs.Should().Be(1);
+        fit.Summarized.Should().BeFalse();
+        await _compactor.DidNotReceiveWithAnyArgs().CompactAsync(default!, default!, default!, default, default);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage2_RebuildsTheHistory_AndLeavesTheTurnsOwnMessagesAlone(int window)
+    {
+        var tail = (int)(window * _options.TailFraction);
+        var messageChars = window / 10;
+        var turnTokens = 2 * messageChars / CharsPerToken;
+        for (var i = 0; i < (int)(Budget(window) * 1.3 / turnTokens) + 1; i++)
+            await TestTurns.AppendAsync(_store, Conversation, "q" + new string('u', messageChars), "a" + new string('r', messageChars));
+        _compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, tail, Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                await _store.AddCheckpointAsync(TestTurns.Plugin, Conversation, "## Objective\nSummary.");
+                return Result.Success(CompactionOutcome.Done(12, "## Objective\nSummary."));
+            });
+
+        var messages = new List<LlmMessage> { LlmMessage.System("system") };
+        messages.AddRange(await _store.GetModelContextAsync(TestTurns.Plugin, Conversation));
+        var turnStart = messages.Count;
+        messages.Add(LlmMessage.User("now"));
+        messages.AddRange(TestTurns.Round("get_status", "fresh output", "call_0"));
+
+        var fit = await Create(window).FitAsync(Request(messages, turnStart));
+
+        fit.Summarized.Should().BeTrue();
+        fit.Fits.Should().BeTrue();
+        messages[0].Content.Should().Be("system");
+        messages[1].Content.Should().Contain("## Objective").And.Contain(CheckpointRecap.LeadIn);
+        fit.TurnStart.Should().Be(2);
+        messages.Skip(fit.TurnStart).Select(m => m.Content).Should().Equal("now", string.Empty, "fresh output");
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task AFailedSummary_IsReported_AndTheRequestIsLeftAsItWas(int window)
+    {
+        _compactor.CompactAsync(default!, default!, default!, default, default)
+            .ReturnsForAnyArgs(Result.Failure<CompactionOutcome>("model down"));
+        var messages = new List<LlmMessage> { LlmMessage.System("system"), LlmMessage.User(Share(window, 1.2, 'h')) };
+        var turnStart = messages.Count;
+        messages.Add(LlmMessage.User("now"));
+
+        var fit = await Create(window).FitAsync(Request(messages, turnStart));
+
+        fit.SummaryFailed.Should().BeTrue();
+        fit.Summarized.Should().BeFalse();
+        fit.TurnStart.Should().Be(turnStart);
+        messages.Should().HaveCount(3);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Overflow_ClearsEveryEarlierOutput_AndFoldsTheHistory_WhateverTheEstimate(int window)
+    {
+        _compactor.CompactAsync(default!, default!, default!, default, default)
+            .ReturnsForAnyArgs(Result.Success(CompactionOutcome.Nothing()));
+        var messages = new List<LlmMessage> { LlmMessage.System("system"), LlmMessage.User("h") };
+        var turnStart = messages.Count;
+        messages.Add(LlmMessage.User("now"));
+        messages.AddRange(TestTurns.Round("get_status", Share(window, 0.05, 'a'), "call_0"));
+        messages.AddRange(TestTurns.Round("get_status", Share(window, 0.05, 'b'), "call_1"));
+
+        var fit = await Create(window).FitAsync(Request(messages, turnStart, overflowed: true));
+
+        fit.ClearedOutputs.Should().Be(1);
+        await _compactor.ReceivedWithAnyArgs(1).CompactAsync(default!, default!, default!, default, default);
+        Outputs(messages).Should().Equal(_options.ClearedOutput, Share(window, 0.05, 'b'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Disabled_ChangesNothing(int window)
+    {
+        _options.Enabled = false;
+        var messages = Rounds(("get_status", Share(window, 1.0, 'a')), ("get_status", Share(window, 1.0, 'b')));
+
+        var fit = await Create(window).FitAsync(Request(messages));
+
+        fit.Changed.Should().BeFalse();
+        Outputs(messages)[0].Should().Be(Share(window, 1.0, 'a'));
+    }
+}

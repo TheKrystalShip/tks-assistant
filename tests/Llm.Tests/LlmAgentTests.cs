@@ -29,7 +29,7 @@ public class LlmAgentTests
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns("Done.");
         var options = Options.Create(new LlmAgentOptions { MaxIterations = maxIterations });
-        return new LlmAgent(TestScheduler.Over(_llm), _dispatcher, _store, options, NullLogger<LlmAgent>.Instance);
+        return TestContext.RoomyAgent(TestScheduler.Over(_llm), _dispatcher, _store, options);
     }
 
     // The loop reads the model through the chunk stream; each scripted response is replayed as the
@@ -349,9 +349,8 @@ public class LlmAgentTests
         var streamStore = new TestConversationStore();
         ScriptLlm(script);
         var streamed = new List<AgentEvent>();
-        await foreach (var agentEvent in new LlmAgent(
-                           TestScheduler.Over(_llm), _dispatcher, streamStore, Options.Create(new LlmAgentOptions()),
-                           NullLogger<LlmAgent>.Instance)
+        await foreach (var agentEvent in TestContext.RoomyAgent(
+                           TestScheduler.Over(_llm), _dispatcher, streamStore, Options.Create(new LlmAgentOptions()))
                        .RunStreamAsync(Turn() with { ReviewReply = Review }))
             streamed.Add(agentEvent);
 

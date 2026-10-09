@@ -7,6 +7,7 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Backends.Ollama;
 using TheKrystalShip.Llm.Backends.Scheduling;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 
@@ -20,7 +21,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registers the LLM client for the configured backend, the scheduler in front of it, the durable
     /// SQLite conversation store, and the agent loop. Options are bound from the configuration
-    /// sections "Llm" (with "Llm:LlamaCpp" and "Llm:Scheduler"), "Conversation", and "LlmAgent".
+    /// sections "Llm" (with "Llm:LlamaCpp", "Llm:Scheduler" and "Llm:Context"), "Conversation", and "LlmAgent".
     ///
     /// <c>Llm:Provider</c> selects which inference server answers — Ollama or llama.cpp. It is the
     /// only place the choice appears: the agent loop and the compactor reach the model through
@@ -43,6 +44,7 @@ public static class ServiceCollectionExtensions
         services.Configure<ConversationOptions>(configuration.GetSection(ConversationOptions.Section));
         services.Configure<MemoryOptions>(configuration.GetSection(MemoryOptions.Section));
         services.Configure<LlmAgentOptions>(configuration.GetSection(LlmAgentOptions.Section));
+        services.Configure<ContextOptions>(configuration.GetSection(ContextOptions.Section));
 
         // Read once at registration: a backend swap is a restart, and resolving it per request
         // would mean holding two clients open against two servers to no purpose.
@@ -83,6 +85,11 @@ public static class ServiceCollectionExtensions
         // Separate from the conversation store because it is keyed to a PERSON rather than to a
         // conversation, and shares that store's database file — one file is this assistant's state.
         services.AddSingleton<IMemoryStore, SqliteMemoryStore>();
+
+        // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt
+        // sizes, and the fitter that keeps a request inside its slot's window.
+        services.AddSingleton<TokenCalibration>();
+        services.AddSingleton<ContextFitter>();
 
         services.AddSingleton<ILlmAgent, LlmAgent>();
         services.AddSingleton<IConversationCompactor, ConversationCompactor>();

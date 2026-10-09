@@ -30,6 +30,12 @@ public static class TurnStream
 {
     public const string TextDelta = "text.delta";
     public const string ThinkingDelta = "thinking.delta";
+
+    /// <summary>
+    /// <c>context.compacting</c> — the context is being reduced to fit the model's window, so a surface
+    /// can show a wait that would otherwise look like a stall.
+    /// </summary>
+    public const string Compacting = "context.compacting";
     public const string ToolStart = "tool.start";
     public const string ToolResult = "tool.result";
     public const string Progress = "progress";
@@ -126,6 +132,13 @@ public sealed record TokenEvent(string Text);
 
 /// <summary><c>thinking.delta</c> — one incremental slice of the model's reasoning.</summary>
 public sealed record ThinkingEvent(string Text);
+
+/// <summary>
+/// <c>context.compacting</c> — a stage of fitting the context to the window: <c>clearing</c> (old tool
+/// outputs replaced with a placeholder) or <c>summarizing</c> (the history folded into a checkpoint by a
+/// model call, announced before it runs).
+/// </summary>
+public sealed record CompactingEvent(string Stage);
 
 /// <summary>
 /// <c>tool.start</c> — a tool is about to run. <see cref="Id"/> pairs it with its

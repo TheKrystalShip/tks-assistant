@@ -47,6 +47,25 @@ public static class ModelContextProjection
     private const int MaxReplayedCallsPerTurn = 8;
 
     /// <summary>
+    /// The messages a conversation replays: the checkpoint summary behind its lead-in, when there is
+    /// one, then every replayed turn.
+    /// </summary>
+    public static List<LlmMessage> Replay(ConversationReplay replay, bool attributeSpeakers)
+    {
+        var messages = new List<LlmMessage>();
+
+        // A checkpoint carrying nothing is a reset: no recap line, because a lead-in announcing a
+        // summary and then showing none tells the model there was a conversation it cannot see.
+        if (!string.IsNullOrWhiteSpace(replay.Summary))
+            messages.Add(CheckpointRecap.Message(replay.Summary));
+
+        foreach (var entry in replay.Turns)
+            AppendTurn(messages, entry.Turn!, attributeSpeakers);
+
+        return messages;
+    }
+
+    /// <summary>
     /// Appends <paramref name="turn"/>'s messages to <paramref name="messages"/>: the user prompt,
     /// this turn's tool calls (each against a placeholder result), then the final reply.
     /// <paramref name="attributeSpeakers"/> labels the prompt with the display name recorded on the

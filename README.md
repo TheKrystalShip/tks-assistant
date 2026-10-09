@@ -14,7 +14,7 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 |---|---|
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, and the conversation it keeps. |
 | `TheKrystalShip.Agent.Contracts` | The wire contract between the assistant harness and its plugins: the profile a plugin registers, with its source-generated JSON context and content hash. |
-| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, compaction, handles for actions waiting on a person, memory tools and the command catalog. |
+| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, handles for actions waiting on a person, memory tools and the command catalog. |
 | `TheKrystalShip.Agent.Service` | An assistant as an HTTP service: the turn engine and its stream, the conversations, the confirm channel, and what a person does around the conversation — memory, commands, notifications. |
 | `TheKrystalShip.Agent.Service.Speech` | The voice plugin: replies read aloud as they are written, and recordings transcribed, through a speech daemon. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
@@ -58,8 +58,8 @@ owns that loop and nothing about what the tools do:
   and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
   states, because a template left to its default reasons, and reasoning on a tool call costs three
   times the latency.
-- **The context window is the server's.** Usage is reported, and compaction decided, against the
-  window one request has (`ILlmContextWindow`). llama-server divides its context between its slots and
+- **The context window is the server's.** Usage is reported, and every request fitted ("The context
+  budget" below), against the window one request has (`ILlmContextWindow`). llama-server divides its context between its slots and
   states the per-slot figure in `GET /props`, read at most once a minute; `Llm:ContextWindow` stands
   until the server has answered once, and is the window outright for Ollama, which takes it per
   request.
@@ -84,7 +84,7 @@ owns that loop and nothing about what the tools do:
   trajectory, reply, usage, outcome — and is both what the model replays and the record. A replayed
   turn keeps its shape (the prompt, the calls, the reply) and never a past call's output, which
   belongs to the moment it was read. `ConversationCompactor` folds the front of a long
-  conversation into a summary without deleting it.
+  conversation into a checkpoint summary, keeping a verbatim tail, without deleting anything.
 - **Conversations belong to a plugin.** A conversation is the pair (plugin, conversation id):
   every store call names the plugin it acts for, and the same id under two plugins is two
   conversations. `AgentTurn.Plugin` says whose a turn is.
@@ -135,6 +135,50 @@ passes the profile hash), and `BackendScheduler` does the bookkeeping:
 A tool schema goes out through `IToolSchemaSanitizer`, which a host registers to rewrite keywords its
 backend family rejects; the default sends schemas as registered.
 
+### The context budget
+
+A slot holds `-c / -np` tokens, read from the server, and the system prompt, the tool catalog, the
+replayed history and a few tool outputs fill it. Every threshold below is a share of that window, so a
+larger slot raises them all. `ContextFitter` decides before
+each request whether the request fits and, when it does not, what to drop.
+
+- **The estimate.** A request's tokens are its characters divided by a ratio learned per prompt family
+  (`TokenCalibration`): the first reported prompt size replaces the default of 3.0 characters per
+  token and later ones move it. No extra round trip. The budget is the slot's window less a reserve
+  for the reply (`ReserveFraction`, 15 percent).
+- **Three checks.** Before the turn's first request, before every request that follows a tool round,
+  and once when the backend refuses a request as too large (a 400 `exceed_context_size_error`,
+  `ContextExceededException`): the context is reduced as far as the stages allow and that request is
+  sent once more; a second refusal ends the turn with an error. The refusal's own `n_prompt_tokens`
+  calibrates the estimate.
+- **Stage 1, no model call.** Tool outputs earlier than the latest round are replaced with a short
+  placeholder, oldest first, until the request fits. The latest round's outputs stay whole and a
+  skill's body (`use_skill`) is never cleared.
+- **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
+  summary by a request of its own: a short system prompt that forbids continuing the conversation, no
+  tools, the previous summary alongside the turns to fold in (so a checkpoint updates the last one),
+  on the conversation's own family and slot. A verbatim tail of whole turns, at most `TailFraction` of
+  the window (a fifth), stays behind the summary, so a tool call is never parted from its result. The
+  turn in progress is never summarized.
+- **The summary.** Markdown with the sections Objective, Important details, Completed, Active,
+  Blocked, Next move and Relevant records, then a `User messages` section the harness writes itself:
+  the person's messages word for word, the newest kept when they do not all fit
+  (`UserMessagesFraction` of the window). It replays behind a lead-in saying it is background, the
+  latest user message is what to answer, and the tools are still available.
+- **Visible.** The loop emits `AgentEventKind.Compacting` (`clearing`, `summarizing`) before a
+  stage that costs time, so a surface shows the wait instead of stalling; Agent.Service carries it as
+  the `context.compacting` frame.
+- **Manual compaction.** `IConversationCompactor.CompactAsync` without a tail folds the whole replay
+  through the same code; the `/compact` command and the compact route use it.
+
+```json
+{
+  "Llm": {
+    "Context": { "Enabled": true, "ReserveFraction": 0.15, "TailFraction": 0.2, "CharsPerToken": 3.0 }
+  }
+}
+```
+
 ### What the host supplies, per turn
 
 Everything in `AgentTurn` is policy, and all of it is the host's:
@@ -176,7 +220,6 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 | `Replies` | The checks a reply is held to before a turn ends on it, `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`, and `MeasuringToolDispatcher`, which feeds every tool result to the figures check. |
 | `Profiles` | `ProfileValidator`, `ProfileGate` and `ProfileReplyReview`: a plugin's profile checked, and turned into the per-message gate and the reply review of a turn. |
 | `Skills` | `SkillCatalog`, the `<available_skills>` prompt block, and `SkillTools`, the base tool `use_skill`. |
-| `Conversation` | `ContextCompaction`: fold a conversation once the backend reports its window nearly full. |
 | `Confirmations` | `ConfirmationHandle`, the 32-character capability an action waiting on a person is redeemed by, `HeldActions<T>`, which holds such actions in memory, single-use and expiring, and `ConfirmationStager`, who one was staged by. |
 | `Memory` | `MemoryTools`: `remember`, `forget` and `recall` over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
 | `Commands` | `ChatCommandCatalog`: the commands a deployment answers to, filtered to what a caller holds, and `BaselineCommands`, the ones every assistant offers. |
@@ -332,7 +375,7 @@ The routes file conversations and memories under `AssistantPluginOptions.Plugin`
   the frames once and the engine hands every watcher the same ones, a late or lagging watcher the
   whole turn so far (`turn.attach`), and the event stream of every surface looking at that
   conversation the rest. A running turn whose person has left every surface for a minute is stopped;
-  a turn that left the context window nearly full is compacted before the next one runs. A product's
+  a request that would overflow the slot is fitted before it is sent, inside the turn. A product's
   own frames pass through untouched. `IAssistantTurnRequests` is how a host reads a request beyond the
   standard fields and what it answers a caller that asked for no stream; without one, the body's chat
   id names the conversation and a buffered turn runs through the engine and is answered whole.
