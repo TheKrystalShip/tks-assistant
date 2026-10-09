@@ -1,0 +1,82 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>
+/// A turn's event stream from the harness, read a frame at a time. Disposing it closes the response.
+/// </summary>
+public sealed class HarnessFrameStream : IAsyncDisposable
+{
+    private readonly HttpResponseMessage _response;
+    private readonly StreamReader _reader;
+
+    internal HarnessFrameStream(HttpResponseMessage response, Stream body)
+    {
+        _response = response;
+        _reader = new StreamReader(body, Encoding.UTF8);
+    }
+
+    /// <summary>
+    /// The frames until the stream ends. A frame this contract does not know is skipped; a comment line
+    /// carries nothing. The stream ends after the turn's terminal frame, or when the connection breaks.
+    /// </summary>
+    public async IAsyncEnumerable<HarnessFrame> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        string? name = null;
+        string? data = null;
+        while (await _reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (line.Length == 0)
+            {
+                if (name is not null && Decode(name, data ?? "{}") is { } frame)
+                    yield return frame;
+                name = null;
+                data = null;
+            }
+            else if (line.StartsWith("event:", StringComparison.Ordinal))
+                name = line["event:".Length..].Trim();
+            else if (line.StartsWith("data:", StringComparison.Ordinal))
+                data = line["data:".Length..].TrimStart();
+        }
+    }
+
+    private static HarnessFrame? Decode(string name, string data)
+    {
+        var context = AgentContractsJsonContext.Default;
+        try
+        {
+            return name switch
+            {
+                FrameTypes.TurnAdmitted => JsonSerializer.Deserialize(data, context.TurnAdmittedFrame),
+                FrameTypes.TextDelta => JsonSerializer.Deserialize(data, context.TextDeltaFrame),
+                FrameTypes.ThinkingDelta => JsonSerializer.Deserialize(data, context.ThinkingDeltaFrame),
+                FrameTypes.ContextCompacting => JsonSerializer.Deserialize(data, context.CompactingFrame),
+                FrameTypes.StepEnded => JsonSerializer.Deserialize(data, context.StepEndedFrame),
+                FrameTypes.ToolCalled => JsonSerializer.Deserialize(data, context.ToolCalledFrame),
+                FrameTypes.ToolProgress => JsonSerializer.Deserialize(data, context.ToolProgressFrame),
+                FrameTypes.ToolSuccess => JsonSerializer.Deserialize(data, context.ToolSuccessFrame),
+                FrameTypes.ToolFailed => JsonSerializer.Deserialize(data, context.ToolFailedFrame),
+                FrameTypes.TurnFinal => JsonSerializer.Deserialize(data, context.TurnFinalFrame),
+                FrameTypes.TurnError => JsonSerializer.Deserialize(data, context.TurnErrorFrame),
+                FrameTypes.Heartbeat => JsonSerializer.Deserialize(data, context.HeartbeatFrame),
+                FrameTypes.LogGap => JsonSerializer.Deserialize(data, context.LogGapFrame),
+                _ => null,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _reader.Dispose();
+        _response.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

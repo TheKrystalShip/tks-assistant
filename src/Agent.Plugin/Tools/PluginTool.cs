@@ -1,0 +1,108 @@
+using System.Text.Json;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>The person a request or a turn is for, as the plugin has verified them.</summary>
+/// <param name="Subject">The tks-auth subject. The harness keys conversations and memory by it.</param>
+/// <param name="DisplayName">For display and attribution only; never authority.</param>
+/// <param name="Principal">
+/// The plugin's own object for who this is and what they may do: roles, a token, a session. It stays in
+/// the plugin's process. A tool receives it back on <see cref="PluginToolContext.Principal"/> for the turn
+/// the person opened, so a tool refuses what the person lacks without the harness ever seeing a credential.
+/// </param>
+public sealed record PluginPerson(string Subject, string DisplayName, object? Principal = null);
+
+/// <summary>What a tool call runs under.</summary>
+public sealed class PluginToolContext
+{
+    private readonly Func<string, CancellationToken, Task> _progress;
+
+    internal PluginToolContext(
+        PluginPerson person, string conversationId, string turnId, string callId, string tool,
+        Func<string, CancellationToken, Task> progress, CancellationToken cancellationToken)
+    {
+        Person = person;
+        ConversationId = conversationId;
+        TurnId = turnId;
+        CallId = callId;
+        Tool = tool;
+        _progress = progress;
+        CancellationToken = cancellationToken;
+    }
+
+    /// <summary>The person who opened the turn, as the plugin resolved them then.</summary>
+    public PluginPerson Person { get; }
+
+    /// <summary>The plugin's own object for the person (<see cref="PluginPerson.Principal"/>).</summary>
+    public object? Principal => Person.Principal;
+
+    /// <summary>The plugin's id for the conversation the turn belongs to.</summary>
+    public string ConversationId { get; }
+
+    /// <summary>The harness's id for the turn.</summary>
+    public string TurnId { get; }
+
+    /// <summary>The id of this call.</summary>
+    public string CallId { get; }
+
+    /// <summary>The tool being run.</summary>
+    public string Tool { get; }
+
+    /// <summary>Cancelled when the turn is: cancelled by the person, ended by the harness, or lost.</summary>
+    public CancellationToken CancellationToken { get; }
+
+    /// <summary>The principal as a <typeparamref name="T"/>; null when the plugin attached none or another type.</summary>
+    public T? PrincipalAs<T>() where T : class => Person.Principal as T;
+
+    /// <summary>
+    /// Reports a step of a call that is still running. It reaches the person as a progress frame and
+    /// resets the call's idle clock at the harness, so a slow tool that reports steadily is not timed out.
+    /// A report the harness no longer wants (the call already ended) is dropped.
+    /// </summary>
+    public Task ReportProgressAsync(string text) => _progress(text, CancellationToken);
+}
+
+/// <summary>What a tool answers.</summary>
+public sealed record PluginToolResult
+{
+    /// <summary>What the model reads.</summary>
+    public string Text { get; init; } = "";
+
+    /// <summary>A structured result for the person's surface to draw; opaque JSON, never shown to the model.</summary>
+    public JsonElement? Card { get; init; }
+
+    /// <summary>Whether the call failed. The model reads <see cref="Text"/> either way.</summary>
+    public bool IsError { get; init; }
+
+    /// <summary>Whether the turn ends after the round this call belongs to (the harness ends it once every result of the round says so).</summary>
+    public bool Terminate { get; init; }
+
+    /// <summary>A result the model reads as <paramref name="text"/>, with an optional card.</summary>
+    public static PluginToolResult Ok(string text, JsonElement? card = null) => new() { Text = text, Card = card };
+
+    /// <summary>A failure the model reads as <paramref name="text"/>. State what went wrong and, where it helps, what to do instead.</summary>
+    public static PluginToolResult Error(string text) => new() { Text = text, IsError = true };
+}
+
+/// <summary>A tool the plugin runs when the harness sends a call for it.</summary>
+public interface IPluginTool
+{
+    /// <summary>The tool's name in the plugin's catalog (<c>tools.json</c>).</summary>
+    string Name { get; }
+
+    /// <summary>
+    /// Runs one call as the person in <paramref name="context"/>. An exception becomes an error result
+    /// naming the tool; a person who may not make the call is refused with <see cref="PluginToolResult.Error"/>
+    /// naming what they lack.
+    /// </summary>
+    ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context);
+}
+
+internal sealed class DelegatePluginTool(
+    string name, Func<JsonElement, PluginToolContext, ValueTask<PluginToolResult>> run) : IPluginTool
+{
+    public string Name => name;
+
+    public ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context) =>
+        run(arguments, context);
+}

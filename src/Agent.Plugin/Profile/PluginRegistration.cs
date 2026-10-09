@@ -1,0 +1,184 @@
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>
+/// The plugin's profile and the hash the harness holds it under. A turn names the hash; a harness that
+/// restarted no longer holds it and answers <c>profile-unknown</c>, which <see cref="WithProfileAsync{T}"/>
+/// heals by registering again and trying once more.
+/// </summary>
+public sealed class PluginRegistration
+{
+    private readonly HarnessClient _harness;
+    private readonly ILogger<PluginRegistration> _logger;
+    private readonly IReadOnlyList<IPluginTool> _tools;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile string? _hash;
+
+    public PluginRegistration(
+        IOptions<AssistantPluginOptions> options, IEnumerable<IPluginTool> tools, HarnessClient harness,
+        ILogger<PluginRegistration> logger)
+    {
+        var settings = options.Value;
+        if (string.IsNullOrWhiteSpace(settings.PluginId))
+            throw new InvalidOperationException("The plugin has no id; set AssistantPluginOptions.PluginId.");
+
+        _harness = harness;
+        _logger = logger;
+        _tools = [.. tools];
+        Profile = (settings.Profile ?? PluginProfileLoader.Load(settings.Directory, settings.PluginId, settings.Version))
+            with { Id = settings.PluginId };
+    }
+
+    /// <summary>The profile this plugin registers.</summary>
+    public PluginProfile Profile { get; }
+
+    /// <summary>The hash the harness holds the profile under, or null before the first registration.</summary>
+    public string? Hash => _hash;
+
+    /// <summary>
+    /// Fails when the catalog and the tools the plugin can run disagree. A tool in the catalog with no
+    /// handler is offered to the model and fails the turn it is called on; a handler no catalog entry
+    /// names is a tool the model is never offered.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Names every tool that disagrees.</exception>
+    public void RequireAgreement()
+    {
+        var duplicates = _tools.GroupBy(t => t.Name, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (duplicates.Count > 0)
+            throw new InvalidOperationException(
+                $"Tool handler(s) registered more than once: {string.Join(", ", duplicates.Order(StringComparer.Ordinal))}.");
+
+        var declared = Profile.Tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var handled = _tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var unhandled = declared.Except(handled).Order(StringComparer.Ordinal).ToList();
+        var undeclared = handled.Except(declared).Order(StringComparer.Ordinal).ToList();
+        if (unhandled.Count == 0 && undeclared.Count == 0)
+            return;
+
+        var problems = new List<string>();
+        if (unhandled.Count > 0)
+            problems.Add($"the catalog lists tool(s) with no handler: {string.Join(", ", unhandled)}");
+        if (undeclared.Count > 0)
+            problems.Add($"handler(s) the catalog does not list: {string.Join(", ", undeclared)}");
+        throw new InvalidOperationException($"The tools of plugin '{Profile.Id}' disagree with its catalog: {string.Join("; ", problems)}.");
+    }
+
+    /// <summary>The hash to open turns with, registering the profile first when it has not been.</summary>
+    public async Task<string> HashAsync(CancellationToken cancellationToken = default) =>
+        _hash ?? await RegisterAsync(null, cancellationToken);
+
+    /// <summary>
+    /// Registers the profile again, unless another caller already replaced <paramref name="stale"/>.
+    /// Registering a profile the harness already holds changes nothing there.
+    /// </summary>
+    public async Task<string> RegisterAsync(string? stale, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_hash is { } current && current != stale)
+                return current;
+
+            var hash = await _harness.RegisterProfileAsync(Profile, cancellationToken);
+            _hash = hash;
+            _logger.LogInformation("Registered the profile of {Plugin} as {Hash}", Profile.Id, hash);
+            return hash;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/> with the profile's hash. When the harness answers
+    /// <c>profile-unknown</c> the profile is registered again and the action runs once more with the new
+    /// hash; a second refusal is the caller's.
+    /// </summary>
+    public async Task<T> WithProfileAsync<T>(Func<string, Task<T>> action, CancellationToken cancellationToken = default)
+    {
+        var hash = await HashAsync(cancellationToken);
+        try
+        {
+            return await action(hash);
+        }
+        catch (HarnessException ex) when (ex.IsProfileUnknown)
+        {
+            _logger.LogInformation("The harness does not hold the profile of {Plugin}; registering it again", Profile.Id);
+            return await action(await RegisterAsync(hash, cancellationToken));
+        }
+    }
+}
+
+/// <summary>
+/// Checks the tools at startup and registers the profile in the background, retrying with a growing
+/// wait while the harness is unreachable. The plugin starts either way: a turn opened before the
+/// registration succeeded registers it first.
+/// </summary>
+internal sealed class PluginRegistrationService(
+    PluginRegistration registration, IOptions<AssistantPluginOptions> options, ILogger<PluginRegistrationService> logger)
+    : IHostedService
+{
+    private readonly CancellationTokenSource _stopping = new();
+    private Task _loop = Task.CompletedTask;
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        registration.RequireAgreement();
+        _loop = Task.Run(RunAsync, CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    private async Task RunAsync()
+    {
+        var settings = options.Value;
+        var wait = settings.RegistrationRetryInitial;
+        while (!_stopping.IsCancellationRequested)
+        {
+            try
+            {
+                await registration.HashAsync(_stopping.Token);
+                return;
+            }
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (HarnessException ex) when (ex.Error == HarnessErrors.ProfileInvalid)
+            {
+                logger.LogError(
+                    "The harness refused the profile of {Plugin}: {Problems}. It is registered again when a turn needs it",
+                    registration.Profile.Id, string.Join("; ", ex.Problems));
+                return;
+            }
+            catch (HarnessException ex)
+            {
+                logger.LogWarning(
+                    "Registering the profile of {Plugin} failed ({Error}); trying again in {Wait}",
+                    registration.Profile.Id, ex.Error, wait);
+            }
+
+            try
+            {
+                await Task.Delay(wait, _stopping.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            wait = TimeSpan.FromTicks(Math.Min(wait.Ticks * 2, settings.RegistrationRetryMax.Ticks));
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await _stopping.CancelAsync();
+        await _loop.WaitAsync(cancellationToken);
+    }
+}

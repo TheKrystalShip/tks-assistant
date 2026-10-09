@@ -1,0 +1,372 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Agent.Plugin.Tests;
+
+public class TurnTests
+{
+    private static ValueTask<PluginToolResult> Ok(string text) => ValueTask.FromResult(PluginToolResult.Ok(text));
+
+    [Fact]
+    public async Task A_turn_runs_a_tool_of_the_plugin_and_the_person_sees_it_start_and_finish()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("add_note", """{"text":"buy milk"}""")), Steps.Say("Saved it."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "note: buy milk");
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Select(f => f.Event).Should().ContainInOrder("turn.started", "tool.start", "tool.result", "text.delta", "done");
+        frames.Select(f => f.Event).Should().NotContain(["tool.called", "tool.success", "step.ended", "turn.final", "heartbeat"]);
+
+        var start = frames.Single(f => f.Event == "tool.start");
+        start.Str("tool").Should().Be("add_note");
+        start.Data.GetProperty("arguments").GetProperty("text").GetString().Should().Be("buy milk");
+        var result = frames.Single(f => f.Event == "tool.result");
+        result.Str("id").Should().Be(start.Str("id"));
+        result.Str("summary").Should().Be("Saved note 1.");
+        result.Data.GetProperty("result").GetProperty("count").GetInt32().Should().Be(1);
+        result.Data.GetProperty("isError").GetBoolean().Should().BeFalse();
+        result.Data.GetProperty("durationMs").GetInt64().Should().BeGreaterThanOrEqualTo(0);
+
+        var done = frames.Last();
+        done.Event.Should().Be("done");
+        done.Str("text").Should().Be("Saved it.");
+        done.Data.GetProperty("turnId").GetInt64().Should().BeGreaterThan(0);
+        done.Has("completedAt").Should().BeTrue();
+
+        frames.All(f => f.Id is not null).Should().BeTrue();
+        frames.Select(f => f.Id!.Value).Should().BeInAscendingOrder();
+        frames.All(f => f.Data.GetProperty("type").GetString() == f.Event).Should().BeTrue();
+        fx.Notes.Of("u1").Should().Equal("buy milk");
+
+        var toolMessage = fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == LlmRole.Tool);
+        toolMessage.Content.Should().Be("Saved note 1.");
+    }
+
+    [Fact]
+    public async Task The_plugins_principal_reaches_the_tool_which_refuses_what_the_person_lacks()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("add_note", """{"text":"x"}""")), Steps.Say("I could not."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(role: "reader"), "note x");
+        var frames = await stream.ReadToEndAsync();
+
+        var result = frames.Single(f => f.Event == "tool.result");
+        result.Data.GetProperty("isError").GetBoolean().Should().BeTrue();
+        result.Str("summary").Should().Contain("may read notes but not write them");
+        fx.Notes.Of("u1").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_plugins_live_context_reaches_the_model_after_the_conversation()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Notes.Add("u1", "an old note");
+        fx.Scheduler.Enqueue(Steps.Say("Hello."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "hi");
+        await stream.ReadToEndAsync();
+
+        var last = fx.Scheduler.Requests.Single().Messages.Last(m => m.Role == LlmRole.User).Content;
+        last.Should().Contain("""<context name="notebook">""").And.Contain("1 notes");
+    }
+
+    [Fact]
+    public async Task A_slow_tool_reports_progress_which_the_person_sees_before_its_result()
+    {
+        await using var fx = await new PluginFixture(extraTools: true, services: ExtraHandlers(new TestTool("import_notes", async (_, ctx) =>
+        {
+            await ctx.ReportProgressAsync("reading the file");
+            await ctx.ReportProgressAsync("filing 3 notes");
+            return PluginToolResult.Ok("Imported 3 notes.");
+        }))).StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("import_notes", "{}")), Steps.Say("Imported."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "import");
+        var frames = await stream.ReadToEndAsync();
+
+        var progress = frames.Where(f => f.Event == "progress").ToList();
+        progress.Select(f => f.Str("label")).Should().Equal("reading the file", "filing 3 notes");
+        progress.All(f => f.Str("tool") == "import_notes" && f.Str("status") == "active").Should().BeTrue();
+        frames.Select(f => f.Event).Should().ContainInOrder("tool.start", "progress", "progress", "tool.result", "done");
+    }
+
+    [Fact]
+    public async Task A_tool_that_throws_becomes_an_error_result_naming_the_tool_and_the_turn_goes_on()
+    {
+        await using var fx = await new PluginFixture(extraTools: true, services: ExtraHandlers(new TestTool(
+            "explode", (_, _) => throw new InvalidOperationException("secret detail")))).StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("explode", "{}")), Steps.Say("That failed."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "boom");
+        var frames = await stream.ReadToEndAsync();
+
+        var result = frames.Single(f => f.Event == "tool.result");
+        result.Data.GetProperty("isError").GetBoolean().Should().BeTrue();
+        result.Str("summary").Should().Be("The explode tool failed unexpectedly.");
+        frames.Last().Event.Should().Be("done");
+        fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == LlmRole.Tool).Content
+            .Should().Contain("explode").And.NotContain("secret detail");
+    }
+
+    [Fact]
+    public async Task Cancelling_the_turn_cancels_the_tool_that_is_running()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var fx = await new PluginFixture(extraTools: true, services: ExtraHandlers(new TestTool("slow", async (_, ctx) =>
+        {
+            started.SetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ctx.CancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled.SetResult();
+                throw;
+            }
+
+            return PluginToolResult.Ok("never");
+        }))).StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("slow", "{}")));
+
+        using var browser = fx.Browser();
+        await using var stream = await fx.TurnAsync(browser, "wait");
+        var (started1, before) = await stream.UntilAsync("tool.start");
+        var turnId = before.Single(f => f.Event == "turn.started").Str("turnId");
+        started1.Str("tool").Should().Be("slow");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var cancel = await browser.DeleteAsync($"/assistant/turns/{turnId}");
+
+        cancel.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var rest = await stream.ReadToEndAsync();
+        rest.Last().Event.Should().Be("error");
+        rest.Last().Str("code").Should().Be("cancelled");
+    }
+
+    [Fact]
+    public async Task A_person_who_reconnects_is_replayed_what_they_missed()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Say("Hello there!", pieces: 2));
+        using var browser = fx.Browser();
+        string turnId;
+        await using (var stream = await fx.TurnAsync(browser, "hi"))
+        {
+            var frames = await stream.ReadToEndAsync();
+            turnId = frames[0].Str("turnId")!;
+            frames.Select(f => f.Event).Should().Equal("turn.started", "text.delta", "text.delta", "done");
+        }
+
+        await using var again = await Reattach(browser, turnId, after: 1);
+        var replayed = await again.ReadToEndAsync();
+        replayed.Select(f => f.Event).Should().Equal("text.delta", "text.delta", "done");
+        replayed.Last().Str("text").Should().Be("Hello there!");
+        replayed.Select(f => f.Id!.Value).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems().And.NotContain(1);
+
+        await using var whole = await Reattach(browser, turnId, after: 0);
+        (await whole.ReadToEndAsync()).First().Event.Should().Be("turn.started");
+    }
+
+    [Fact]
+    public async Task Another_person_cannot_reattach_to_or_cancel_a_turn()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Say("Hello."));
+        string turnId;
+        await using (var stream = await fx.TurnAsync(fx.Browser(), "hi"))
+            turnId = (await stream.ReadToEndAsync())[0].Str("turnId")!;
+
+        using var other = fx.Browser("u2", "Ben");
+        (await other.GetAsync($"/assistant/turns/{turnId}/events")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await other.DeleteAsync($"/assistant/turns/{turnId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_message_id_used_again_attaches_to_the_turn_and_runs_no_second_one()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("add_note", """{"text":"once"}""")), Steps.Say("Saved."));
+        using var browser = fx.Browser();
+
+        await using (var first = await fx.TurnAsync(browser, "note once", messageId: "m-1"))
+            (await first.ReadToEndAsync()).Last().Event.Should().Be("done");
+        await using var second = await fx.TurnAsync(browser, "note once", messageId: "m-1");
+        var replay = await second.ReadToEndAsync();
+
+        replay.Last().Str("text").Should().Be("Saved.");
+        fx.Notes.Of("u1").Should().Equal("once");
+        fx.Scheduler.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_restarted_plugin_given_the_same_message_id_runs_only_the_call_still_pending()
+    {
+        var aStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bRuns = 0;
+        await using var fx = await new PluginFixture(extraTools: true, services: ExtraHandlers(new TestTool("slow", async (_, ctx) =>
+        {
+            aStarted.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ctx.CancellationToken);
+            return PluginToolResult.Ok("never");
+        }))).StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("add_note", """{"text":"once"}"""), ("slow", "{}")), Steps.Say("Done."));
+
+        await using var first = await fx.TurnAsync(fx.Browser(), "go", messageId: "m-r");
+        var turnId = (await first.NextAsync())!.Str("turnId")!;
+        await aStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        for (var waited = 0; (await fx.Harness.PendingAsync(turnId)).Calls.Count != 1; waited++)
+        {
+            waited.Should().BeLessThan(500, "the answered call should leave the pending list");
+            await Task.Delay(10);
+        }
+
+        fx.Notes.Of("u1").Should().Equal("once");
+
+        // The second process knows nothing of the first one's calls; the harness is the only memory.
+        var restarted = await fx.RestartedPluginAsync(ExtraHandlers(new TestTool("slow", (_, _) =>
+        {
+            Interlocked.Increment(ref bRuns);
+            return Ok("b answered");
+        })));
+        using var browser = PluginFixture.BrowserOf(restarted);
+        await using var retry = await BrowserSse.OpenAsync(browser, new HttpRequestMessage(HttpMethod.Post, "/assistant/turn")
+        {
+            Content = new StringContent("""{"prompt":"go","conversationId":"c1","messageId":"m-r"}""", Encoding.UTF8, "application/json"),
+            Headers = { Accept = { new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/event-stream") } },
+        });
+        var frames = await retry.ReadToEndAsync();
+
+        frames.Last().Event.Should().Be("done");
+        bRuns.Should().Be(1);
+        restarted.Services.GetRequiredService<Notes.NoteBook>().Of("u1").Should().BeEmpty();
+        fx.Notes.Of("u1").Should().Equal("once");
+    }
+
+    [Fact]
+    public async Task When_the_harness_cannot_say_what_is_pending_a_tool_that_may_not_replay_is_refused()
+    {
+        var runs = 0;
+        await using var fx = await new PluginFixture(extraTools: true, services: ExtraHandlers(new TestTool("guarded", (_, _) =>
+        {
+            Interlocked.Increment(ref runs);
+            return Ok("ran");
+        }))).StartAsync();
+        fx.Gate.FailPending = true;
+        fx.Scheduler.Enqueue(Steps.Call(("guarded", "{}")), Steps.Say("Could not."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "do it");
+        var frames = await stream.ReadToEndAsync();
+
+        runs.Should().Be(0);
+        var result = frames.Single(f => f.Event == "tool.result");
+        result.Data.GetProperty("isError").GetBoolean().Should().BeTrue();
+        result.Str("summary").Should().Contain("guarded").And.Contain("not run");
+        frames.Last().Event.Should().Be("done");
+    }
+
+    [Fact]
+    public async Task When_the_harness_cannot_say_what_is_pending_a_tool_that_may_replay_still_runs()
+    {
+        var runs = 0;
+        await using var fx = await new PluginFixture(extraTools: true, services: ExtraHandlers(new TestTool("import_notes", (_, _) =>
+        {
+            Interlocked.Increment(ref runs);
+            return Ok("ran");
+        }))).StartAsync();
+        fx.Gate.FailPending = true;
+        fx.Scheduler.Enqueue(Steps.Call(("import_notes", "{}")), Steps.Say("Done."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "import");
+        var frames = await stream.ReadToEndAsync();
+
+        runs.Should().Be(1);
+        frames.Single(f => f.Event == "tool.result").Str("summary").Should().Be("ran");
+    }
+
+    [Fact]
+    public async Task A_call_is_claimed_once_per_process()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        var turns = fx.PluginServices.GetRequiredService<PluginTurns>();
+
+        turns.TryBegin("t_1", "tc_0").Should().BeTrue();
+        turns.TryBegin("t_1", "tc_0").Should().BeFalse();
+        turns.TryBegin("t_1", "tc_1").Should().BeTrue();
+        turns.TryBegin("t_2", "tc_0").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_caller_that_does_not_stream_gets_one_answer()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Say("Hello."));
+        using var browser = fx.Browser();
+
+        var response = await browser.PostAsync(
+            "/assistant/turn", new StringContent("""{"prompt":"hi","conversationId":"c1"}""", Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        answer.GetProperty("text").GetString().Should().Be("Hello.");
+        answer.GetProperty("turnId").GetInt64().Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task A_turn_needs_a_signed_in_person_and_a_prompt()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+
+        using var nobody = fx.Browser(subject: null);
+        var refused = await nobody.PostAsync("/assistant/turn", new StringContent("""{"prompt":"hi"}""", Encoding.UTF8, "application/json"));
+        refused.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var browser = fx.Browser();
+        var empty = await browser.PostAsync("/assistant/turn", new StringContent("{}", Encoding.UTF8, "application/json"));
+        empty.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await empty.Content.ReadAsStringAsync()).Should().Contain("prompt is required");
+    }
+
+    [Fact]
+    public async Task The_tool_catalog_lists_each_tool_with_its_parameters()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        using var browser = fx.Browser();
+
+        var tools = JsonDocument.Parse(await browser.GetStringAsync("/assistant/tools")).RootElement.GetProperty("tools");
+
+        tools.GetArrayLength().Should().Be(2);
+        var add = tools[0];
+        add.GetProperty("name").GetString().Should().Be("add_note");
+        add.GetProperty("class").GetString().Should().Be("write");
+        var text = add.GetProperty("parameters")[0];
+        text.GetProperty("name").GetString().Should().Be("text");
+        text.GetProperty("required").GetBoolean().Should().BeTrue();
+        text.GetProperty("type").GetString().Should().Be("string");
+        tools[1].GetProperty("parameters").GetArrayLength().Should().Be(0);
+    }
+
+    // The extra catalog (PluginFixture.ExtraTools) lists three tools; the ones a test does not exercise
+    // still need a handler.
+    private static Action<IServiceCollection> ExtraHandlers(IPluginTool tool) => services =>
+    {
+        foreach (var name in new[] { "explode", "slow", "import_notes", "guarded" }.Where(n => n != tool.Name))
+            services.AddSingleton<IPluginTool>(new TestTool(name, (_, _) => Ok("unused")));
+        services.AddSingleton(tool);
+    };
+
+    private static Task<BrowserSse> Reattach(HttpClient browser, string turnId, long after) =>
+        BrowserSse.OpenAsync(
+            browser, new HttpRequestMessage(HttpMethod.Get, $"/assistant/turns/{turnId}/events?after={after}"));
+}

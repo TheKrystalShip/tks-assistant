@@ -14,6 +14,7 @@ Several projects, one repository.
 | `src/Harness` | The application: `tks-assistant`, the central assistant service. Ahead-of-time compiled; not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
 | `TheKrystalShip.Agent.Contracts` | The wire contract between the harness and its plugins: the profile a plugin registers, the turn request, the frames of a turn's stream, the tool result a plugin posts back and the completion request, with the source-generated JSON context both sides serialize them with. The package a plugin compiles against. |
+| `TheKrystalShip.Agent.Plugin` | What a product needs to be a plugin that is not its domain: the harness client, the profile read from a directory and registered, the tool host that answers tool calls, and the routes its people call, relayed to the harness. |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, handles for actions waiting on a person, memory tools and the command catalog. |
 | `TheKrystalShip.Agent.Service.Speech` | The voice: replies read aloud as they are written, and recordings transcribed, through a speech daemon. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
@@ -26,9 +27,9 @@ Two contracts:
 
 - **`docs/harness-protocol.md`** is the contract between a plugin and the harness: authentication,
   profiles, turns, the frames of a turn's stream, tool calls, replay and cancellation.
-- **`docs/wire-contract.md`** is the contract every plugin serves to a browser or bot: the turn stream,
-  the confirm channel, commands, memory, notifications, the event stream with the conversations, and
-  the speech surface. A product's own additions are documented by that product.
+- **`docs/wire-contract.md`** is the contract every plugin serves to a browser or bot: the turn stream
+  and its reattach, conversations, memory, commands and the tool catalog. `TheKrystalShip.Agent.Plugin`
+  serves it. A product's own additions are documented by that product.
 
 ## The model server
 
@@ -397,6 +398,72 @@ The contract types are `TheKrystalShip.Agent.Contracts`; a plugin compiles again
 dotnet run --project src/Harness                      # listens on 127.0.0.1:8082
 dotnet publish src/Harness -c Release -r linux-x64    # the ahead-of-time binary, prompts beside it
 ```
+
+## `TheKrystalShip.Agent.Plugin`
+
+A plugin is its domain plus a few lines of wiring. The package supplies the rest: an ASP.NET Core
+library that references only `TheKrystalShip.Agent.Contracts` and the shared framework, annotated for
+ahead-of-time compilation with no analyzer warning.
+
+**What a plugin writes**
+
+- **A directory** holding its profile: `prompt.md` (the appendix to the base prompt), `tools.json`
+  (the tool catalog, an array in the profile's own tool shape: `name`, `description`, `parameters` as a
+  JSON Schema, `class`, `timeoutSeconds`, ...), optionally `guards.json` (the reply-guard data), and
+  `skills/<name>/SKILL.md` for each [Agent Skill](https://agentskills.io/specification), with the files
+  under its `references/` as its reference files. `PluginProfileLoader` builds the `PluginProfile`.
+- **Its tools**: an `IPluginTool` (`Name`, `ExecuteAsync(JsonElement arguments, PluginToolContext)`), or a
+  delegate. The context carries the person who opened the turn (subject, display name and the plugin's
+  own principal object), the conversation, `ReportProgressAsync` and a cancellation token that fires
+  when the turn is cancelled. A tool answers `PluginToolResult` (`Text` for the model, `Card` for the
+  person's surface, `IsError`, `Terminate`). A tool that throws becomes an error result naming it.
+- **Its sign-in**: `IPluginPeople.ResolveAsync(HttpContext)`, its own session check, returning the
+  subject, display name and the principal, or null for `401`. The harness never sees what it checks.
+- **Optionally its live context**: `IPluginTurnContext.BuildAsync`, the blocks the model reads after
+  the conversation on each turn, built only from what that person may see.
+
+```csharp
+var builder = WebApplication.CreateSlimBuilder(args);
+builder.Services.AddSingleton<NoteBook>();
+builder.Services.AddAssistantPlugin(builder.Configuration)   // Assistant:PluginId, HarnessAddress, PluginKey, Directory
+    .AddTool<AddNote>()
+    .AddTool<ListNotes>()
+    .AddTurnContext<NotebookContext>()
+    .AddPeople<SessionPeople>();
+
+var app = builder.Build();
+app.MapAssistant("/assistant");
+app.Run();
+```
+
+**What the package does**
+
+- **Registers the profile** when the host starts, retrying with a growing wait while the harness is
+  unreachable, and again whenever a request names a hash the harness answers `profile-unknown` for (a
+  harness restart): it registers and tries the request once more. Registering a profile the harness
+  already holds changes nothing there.
+- **Checks the catalog against the handlers** at startup. A tool in `tools.json` with no handler, or a
+  handler `tools.json` does not list, stops the host from starting and names the tool.
+- **Holds each turn's stream** from the moment it opens it until it ends. A `tool.called` frame runs the
+  tool and posts the result with its duration; cancelling the turn, or the harness ending it, cancels
+  the tools still running. A person's own stream is a second attachment to the harness's replayable
+  log, so a person who leaves or reconnects interrupts nothing and is replayed what they missed.
+- **Runs a call at most once per process, and only while the harness lists it as pending.** A replayed
+  backlog (a reattach, or a message id retried after the plugin restarted) never repeats an answered
+  call. When the harness cannot say what is pending, a tool declared `replay: false` (a staged tool) is
+  refused with an error result and never runs without that confirmation; other tools run.
+- **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to
+  `MapAssistant`: the turn (streamed or buffered), cancel and reattach, conversations, memory, commands
+  and the tool catalog. Each resolves its caller with `IPluginPeople`, acts for that person's subject
+  and answers a refusal as `{ error, code }`. A harness that cannot be used is `503 assistant-unavailable`.
+  `MapAssistant` returns the route group, so the plugin adds its own conventions to it.
+- **Offers the harness client** (`HarnessClient`, over the contract types, the key sent only as the
+  bearer token) for anything else a plugin asks the harness, such as `CompleteAsync` for a tool that
+  needs the model.
+
+`tests/Agent.Plugin.Tests` is the package's suite and holds the reference plugin (a notebook with two
+tools, a skill and a live context block) on a test server, talking to a real in-process harness over a
+scripted model.
 
 ## `TheKrystalShip.Agent.Service.Speech`
 

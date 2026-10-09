@@ -1,0 +1,171 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+// The frames and bodies of the browser-facing contract (docs/wire-contract.md). Every frame carries its
+// name twice, as the SSE event: line and as the in-band type, and its seq when it came from the
+// harness's log, so a client that reattaches asks for the frames after the last seq it saw.
+
+/// <summary>One frame a plugin relays to a person.</summary>
+internal abstract record BrowserFrame
+{
+    /// <summary>The frame's name: the SSE <c>event:</c> and the in-band <c>type</c>.</summary>
+    public abstract string Type { get; }
+
+    /// <summary>The harness's position for the frame in its turn; reattach asks for the frames after it.</summary>
+    public long? Seq { get; set; }
+}
+
+internal sealed record TurnStartedWire : BrowserFrame
+{
+    public override string Type => "turn.started";
+    public string TurnId { get; set; } = "";
+    public string ConversationId { get; set; } = "";
+}
+
+internal sealed record TextDeltaWire : BrowserFrame
+{
+    public override string Type => "text.delta";
+    public string Text { get; set; } = "";
+}
+
+internal sealed record ThinkingDeltaWire : BrowserFrame
+{
+    public override string Type => "thinking.delta";
+    public string Text { get; set; } = "";
+}
+
+internal sealed record CompactingWire : BrowserFrame
+{
+    public override string Type => "context.compacting";
+    public string Stage { get; set; } = "";
+}
+
+internal sealed record ToolStartWire : BrowserFrame
+{
+    public override string Type => "tool.start";
+    public string Id { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public JsonElement? Arguments { get; set; }
+}
+
+internal sealed record ProgressWire : BrowserFrame
+{
+    public override string Type => "progress";
+    public string Id { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Status { get; set; } = "active";
+}
+
+internal sealed record ToolResultWire : BrowserFrame
+{
+    public override string Type => "tool.result";
+    public string Id { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public JsonElement? Result { get; set; }
+    public long DurationMs { get; set; }
+    public bool IsError { get; set; }
+    public bool? Refused { get; set; }
+}
+
+internal sealed record DoneWire : BrowserFrame
+{
+    public override string Type => "done";
+    public string Text { get; set; } = "";
+    public DateTimeOffset CompletedAt { get; set; }
+    public TurnUsage? Usage { get; set; }
+    public long TurnId { get; set; }
+}
+
+internal sealed record ErrorWire : BrowserFrame
+{
+    public override string Type => "error";
+    public string Code { get; set; } = "";
+    public string Message { get; set; } = "";
+}
+
+internal sealed record LogGapWire : BrowserFrame
+{
+    public override string Type => "log.gap";
+    public long FirstSeq { get; set; }
+}
+
+/// <summary>The answer of a turn asked for without <c>Accept: text/event-stream</c>.</summary>
+internal sealed record TurnAnswerWire
+{
+    public string Text { get; set; } = "";
+    public DateTimeOffset CompletedAt { get; set; }
+    public TurnUsage? Usage { get; set; }
+    public long TurnId { get; set; }
+}
+
+/// <summary>The body of a refusal: a sentence a person can read, and the code a client acts on.</summary>
+internal sealed record RefusalWire(string Error, string Code);
+
+/// <summary>The body of <c>POST /turn</c>.</summary>
+internal sealed record TurnBody
+{
+    public string? Prompt { get; set; }
+    public string? ConversationId { get; set; }
+    public string? MessageId { get; set; }
+    public string? Style { get; set; }
+}
+
+/// <summary>The body of <c>POST /commands/{name}</c>.</summary>
+internal sealed record CommandBody
+{
+    public string? ConversationId { get; set; }
+    public string? Argument { get; set; }
+}
+
+/// <summary>A parameter of a tool, as <c>GET /tools</c> lists it.</summary>
+internal sealed record ToolParameterView
+{
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public bool Required { get; set; }
+    public string Type { get; set; } = "string";
+    public IReadOnlyList<string>? AllowedValues { get; set; }
+}
+
+/// <summary>A tool of the plugin's catalog, as <c>GET /tools</c> lists it.</summary>
+internal sealed record ToolView
+{
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Class { get; set; } = "";
+    public bool? Deferred { get; set; }
+    public IReadOnlyList<ToolParameterView> Parameters { get; set; } = [];
+}
+
+/// <summary>The answer to <c>GET /tools</c>.</summary>
+internal sealed record ToolList
+{
+    public IReadOnlyList<ToolView> Tools { get; set; } = [];
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(TurnStartedWire))]
+[JsonSerializable(typeof(TextDeltaWire))]
+[JsonSerializable(typeof(ThinkingDeltaWire))]
+[JsonSerializable(typeof(CompactingWire))]
+[JsonSerializable(typeof(ToolStartWire))]
+[JsonSerializable(typeof(ProgressWire))]
+[JsonSerializable(typeof(ToolResultWire))]
+[JsonSerializable(typeof(DoneWire))]
+[JsonSerializable(typeof(ErrorWire))]
+[JsonSerializable(typeof(LogGapWire))]
+[JsonSerializable(typeof(TurnAnswerWire))]
+[JsonSerializable(typeof(RefusalWire))]
+[JsonSerializable(typeof(TurnBody))]
+[JsonSerializable(typeof(CommandBody))]
+[JsonSerializable(typeof(ToolList))]
+internal sealed partial class BrowserWireJsonContext : JsonSerializerContext;

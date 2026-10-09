@@ -3,6 +3,47 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Agent.Plugin 1.0.0-dev.1
+
+`TheKrystalShip.Agent.Plugin`: what a product needs to be a plugin of the harness that is not its
+domain. References `TheKrystalShip.Agent.Contracts` and the shared framework only; annotated for
+ahead-of-time compilation with zero analyzer warnings.
+
+- **`HarnessClient`**: the harness's routes over the contract types, called with the plugin key as the
+  bearer token. A refusal is a `HarnessException` carrying the harness's error code; an unreachable
+  harness is the same exception with `IsUnreachable`. `HarnessFrameStream` reads a turn's SSE frames;
+  `ReattachAsync` asks for the frames after a `seq`.
+- **The profile from a directory.** `PluginProfileLoader` builds a `PluginProfile` from `prompt.md`,
+  `tools.json` (an array in the profile's tool shape), `guards.json` and `skills/*/SKILL.md` with the
+  files under each skill's `references/`. `SkillMarkdown` reads the Agent Skills frontmatter (`name`,
+  `description`; plain, quoted, folded and literal scalars; nested fields skipped).
+- **Registration.** `PluginRegistration` holds the profile and its hash; a hosted service registers it at
+  startup, retrying with a doubling wait while the harness is unreachable. A request answered
+  `409 profile-unknown` registers again and is retried once. At startup every tool in the catalog must
+  have a handler and every handler must be in the catalog, or the host fails to start naming the tool.
+- **The tool host.** `IPluginTool` or a delegate; `PluginToolContext` carries the person (subject,
+  display name, the plugin's own principal), the conversation, `ReportProgressAsync` and a token
+  cancelled with the turn. Each turn has a pump that holds the harness stream for the turn's life, runs
+  `tool.called` frames in parallel, posts results with their duration, turns an exception into an error
+  result naming the tool, and cancels running tools when the turn ends or is cancelled. A stream that
+  breaks is reattached from the last `seq`.
+- **A call runs at most once per process, and only while the harness lists it as pending.** The pump
+  claims each `(turn, call)` once and asks `GET /turns/{id}/pending` before running it, so a replayed
+  backlog (a reattach, or a message id re-admitted after the plugin restarted) never repeats an answered
+  call. When the harness cannot say, a tool with `replay: true` runs and one with `replay: false`
+  (a staged tool) is answered with an error result instead, or dropped if even that cannot be posted.
+- **The relay.** `MapAssistant(prefix)` maps the turn route (SSE or one buffered answer), cancel,
+  reattach, conversations, memory, commands and `/tools`. The caller is resolved by the plugin's
+  `IPluginPeople`; the turn's context blocks come from `IPluginTurnContext`. A person's own stream is a
+  second attachment to the harness's log, and a message id is scoped to the person before it reaches the
+  harness, so one person's retry cannot reach another's turn.
+- `docs/wire-contract.md` is the contract this relay serves (version 3.0).
+- `tests/Agent.Plugin.Tests`: the reference plugin (a notebook with two tools, a skill and a context
+  block) on a test server against a real in-process harness over a scripted model: registration,
+  retry, re-registration, the tool round trip, the principal, progress, a throwing tool, cancellation
+  reaching a running tool, reattach and replay, idempotent message ids, the conversation, memory and
+  command relays, and the agreement check.
+
 ## Harness (tks-assistant) 1.0.0-dev
 
 The central assistant service, `src/Harness`, binary `tks-assistant`. An application: nothing here is

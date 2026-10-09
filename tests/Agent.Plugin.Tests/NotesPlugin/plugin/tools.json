@@ -1,0 +1,19 @@
+[
+  {
+    "name": "add_note",
+    "description": "Saves a note in the person's notebook.",
+    "class": "write",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "description": "The note, as the person would want it read back." }
+      },
+      "required": ["text"]
+    }
+  },
+  {
+    "name": "list_notes",
+    "description": "Lists the notes in the person's notebook, oldest first.",
+    "class": "read"
+  }
+]

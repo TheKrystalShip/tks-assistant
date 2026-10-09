@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Agent.Plugin</RootNamespace>
+    <AssemblyName>TheKrystalShip.Agent.Plugin</AssemblyName>
+
+    <!-- Routes are mapped with request delegates, bodies are read and written through source-generated
+         contexts and options are set in code, so nothing here reflects over a type and an
+         ahead-of-time compiled plugin gains no warning from taking the package. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+
+    <PackageId>TheKrystalShip.Agent.Plugin</PackageId>
+    <Version>1.0.0-dev.1</Version>
+    <Authors>Heisenberg</Authors>
+    <Description>Everything a product needs to be a plugin of the assistant harness that is not its domain: the harness client, the profile read from a directory and registered (again after a harness restart), the tool host that answers tool calls on a turn's stream, and the routes a plugin's people call, relayed to the harness.</Description>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
+    <RepositoryType>GitHub</RepositoryType>
+    <NeutralLanguage>en</NeutralLanguage>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Plugin.Tests" />
+  </ItemGroup>
+
+</Project>

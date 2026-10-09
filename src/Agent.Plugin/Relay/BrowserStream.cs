@@ -1,0 +1,140 @@
+using System.Text;
+using System.Text.Json;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Net.Http.Headers;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>Maps the harness's frames to the browser-facing ones and writes them as Server-Sent Events.</summary>
+internal static class BrowserStream
+{
+    /// <summary>
+    /// The browser frame for <paramref name="frame"/>; null for a frame a browser is not shown
+    /// (<c>step.ended</c>, <c>heartbeat</c>).
+    /// </summary>
+    public static BrowserFrame? Map(HarnessFrame frame, string conversationId, TimeProvider clock)
+    {
+        BrowserFrame? mapped = frame switch
+        {
+            TurnAdmittedFrame admitted => new TurnStartedWire { TurnId = admitted.TurnId, ConversationId = conversationId },
+            TextDeltaFrame text => new TextDeltaWire { Text = text.Text },
+            ThinkingDeltaFrame thinking => new ThinkingDeltaWire { Text = thinking.Text },
+            CompactingFrame compacting => new CompactingWire { Stage = compacting.Stage },
+            ToolCalledFrame call => new ToolStartWire
+            {
+                Id = call.CallId,
+                Tool = call.Tool,
+                Arguments = call.Arguments.ValueKind == JsonValueKind.Undefined ? null : call.Arguments,
+            },
+            ToolProgressFrame progress => new ProgressWire { Id = progress.CallId, Tool = progress.Tool, Label = progress.Text },
+            ToolSuccessFrame success => new ToolResultWire
+            {
+                Id = success.CallId,
+                Tool = success.Tool,
+                Summary = success.Text,
+                Result = success.Card,
+                DurationMs = success.DurationMs,
+            },
+            ToolFailedFrame failed => new ToolResultWire
+            {
+                Id = failed.CallId,
+                Tool = failed.Tool,
+                Summary = failed.Text,
+                Result = failed.Card,
+                DurationMs = failed.DurationMs,
+                IsError = true,
+                Refused = failed.Refused ? true : null,
+            },
+            TurnFinalFrame final => new DoneWire
+            {
+                Text = final.Text,
+                CompletedAt = clock.GetUtcNow(),
+                Usage = final.Usage,
+                TurnId = final.RecordId,
+            },
+            TurnErrorFrame error => new ErrorWire { Code = error.Code, Message = error.Message },
+            LogGapFrame gap => new LogGapWire { FirstSeq = gap.FirstSeq },
+            _ => null,
+        };
+
+        if (mapped is not null && frame is not LogGapFrame)
+            mapped.Seq = frame.Seq;
+        return mapped;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="stream"/> to the response until the turn's terminal frame, the reader goes
+    /// away, or the stream ends without one. A heartbeat becomes a comment line. Leaving ends nothing:
+    /// the turn belongs to the plugin, which holds its own stream of it.
+    /// </summary>
+    public static async Task WriteAsync(
+        HttpContext http, HarnessFrameStream stream, string conversationId, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        var response = http.Response;
+        response.StatusCode = StatusCodes.Status200OK;
+        response.ContentType = "text/event-stream";
+        response.Headers[HeaderNames.CacheControl] = "no-cache, no-transform";
+        response.Headers["X-Accel-Buffering"] = "no";
+        http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+        try
+        {
+            await response.StartAsync(ct);
+            await response.Body.FlushAsync(ct);
+
+            var ended = false;
+            await foreach (var frame in stream.ReadAsync(ct))
+            {
+                if (frame is HeartbeatFrame)
+                {
+                    await WriteTextAsync(response, ": keepalive\n\n", ct);
+                    continue;
+                }
+
+                if (Map(frame, conversationId, clock) is not { } mapped)
+                    continue;
+
+                await WriteFrameAsync(response, mapped, ct);
+                if (mapped is DoneWire or ErrorWire)
+                {
+                    ended = true;
+                    break;
+                }
+            }
+
+            if (!ended)
+                await WriteFrameAsync(
+                    response,
+                    new ErrorWire { Code = "assistant_failed", Message = "The connection to the assistant was lost." },
+                    ct);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static Task WriteFrameAsync(HttpResponse response, BrowserFrame frame, CancellationToken ct)
+    {
+        var data = JsonSerializer.Serialize(frame, frame.GetType(), BrowserWireJsonContext.Default);
+
+        var text = new StringBuilder();
+        if (frame is not LogGapWire && frame.Seq is { } seq)
+            text.Append("id: ").Append(seq).Append('\n');
+        text.Append("event: ").Append(frame.Type).Append("\ndata: ").Append(data).Append("\n\n");
+        return WriteTextAsync(response, text.ToString(), ct);
+    }
+
+    private static async Task WriteTextAsync(HttpResponse response, string text, CancellationToken ct)
+    {
+        await response.Body.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
+        await response.Body.FlushAsync(ct);
+    }
+}

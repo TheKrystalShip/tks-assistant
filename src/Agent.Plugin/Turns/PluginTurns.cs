@@ -1,0 +1,405 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>What opening a turn needs.</summary>
+internal sealed record StartTurn(
+    PluginPerson Person,
+    string ConversationId,
+    string MessageId,
+    string Prompt,
+    bool VoiceStyle,
+    IReadOnlyList<ContextBlock> Context);
+
+/// <summary>A turn the plugin opened and holds the stream of.</summary>
+internal sealed class ActiveTurn(PluginPerson person, string conversationId, (string Subject, string MessageId) key)
+{
+    private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public PluginPerson Person { get; } = person;
+
+    public string ConversationId { get; } = conversationId;
+
+    public (string Subject, string MessageId) Key { get; } = key;
+
+    /// <summary>The harness's id for the turn; empty until <c>turn.admitted</c>.</summary>
+    public string TurnId { get; set; } = "";
+
+    /// <summary>Cancelled when the turn is over, however it ended; every running tool of the turn runs under it.</summary>
+    public CancellationTokenSource Lifetime { get; } = new();
+
+    public TaskCompletionSource<string> Admitted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public TurnFinalFrame? Final { get; set; }
+
+    public TurnErrorFrame? Failure { get; set; }
+
+    public DateTimeOffset? EndedAt { get; private set; }
+
+    public bool Ended => EndedAt is not null;
+
+    /// <summary>Completes when the turn ended and its running tools were cancelled and awaited.</summary>
+    public Task Completion => _completed.Task;
+
+    public void End(DateTimeOffset at)
+    {
+        EndedAt = at;
+        _completed.TrySetResult();
+    }
+}
+
+/// <summary>
+/// The turns a plugin has opened. Each has a pump that holds the harness stream for the turn's whole
+/// life: it answers <c>tool.called</c> frames by running the tool and posting the result, and it ends
+/// the turn's tools when the turn ends. A person's own stream is a second attachment to the harness's
+/// log (<see cref="HarnessClient.ReattachAsync"/>), so a person who leaves or reconnects never
+/// interrupts a tool, and what they miss is replayed.
+/// </summary>
+internal sealed class PluginTurns
+{
+    private readonly HarnessClient _harness;
+    private readonly PluginRegistration _registration;
+    private readonly Dictionary<string, IPluginTool> _tools;
+    private readonly AssistantPluginOptions _options;
+    private readonly TimeProvider _clock;
+    private readonly ILogger<PluginTurns> _logger;
+    private readonly ConcurrentDictionary<string, ActiveTurn> _byId = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string, string), ActiveTurn> _byMessage = new();
+    private readonly ConcurrentDictionary<(string TurnId, string CallId), byte> _started = new();
+
+    public PluginTurns(
+        HarnessClient harness, PluginRegistration registration, IEnumerable<IPluginTool> tools,
+        IOptions<AssistantPluginOptions> options, TimeProvider clock, ILogger<PluginTurns> logger)
+    {
+        _harness = harness;
+        _registration = registration;
+        _tools = tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
+        _options = options.Value;
+        _clock = clock;
+        _logger = logger;
+    }
+
+    /// <summary>The turn <paramref name="turnId"/> of <paramref name="subject"/>; null for another person's, an unknown or an expired one.</summary>
+    public ActiveTurn? Find(string turnId, string subject) =>
+        _byId.TryGetValue(turnId, out var turn) && turn.Person.Subject == subject ? turn : null;
+
+    /// <summary>
+    /// Opens a turn and returns once the harness admitted it. A message id the person already used
+    /// returns the turn it opened.
+    /// </summary>
+    /// <exception cref="HarnessException">The harness refused the turn or could not be reached.</exception>
+    public async Task<ActiveTurn> StartAsync(StartTurn start, CancellationToken cancellationToken)
+    {
+        Prune();
+
+        var key = (start.Person.Subject, start.MessageId);
+        var created = new ActiveTurn(start.Person, start.ConversationId, key);
+        var turn = _byMessage.GetOrAdd(key, created);
+        if (!ReferenceEquals(turn, created))
+        {
+            created.Lifetime.Dispose();
+            await turn.Admitted.Task.WaitAsync(cancellationToken);
+            return turn;
+        }
+
+        var request = new TurnRequest
+        {
+            // The harness scopes a message id to the plugin, so two people could collide on one; scoping it
+            // to the person here keeps one person's retry from reaching another's turn.
+            MessageId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(start.Person.Subject + "\n" + start.MessageId))),
+            ConversationId = start.ConversationId,
+            Person = new TurnPerson { Subject = start.Person.Subject, DisplayName = start.Person.DisplayName },
+            Prompt = start.Prompt,
+            Context = start.Context,
+            Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null },
+        };
+
+        try
+        {
+            var stream = await _registration.WithProfileAsync(
+                hash =>
+                {
+                    request.ProfileHash = hash;
+                    return _harness.OpenTurnAsync(request, turn.Lifetime.Token);
+                },
+                cancellationToken);
+            _ = Task.Run(() => PumpAsync(turn, stream), CancellationToken.None);
+            await turn.Admitted.Task.WaitAsync(cancellationToken);
+            return turn;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            turn.Admitted.TrySetCanceled(cancellationToken);
+            await CancelAsync(turn);
+            Forget(turn);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            turn.Admitted.TrySetException(ex);
+            Forget(turn);
+            throw;
+        }
+    }
+
+    /// <summary>Ends a turn at the harness and cancels the tools it is running. A turn already over is left as it is.</summary>
+    public async Task CancelAsync(ActiveTurn turn)
+    {
+        if (turn.TurnId.Length > 0 && !turn.Ended)
+        {
+            try
+            {
+                await _harness.CancelTurnAsync(turn.TurnId);
+            }
+            catch (HarnessException ex)
+            {
+                _logger.LogDebug("Cancelling turn {Turn} at the harness failed: {Error}", turn.TurnId, ex.Error);
+            }
+        }
+
+        if (!turn.Lifetime.IsCancellationRequested)
+            await turn.Lifetime.CancelAsync();
+    }
+
+    private async Task PumpAsync(ActiveTurn turn, HarnessFrameStream stream)
+    {
+        var running = new List<Task>();
+        var attempts = 0;
+        long cursor = 0;
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    await foreach (var frame in stream.ReadAsync(turn.Lifetime.Token))
+                    {
+                        cursor = Math.Max(cursor, frame.Seq);
+                        switch (frame)
+                        {
+                            case TurnAdmittedFrame admitted:
+                                turn.TurnId = admitted.TurnId;
+                                _byId[admitted.TurnId] = turn;
+                                turn.Admitted.TrySetResult(admitted.TurnId);
+                                break;
+                            case ToolCalledFrame call:
+                                lock (running)
+                                    running.Add(Task.Run(() => RunToolAsync(turn, call), CancellationToken.None));
+                                break;
+                            case TurnFinalFrame final:
+                                turn.Final = final;
+                                break;
+                            case TurnErrorFrame error:
+                                turn.Failure = error;
+                                break;
+                        }
+
+                        if (turn.Final is not null || turn.Failure is not null)
+                            return;
+                    }
+                }
+                catch (OperationCanceledException) when (turn.Lifetime.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (IOException ex)
+                {
+                    _logger.LogDebug("The stream of turn {Turn} broke: {Reason}", turn.TurnId, ex.Message);
+                }
+
+                await stream.DisposeAsync();
+                if (turn.TurnId.Length == 0 || ++attempts > _options.ReattachAttempts)
+                {
+                    turn.Failure = new TurnErrorFrame { Code = "assistant_failed", Message = "The connection to the assistant was lost." };
+                    return;
+                }
+
+                try
+                {
+                    await Task.Delay(_options.ReattachDelay * Math.Pow(2, attempts - 1), turn.Lifetime.Token);
+                    stream = await _harness.ReattachAsync(turn.TurnId, cursor, turn.Lifetime.Token);
+                }
+                catch (OperationCanceledException) when (turn.Lifetime.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (HarnessException ex)
+                {
+                    _logger.LogWarning("Reattaching to turn {Turn} failed: {Error}", turn.TurnId, ex.Error);
+                    turn.Failure = new TurnErrorFrame { Code = "assistant_failed", Message = "The connection to the assistant was lost." };
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            turn.Admitted.TrySetException(new HarnessException(0, HarnessException.Unreachable, "the turn ended before it was admitted"));
+            await turn.Lifetime.CancelAsync();
+            Task[] pending;
+            lock (running)
+                pending = [.. running];
+            await Task.WhenAll(pending);
+            await stream.DisposeAsync();
+            turn.End(_clock.GetUtcNow());
+        }
+    }
+
+    /// <summary>
+    /// Claims a call for this process. False when the process already started it, which is what a
+    /// duplicate frame (a reattach, a second pump of the same turn) comes to.
+    /// </summary>
+    internal bool TryBegin(string turnId, string callId) => _started.TryAdd((turnId, callId), 0);
+
+    /// <summary>
+    /// Whether the harness still waits on the call. A frame read from a replayed backlog (a reattach, or
+    /// a message id re-admitted after the plugin restarted) can name a call that was answered or timed
+    /// out, and running it again would do the tool's work twice.
+    /// </summary>
+    private async Task<bool?> IsPendingAsync(ActiveTurn turn, ToolCalledFrame call)
+    {
+        try
+        {
+            var pending = await _harness.PendingAsync(turn.TurnId, turn.Lifetime.Token);
+            return pending.Calls.Any(c => c.CallId == call.CallId);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (HarnessException ex) when (ex.Error == HarnessErrors.TurnUnknown)
+        {
+            return false;
+        }
+        catch (HarnessException ex)
+        {
+            _logger.LogWarning("Could not ask which calls of turn {Turn} are pending: {Error}", turn.TurnId, ex.Error);
+            return null;
+        }
+    }
+
+    private async Task RunToolAsync(ActiveTurn turn, ToolCalledFrame call)
+    {
+        if (!TryBegin(turn.TurnId, call.CallId))
+            return;
+
+        // A call the harness no longer lists is not run. When the harness cannot say, a tool that may be
+        // replayed runs and one that may not (a staged tool) is refused: it never runs unconfirmed.
+        var pending = await IsPendingAsync(turn, call);
+        if (pending == false)
+            return;
+        if (pending is null && _registration.Profile.Tools.FirstOrDefault(t => t.Name == call.Tool) is { MayReplay: false })
+        {
+            await PostUnconfirmedAsync(turn, call);
+            return;
+        }
+
+        var token = turn.Lifetime.Token;
+        var timer = Stopwatch.StartNew();
+        ToolResultPost post;
+        try
+        {
+            if (!_tools.TryGetValue(call.Tool, out var tool))
+            {
+                post = new ToolResultPost { Text = $"The {call.Tool} tool is not available.", IsError = true };
+            }
+            else
+            {
+                var context = new PluginToolContext(
+                    turn.Person, turn.ConversationId, turn.TurnId, call.CallId, call.Tool,
+                    (text, ct) => ProgressAsync(turn, call, text, ct), token);
+                var result = await tool.ExecuteAsync(call.Arguments, context);
+                post = new ToolResultPost
+                {
+                    Text = result.Text,
+                    Card = result.Card,
+                    IsError = result.IsError,
+                    Terminate = result.Terminate,
+                };
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "The {Tool} tool failed on turn {Turn}", call.Tool, turn.TurnId);
+            post = new ToolResultPost { Text = $"The {call.Tool} tool failed unexpectedly.", IsError = true };
+        }
+
+        post.DurationMs = timer.ElapsedMilliseconds;
+        try
+        {
+            await _harness.PostToolResultAsync(turn.TurnId, call.CallId, post, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (HarnessException ex)
+        {
+            // A call the harness already closed (timed out, or its turn ended) has no one left to answer to.
+            _logger.LogWarning("The {Tool} result of turn {Turn} was not taken: {Error}", call.Tool, turn.TurnId, ex.Error);
+        }
+    }
+
+    private async Task PostUnconfirmedAsync(ActiveTurn turn, ToolCalledFrame call)
+    {
+        var refusal = new ToolResultPost
+        {
+            Text = $"The {call.Tool} call could not be confirmed as still waiting, so it was not run.",
+            IsError = true,
+        };
+        try
+        {
+            await _harness.PostToolResultAsync(turn.TurnId, call.CallId, refusal, turn.Lifetime.Token);
+        }
+        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        {
+            // The answer cannot be posted either; the harness answers the call itself when it times out.
+            _logger.LogWarning("The unconfirmed {Tool} call of turn {Turn} was dropped", call.Tool, turn.TurnId);
+        }
+    }
+
+    private async Task ProgressAsync(ActiveTurn turn, ToolCalledFrame call, string text, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _harness.PostToolProgressAsync(turn.TurnId, call.CallId, text, cancellationToken);
+        }
+        catch (HarnessException ex)
+        {
+            _logger.LogDebug("Progress on {Tool} of turn {Turn} was not taken: {Error}", call.Tool, turn.TurnId, ex.Error);
+        }
+    }
+
+    private void Forget(ActiveTurn turn)
+    {
+        _byMessage.TryRemove(new KeyValuePair<(string, string), ActiveTurn>(turn.Key, turn));
+        if (turn.TurnId.Length > 0)
+        {
+            _byId.TryRemove(new KeyValuePair<string, ActiveTurn>(turn.TurnId, turn));
+            foreach (var key in _started.Keys.Where(k => k.TurnId == turn.TurnId))
+                _started.TryRemove(key, out _);
+        }
+    }
+
+    private void Prune()
+    {
+        var cutoff = _clock.GetUtcNow() - _options.TurnRetention;
+        foreach (var turn in _byMessage.Values)
+        {
+            if (turn.EndedAt is { } ended && ended < cutoff)
+            {
+                Forget(turn);
+                turn.Lifetime.Dispose();
+            }
+        }
+    }
+}
