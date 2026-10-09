@@ -26,8 +26,6 @@ depends=('kgsm-base' 'systemd' 'curl')
 optdepends=(
     'llama.cpp-cuda: provides /usr/bin/llama-server on an NVIDIA card (llama.cpp, -vulkan and -rocm provide the same binary)'
 )
-# Both serve a chat model on 127.0.0.1:8081 out of /var/lib/llama; one card holds one of them.
-conflicts=('kgsm-llm-llamacpp')
 backup=('etc/tks-model-server/tks-model-server.env')
 install="tks-model-server.install"
 
