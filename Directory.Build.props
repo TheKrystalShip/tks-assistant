@@ -1,13 +1,5 @@
 <Project>
 
-  <!-- GHSA-2m69-gcr7-jv3q is an advisory on the native SQLite library Microsoft.Data.Sqlite pulls in
-       for TheKrystalShip.Llm's conversation store, and no build of that library fixes it. The store
-       holds one host's own conversation history, reached by no untrusted SQL and no network. Scoped to
-       that advisory alone, and every project here audits it transitively, so it is stated once. -->
-  <ItemGroup>
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-2m69-gcr7-jv3q" />
-  </ItemGroup>
-
   <!-- Every test project runs inside a temp directory of its own, so a run takes back the databases
        and state files its fixtures wrote. One source, compiled into each test assembly, because the
        type is internal and does not cross an assembly boundary. -->

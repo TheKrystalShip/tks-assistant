@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.3.3, TheKrystalShip.Llm 4.7.1, TheKrystalShip.Agent.Plugin 1.0.0-dev.6
+
+- The native SQLite bundle is `SQLitePCLRaw.bundle_e_sqlite3` 2.1.13, the release that patches
+  GHSA-2m69-gcr7-jv3q, named directly in Llm and Agent.Plugin; `Microsoft.Data.Sqlite` alone resolves
+  2.1.11. A plugin taking Agent.Plugin restores the patched bundle with no advisory warning, and the
+  repository no longer suppresses that advisory.
+
 ## Harness (tks-assistant) 1.3.2
 
 Takes `TheKrystalShip.Llm` 4.7.0. No change to the routes.
