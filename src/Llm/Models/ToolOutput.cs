@@ -38,13 +38,20 @@ namespace TheKrystalShip.Llm.Models;
 /// The action this call proposed and left waiting on a person, when it did. The loop carries it to the
 /// streaming consumer and into the recorded call, and never acts on it.
 /// </param>
+/// <param name="EndsTurn">
+/// Whether the turn ends once this call's round is over, whatever the round's other results say. The
+/// round's other calls finish and are recorded as usual. A tool whose result hands the turn to the
+/// person (a question to answer) sets it, so a model that called it beside other tools writes nothing
+/// after it.
+/// </param>
 public sealed record ToolOutput(
     string Summary,
     JsonElement? Data = null,
     bool IsError = false,
     bool Terminate = false,
     long? DurationMs = null,
-    PendingConfirmation? Pending = null)
+    PendingConfirmation? Pending = null,
+    bool EndsTurn = false)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

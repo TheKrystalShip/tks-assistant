@@ -79,6 +79,31 @@ public class QuestionTests
         asked.TryGetProperty("header", out _).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task A_question_beside_another_call_still_ends_the_turn_after_the_other_call_finishes()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+        fx.Scheduler.Enqueue(
+            Steps.Call(
+                ("get_status", """{"name":"terraria"}"""),
+                ("ask_question", """{"questions":[{"question":"Tea or coffee?","options":[{"label":"Tea"},{"label":"Coffee"}]}]}""")),
+            Steps.Say("This must never be written."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        var turnId = before.First().Str("turnId")!;
+        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "running" }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var frames = before.Concat([called]).Concat(await stream.ReadToEndAsync()).ToList();
+
+        frames.Select(f => f.Type).Should().Contain("question").And.NotContain("text.delta");
+        frames.Count(f => f.Type == "tool.success").Should().Be(2);
+        frames.Last().Type.Should().Be("turn.final");
+        frames.Last().Str("text").Should().BeEmpty();
+        fx.Scheduler.Requests.Should().HaveCount(1);
+    }
+
     // ---- the record ---------------------------------------------------------------------------
 
     [Fact]

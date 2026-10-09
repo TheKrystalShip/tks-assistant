@@ -243,9 +243,10 @@ public class LlmAgent : ILlmAgent
                             outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending);
                     }
 
-                    // A round whose every result says the turn is over ends it here: the tools' results
+                    // A round whose every result says the turn is over, or one that holds a result that
+                    // hands the turn to the person, ends it here: the tools' results
                     // are the answer, and the reply is whatever was written beside them.
-                    if (outputs.All(o => o.Terminate))
+                    if (outputs.All(o => o.Terminate) || outputs.Any(o => o.EndsTurn))
                     {
                         var closed = streamed.ToString().Trim();
                         var closedTurnId = await PersistTurnAsync(
@@ -565,7 +566,7 @@ public class LlmAgent : ILlmAgent
             return new ToolExecution(
                 output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                output.Data, output.IsError, output.Terminate, Pending: output.Pending);
+                output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn);
         }));
     }
 
@@ -645,7 +646,7 @@ public class LlmAgent : ILlmAgent
     // (ToolOutput.Data), index-aligned to its call by Task.WhenAll's input-order guarantee.
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
-        bool Refused = false, PendingConfirmation? Pending = null);
+        bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false);
 
     /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
     private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)

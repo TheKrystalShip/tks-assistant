@@ -48,7 +48,7 @@ internal static class QuestionTool
         if (!publish(asked))
             return ToolOutput.Failure("ask_question could not reach the person; the turn has ended.");
 
-        return new ToolOutput(Summary(asked), Terminate: true);
+        return new ToolOutput(Summary(asked), Terminate: true, EndsTurn: true);
     }
 
     private static List<AskedQuestion> Read(JsonElement arguments, List<string> problems)

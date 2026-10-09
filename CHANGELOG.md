@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.3.1
+
+Takes `TheKrystalShip.Llm` 4.6.0.
+
+- **A question ends the turn wherever it is called.** `ask_question` in the same round as other
+  calls sends its `question` frame, the other calls finish and are recorded as usual, and the turn
+  ends after the round with no further model step, as when the question is alone.
+
+## TheKrystalShip.Llm 4.6.0
+
+- `ToolOutput.EndsTurn`: the turn ends once the round is over, whatever the round's other results
+  say. `Terminate` still ends it only when every result of the round sets it.
+
 ## Harness (tks-assistant) 1.3.0
 
 Questions. `ask_question` is a base tool of the harness, offered to every plugin. Takes

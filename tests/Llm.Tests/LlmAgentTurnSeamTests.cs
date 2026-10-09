@@ -125,6 +125,23 @@ public class LlmAgentTurnSeamTests
     }
 
     [Fact]
+    public async Task ARoundWithAResultThatEndsTheTurn_EndsIt_AfterTheOtherCallsFinish()
+    {
+        var results = new Queue<ToolOutput>([new ToolOutput("reading"), new ToolOutput("asked", EndsTurn: true)]);
+        _registered.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>())
+            .Returns(_ => results.Dequeue());
+        var client = new Rounds(Call("lookup", "lookup"), Text("never said"));
+
+        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn()));
+
+        client.Calls.Should().Be(1);
+        events.Count(e => e.Kind == AgentEventKind.ToolResult).Should().Be(2);
+        events[^1].Kind.Should().Be(AgentEventKind.Final);
+        events[^1].Text.Should().BeEmpty();
+        _store.Turns.Single().Tools.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task AReminder_FollowsTheUsersMessage_AndIsNotRecorded()
     {
         var client = new Rounds(Text("ok"));
