@@ -1,0 +1,265 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent;
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness;
+
+/// <summary>
+/// The harness's routes (<c>docs/harness-protocol.md</c>). Authentication has already named the plugin
+/// behind every request except <c>/health</c>; each route acts only for that plugin.
+/// </summary>
+internal static class HarnessEndpoints
+{
+    public static void MapHarness(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet(HarnessRoutes.Health, () => Results.Text("ok"));
+        routes.MapPut("/profiles/{plugin}", PutProfileAsync);
+        routes.MapPost(HarnessRoutes.Turns, PostTurnAsync);
+        routes.MapGet("/turns/{turnId}/events", GetEventsAsync);
+        routes.MapDelete("/turns/{turnId}", DeleteTurn);
+        routes.MapPost("/turns/{turnId}/tools/{callId}", PostToolResultAsync);
+        routes.MapPost("/turns/{turnId}/tools/{callId}/progress", PostToolProgressAsync);
+        routes.MapGet("/turns/{turnId}/pending", GetPending);
+        routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync);
+    }
+
+    // ---- profiles -----------------------------------------------------------------------------
+
+    private static async Task<IResult> PutProfileAsync(
+        string plugin,
+        HttpContext http,
+        [FromServices] ProfileRegistry registry,
+        [FromServices] ProfileWarmer warmer,
+        [FromServices] ILogger<ProfileRegistry> logger)
+    {
+        if (!string.Equals(plugin, PluginAuthentication.PluginOf(http), StringComparison.Ordinal))
+            return Refusal(StatusCodes.Status403Forbidden, HarnessErrors.Forbidden);
+
+        var profile = await ReadAsync(http, AgentContractsJsonContext.Default.PluginProfile);
+        if (profile is null)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a profile.");
+
+        Registration registration;
+        try
+        {
+            registration = registry.Register(plugin, profile);
+        }
+        catch (AssistantTextUnavailableException ex)
+        {
+            logger.LogError(ex, "Registering the profile of {Plugin} failed: the base prompt is missing", plugin);
+            return Refusal(StatusCodes.Status500InternalServerError, HarnessErrors.PromptUnavailable, ex.Message);
+        }
+
+        if (registration.Problems.Count > 0)
+            return Refusal(
+                StatusCodes.Status400BadRequest, HarnessErrors.ProfileInvalid, problems: registration.Problems);
+
+        if (registration.Added)
+        {
+            logger.LogInformation("Registered the profile of {Plugin} as {Hash}", plugin, registration.Profile!.Hash);
+            warmer.Warm(registration.Profile);
+        }
+
+        return Results.Json(
+            new ProfileRegistered { Hash = registration.Profile!.Hash },
+            AgentContractsJsonContext.Default.ProfileRegistered);
+    }
+
+    // ---- turns --------------------------------------------------------------------------------
+
+    private static async Task<IResult> PostTurnAsync(
+        HttpContext http,
+        [FromServices] ProfileRegistry registry,
+        [FromServices] TurnManager turns,
+        [FromServices] IOptions<HarnessOptions> options)
+    {
+        var plugin = PluginAuthentication.PluginOf(http);
+        var request = await ReadAsync(http, AgentContractsJsonContext.Default.TurnRequest);
+        if (request is null)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a turn request.");
+
+        var problems = Problems(request);
+        if (problems.Count > 0)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
+
+        // A message id already opened is answered from its log, whatever has become of its profile.
+        var turn = turns.FindByMessage(plugin, request.MessageId);
+        if (turn is null)
+        {
+            if (registry.Find(plugin, request.ProfileHash) is not { } profile)
+                return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
+
+            var admission = turns.Admit(plugin, request, profile);
+            if (admission.QueueFull)
+                return Refusal(StatusCodes.Status409Conflict, HarnessErrors.QueueFull);
+            turn = admission.Turn!;
+        }
+
+        await TurnStream.WriteAsync(http, turn, after: 0, options.Value.Heartbeat);
+        return Results.Empty;
+    }
+
+    private static List<string> Problems(TurnRequest request)
+    {
+        var problems = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.MessageId) || request.MessageId.Length > 200)
+            problems.Add("messageId is required and at most 200 characters");
+        if (string.IsNullOrWhiteSpace(request.ProfileHash))
+            problems.Add("profileHash is required");
+        if (string.IsNullOrWhiteSpace(request.ConversationId) || request.ConversationId.Length > 200)
+            problems.Add("conversationId is required and at most 200 characters");
+        if (string.IsNullOrWhiteSpace(request.Person?.Subject))
+            problems.Add("person.subject is required");
+        if (string.IsNullOrWhiteSpace(request.Prompt))
+            problems.Add("prompt is required");
+        return problems;
+    }
+
+    private static async Task<IResult> GetEventsAsync(
+        string turnId,
+        HttpContext http,
+        [FromServices] TurnManager turns,
+        [FromServices] IOptions<HarnessOptions> options)
+    {
+        if (turns.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
+            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+
+        // `after` names the last frame the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
+        var named = http.Request.Query["after"].ToString();
+        if (named.Length == 0)
+            named = http.Request.Headers["Last-Event-ID"].ToString();
+        var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
+
+        await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat);
+        return Results.Empty;
+    }
+
+    private static IResult DeleteTurn(string turnId, HttpContext http, [FromServices] TurnManager turns) =>
+        turns.Cancel(PluginAuthentication.PluginOf(http), turnId)
+            ? Results.NoContent()
+            : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+
+    // ---- tool calls ---------------------------------------------------------------------------
+
+    private static async Task<IResult> PostToolResultAsync(
+        string turnId, string callId, HttpContext http, [FromServices] TurnManager turns)
+    {
+        if (turns.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
+            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+
+        var post = await ReadAsync(http, AgentContractsJsonContext.Default.ToolResultPost);
+        if (post is null)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a tool result.");
+
+        return OutcomeOf(turn.Answer(callId, post));
+    }
+
+    private static async Task<IResult> PostToolProgressAsync(
+        string turnId, string callId, HttpContext http, [FromServices] TurnManager turns)
+    {
+        if (turns.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
+            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+
+        var post = await ReadAsync(http, AgentContractsJsonContext.Default.ToolProgressPost);
+        if (post is null)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a progress report.");
+
+        return OutcomeOf(turn.Progress(callId, post.Text));
+    }
+
+    private static IResult OutcomeOf(CallOutcome outcome) => outcome switch
+    {
+        CallOutcome.Accepted => Results.NoContent(),
+        CallOutcome.Unknown => Refusal(StatusCodes.Status404NotFound, HarnessErrors.CallUnknown),
+        _ => Refusal(StatusCodes.Status409Conflict, HarnessErrors.CallClosed),
+    };
+
+    private static IResult GetPending(string turnId, HttpContext http, [FromServices] TurnManager turns) =>
+        turns.Find(PluginAuthentication.PluginOf(http), turnId) is { } turn
+            ? Results.Json(turn.Pending(), AgentContractsJsonContext.Default.PendingToolCalls)
+            : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+
+    // ---- completion ---------------------------------------------------------------------------
+
+    private static async Task<IResult> PostCompleteAsync(
+        HttpContext http,
+        [FromServices] ProfileRegistry registry,
+        [FromServices] IBackendScheduler scheduler)
+    {
+        var request = await ReadAsync(http, AgentContractsJsonContext.Default.CompleteRequest);
+        if (request is null)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a completion request.");
+
+        var messages = new List<LlmMessage>();
+        var problems = new List<string>();
+        foreach (var message in request.Messages ?? [])
+        {
+            switch (message.Role)
+            {
+                case "system": messages.Add(LlmMessage.System(message.Content ?? "")); break;
+                case "user": messages.Add(LlmMessage.User(message.Content ?? "")); break;
+                case "assistant": messages.Add(LlmMessage.Assistant(message.Content ?? "")); break;
+                default: problems.Add($"messages: the role '{message.Role}' must be system, user or assistant"); break;
+            }
+        }
+
+        if (messages.Count == 0 && problems.Count == 0)
+            problems.Add("messages: at least one message is required");
+        if (problems.Count > 0)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
+
+        if (registry.Find(PluginAuthentication.PluginOf(http), request.ProfileHash ?? "") is not { } profile)
+            return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
+
+        var result = await scheduler.ChatAsync(
+            profile.Family,
+            messages,
+            tools: null,
+            new LlmRequestOptions { MaxTokens = request.MaxTokens, Temperature = request.Temperature },
+            http.RequestAborted);
+        if (result.IsFailure)
+            return Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.BackendUnavailable, result.Error);
+
+        return Results.Json(
+            new CompleteResponse
+            {
+                Text = result.Value!.Content ?? "",
+                Usage = TurnManager.UsageOf(result.Value.Usage),
+            },
+            AgentContractsJsonContext.Default.CompleteResponse);
+    }
+
+    // ---- shared -------------------------------------------------------------------------------
+
+    private static async Task<T?> ReadAsync<T>(HttpContext http, JsonTypeInfo<T> typeInfo) where T : class
+    {
+        try
+        {
+            return await JsonSerializer.DeserializeAsync(http.Request.Body, typeInfo, http.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static IResult Refusal(int status, string error, string? message = null, IReadOnlyList<string>? problems = null) =>
+        Results.Json(
+            new HarnessError { Error = error, Message = message, Problems = problems },
+            AgentContractsJsonContext.Default.HarnessError,
+            statusCode: status);
+}

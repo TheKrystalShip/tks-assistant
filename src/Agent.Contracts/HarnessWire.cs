@@ -1,0 +1,411 @@
+using System.Text.Json;
+
+namespace TheKrystalShip.Agent.Contracts;
+
+// The bodies and frames a plugin and the harness exchange once a profile is registered. They follow
+// the compatibility rule of PluginProfile: a reader ignores every property it does not know, and a
+// field added to any type has a default that means "as before". The members have public setters for the
+// reason the profile's do. docs/harness-protocol.md is the prose of this contract.
+
+/// <summary>The paths of the harness's routes, so a plugin's client and the harness cannot disagree on one.</summary>
+public static class HarnessRoutes
+{
+    /// <summary><c>GET</c>: whether the harness is up. The one route that needs no key.</summary>
+    public const string Health = "/health";
+
+    /// <summary><c>POST</c>: opens a turn and answers with its event stream.</summary>
+    public const string Turns = "/turns";
+
+    /// <summary><c>POST</c>: a completion with no tools.</summary>
+    public const string Complete = "/complete";
+
+    /// <summary><c>PUT</c>: registers the plugin's profile.</summary>
+    public static string Profile(string plugin) => $"/profiles/{Uri.EscapeDataString(plugin)}";
+
+    /// <summary><c>GET</c>: reattaches to a turn's stream, replaying the frames after <paramref name="after"/>.</summary>
+    public static string Events(string turnId, long after = 0) =>
+        $"/turns/{Uri.EscapeDataString(turnId)}/events?after={after}";
+
+    /// <summary><c>DELETE</c>: cancels a turn.</summary>
+    public static string Turn(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}";
+
+    /// <summary><c>POST</c>: answers a tool call.</summary>
+    public static string ToolResult(string turnId, string callId) =>
+        $"/turns/{Uri.EscapeDataString(turnId)}/tools/{Uri.EscapeDataString(callId)}";
+
+    /// <summary><c>POST</c>: reports progress of a tool call that is still running.</summary>
+    public static string ToolProgress(string turnId, string callId) => ToolResult(turnId, callId) + "/progress";
+
+    /// <summary><c>GET</c>: the tool calls a turn is waiting on.</summary>
+    public static string Pending(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}/pending";
+}
+
+/// <summary>The error codes of a refusal body (<see cref="HarnessError.Error"/>).</summary>
+public static class HarnessErrors
+{
+    /// <summary>The key is missing or unknown.</summary>
+    public const string Unauthorized = "unauthorized";
+
+    /// <summary>The route names a plugin other than the key's.</summary>
+    public const string Forbidden = "forbidden";
+
+    /// <summary>The profile hash is not registered; the plugin registers its profile and tries again.</summary>
+    public const string ProfileUnknown = "profile-unknown";
+
+    /// <summary>The profile failed validation; <see cref="HarnessError.Problems"/> names each fault.</summary>
+    public const string ProfileInvalid = "profile-invalid";
+
+    /// <summary>The request body is missing a required field or holds an unusable one.</summary>
+    public const string BadRequest = "bad-request";
+
+    /// <summary>Too many turns already wait on the conversation.</summary>
+    public const string QueueFull = "queue-full";
+
+    /// <summary>No such turn, or the turn belongs to another plugin.</summary>
+    public const string TurnUnknown = "turn-unknown";
+
+    /// <summary>No such tool call on the turn.</summary>
+    public const string CallUnknown = "call-unknown";
+
+    /// <summary>The call is no longer waiting for an answer: it was answered, timed out or its turn ended.</summary>
+    public const string CallClosed = "call-closed";
+
+    /// <summary>The model backend could not serve the request.</summary>
+    public const string BackendUnavailable = "backend-unavailable";
+
+    /// <summary>The harness has no base prompt to build the profile's prompt on; an operator has to repair the install.</summary>
+    public const string PromptUnavailable = "prompt-unavailable";
+}
+
+/// <summary>The body of every refusal the harness answers.</summary>
+public sealed record HarnessError
+{
+    /// <summary>One of <see cref="HarnessErrors"/>.</summary>
+    public string Error { get; set; } = "";
+
+    /// <summary>Each fault of a request that failed validation; absent otherwise.</summary>
+    public IReadOnlyList<string>? Problems { get; set; }
+
+    /// <summary>A sentence for a log; a plugin acts on <see cref="Error"/>.</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>The answer to registering a profile.</summary>
+public sealed record ProfileRegistered
+{
+    /// <summary>The profile's content hash: what a plugin names it by when it opens a turn.</summary>
+    public string Hash { get; set; } = "";
+}
+
+/// <summary>The person a turn is for, as the plugin has verified them.</summary>
+public sealed record TurnPerson
+{
+    /// <summary>The tks-auth subject. Memory is keyed by it.</summary>
+    public string Subject { get; set; } = "";
+
+    /// <summary>For display and attribution only; never authority.</summary>
+    public string DisplayName { get; set; } = "";
+}
+
+/// <summary>A named block of live state the plugin sends with a turn.</summary>
+public sealed record ContextBlock
+{
+    /// <summary>What the block is, as the model reads it: <c>servers</c>, <c>now-playing</c>.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The block's text.</summary>
+    public string Text { get; set; } = "";
+}
+
+/// <summary>What this turn chooses for itself.</summary>
+public sealed record TurnSwitches
+{
+    /// <summary>Whether the model reasons before answering; absent uses the harness's default.</summary>
+    public bool? Think { get; set; }
+
+    /// <summary>Whether the reply is about to be spoken aloud, which asks for short plain sentences.</summary>
+    public bool? VoiceStyle { get; set; }
+}
+
+/// <summary>The body of <c>POST /turns</c>.</summary>
+public sealed record TurnRequest
+{
+    /// <summary>
+    /// A key the plugin makes up for this message. Sending the same one again does not start a second
+    /// turn; it reattaches to the first.
+    /// </summary>
+    public string MessageId { get; set; } = "";
+
+    /// <summary>The <see cref="ProfileRegistered.Hash"/> the turn runs under.</summary>
+    public string ProfileHash { get; set; } = "";
+
+    /// <summary>The plugin's own id for the conversation; the harness files the history under the plugin and this.</summary>
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>Who asked.</summary>
+    public TurnPerson Person { get; set; } = new();
+
+    /// <summary>What was asked.</summary>
+    public string Prompt { get; set; } = "";
+
+    /// <summary>Live state for this turn only; never recorded in the conversation.</summary>
+    public IReadOnlyList<ContextBlock> Context { get; set; } = [];
+
+    /// <summary>The turn's switches.</summary>
+    public TurnSwitches Switches { get; set; } = new();
+}
+
+/// <summary>Token accounting for a model call, in tokens.</summary>
+public sealed record TurnUsage
+{
+    public int PromptTokens { get; set; }
+    public int ResponseTokens { get; set; }
+    public int UsedTokens { get; set; }
+    public int ContextWindow { get; set; }
+    public int RemainingTokens { get; set; }
+}
+
+/// <summary>The names of the frames, in the SSE <c>event:</c> line and the in-band <c>type</c>.</summary>
+public static class FrameTypes
+{
+    public const string TurnAdmitted = "turn.admitted";
+    public const string TextDelta = "text.delta";
+    public const string ThinkingDelta = "thinking.delta";
+    public const string ContextCompacting = "context.compacting";
+    public const string ToolCalled = "tool.called";
+    public const string ToolProgress = "tool.progress";
+    public const string ToolSuccess = "tool.success";
+    public const string ToolFailed = "tool.failed";
+    public const string TurnFinal = "turn.final";
+    public const string TurnError = "turn.error";
+    public const string Heartbeat = "heartbeat";
+    public const string LogGap = "log.gap";
+}
+
+/// <summary>
+/// One frame of a turn's event stream. Every frame carries its <see cref="Seq"/> and a <see cref="Type"/>
+/// equal to the SSE event name. A reader keys on the event name, then reads the data as the frame type
+/// that name stands for.
+/// </summary>
+public abstract record HarnessFrame
+{
+    /// <summary>
+    /// The frame's position in its turn, from 1, increasing by one. A reader that reattaches asks for the
+    /// frames after the last <see cref="Seq"/> it saw. A heartbeat repeats the latest one.
+    /// </summary>
+    public long Seq { get; set; }
+
+    /// <summary>The frame's name (<see cref="FrameTypes"/>).</summary>
+    public abstract string Type { get; }
+}
+
+/// <summary><c>turn.admitted</c> — the first frame of a turn.</summary>
+public sealed record TurnAdmittedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TurnAdmitted;
+
+    /// <summary>The id of the turn: what its other routes are addressed by.</summary>
+    public string TurnId { get; set; } = "";
+}
+
+/// <summary><c>text.delta</c> — one slice of the reply.</summary>
+public sealed record TextDeltaFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TextDelta;
+    public string Text { get; set; } = "";
+}
+
+/// <summary><c>thinking.delta</c> — one slice of the model's reasoning.</summary>
+public sealed record ThinkingDeltaFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.ThinkingDelta;
+    public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// <c>context.compacting</c> — the context is being reduced to fit the window: <c>clearing</c> (old tool
+/// outputs replaced with a placeholder) or <c>summarizing</c> (a model call, announced before it runs).
+/// </summary>
+public sealed record CompactingFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.ContextCompacting;
+    public string Stage { get; set; } = "";
+}
+
+/// <summary>
+/// <c>tool.called</c> — the model called one of the plugin's tools. The plugin runs it as the person
+/// who opened the turn and answers with <see cref="ToolResultPost"/>.
+/// </summary>
+public sealed record ToolCalledFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.ToolCalled;
+
+    /// <summary>Names the call: its answer and its progress are posted to it.</summary>
+    public string CallId { get; set; } = "";
+
+    public string Tool { get; set; } = "";
+
+    /// <summary>The arguments the model sent, as a JSON object that satisfies the tool's schema.</summary>
+    public JsonElement Arguments { get; set; }
+}
+
+/// <summary><c>tool.progress</c> — a running tool reported a step.</summary>
+public sealed record ToolProgressFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.ToolProgress;
+    public string CallId { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// <c>tool.success</c> — a tool finished. Sent for every tool, the harness's own included.
+/// <see cref="Text"/> is what the model was given; <see cref="Card"/> is the structured result a
+/// surface draws, passed through untouched.
+/// </summary>
+public sealed record ToolSuccessFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.ToolSuccess;
+    public string CallId { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public string Text { get; set; } = "";
+    public JsonElement? Card { get; set; }
+    public long DurationMs { get; set; }
+}
+
+/// <summary>
+/// <c>tool.failed</c> — a tool failed, was refused, or was not answered in time. The same fields as
+/// <see cref="ToolSuccessFrame"/>; <see cref="Text"/> is the error the model read.
+/// </summary>
+public sealed record ToolFailedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.ToolFailed;
+    public string CallId { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public string Text { get; set; } = "";
+    public JsonElement? Card { get; set; }
+    public long DurationMs { get; set; }
+}
+
+/// <summary><c>turn.final</c> — the turn ended with a reply. Terminal.</summary>
+public sealed record TurnFinalFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TurnFinal;
+
+    /// <summary>The whole reply. Empty when the turn ended on a tool result that set <c>terminate</c> and wrote nothing.</summary>
+    public string Text { get; set; } = "";
+
+    /// <summary>The producing call's token accounting; absent when the backend reported none.</summary>
+    public TurnUsage? Usage { get; set; }
+
+    /// <summary>The id the turn was recorded under in the conversation; 0 when it could not be recorded.</summary>
+    public long RecordId { get; set; }
+}
+
+/// <summary>
+/// <c>turn.error</c> — the turn ended without a reply. Terminal. <see cref="Code"/> is
+/// <c>assistant_failed</c> when the loop or the model failed and <c>cancelled</c> when the turn was
+/// cancelled.
+/// </summary>
+public sealed record TurnErrorFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TurnError;
+    public string Code { get; set; } = "";
+    public string Message { get; set; } = "";
+}
+
+/// <summary><c>heartbeat</c> — nothing happened for a while. Not part of the turn's log.</summary>
+public sealed record HeartbeatFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.Heartbeat;
+}
+
+/// <summary>
+/// <c>log.gap</c> — a reattach asked for frames the bounded log no longer holds. The frames after this
+/// one start at <see cref="FirstSeq"/>; this frame's own <see cref="HarnessFrame.Seq"/> is the one before it.
+/// </summary>
+public sealed record LogGapFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.LogGap;
+
+    /// <summary>The oldest frame the log still holds.</summary>
+    public long FirstSeq { get; set; }
+}
+
+/// <summary>The body of <c>POST /turns/{turnId}/tools/{callId}</c>: the plugin's answer to a call.</summary>
+public sealed record ToolResultPost
+{
+    /// <summary>What the model reads.</summary>
+    public string Text { get; set; } = "";
+
+    /// <summary>A structured result for the surface; opaque JSON, never shown to the model.</summary>
+    public JsonElement? Card { get; set; }
+
+    /// <summary>Whether the call failed. The model reads <see cref="Text"/> either way.</summary>
+    public bool IsError { get; set; }
+
+    /// <summary>
+    /// Whether the turn ends once the round this call belongs to is over. It ends when every result of
+    /// the round sets it.
+    /// </summary>
+    public bool Terminate { get; set; }
+
+    /// <summary>How long the tool ran, as the plugin measured it; absent uses the harness's own measurement.</summary>
+    public long? DurationMs { get; set; }
+}
+
+/// <summary>The body of <c>POST /turns/{turnId}/tools/{callId}/progress</c>.</summary>
+public sealed record ToolProgressPost
+{
+    /// <summary>The step, for a surface to show.</summary>
+    public string Text { get; set; } = "";
+}
+
+/// <summary>A tool call the turn is waiting on.</summary>
+public sealed record PendingToolCall
+{
+    public string CallId { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public JsonElement Arguments { get; set; }
+
+    /// <summary>The seconds left before the harness answers the call itself, counted from the latest progress.</summary>
+    public int SecondsRemaining { get; set; }
+}
+
+/// <summary>The answer to <c>GET /turns/{turnId}/pending</c>.</summary>
+public sealed record PendingToolCalls
+{
+    public IReadOnlyList<PendingToolCall> Calls { get; set; } = [];
+}
+
+/// <summary>One message of a completion request.</summary>
+public sealed record CompleteMessage
+{
+    /// <summary><c>system</c>, <c>user</c> or <c>assistant</c>.</summary>
+    public string Role { get; set; } = "user";
+
+    public string Content { get; set; } = "";
+}
+
+/// <summary>The body of <c>POST /complete</c>.</summary>
+public sealed record CompleteRequest
+{
+    /// <summary>The profile whose prompt family serves the request.</summary>
+    public string ProfileHash { get; set; } = "";
+
+    public IReadOnlyList<CompleteMessage> Messages { get; set; } = [];
+
+    /// <summary>The most tokens the reply may run to; absent leaves it unbounded.</summary>
+    public int? MaxTokens { get; set; }
+
+    /// <summary>Sampling temperature; absent uses the model's own.</summary>
+    public double? Temperature { get; set; }
+}
+
+/// <summary>The answer to <c>POST /complete</c>.</summary>
+public sealed record CompleteResponse
+{
+    public string Text { get; set; } = "";
+
+    public TurnUsage? Usage { get; set; }
+}

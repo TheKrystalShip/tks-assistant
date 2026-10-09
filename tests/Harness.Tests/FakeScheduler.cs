@@ -1,0 +1,147 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+
+using TheKrystalShip.Llm.Backends.Scheduling;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Tests;
+
+/// <summary>One request the model was sent.</summary>
+internal sealed record ModelRequest(
+    string? Family,
+    IReadOnlyList<LlmMessage> Messages,
+    IReadOnlyList<LlmToolDefinition>? Tools,
+    LlmRequestOptions? Options);
+
+/// <summary>A scripted answer to one model request.</summary>
+internal delegate IAsyncEnumerable<LlmStreamChunk> ModelStep(ModelRequest request, CancellationToken ct);
+
+/// <summary>What the model says, step by step.</summary>
+internal static class Steps
+{
+    private static readonly LlmUsage Usage = new(100, 20, 4096);
+
+    /// <summary>A reply written in <paramref name="pieces"/> deltas.</summary>
+    public static ModelStep Say(string text, int pieces = 1) => (_, _) => SayAsync(text, pieces);
+
+    /// <summary>One round of tool calls, each given as a tool name and its JSON arguments.</summary>
+    public static ModelStep Call(params (string Tool, string Json)[] calls) => (_, _) =>
+        One(new LlmStreamChunk(
+            null, [.. calls.Select(c => new LlmToolCall(new Tool(c.Tool), ToolArguments.Parse(c.Json)))], false),
+            new LlmStreamChunk(null, null, true, Usage));
+
+    /// <summary>A model that never answers; <paramref name="cancelled"/> is set when the request is cancelled.</summary>
+    public static ModelStep Hang(TaskCompletionSource? cancelled = null) => (_, ct) => HangAsync(cancelled, ct);
+
+    private static async IAsyncEnumerable<LlmStreamChunk> SayAsync(string text, int pieces)
+    {
+        var size = Math.Max(1, text.Length / Math.Max(1, pieces));
+        for (var at = 0; at < text.Length; at += size)
+            yield return new LlmStreamChunk(text.Substring(at, Math.Min(size, text.Length - at)), null, false);
+        yield return new LlmStreamChunk(null, null, true, Usage);
+        await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<LlmStreamChunk> One(params LlmStreamChunk[] chunks)
+    {
+        foreach (var chunk in chunks)
+            yield return chunk;
+        await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<LlmStreamChunk> HangAsync(
+        TaskCompletionSource? cancelled, [EnumeratorCancellation] CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            cancelled?.TrySetResult();
+            throw;
+        }
+
+        yield break;
+    }
+}
+
+/// <summary>The scheduler the harness is built over in tests: it answers from a script and keeps what it was asked.</summary>
+internal sealed class FakeScheduler : IBackendScheduler
+{
+    private readonly ConcurrentQueue<ModelStep> _steps = new();
+    private readonly SemaphoreSlim _warmed = new(0);
+
+    public ConcurrentQueue<ModelRequest> Requests { get; } = new();
+
+    public ConcurrentQueue<(string Family, string SystemPrompt, IReadOnlyList<LlmToolDefinition>? Tools)> Warmups { get; } = new();
+
+    public ConcurrentQueue<ModelRequest> Completions { get; } = new();
+
+    public string CompletionText { get; set; } = "a completion";
+
+    public string? CompletionFailure { get; set; }
+
+    public void Enqueue(params ModelStep[] steps)
+    {
+        foreach (var step in steps)
+            _steps.Enqueue(step);
+    }
+
+    public Task WaitForWarmupAsync() => _warmed.WaitAsync(TimeSpan.FromSeconds(10));
+
+    /// <summary>Waits until the model has been sent <paramref name="count"/> requests.</summary>
+    public async Task WaitForRequestsAsync(int count)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (Requests.Count < count)
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException($"The model was sent {Requests.Count} request(s), not {count}.");
+            await Task.Delay(10);
+        }
+    }
+
+    public Task<Result<LlmResponse>> ChatAsync(
+        string? family,
+        IReadOnlyList<LlmMessage> messages,
+        IReadOnlyList<LlmToolDefinition>? tools = null,
+        LlmRequestOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        Completions.Enqueue(new ModelRequest(family, [.. messages], tools, options));
+        return Task.FromResult(CompletionFailure is { } failure
+            ? Result.Failure<LlmResponse>(failure)
+            : Result.Success(new LlmResponse(CompletionText, [], new LlmUsage(12, 3, 4096))));
+    }
+
+    public IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
+        string? family,
+        IReadOnlyList<LlmMessage> messages,
+        IReadOnlyList<LlmToolDefinition>? tools = null,
+        LlmRequestOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new ModelRequest(family, [.. messages], tools, options);
+        Requests.Enqueue(request);
+        var step = _steps.TryDequeue(out var next) ? next : Steps.Say("ok");
+        return step(request, cancellationToken);
+    }
+
+    public Task<Result<bool>> WarmAsync(
+        string family,
+        string systemPrompt,
+        IReadOnlyList<LlmToolDefinition>? tools = null,
+        LlmRequestOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        Warmups.Enqueue((family, systemPrompt, tools));
+        _warmed.Release();
+        return Task.FromResult(Result.Success(true));
+    }
+
+    public Task CheckBackendAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public SchedulerState State { get; } = new([], new Dictionary<string, int>(), 0, 0, 0, null);
+}

@@ -1,3 +1,5 @@
+using TheKrystalShip.Llm.Interfaces;
+
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
@@ -91,6 +93,26 @@ public sealed record AgentTurn
     /// </para>
     /// </remarks>
     public string? Context { get; init; }
+
+    /// <summary>
+    /// What is appended to the latest user message as the model receives it: the clock, a voice style,
+    /// a host's live blocks. Null appends nothing.
+    /// </summary>
+    /// <remarks>
+    /// Like <see cref="Context"/>, it follows the replayed history so the cached prefix survives, and it
+    /// is never recorded: the turn is stored with <see cref="UserPrompt"/> as written, so a later turn
+    /// does not replay a reading that stopped being true. Unlike <see cref="Context"/> it travels in
+    /// the user message and not in a system message, for chat templates that accept a system message
+    /// only first.
+    /// </remarks>
+    public string? Reminder { get; init; }
+
+    /// <summary>
+    /// Runs this turn's tool calls in place of the dispatcher the agent was built with. A host whose
+    /// tools are reached through the turn itself (a different caller for every turn) supplies one per
+    /// turn. Null uses the registered dispatcher.
+    /// </summary>
+    public IToolDispatcher? Dispatcher { get; init; }
 
     /// <summary>
     /// Tools the model may call this turn. This set IS the whitelist — the host

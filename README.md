@@ -1,30 +1,34 @@
 # tks-assistant
 
-The organization's assistant base: what an assistant that listens, thinks and answers is built from,
-belonging to no product in particular. A product's assistant is its system prompt, its tools and who
-its callers are, hosted on these packages. Several packages, one repository.
+The organization's assistant: one central service, the **harness** (`tks-assistant`), that every product
+reaches over HTTP, and the libraries it is built from. The harness owns everything an assistant is
+apart from its domain: the turn loop, the model backends and their slots, the base prompt, the
+conversations, skills and the reply guards. A product is a **plugin**: a thin service that registers
+its own prompt, tools and skills, fronts its people, and runs its own tools when the harness asks.
+Several projects, one repository.
 
-Each is consumed as a versioned `PackageReference` from the org feed
+## Projects
+
+| Project | What it is |
+|---|---|
+| `src/Harness` | The application: `tks-assistant`, the central assistant service. Ahead-of-time compiled; not a package. |
+| `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
+| `TheKrystalShip.Agent.Contracts` | The wire contract between the harness and its plugins: the profile a plugin registers, the turn request, the frames of a turn's stream, the tool result a plugin posts back and the completion request, with the source-generated JSON context both sides serialize them with. The package a plugin compiles against. |
+| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, handles for actions waiting on a person, memory tools and the command catalog. |
+| `TheKrystalShip.Agent.Service.Speech` | The voice: replies read aloud as they are written, and recordings transcribed, through a speech daemon. |
+| `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
+
+Libraries are consumed as versioned `PackageReference`s from the org feed
 (`https://nuget.pkg.github.com/TheKrystalShip/index.json`, keyed `github`). Nothing here references a
 sibling checkout, and nothing here knows what it is being used to talk about.
 
-## Packages
+Two contracts:
 
-| Package | What it is |
-|---|---|
-| `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, and the conversation it keeps. |
-| `TheKrystalShip.Agent.Contracts` | The wire contract between the assistant harness and its plugins: the profile a plugin registers, with its source-generated JSON context and content hash. |
-| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, handles for actions waiting on a person, memory tools and the command catalog. |
-| `TheKrystalShip.Agent.Service` | An assistant as an HTTP service: the turn engine and its stream, the conversations, the confirm channel, and what a person does around the conversation — memory, commands, notifications. |
-| `TheKrystalShip.Agent.Service.Speech` | The voice plugin: replies read aloud as they are written, and recordings transcribed, through a speech daemon. |
-| `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
-
-**`docs/wire-contract.md` is the contract every TheKrystalShip assistant serves** — the turn stream,
-the confirm channel, commands, memory, notifications, the event stream with the conversations, and the
-speech surface. A product's own additions are documented by that product.
-
-**A product's assistant is its own small service on these packages**: its system prompt and tools, who
-its callers are, what its turns say and what its confirmations do. Everything else is here.
+- **`docs/harness-protocol.md`** is the contract between a plugin and the harness: authentication,
+  profiles, turns, the frames of a turn's stream, tool calls, replay and cancellation.
+- **`docs/wire-contract.md`** is the contract every plugin serves to a browser or bot: the turn stream,
+  the confirm channel, commands, memory, notifications, the event stream with the conversations, and
+  the speech surface. A product's own additions are documented by that product.
 
 ## The model server
 
@@ -166,7 +170,7 @@ each request whether the request fits and, when it does not, what to drop.
   (`UserMessagesFraction` of the window). It replays behind a lead-in saying it is background, the
   latest user message is what to answer, and the tools are still available.
 - **Visible.** The loop emits `AgentEventKind.Compacting` (`clearing`, `summarizing`) before a
-  stage that costs time, so a surface shows the wait instead of stalling; Agent.Service carries it as
+  stage that costs time, so a surface shows the wait instead of stalling; the harness carries it as
   the `context.compacting` frame.
 - **Manual compaction.** `IConversationCompactor.CompactAsync` without a tail folds the whole replay
   through the same code; the `/compact` command and the compact route use it.
@@ -181,7 +185,7 @@ each request whether the request fits and, when it does not, what to drop.
 
 ### What the host supplies, per turn
 
-Everything in `AgentTurn` is policy, and all of it is the host's:
+Everything in `AgentTurn` is policy, and all of it is the host's (the harness, for a plugin's turn):
 
 | Field | What it is for |
 |---|---|
@@ -189,18 +193,22 @@ Everything in `AgentTurn` is policy, and all of it is the host's:
 | `PromptFamily` | The key naming this turn's prompt, which decides the slot it runs on. |
 | `SystemPrompt` | The standing instructions. Rendered ahead of the tool catalog, so it should change only when the instructions do. |
 | `Tools` | The tools offered this turn. The set is the whitelist. |
-| `Context` | What is true right now, sent after the replayed history and before the prompt, and never recorded. |
+| `Context` | What is true right now, sent as a system message after the replayed history and before the prompt, and never recorded. |
+| `Reminder` | The same kind of thing, appended to the latest user message instead, for a chat template that takes a system message only first. Never recorded. |
+| `Dispatcher` | Runs this turn's calls in place of the registered dispatcher, for a host whose tools are reached through the turn itself. |
 | `Gate` | Evaluated before each call is dispatched: allow it, or hand the model a refusal instead. |
 | `ReviewReply` | Evaluated on the finished reply: accept it, append to it, or re-prompt once. |
 
 **Where live state goes decides what a turn costs.** A backend reuses the computed prefix of a
 request up to the first token that differs from the last one. The system prompt comes before the
 catalog in the rendered request, so a room's position or an instance list written into it makes
-every turn prefill the catalog and the whole conversation again. `Context` is placed where the only
-thing after it is the prompt.
+every turn prefill the catalog and the whole conversation again. `Context` and `Reminder` are placed
+where the only thing after them is the prompt.
 
 A host also registers the `IToolDispatcher` that executes calls. It never throws: a failure is a
-result string the model can read and recover from.
+result string the model can read and recover from. A `ToolOutput` can say the turn is over
+(`Terminate`; the turn ends after a round in which every result says so) and how long the call took
+(`DurationMs`, when the dispatcher ran it somewhere the loop cannot time).
 
 ```csharp
 services.AddLocalLlm(configuration);                       // client, store, loop, compactor
@@ -325,97 +333,63 @@ field optional but the names:
 `PluginProfile.ContentHash()` identifies a profile by content, stable across property order and
 whitespace.
 
-## `TheKrystalShip.Agent.Service`
+## The harness
 
-An assistant as an HTTP service is the same on every product, so it is one package: the routes, their
-bodies and their refusal sentences are the contract's (`docs/wire-contract.md`), and an assistant differs
-only in what its turns say and what its confirmations do.
+`src/Harness` builds `tks-assistant`: an ASP.NET Core minimal-API application, compiled ahead of time,
+with source-generated JSON and options binding throughout. It listens on `127.0.0.1:8082` by default
+(`Harness:Listen`) and holds:
 
-**It never decides who a caller is or what they may do.** Every route asks the host's
-`IAssistantCallers`: who this request's caller is, which conversation it addresses (and so whose
-memory that is — a shared conversation owns its own), which of the caller's own chats an id names and
-the prefix they are stored under, which actions they hold, and who somebody is again from what was
-recorded when they staged an action, for the notification button that arrives with no session. One
-host answers from a cluster session and a replica of its authority, another from an access token's
-actions; this package works the same over either.
+- **The loop and the backends.** `TheKrystalShip.Llm`'s streaming loop over its scheduler: one slot per
+  profile's prompt family, warm-up on registration and after a backend restart (a timer asks the
+  backend whether it restarted, `Harness:BackendCheckInterval`), the pre-flight context budget.
+- **The profile registry.** Each plugin's profile, validated, keyed by plugin id and content hash.
+- **The prompt.** A base prompt per model family from the prompts directory beside the binary, the
+  plugin's appendix and the skills catalog, the same bytes every turn.
+- **The turns.** One at a time per conversation, each with a numbered, bounded log that a plugin
+  reattaches to and replays, and tool calls sent to the plugin as frames on the turn's own stream.
+- **The reply guards.** The per-message gate and the figures and action-claim checks, driven by the
+  profile's data.
+- **Conversations** in the SQLite file `Conversation:DatabasePath` names, filed under the plugin.
 
-```csharp
-services.AddLocalLlm(configuration);
-services.AddSingleton<IAssistantCallers, MyCallers>();
-services.AddSingleton<IAssistantTurnRunner, MyTurns>();                  // what a turn says, as frames
-services.AddSingleton<IAssistantConfirmations, MyConfirmations>();       // what a token redeems
-services.AddSingleton<IAssistantToolOffer, MyToolOffer>();               // what /tools lists
-services.AddAssistantTurns();
-services.AddAssistantCommands(
-    new ChatCommandCatalog([.. BaselineCommands.All("my:chat"), myOwnCommand]),
-    commands => commands.AddBaseline(clearSharedAction: "my:clear-shared")
-                        .Handle(myOwnCommand.Name, MyOwnCommandAsync));
-services.AddAssistantPush<MyHeldAction>();
-services.AddSingleton<IConfirmationPushHost<MyHeldAction>, MyPushHost>();
-services.AddAssistantSpeech("/run/my-speech/speech.sock");              // optional: the voice plugin
+Its routes, at a high level:
 
-app.MapAssistantTurns();                     // on whatever group the host authenticates
-app.MapAssistantConversations();
-app.MapAssistantConfirm();
-app.MapAssistantSpeech();
-app.MapAssistantMemory();
-app.MapAssistantCommands();
-app.MapAssistantPush<MyHeldAction>(open: app); // the button route is anonymous
+| Route | Purpose |
+|---|---|
+| `GET /health` | open |
+| `PUT /profiles/{plugin}` | register a plugin's profile |
+| `POST /turns` | open a turn; the response is its event stream |
+| `GET /turns/{turnId}/events` | reattach and replay |
+| `DELETE /turns/{turnId}` | cancel |
+| `POST /turns/{turnId}/tools/{callId}` and `.../progress` | answer a tool call, or report on it |
+| `GET /turns/{turnId}/pending` | the calls a turn waits on |
+| `POST /complete` | a completion with no tools |
+
+Every route but `/health` needs a plugin key (`Authorization: Bearer`), from a key file
+(`Harness:PluginKeysPath`) read again when it changes. The harness never sees a person's token and
+never decides what a person may do: the plugin fronts every route and refuses at execution.
+`docs/harness-protocol.md` holds the routes, frames, timeouts, idempotency and replay in full.
+
+The contract types are `TheKrystalShip.Agent.Contracts`; a plugin compiles against them.
+
+```bash
+dotnet run --project src/Harness                      # listens on 127.0.0.1:8082
+dotnet publish src/Harness -c Release -r linux-x64    # the ahead-of-time binary, prompts beside it
 ```
-
-Every `Map…` hands back its routes, so the host adds its own metadata — the action a route needs, an
-endpoint filter — without the package naming any.
-
-The routes file conversations and memories under `AssistantPluginOptions.Plugin`
-(`Assistant:Plugin`), the name of the plugin the host is.
-
-- **Turns.** A turn is a session, not a request: one at a time per conversation with up to three
-  waiting, the request that asked is only its first watcher, every other surface of that person can
-  attach to it, and a stop is a call any of them can make. The host's `IAssistantTurnRunner` produces
-  the frames once and the engine hands every watcher the same ones, a late or lagging watcher the
-  whole turn so far (`turn.attach`), and the event stream of every surface looking at that
-  conversation the rest. A running turn whose person has left every surface for a minute is stopped;
-  a request that would overflow the slot is fitted before it is sent, inside the turn. A product's
-  own frames pass through untouched. `IAssistantTurnRequests` is how a host reads a request beyond the
-  standard fields and what it answers a caller that asked for no stream; without one, the body's chat
-  id names the conversation and a buffered turn runs through the engine and is answered whole.
-- **Conversations.** The caller's own chats, listed with the switches standing on each, read back
-  whole with what still waits on them (`IAssistantPendingProposals`), hidden, rated per turn, and
-  compacted on demand — each change told to the caller's other surfaces.
-- **Confirm.** `IAssistantConfirmations` decides everything that can refuse before anything is
-  written, then hands over the work; the route answers it whole or streams its steps, a keep-alive and
-  a terminal `result`.
-- **Commands.** The catalog is the deployment's: the baseline commands' words are the library's and
-  the action they need is the host's, and a host adds its own and may leave any baseline one out. The
-  route checks the caller holds the command's action, reads a switch's `on`/`off`, resolves the
-  conversation, and runs the body; a listed command with no body is a `501`.
-- **Memory.** Read, written by hand and deleted under the owner the seam resolves, with the same
-  sanitising and the same refusals as the tools. A conversation the seam gives an empty owner keeps
-  no memory: `/memory` says so and the routes refuse.
-- **Notifications.** The device store and the per-device button handles live on the shared state
-  file; the VAPID pair is generated once and never again. `IConfirmationPushHost<T>` is everything
-  about the held action: where they wait, how one reads on a lock screen, whether the person may still
-  run it, and running it. The worker announces an action once its owner has been away from every
-  surface for `PresenceGraceSeconds`; the button route re-resolves the stager through the seam and asks
-  the host at the tap and again when the action runs, detached from the request, with the verdict
-  pushed back to the device that approved it. A host whose actions need a credential the button does
-  not carry sets `AssistantPushOptions.ConfirmUnavailable`: Confirm answers that sentence and leaves
-  the action waiting, and Cancel still works.
 
 ## `TheKrystalShip.Agent.Service.Speech`
 
-The voice plugin. `AddAssistantSpeech(socketPath)` points an assistant at a speech daemon through the
-`TheKrystalShip.Speech` client; without it the assistant answers `/speech` as one that neither hears nor
-speaks and never emits an audio frame.
+The voice. `AddAssistantSpeech(socketPath)` registers `ISpokenReplies` and `ISpokenWords` over a speech
+daemon through the `TheKrystalShip.Speech` client. Without them `NoSpokenReplies` and `NoSpokenWords`
+report themselves unavailable, so a surface hears nothing and speaks nothing.
 
 - **Read aloud while it is written.** A turn asked to be spoken has each sentence synthesised the moment
   it is complete, in order and one at a time, on its own task, so the first sentence plays while the
-  model writes the third and nothing the reader receives waits for it. The engine holds the turn's
-  `done` until the last sentence has been said. A sentence that fails is skipped: the reader has it as
+  model writes the third and nothing the reader receives waits for it. The last frame of the turn is
+  held until the last sentence has been said. A sentence that fails is skipped: the reader has it as
   text.
-- **Heard with the assistant's own names.** `/transcribe` primes the recogniser with what the host's
+- **Heard with the assistant's own names.** Recognition primes the recogniser with what an
   `IAssistantSpeechVocabulary` composes, read again every two minutes, and discards a transcript that is
-  only that priming coming back. A host without one primes nothing.
+  only that priming coming back. Without one nothing is primed.
 
 The Discord half of a voice — listening in a voice channel, waking on a trigger word — is
 `TheKrystalShip.Discord.Voice`, below.

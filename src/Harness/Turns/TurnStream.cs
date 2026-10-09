@@ -1,0 +1,114 @@
+using System.Text;
+using System.Text.Json;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Net.Http.Headers;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Harness.Turns;
+
+/// <summary>
+/// Writes a turn's log to one response as Server-Sent Events, from a position, and follows the turn
+/// until it ends or the reader goes away.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each frame is <c>id: &lt;seq&gt;</c>, <c>event: &lt;type&gt;</c> and <c>data: &lt;json&gt;</c>, where the
+/// data carries the same <c>type</c> and <c>seq</c>. A stream silent for the heartbeat interval carries
+/// a <c>heartbeat</c> frame, which has no id and is not in the log. The response is sent with
+/// <c>Cache-Control: no-cache, no-transform</c> and <c>X-Accel-Buffering: no</c> so a proxy does not hold
+/// frames back.
+/// </para>
+/// <para>
+/// The reader is attached to the turn before the headers are written. Leaving detaches it and nothing
+/// more: the turn belongs to the plugin that opened it, and goes on for the disconnect grace.
+/// </para>
+/// </remarks>
+internal static class TurnStream
+{
+    public static async Task WriteAsync(HttpContext http, HarnessTurn turn, long after, TimeSpan heartbeat)
+    {
+        var ct = http.RequestAborted;
+        using var listener = turn.Attach();
+
+        var response = http.Response;
+        response.StatusCode = StatusCodes.Status200OK;
+        response.ContentType = "text/event-stream";
+        response.Headers[HeaderNames.CacheControl] = "no-cache, no-transform";
+        response.Headers["X-Accel-Buffering"] = "no";
+        http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+        var cursor = after;
+        var lastWrite = Environment.TickCount64;
+        try
+        {
+            // The headers go out now, so a reader attached to a quiet turn knows it is attached.
+            await response.StartAsync(ct);
+            await response.Body.FlushAsync(ct);
+            while (true)
+            {
+                var read = turn.Read(cursor);
+                var wrote = false;
+
+                if (read.GapFirstSeq is { } first)
+                {
+                    var gap = new LogGapFrame { Seq = first - 1, FirstSeq = first };
+                    await WriteFrameAsync(response, gap.Type, gap.Seq, JsonSerializer.Serialize(gap, AgentContractsJsonContext.Default.LogGapFrame), ct);
+                    wrote = true;
+                }
+
+                foreach (var frame in read.Frames)
+                {
+                    await WriteFrameAsync(response, frame.Event, frame.Seq, frame.Json, ct);
+                    cursor = frame.Seq;
+                    wrote = true;
+                }
+
+                if (wrote)
+                {
+                    await response.Body.FlushAsync(ct);
+                    lastWrite = Environment.TickCount64;
+                }
+
+                if (read.Finished)
+                    return;
+
+                var silent = TimeSpan.FromMilliseconds(Environment.TickCount64 - lastWrite);
+                var wait = heartbeat > silent ? heartbeat - silent : TimeSpan.Zero;
+                using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var elapsed = Task.Delay(wait, waiting.Token);
+                var done = await Task.WhenAny(read.Changed, elapsed);
+                await waiting.CancelAsync();
+                ct.ThrowIfCancellationRequested();
+
+                if (done == elapsed && !read.Changed.IsCompleted)
+                {
+                    var beat = new HeartbeatFrame { Seq = turn.LastSeq };
+                    await WriteFrameAsync(
+                        response, beat.Type, null, JsonSerializer.Serialize(beat, AgentContractsJsonContext.Default.HeartbeatFrame), ct);
+                    await response.Body.FlushAsync(ct);
+                    lastWrite = Environment.TickCount64;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The reader went away. The turn is not ours to end; it stays for the disconnect grace.
+        }
+        catch (IOException)
+        {
+            // The connection broke mid-write; the same as the reader leaving.
+        }
+    }
+
+    private static Task WriteFrameAsync(HttpResponse response, string name, long? seq, string json, CancellationToken ct)
+    {
+        var text = new StringBuilder();
+        if (seq is not null)
+            text.Append("id: ").Append(seq.Value).Append('\n');
+        text.Append("event: ").Append(name).Append("\ndata: ").Append(json).Append("\n\n");
+        return response.Body.WriteAsync(Encoding.UTF8.GetBytes(text.ToString()), ct).AsTask();
+    }
+}

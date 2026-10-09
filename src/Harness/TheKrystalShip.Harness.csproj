@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Harness</RootNamespace>
+    <AssemblyName>tks-assistant</AssemblyName>
+
+    <!-- An application, not a package: nothing here is published to a feed. The binary is ahead-of-time
+         compiled and keeps the analyzers at zero. Routes go through the request-delegate generator,
+         options bind through the configuration binding generator, and every body is read and written
+         through a source-generated context, so there is no reflection fallback to fall back on. -->
+    <PublishAot>true</PublishAot>
+    <IsPackable>false</IsPackable>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <Version>1.0.0-dev</Version>
+    <Authors>Heisenberg</Authors>
+    <NeutralLanguage>en</NeutralLanguage>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Harness.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agent\TheKrystalShip.Agent.csproj" />
+    <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
+    <ProjectReference Include="..\Llm\TheKrystalShip.Llm.csproj" />
+  </ItemGroup>
+
+  <!-- The base prompts sit beside the binary, where the operator can read and tune them. -->
+  <ItemGroup>
+    <Content Include="prompts\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

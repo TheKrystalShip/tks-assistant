@@ -3,6 +3,75 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.0.0-dev
+
+The central assistant service, `src/Harness`, binary `tks-assistant`. An application: nothing here is
+published to a feed. The protocol is `docs/harness-protocol.md`.
+
+- ASP.NET Core minimal APIs, ahead-of-time compiled, source-generated JSON and options binding.
+  Listens on `127.0.0.1:8082` (`Harness:Listen`).
+- **Plugin authentication.** A bearer key identifies the plugin; the keys are read from
+  `Harness:PluginKeysPath` (`<plugin-id> <key>` per line, `#` comments) and again whenever the file
+  changes. An unknown key is `401`, a route naming another plugin `403`, and `GET /health` is open.
+- **Profiles.** `PUT /profiles/{plugin}` validates a `PluginProfile` with `ProfileValidator` against the
+  harness's reserved tool names, stores it in memory under its content hash and answers the hash.
+  Registering a hash already held changes nothing. A new profile's prompt family (`<plugin>:<hash>`) is
+  warmed through the scheduler in the background.
+- **Prompt composition.** `PromptComposer` builds the system prompt (the base prompt chosen by matching
+  the backend's model id against `Harness:BasePrompts`, the plugin's appendix in
+  `<plugin name="...">`, the skills catalog) and the tool list (base tools, then the profile's
+  non-deferred tools in order), the same bytes every turn for a profile and model. `prompts/base.default.md`
+  and `prompts/base.gemma.md` sit beside the binary. Per-turn content (the clock, the voice style,
+  the plugin's context blocks, `IReminderSource`s) is a reminder block on the latest user message.
+- **Turns.** `POST /turns` opens a turn and answers its event stream; the caller's `messageId` makes the
+  request idempotent, a conversation runs one turn at a time, and an unknown profile hash is
+  `409 profile-unknown`. Every frame is numbered and kept in a bounded log
+  (`Harness:MaxLogFrames`, `Harness:LogRetention`); `GET /turns/{id}/events?after=<seq>` reattaches and
+  replays, with `log.gap` when the log no longer holds what was asked for. The stream carries a
+  heartbeat when quiet. A turn with no listener is cancelled after `Harness:DisconnectGrace`;
+  `DELETE /turns/{id}` cancels it.
+- **Tool calls** travel as `tool.called` frames on the turn's stream; the plugin posts the result to
+  `/turns/{id}/tools/{callId}` (`text`, `card`, `isError`, `terminate`, `durationMs`) and reports
+  progress to `.../progress`. Timeouts are idle-based, per tool (`timeoutSeconds`) or
+  `Harness:DefaultToolTimeout`. `GET /turns/{id}/pending` lists unanswered calls. The harness's own tools
+  (`use_skill`) run in process.
+- `POST /complete` is a completion with no tools on the profile's prompt family.
+- Conversation, memory, command, confirmation, notification and speech routes are not served by the
+  harness.
+
+## TheKrystalShip.Agent.Contracts 1.1.0
+
+- The harness protocol's types: `TurnRequest` (with `TurnPerson`, `ContextBlock`, `TurnSwitches`), the
+  frames (`HarnessFrame` and its subtypes, named by `FrameTypes`), `ToolResultPost`, `ToolProgressPost`,
+  `PendingToolCalls`, `CompleteRequest` and `CompleteResponse`, `ProfileRegistered`, `HarnessError` with
+  `HarnessErrors`, and `HarnessRoutes`. `AgentContractsJsonContext` serializes all of them.
+
+## TheKrystalShip.Llm 4.1.0
+
+- `AgentTurn.Dispatcher` runs a turn's tool calls in place of the registered dispatcher.
+- `AgentTurn.Reminder` is appended to the latest user message as the model receives it and is never
+  recorded.
+- `ToolOutput.Terminate`: a round in which every result sets it ends the turn after that round, with the
+  reply text written so far (possibly empty) as the final text.
+- `ToolOutput.DurationMs` is a dispatcher's own measure of a call; the loop measures when it is null.
+  `AgentEvent.ToolDurationMs` carries the duration on the tool-result event.
+
+## TheKrystalShip.Agent.Service.Speech 2.0.0
+
+- **Breaking:** the seams (`ISpokenReplies`, `ISpokenReply`, `ISpokenWords`, `NoSpokenReplies`,
+  `NoSpokenWords`) are defined in this package, and a recording is heard for a `SpeechSubject` (the
+  tks-auth subject and a display name) where it was heard for an `AssistantCaller`.
+  `IAssistantSpeechVocabulary.ComposeAsync` takes the same. The package no longer references
+  `TheKrystalShip.Agent.Service`.
+
+## TheKrystalShip.Agent.Service
+
+- Ends at 2.1.0: the package is folded into the harness. Its product-hosted seams (`IAssistantCallers`,
+  `IAssistantTurnRunner`, `IAssistantTurnRequests`, `IAssistantConfirmations`, the confirm and push
+  routes) are gone, and the turn registry, session and event writing are the harness's `TurnManager`,
+  `HarnessTurn` and `TurnStream`. Its conversation, memory, command and speech routes were keyed by the
+  product's callers and are not carried over.
+
 ## TheKrystalShip.Llm 4.0.0
 
 - A request is fitted to its slot's window before it is sent. `ContextFitter` estimates the request's

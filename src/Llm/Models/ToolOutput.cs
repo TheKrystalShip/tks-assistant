@@ -24,7 +24,18 @@ namespace TheKrystalShip.Llm.Models;
 /// and an analysis read failures from it rather than from the text. The loop sets it on the results it
 /// writes itself; a dispatcher sets it on a failure it reports, usually through <see cref="Failure"/>.
 /// </param>
-public sealed record ToolOutput(string Summary, JsonElement? Data = null, bool IsError = false)
+/// <param name="Terminate">
+/// Whether the turn ends once this call's round is over. The turn ends when every result of a round
+/// sets it; one result that does not keeps the turn going. A tool whose result is the whole answer
+/// (a surface that renders the card itself) sets it.
+/// </param>
+/// <param name="DurationMs">
+/// How long the call ran, as the dispatcher measured it, for a dispatcher that runs the tool somewhere
+/// the loop cannot time (the tool's own process). Null leaves the loop's own measurement of the
+/// dispatch standing.
+/// </param>
+public sealed record ToolOutput(
+    string Summary, JsonElement? Data = null, bool IsError = false, bool Terminate = false, long? DurationMs = null)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

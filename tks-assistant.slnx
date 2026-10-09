@@ -1,12 +1,12 @@
 <Solution>
   <Project Path="src/Agent/TheKrystalShip.Agent.csproj" />
   <Project Path="src/Agent.Contracts/TheKrystalShip.Agent.Contracts.csproj" />
-  <Project Path="src/Agent.Service/TheKrystalShip.Agent.Service.csproj" />
   <Project Path="src/Agent.Service.Speech/TheKrystalShip.Agent.Service.Speech.csproj" />
   <Project Path="src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
+  <Project Path="src/Harness/TheKrystalShip.Harness.csproj" />
   <Project Path="src/Llm/TheKrystalShip.Llm.csproj" />
   <Project Path="tests/Agent.Tests/Agent.Tests.csproj" />
-  <Project Path="tests/Agent.Service.Tests/Agent.Service.Tests.csproj" />
   <Project Path="tests/Discord.Voice.Tests/Discord.Voice.Tests.csproj" />
+  <Project Path="tests/Harness.Tests/Harness.Tests.csproj" />
   <Project Path="tests/Llm.Tests/Llm.Tests.csproj" />
 </Solution>

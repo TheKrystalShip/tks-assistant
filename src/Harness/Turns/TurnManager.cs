@@ -1,0 +1,307 @@
+using System.Collections.Concurrent;
+
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Agent.Profiles;
+using TheKrystalShip.Agent.Replies;
+using TheKrystalShip.Agent.Skills;
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Turns;
+
+/// <summary>What asking for a turn came to.</summary>
+/// <param name="Turn">The turn, new or the one the message id had already opened; null when refused.</param>
+/// <param name="Created">Whether this request started the turn.</param>
+/// <param name="QueueFull">Whether the turn was refused because too many already wait on its conversation.</param>
+internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool QueueFull);
+
+/// <summary>
+/// The turns of every plugin: admitting them, running them and keeping their logs for a while after.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>A message id opens one turn.</b> Asking again with the id of a turn still held answers with that
+/// turn. The ids are held as long as the turn's log, <see cref="HarnessOptions.LogRetention"/> after the
+/// turn ends.
+/// </para>
+/// <para>
+/// <b>A conversation runs one turn at a time.</b> The model answers into a single history, and two turns
+/// against it would each read a context the other has not written yet. A turn behind another waits, up
+/// to <see cref="HarnessOptions.MaxQueuedTurnsPerConversation"/> of them; past that a new turn is refused.
+/// </para>
+/// <para>
+/// A turn runs on its own, whether or not a stream is attached; it is cancelled when asked to be, or when
+/// its stream has been gone for the disconnect grace.
+/// </para>
+/// </remarks>
+internal sealed class TurnManager : IDisposable
+{
+    private readonly HarnessOptions _options;
+    private readonly ILlmAgent _agent;
+    private readonly IConversationStore _store;
+    private readonly TurnReminder _reminder;
+    private readonly LlmBackendOptions _backend;
+    private readonly ILogger<TurnManager> _logger;
+    private readonly ILogger<HarnessTurn> _turnLogger;
+
+    private readonly Lock _admit = new();
+    private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, HarnessTurn> _byMessage = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Lane> _lanes = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _shutdown = new();
+
+    public TurnManager(
+        IOptions<HarnessOptions> options,
+        ILlmAgent agent,
+        IConversationStore store,
+        TurnReminder reminder,
+        IOptions<LlmBackendOptions> backend,
+        ILogger<TurnManager> logger,
+        ILogger<HarnessTurn> turnLogger)
+    {
+        _options = options.Value;
+        _agent = agent;
+        _store = store;
+        _reminder = reminder;
+        _backend = backend.Value;
+        _logger = logger;
+        _turnLogger = turnLogger;
+    }
+
+    /// <summary>One conversation's running turn and the ones waiting behind it.</summary>
+    private sealed class Lane
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public int Count;
+    }
+
+    /// <summary>The turn <paramref name="plugin"/> opened with <paramref name="messageId"/>, if its log is still held.</summary>
+    public HarnessTurn? FindByMessage(string plugin, string messageId) =>
+        _byMessage.GetValueOrDefault(MessageKey(plugin, messageId));
+
+    /// <summary>The turn <paramref name="turnId"/> of <paramref name="plugin"/>; a turn of another plugin is not found.</summary>
+    public HarnessTurn? Find(string plugin, string turnId) =>
+        _byId.TryGetValue(turnId, out var turn) && string.Equals(turn.Plugin, plugin, StringComparison.Ordinal)
+            ? turn
+            : null;
+
+    /// <summary>Opens a turn, or answers with the one the message id already opened.</summary>
+    public Admission Admit(string plugin, TurnRequest request, RegisteredProfile profile)
+    {
+        HarnessTurn turn;
+        Lane lane;
+        lock (_admit)
+        {
+            if (_byMessage.TryGetValue(MessageKey(plugin, request.MessageId), out var existing))
+                return new Admission(existing, false, false);
+
+            var laneKey = $"{plugin}\n{request.ConversationId}";
+            if (!_lanes.TryGetValue(laneKey, out lane!))
+                _lanes[laneKey] = lane = new Lane();
+            if (lane.Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
+            {
+                if (lane.Count == 0)
+                    _lanes.Remove(laneKey);
+                return new Admission(null, false, true);
+            }
+
+            lane.Count++;
+            turn = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger);
+            _byId[turn.Id] = turn;
+            _byMessage[MessageKey(plugin, request.MessageId)] = turn;
+        }
+
+        // The first frame is written before the run starts, so a stream attached from the start of the
+        // log opens with it whenever it is read.
+        turn.Publish(new TurnAdmittedFrame { TurnId = turn.Id });
+        turn.Start();
+        _ = Task.Run(() => RunAsync(turn, lane));
+        return new Admission(turn, true, false);
+    }
+
+    /// <summary>Asks the turn to stop; true when the plugin has such a turn.</summary>
+    public bool Cancel(string plugin, string turnId)
+    {
+        if (Find(plugin, turnId) is not { } turn)
+            return false;
+
+        turn.Cancel();
+        return true;
+    }
+
+    private static string MessageKey(string plugin, string messageId) => $"{plugin}\n{messageId}";
+
+    // ---- running ------------------------------------------------------------------------------
+
+    private async Task RunAsync(HarnessTurn turn, Lane lane)
+    {
+        var holdsLane = false;
+        try
+        {
+            await lane.Gate.WaitAsync(turn.Token);
+            holdsLane = true;
+            await ExecuteAsync(turn);
+        }
+        catch (OperationCanceledException) when (turn.Token.IsCancellationRequested)
+        {
+            turn.Publish(new TurnErrorFrame { Code = "cancelled", Message = "The turn was cancelled." });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Turn {Turn} of {Plugin} failed", turn.Id, turn.Plugin);
+            turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The assistant failed." });
+        }
+        finally
+        {
+            if (holdsLane)
+                lane.Gate.Release();
+            turn.Finish();
+            ReleaseLane(turn, lane);
+            _ = RetireAsync(turn);
+        }
+    }
+
+    private void ReleaseLane(HarnessTurn turn, Lane lane)
+    {
+        lock (_admit)
+        {
+            if (--lane.Count > 0)
+                return;
+
+            _lanes.Remove($"{turn.Plugin}\n{turn.Request.ConversationId}");
+        }
+
+        lane.Gate.Dispose();
+    }
+
+    private async Task RetireAsync(HarnessTurn turn)
+    {
+        try
+        {
+            await Task.Delay(_options.LogRetention, _shutdown.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        _byId.TryRemove(turn.Id, out _);
+        _byMessage.TryRemove(MessageKey(turn.Plugin, turn.Request.MessageId), out _);
+        turn.Dispose();
+    }
+
+    private async Task ExecuteAsync(HarnessTurn turn)
+    {
+        var request = turn.Request;
+        var registered = turn.Profile;
+        var token = turn.Token;
+
+        var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request), token);
+
+        // What a skill loaded earlier left in the conversation, so loading it again returns a stub.
+        var replay = await _store.GetReplayAsync(turn.Plugin, request.ConversationId, token);
+        var skills = new SkillTools(
+            registered.Profile.Skills,
+            SkillTools.LoadedIn(replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>()));
+        var dispatcher = new MeasuringToolDispatcher(new PluginToolDispatcher(turn, skills, _options.DefaultToolTimeout));
+
+        var gate = new ProfileGate(registered.Profile);
+        var review = ProfileReplyReview.Create(
+            registered.Profile, request.Prompt, gate,
+            (check, fault, resolution) => _logger.LogInformation(
+                "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
+                turn.Id, turn.Plugin, check, fault, resolution));
+
+        // The ledger the figures check reads is opened here, in the flow the loop runs on.
+        using var ledger = ProfileReplyReview.BeginTurn(request.Prompt, reminder, registered.Prompt.SystemPrompt);
+
+        var agentTurn = new AgentTurn
+        {
+            Plugin = turn.Plugin,
+            ConversationId = request.ConversationId,
+            UserPrompt = request.Prompt,
+            UserDisplay = request.Person.DisplayName,
+            SystemPrompt = registered.Prompt.SystemPrompt,
+            Tools = registered.Prompt.Tools,
+            Gate = gate.Gate,
+            ReviewReply = review,
+            Think = request.Switches.Think ?? _backend.Think,
+            PromptFamily = registered.Family,
+            Reminder = reminder,
+            Dispatcher = dispatcher,
+        };
+
+        await foreach (var agentEvent in _agent.RunStreamAsync(agentTurn, token))
+        {
+            var frame = FrameOf(agentEvent);
+            if (frame is not null)
+                turn.Publish(frame);
+        }
+
+        // The loop ends every stream with a final or an error; this only covers one that did not.
+        turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The turn ended without a reply." });
+    }
+
+    private static HarnessFrame? FrameOf(AgentEvent agentEvent) => agentEvent.Kind switch
+    {
+        AgentEventKind.Token => new TextDeltaFrame { Text = agentEvent.Text ?? "" },
+        AgentEventKind.Thinking => new ThinkingDeltaFrame { Text = agentEvent.Text ?? "" },
+        AgentEventKind.Compacting => new CompactingFrame { Stage = agentEvent.Text ?? "" },
+        AgentEventKind.ToolResult when agentEvent.ToolIsError => new ToolFailedFrame
+        {
+            CallId = agentEvent.ToolCallId ?? "",
+            Tool = agentEvent.ToolName?.Name ?? "",
+            Text = agentEvent.ToolSummary ?? "",
+            Card = agentEvent.ToolData,
+            DurationMs = agentEvent.ToolDurationMs,
+        },
+        AgentEventKind.ToolResult => new ToolSuccessFrame
+        {
+            CallId = agentEvent.ToolCallId ?? "",
+            Tool = agentEvent.ToolName?.Name ?? "",
+            Text = agentEvent.ToolSummary ?? "",
+            Card = agentEvent.ToolData,
+            DurationMs = agentEvent.ToolDurationMs,
+        },
+        AgentEventKind.Final => new TurnFinalFrame
+        {
+            Text = agentEvent.Text ?? "",
+            Usage = UsageOf(agentEvent.Usage),
+            RecordId = agentEvent.TurnId,
+        },
+        AgentEventKind.Error => new TurnErrorFrame
+        {
+            Code = "assistant_failed",
+            Message = agentEvent.ErrorMessage ?? "The assistant failed.",
+        },
+        _ => null,
+    };
+
+    internal static TurnUsage? UsageOf(LlmUsage? usage) => usage is null
+        ? null
+        : new TurnUsage
+        {
+            PromptTokens = usage.PromptTokens,
+            ResponseTokens = usage.ResponseTokens,
+            UsedTokens = usage.UsedTokens,
+            ContextWindow = usage.ContextWindow,
+            RemainingTokens = usage.RemainingTokens,
+        };
+
+    public void Dispose()
+    {
+        _shutdown.Cancel();
+        _shutdown.Dispose();
+        foreach (var turn in _byId.Values)
+        {
+            turn.Cancel();
+            turn.Dispose();
+        }
+    }
+}

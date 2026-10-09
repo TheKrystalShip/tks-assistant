@@ -221,7 +221,7 @@ public class LlmAgent : ILlmAgent
                     foreach (var call in calls)
                         yield return AgentEvent.ToolStart(call.Name, call.Arguments, call.Id);
 
-                    var outputs = await DispatchRoundAsync(prepared, gate, cancellationToken);
+                    var outputs = await DispatchRoundAsync(prepared, gate, turn.Dispatcher ?? _dispatcher, cancellationToken);
 
                     for (int i = 0; i < calls.Count; i++)
                     {
@@ -235,7 +235,21 @@ public class LlmAgent : ILlmAgent
                             outputs[i].IsError));
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
-                            calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError);
+                            calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
+                            outputs[i].DurationMs);
+                    }
+
+                    // A round whose every result says the turn is over ends it here: the tools' results
+                    // are the answer, and the reply is whatever was written beside them.
+                    if (outputs.All(o => o.Terminate))
+                    {
+                        var closed = streamed.ToString().Trim();
+                        var closedTurnId = await PersistTurnAsync(
+                            turn, startedAt, trajectory, iterationsRun, TurnOutcome.Ok,
+                            closed.Length == 0 ? null : closed, usage, null, thinking.ToString());
+                        recorded = true;
+                        yield return AgentEvent.Final(closed, usage, closedTurnId);
+                        yield break;
                     }
                     continue;
                 }
@@ -520,6 +534,7 @@ public class LlmAgent : ILlmAgent
     private async Task<ToolExecution[]> DispatchRoundAsync(
         IReadOnlyList<PreparedCall> toolCalls,
         Func<LlmToolCall, ToolGate>? gate,
+        IToolDispatcher dispatcher,
         CancellationToken cancellationToken)
     {
         return await Task.WhenAll(toolCalls.Select(async prepared =>
@@ -538,9 +553,11 @@ public class LlmAgent : ILlmAgent
             }
 
             var started = Stopwatch.GetTimestamp();
-            var output = await _dispatcher.ExecuteAsync(call, cancellationToken);
+            var output = await dispatcher.ExecuteAsync(call, cancellationToken);
             return new ToolExecution(
-                output.Summary, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, output.Data, output.IsError);
+                output.Summary,
+                output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                output.Data, output.IsError, output.Terminate);
         }));
     }
 
@@ -567,7 +584,9 @@ public class LlmAgent : ILlmAgent
         if (!string.IsNullOrWhiteSpace(turn.Context))
             working.Add(LlmMessage.System(turn.Context));
 
-        working.Add(SpeakerAttribution.Message(turn.Speaker, turn.UserPrompt));
+        var message = SpeakerAttribution.Compose(turn.Speaker, turn.UserPrompt);
+        working.Add(LlmMessage.User(
+            string.IsNullOrWhiteSpace(turn.Reminder) ? message : $"{message}\n\n{turn.Reminder}"));
         return (working, turnStart);
     }
 
@@ -617,5 +636,5 @@ public class LlmAgent : ILlmAgent
     // Output = the model-facing summary; Data = the dispatcher's optional surface card
     // (ToolOutput.Data), index-aligned to its call by Task.WhenAll's input-order guarantee.
     private readonly record struct ToolExecution(
-        string Output, long DurationMs, JsonElement? Data = null, bool IsError = false);
+        string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false);
 }

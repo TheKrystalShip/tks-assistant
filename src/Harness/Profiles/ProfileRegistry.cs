@@ -1,0 +1,107 @@
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Agent.Profiles;
+using TheKrystalShip.Harness.Prompts;
+
+namespace TheKrystalShip.Harness.Profiles;
+
+/// <summary>A registered profile with everything derived from it that a turn needs.</summary>
+/// <param name="Plugin">The plugin that registered it.</param>
+/// <param name="Hash">The profile's content hash.</param>
+/// <param name="Family">The prompt family its turns run under: the plugin id and the hash.</param>
+/// <param name="Profile">The profile, with no list left null.</param>
+/// <param name="Prompt">The prompt prefix composed for the backend's model.</param>
+public sealed record RegisteredProfile(
+    string Plugin, string Hash, string Family, PluginProfile Profile, ComposedPrompt Prompt)
+{
+    /// <summary>The seconds a call of <paramref name="tool"/> may stay unanswered, when the profile says; null otherwise.</summary>
+    public int? TimeoutSecondsOf(string tool) =>
+        Profile.Tools.FirstOrDefault(t => t.Name == tool)?.TimeoutSeconds;
+}
+
+/// <summary>What registering a profile came to.</summary>
+/// <param name="Problems">Each fault found; empty when the profile was accepted.</param>
+/// <param name="Profile">The profile, when accepted.</param>
+/// <param name="Added">Whether the profile is new; false when the same hash was already registered.</param>
+public sealed record Registration(IReadOnlyList<string> Problems, RegisteredProfile? Profile, bool Added);
+
+/// <summary>
+/// The profiles plugins have registered, by plugin id and content hash. They live in memory: a plugin
+/// registers again when the harness restarts, which a turn that names an unknown hash prompts it to do.
+/// </summary>
+public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComposer composer)
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, List<RegisteredProfile>> _byPlugin = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Validates <paramref name="profile"/> and keeps it. A profile with a hash already registered is
+    /// left as it is and reported as not added. The plugin keeps its most recently used profiles, up to
+    /// <see cref="HarnessOptions.MaxProfilesPerPlugin"/>.
+    /// </summary>
+    /// <param name="plugin">The plugin the key belongs to; the profile's id must be the same.</param>
+    /// <param name="profile">The profile as the plugin sent it.</param>
+    public Registration Register(string plugin, PluginProfile profile)
+    {
+        profile = Normalize(profile);
+
+        var problems = new List<string>(ProfileValidator.Validate(profile, BaseTools.ReservedNames));
+        if (!string.Equals(profile.Id, plugin, StringComparison.Ordinal))
+            problems.Insert(0, $"profile: the id '{profile.Id}' must be the plugin id '{plugin}' the key belongs to");
+        if (problems.Count > 0)
+            return new Registration(problems, null, false);
+
+        var hash = profile.ContentHash();
+        lock (_gate)
+        {
+            if (Touch(plugin, hash) is { } existing)
+                return new Registration([], existing, false);
+
+            var registered = new RegisteredProfile(plugin, hash, FamilyOf(plugin, hash), profile, composer.Compose(profile));
+            if (!_byPlugin.TryGetValue(plugin, out var kept))
+                _byPlugin[plugin] = kept = [];
+            kept.Add(registered);
+            while (kept.Count > Math.Max(1, options.Value.MaxProfilesPerPlugin))
+                kept.RemoveAt(0);
+
+            return new Registration([], registered, true);
+        }
+    }
+
+    /// <summary>The profile <paramref name="plugin"/> registered under <paramref name="hash"/>, or null.</summary>
+    public RegisteredProfile? Find(string plugin, string hash)
+    {
+        lock (_gate)
+            return Touch(plugin, hash);
+    }
+
+    // Finding a profile makes it the most recently used. Called under the lock.
+    private RegisteredProfile? Touch(string plugin, string hash)
+    {
+        if (!_byPlugin.TryGetValue(plugin, out var kept))
+            return null;
+
+        var at = kept.FindIndex(r => r.Hash == hash);
+        if (at < 0)
+            return null;
+
+        var found = kept[at];
+        kept.RemoveAt(at);
+        kept.Add(found);
+        return found;
+    }
+
+    /// <summary>The prompt family a plugin's profile runs under.</summary>
+    public static string FamilyOf(string plugin, string hash) => $"{plugin}:{hash}";
+
+    private static PluginProfile Normalize(PluginProfile profile) => profile with
+    {
+        Id = profile.Id ?? "",
+        Version = profile.Version ?? "",
+        PromptAppendix = profile.PromptAppendix ?? "",
+        Tools = profile.Tools ?? [],
+        Skills = profile.Skills ?? [],
+        Guards = profile.Guards ?? new ProfileGuards(),
+    };
+}

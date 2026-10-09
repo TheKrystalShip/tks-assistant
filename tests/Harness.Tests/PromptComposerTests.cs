@@ -1,0 +1,141 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent;
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Prompts;
+using TheKrystalShip.Llm.Backends;
+
+namespace TheKrystalShip.Harness.Tests;
+
+public sealed class PromptComposerTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "prompts-" + Guid.NewGuid().ToString("N"));
+
+    public PromptComposerTests()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(Path.Combine(_directory, "base.default.md"), "DEFAULT BASE\n");
+        File.WriteAllText(Path.Combine(_directory, "base.gemma.md"), "GEMMA BASE\n");
+        File.WriteAllText(Path.Combine(_directory, "base.other.md"), "OTHER BASE\n");
+    }
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private PromptComposer Composer(string model = "gemma4:12b", Action<HarnessOptions>? shape = null)
+    {
+        var options = new HarnessOptions { PromptsDirectory = _directory };
+        shape?.Invoke(options);
+        return new PromptComposer(
+            Options.Create(options), Options.Create(new LlmBackendOptions { Model = model }),
+            NullLogger<PromptComposer>.Instance);
+    }
+
+    private static PluginProfile Profile() => Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Staged));
+
+    [Fact]
+    public void The_same_profile_and_model_compose_to_the_same_bytes()
+    {
+        var first = Composer().Compose(Profile());
+        var second = Composer().Compose(Profile());
+
+        second.SystemPrompt.Should().Be(first.SystemPrompt);
+        second.Tools.Select(t => t.Name).Should().Equal(first.Tools.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void The_prompt_is_the_base_then_the_plugin_then_the_skills()
+    {
+        var profile = Profile() with
+        {
+            Skills =
+            [
+                new ProfileSkill { Name = "zeta", Description = "Last.", Body = "z" },
+                new ProfileSkill { Name = "alpha", Description = "First.", Body = "a" },
+            ],
+        };
+
+        var composed = Composer().Compose(profile);
+
+        composed.SystemPrompt.Should().StartWith("GEMMA BASE\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>\n\n");
+        composed.SystemPrompt.Should().EndWith("</available_skills>");
+        composed.SystemPrompt.IndexOf("alpha", StringComparison.Ordinal)
+            .Should().BeLessThan(composed.SystemPrompt.IndexOf("zeta", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_profile_without_an_appendix_or_skills_is_the_base_alone()
+    {
+        var composed = Composer().Compose(Profile() with { PromptAppendix = "  " });
+
+        composed.SystemPrompt.Should().Be("GEMMA BASE");
+    }
+
+    [Theory]
+    [InlineData("gemma4:12b", "base.gemma.md")]
+    [InlineData("Gemma-3-27B-it", "base.gemma.md")]
+    [InlineData("llama-3.1-8b", "base.default.md")]
+    [InlineData("", "base.default.md")]
+    public void The_base_prompt_follows_the_model_family(string model, string file)
+    {
+        var composed = Composer(model).Compose(Profile());
+
+        composed.BasePromptFile.Should().Be(file);
+        composed.SystemPrompt.Should().StartWith(file == "base.gemma.md" ? "GEMMA BASE" : "DEFAULT BASE");
+    }
+
+    [Fact]
+    public void The_configured_table_replaces_the_built_in_one()
+    {
+        var composer = Composer("qwen3-30b", o => o.BasePrompts = [new BasePromptRule { Match = "qwen", File = "base.other.md" }]);
+
+        composer.Compose(Profile()).SystemPrompt.Should().StartWith("OTHER BASE");
+        composer.BasePromptFileFor("gemma4:12b").Should().Be("base.default.md");
+    }
+
+    [Fact]
+    public void Tools_are_the_base_tools_then_the_profiles_in_its_order_without_the_deferred()
+    {
+        var profile = Profile() with
+        {
+            Tools =
+            [
+                Profiles.Tool("zeta"),
+                Profiles.Tool("alpha"),
+                new ProfileTool { Name = "hidden", Description = "d", Parameters = Profiles.Schema(), Deferred = true },
+            ],
+            Skills = [new ProfileSkill { Name = "backup-guide", Description = "Backups.", Body = "b" }],
+        };
+
+        var composed = Composer().Compose(profile);
+
+        composed.Tools.Select(t => t.Name).Should().Equal("use_skill", "zeta", "alpha");
+    }
+
+    [Fact]
+    public void A_profile_without_skills_is_not_offered_use_skill()
+    {
+        Composer().Compose(Profile()).Tools.Select(t => t.Name).Should().Equal("get_status", "stop_server");
+    }
+
+    [Fact]
+    public void A_tools_result_limit_reaches_its_definition()
+    {
+        var profile = Profile() with
+        {
+            Tools = [new ProfileTool { Name = "list_all", Description = "d", Parameters = Profiles.Schema(), ResultLimit = 4000 }],
+        };
+
+        Composer().Compose(profile).Tools.Single().ResultLimit.Should().Be(4000);
+    }
+
+    [Fact]
+    public void A_missing_base_prompt_is_reported()
+    {
+        File.Delete(Path.Combine(_directory, "base.gemma.md"));
+
+        var compose = () => Composer().Compose(Profile());
+
+        compose.Should().Throw<AssistantTextUnavailableException>().WithMessage("*base.gemma.md*");
+    }
+}

@@ -8,7 +8,7 @@
     <AssemblyName>TheKrystalShip.Agent.Service.Speech</AssemblyName>
 
     <PackageId>TheKrystalShip.Agent.Service.Speech</PackageId>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>The voice of a TheKrystalShip assistant: replies read aloud sentence by sentence while they are written, and recordings transcribed, through a speech daemon reached by the TheKrystalShip.Speech client. An assistant without it neither hears nor speaks.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -24,11 +24,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="TheKrystalShip.Agent.Service.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\Agent.Service\TheKrystalShip.Agent.Service.csproj" />
     <!-- The speech daemon's wire and client, and the sentence splitter and vocabulary rules every surface
          that listens or speaks shares. -->
     <PackageReference Include="TheKrystalShip.Speech" Version="1.2.0" />

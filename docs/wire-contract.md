@@ -10,14 +10,17 @@ This document covers what every assistant serves: the **turn stream** (`POST /tu
 channel** (`POST /confirm`), the **command surface** (`GET /commands`, `POST /commands/{name}`,
 `GET /tools`), **memory** (`/memories`), **confirmation notifications** (`/push/*`), the
 **conversation event stream** (`GET /events`) with the conversation routes, and the **speech surface**
-(`GET /speech`, `POST /transcribe`). All of them are served by `TheKrystalShip.Agent.Service`, so they
-are the same code on every assistant; what a turn says and what a confirmation does are the assistant's
-own.
+(`GET /speech`, `POST /transcribe`). A plugin serves them, each to its own people, so a client reads
+the same shapes from every product; what a turn says and what a confirmation does are the plugin's
+own. The turn engine behind a plugin's turn stream is the assistant harness, which a plugin reaches
+over the protocol in `harness-protocol.md`: the harness's frames (`turn.admitted`, `tool.called`,
+`turn.final`) are the plugin's input, and the frames below are what it relays to a browser.
 
 A deployment's own additions — frames, request fields, verbs and routes that only one product has — are
 documented by that product, beside its code, and are additive to this contract by the rules of §9.
 How a caller authenticates is each deployment's own; every route here except a notification's button
-(§6) requires a caller the deployment accepts and answers `401` without one.
+(§6) requires a caller the deployment accepts and answers `401` without one. The harness never sees a
+caller's credential.
 
 ---
 
@@ -80,7 +83,7 @@ get less complete about a staged action.
 **Thinking is not a turn field.** It is a switch the *conversation* carries, set by the `/think`
 command (§4) and read by the assistant when the turn runs — so two surfaces looking at one
 conversation cannot disagree about what it is set to, and a client cannot ask for behaviour the stored
-preference contradicts. A switch nothing has set falls to the host's configured default, never to
+preference contradicts. A switch nothing has set falls to the assistant's configured default, never to
 `false`. A deployment may carry further switches the same way.
 
 Switches are **read back**: `GET /conversations` carries each on every row, and
@@ -570,8 +573,8 @@ the sign-out that was meant to end it.
 ## 8 · The speech surface — `GET /speech`, `POST /transcribe`
 
 The other direction of `audio.delta`: a person speaking to the assistant rather than being read to. An
-assistant has a voice when it is built with `TheKrystalShip.Agent.Service.Speech`, which reaches a speech
-daemon; one without it answers both routes as an assistant that neither hears nor speaks.
+assistant has a voice when the harness behind it reaches a speech daemon; one without answers both
+routes as an assistant that neither hears nor speaks.
 
 `GET /speech` answers `{ "hear": bool, "speak": bool }` — whether this assistant can transcribe, and
 whether it can synthesise. **Ask before offering the control, not after the attempt fails**: a microphone
@@ -596,7 +599,7 @@ to produce and starts nothing.
   voice note straight into a turn would ask the assistant things nobody said — so what comes back is a
   draft for the person to look at, and starting a turn is a separate call they make.
 - **The recogniser is primed with the assistant's own names** — its servers, its films — which the
-  assistant composes (`IAssistantSpeechVocabulary`), because a recogniser knows English and not that a
+  assistant composes, because a recogniser knows English and not that a
   server is called `Ketchup`. It is not a client input: which names to name is the assistant's answer,
   and a client supplying one could steer a transcript.
 

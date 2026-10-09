@@ -59,7 +59,8 @@ public sealed record AgentEvent(
     string? ToolCallId = null,
     JsonElement? ToolData = null,
     long TurnId = 0,
-    bool ToolIsError = false)
+    bool ToolIsError = false,
+    long ToolDurationMs = 0)
 {
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);
@@ -67,11 +68,13 @@ public sealed record AgentEvent(
     public static AgentEvent ToolStart(Tool tool, JsonElement arguments, string? id = null) =>
         new(AgentEventKind.ToolStart, ToolName: tool, ToolArguments: arguments, ToolCallId: id);
     // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), raw JSON carried untouched.
-    // `isError` marks a call that failed or was not run (ToolOutput.IsError).
+    // `isError` marks a call that failed or was not run (ToolOutput.IsError). `durationMs` is how long the
+    // dispatch took; 0 for a call that was refused without running.
     public static AgentEvent ToolResult(
-        Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false) =>
+        Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false,
+        long durationMs = 0) =>
         new(AgentEventKind.ToolResult, ToolName: tool, ToolSummary: summary, ToolCallId: id, ToolData: data,
-            ToolIsError: isError);
+            ToolIsError: isError, ToolDurationMs: durationMs);
 
     /// <summary>
     /// The terminal success event: the full reply, the producing call's token usage (if any), and the

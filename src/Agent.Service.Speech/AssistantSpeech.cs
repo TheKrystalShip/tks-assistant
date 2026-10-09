@@ -19,7 +19,7 @@ public interface IAssistantSpeechVocabulary
     /// The priming text, composed as <see cref="SpokenVocabulary"/> composes it, read as
     /// <paramref name="caller"/> where reading the names needs somebody to read them as.
     /// </summary>
-    Task<string> ComposeAsync(AssistantCaller caller, CancellationToken ct);
+    Task<string> ComposeAsync(SpeechSubject caller, CancellationToken ct);
 }
 
 /// <summary>Where the speech daemon listens, and that this assistant speaks through it.</summary>
@@ -27,8 +27,7 @@ public static class AssistantSpeechServiceCollectionExtensions
 {
     /// <summary>
     /// Gives this assistant a voice: replies read aloud and recordings transcribed, through the speech daemon
-    /// at <paramref name="socketPath"/>. Registered after <c>AddAssistantTurns</c>'s silent defaults or
-    /// before them, it is the one resolved.
+    /// at <paramref name="socketPath"/>.
     /// </summary>
     public static IServiceCollection AddAssistantSpeech(this IServiceCollection services, string socketPath)
     {
@@ -236,7 +235,7 @@ internal sealed class DaemonSpokenWords : ISpokenWords, IDisposable
 
     public bool Available => _client.IsProvisioned;
 
-    public async Task<string?> HearAsync(AssistantCaller caller, byte[] pcm16k, CancellationToken ct = default)
+    public async Task<string?> HearAsync(SpeechSubject caller, byte[] pcm16k, CancellationToken ct = default)
     {
         if (!Available || pcm16k.Length == 0) return null;
 
@@ -274,7 +273,7 @@ internal sealed class DaemonSpokenWords : ISpokenWords, IDisposable
     /// standing rather than clearing them: they did not stop being the names because the host could not be
     /// asked.
     /// </summary>
-    private async Task<string> PrimingAsync(AssistantCaller caller, CancellationToken ct)
+    private async Task<string> PrimingAsync(SpeechSubject caller, CancellationToken ct)
     {
         if (_vocabularySource is null) return string.Empty;
 
