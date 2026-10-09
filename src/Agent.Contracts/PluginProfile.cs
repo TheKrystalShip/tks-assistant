@@ -160,6 +160,14 @@ public sealed record ProfileSkill
 
     /// <summary>Reference files by relative path, each loadable on its own.</summary>
     public IReadOnlyDictionary<string, string> References { get; set; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// The tools the skill uses (the Agent Skills <c>allowed-tools</c> field), by name; each must be a tool
+    /// of the profile. Loading the skill brings the description and schema of those that are deferred,
+    /// as <c>tool_describe</c> would, and makes them callable. Null names none, and a skill without it
+    /// hashes as before.
+    /// </summary>
+    public IReadOnlyList<string>? AllowedTools { get; set; }
 }
 
 /// <summary>
@@ -256,6 +264,15 @@ public sealed record ActionClaimGuard
     /// that" is an offer and never a claim.
     /// </summary>
     public IReadOnlyList<string> OfferedVerbs { get; set; } = [];
+
+    /// <summary>
+    /// Phrases that assert an action happened or is waiting, whoever the subject and whatever the voice:
+    /// <c>staged and waiting</c>, <c>waiting for your confirmation</c>, <c>is queued</c>. They are matched
+    /// anywhere in a reply, outside a sentence that offers or conditions the act ("I can have it staged and
+    /// waiting", "once you confirm, it is queued"). A space in a phrase matches any run of spaces and
+    /// hyphens. Null names none, and a guard without it hashes as before.
+    /// </summary>
+    public IReadOnlyList<string>? ClaimPhrases { get; set; }
 
     /// <summary>Appended to a reply whose claim nothing backs; empty uses the harness's sentence.</summary>
     public string Correction { get; set; } = "";

@@ -98,7 +98,7 @@ public static class ProfileReplyReview
         if (guards.FabricatedFigures)
             checks.Add(ReplyChecks.FabricatedFigures());
 
-        if (guards.ActionClaims is { CompletedVerbs.Count: > 0 } claims)
+        if (guards.ActionClaims is { } claims && (claims.CompletedVerbs.Count > 0 || claims.ClaimPhrases is { Count: > 0 }))
             checks.Add(ReplyChecks.UnbackedAction(ClaimFor(claims), userPrompt, turnActed));
 
         foreach (var pattern in guards.Claims ?? [])
@@ -111,13 +111,15 @@ public static class ProfileReplyReview
     {
         var correction = string.IsNullOrWhiteSpace(guard.Correction) ? DefaultCorrection : guard.Correction;
         var retryNotice = string.IsNullOrWhiteSpace(guard.RetryNotice) ? DefaultRetryNotice : guard.RetryNotice;
+        var phrases = guard.ClaimPhrases ?? [];
         var key = string.Join(
-            '\u0001', [.. guard.CompletedVerbs, "|", .. guard.OfferedVerbs, "|", correction, retryNotice]);
+            '\u0001', [.. guard.CompletedVerbs, "|", .. guard.OfferedVerbs, "|", .. phrases, "|", correction, retryNotice]);
 
         return Claims.GetOrAdd(key, _ => new UnbackedActionClaim(new ActionClaimWords
         {
             CompletedVerbs = Alternation(guard.CompletedVerbs),
             OfferedVerbs = Alternation(guard.OfferedVerbs),
+            ClaimPhrases = Alternation(phrases),
             Correction = correction,
             RetryNotice = retryNotice,
         }));

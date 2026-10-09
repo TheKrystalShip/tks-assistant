@@ -3,6 +3,51 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.6.0
+
+Skills that bring their tools, reference files by name, and claim phrases. Takes
+`TheKrystalShip.Agent.Contracts` 1.9.0 and `TheKrystalShip.Agent` 4.2.0.
+
+- **A skill's tools come with it.** A skill's `allowed-tools` lists tools of the profile. When `use_skill`
+  loads the skill, its result carries, after the instructions in a `<skill_tools>` element, the
+  description and schema of each listed tool that is deferred, as `tool_describe` returns them, and those
+  tools are callable from the next request on. A tool already in the catalog or already described is not
+  repeated. The result replays with the skill, and the tools stay on offer in the conversation. An
+  `allowed-tools` name that is not a tool of the profile is refused at registration.
+- **Reference files by bare name.** `use_skill(name, file)` takes the full path, the path under
+  `references/`, or the file's name wherever the skill keeps it, without regard to case. A name matching
+  two files or none is an error that lists the files.
+- **Claim phrases in any grammatical person.** `actionClaims.claimPhrases` are phrases that assert an
+  action happened or is waiting ("staged and waiting", "waiting for your confirmation", "in the queue"),
+  matched anywhere in a reply outside a sentence that offers or conditions the act. On a turn that staged
+  and ran nothing the reply is sent back once and then corrected, as a completed verb is. A guard of
+  phrases alone is valid. Found live: "installation staged and waiting" was said to a person with no install
+  rights while nothing was staged, and the first-person check missed it.
+- `docs/harness-protocol.md` sections 3.2 and 3.3.
+- Tests: the skill's tools in a result, not repeated, called without a lookup, on offer next turn, the
+  stub on a repeat load, refusal of an unknown allowed tool; bare names, ambiguity and misses; phrases in
+  third person and passive voice, offers and conditions exempt, the review's single retry and correction.
+
+## TheKrystalShip.Agent 4.2.0
+
+- `SkillTools` takes an optional attach hook for what follows a skill's instructions, resolves a reference
+  file by path, path under `references/` or bare name, and offers `SkillsLoadedIn` and `AllowedToolsOf`;
+  `LoadedIn` leaves attachments off so a repeat load is recognised.
+- `ActionClaimWords.ClaimPhrases` and the hedged-sentence exemption in `UnbackedActionClaim`;
+  `ProfileValidator` checks allowed tools and claim phrases.
+
+## TheKrystalShip.Agent.Contracts 1.9.0
+
+- `ProfileSkill.AllowedTools` and `ActionClaimGuard.ClaimPhrases`: both null by default and omitted when
+  null, so a profile without them hashes as before.
+
+## Agent.Plugin 1.0.0-dev.9
+
+Takes `TheKrystalShip.Agent.Contracts` 1.9.0.
+
+- `SkillMarkdown` reads `allowed-tools` from a skill's frontmatter: a string of names separated by spaces
+  or commas, an inline list, or a block list.
+
 ## Harness (tks-assistant) 1.5.0
 
 Turns seen from other surfaces, and the claim guard. Takes `TheKrystalShip.Agent.Contracts` 1.8.0,

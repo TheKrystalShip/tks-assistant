@@ -45,6 +45,27 @@ public class ProfileLoaderTests
     }
 
     [Theory]
+    [InlineData("allowed-tools: restore_backup list_backups", "restore_backup", "list_backups")]
+    [InlineData("allowed-tools: restore_backup, list_backups", "restore_backup", "list_backups")]
+    [InlineData("allowed-tools: [restore_backup, \"list_backups\"]", "restore_backup", "list_backups")]
+    [InlineData("allowed-tools:\n  - restore_backup\n  - list_backups", "restore_backup", "list_backups")]
+    [InlineData("allowed-tools: restore_backup restore_backup", "restore_backup")]
+    public void Allowed_tools_are_read_as_a_string_an_inline_list_or_a_block_list(string field, params string[] expected)
+    {
+        var skill = SkillMarkdown.Parse($"---\nname: x\ndescription: y\n{field}\nlicense: MIT\n---\nBody.\n", "SKILL.md");
+
+        skill.AllowedTools.Should().Equal(expected);
+        skill.Name.Should().Be("x");
+    }
+
+    [Fact]
+    public void A_skill_without_allowed_tools_names_none()
+    {
+        SkillMarkdown.Parse("---\nname: x\ndescription: y\nmetadata:\n  tools: none\n---\nBody.\n", "SKILL.md")
+            .AllowedTools.Should().BeNull();
+    }
+
+    [Theory]
     [InlineData("name: x\ndescription: y\n", "does not start with")]
     [InlineData("---\nname: x\ndescription: y\n", "never closed")]
     [InlineData("---\ndescription: y\n---\n", "no 'name'")]

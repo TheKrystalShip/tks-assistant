@@ -25,6 +25,7 @@ public static partial class ProfileValidator
     private const int MaxToolTimeoutSeconds = 3600;
     private const int MaxVerbLength = 40;
     private const int MaxVerbs = 64;
+    private const int MaxPhraseLength = 80;
     private const int MaxReferencePathLength = 200;
     private const int MaxClaimPatterns = 8;
     private const int MaxClaimPatternLength = 400;
@@ -47,7 +48,7 @@ public static partial class ProfileValidator
                        + $"at most {MaxNameLength} characters");
 
         ValidateTools(profile.Tools ?? [], baseToolNames, errors);
-        ValidateSkills(profile.Skills ?? [], options, errors);
+        ValidateSkills(profile.Skills ?? [], profile.Tools ?? [], options, errors);
         ValidateGuards(profile.Guards ?? new ProfileGuards(), errors);
         return errors;
     }
@@ -88,8 +89,9 @@ public static partial class ProfileValidator
     }
 
     private static void ValidateSkills(
-        IReadOnlyList<ProfileSkill> skills, ProfileValidationOptions options, List<string> errors)
+        IReadOnlyList<ProfileSkill> skills, IReadOnlyList<ProfileTool> tools, ProfileValidationOptions options, List<string> errors)
     {
+        var toolNames = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < skills.Count; index++)
         {
@@ -113,6 +115,10 @@ public static partial class ProfileValidator
             else if (skill.Body.Length > options.MaxSkillBodyChars)
                 errors.Add($"{label}: the body is {skill.Body.Length} characters; "
                            + $"the most is {options.MaxSkillBodyChars}");
+
+            foreach (var allowed in skill.AllowedTools ?? [])
+                if (!toolNames.Contains(allowed))
+                    errors.Add($"{label}: allowed-tools names '{allowed}', which is not a tool of the profile");
 
             foreach (var (path, content) in skill.References ?? new Dictionary<string, string>())
             {
@@ -142,11 +148,23 @@ public static partial class ProfileValidator
         if (guards.ActionClaims is not { } claims)
             return;
 
-        if (claims.CompletedVerbs is not { Count: > 0 })
-            errors.Add("guards: actionClaims needs at least one completed verb");
+        if (claims.CompletedVerbs is not { Count: > 0 } && claims.ClaimPhrases is not { Count: > 0 })
+            errors.Add("guards: actionClaims needs at least one completed verb or claim phrase");
 
         CheckVerbs("completed", claims.CompletedVerbs ?? [], errors);
         CheckVerbs("offered", claims.OfferedVerbs ?? [], errors);
+        CheckPhrases(claims.ClaimPhrases ?? [], errors);
+    }
+
+    private static void CheckPhrases(IReadOnlyList<string> phrases, List<string> errors)
+    {
+        if (phrases.Count > MaxVerbs)
+            errors.Add($"guards: actionClaims lists {phrases.Count} claim phrases; the most is {MaxVerbs}");
+
+        foreach (var phrase in phrases)
+            if (string.IsNullOrWhiteSpace(phrase) || phrase.Length > MaxPhraseLength || !PhraseText().IsMatch(phrase))
+                errors.Add($"guards: the claim phrase '{phrase}' must be letters, spaces, hyphens and apostrophes, "
+                           + $"1 to {MaxPhraseLength} characters");
     }
 
     // Pathological inputs a backtracking pattern chokes on: a long run that nearly matches, and a long run of
@@ -246,4 +264,7 @@ public static partial class ProfileValidator
 
     [GeneratedRegex(@"^[\p{L}][\p{L} \-]*$")]
     private static partial Regex VerbText();
+
+    [GeneratedRegex(@"^[\p{L}][\p{L} \-']*$")]
+    private static partial Regex PhraseText();
 }

@@ -29,6 +29,14 @@ public sealed record ActionClaimWords
     public required string OfferedVerbs { get; init; }
 
     /// <summary>
+    /// A regular-expression alternation of phrases that assert an action happened or is waiting whoever
+    /// the subject is and whatever the voice: <c>staged and waiting|waiting for your confirmation|is queued</c>.
+    /// They are matched anywhere in the reply, outside a sentence that offers or conditions the act.
+    /// The default matches nothing.
+    /// </summary>
+    public string ClaimPhrases { get; init; } = "(?!)";
+
+    /// <summary>
     /// Appended to a reply whose claim nothing backs. It contradicts the sentence before it deliberately:
     /// the rest of the reply may carry real content, so it is corrected rather than discarded. Written in
     /// words a reader can act on — what was not done, and to ask again.
@@ -71,10 +79,20 @@ public sealed class UnbackedActionClaim
 
     private readonly Regex _claim;
     private readonly Regex _offer;
+    private readonly Regex _phrase;
+    private readonly Regex _hedge;
 
     public UnbackedActionClaim(ActionClaimWords words)
     {
         Words = words;
+
+        _phrase = new Regex(@"\b(?:" + words.ClaimPhrases + @")\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // A sentence that offers, asks or conditions the act speaks of something that has not happened:
+        // "I can have it staged and waiting", "once you confirm, it is queued".
+        _hedge = new Regex(
+            @"[^.!?\n]*\b(?:I(?:'ll|\s+will|\s+can|\s+could|\s+would)|want me to|should I|would you like|if you|once you|when you|unless|so that)\b[^.!?\n]*",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         _claim = new Regex(
             // "I've staged", "I have stopped", "I just backed up", "I successfully removed"
@@ -131,7 +149,9 @@ public sealed class UnbackedActionClaim
             return false;
 
         // An offer beside a claim must not launder it, so the claim has to survive with offers removed.
-        return _claim.IsMatch(reply) && _claim.IsMatch(_offer.Replace(reply, string.Empty));
+        var withoutOffers = _offer.Replace(reply, string.Empty);
+        return (_claim.IsMatch(reply) && _claim.IsMatch(withoutOffers))
+               || _phrase.IsMatch(_hedge.Replace(reply, string.Empty));
     }
 
     /// <summary>

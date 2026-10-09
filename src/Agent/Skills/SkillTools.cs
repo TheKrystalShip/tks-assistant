@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
@@ -37,32 +39,73 @@ public sealed class SkillTools : IToolDispatcher
         ToolSchema.BuildParameters(
         [
             new LlmToolParameter("name", "The skill's name, from the available_skills list."),
-            new LlmToolParameter("file", "A reference file of the skill, by the path the skill lists.", Required: false),
+            new LlmToolParameter("file", "A reference file of the skill: its name, or the path the skill lists.", Required: false),
         ]));
 
     private readonly Dictionary<string, ProfileSkill> _skills;
     private readonly HashSet<string> _held;
     private readonly object _lock = new();
+    private readonly Func<ProfileSkill, string?>? _attach;
+
+    /// <summary>Opens the part of a result that follows the skill's own text: what the host attaches to a skill as it loads.</summary>
+    public const string AttachmentOpen = "<skill_tools>";
 
     /// <param name="skills">The skills the plugin offers.</param>
     /// <param name="held">Results the conversation already holds, from <see cref="LoadedIn"/>.</param>
-    public SkillTools(IEnumerable<ProfileSkill> skills, IEnumerable<string>? held = null)
+    /// <param name="attach">
+    /// Asked for the text to put after a skill's instructions when they load, once per load; the host
+    /// uses it to bring in the tools the skill names (<see cref="ProfileSkill.AllowedTools"/>). Null or an
+    /// empty answer attaches nothing.
+    /// </param>
+    public SkillTools(IEnumerable<ProfileSkill> skills, IEnumerable<string>? held = null, Func<ProfileSkill, string?>? attach = null)
     {
         _skills = skills.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
         _held = new HashSet<string>(held ?? [], StringComparer.Ordinal);
+        _attach = attach;
     }
 
     /// <summary>
     /// The text of every successful <c>use_skill</c> result in <paramref name="turns"/>, which are the
-    /// turns still in the model's context: the ones after the latest compaction checkpoint.
+    /// turns still in the model's context: the ones after the latest compaction checkpoint. What was
+    /// attached to a skill when it loaded is left off, since the skill's own text is what a repeat load is
+    /// compared with.
     /// </summary>
     public static IReadOnlyList<string> LoadedIn(IEnumerable<ConversationTurnRecord> turns) =>
     [
         .. turns
             .SelectMany(turn => turn.Tools)
             .Where(call => call.Name == Tool && !call.IsError)
-            .Select(call => call.Summary),
+            .Select(call => WithoutAttachment(call.Summary)),
     ];
+
+    private static string WithoutAttachment(string summary)
+    {
+        var at = summary.IndexOf("\n" + AttachmentOpen, StringComparison.Ordinal);
+        return at < 0 ? summary : summary[..at];
+    }
+
+    /// <summary>
+    /// The skill calls in <paramref name="turns"/> that loaded a skill's instructions, as the names of the
+    /// skills (a file of a skill is not one).
+    /// </summary>
+    public static IReadOnlyList<string> SkillsLoadedIn(IEnumerable<ConversationTurnRecord> turns) =>
+    [
+        .. turns
+            .SelectMany(turn => turn.Tools)
+            .Where(call => call.Name == Tool && !call.IsError && ArgumentOf(call.Arguments, "file").Length == 0)
+            .Select(call => ArgumentOf(call.Arguments, "name"))
+            .Where(name => name.Length > 0),
+    ];
+
+    private static string ArgumentOf(JsonElement arguments, string name) =>
+        arguments.ValueKind == JsonValueKind.Object
+        && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()?.Trim() ?? ""
+            : "";
+
+    /// <summary>The tools the skill named <paramref name="name"/> lists; empty for an unknown skill or one that lists none.</summary>
+    public IReadOnlyList<string> AllowedToolsOf(string name) =>
+        _skills.TryGetValue(name, out var skill) ? skill.AllowedTools ?? [] : [];
 
     public Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
@@ -86,17 +129,20 @@ public sealed class SkillTools : IToolDispatcher
         {
             text = Body(skill);
         }
-        else if (skill.References.TryGetValue(file, out var content))
-        {
-            text = content;
-        }
         else
         {
-            return ToolOutput.Failure(
-                $"Skill '{skill.Name}' has no reference file '{file}'."
-                + (skill.References.Count == 0
-                    ? " It has no reference files."
-                    : $" Its reference files: {string.Join(", ", skill.References.Keys.Order(StringComparer.Ordinal))}."));
+            var matches = Resolve(skill, file);
+            if (matches.Count != 1)
+                return ToolOutput.Failure(
+                    matches.Count > 1
+                        ? $"'{file}' names more than one file of skill '{skill.Name}': {string.Join(", ", matches.Order(StringComparer.Ordinal))}. Pass the full path."
+                        : $"Skill '{skill.Name}' has no reference file '{file}'."
+                          + (skill.References.Count == 0
+                              ? " It has no reference files."
+                              : $" Its reference files: {string.Join(", ", skill.References.Keys.Order(StringComparer.Ordinal))}."));
+
+            text = skill.References[matches[0]];
+            file = matches[0];
         }
 
         lock (_lock)
@@ -107,7 +153,32 @@ public sealed class SkillTools : IToolDispatcher
                     : $"File '{file}' of skill '{skill.Name}' is already loaded above; it is earlier in this conversation.";
         }
 
-        return text;
+        if (!string.IsNullOrEmpty(file) || _attach?.Invoke(skill) is not { Length: > 0 } attached)
+            return text;
+
+        return $"{text}\n{AttachmentOpen}\n{attached.Trim()}\n</skill_tools>";
+    }
+
+    // The files of the skill that `file` names: the exact path, else the path under references/, else the
+    // one file of that name wherever the skill keeps it (a bare name), matched without regard to case.
+    // More than one is an ambiguity the caller reports.
+    private static List<string> Resolve(ProfileSkill skill, string file)
+    {
+        var references = skill.References;
+        if (references.ContainsKey(file))
+            return [file];
+
+        var under = "references/" + file.TrimStart('/');
+        if (references.ContainsKey(under))
+            return [under];
+
+        var bare = file.Replace('\\', '/').Split('/')[^1];
+        return
+        [
+            .. references.Keys.Where(key =>
+                string.Equals(key.Split('/')[^1], bare, StringComparison.OrdinalIgnoreCase)
+                && (file.IndexOf('/') < 0 || key.EndsWith(file.TrimStart('/'), StringComparison.OrdinalIgnoreCase))),
+        ];
     }
 
     private static string Body(ProfileSkill skill)

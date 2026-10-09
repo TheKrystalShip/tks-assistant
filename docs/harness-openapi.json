@@ -1921,6 +1921,14 @@
             },
             "description": "The bare verbs an offer is made with: \u0060stage\u0060, \u0060stop\u0060, \u0060back up\u0060. \u0022I can stage that\u0022 is an offer and never a claim."
           },
+          "claimPhrases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Phrases that assert an action happened or is waiting, whoever the subject and whatever the voice: \u0060staged and waiting\u0060, \u0060waiting for your confirmation\u0060, \u0060is queued\u0060. They are matched anywhere in a reply, outside a sentence that offers or conditions the act (\u0022I can have it staged and waiting\u0022, \u0022once you confirm, it is queued\u0022). A space in a phrase matches any run of spaces and hyphens. Null names none, and a guard without it hashes as before.",
+            "nullable": true
+          },
           "correction": {
             "type": "string",
             "description": "Appended to a reply whose claim nothing backs; empty uses the harness\u0027s sentence."
@@ -3066,6 +3074,14 @@
               "type": "string"
             },
             "description": "Reference files by relative path, each loadable on its own."
+          },
+          "allowedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tools the skill uses (the Agent Skills \u0060allowed-tools\u0060 field), by name; each must be a tool of the profile. Loading the skill brings the description and schema of those that are deferred, as \u0060tool_describe\u0060 would, and makes them callable. Null names none, and a skill without it hashes as before.",
+            "nullable": true
           }
         },
         "description": "A skill in the Agent Skills form (agentskills.io): a name, a description, markdown instructions and reference files beside them. Only the name and description sit in the prompt; the body is loaded when the model asks for it."

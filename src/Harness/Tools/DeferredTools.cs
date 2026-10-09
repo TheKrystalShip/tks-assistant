@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Models;
 
@@ -53,6 +54,45 @@ internal sealed class DeferredTools
                     : "")
             .Where(name => name.Length > 0),
     ];
+
+    /// <summary>
+    /// <see cref="DescribedIn(IEnumerable{ConversationTurnRecord})"/>, plus the deferred tools of every
+    /// skill the turns loaded: loading a skill described them (<see cref="DescribeForSkill"/>).
+    /// </summary>
+    public static IReadOnlyList<string> DescribedIn(IEnumerable<ConversationTurnRecord> turns, PluginProfile profile)
+    {
+        var records = turns.ToList();
+        var skills = SkillTools.SkillsLoadedIn(records).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return
+        [
+            .. DescribedIn(records),
+            .. profile.Skills.Where(s => skills.Contains(s.Name)).SelectMany(s => s.AllowedTools ?? []),
+        ];
+    }
+
+    /// <summary>
+    /// Describes the deferred tools among <paramref name="names"/> that have not been described yet, as
+    /// <c>tool_describe</c> would, and makes them callable. A tool already in the catalog, or already
+    /// described, is not repeated. Null when there is nothing to add.
+    /// </summary>
+    public string? DescribeForSkill(IEnumerable<string> names)
+    {
+        var text = new StringBuilder();
+        foreach (var name in names)
+        {
+            ProfileTool? tool;
+            lock (_gate)
+            {
+                tool = _deferred.FirstOrDefault(t => t.Name == name);
+                if (tool is null || !_described.Add(tool.Name))
+                    continue;
+            }
+
+            text.Append(Block(tool)).Append('\n');
+        }
+
+        return text.Length == 0 ? null : text.ToString();
+    }
 
     /// <summary>The described tools as definitions, in the profile's order.</summary>
     public IReadOnlyList<LlmToolDefinition> Offered()
@@ -127,9 +167,12 @@ internal sealed class DeferredTools
         lock (_gate)
             _described.Add(tool.Name);
 
-        return $"<tool name=\"{tool.Name}\">\n{tool.Description.Trim()}\n\nParameters (JSON Schema):\n"
-             + $"{tool.Parameters.GetRawText()}\n</tool>\nYou can call {tool.Name} now.";
+        return Block(tool);
     }
+
+    private static string Block(ProfileTool tool) =>
+        $"<tool name=\"{tool.Name}\">\n{tool.Description.Trim()}\n\nParameters (JSON Schema):\n"
+        + $"{tool.Parameters.GetRawText()}\n</tool>\nYou can call {tool.Name} now.";
 
     private static int Score(ProfileTool tool, List<string> words)
     {

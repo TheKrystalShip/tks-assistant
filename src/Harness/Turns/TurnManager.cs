@@ -309,8 +309,12 @@ internal sealed class TurnManager : IDisposable
         var conversation = turn.ConversationKey;
         var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
-        var skills = new SkillTools(registered.Profile.Skills, SkillTools.LoadedIn(replayed));
-        var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed));
+        var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
+
+        // A skill brings the deferred tools it names: their descriptions ride in its result.
+        var skills = new SkillTools(
+            registered.Profile.Skills, SkillTools.LoadedIn(replayed),
+            skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.DescribeForSkill(allowed) : null);
         var baseTools = new BaseToolHost(
             turn.Plugin, request.Person.Subject, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options, turn.Publish);
         var dispatcher = new MeasuringToolDispatcher(

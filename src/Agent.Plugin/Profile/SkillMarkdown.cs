@@ -11,7 +11,8 @@ namespace TheKrystalShip.Agent.Plugin;
 /// <remarks>
 /// Only the frontmatter's top-level scalars are read: plain, single- and double-quoted, and the
 /// folded (<c>&gt;</c>) and literal (<c>|</c>) block forms. A key whose value is a nested mapping
-/// (<c>metadata</c>) or a list is skipped, because a skill's other fields are not part of a profile.
+/// (<c>metadata</c>) is skipped, because a skill's other fields are not part of a profile. A list is read
+/// for <c>allowed-tools</c>, as a string of names, an inline list or a block list.
 /// </remarks>
 public static class SkillMarkdown
 {
@@ -42,7 +43,21 @@ public static class SkillMarkdown
             Name = name,
             Description = description,
             Body = string.Join('\n', lines[(end + 1)..]).Trim(),
+            AllowedTools = fields.TryGetValue("allowed-tools", out var allowed) ? Names(allowed) : null,
         };
+    }
+
+    // The names in an allowed-tools value: a space- or comma-separated string, or a list written in
+    // either YAML form (the block form is joined with spaces by the frontmatter reader).
+    private static List<string>? Names(string value)
+    {
+        var names = value.Trim('[', ']', ' ')
+            .Split([' ', ',', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(n => n.Trim('"', '\''))
+            .Where(n => n.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return names.Count == 0 ? null : names;
     }
 
     private static Dictionary<string, string> Frontmatter(string[] lines)
@@ -65,7 +80,15 @@ public static class SkillMarkdown
                 continuation.Add(lines[++i]);
 
             if (value.Length == 0)
+            {
+                // A block list ("- a" lines) is kept as its items; any other nested value is not a field
+                // of a profile.
+                var items = continuation.Select(l => l.Trim()).Where(l => l.StartsWith("- ", StringComparison.Ordinal))
+                    .Select(l => l[2..].Trim()).ToList();
+                if (items.Count > 0)
+                    fields[key] = string.Join(' ', items);
                 continue;
+            }
 
             fields[key] = value[0] switch
             {

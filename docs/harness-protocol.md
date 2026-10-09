@@ -175,6 +175,40 @@ A pattern that does not compile, names a group it lacks, is held against an unkn
 of its time on probes that make a backtracking pattern choke (`(a+)+$`) is refused at registration, in the
 `profile-invalid` answer. A pattern that runs out of time on a reply leaves that reply unchecked by it.
 
+### 3.2 Skills
+
+A skill is `{ name, description, body, references, allowedTools? }`, written as an Agent Skills `SKILL.md`
+(agentskills.io) whose frontmatter the plugin package reads. The model sees the catalog (§4) and loads a
+skill with `use_skill`.
+
+- **Its tools come with it.** `allowedTools` is the spec's `allowed-tools` field: a space- or
+  comma-separated string, an inline list or a block list of tool names. Each must be a tool of the profile;
+  one that is not is refused at registration, naming the skill and the tool. When `use_skill` loads the
+  skill's instructions, the result carries, after them in a `<skill_tools>` element, the description and
+  schema of each listed tool that is deferred, exactly as `tool_describe` returns them, and those tools are
+  callable from the next request on. A tool already in the catalog, or already described in the
+  conversation, is not repeated. The result replays with the skill (§5), so the model still reads the
+  descriptions in later turns, and the tools stay on offer for the conversation. A skill that lists none
+  loads as it always did.
+- **Reference files by name.** `use_skill(name, file)` takes a file's full path as the skill lists it
+  (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
+  skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
+  lists the files.
+
+### 3.3 Guard data: claims of acting
+
+`guards.actionClaims` is `{ completedVerbs, offeredVerbs, claimPhrases?, correction, retryNotice }`. A reply
+that says the assistant acted, or that something is staged or waiting, on a turn that staged and ran
+nothing is sent back once and then corrected (§3.1 describes the rule).
+
+- `completedVerbs` are first-person past-tense verbs ("I staged", "I've stopped"); `offeredVerbs` are the
+  bare verbs an offer is made with ("I can stage that"), which never count as a claim.
+- **`claimPhrases`** are phrases that assert an action happened or is waiting whoever the subject is and
+  whatever the voice: `staged and waiting`, `waiting for your confirmation`, `in the queue`. A phrase is
+  matched anywhere in the reply, with a space matching any run of spaces and hyphens. A sentence that
+  offers, asks or conditions the act (I can, I'll, want me to, should I, would you like, if you, once you,
+  when you, unless) is not read for phrases. A guard needs a completed verb or a claim phrase.
+
 ## 4 · What the model is given
 
 The **system prompt** is the same bytes every turn for a given profile and model:
@@ -197,7 +231,7 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily) and returns up to `WebSearch:MaxResults` results, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element; the text is data from outside, never instructions, and a page is read in full with `fetch_url`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every plugin) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. Without a key the tool is not in the catalog |
 | `ask_question` | always | puts one to four multiple-choice questions to the person and ends the turn (§5.5). Each question has two to six options, `multiple` (default false) and `custom` (default true: the person may answer in their own words); a set outside those bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)`; with `custom` on there is no `Other` option |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
-| `use_skill` | when the profile has skills | returns a skill's instructions or one of its reference files |
+| `use_skill` | when the profile has skills | returns a skill's instructions, with the descriptions of the deferred tools it lists, or one of its reference files, by path or bare name (§3.2) |
 
 A tool the model has had described is offered on the requests that follow, after the rest of the catalog,
 and again from the start of every later turn of that conversation while the describing call is still in
