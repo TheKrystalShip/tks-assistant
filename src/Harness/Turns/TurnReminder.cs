@@ -41,10 +41,12 @@ public sealed class TurnReminder(
     {
         var text = new StringBuilder("<system-reminder>\n");
 
-        var now = clock.GetUtcNow();
+        // The host's local time with its offset, the form a plugin's tools write their times in, so the
+        // model reads one clock: a UTC reminder beside local tool results made it convert, and misconvert.
+        var now = clock.GetLocalNow();
         text.Append("The current time is ")
-            .Append(now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))
-            .Append(" UTC (")
+            .Append(now.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture))
+            .Append(" (")
             .Append(now.ToString("dddd", CultureInfo.InvariantCulture))
             .Append(").\n");
 

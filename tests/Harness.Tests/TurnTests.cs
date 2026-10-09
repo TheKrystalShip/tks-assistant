@@ -117,7 +117,7 @@ public class TurnTests
         var user = request.Messages[^1];
         user.Role.Should().Be(LlmRole.User);
         user.Content.Should().StartWith("status?\n\n<system-reminder>");
-        user.Content.Should().Contain("The current time is 2026-10-09 14:03 UTC (Friday).");
+        user.Content.Should().Contain("The current time is 2026-10-09 14:03 +00:00 (Friday).");
         user.Content.Should().Contain("The reply will be spoken aloud");
         user.Content.Should().Contain("<context name=\"servers\">\nterraria: up\n</context>");
     }

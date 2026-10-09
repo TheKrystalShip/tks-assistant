@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.6.2
+
+- The reminder states the time in the host's local time with its offset (`2026-10-09 16:03 +02:00
+  (Friday)`), the form plugins write their tool results in, so the model reads one clock.
+
 ## Harness (tks-assistant) 1.6.1, TheKrystalShip.Agent 4.2.1
 
 - The fabricated-figure review reads a decade ("the early 2000s", "the 1990's") as backed when a year

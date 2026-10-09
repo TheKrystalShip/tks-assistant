@@ -246,7 +246,7 @@ appended to the latest user message, after the conversation, and is never record
 
 ```
 <system-reminder>
-The current time is 2026-10-09 14:03 UTC (Friday).
+The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the host's local time)
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
 <memory>                                                                  (the person's memory index)
 ...
