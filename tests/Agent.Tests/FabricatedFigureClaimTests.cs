@@ -133,4 +133,28 @@ public sealed class FabricatedFigureClaimTests
         FabricatedFigureClaim.Correction.Should().Contain("not from any tool result")
             .And.NotMatchRegex(@"\d{4,}");
     }
+
+    [Theory]
+    [InlineData("It came out in the early 2000s, not the 2010s.")]
+    [InlineData("A film of the 2000's.")]
+    public void ADecade_IsBacked_ByAYearInIt(string reply)
+    {
+        const string given = "A Tale of Two Sisters (2003). Release date: 2003-06-13. Released from 2010 to 2019.";
+
+        FabricatedFigureClaim.UnbackedIn(reply, given).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ADecade_WithNoYearInIt_IsStillUnbacked()
+    {
+        FabricatedFigureClaim.UnbackedIn("It is a film of the 1980s.", "A Tale of Two Sisters (2003).")
+            .Should().Equal("1980");
+    }
+
+    [Fact]
+    public void AYearEndingInZero_IsNotReadAsADecade()
+    {
+        FabricatedFigureClaim.UnbackedIn("It came out in 2000 sharp.", "A Tale of Two Sisters (2003).")
+            .Should().Equal("2000");
+    }
 }

@@ -98,17 +98,57 @@ public static partial class FabricatedFigureClaim
 
         var unbacked = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var text = Strip(reply);
 
-        foreach (Match match in DigitRun().Matches(Strip(reply)))
+        foreach (Match match in DigitRun().Matches(text))
         {
             var figure = match.Value;
             if (figure.Length < SignificantDigits || backed.Contains(figure) || !seen.Add(figure))
+                continue;
+
+            if (IsDecade(text, match) && DecadeIsBacked(figure, backed))
                 continue;
 
             unbacked.Add(figure);
         }
 
         return unbacked;
+    }
+
+    /// <summary>
+    /// Whether the run names a decade: four digits ending in a zero, followed by <c>s</c> or <c>'s</c>
+    /// ("the early 2000s", "the 1990's").
+    /// </summary>
+    private static bool IsDecade(string text, Match match)
+    {
+        if (match.Length != 4 || match.Value[3] != '0')
+            return false;
+
+        var after = match.Index + match.Length;
+        if (after < text.Length && text[after] == 's')
+            return after + 1 >= text.Length || !char.IsLetterOrDigit(text[after + 1]);
+
+        return after + 1 < text.Length && text[after] is '\'' or '’' && text[after + 1] == 's'
+            && (after + 2 >= text.Length || !char.IsLetterOrDigit(text[after + 2]));
+    }
+
+    /// <summary>
+    /// A decade is backed by any backed year inside it. The reply derives the decade from a year it was
+    /// given (a film from 2003 is "early 2000s"), so the decade's own digits never appear in a tool
+    /// result; a decade with no backed year in it is still a figure from memory.
+    /// </summary>
+    private static bool DecadeIsBacked(string decade, HashSet<string> backed)
+    {
+        var start = int.Parse(decade, System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var figure in backed)
+        {
+            if (figure.Length == 4
+                && int.TryParse(figure, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var year)
+                && year >= start && year <= start + 9)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

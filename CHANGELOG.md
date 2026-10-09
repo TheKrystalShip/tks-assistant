@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.6.1, TheKrystalShip.Agent 4.2.1
+
+- The fabricated-figure review reads a decade ("the early 2000s", "the 1990's") as backed when a year
+  inside it was given, so a reply naming the decade of a year a tool returned is not sent back. A
+  decade with no given year in it is still flagged.
+
 ## Harness (tks-assistant) 1.6.0
 
 Skills that bring their tools, reference files by name, and claim phrases. Takes
