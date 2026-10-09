@@ -9,9 +9,13 @@ using TheKrystalShip.WebPush;
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
 /// <summary>A clock a test moves by hand.</summary>
+/// <remarks>
+/// It starts far in the future: the harness in these tests reads proposals against the real clock, so a
+/// start in the past would make every proposal look lapsed to it once the real day passed that moment.
+/// </remarks>
 internal sealed class ManualClock : TimeProvider
 {
-    private DateTimeOffset _now = new(2026, 10, 9, 14, 0, 0, TimeSpan.Zero);
+    private DateTimeOffset _now = new(2099, 10, 9, 14, 0, 0, TimeSpan.Zero);
 
     public override DateTimeOffset GetUtcNow() => _now;
 
