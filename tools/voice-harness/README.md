@@ -58,23 +58,22 @@ Times repeated reads of synthesised clips (3 s windows with the trigger at eithe
 waits, and a second daemon started with a different `AudioContextFrames`. It also runs both at once to
 show contention.
 
-Starting a second MovieBot speech daemon on hotbox without touching the live one:
+Starting a second speech daemon on hotrod without touching the live `tks-speech` one. A daemon started
+by hand binds the socket it is given; once loaded it holds its own copy of the models, so stop it as
+soon as the measurement is done:
 
 ```bash
-ssh hotbox 'mkdir -p /tmp/scan-speech && cat > /tmp/scan-speech/run.sh <<EOF
-#!/bin/sh
-cd /opt/moviebot/speech
-export Speech__SocketPath=/tmp/scan-speech/speech.sock Speech__AudioContextFrames=\$1 Speech__IdleMinutes=0 __GL_SHADER_DISK_CACHE_PATH=/tmp/scan-speech/glcache DOTNET_EnableDiagnostics=0
-exec /usr/bin/dotnet /opt/moviebot/speech/moviebot-speech.dll
-EOF
-chmod +x /tmp/scan-speech/run.sh; setsid nohup /tmp/scan-speech/run.sh 200 > /tmp/scan-speech/daemon.log 2>&1 < /dev/null &'
-ssh -fN -L $PWD/live.sock:/run/moviebot-speech/speech.sock -L $PWD/scan.sock:/tmp/scan-speech/speech.sock hotbox
-cd tools/voice-harness/scan && dotnet build && dotnet bin/Debug/net10.0/VoiceScanMeasure.dll $PWD/../live.sock $PWD/../scan.sock
+mkdir -p /tmp/scan-speech
+(cd /opt/tks-speech && Speech__SocketPath=/tmp/scan-speech/speech.sock Speech__AudioContextFrames=200 \
+  Speech__IdleMinutes=0 DOTNET_EnableDiagnostics=0 \
+  setsid nohup ./tks-speech > /tmp/scan-speech/daemon.log 2>&1 < /dev/null &)
+cd tools/voice-harness/scan && dotnet build && \
+  dotnet bin/Debug/net10.0/VoiceScanMeasure.dll /run/tks-speech/speech.sock /tmp/scan-speech/speech.sock
 ```
 
 Stop the second daemon by the PID whose environment names `scan-speech`, never with `pkill -f` on a
 pattern: the shell running `pkill` matches its own pattern and dies, and a looser pattern would match
-the live `moviebot-speech.dll`. The same holds for the ssh tunnel: find it by `/proc/<pid>/cmdline`.
+the live `tks-speech`.
 
 ## `whisper/` — scan-processor settings and the scan lane
 
