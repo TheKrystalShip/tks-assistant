@@ -47,6 +47,28 @@ public class ToolCallTests
     }
 
     [Fact]
+    public async Task A_tool_that_fails_three_times_in_a_row_ends_the_turn_in_a_step_with_no_tools()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(
+            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/a"}""")),
+            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/b"}""")),
+            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/c"}""")),
+            Steps.Say("I could not read that page; it is on a private address."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Count(f => f.Type == "tool.failed").Should().Be(3);
+        var requests = fx.Scheduler.Requests.ToArray();
+        requests.Should().HaveCount(4);
+        requests[3].Tools.Should().BeNullOrEmpty("the closing step has no tools");
+        requests[3].Messages.Last(m => m.Role == LlmRole.User).Content.Should().Contain("The fetch_url tool has failed several times");
+        frames.Last().Str("text").Should().Be("I could not read that page; it is on a private address.");
+    }
+
+    [Fact]
     public async Task The_card_and_the_plugins_own_duration_pass_through()
     {
         await using var fx = new HarnessFixture();

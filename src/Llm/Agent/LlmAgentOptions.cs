@@ -32,6 +32,31 @@ public class LlmAgentOptions
         + "have: say what you found and done, and what is still missing.";
 
     /// <summary>
+    /// How many results of one tool, in a row, may fail or be refused before the turn goes to its closing
+    /// step: no tools on offer, and a note telling the model to say what went wrong. Whatever the
+    /// arguments were. A success, or the result of any other tool, starts the count again. Zero turns the
+    /// guard off. The turn is recorded as <see cref="Models.TurnOutcome.CapHit"/>, since a guard rather than
+    /// the model ended it.
+    /// </summary>
+    public int RepeatedFailureLimit { get; set; } = 3;
+
+    /// <summary>
+    /// What the model is told at the closing step after <see cref="RepeatedFailureLimit"/> failures;
+    /// <c>{tool}</c> is the tool that kept failing.
+    /// </summary>
+    public string RepeatedFailureNote { get; set; } =
+        "The {tool} tool has failed several times in a row, so no more tools are available. Tell the person "
+        + "what went wrong and what they could do about it. Do not say it worked, and do not repeat figures or "
+        + "names it did not return.";
+
+    /// <summary>
+    /// Reply returned when the closing step after <see cref="RepeatedFailureLimit"/> failures also produces
+    /// no text; <c>{tool}</c> is the tool that kept failing.
+    /// </summary>
+    public string RepeatedFailureReply { get; set; } =
+        "I couldn't get that to work: the {tool} step kept failing. Could you rephrase, or try again later?";
+
+    /// <summary>
     /// Reply returned when the loop hits <see cref="MaxIterations"/> and the final step, taken without
     /// tools, also produces no text.
     /// </summary>

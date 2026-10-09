@@ -133,6 +133,10 @@ public class LlmAgent : ILlmAgent
         var toolCallSeq = 0;
         var usedCallIds = new HashSet<string>(StringComparer.Ordinal);
         var repeats = new RepeatedCallGuard();
+        // The tool whose results have failed or been refused this many times in a row, and the run so far.
+        string? failingTool = null;
+        var failureRun = 0;
+        string? stuckTool = null;
 
         try
         {
@@ -256,6 +260,35 @@ public class LlmAgent : ILlmAgent
                         yield return AgentEvent.Final(closed, usage, closedTurnId);
                         yield break;
                     }
+
+                    // The same tool failing again and again, whatever it is asked, is not progress: the
+                    // turn goes to its closing step, which tells the person what went wrong.
+                    for (var i = 0; i < outputs.Length; i++)
+                    {
+                        if (!outputs[i].IsError && !outputs[i].Refused)
+                        {
+                            failingTool = null;
+                            failureRun = 0;
+                        }
+                        else if (string.Equals(failingTool, calls[i].Name.Name, StringComparison.Ordinal))
+                        {
+                            failureRun++;
+                        }
+                        else
+                        {
+                            failingTool = calls[i].Name.Name;
+                            failureRun = 1;
+                        }
+
+                        if (_options.RepeatedFailureLimit > 0 && failureRun >= _options.RepeatedFailureLimit)
+                        {
+                            stuckTool = failingTool;
+                            break;
+                        }
+                    }
+
+                    if (stuckTool is not null)
+                        break;
                     continue;
                 }
 
@@ -314,13 +347,21 @@ public class LlmAgent : ILlmAgent
                 yield break;
             }
 
-            _logger.LogWarning(
-                "Agent hit the {Max}-iteration cap for conversation {Conversation}",
-                _options.MaxIterations, turn.ConversationId);
+            if (stuckTool is null)
+                _logger.LogWarning(
+                    "Agent hit the {Max}-iteration cap for conversation {Conversation}",
+                    _options.MaxIterations, turn.ConversationId);
+            else
+                _logger.LogWarning(
+                    "The {Tool} tool failed {Count} times in a row for conversation {Conversation}; closing the turn without tools",
+                    stuckTool, failureRun, turn.ConversationId);
 
-            // The cap ends in a reply: the model is told the limit is reached and takes one more step
-            // with no tools on offer, so what it has found is said rather than thrown away.
-            working.Add(LlmMessage.User(_options.IterationLimitNote));
+            // The cap, and a tool failing again and again, end in a reply: the model is told why no tools
+            // are left and takes one more step with none on offer, so what it has found is said rather than
+            // thrown away.
+            working.Add(LlmMessage.User(stuckTool is null
+                ? _options.IterationLimitNote
+                : _options.RepeatedFailureNote.Replace("{tool}", stuckTool, StringComparison.Ordinal)));
             await foreach (var fitEvent in FitAsync(
                 turn, working, Array.Empty<LlmToolDefinition>(), turnStart, overflowed: false,
                 allowSummary: !summaryFailed, new FitResult(), cancellationToken))
@@ -353,7 +394,9 @@ public class LlmAgent : ILlmAgent
             {
                 // Nothing came of the closing step either. No token has reached a surface for it, so
                 // the canned reply is streamed as well as carried in the Final.
-                cappedText = _options.IterationLimitReply;
+                cappedText = stuckTool is null
+                    ? _options.IterationLimitReply
+                    : _options.RepeatedFailureReply.Replace("{tool}", stuckTool, StringComparison.Ordinal);
                 yield return AgentEvent.Token(cappedText);
             }
 

@@ -52,7 +52,8 @@ owns that loop and nothing about what the tools do:
 - **The loop.** Call the model, repair each tool call it asks for, gate it, dispatch the ones allowed,
   feed the results back, repeat. `LlmAgentOptions.MaxIterations` stops a runaway loop rather than
   rationing work: at the cap the model is told so and takes one last step with no tools, and that
-  step's text is the reply.
+  step's text is the reply. The same last step ends a turn in which one tool's results fail or are
+  refused `LlmAgentOptions.RepeatedFailureLimit` times in a row (3), whatever the arguments.
 - **A bad call is a result, not a failure.** A tool name differing from an offered tool's only in case
   is mapped to it, and the arguments are coerced against the tool's schema (`"42"` to 42, `"true"` to
   true, a JSON-encoded string to its array or object, a scalar into a one-element array), keeping what

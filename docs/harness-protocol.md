@@ -483,6 +483,26 @@ wins. The event stream carries `expiresAt` on `confirmation.pending`, and a read
 clock. Recording an ending is not activity in
 the conversation: it does not move the conversation up the list.
 
+### 6.2 Loop guards
+
+The turn's loop guards itself against a model that does not make progress. Each ends in a result the model
+reads or in a closing step; none is a failure of the turn.
+
+- **An identical call.** The third call in a row of one tool with the same arguments is not run; the model
+  is told to use the results it has, change the arguments or answer without it.
+- **A tool that keeps failing.** When the results of one tool fail or are refused three times in a row,
+  whatever the arguments (`isError`, input the tool's schema rejects, a refusal by the profile's limits, the
+  identical-call refusal above), the next step runs with no tools on offer and a note: the tool has failed
+  several times, tell the person what went wrong and what they could do, and do not say it worked. A
+  success, or the result of any other tool, starts the count again, so a model changing one character of
+  its arguments, or alternating between two calls of the tool, reaches the same end. The turn is recorded
+  as `capHit`. The count is `LlmAgent:RepeatedFailureLimit` (env `LlmAgent__RepeatedFailureLimit`), 3 by
+  default, and 0 turns the guard off; `LlmAgent:RepeatedFailureNote` and `RepeatedFailureReply` (both with
+  `{tool}`) are the note and the reply used when the step says nothing.
+- **The iteration cap.** At `LlmAgent:MaxIterations` (25) the same closing step runs, with the cap's note.
+- **A step's length.** Each model step may write at most `Llm:Context:StepFraction` of the window (25 percent by default).
+- **A reply that fails review** is sent back once (§3.1, §3.3).
+
 ## 7 · Cancellation and disconnects
 
 - `DELETE /turns/{turnId}` cancels the turn. The stream ends with `turn.error { code: "cancelled" }`,

@@ -14,6 +14,28 @@ a heading names the package it belongs to.
   inside it was given, so a reply naming the decade of a year a tool returned is not sent back. A
   decade with no given year in it is still flagged.
 
+## Harness (tks-assistant) 1.7.0
+
+A tool that keeps failing ends the turn. Takes `TheKrystalShip.Llm` 4.10.0.
+
+- **Three failures of one tool in a row, whatever the arguments, close the turn.** The repeated-call guard
+  refused only a call identical to the ones before it, so a model that changed one character of its
+  arguments, or alternated between two calls, ran to the 25-call cap (one turn spent 85 seconds). Now when
+  the results of one tool fail or are refused (`isError`, input its schema rejects, a refusal by the
+  profile's limits, the identical-call refusal) three times in a row, the next step runs with no tools and a
+  note telling the model to say what went wrong and what the person could do. A success, or any other
+  tool's result, starts the count again. The identical-call refusal stays. The turn is recorded `capHit`.
+- `LlmAgent:RepeatedFailureLimit` (3; 0 turns it off), `RepeatedFailureNote` and `RepeatedFailureReply`.
+  `docs/harness-protocol.md` section 6.2.
+- Tests: differing arguments, alternating two calls, schema failures that never reach the tool, a success
+  and another tool's result resetting the count, the limit as a setting, the closing step's tools and note,
+  the canned reply, and the harness end to end.
+
+## TheKrystalShip.Llm 4.10.0
+
+- `LlmAgentOptions.RepeatedFailureLimit`, `RepeatedFailureNote` and `RepeatedFailureReply`; the loop ends
+  a turn in its tool-less closing step when one tool's results fail that many times in a row.
+
 ## Harness (tks-assistant) 1.6.0
 
 Skills that bring their tools, reference files by name, and claim phrases. Takes
