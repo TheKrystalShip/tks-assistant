@@ -316,7 +316,7 @@ internal sealed class TurnManager : IDisposable
             registered.Profile.Skills, SkillTools.LoadedIn(replayed),
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.DescribeForSkill(allowed) : null);
         var baseTools = new BaseToolHost(
-            turn.Plugin, request.Person.Subject, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options, turn.Publish);
+            turn.Plugin, request.Person.Subject, request.ConversationId, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options, turn.Publish);
         var dispatcher = new MeasuringToolDispatcher(
             new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout));
 

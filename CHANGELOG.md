@@ -83,6 +83,26 @@ A plugin keeps its profile registered across a harness restart.
 - Test: the harness goes away, comes back holding another profile, and the plugin's is registered
   again with no turn.
 
+## Harness (tks-assistant) 1.8.0
+
+A suite never spends the search budget.
+
+- **`web_search` in a conversation whose id starts with `suite-` is answered from recordings.** The
+  behavioural suites run against the live harness through the deployed plugins, so their searches drew on
+  the day's budget the people using Cinema and the Control Panel share; two runs spent all of it. The suite
+  runners already name their conversations `suite-<case>-<run>`, so that id is the marker: no second
+  harness, key or plugin id, and the plugin under test is the deployed one. A person who names a
+  conversation `suite-...` through a plugin gets only recorded results, so the marker can narrow a search
+  and never widen it.
+- A recording is a `*.json` file in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state
+  directory) holding `{ "query", "results": [ { "title", "url", "content" } ] }`. The directory is read on
+  every search. A query takes the recording sharing the most of its words with it (at least 0.6 of the
+  words of the two together), because the model words one question a little differently each run. A query
+  no recording is near fails with a message the model reads and a warning in the log; the provider and the
+  budget are not touched. `WebSearch:ReplayPrefix` names the marker; blank switches the replay off.
+- Tests: an answer from a recording that spends nothing, a query no recording is near, an empty
+  directory, a conversation that merely contains the marker, and the replay switched off.
+
 ## Harness (tks-assistant) 1.7.0
 
 A tool that keeps failing ends the turn. Takes `TheKrystalShip.Llm` 4.10.0.

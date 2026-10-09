@@ -14,7 +14,7 @@ namespace TheKrystalShip.Harness.Search;
 internal sealed record SearchHit(string Title, string Url, string Snippet);
 
 /// <summary>
-/// Runs a search against the provider (Tavily). Never throws except for cancellation: a spent budget, a
+/// Runs a search against the provider (Tavily), or answers a suite's from recordings. Never throws except for cancellation: a spent budget, a
 /// transport failure, a non-success status and an unreadable answer are each a failure whose message the
 /// model can act on.
 /// </summary>
@@ -28,6 +28,7 @@ internal sealed class WebSearchClient : IDisposable
     private readonly WebSearchBudget _budget;
     private readonly ILogger<WebSearchClient> _logger;
     private readonly HttpClient _http;
+    private readonly WebSearchRecordings _recordings;
 
     public WebSearchClient(IOptions<WebSearchOptions> options, WebSearchBudget budget, ILogger<WebSearchClient> logger)
         : this(options, budget, logger, new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
@@ -41,6 +42,7 @@ internal sealed class WebSearchClient : IDisposable
         _options = options.Value;
         _budget = budget;
         _logger = logger;
+        _recordings = new WebSearchRecordings(_options, budget.StateDirectory, logger);
         _http = new HttpClient(handler)
         {
             BaseAddress = new Uri(_options.Endpoint, UriKind.Absolute),
@@ -58,9 +60,13 @@ internal sealed class WebSearchClient : IDisposable
     /// <summary>The failure that says the day's budget is spent, as opposed to a fault of the search.</summary>
     public const string BudgetSpent = "the daily search limit is spent";
 
+    /// <param name="conversationId">The conversation the search is for; a suite's is answered from recordings.</param>
     public async Task<Result<IReadOnlyList<SearchHit>>> SearchAsync(
-        string query, CancellationToken cancellationToken)
+        string query, string conversationId, CancellationToken cancellationToken)
     {
+        if (_recordings.Covers(conversationId))
+            return _recordings.Answer(query);
+
         if (!_options.Enabled)
             return Fail("web search is not configured on this harness");
 
@@ -132,4 +138,5 @@ internal sealed record SearchResponseHit(
 
 [JsonSerializable(typeof(SearchRequest))]
 [JsonSerializable(typeof(SearchResponse))]
+[JsonSerializable(typeof(WebSearchRecording))]
 internal sealed partial class WebSearchJson : JsonSerializerContext;

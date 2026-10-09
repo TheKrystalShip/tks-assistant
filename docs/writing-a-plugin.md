@@ -211,3 +211,14 @@ description, a guard) is a build. `TuneFrom` is unset in production.
   the checks that apply to every turn) and calls `SuiteCommand.RunAsync`. The run drives the plugin's own
   turn route against a live harness and writes `report.md` (pass rate, tool-choice accuracy, median and p90
   turn time, prompt tokens), `summary.json` and a transcript per case.
+
+  **A suite does not search the web for real.** The runner names every conversation `suite-<case>-<run>`,
+  and the harness answers `web_search` in such a conversation from recordings, so the run spends none of
+  the day's budget that people share. A recording is `{ "query": "...", "results": [ { "title", "url",
+  "content" } ] }` in a `*.json` file; the suite keeps its recordings beside its cases (committed, with
+  nothing but public search results in them) and copies them into the harness's replay directory,
+  `/var/lib/tks-assistant/web-search-replay/` (`WebSearch:ReplayDirectory`), before it runs. The harness
+  reads the directory on every search and matches a query to the recording sharing the most of its words,
+  so a model that words a question differently still lands on its recording; a query no recording is
+  near fails the search, which the case then shows. A case that searches the web needs a recording of the
+  search it expects.

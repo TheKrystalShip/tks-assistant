@@ -47,6 +47,9 @@ internal sealed class WebSearchBudget
         Load();
     }
 
+    /// <summary>The directory the count is kept in: the harness's state directory.</summary>
+    public string StateDirectory => Path.GetDirectoryName(_path)!;
+
     /// <summary>Reserves one search against today's budget; false, reserving nothing, once it is spent.</summary>
     public bool TryConsume()
     {

@@ -21,6 +21,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private static readonly MemoryToolNames MemoryNames = new(BaseTools.Remember, BaseTools.Forget, BaseTools.Recall);
 
     private readonly string _subject;
+    private readonly string _conversationId;
     private readonly MemoryTools _memory;
     private readonly PageFetcher _fetcher;
     private readonly WebSearchClient _search;
@@ -32,9 +33,11 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="publish">Writes a frame to the turn's stream and returns its number, or 0 when the stream accepts no more.</param>
     /// <param name="plugin">The plugin the turn belongs to; recorded on every memory the turn writes.</param>
     /// <param name="subject">The person the turn is for; the owner of the memory the tools touch.</param>
+    /// <param name="conversationId">The plugin's id for the conversation; a suite's searches are answered from recordings.</param>
     public BaseToolHost(
         string plugin,
         string subject,
+        string conversationId,
         IMemoryStore memories,
         MemoryOptions memoryOptions,
         PageFetcher fetcher,
@@ -47,6 +50,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _publish = publish;
         _search = search;
         _subject = subject;
+        _conversationId = conversationId;
         _memory = new MemoryTools(memories, memoryOptions, plugin);
         _fetcher = fetcher;
         _skills = skills;
@@ -101,7 +105,7 @@ internal sealed class BaseToolHost : IToolDispatcher
             return ToolOutput.Failure("web_search needs a query: what to search for.");
 
         query = query.Trim();
-        var searched = await _search.SearchAsync(query, cancellationToken);
+        var searched = await _search.SearchAsync(query, _conversationId, cancellationToken);
         if (searched.IsFailure)
             return ToolOutput.Failure(searched.Error == WebSearchClient.BudgetSpent
                 ? "Search is unavailable until tomorrow: today's searches are spent."

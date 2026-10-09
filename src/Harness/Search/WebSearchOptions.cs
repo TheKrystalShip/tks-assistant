@@ -38,6 +38,20 @@ public sealed class WebSearchOptions
     /// </summary>
     public string? StatePath { get; set; }
 
+    /// <summary>
+    /// A conversation whose id starts with this is a suite's: its searches are answered from recordings and
+    /// never reach the provider or the budget. The behavioural suites name their conversations
+    /// <c>suite-...</c>; blank switches the replay off. A plugin that lets a person name a conversation
+    /// gives them nothing by it but searches from recordings.
+    /// </summary>
+    public string ReplayPrefix { get; set; } = "suite-";
+
+    /// <summary>
+    /// The directory of recordings a suite's searches are answered from. Blank means <c>web-search-replay</c>
+    /// beside the conversation database.
+    /// </summary>
+    public string? ReplayDirectory { get; set; }
+
     /// <summary>Whether the tool is offered: a key is held and the budget allows a search at all.</summary>
     public bool Enabled => !string.IsNullOrWhiteSpace(ApiKey) && MaxCallsPerDay > 0;
 }

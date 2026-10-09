@@ -141,7 +141,7 @@ public sealed class WebSearchTests : IDisposable
         var provider = new StubProvider(body: Answer);
         using var client = Client(Options(o => o.MaxResults = 5), provider);
 
-        var result = await client.SearchAsync("terraria patch", default);
+        var result = await client.SearchAsync("terraria patch", "chat-1", default);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Select(h => h.Url).Should().Equal("https://terraria.example/patch", "https://forum.example/t/1");
@@ -160,7 +160,7 @@ public sealed class WebSearchTests : IDisposable
     {
         using var client = Client(Options(), new StubProvider(HttpStatusCode.TooManyRequests));
 
-        var result = await client.SearchAsync("q", default);
+        var result = await client.SearchAsync("q", "chat-1", default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Contain("429");
@@ -171,7 +171,7 @@ public sealed class WebSearchTests : IDisposable
     {
         using var client = Client(Options(), new StubProvider(body: "not json"));
 
-        (await client.SearchAsync("q", default)).IsFailure.Should().BeTrue();
+        (await client.SearchAsync("q", "chat-1", default)).IsFailure.Should().BeTrue();
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class WebSearchTests : IDisposable
         using var client = Client(Options(o => o.Timeout = TimeSpan.FromMilliseconds(50)),
             new StubProvider(body: Answer, delay: TimeSpan.FromSeconds(10)));
 
-        var result = await client.SearchAsync("q", default);
+        var result = await client.SearchAsync("q", "chat-1", default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Contain("did not answer");
@@ -191,11 +191,89 @@ public sealed class WebSearchTests : IDisposable
     {
         var provider = new StubProvider(body: Answer);
         using var client = Client(Options(o => o.MaxCallsPerDay = 1), provider);
-        await client.SearchAsync("one", default);
+        await client.SearchAsync("one", "chat-1", default);
 
-        var result = await client.SearchAsync("two", default);
+        var result = await client.SearchAsync("two", "chat-1", default);
 
         result.Error.Should().Be(WebSearchClient.BudgetSpent);
+        provider.Requests.Should().HaveCount(1);
+    }
+
+    // ---- a suite's searches ---------------------------------------------------------------------
+
+    private string Recorded(string query, string url)
+    {
+        var replay = Path.Combine(_directory, "web-search-replay");
+        Directory.CreateDirectory(replay);
+        File.WriteAllText(
+            Path.Combine(replay, Guid.NewGuid().ToString("N") + ".json"),
+            JsonSerializer.Serialize(new
+            {
+                query,
+                results = new[] { new { title = "A page", url, content = "What it says." } },
+            }));
+        return replay;
+    }
+
+    [Fact]
+    public async Task A_suite_conversation_is_answered_from_a_recording_and_spends_nothing()
+    {
+        Recorded("who played Ellen Ripley in Alien", "https://film.example/alien");
+        var provider = new StubProvider(body: Answer);
+        using var client = Client(Options(), provider);
+
+        var result = await client.SearchAsync("Alien who played Ellen Ripley", "suite-alien-1", default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Single().Url.Should().Be("https://film.example/alien");
+        provider.Requests.Should().BeEmpty();
+        File.Exists(Path.Combine(_directory, "calls")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_suite_query_no_recording_is_near_fails_without_calling_the_provider()
+    {
+        Recorded("who played Ellen Ripley in Alien", "https://film.example/alien");
+        var provider = new StubProvider(body: Answer);
+        using var client = Client(Options(), provider);
+
+        var result = await client.SearchAsync("terraria patch notes", "suite-x-1", default);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Contain("no recorded result");
+        provider.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_suite_search_with_no_recordings_at_all_fails_loudly()
+    {
+        var provider = new StubProvider(body: Answer);
+        using var client = Client(Options(), provider);
+
+        (await client.SearchAsync("anything", "suite-x-1", default)).IsFailure.Should().BeTrue();
+        provider.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_conversation_that_is_not_a_suites_reaches_the_provider()
+    {
+        Recorded("terraria patch", "https://film.example/recorded");
+        var provider = new StubProvider(body: Answer);
+        using var client = Client(Options(), provider);
+
+        await client.SearchAsync("terraria patch", "chat-suite-1", default);
+
+        provider.Requests.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task A_blank_replay_prefix_switches_the_replay_off()
+    {
+        var provider = new StubProvider(body: Answer);
+        using var client = Client(Options(o => o.ReplayPrefix = ""), provider);
+
+        await client.SearchAsync("terraria patch", "suite-x-1", default);
+
         provider.Requests.Should().HaveCount(1);
     }
 
