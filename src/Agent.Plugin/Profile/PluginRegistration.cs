@@ -127,11 +127,37 @@ internal sealed class PluginRegistrationService(
     private readonly CancellationTokenSource _stopping = new();
     private Task _loop = Task.CompletedTask;
 
-    public Task StartAsync(CancellationToken cancellationToken)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
         registration.RequireAgreement();
+
+        // One attempt before the host reports itself started. A harness that is reachable and refuses the
+        // profile is refusing a defect of this build, which no retry repairs, so the host does not start
+        // and the operator reads the harness's reasons in the failure. A harness that cannot be reached,
+        // or is slow, is retried in the background.
+        using var first = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        first.CancelAfter(options.Value.RegistrationStartupWait);
+        try
+        {
+            await registration.HashAsync(first.Token);
+            return;
+        }
+        catch (HarnessException ex) when (ex.Error == HarnessErrors.ProfileInvalid)
+        {
+            throw new InvalidOperationException(
+                $"The harness refused the profile of plugin '{registration.Profile.Id}': {string.Join("; ", ex.Problems)}.", ex);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (HarnessException ex)
+        {
+            logger.LogWarning(
+                "Registering the profile of {Plugin} failed ({Error}); trying again in the background",
+                registration.Profile.Id, ex.Error);
+        }
+
         _loop = Task.Run(RunAsync, CancellationToken.None);
-        return Task.CompletedTask;
     }
 
     private async Task RunAsync()
@@ -151,8 +177,10 @@ internal sealed class PluginRegistrationService(
             }
             catch (HarnessException ex) when (ex.Error == HarnessErrors.ProfileInvalid)
             {
-                logger.LogError(
-                    "The harness refused the profile of {Plugin}: {Problems}. It is registered again when a turn needs it",
+                // A harness that came up after the plugin and refuses its profile: the plugin is running
+                // without an assistant, which the operator needs to read.
+                logger.LogCritical(
+                    "The harness refused the profile of {Plugin}: {Problems}. The assistant is unavailable until the profile is fixed",
                     registration.Profile.Id, string.Join("; ", ex.Problems));
                 return;
             }

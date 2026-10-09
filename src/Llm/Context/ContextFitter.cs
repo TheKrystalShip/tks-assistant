@@ -111,6 +111,16 @@ public sealed class ContextFitter
         _logger = logger;
     }
 
+    /// <summary>
+    /// The most tokens one model step may write: <see cref="ContextOptions.StepFraction"/> of the window
+    /// the slot has now, never a fixed number.
+    /// </summary>
+    public async Task<int> StepTokensAsync(CancellationToken cancellationToken = default)
+    {
+        var window = await _window.GetAsync(cancellationToken);
+        return Math.Max(64, (int)(window * _options.StepFraction));
+    }
+
     /// <summary>Fits <paramref name="request"/>, rewriting its messages when it was over budget.</summary>
     public async Task<ContextFit> FitAsync(ContextFitRequest request, CancellationToken cancellationToken = default)
     {

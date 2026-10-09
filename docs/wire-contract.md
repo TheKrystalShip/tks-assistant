@@ -565,7 +565,8 @@ client shows as given, and `code` is what a client acts on.
 |---|---|---|
 | `unauthorized` | 401 | nobody is signed in |
 | `bad-request` | 400 | the body is missing a field or holds an unusable one; `error` names what |
-| `forbidden` | 403 | the action is waiting on somebody else (§7) |
+| `forbidden` | 403 | the caller is known and the product does not let them use the assistant, or the action is waiting on somebody else (§7) |
+| `upstream-unavailable` | 502 | the product's sign-in could not ask the service that vouches for callers |
 | `not-found` | 404 | the conversation, turn record or command does not exist for this caller |
 | `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
 | `confirmation-unknown` | 404 | nothing is waiting under that handle (§7) |

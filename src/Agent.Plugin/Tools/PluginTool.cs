@@ -34,6 +34,25 @@ public sealed class PluginToolContext
         CancellationToken = cancellationToken;
     }
 
+    /// <summary>
+    /// A context for a plugin's own tests of a tool, with no harness behind it. Progress reports go to
+    /// <paramref name="onProgress"/> (and are dropped when it is absent); a proposal made with
+    /// <see cref="Stage"/> is held in a book of its own that nothing confirms.
+    /// </summary>
+    public static PluginToolContext ForTesting(
+        PluginPerson? person = null,
+        string tool = "test",
+        string conversationId = "test-conversation",
+        Func<string, Task>? onProgress = null,
+        CancellationToken cancellationToken = default,
+        TimeProvider? clock = null) =>
+        new(
+            person ?? new PluginPerson("test-user", "Test"),
+            conversationId, "test-turn", "test-call", tool,
+            (text, _) => onProgress?.Invoke(text) ?? Task.CompletedTask,
+            new ConfirmationBook(clock ?? TimeProvider.System, Microsoft.Extensions.Options.Options.Create(new AssistantPluginOptions())),
+            cancellationToken);
+
     /// <summary>The person who opened the turn, as the plugin resolved them then.</summary>
     public PluginPerson Person { get; }
 

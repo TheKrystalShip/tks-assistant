@@ -155,7 +155,9 @@ each request whether the request fits and, when it does not, what to drop.
 - **The estimate.** A request's tokens are its characters divided by a ratio learned per prompt family
   (`TokenCalibration`): the first reported prompt size replaces the default of 3.0 characters per
   token and later ones move it. No extra round trip. The budget is the slot's window less a reserve
-  for the reply (`ReserveFraction`, 15 percent).
+  for the reply (`ReserveFraction`, 15 percent). One model step is asked to write no more than
+  `StepFraction` of the window (25 percent), reasoning included, so a reply that never stops ends at
+  that many tokens and not at a full context.
 - **Three checks.** Before the turn's first request, before every request that follows a tool round,
   and once when the backend refuses a request as too large (a 400 `exceed_context_size_error`,
   `ContextExceededException`): the context is reduced as far as the stages allow and that request is

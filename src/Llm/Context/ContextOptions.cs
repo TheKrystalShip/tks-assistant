@@ -20,6 +20,12 @@ public sealed class ContextOptions
     public double ReserveFraction { get; set; } = 0.15;
 
     /// <summary>
+    /// The most one model step may write, as a share of the window, reasoning included. A step that
+    /// never stops ends at this many tokens rather than at a full context.
+    /// </summary>
+    public double StepFraction { get; set; } = 0.25;
+
+    /// <summary>
     /// The most a compaction keeps verbatim behind the summary, as a share of the window. Whole turns
     /// are kept, so a tool call is never separated from its result.
     /// </summary>

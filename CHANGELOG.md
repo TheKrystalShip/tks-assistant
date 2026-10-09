@@ -3,6 +3,40 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.3.2
+
+Takes `TheKrystalShip.Llm` 4.7.0. No change to the routes.
+
+- **No step can fill the context.** Every model request carries a token cap of `Llm:Context:StepFraction`
+  (25 percent) of the slot's window, reasoning included. A reply that never stops, as a model repeating
+  an apology does, ends at the cap in seconds and the turn finishes, instead of running until the
+  context is full.
+- The reply review re-prompts at most once per turn, then appends its amendment and finishes; a test
+  with a reviewer that always objects holds that.
+
+## TheKrystalShip.Llm 4.7.0
+
+- `ContextOptions.StepFraction` and `ContextFitter.StepTokensAsync`: the most one step may write, a
+  share of the window read when the step starts. `LlmAgent` sends it as `MaxTokens` on every step,
+  the closing step after the iteration cap included.
+
+## Agent.Plugin 1.0.0-dev.5
+
+- **`PluginToolContext.ForTesting(...)`** builds a context for a plugin's own tests of a tool: the
+  person (or a default), the tool name, the conversation, a progress sink and a cancellation token.
+  `Stage` works against a book of its own.
+- **`IPluginPeople` can refuse.** `ResolveAsync` throws `PluginSignInException.Forbidden(message)` for
+  a caller who is known and not allowed (`403 forbidden`) or `PluginSignInException.UpstreamUnavailable(message)`
+  when the service that vouches for callers cannot answer (`502 upstream-unavailable`); the message is
+  the sentence the caller reads. Returning null stays `401`.
+- **A profile the harness rejects stops the plugin starting.** Startup makes one registration attempt,
+  waiting up to `RegistrationStartupWait` (10 seconds); a harness that answers `profile-invalid` fails
+  the host with the harness's reasons, because the profile is a defect of the build that no retry
+  repairs and a plugin that runs without its assistant is worse found late. A harness that cannot be
+  reached, or is slow, is retried in the background as before; a harness that rejects the profile only
+  after a restart is logged as critical.
+- Tests: the test context, both sign-in refusals, the rejected profile.
+
 ## Harness (tks-assistant) 1.3.1
 
 Takes `TheKrystalShip.Llm` 4.6.0.

@@ -712,7 +712,26 @@ internal sealed class AssistantRelay(
 
     private async Task<PluginPerson?> SignedInAsync(HttpContext http)
     {
-        var person = await people.ResolveAsync(http);
+        PluginPerson? person;
+        try
+        {
+            person = await people.ResolveAsync(http);
+        }
+        catch (PluginSignInException ex)
+        {
+            if (ex.Failure == PluginSignInFailure.Forbidden)
+            {
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, ex.Message, HarnessErrors.Forbidden);
+            }
+            else
+            {
+                logger.LogWarning("The plugin's sign-in could not vouch for {Path}: {Reason}", http.Request.Path.Value, ex.Message);
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status502BadGateway, ex.Message, "upstream-unavailable");
+            }
+
+            return null;
+        }
+
         if (person is null || string.IsNullOrWhiteSpace(person.Subject))
         {
             http.Response.Headers[HeaderNames.WWWAuthenticate] = "Bearer";

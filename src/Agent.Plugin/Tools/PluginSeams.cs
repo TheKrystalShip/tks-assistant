@@ -12,7 +12,10 @@ public interface IPluginPeople
 {
     /// <summary>
     /// Who is calling, or null when nobody is signed in (the relay answers <c>401</c>). The
-    /// <see cref="PluginPerson.Principal"/> is kept for the turn the request opens.
+    /// <see cref="PluginPerson.Principal"/> is kept for the turn the request opens. A caller who is
+    /// known and refused throws <see cref="PluginSignInException.Forbidden"/> (<c>403</c>); a sign-in
+    /// whose own upstream cannot answer throws <see cref="PluginSignInException.UpstreamUnavailable"/>
+    /// (<c>502</c>).
     /// </summary>
     ValueTask<PluginPerson?> ResolveAsync(HttpContext http);
 }

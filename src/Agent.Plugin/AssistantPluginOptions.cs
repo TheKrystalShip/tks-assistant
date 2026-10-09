@@ -30,6 +30,13 @@ public sealed class AssistantPluginOptions
     /// <summary>The wait before the first retry of a registration the harness could not take.</summary>
     public TimeSpan RegistrationRetryInitial { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// How long startup waits for the harness's answer to the first registration. A harness that
+    /// refuses the profile in that time stops the plugin starting; one that does not answer is retried
+    /// in the background.
+    /// </summary>
+    public TimeSpan RegistrationStartupWait { get; set; } = TimeSpan.FromSeconds(10);
+
     /// <summary>The longest wait between registration retries.</summary>
     public TimeSpan RegistrationRetryMax { get; set; } = TimeSpan.FromSeconds(30);
 

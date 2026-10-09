@@ -480,8 +480,11 @@ public class LlmAgent : ILlmAgent
     {
         // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
         // captured and surfaced as a terminal error event, and C# forbids `yield` in a catch.
+        var stepTokens = await _fitter.StepTokensAsync(cancellationToken);
         await using var chunks = _scheduler
-            .ChatStreamAsync(turn.PromptFamily, working, tools, new LlmRequestOptions { Think = turn.Think }, cancellationToken)
+            .ChatStreamAsync(
+                turn.PromptFamily, working, tools,
+                new LlmRequestOptions { Think = turn.Think, MaxTokens = stepTokens }, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
 
         while (true)
