@@ -52,6 +52,25 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         return await OpenStreamAsync(request, cancellationToken);
     }
 
+    /// <summary>
+    /// Follows a turn that <paramref name="subject"/> opened, replaying the frames after <paramref name="after"/>.
+    /// The harness refuses a turn of anybody else's as an unknown one.
+    /// </summary>
+    public async Task<HarnessFrameStream> ReattachPersonTurnAsync(
+        string subject, string turnId, long after, CancellationToken cancellationToken = default)
+    {
+        var request = Request(HttpMethod.Get, HarnessRoutes.PersonTurnEvents(subject, turnId, after));
+        return await OpenStreamAsync(request, cancellationToken);
+    }
+
+    /// <summary>Cancels a turn that <paramref name="subject"/> opened.</summary>
+    public async Task CancelPersonTurnAsync(string subject, string turnId, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Delete, HarnessRoutes.PersonTurnCancel(subject, turnId));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     /// <summary>Cancels a turn. A finished turn is answered the same way.</summary>
     public async Task CancelTurnAsync(string turnId, CancellationToken cancellationToken = default)
     {

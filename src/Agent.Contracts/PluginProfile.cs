@@ -177,10 +177,65 @@ public sealed record ProfileGuards
     public ActionClaimGuard? ActionClaims { get; set; }
 
     /// <summary>
+    /// Patterns for the claims a reply makes that must come from what the turn was given: the titles of
+    /// films, the names of servers. Null leaves none checked, and a profile without it hashes as before.
+    /// </summary>
+    public IReadOnlyList<ClaimPattern>? Claims { get; set; }
+
+    /// <summary>
     /// The most calls of a tool class one user message may make, by class name (<see cref="ToolClasses"/>).
     /// A class absent here is unlimited.
     /// </summary>
     public IReadOnlyDictionary<string, int> PerMessageLimits { get; set; } = new Dictionary<string, int>();
+}
+
+/// <summary>What a <see cref="ClaimPattern"/>'s claims are held to (<see cref="ClaimPattern.Against"/>).</summary>
+public static class ClaimSources
+{
+    /// <summary>The results of the tools called this turn.</summary>
+    public const string ToolResults = "toolResults";
+
+    /// <summary>The results of the tools called this turn and the context blocks the plugin sent with it.</summary>
+    public const string ToolResultsAndContext = "toolResultsAndContext";
+
+    public static IReadOnlyList<string> All { get; } = [ToolResults, ToolResultsAndContext];
+}
+
+/// <summary>
+/// A shape of claim a reply makes that has to be backed. The harness finds every capture of
+/// <see cref="Pattern"/> in the reply; each must appear in what <see cref="Against"/> names, compared
+/// without regard to case, spacing, punctuation or accents. A reply with a capture that does not is sent
+/// back once, naming the unsupported claims, and corrected if the second attempt has the same fault.
+/// What the person wrote, and what the conversation already said, also back a claim: repeating them is
+/// not inventing.
+/// </summary>
+public sealed record ClaimPattern
+{
+    /// <summary>Names the pattern in the harness's log: lowercase letters, digits and hyphens.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>
+    /// A .NET regular expression, matched against the reply with a timeout. A pattern that does not
+    /// compile, or that backtracks catastrophically on a probe, is refused at registration. The capture
+    /// <see cref="Group"/> must be the claim and nothing around it: words captured with it have to be in
+    /// the tool results too.
+    /// </summary>
+    public string Pattern { get; set; } = "";
+
+    /// <summary>The capture that is the claim: a group name or number. Empty is the whole match.</summary>
+    public string Group { get; set; } = "";
+
+    /// <summary>One of <see cref="ClaimSources"/>; empty is <see cref="ClaimSources.ToolResults"/>.</summary>
+    public string Against { get; set; } = "";
+
+    /// <summary>Whether <see cref="Pattern"/> ignores case.</summary>
+    public bool CaseInsensitive { get; set; }
+
+    /// <summary>
+    /// The sentence that ends the note sent back to the model, in the plugin's words ("Name only titles a
+    /// tool returned, or say you could not find it."); empty uses the harness's.
+    /// </summary>
+    public string Advice { get; set; } = "";
 }
 
 /// <summary>

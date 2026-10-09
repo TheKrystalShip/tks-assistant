@@ -96,6 +96,17 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the plugin's usage over a window; the query takes <c>from</c> and <c>until</c>.</summary>
     public const string ReviewUsage = "/review/usage";
 
+    /// <summary><c>GET</c>: the person's turns that have not ended.</summary>
+    public static string PersonTurns(string subject) => $"/people/{Uri.EscapeDataString(subject)}/turns";
+
+    /// <summary><c>GET</c>: follows one of the person's turns, replaying the frames after <paramref name="after"/>.</summary>
+    public static string PersonTurnEvents(string subject, string turnId, long after = 0) =>
+        $"{PersonTurns(subject)}/{Uri.EscapeDataString(turnId)}/events?after={after}";
+
+    /// <summary><c>DELETE</c>: cancels one of the person's turns.</summary>
+    public static string PersonTurnCancel(string subject, string turnId) =>
+        $"{PersonTurns(subject)}/{Uri.EscapeDataString(turnId)}";
+
     /// <summary><c>POST</c>: records a person's verdict on a turn of the conversation.</summary>
     public static string Feedback(string subject, string conversationId, long recordId) =>
         $"{Conversation(subject, conversationId)}/turns/{recordId}/feedback";
@@ -299,6 +310,10 @@ public static class FrameTypes
     public const string ToolFailed = "tool.failed";
     public const string ToolConfirmation = "tool.confirmation";
     public const string Question = "question";
+
+    // The turn frames of a person's event stream (GET /people/{subject}/events).
+    public const string TurnStarted = "turn.started";
+    public const string TurnEnded = "turn.ended";
     public const string TurnFinal = "turn.final";
     public const string TurnError = "turn.error";
     public const string Heartbeat = "heartbeat";
@@ -337,6 +352,18 @@ public sealed record TurnAdmittedFrame : HarnessFrame
 
     /// <summary>The id of the turn: what its other routes are addressed by.</summary>
     public string TurnId { get; set; } = "";
+
+    /// <summary>
+    /// The turn directly ahead of this one in its conversation, when another is running or waiting; the
+    /// stream then shows this frame and nothing more until that turn ends. Absent when this one runs at once.
+    /// </summary>
+    public string? QueuedBehind { get; set; }
+
+    /// <summary>The plugin's id for the conversation, so a surface that attaches to the turn knows where it belongs.</summary>
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>How many turns of the conversation are ahead of this one; 0 when it runs at once.</summary>
+    public int Ahead { get; set; }
 }
 
 /// <summary><c>text.delta</c> — one slice of the reply.</summary>

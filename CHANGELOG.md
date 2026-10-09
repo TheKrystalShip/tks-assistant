@@ -3,6 +3,68 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.5.0
+
+Turns seen from other surfaces, and the claim guard. Takes `TheKrystalShip.Agent.Contracts` 1.8.0,
+`TheKrystalShip.Agent` 4.1.0 and `TheKrystalShip.Llm` 4.9.0.
+
+- **A running turn is visible from the person's other surfaces.** The person's event stream carries
+  `turn.started` (conversation, turn id, the prompt as the model reads it, who started it, when, and the
+  turn it waits behind) and `turn.ended` (outcome `ok`, `error` or `cancelled`, raised before the turn behind
+  it begins). `GET /people/{subject}/turns` lists the person's turns that have not ended (`running` or
+  `queued`), `GET /people/{subject}/turns/{turnId}/events` follows one frame by frame from any position, and
+  `DELETE` cancels it; each is reachable only through the person who opened it. A turn opened on a busy
+  conversation is queued: `turn.admitted` names the turn directly ahead (`queuedBehind`) and counts those
+  ahead (`ahead`), and carries the plugin's `conversationId`. Cancelling a queued turn ends it without the
+  model reading it. `docs/harness-protocol.md` section 9.2.
+- **A claim guard driven by the profile.** `guards.claims` holds patterns for names a reply must not state
+  unless the turn was given them (a film no tool returned, a server that does not exist). Every capture the
+  pattern finds in the reply must appear, compared as letters and digits without case or accents, in the
+  tool results of the turn (or those and the context blocks), or in what the person or the conversation
+  already said. An unsupported claim sends the reply back once with the claims named and is corrected if the
+  second attempt has the same fault, under the reply review's existing rules. A pattern that does not
+  compile, lacks its group, names an unknown source or backtracks on a probe is refused at registration; one
+  that runs out of time on a reply leaves it unchecked. Section 3.1.
+- Tests: started and ended events, answers in the prompt, other people's turns kept out, a queued prompt
+  behind a running turn (frame, event, list, cancel), a queued turn cancelled before it runs, separate
+  conversations not queuing, following from a position, ownership on every route; a title no tool returned
+  sent back and corrected, one a tool returned passing, an earlier turn backing a later one, and bad
+  patterns refused with their reasons.
+
+## TheKrystalShip.Agent 4.1.0
+
+- `ClaimPattern` guards run through `ProfileReplyReview`: `UnsupportedClaim` (the comparison and the
+  notes) and `ReplyChecks.UnsupportedClaims`. `MeasuredValues` keeps what the tools reported apart
+  (`ByTools`), with `NoteContext`/`ContextGiven` and `NoteHistory`/`HistoryGiven`. `ProfileValidator`
+  refuses a bad pattern.
+
+## TheKrystalShip.Agent.Contracts 1.8.0
+
+Versions 1.7.0 and Agent.Plugin 1.0.0-dev.7 as published carry the unfinished start of the turn events and
+the claim guard: skip them and take these.
+
+- `TurnStartedEvent` (`turn.started`), `TurnEndedEvent` (`turn.ended`), `RunningTurns` with `RunningTurn`,
+  `TurnEndOutcomes`, `TurnStates`; `TurnAdmittedFrame` gains `QueuedBehind`, `Ahead` and `ConversationId`;
+  `HarnessRoutes.PersonTurns`, `PersonTurnEvents` and `PersonTurnCancel`.
+- `ProfileGuards.Claims`, a list of `ClaimPattern` (`name`, `pattern`, `group`, `against`,
+  `caseInsensitive`, `advice`) and `ClaimSources`. Null by default and omitted when null, so a profile
+  without it hashes as before.
+
+## Agent.Plugin 1.0.0-dev.8
+
+Takes `TheKrystalShip.Agent.Contracts` 1.8.0. Version 1.0.0-dev.7 as published carries the unfinished start
+of these and is to be skipped.
+
+- **A person's running turn, from another surface.** `GET {prefix}/events` relays `turn.started` and
+  `turn.ended`; `GET {prefix}/turns` lists the person's turns that have not ended; `GET {prefix}/turns/{turnId}/events`
+  and `DELETE {prefix}/turns/{turnId}` follow and cancel a turn this process never saw (one opened before a
+  restart, or through another process) by asking the harness, which serves only the person who opened it. The
+  turn's own `turn.started` frame carries `queuedBehind` and `ahead` when the prompt waits behind another.
+- `docs/wire-contract.md` section 3.1 describes the turn events and the list, and a section on the reply
+  review describes what a reviewed reply looks like to a client.
+- Tests: another tab told a turn started and ended, a queued prompt, a second process following and
+  cancelling only the person's own turn.
+
 ## Harness (tks-assistant) 1.4.0
 
 Review. Takes `TheKrystalShip.Agent.Contracts` 1.7.0 and `TheKrystalShip.Llm` 4.9.0.
@@ -15,7 +77,7 @@ Review. Takes `TheKrystalShip.Agent.Contracts` 1.7.0 and `TheKrystalShip.Llm` 4.
   left with thumbs-downs, over a window). A conversation a person hid is listed flagged and read in full.
   Figures not measured are absent, never zero; token figures are the sums of each turn's closing request.
   The harness never decides who may review; the plugin does.
-- `docs/harness-protocol.md` section 9.2 and `docs/harness-openapi.json` describe the routes.
+- `docs/harness-protocol.md` section 9.3 and `docs/harness-openapi.json` describe the routes.
 - Tests: people, listing (order, hidden, person, dates, paging, bad queries), transcripts with tool results
   and proposal endings, scoping to the plugin, authentication, usage over a window.
 

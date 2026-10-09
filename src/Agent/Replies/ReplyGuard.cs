@@ -101,6 +101,27 @@ public static class ReplyChecks
     });
 
     /// <summary>
+    /// A claim in the reply that nothing the turn was given backs (<see cref="UnsupportedClaim"/>). Asked
+    /// on every turn, tool or none: a name stated with no tool called is backed by nothing but what the
+    /// person and the conversation already said. Reads <see cref="MeasuredValues"/>, so the turn must be open.
+    /// </summary>
+    public static ReplyCheck UnsupportedClaims(UnsupportedClaim claim, string userPrompt) =>
+        new(ClaimNamePrefix + claim.Pattern.Name, reply =>
+    {
+        var backing = MeasuredValues.ByTools + "\n" + MeasuredValues.HistoryGiven + "\n" + userPrompt
+                      + (claim.AgainstContext ? "\n" + MeasuredValues.ContextGiven : "");
+        var unsupported = claim.UnsupportedIn(reply, backing);
+        return unsupported.Count == 0
+            ? null
+            : new ReplyFault(
+                claim.NudgeFor(unsupported), UnsupportedClaim.RetryNotice, UnsupportedClaim.CorrectionFor(unsupported),
+                string.Join("; ", unsupported));
+    });
+
+    /// <summary>What a claim check's name begins with; the pattern's own name follows.</summary>
+    public const string ClaimNamePrefix = "claim:";
+
+    /// <summary>
     /// A claim of having acted, on a turn that has so far acted on nothing.
     /// </summary>
     /// <param name="claim">The assistant's own words for acting.</param>

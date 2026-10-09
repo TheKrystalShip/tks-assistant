@@ -26,6 +26,11 @@ public static partial class ProfileValidator
     private const int MaxVerbLength = 40;
     private const int MaxVerbs = 64;
     private const int MaxReferencePathLength = 200;
+    private const int MaxClaimPatterns = 8;
+    private const int MaxClaimPatternLength = 400;
+
+    // Each probe must finish well inside the time a reply may spend on the pattern.
+    private static readonly TimeSpan ClaimProbeTimeout = TimeSpan.FromMilliseconds(500);
 
     /// <summary>The problems with <paramref name="profile"/>; empty when it is acceptable.</summary>
     /// <param name="profile">The profile a plugin registered.</param>
@@ -132,6 +137,8 @@ public static partial class ProfileValidator
                 errors.Add($"guards: the perMessageLimits entry for '{toolClass}' must not be negative");
         }
 
+        ValidateClaimPatterns(guards.Claims ?? [], errors);
+
         if (guards.ActionClaims is not { } claims)
             return;
 
@@ -140,6 +147,74 @@ public static partial class ProfileValidator
 
         CheckVerbs("completed", claims.CompletedVerbs ?? [], errors);
         CheckVerbs("offered", claims.OfferedVerbs ?? [], errors);
+    }
+
+    // Pathological inputs a backtracking pattern chokes on: a long run that nearly matches, and a long run of
+    // short words. A legitimate pattern finishes each in a few milliseconds.
+    private static readonly string[] BacktrackingProbes =
+    [
+        new string('a', 6000) + "!",
+        string.Concat(Enumerable.Repeat("ab ", 3000)) + "!",
+        string.Concat(Enumerable.Repeat("(", 2000)) + string.Concat(Enumerable.Repeat("a", 2000)),
+    ];
+
+    private static void ValidateClaimPatterns(IReadOnlyList<ClaimPattern> patterns, List<string> errors)
+    {
+        if (patterns.Count > MaxClaimPatterns)
+            errors.Add($"guards: claims lists {patterns.Count} patterns; the most is {MaxClaimPatterns}");
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var claim in patterns)
+        {
+            var label = string.IsNullOrWhiteSpace(claim.Name) ? "a claim pattern" : $"the claim pattern '{claim.Name}'";
+            if (string.IsNullOrWhiteSpace(claim.Name) || claim.Name.Length > MaxNameLength || !SkillName().IsMatch(claim.Name))
+                errors.Add($"guards: a claim pattern name must be lowercase letters, digits and hyphens, 1 to {MaxNameLength} characters");
+            else if (!names.Add(claim.Name))
+                errors.Add($"guards: the claim pattern name '{claim.Name}' is used twice");
+
+            if (!string.IsNullOrEmpty(claim.Against) && !ClaimSources.All.Contains(claim.Against))
+                errors.Add($"guards: {label} is held against '{claim.Against}', which must be one of {string.Join(", ", ClaimSources.All)}");
+
+            if (string.IsNullOrWhiteSpace(claim.Pattern) || claim.Pattern.Length > MaxClaimPatternLength)
+            {
+                errors.Add($"guards: {label} needs a pattern of 1 to {MaxClaimPatternLength} characters");
+                continue;
+            }
+
+            Regex regex;
+            try
+            {
+                regex = new Regex(
+                    claim.Pattern,
+                    RegexOptions.CultureInvariant | (claim.CaseInsensitive ? RegexOptions.IgnoreCase : 0),
+                    ClaimProbeTimeout);
+            }
+            catch (ArgumentException ex)
+            {
+                errors.Add($"guards: {label} is not a regular expression: {ex.Message}");
+                continue;
+            }
+
+            if (Replies.UnsupportedClaim.GroupOf(regex, claim.Group) is null)
+                errors.Add($"guards: {label} names the group '{claim.Group}', which the pattern does not have");
+
+            if (BacktracksOnProbe(regex))
+                errors.Add($"guards: {label} backtracks catastrophically; rewrite it so it cannot take exponential time on a long reply");
+        }
+    }
+
+    private static bool BacktracksOnProbe(Regex regex)
+    {
+        try
+        {
+            foreach (var probe in BacktrackingProbes)
+                _ = regex.Matches(probe).Count;
+            return false;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return true;
+        }
     }
 
     private static void CheckVerbs(string kind, IReadOnlyList<string> verbs, List<string> errors)

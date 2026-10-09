@@ -318,6 +318,7 @@ field optional but the names:
   "guards": {
     "fabricatedFigures": true,
     "actionClaims": { "completedVerbs": ["stopped", "backed up"], "offeredVerbs": ["stop", "back up"] },
+    "claims": [ { "name": "servers", "pattern": "server (?<name>[a-z]+) is", "group": "name", "against": "toolResultsAndContext" } ],
     "perMessageLimits": { "staged": 3, "search": 4, "fetch": 2 }
   }
 }
@@ -329,7 +330,8 @@ field optional but the names:
   the plugin refuses at execution.
 - **`ProfileReplyReview`** builds `AgentTurn.ReviewReply` from `guards`: the figures check over
   `MeasuredValues` (fed by wrapping the dispatcher in `MeasuringToolDispatcher`) and the unbacked-action
-  check over the profile's verbs.
+  check over the profile's verbs, and one claim check per entry of `guards.claims` (a name in the reply
+  that no tool returned; `docs/harness-protocol.md` section 3.1).
 - **Skills** follow [agentskills.io](https://agentskills.io/specification). `SkillCatalog.Render`
   puts names and descriptions in the prompt; `SkillTools` is `use_skill(name, file?)`, which returns a
   body into the conversation, where it replays verbatim until a compaction checkpoint, and answers a

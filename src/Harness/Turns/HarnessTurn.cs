@@ -138,6 +138,21 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
     public string Id { get; }
 
+    /// <summary>When the turn was opened.</summary>
+    public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+
+    /// <summary>The turn directly ahead of this one in its conversation when it was opened; null if none was.</summary>
+    public string? QueuedBehind { get; set; }
+
+    /// <summary>How many turns of the conversation were ahead of this one when it was opened.</summary>
+    public int Ahead { get; set; }
+
+    /// <summary>Whether the turn has the conversation: it is being answered, not waiting behind another.</summary>
+    public volatile bool Running;
+
+    /// <summary>How the turn ended (<see cref="TurnEndOutcomes"/>); null while it has not.</summary>
+    public string? Outcome { get; private set; }
+
     public string Plugin { get; }
 
     public TurnRequest Request { get; }
@@ -189,6 +204,10 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 return 0;
 
             _terminal = frame is TurnFinalFrame or TurnErrorFrame;
+            if (_terminal)
+                Outcome = frame is TurnErrorFrame { Code: "cancelled" } ? TurnEndOutcomes.Cancelled
+                    : frame is TurnErrorFrame ? TurnEndOutcomes.Error
+                    : TurnEndOutcomes.Ok;
             frame.Seq = _nextSeq++;
             var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
             var audio = frame is AudioDeltaFrame spoken ? spoken.Data.Length : 0;

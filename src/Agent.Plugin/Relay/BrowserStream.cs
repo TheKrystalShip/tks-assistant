@@ -20,7 +20,13 @@ internal static class BrowserStream
     {
         BrowserFrame? mapped = frame switch
         {
-            TurnAdmittedFrame admitted => new TurnStartedWire { TurnId = admitted.TurnId, ConversationId = conversationId },
+            TurnAdmittedFrame admitted => new TurnStartedWire
+            {
+                TurnId = admitted.TurnId,
+                ConversationId = admitted.ConversationId.Length > 0 ? admitted.ConversationId : conversationId,
+                QueuedBehind = admitted.QueuedBehind,
+                Ahead = admitted.Ahead > 0 ? admitted.Ahead : null,
+            },
             TextDeltaFrame text => new TextDeltaWire { Text = text.Text },
             AudioDeltaFrame audio => new AudioDeltaWire { Mime = audio.Mime, Data = audio.Data },
             ThinkingDeltaFrame thinking => new ThinkingDeltaWire { Text = thinking.Text },
@@ -87,6 +93,16 @@ internal static class BrowserStream
     {
         BrowserFrame? mapped = frame switch
         {
+            TurnStartedEvent e => new PersonTurnStartedWire
+            {
+                ConversationId = e.ConversationId,
+                TurnId = e.TurnId,
+                Prompt = e.Prompt,
+                StartedBy = e.StartedBy,
+                StartedAt = e.StartedAt,
+                QueuedBehind = e.QueuedBehind,
+            },
+            TurnEndedEvent e => new PersonTurnEndedWire { ConversationId = e.ConversationId, TurnId = e.TurnId, Outcome = e.Outcome },
             ConversationStartedEvent e => new ConversationStartedWire { ConversationId = e.ConversationId },
             ConversationUpdatedEvent e => new ConversationUpdatedWire { ConversationId = e.ConversationId, Change = e.Change },
             ConversationDeletedEvent e => new ConversationDeletedWire { ConversationId = e.ConversationId },

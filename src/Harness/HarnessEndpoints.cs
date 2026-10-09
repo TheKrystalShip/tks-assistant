@@ -89,6 +89,7 @@ internal static class HarnessEndpoints
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
 
         routes.MapConversations();
+        routes.MapPersonTurns();
         routes.MapReview();
         routes.MapMemory();
         routes.MapCommands();

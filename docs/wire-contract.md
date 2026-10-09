@@ -88,7 +88,7 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 
 | Frame | Payload | Meaning |
 |---|---|---|
-| `turn.started` | `{ turnId, conversationId }` | the first frame; `turnId` addresses the turn's other routes (§3) |
+| `turn.started` | `{ turnId, conversationId, queuedBehind?, ahead? }` | the first frame; `turnId` addresses the turn's other routes (§3). When the conversation is busy the turn is **queued**: `queuedBehind` is the turn directly ahead, `ahead` how many are ahead, and the stream shows this frame and nothing more until that turn ends. Both are absent when the turn runs at once |
 | `text.delta` | `{ text }` | one slice of the reply |
 | `audio.delta` | `{ mime, data }` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order written; the last precedes `done` (§10) |
 | `thinking.delta` | `{ text }` | one slice of the model's reasoning; sent only when the conversation's thinking switch is on |
@@ -195,6 +195,22 @@ to end it and wrote nothing.
 A code is never narrowed to something that overstates what is known. A client that meets an
 unrecognised code renders `message`.
 
+### A reply that was reviewed
+
+The assistant checks its reply against what its tools returned before the turn ends: a figure no tool
+reported, a claim of having acted when nothing was done, and, for a product that declares them, a name
+(a film, a server) that no tool returned. A reply that fails is written again once. A client sees this in
+the text it already renders:
+
+- the first attempt's `text.delta` frames have been sent, followed by a line in italics that says it is
+  being checked again (`*(Correction — that reply named something no tool returned. Checking again.)*`),
+  and the second attempt's text follows. `done.text` holds all of it, in order;
+- when the second attempt has the same fault the reply ends with a bold `**Correction — ...**` paragraph
+  naming what was unsupported (`**Correction — not from any tool result in this turn: Glass Anthem (2024).**
+  Treat those as unverified.`).
+
+A client draws these as ordinary text. They are not frames, and nothing in them is a code to act on.
+
 ### The buffered form
 
 Without `Accept: text/event-stream` the answer is one object once the turn ends:
@@ -234,6 +250,26 @@ is cancelled. It is a call rather than a disconnect, because a surface that is o
 connection to abort. Cancelling a finished turn is `204`; an unknown turn, or another person's, is
 `404 turn-unknown`. A stopped turn is recorded with the text it had already streamed, so a surface that
 watched it and one that reads the conversation back describe it the same way.
+
+### 3.1 A turn running on another surface
+
+A person can have the assistant open in several places, and a turn opened in one is visible in the rest.
+
+- The **event stream** (§9) carries `turn.started` and `turn.ended`. A surface that sees a `turn.started` it
+  did not open (its `turnId` is not one of its own) shows the conversation busy, with the prompt and who
+  sent it, and follows the turn by its `turnId` as below. `turn.ended` clears it.
+- A surface that opens after the turn began lists what has not ended with `GET /turns`: `{ turns: [{
+  turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }] }`, oldest first, `state`
+  being `running` or `queued`.
+- **Following** is `GET /turns/{turnId}/events?after=<seq>`, the same stream the opening surface reads,
+  replayed from `after` (0 for all of it), so the second surface draws the reply frame by frame from
+  wherever it joined. It works for a turn opened before the plugin restarted, too. `DELETE /turns/{turnId}`
+  cancels it from any surface. Both are the person's own turns only; another person's answers `404
+  turn-unknown`.
+- A prompt sent to a conversation that is already answering a turn **queues**: its own `turn.started`
+  names the turn it waits behind, and so does its `turn.started` event on the other surfaces. A surface
+  draws it as waiting and learns it began from the `turn.ended` of the turn ahead. Cancelling a queued turn
+  ends it `cancelled` without the assistant having read it.
 
 ---
 
@@ -510,6 +546,8 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 
 | Frame | Payload | Meaning |
 |---|---|---|
+| `turn.started` | `{ conversationId, turnId, prompt, startedBy, startedAt, queuedBehind? }` | a turn of the person's was opened, from this surface or another (§3.1). `prompt` is the message as the assistant read it, answers to questions included; `queuedBehind` is the turn ahead when this one waits. Not the frame of the same name on a turn's own stream (§2) |
+| `turn.ended` | `{ conversationId, turnId, outcome }` | that turn ended; `outcome` is `ok`, `error` or `cancelled`. It comes before the turn behind it begins |
 | `conversation.started` | `{ conversationId }` | a conversation exists and is listable |
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
@@ -591,7 +629,7 @@ A client that meets an unrecognised code shows `error`.
 
 Conversation review for the people a product lets read other people's conversations: an administrator
 tuning the assistant, an operator following up on a complaint. Four read-only routes, relayed from the
-harness (`harness-protocol.md` §9.2 describes the shapes in full). **The product decides who may call
+harness (`harness-protocol.md` §9.3 describes the shapes in full). **The product decides who may call
 them**, with `IPluginReviewAccess` against its own permissions; a product that registers none answers
 `403 forbidden` to everybody, and a caller nobody signed in is `401` as everywhere.
 

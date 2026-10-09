@@ -24,6 +24,36 @@ internal sealed record TurnStartedWire : BrowserFrame
     public override string Type => "turn.started";
     public string TurnId { get; set; } = "";
     public string ConversationId { get; set; } = "";
+
+    /// <summary>The turn ahead of this one in the conversation, when it waits behind one; the stream shows nothing more until that turn ends.</summary>
+    public string? QueuedBehind { get; set; }
+
+    /// <summary>How many turns of the conversation are ahead of this one; absent when it runs at once.</summary>
+    public int? Ahead { get; set; }
+}
+
+/// <summary>
+/// <c>turn.started</c> on the person's event stream (<c>GET /events</c>): one of their turns was opened,
+/// possibly from another surface. The turn's own stream is <c>GET /turns/{turnId}/events</c>.
+/// </summary>
+internal sealed record PersonTurnStartedWire : BrowserFrame
+{
+    public override string Type => "turn.started";
+    public string ConversationId { get; set; } = "";
+    public string TurnId { get; set; } = "";
+    public string Prompt { get; set; } = "";
+    public string StartedBy { get; set; } = "";
+    public DateTimeOffset StartedAt { get; set; }
+    public string? QueuedBehind { get; set; }
+}
+
+/// <summary><c>turn.ended</c> on the person's event stream: <c>outcome</c> is <c>ok</c>, <c>error</c> or <c>cancelled</c>.</summary>
+internal sealed record PersonTurnEndedWire : BrowserFrame
+{
+    public override string Type => "turn.ended";
+    public string ConversationId { get; set; } = "";
+    public string TurnId { get; set; } = "";
+    public string Outcome { get; set; } = "";
 }
 
 internal sealed record TextDeltaWire : BrowserFrame
@@ -333,6 +363,8 @@ internal sealed record ToolList
 [JsonSerializable(typeof(LogGapWire))]
 [JsonSerializable(typeof(ProposalWire))]
 [JsonSerializable(typeof(QuestionWire))]
+[JsonSerializable(typeof(PersonTurnStartedWire))]
+[JsonSerializable(typeof(PersonTurnEndedWire))]
 [JsonSerializable(typeof(ConversationStartedWire))]
 [JsonSerializable(typeof(ConversationUpdatedWire))]
 [JsonSerializable(typeof(ConversationDeletedWire))]

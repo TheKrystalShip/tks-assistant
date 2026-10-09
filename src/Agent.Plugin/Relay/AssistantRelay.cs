@@ -45,6 +45,7 @@ internal sealed class AssistantRelay(
         var group = routes.MapGroup(prefix);
 
         Route(group, "POST", "/turn", TurnAsync);
+        Route(group, "GET", "/turns", RunningTurnsAsync);
         Route(group, "DELETE", "/turns/{turnId}", CancelAsync);
         Route(group, "GET", "/turns/{turnId}/events", EventsAsync);
 
@@ -179,16 +180,48 @@ internal sealed class AssistantRelay(
         if (await SignedInAsync(http) is not { } person)
             return;
 
-        if (turns.Find(Value(http, "turnId"), person.Subject) is not { } turn)
-        {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status404NotFound, "There is no such turn.", HarnessErrors.TurnUnknown);
-            return;
-        }
-
         var after = http.Request.Query.TryGetValue("after", out var query) && long.TryParse(query, out var fromQuery)
             ? fromQuery
             : long.TryParse(http.Request.Headers["Last-Event-ID"].ToString(), out var fromHeader) ? fromHeader : 0;
-        await StreamAsync(http, turn, Math.Max(0, after));
+
+        // A turn this process opened for the person is followed directly. One it does not know (opened
+        // before it restarted, or by a surface of the person's in another process) is asked of the
+        // harness, which follows it only for the person who opened it.
+        if (turns.Find(Value(http, "turnId"), person.Subject) is { } turn)
+        {
+            await StreamAsync(http, turn, Math.Max(0, after));
+            return;
+        }
+
+        using var present = presence.Enter(person.Subject);
+        HarnessFrameStream stream;
+        try
+        {
+            stream = await harness.ReattachPersonTurnAsync(person.Subject, Value(http, "turnId"), Math.Max(0, after), http.RequestAborted);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await using (stream)
+            await BrowserStream.WriteAsync(http, stream, "", clock);
+    }
+
+    // The person's turns that have not ended, which a surface opened after the turns began lists to find
+    // the ones to follow.
+    private async Task RunningTurnsAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        await ForwardAsync(http, () => harness.ForwardAsync(
+            HttpMethod.Get, HarnessRoutes.PersonTurns(person.Subject), null, http.RequestAborted));
     }
 
     private async Task StreamAsync(HttpContext http, ActiveTurn turn, long after)
@@ -219,13 +252,23 @@ internal sealed class AssistantRelay(
         if (await SignedInAsync(http) is not { } person)
             return;
 
-        if (turns.Find(Value(http, "turnId"), person.Subject) is not { } turn)
+        if (turns.Find(Value(http, "turnId"), person.Subject) is { } turn)
         {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status404NotFound, "There is no such turn.", HarnessErrors.TurnUnknown);
+            await turns.CancelAsync(turn);
+            http.Response.StatusCode = StatusCodes.Status204NoContent;
             return;
         }
 
-        await turns.CancelAsync(turn);
+        try
+        {
+            await harness.CancelPersonTurnAsync(person.Subject, Value(http, "turnId"), http.RequestAborted);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+            return;
+        }
+
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 

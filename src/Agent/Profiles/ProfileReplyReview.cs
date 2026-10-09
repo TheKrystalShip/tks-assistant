@@ -17,8 +17,9 @@ namespace TheKrystalShip.Agent.Profiles;
 /// The checks, in the order they are asked, are the figures check (a number of four digits or more in
 /// the reply that no tool reported; <see cref="ProfileGuards.FabricatedFigures"/>) and the
 /// unbacked-action check (a first-person claim of having acted on a turn that staged and ran nothing,
-/// in the words of <see cref="ProfileGuards.ActionClaims"/>). Each gets a second attempt and then a
-/// correction appended to the reply (<see cref="ReplyGuard"/>).
+/// in the words of <see cref="ProfileGuards.ActionClaims"/>) and one check for each of the profile's
+/// <see cref="ProfileGuards.Claims"/> (a name in the reply that no tool returned). Each gets a second
+/// attempt and then a correction appended to the reply (<see cref="ReplyGuard"/>).
 /// </para>
 /// <para>
 /// The figures check reads the turn's <see cref="MeasuredValues"/>. Open it with <see cref="BeginTurn"/>
@@ -99,6 +100,9 @@ public static class ProfileReplyReview
 
         if (guards.ActionClaims is { CompletedVerbs.Count: > 0 } claims)
             checks.Add(ReplyChecks.UnbackedAction(ClaimFor(claims), userPrompt, turnActed));
+
+        foreach (var pattern in guards.Claims ?? [])
+            checks.Add(ReplyChecks.UnsupportedClaims(new UnsupportedClaim(pattern), userPrompt));
 
         return checks;
     }

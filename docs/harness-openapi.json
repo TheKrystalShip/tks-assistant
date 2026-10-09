@@ -171,10 +171,16 @@
                       "$ref": "#/components/schemas/TurnAdmittedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TurnEndedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/TurnErrorFrame"
                     },
                     {
                       "$ref": "#/components/schemas/TurnFinalFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnStartedEvent"
                     }
                   ]
                 }
@@ -288,10 +294,16 @@
                       "$ref": "#/components/schemas/TurnAdmittedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TurnEndedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/TurnErrorFrame"
                     },
                     {
                       "$ref": "#/components/schemas/TurnFinalFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnStartedEvent"
                     }
                   ]
                 }
@@ -964,10 +976,16 @@
                       "$ref": "#/components/schemas/TurnAdmittedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TurnEndedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/TurnErrorFrame"
                     },
                     {
                       "$ref": "#/components/schemas/TurnFinalFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnStartedEvent"
                     }
                   ]
                 }
@@ -1054,6 +1072,208 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/turns": {
+      "get": {
+        "tags": [
+          "turns"
+        ],
+        "operationId": "personTurns",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunningTurns"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/turns/{turnId}/events": {
+      "get": {
+        "tags": [
+          "turns"
+        ],
+        "operationId": "personTurnEvents",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "turnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AudioDeltaFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CompactingFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationDeletedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HeartbeatFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuestionFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StepEndedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextDeltaFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThinkingDeltaFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolCalledFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolConfirmationFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolFailedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolSuccessFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnAdmittedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnEndedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnErrorFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnFinalFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnStartedEvent"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/turns/{turnId}": {
+      "delete": {
+        "tags": [
+          "turns"
+        ],
+        "operationId": "cancelPersonTurn",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "turnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1736,6 +1956,36 @@
           }
         },
         "description": "\u0060audio.delta\u0060 \u2014 one spoken sentence of a turn that asked to be read aloud. The frames come in the order the sentences were written, their seq in the same log as every other frame, and the last one precedes \u0060turn.final\u0060."
+      },
+      "ClaimPattern": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Names the pattern in the harness\u0027s log: lowercase letters, digits and hyphens."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "A .NET regular expression, matched against the reply with a timeout. A pattern that does not compile, or that backtracks catastrophically on a probe, is refused at registration. The capture group must be the claim and nothing around it: words captured with it have to be in the tool results too."
+          },
+          "group": {
+            "type": "string",
+            "description": "The capture that is the claim: a group name or number. Empty is the whole match."
+          },
+          "against": {
+            "type": "string",
+            "description": "One of ClaimSources; empty is toolResults."
+          },
+          "caseInsensitive": {
+            "type": "boolean",
+            "description": "Whether pattern ignores case."
+          },
+          "advice": {
+            "type": "string",
+            "description": "The sentence that ends the note sent back to the model, in the plugin\u0027s words (\u0022Name only titles a tool returned, or say you could not find it.\u0022); empty uses the harness\u0027s."
+          }
+        },
+        "description": "A shape of claim a reply makes that has to be backed. The harness finds every capture of pattern in the reply; each must appear in what against names, compared without regard to case, spacing, punctuation or accents. A reply with a capture that does not is sent back once, naming the unsupported claims, and corrected if the second attempt has the same fault. What the person wrote, and what the conversation already said, also back a claim: repeating them is not inventing."
       },
       "CommandInfo": {
         "type": "object",
@@ -2766,6 +3016,14 @@
             ],
             "nullable": true
           },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimPattern"
+            },
+            "description": "Patterns for the claims a reply makes that must come from what the turn was given: the titles of films, the names of servers. Null leaves none checked, and a profile without it hashes as before.",
+            "nullable": true
+          },
           "perMessageLimits": {
             "type": "object",
             "additionalProperties": {
@@ -3367,6 +3625,49 @@
           }
         },
         "description": "The answer to \u0060GET /review/usage\u0060: the plugin\u0027s turns completed in a window."
+      },
+      "RunningTurn": {
+        "type": "object",
+        "properties": {
+          "turnId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "startedBy": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "description": "One of TurnStates."
+          },
+          "queuedBehind": {
+            "type": "string",
+            "description": "The turn directly ahead of it when it was opened; absent if none was.",
+            "nullable": true
+          }
+        },
+        "description": "A turn of a person that has not ended."
+      },
+      "RunningTurns": {
+        "type": "object",
+        "properties": {
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningTurn"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /people/{subject}/turns\u0060: the person\u0027s turns that have not ended, oldest first."
       },
       "SpeechCapabilities": {
         "type": "object",
@@ -4037,6 +4338,20 @@
             "type": "string",
             "description": "The id of the turn: what its other routes are addressed by."
           },
+          "queuedBehind": {
+            "type": "string",
+            "description": "The turn directly ahead of this one in its conversation, when another is running or waiting; the stream then shows this frame and nothing more until that turn ends. Absent when this one runs at once.",
+            "nullable": true
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The plugin\u0027s id for the conversation, so a surface that attaches to the turn knows where it belongs."
+          },
+          "ahead": {
+            "type": "integer",
+            "description": "How many turns of the conversation are ahead of this one; 0 when it runs at once.",
+            "format": "int32"
+          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -4044,6 +4359,33 @@
           }
         },
         "description": "\u0060turn.admitted\u0060 \u2014 the first frame of a turn."
+      },
+      "TurnEndedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "turn.ended"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "turnId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "One of TurnEndOutcomes."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060turn.ended\u0060 on a person\u0027s event stream \u2014 a turn of theirs finished, failed or was cancelled."
       },
       "TurnErrorFrame": {
         "type": "object",
@@ -4192,6 +4534,49 @@
           }
         },
         "description": "The body of \u0060POST /turns\u0060."
+      },
+      "TurnStartedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "turn.started"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The plugin\u0027s id for the conversation."
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn\u0027s id: what its stream is attached by."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What the person wrote, with their answers to questions rendered into it as the model reads them."
+          },
+          "startedBy": {
+            "type": "string",
+            "description": "The display name of whoever opened the turn."
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "When the turn was opened.",
+            "format": "date-time"
+          },
+          "queuedBehind": {
+            "type": "string",
+            "description": "The turn directly ahead of this one in the conversation, when another is running or waiting; absent when this one runs at once. This turn begins when that one ends.",
+            "nullable": true
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060turn.started\u0060 on a person\u0027s event stream \u2014 a turn of theirs was opened. A surface that did not open it follows it through \u0060GET /people/{subject}/turns/{turnId}/events\u0060."
       },
       "TurnSwitches": {
         "type": "object",

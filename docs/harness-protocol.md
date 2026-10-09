@@ -91,10 +91,13 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/conversations/{id}/compact` | compact a conversation now |
 | `POST /people/{subject}/conversations/{id}/confirmations/{handle}` | record how a proposal ended (§6.1); `204` |
 | `GET /people/{subject}/events?after=<seq>` | a person's event stream (§9.1) |
-| `GET /review/people` | who has talked to the plugin's assistant (§9.2) |
-| `GET /review/conversations` | the plugin's conversations across people, filterable and paged (§9.2) |
-| `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.2) |
-| `GET /review/usage` | the plugin's usage over a window (§9.2) |
+| `GET /people/{subject}/turns` | the person's turns that have not ended (§9.2) |
+| `GET /people/{subject}/turns/{turnId}/events?after=<seq>` | follow one of the person's turns (§9.2) |
+| `DELETE /people/{subject}/turns/{turnId}` | cancel one of the person's turns; `204` |
+| `GET /review/people` | who has talked to the plugin's assistant (§9.3) |
+| `GET /review/conversations` | the plugin's conversations across people, filterable and paged (§9.3) |
+| `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.3) |
+| `GET /review/usage` | the plugin's usage over a window (§9.3) |
 | `GET /people/{subject}/memories` | a person's memories, from every plugin (§10) |
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
@@ -133,6 +136,44 @@ Schemas and their classes and limits, its skills, the data the reply guards need
 
 The **prompt family** of a profile is `<plugin>:<hash>`. A family is one prompt, and the backend keeps
 one slot per family, so a plugin that changes its profile moves to a new slot.
+
+### 3.1 Guard data: claim patterns
+
+`guards.claims` is a list of up to eight patterns for the claims a reply makes that must come from what
+the turn was given: the titles of films, the names of servers. Each is
+`{ name, pattern, group, against, caseInsensitive, advice }`:
+
+| Field | Meaning |
+|---|---|
+| `name` | lowercase letters, digits and hyphens; unique in the profile; names the check in the harness's log |
+| `pattern` | a .NET regular expression, at most 400 characters, run against the reply with a 250 ms timeout |
+| `group` | the capture that is the claim, a group name or number; empty is the whole match |
+| `against` | `toolResults` (the default): the results of the tools called this turn. `toolResultsAndContext`: those and the context blocks the plugin sent with the turn |
+| `caseInsensitive` | whether the pattern ignores case (the comparison below always does) |
+| `advice` | the last sentence of the note sent back to the model, in the plugin's words; empty uses "Name only what a tool returned, or say you could not find it." |
+
+Every capture the pattern finds in the reply has to appear in what `against` names, compared as letters
+and digits only, lowercased and without accents, so `Glass Anthem` is backed by `glass-anthem` and
+`Amelie` by `Amélie`. What the person wrote in this message and what the conversation already said back a
+claim as well: repeating a name is not inventing one. The check runs on every turn, one that called no
+tool included, because a name stated with nothing to back it is the fault.
+
+A reply with an unsupported claim is sent back once with a note naming the claims as the reply wrote them
+from the capture to the end of the match (`No tool returned: Glass Anthem (2024). Name only titles a tool
+returned, or say you could not find it. Write the reply again.`). A second reply with the same fault gets
+a correction appended (`Correction — not from any tool result in this turn: ...`), in the answer and in the
+record. This is the reply review's rule for every check: one second attempt for each, in the order the
+checks are asked (figures, acted-on claims, then these), and the loop's own cap of one re-prompt per turn
+and its step cap still hold.
+
+Write a pattern so its capture is the claim alone. A pattern that captures the words before a title as
+part of it (`(?<title>[^\n]+?) \((?<year>\d{4})\)` on "Here are my picks: Heat (1995)") reads the whole
+phrase as the claim and finds it in no tool result. Anchor the capture after the markers the plugin's
+prompt asks for (a list bullet, the start of a line).
+
+A pattern that does not compile, names a group it lacks, is held against an unknown source, or runs out
+of its time on probes that make a backtracking pattern choke (`(a+)+$`) is refused at registration, in the
+`profile-invalid` answer. A pattern that runs out of time on a reply leaves that reply unchecked by it.
 
 ## 4 · What the model is given
 
@@ -249,7 +290,7 @@ line and its in-band `type`, which are equal.
 
 | Frame | Fields | Meaning |
 |---|---|---|
-| `turn.admitted` | `turnId` | the first frame; `turnId` addresses the turn's other routes |
+| `turn.admitted` | `turnId`, `conversationId`, `queuedBehind?`, `ahead` | the first frame; `turnId` addresses the turn's other routes. `queuedBehind` is the turn directly ahead in the conversation and `ahead` how many turns are ahead (0 when it runs at once); a queued turn's stream shows this frame and nothing more until that turn ends (§9.2) |
 | `text.delta` | `text` | one slice of the reply |
 | `audio.delta` | `mime`, `data` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order the sentences were written (§12). The last precedes `turn.final` |
 | `thinking.delta` | `text` | one slice of the model's reasoning, when thinking is on |
@@ -461,6 +502,8 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 
 | Frame | Fields | Raised when |
 |---|---|---|
+| `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait |
+| `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error` or `cancelled`. It is raised before the turn behind it begins |
 | `conversation.started` | `conversationId` | a conversation was created (the start route, the `new` command) |
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
@@ -475,7 +518,28 @@ anything in it because the harness restarted, is told with `log.gap { firstSeq }
 held; it re-reads the conversation list. Nothing is promised for a reader that is not connected, so the
 stream is an optimisation and a surface without it is correct, only slower to notice.
 
-### 9.2 Review across people
+### 9.2 A running turn seen from another surface
+
+A person's surfaces learn of each other's turns from the event stream (§9.1): `turn.started` when a turn
+is opened and `turn.ended` when it ends, with `conversation.updated` between them once it is recorded. A
+surface that opens later lists what has not ended and follows what it chooses.
+
+| Route | Purpose |
+|---|---|
+| `GET /people/{subject}/turns` | the person's turns that have not ended, oldest first: `{ turns: [{ turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }] }`, `state` being `running` or `queued` |
+| `GET /people/{subject}/turns/{turnId}/events?after=<seq>` | the turn's own stream (§5), replayed from the frames after `seq`, so a surface sees it frame by frame whenever it joined |
+| `DELETE /people/{subject}/turns/{turnId}` | cancel the turn; `204` |
+
+A turn is reached only through the person who opened it: a turn of another person, or of another plugin,
+answers `404 turn-unknown`, exactly as an unknown one does.
+
+**A conversation runs one turn at a time** (§5). A turn opened on a conversation that is busy is queued:
+its `turn.admitted` frame names the turn directly ahead (`queuedBehind`) and counts those ahead (`ahead`),
+its `turn.started` event carries `queuedBehind`, and the list shows it `queued`. It begins when the turn
+ahead ends, and the event stream says so by the `turn.ended` of that turn. Cancelling a queued turn ends it
+`cancelled` without it ever reaching the model.
+
+### 9.3 Review across people
 
 Four read-only routes let a plugin's reviewers read the plugin's whole corpus. Like every route they are
 scoped to the calling plugin by its key, so one plugin never reads another's. **The harness decides

@@ -107,7 +107,19 @@ internal sealed class TurnManager : IDisposable
     {
         public readonly SemaphoreSlim Gate = new(1, 1);
         public int Count;
+
+        /// <summary>The ids of the turns running or waiting, in the order they were opened. Guarded by the manager's admit lock.</summary>
+        public readonly List<string> Order = [];
     }
+
+    /// <summary>The person's turns of <paramref name="plugin"/> that have not ended, oldest first.</summary>
+    public IReadOnlyList<HarnessTurn> OpenTurnsOf(string plugin, string subject) =>
+    [
+        .. _byId.Values
+            .Where(t => !t.Finished && string.Equals(t.Plugin, plugin, StringComparison.Ordinal)
+                        && string.Equals(t.Request.Person.Subject, subject, StringComparison.Ordinal))
+            .OrderBy(t => t.StartedAt),
+    ];
 
     /// <summary>The turn <paramref name="plugin"/> opened with <paramref name="messageId"/>, if its log is still held.</summary>
     public HarnessTurn? FindByMessage(string plugin, string messageId) =>
@@ -140,14 +152,28 @@ internal sealed class TurnManager : IDisposable
             }
 
             lane.Count++;
-            turn = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger);
+            turn = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger)
+            {
+                QueuedBehind = lane.Order.Count > 0 ? lane.Order[^1] : null,
+                Ahead = lane.Order.Count,
+            };
+            lane.Order.Add(turn.Id);
             _byId[turn.Id] = turn;
             _byMessage[MessageKey(plugin, request.MessageId)] = turn;
         }
 
         // The first frame is written before the run starts, so a stream attached from the start of the
         // log opens with it whenever it is read.
-        turn.Publish(new TurnAdmittedFrame { TurnId = turn.Id });
+        turn.Publish(new TurnAdmittedFrame { TurnId = turn.Id, ConversationId = request.ConversationId, QueuedBehind = turn.QueuedBehind, Ahead = turn.Ahead });
+        _events.Publish(plugin, request.Person.Subject, new TurnStartedEvent
+        {
+            ConversationId = request.ConversationId,
+            TurnId = turn.Id,
+            Prompt = AnswerText.Of(request.Prompt, request.Answers),
+            StartedBy = request.Person.DisplayName,
+            StartedAt = turn.StartedAt,
+            QueuedBehind = turn.QueuedBehind,
+        });
         turn.Start();
         _ = Task.Run(() => RunAsync(turn, lane));
         return new Admission(turn, true, false);
@@ -174,6 +200,7 @@ internal sealed class TurnManager : IDisposable
         {
             await lane.Gate.WaitAsync(turn.Token);
             holdsLane = true;
+            turn.Running = true;
             await ExecuteAsync(turn);
         }
         catch (OperationCanceledException) when (turn.Token.IsCancellationRequested)
@@ -187,6 +214,13 @@ internal sealed class TurnManager : IDisposable
         }
         finally
         {
+            // The end is told before the turn behind this one is let in, so a follower reads them in order.
+            _events.Publish(turn.Plugin, turn.Request.Person.Subject, new TurnEndedEvent
+            {
+                ConversationId = turn.Request.ConversationId,
+                TurnId = turn.Id,
+                Outcome = turn.Outcome ?? TurnEndOutcomes.Error,
+            });
             if (holdsLane)
                 lane.Gate.Release();
             _usage.TurnEnded(turn.Plugin);
@@ -238,6 +272,7 @@ internal sealed class TurnManager : IDisposable
     {
         lock (_admit)
         {
+            lane.Order.Remove(turn.Id);
             if (--lane.Count > 0)
                 return;
 
@@ -296,6 +331,13 @@ internal sealed class TurnManager : IDisposable
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, registered.Prompt.SystemPrompt);
+
+        // What backs a claim beside the tools' results: the live context, and what the conversation said
+        // before (the model reads it as its history, and each reply in it passed the same review).
+        MeasuredValues.NoteContext(reminder);
+        MeasuredValues.NoteHistory(string.Join(
+            '\n', replayed.SelectMany(t => new[] { t.UserPrompt, t.Final })
+                .Prepend(replay.Summary).Where(s => !string.IsNullOrEmpty(s))));
 
         var agentTurn = new AgentTurn
         {
