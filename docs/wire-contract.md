@@ -110,7 +110,7 @@ display label: a client derives a name from `tool`, or from the description it h
 (§6).
 
 **A `tool.result` can arrive with no `tool.start`.** The assistant's own tools (`remember`, `recall`,
-`fetch_url`, `use_skill`) finish with a result and never start one the plugin runs, and a call turned
+`fetch_url`, `web_search`, `use_skill`) finish with a result and never start one the plugin runs, and a call turned
 away before it ran (`refused: true` when the product's per-message limits did it, `isError` in both
 cases) has no start either. A client renders a result from the frame alone.
 

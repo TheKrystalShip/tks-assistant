@@ -11,6 +11,7 @@ using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Tools;
@@ -56,6 +57,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IMemoryStore _memories;
     private readonly MemoryOptions _memoryOptions;
     private readonly PageFetcher _fetcher;
+    private readonly WebSearchClient _search;
     private readonly UsageLedger _usage;
     private readonly PersonEvents _events;
     private readonly SpeechService _speech;
@@ -77,6 +79,7 @@ internal sealed class TurnManager : IDisposable
         IMemoryStore memories,
         IOptions<MemoryOptions> memoryOptions,
         PageFetcher fetcher,
+        WebSearchClient search,
         UsageLedger usage,
         PersonEvents events,
         SpeechService speech,
@@ -93,6 +96,7 @@ internal sealed class TurnManager : IDisposable
         _memories = memories;
         _memoryOptions = memoryOptions.Value;
         _fetcher = fetcher;
+        _search = search;
         _usage = usage;
         _logger = logger;
         _turnLogger = turnLogger;
@@ -273,7 +277,7 @@ internal sealed class TurnManager : IDisposable
         var skills = new SkillTools(registered.Profile.Skills, SkillTools.LoadedIn(replayed));
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed));
         var baseTools = new BaseToolHost(
-            turn.Plugin, request.Person.Subject, _memories, _memoryOptions, _fetcher, skills, deferred, _options);
+            turn.Plugin, request.Person.Subject, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options);
         var dispatcher = new MeasuringToolDispatcher(
             new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout));
 

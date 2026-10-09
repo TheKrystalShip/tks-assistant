@@ -3,6 +3,28 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.2.0
+
+Web search. `web_search` is a base tool of the harness, offered to every plugin beside `fetch_url`.
+No change to the routes or to any package version.
+
+- **The tool.** Searches through Tavily (`search_depth=basic`, no provider answer) and returns up to
+  `WebSearch:MaxResults` results as a `search_results` element: title, address and a snippet of at most
+  `WebSearch:SnippetChars` characters. The text is data from outside; a result cannot close the element
+  it sits in. A failure (status, timeout, unreadable answer) is a tool result the model reads.
+- **Offered only when it can work.** With no `WebSearch:ApiKey`, or `WebSearch:MaxCallsPerDay` at zero,
+  the tool is not in any profile's catalog. `web_search` joins the names a plugin may not take.
+- **One daily budget.** `WebSearch:MaxCallsPerDay` (200 by default) is counted per UTC day across every
+  plugin, in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart
+  does not hand a spent day back. A spent budget answers the model that search is unavailable until
+  tomorrow, without calling the provider.
+- Configuration `WebSearch:ApiKey` (env `WebSearch__ApiKey`), `WebSearch:MaxCallsPerDay`, `MaxResults`,
+  `SnippetChars`, `SearchDepth`, `Timeout`, `Endpoint`, `StatePath`; documented in
+  `deploy/harness/tks-assistant.env.example` and `docs/harness-protocol.md`.
+- Tests: the budget (limit, restart, day rollover, damaged file, default path), the client over a stubbed
+  HTTP handler (request shape and key, results, error status, bad body, timeout, spent budget) and the
+  tool in a turn (results as data, spent budget, empty query, no key).
+
 ## Harness (tks-assistant) 1.1.0
 
 Speech. The harness is the speech daemon's one client (`TheKrystalShip.Speech` 1.2.0, over its unix

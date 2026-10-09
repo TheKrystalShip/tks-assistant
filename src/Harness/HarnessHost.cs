@@ -11,6 +11,7 @@ using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Prompts;
@@ -68,6 +69,9 @@ public static class HarnessHost
         services.AddSingleton<ProfileRegistry>();
         services.AddSingleton<ProfileWarmer>();
         services.AddSingleton<PageFetcher>();
+        services.Configure<WebSearchOptions>(builder.Configuration.GetSection(WebSearchOptions.Section));
+        services.AddSingleton<WebSearchBudget>();
+        services.AddSingleton<WebSearchClient>();
         services.AddSingleton<UsageLedger>();
         services.AddSingleton<StatusReader>();
         services.AddSingleton<IReminderSource, MemoryIndexSource>();

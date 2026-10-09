@@ -370,7 +370,9 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
   its people.
 - **Base tools** the harness runs itself, always offered and described tersely with their limits:
   the memory tools, `fetch_url` (http and https text only, never a private or loopback address, with
-  byte and time caps and a head-and-tail window on a long page), `tool_search` and `tool_describe` for
+  byte and time caps and a head-and-tail window on a long page), `web_search` (Tavily, offered only
+  with `WebSearch:ApiKey`, under one daily budget `WebSearch:MaxCallsPerDay` that survives a restart),
+  `tool_search` and `tool_describe` for
   a profile's deferred tools, and `use_skill`.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) a plugin relays; its own
   commands are its own.

@@ -4,6 +4,7 @@ using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -21,6 +22,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly string _subject;
     private readonly MemoryTools _memory;
     private readonly PageFetcher _fetcher;
+    private readonly WebSearchClient _search;
     private readonly SkillTools _skills;
     private readonly DeferredTools _deferred;
     private readonly HarnessOptions _options;
@@ -33,10 +35,12 @@ internal sealed class BaseToolHost : IToolDispatcher
         IMemoryStore memories,
         MemoryOptions memoryOptions,
         PageFetcher fetcher,
+        WebSearchClient search,
         SkillTools skills,
         DeferredTools deferred,
         HarnessOptions options)
     {
+        _search = search;
         _subject = subject;
         _memory = new MemoryTools(memories, memoryOptions, plugin);
         _fetcher = fetcher;
@@ -48,7 +52,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.FetchUrl
-            or BaseTools.ToolSearch or BaseTools.ToolDescribe
+            or BaseTools.WebSearch or BaseTools.ToolSearch or BaseTools.ToolDescribe
         || tool == SkillTools.Tool;
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -68,6 +72,9 @@ internal sealed class BaseToolHost : IToolDispatcher
             case BaseTools.FetchUrl:
                 return await FetchAsync(call.GetString("url"), cancellationToken);
 
+            case BaseTools.WebSearch:
+                return await SearchAsync(call.GetString("query"), cancellationToken);
+
             case BaseTools.ToolSearch:
                 return _deferred.Search(call.GetString("query"), _options.ToolSearchResults);
 
@@ -78,6 +85,36 @@ internal sealed class BaseToolHost : IToolDispatcher
                 return await _skills.ExecuteAsync(call, cancellationToken);
         }
     }
+
+    private async Task<ToolOutput> SearchAsync(string? query, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return ToolOutput.Failure("web_search needs a query: what to search for.");
+
+        query = query.Trim();
+        var searched = await _search.SearchAsync(query, cancellationToken);
+        if (searched.IsFailure)
+            return ToolOutput.Failure(searched.Error == WebSearchClient.BudgetSpent
+                ? "Search is unavailable until tomorrow: today's searches are spent."
+                : $"Search failed: {searched.Error}.");
+
+        var hits = searched.Value!;
+        var quoted = query.Replace("\"", "'", StringComparison.Ordinal);
+        if (hits.Count == 0)
+            return $"<search_results query=\"{quoted}\">\nNo results.\n</search_results>";
+
+        var snippetChars = _search.SnippetChars;
+        var body = string.Join("\n\n", hits.Select((hit, i) =>
+            $"{i + 1}. {Inline(hit.Title)}\n   {hit.Url}\n   {Inline(Truncate(hit.Snippet, snippetChars))}"));
+        return $"<search_results query=\"{quoted}\">\n{body}\n</search_results>";
+    }
+
+    private static string Truncate(string text, int chars) =>
+        text.Length <= chars ? text : text[..chars].TrimEnd() + "...";
+
+    /// <summary>One line, with a closing tag defused so a result cannot end the element it sits in.</summary>
+    private static string Inline(string text) =>
+        text.ReplaceLineEndings(" ").Replace("</search_results", "<\\/search_results", StringComparison.OrdinalIgnoreCase);
 
     private async Task<ToolOutput> FetchAsync(string? url, CancellationToken cancellationToken)
     {

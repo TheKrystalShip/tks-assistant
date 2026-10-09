@@ -5,6 +5,7 @@ using TheKrystalShip.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Prompts;
+using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
 
@@ -30,7 +31,7 @@ public sealed class PromptComposerTests : IDisposable
         shape?.Invoke(options);
         return new PromptComposer(
             Options.Create(options), Options.Create(new LlmBackendOptions { Model = model }),
-            new BaseToolCatalog(Options.Create(options), Options.Create(new MemoryOptions())),
+            new BaseToolCatalog(Options.Create(options), Options.Create(new MemoryOptions()), Options.Create(new WebSearchOptions())),
             NullLogger<PromptComposer>.Instance);
     }
 

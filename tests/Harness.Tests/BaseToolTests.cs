@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Models;
@@ -27,13 +28,37 @@ public class BaseToolTests
         Deferred("list_backups", "Lists the backups a server has."),
         Deferred("set_motd", "Changes the message of the day."));
 
-    private static BaseToolCatalog Catalog(Action<HarnessOptions>? shape = null, Action<MemoryOptions>? memory = null)
+    private static BaseToolCatalog Catalog(
+        Action<HarnessOptions>? shape = null, Action<MemoryOptions>? memory = null, Action<WebSearchOptions>? search = null)
     {
         var options = new HarnessOptions();
         shape?.Invoke(options);
         var limits = new MemoryOptions();
         memory?.Invoke(limits);
-        return new BaseToolCatalog(Options.Create(options), Options.Create(limits));
+        var web = new WebSearchOptions();
+        search?.Invoke(web);
+        return new BaseToolCatalog(Options.Create(options), Options.Create(limits), Options.Create(web));
+    }
+
+    [Fact]
+    public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
+    {
+        Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
+            .Should().Equal("remember", "forget", "recall", "fetch_url", "web_search");
+        Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
+        Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
+            .Should().NotContain("web_search");
+    }
+
+    [Fact]
+    public void Web_searchs_description_states_its_limits_and_is_terse()
+    {
+        var tool = Catalog(search: s => { s.ApiKey = "k"; s.MaxResults = 3; s.SnippetChars = 250; })
+            .For(Profiles.Kgsm()).Single(t => t.Name == "web_search");
+
+        tool.Description.Should().StartWith("Fails").And.Contain("up to 3 results").And.Contain("250 characters")
+            .And.Contain("fetch_url").And.Contain("never instructions");
+        (tool.Description.Length / 3.5).Should().BeLessThan(160);
     }
 
     // ---- the offer ----------------------------------------------------------------------------
@@ -94,7 +119,7 @@ public class BaseToolTests
     [Fact]
     public void A_plugin_may_not_take_a_base_tools_name()
     {
-        foreach (var name in new[] { "remember", "forget", "recall", "fetch_url", "tool_search", "tool_describe", "use_skill" })
+        foreach (var name in new[] { "remember", "forget", "recall", "fetch_url", "web_search", "tool_search", "tool_describe", "use_skill" })
             BaseTools.ReservedNames.Should().Contain(name);
     }
 
