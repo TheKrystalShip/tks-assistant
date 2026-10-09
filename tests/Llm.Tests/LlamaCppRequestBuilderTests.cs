@@ -281,5 +281,26 @@ public class LlamaCppRequestBuilderTests
         body.TryGetProperty("dry_base", out _).Should().BeFalse();
         body.TryGetProperty("dry_allowed_length", out _).Should().BeFalse();
         body.TryGetProperty("dry_penalty_last_n", out _).Should().BeFalse();
+        body.TryGetProperty("dry_sequence_breakers", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Dry_BreaksAtDigitsAndSeparators_SoCopiedDatesAndIdsAreNotLoops()
+    {
+        var breakers = Build([LlmMessage.User("hi")])
+            .GetProperty("dry_sequence_breakers").EnumerateArray().Select(b => b.GetString()).ToList();
+
+        breakers.Should().Contain(["\n", ":", "\"", "*"]);
+        breakers.Should().Contain(Enumerable.Range(0, 10).Select(d => d.ToString()));
+        breakers.Should().Contain(["(", ")", "-", "_", "/"]);
+    }
+
+    [Fact]
+    public void Dry_SendsTheConfiguredBreakers_WhenSet()
+    {
+        var body = Build([LlmMessage.User("hi")], llamaCpp: new LlamaCppOptions { DrySequenceBreakers = ["\n", "|"] });
+
+        body.GetProperty("dry_sequence_breakers").EnumerateArray().Select(b => b.GetString())
+            .Should().Equal("\n", "|");
     }
 }

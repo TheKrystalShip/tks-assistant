@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.3.4, TheKrystalShip.Llm 4.8.0
+
+- **Copied numbers come back as they were.** DRY sampling ends a run at every digit, bracket, hyphen,
+  underscore and slash, as well as at llama-server's own breakers (line, colon, quote, asterisk), sent
+  as `dry_sequence_breakers` on every request. A model writes a number one digit-token at a time, so a
+  list of five films from 2026 or five backups from one day repeats a digit run, which DRY read as a
+  loop and pushed off its digits: five titles and five backup ids copied through the harness came back
+  right 6 times in 30. `LlamaCppOptions.DrySequenceBreakers` sets another list.
+
 ## Harness (tks-assistant) 1.3.3, TheKrystalShip.Llm 4.7.1, TheKrystalShip.Agent.Plugin 1.0.0-dev.6
 
 - The native SQLite bundle is `SQLitePCLRaw.bundle_e_sqlite3` 2.1.13, the release that patches

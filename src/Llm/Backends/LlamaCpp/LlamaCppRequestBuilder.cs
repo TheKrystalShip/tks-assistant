@@ -95,15 +95,18 @@ public static class LlamaCppRequestBuilder
             // fills the window produces an empty reply after minutes of generation, which reaches a
             // person as silence.
             //
-            // It is safe on the structured output tool arguments and file bodies are made of because the
-            // default sequence breakers ('\n', ':', '"', '*') reset matching at every line and key —
-            // measured on a 20-key .ini body, which came back byte-identical in shape with every key
-            // present. This is why DRY is the backstop rather than repeat_penalty, which cannot tell a
-            // loop from a config file's legitimately repeated punctuation.
+            // It is safe on structured output because the sequence breakers reset matching at every line
+            // and key, and at every digit, bracket and separator, so a list of dates, versions, ports,
+            // ids or paths copied from a tool result is not mistaken for a loop. This is why DRY is the
+            // backstop rather than repeat_penalty, which cannot tell a loop from a config file's
+            // legitimately repeated punctuation.
             DryMultiplier = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryMultiplier : null,
             DryBase = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryBase : null,
             DryAllowedLength = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryAllowedLength : null,
             DryPenaltyLastN = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryPenaltyLastN : null,
+            DrySequenceBreakers = llamaCpp.DryMultiplier > 0
+                ? llamaCpp.DrySequenceBreakers ?? LlamaCppOptions.DefaultDrySequenceBreakers
+                : null,
         };
     }
 

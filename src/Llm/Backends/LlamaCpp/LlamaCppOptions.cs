@@ -76,4 +76,29 @@ public class LlamaCppOptions
     /// 64-token window llama-server defaults its penalties to; -1 scans the whole context.
     /// </summary>
     public int DryPenaltyLastN { get; set; } = 1024;
+
+    /// <summary>
+    /// The strings that end a DRY run, so nothing after one counts as continuing a repeat. Null sends
+    /// <see cref="DefaultDrySequenceBreakers"/>.
+    /// </summary>
+    /// <remarks>
+    /// The model writes a number one digit-token at a time, so a list of five films from 2026 or five
+    /// backups from one day repeats the same digit run, and without a digit among the breakers DRY reads
+    /// that as a loop and pushes the copy off its digits: measured through the harness, five titles and
+    /// five backup ids came back right 6 times in 30. Ids and paths repeat the same way around
+    /// hyphens, underscores and slashes. A real loop repeats a sentence's words, which run longer than
+    /// <see cref="DryAllowedLength"/> between any of these.
+    /// </remarks>
+    public string[]? DrySequenceBreakers { get; set; }
+
+    /// <summary>
+    /// llama-server's own breakers (line, colon, quote, asterisk), the ten digits, brackets, and the
+    /// separators ids and paths are built from.
+    /// </summary>
+    public static IReadOnlyList<string> DefaultDrySequenceBreakers { get; } =
+    [
+        "\n", ":", "\"", "*",
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+        "(", ")", "[", "]", "-", "_", "/",
+    ];
 }

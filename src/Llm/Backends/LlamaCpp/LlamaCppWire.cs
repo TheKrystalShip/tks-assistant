@@ -68,6 +68,10 @@ public sealed record LlamaCppChatRequest
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DryPenaltyLastN { get; init; }
 
+    [JsonPropertyName("dry_sequence_breakers")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DrySequenceBreakers { get; init; }
+
     [JsonPropertyName("top_p")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? TopP { get; init; }
