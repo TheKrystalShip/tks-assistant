@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -9,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.WebPush;
 
 namespace TheKrystalShip.Agent.Plugin;
@@ -43,6 +46,33 @@ public interface IAssistantPluginBuilder
     /// </summary>
     IAssistantPluginBuilder AddReviewAccess<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TAccess>()
         where TAccess : class, IPluginReviewAccess;
+
+    /// <summary>
+    /// Registers a tool handler together with its catalog entry. Written by the generator's
+    /// <c>AddGeneratedTools()</c>; a plugin does not call it.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    IAssistantPluginBuilder AddGeneratedTool<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TTool>(ProfileTool definition)
+        where TTool : class, IPluginTool;
+
+    /// <summary>
+    /// Declares the reply-guard data of the profile: the claims a reply must back, the words an act is
+    /// claimed in and the calls a message may make. A plugin that declares guards here has no
+    /// <c>guards.json</c>.
+    /// </summary>
+    IAssistantPluginBuilder Guard(Action<GuardBuilder> configure);
+
+    /// <summary>
+    /// Declares the speech of the profile: the voice replies are spoken in and the fixed vocabulary its
+    /// people say. A plugin that declares speech here has no <c>speech.json</c>.
+    /// </summary>
+    IAssistantPluginBuilder Speech(Action<SpeechBuilder> configure);
+
+    /// <summary>
+    /// Registers the source-generated JSON context that writes the plugin's typed cards
+    /// (<see cref="ToolResult.Card"/>). A plugin may register several.
+    /// </summary>
+    IAssistantPluginBuilder Cards(JsonSerializerContext context);
 }
 
 public static class PluginServiceCollectionExtensions
@@ -60,6 +90,9 @@ public static class PluginServiceCollectionExtensions
     {
         services.Configure(configure);
         services.TryAddSingleton(TimeProvider.System);
+
+        var declarations = new ProfileDeclarations();
+        services.AddSingleton(declarations);
 
         services
             .AddHttpClient<HarnessClient>((provider, http) =>
@@ -88,15 +121,17 @@ public static class PluginServiceCollectionExtensions
         services.TryAddSingleton<AssistantRelay>();
         services.TryAddSingleton<IPluginTurnContext, NoTurnContext>();
         services.AddHostedService<PluginRegistrationService>();
+        services.AddHostedService<ProfileTuner>();
         services.AddHostedService<ConfirmationSweeper>();
         services.AddHostedService(provider => provider.GetRequiredService<ConfirmationPushWorker>());
-        return new Builder(services);
+        return new Builder(services, declarations);
     }
 
     /// <summary>
     /// Adds the plugin package with its options read from <paramref name="section"/>: <c>PluginId</c>,
-    /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c>, <c>Directory</c>, <c>DataDirectory</c>,
-    /// <c>ConfirmationLifetime</c> and the <c>Push</c> subsection (<see cref="PluginPushOptions"/>).
+    /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c>, <c>Directory</c>, <c>TuneFrom</c>,
+    /// <c>SiteDirectory</c>, <c>DataDirectory</c>, <c>ConfirmationLifetime</c> and the <c>Push</c>
+    /// subsection (<see cref="PluginPushOptions"/>).
     /// </summary>
     public static IAssistantPluginBuilder AddAssistantPlugin(
         this IServiceCollection services, IConfiguration configuration, string section = DefaultSection) =>
@@ -108,6 +143,8 @@ public static class PluginServiceCollectionExtensions
             options.PluginKey = settings["PluginKey"] ?? options.PluginKey;
             options.Directory = settings["Directory"] ?? options.Directory;
             options.DataDirectory = settings["DataDirectory"] ?? options.DataDirectory;
+            options.TuneFrom = settings["TuneFrom"] ?? options.TuneFrom;
+            options.SiteDirectory = settings["SiteDirectory"] ?? options.SiteDirectory;
             if (settings["HarnessAddress"] is { Length: > 0 } address)
                 options.HarnessAddress = new Uri(address);
             if (TimeSpan.TryParse(settings["ConfirmationLifetime"], out var lifetime))
@@ -146,9 +183,39 @@ public static class PluginServiceCollectionExtensions
         return services.GetRequiredService<AssistantRelay>().Map(routes, prefix);
     }
 
-    private sealed class Builder(IServiceCollection services) : IAssistantPluginBuilder
+    private sealed class Builder(IServiceCollection services, ProfileDeclarations declarations) : IAssistantPluginBuilder
     {
         public IServiceCollection Services => services;
+
+        public IAssistantPluginBuilder AddGeneratedTool<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TTool>(ProfileTool definition)
+            where TTool : class, IPluginTool
+        {
+            services.AddSingleton<IPluginTool, TTool>();
+            declarations.Tools.Add(definition);
+            return this;
+        }
+
+        public IAssistantPluginBuilder Guard(Action<GuardBuilder> configure)
+        {
+            var builder = new GuardBuilder();
+            configure(builder);
+            declarations.Guards = builder.Build();
+            return this;
+        }
+
+        public IAssistantPluginBuilder Speech(Action<SpeechBuilder> configure)
+        {
+            var builder = new SpeechBuilder();
+            configure(builder);
+            declarations.Speech = builder.Build();
+            return this;
+        }
+
+        public IAssistantPluginBuilder Cards(JsonSerializerContext context)
+        {
+            services.AddSingleton(new CardContext(context));
+            return this;
+        }
 
         public IAssistantPluginBuilder AddTool<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TTool>()
             where TTool : class, IPluginTool

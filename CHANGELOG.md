@@ -3,6 +3,72 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.11
+
+A new package: what a plugin tests itself with.
+
+- **`ToolTest.RunAsync`** runs a tool with arguments as the model writes them (a JSON string) and a
+  stand-in principal, with no harness behind it, and returns the text, the card, the progress the call
+  reported and the proposal it made, which `ConfirmAsync()` confirms as the person.
+- **`ReplayHandler`** answers a plugin's upstream HTTP from a recording or from answers written down, and
+  answers `404` to a question it was not given. Questions match with their query parameters in ordinal
+  order and in lower case.
+- **The suite runner**: `SuiteCases` (cases as data, one file or `{ "cases": [...] }` or a directory of
+  files, comments allowed, an unknown key failing the load), `SuiteRunner` (drives the plugin's own turn
+  route against a live harness, one case after another), `SuiteChecks` (calls with a subset of their
+  arguments, `notCalled`, `staged`, `noProposal`, `cards`, `skills`, `refused`, `asks`, `noQuestion`,
+  `match`, `notMatch`, `maxCalls`, on-demand tools reached through `tool_search` or a skill), `SuiteReport`
+  (pass rate, tool-choice accuracy, median and p90 turn time, prompt tokens; `report.md`, `summary.json`,
+  a transcript per case) and `SuiteCommand` (the command line a plugin's suite program calls).
+  A plugin brings a `SuiteSetup`: how a case is opened against it, its profile and the checks that apply to
+  every turn.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.11
+
+The plugin framework: a tool is one type, and a plugin's `Program.cs` holds its domain and nothing else.
+Takes `TheKrystalShip.Agent.Contracts` 1.9.0 unchanged. `docs/writing-a-plugin.md` is the way to write one.
+
+- **A tool is declared once, in C#.** `[AssistantTool(name, class, loading)]` and `[Description]` on a
+  `partial` type deriving `AssistantTool<TArgs, TPrincipal>`; the argument record is the schema. A source
+  generator shipped in the package as an analyzer writes the tool's name, its JSON schema (a non-nullable
+  member without a default is required, an enum is an `enum`, `[Description]` and `[Range]` carry over),
+  the reader of the model's arguments and the registry `AddGeneratedTools()`. Nothing reflects at run time;
+  a plugin published ahead-of-time gains no warning.
+- **The reader is lenient the way a model needs.** A number written as a string is a number, a blank
+  string is absent, an enum matches without regard to case, spacing or punctuation, a list may be one
+  comma-separated string, a name matches however it is cased. An argument the model got wrong is answered
+  with a result naming the argument and what it takes; the handler never sees a half-read call.
+- **The build checks the plugin.** Errors for a tool without a description, two tools with one name, a
+  tool type that is not `partial` or does not derive from the base, a name the harness would refuse, an
+  argument that cannot be read from JSON, two arguments the model writes alike, and a skill whose
+  `allowed-tools` names a tool the project does not declare (the skills are handed to the generator by
+  the package's `.targets`, which also copies the profile directory beside the binary).
+- **What a tool runs under.** `AssistantTool<TArgs, TPrincipal>` refuses a turn with nobody signed in,
+  turns `ToolRefusal` into the refusal text, logs any other exception and answers `<tool> could not
+  finish.`, and hands the handler a `ToolCall<TPrincipal>` (person, typed principal, cancellation,
+  progress, `Stage(...)` over the existing confirmation machinery). `ToolResult.Ok(text, card)` and
+  `Error(text)`; `Facts` writes a result's facts with a value not measured as `unknown`; typed cards are
+  written through the source-generated context registered with `Cards(...)`.
+- **Guards and speech are declared on the builder**: `.Guard(g => g.Claims(...).ActionClaims(...)
+  .PerMessageLimit(...))` and `.Speech(s => s.Voice(...).Vocabulary(...))` produce the profile data the
+  harness reads from `guards.json` and `speech.json`, byte for byte (the same content hash). Tools declared
+  in code join the tools of a `tools.json` in one catalog; guards or speech declared in code beside the
+  same file stop the plugin starting. The file path stays for a plugin that has not moved.
+- **The host.** `AssistantPlugin.CreateBuilder(args, pluginId)` adds the settings file beside the binary as
+  the configuration floor, journald logging, the `Assistant` section's options and the plugin package;
+  `app.MapAssistantPlugin()` maps the relayed routes, the site when `Assistant:SiteDirectory` is set, and
+  `GET /health` (`status`, `registered`, `profile`). New `Assistant` keys: `Listen`, `SiteDirectory`,
+  `TuneFrom`.
+- **Tuning mode.** With `Assistant:TuneFrom` set to a source directory, `prompt.md` and the skills are
+  read from there and registered again whenever they change; a change that cannot be read, or that the
+  harness refuses, leaves the profile in force and is logged.
+- `HttpRecording` and `RecordingHandler` (`client.RecordTo(path)`) record every answer an upstream client
+  receives, for `ReplayHandler` in the testing package.
+- Tests: the generator through the compiler (schema, reader leniency, every diagnostic), the runtime
+  (refusal, exception, nobody signed in, cards, progress, facts), guards and speech equal to the file
+  profile, tuning mode, the host, the testing package, and the reference plugin of the package's tests
+  written on the framework. The package is built ahead-of-time without a warning in a plugin that uses it.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.10
 
 A plugin keeps its profile registered across a harness restart.

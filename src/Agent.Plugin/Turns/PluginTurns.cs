@@ -71,6 +71,7 @@ internal sealed class PluginTurns
     private readonly Dictionary<string, IPluginTool> _tools;
     private readonly AssistantPluginOptions _options;
     private readonly ConfirmationBook _confirmations;
+    private readonly CardSerializer _cards;
     private readonly TimeProvider _clock;
     private readonly ILogger<PluginTurns> _logger;
     private readonly ConcurrentDictionary<string, ActiveTurn> _byId = new(StringComparer.Ordinal);
@@ -80,9 +81,10 @@ internal sealed class PluginTurns
     public PluginTurns(
         HarnessClient harness, PluginRegistration registration, IEnumerable<IPluginTool> tools,
         IOptions<AssistantPluginOptions> options, ConfirmationBook confirmations, TimeProvider clock,
-        ILogger<PluginTurns> logger)
+        ILogger<PluginTurns> logger, IEnumerable<CardContext> cardContexts)
     {
         _confirmations = confirmations;
+        _cards = new CardSerializer(cardContexts.Select(c => c.Context));
         _harness = harness;
         _registration = registration;
         _tools = tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
@@ -322,7 +324,7 @@ internal sealed class PluginTurns
             {
                 var context = new PluginToolContext(
                     turn.Person, turn.ConversationId, turn.TurnId, call.CallId, call.Tool,
-                    (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token);
+                    (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token, _logger, _cards);
                 var result = await tool.ExecuteAsync(call.Arguments, context);
 
                 // A result that failed proposes nothing, whatever the tool staged on the way.

@@ -1,5 +1,8 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Agent.Plugin;
@@ -22,9 +25,12 @@ public sealed class PluginToolContext
 
     internal PluginToolContext(
         PluginPerson person, string conversationId, string turnId, string callId, string tool,
-        Func<string, CancellationToken, Task> progress, ConfirmationBook confirmations, CancellationToken cancellationToken)
+        Func<string, CancellationToken, Task> progress, ConfirmationBook confirmations, CancellationToken cancellationToken,
+        ILogger? logger = null, CardSerializer? cards = null)
     {
         _confirmations = confirmations;
+        Logger = logger ?? NullLogger.Instance;
+        Cards = cards;
         Person = person;
         ConversationId = conversationId;
         TurnId = turnId;
@@ -45,13 +51,21 @@ public sealed class PluginToolContext
         string conversationId = "test-conversation",
         Func<string, Task>? onProgress = null,
         CancellationToken cancellationToken = default,
-        TimeProvider? clock = null) =>
+        TimeProvider? clock = null,
+        CardSerializer? cards = null,
+        ILogger? logger = null) =>
         new(
             person ?? new PluginPerson("test-user", "Test"),
             conversationId, "test-turn", "test-call", tool,
             (text, _) => onProgress?.Invoke(text) ?? Task.CompletedTask,
             new ConfirmationBook(clock ?? TimeProvider.System, Microsoft.Extensions.Options.Options.Create(new AssistantPluginOptions())),
-            cancellationToken);
+            cancellationToken, logger, cards);
+
+    /// <summary>The log of the plugin's tool host.</summary>
+    public ILogger Logger { get; }
+
+    /// <summary>Writes a typed card as JSON; null when the plugin registered no card context.</summary>
+    public CardSerializer? Cards { get; }
 
     /// <summary>
     /// The proposals this context's <see cref="Stage"/> calls left waiting, oldest first. For a context

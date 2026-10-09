@@ -24,6 +24,20 @@ public sealed class AssistantPluginOptions
     /// </summary>
     public string Directory { get; set; } = "";
 
+    /// <summary>
+    /// A development run's source directory for <c>prompt.md</c> and <c>skills/</c>: the plugin reads them
+    /// from here instead of <see cref="Directory"/> and registers the profile again whenever they change.
+    /// Anything declared in code (a tool, its description, a guard) is a build and is not watched. Blank in
+    /// production.
+    /// </summary>
+    public string TuneFrom { get; set; } = "";
+
+    /// <summary>How long a change under <see cref="TuneFrom"/> must stay quiet before the profile is read and registered again.</summary>
+    public TimeSpan TuneDebounce { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>The directory of the plugin's standalone chat site; blank serves none.</summary>
+    public string SiteDirectory { get; set; } = "";
+
     /// <summary>The profile to register instead of reading <see cref="Directory"/>; its id is <see cref="PluginId"/>.</summary>
     public PluginProfile? Profile { get; set; }
 

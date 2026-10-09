@@ -1,0 +1,54 @@
+using System.Text.Json;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>What a tool answers.</summary>
+public sealed record ToolResult
+{
+    /// <summary>What the model reads.</summary>
+    public string Text { get; init; } = "";
+
+    /// <summary>
+    /// A typed card for the person's surface to draw, never shown to the model. A record registered with
+    /// <see cref="IAssistantPluginBuilder.Cards"/>, or a <see cref="JsonElement"/> already written.
+    /// </summary>
+    public object? Card { get; init; }
+
+    /// <summary>Whether the call failed. The model reads <see cref="Text"/> either way.</summary>
+    public bool IsError { get; init; }
+
+    /// <summary>Whether the turn ends after the round this call belongs to.</summary>
+    public bool Terminate { get; init; }
+
+    internal PendingConfirmation? Pending { get; init; }
+
+    /// <summary>A result the model reads as <paramref name="text"/>, with an optional card.</summary>
+    public static ToolResult Ok(string text, object? card = null) => new() { Text = text, Card = card };
+
+    /// <summary>A result the model reads as the facts written in <paramref name="facts"/>, with an optional card.</summary>
+    public static ToolResult Ok(Facts facts, object? card = null) => new() { Text = facts.ToString(), Card = card };
+
+    /// <summary>A failure the model reads as <paramref name="text"/>. State what went wrong and, where it helps, what to do instead.</summary>
+    public static ToolResult Error(string text) => new() { Text = text, IsError = true };
+
+    /// <summary>This result, ending the turn after its round.</summary>
+    public ToolResult Ending() => this with { Terminate = true };
+
+    internal PluginToolResult ToWire(CardSerializer? cards) => new()
+    {
+        Text = Text,
+        IsError = IsError,
+        Terminate = Terminate,
+        Pending = Pending,
+        Card = Card switch
+        {
+            null => null,
+            JsonElement element => element,
+            var card => (cards ?? throw new InvalidOperationException(
+                $"The result carries a {card.GetType().Name} card and no JSON context is registered for cards; call Cards(...) on the plugin builder."))
+                .Serialize(card),
+        },
+    };
+}

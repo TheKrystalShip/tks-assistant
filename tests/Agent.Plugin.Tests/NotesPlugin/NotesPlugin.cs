@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Builder;
@@ -44,36 +44,37 @@ public sealed class HeaderPeople : IPluginPeople
             : null);
 }
 
-public sealed class AddNote(NoteBook book) : IPluginTool
+[AssistantTool("add_note", ToolClass.Write)]
+[Description("Saves a note in the person's notebook.")]
+public sealed partial class AddNote(NoteBook book) : AssistantTool<AddNote.Args, NotesPrincipal>
 {
-    public string Name => "add_note";
+    public sealed record Args([property: Description("The note, as the person would want it read back.")] string Text);
 
-    public ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context)
+    protected override ValueTask<ToolResult> RunAsync(Args args, ToolCall<NotesPrincipal> call)
     {
-        if (context.PrincipalAs<NotesPrincipal>() is not { CanWrite: true })
-            return ValueTask.FromResult(PluginToolResult.Error("This person may read notes but not write them."));
+        if (!call.Principal.CanWrite)
+            throw new ToolRefusal("This person may read notes but not write them.");
 
-        var count = book.Add(context.Person.Subject, arguments.GetProperty("text").GetString()!);
-        return ValueTask.FromResult(PluginToolResult.Ok(
-            $"Saved note {count}.", JsonSerializer.SerializeToElement(new NoteCard(count), NotesJson.Default.NoteCard)));
+        var count = book.Add(call.Person.Subject, args.Text);
+        return ValueTask.FromResult(ToolResult.Ok($"Saved note {count}.", new NoteCard(count)));
     }
 }
 
-public sealed class ListNotes(NoteBook book) : IPluginTool
+[AssistantTool("list_notes", ToolClass.Read)]
+[Description("Lists the notes in the person's notebook, oldest first.")]
+public sealed partial class ListNotes(NoteBook book) : AssistantTool<NoArguments, NotesPrincipal>
 {
-    public string Name => "list_notes";
-
-    public ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context) =>
-        ValueTask.FromResult(PluginToolResult.Ok(string.Join('\n', book.Of(context.Person.Subject).Select((n, i) => $"{i + 1}. {n}"))));
+    protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call) =>
+        ValueTask.FromResult(ToolResult.Ok(string.Join('\n', book.Of(call.Person.Subject).Select((n, i) => $"{i + 1}. {n}"))));
 }
 
 /// <summary>A staged tool proposes; the closure runs only if the person confirms, and checks them again.</summary>
-public sealed class ClearNotes(NoteBook book) : IPluginTool
+[AssistantTool("clear_notes", ToolClass.Staged)]
+[Description("Proposes deleting every note in the person's notebook. Nothing is deleted unless they confirm.")]
+public sealed partial class ClearNotes(NoteBook book) : AssistantTool<NoArguments, NotesPrincipal>
 {
-    public string Name => "clear_notes";
-
-    public ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context) =>
-        ValueTask.FromResult(context.Stage("clear", "the notebook", "Delete every note in the notebook.", async run =>
+    protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call) =>
+        ValueTask.FromResult(call.Stage("clear", "the notebook", "Delete every note in the notebook.", async run =>
         {
             if (run.PrincipalAs<NotesPrincipal>() is not { CanWrite: true })
                 return StagedResult.Fail("This person may read notes but not write them.");
@@ -101,19 +102,19 @@ public static class NotesPlugin
 {
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var builder = AssistantPlugin.CreateBuilder(args, pluginId: "notes");
         builder.Services.AddSingleton<NoteBook>();
-        builder.Services.AddAssistantPlugin(builder.Configuration)
-            .AddTool<AddNote>()
-            .AddTool<ListNotes>()
-            .AddTool<ClearNotes>()
+        builder.Plugin
+            .AddGeneratedTools()
+            .Cards(NotesJson.Default)
+            .Speech(s => s.Voice("af_sky").Vocabulary("Notes"))
             .AddTurnContext<NotebookContext>()
             .AddSpeechVocabulary<NoteWords>()
             .AddPeople<HeaderPeople>();
-        configure?.Invoke(builder);
+        configure?.Invoke(builder.Host);
 
         var app = builder.Build();
-        app.MapAssistant("/assistant");
+        app.MapAssistantPlugin("/assistant");
         return app;
     }
 }

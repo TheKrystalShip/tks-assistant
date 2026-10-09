@@ -1,0 +1,210 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace TheKrystalShip.Agent.Plugin.Testing.Suite;
+
+/// <summary>One server-sent frame of a turn, as the plugin's turn route wrote it.</summary>
+public sealed record Frame(string Event, JsonNode Data, double At);
+
+/// <summary>A tool call as the stream showed it: its arguments and what came back.</summary>
+public sealed class ToolCallRecord
+{
+    public string Id { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public JsonObject? Arguments { get; set; }
+    public string Summary { get; set; } = "";
+    public bool IsError { get; set; }
+    public bool Refused { get; set; }
+    public bool Started { get; set; }
+    public int? DurationMs { get; set; }
+
+    /// <summary>The <c>kind</c> of the card the result carried, when it carried one.</summary>
+    public string? CardKind { get; set; }
+
+    public double At { get; set; }
+    public int Order { get; set; }
+}
+
+public sealed record ProposalRecord(string Tool, string Handle, string Verb, string Subject, string Summary);
+
+/// <summary>Everything one turn of a case produced.</summary>
+public sealed class TurnResult
+{
+    public string Prompt { get; set; } = "";
+    public List<Frame> Frames { get; } = [];
+    public List<ToolCallRecord> Calls { get; } = [];
+    public List<ProposalRecord> Proposals { get; } = [];
+    public JsonNode? Questions { get; set; }
+    public string Text { get; set; } = "";
+
+    /// <summary>What the person is shown: the reply, and the questions when the turn ended by asking them.</summary>
+    public string Said
+    {
+        get
+        {
+            if (Questions is not JsonArray asked)
+                return Text;
+
+            var lines = new List<string>();
+            if (Text.Length > 0)
+                lines.Add(Text);
+            foreach (var question in asked)
+            {
+                lines.Add(question?["question"]?.GetValue<string>() ?? "");
+                foreach (var option in question?["options"] as JsonArray ?? [])
+                    lines.Add(option?["label"]?.GetValue<string>() ?? "");
+            }
+
+            return string.Join('\n', lines);
+        }
+    }
+
+    public double Seconds { get; set; }
+    public double? FirstTextSeconds { get; set; }
+    public int? PromptTokens { get; set; }
+    public int? CachedTokens { get; set; }
+    public int? ResponseTokens { get; set; }
+    public string? Error { get; set; }
+    public int? Status { get; set; }
+}
+
+/// <summary>Reads a plugin's own turn stream and folds it into a <see cref="TurnResult"/>.</summary>
+public static class TurnClient
+{
+    public static async Task<TurnResult> RunAsync(
+        HttpClient http, string path, JsonObject body, Action<HttpRequestMessage> authenticate, TimeSpan timeout,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new TurnResult { Prompt = body["prompt"]?.GetValue<string>() ?? DescribeAnswers(body) };
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        var clock = Stopwatch.StartNew();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        authenticate(request);
+
+        try
+        {
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            result.Status = (int)response.StatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                result.Error = $"HTTP {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(limit.Token)}";
+                result.Seconds = clock.Elapsed.TotalSeconds;
+                return result;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            string? name = null;
+            var data = new StringBuilder();
+            var deltas = new StringBuilder();
+            while (await reader.ReadLineAsync(limit.Token) is { } line)
+            {
+                if (line.StartsWith("event:", StringComparison.Ordinal))
+                {
+                    name = line[6..].Trim();
+                }
+                else if (line.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    data.Append(line[5..].TrimStart());
+                }
+                else if (line.Length == 0 && name is not null)
+                {
+                    var node = data.Length > 0 ? JsonNode.Parse(data.ToString()) : null;
+                    if (node is not null)
+                        Fold(result, new Frame(name, node, clock.Elapsed.TotalSeconds), deltas);
+                    name = null;
+                    data.Clear();
+                    if (result.Frames.Count > 0 && result.Frames[^1].Event is "done" or "error")
+                        break;
+                }
+            }
+
+            if (result.Text.Length == 0)
+                result.Text = deltas.ToString().Trim();
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            result.Error = $"no end to the turn within {timeout.TotalSeconds:0}s";
+        }
+        catch (HttpRequestException ex)
+        {
+            result.Error = ex.Message;
+        }
+
+        result.Seconds = clock.Elapsed.TotalSeconds;
+        return result;
+    }
+
+    private static string DescribeAnswers(JsonObject body) =>
+        "(answers) " + string.Join("; ", (body["answers"] as JsonArray ?? []).Select(a =>
+            $"{a?["question"]}: {string.Join(", ", (a?["labels"] as JsonArray ?? []).Select(l => l?.ToString()))} {a?["text"]}".Trim()));
+
+    private static void Fold(TurnResult result, Frame frame, StringBuilder deltas)
+    {
+        result.Frames.Add(frame);
+        var d = frame.Data;
+        switch (frame.Event)
+        {
+            case "text.delta":
+                result.FirstTextSeconds ??= frame.At;
+                deltas.Append(d["text"]?.GetValue<string>());
+                break;
+            case "tool.start":
+                result.Calls.Add(new ToolCallRecord
+                {
+                    Id = d["id"]?.GetValue<string>() ?? "",
+                    Tool = d["tool"]?.GetValue<string>() ?? "",
+                    Arguments = d["arguments"] as JsonObject,
+                    Started = true,
+                    At = frame.At,
+                    Order = result.Calls.Count,
+                });
+                break;
+            case "tool.result":
+                var id = d["id"]?.GetValue<string>() ?? "";
+                var call = result.Calls.LastOrDefault(c => c.Id == id && c.Summary.Length == 0 && !c.IsError);
+                if (call is null)
+                {
+                    call = new ToolCallRecord { Id = id, Tool = d["tool"]?.GetValue<string>() ?? "", At = frame.At, Order = result.Calls.Count };
+                    result.Calls.Add(call);
+                }
+
+                call.Summary = d["summary"]?.GetValue<string>() ?? "";
+                call.IsError = d["isError"]?.GetValue<bool>() ?? false;
+                call.Refused = d["refused"]?.GetValue<bool>() ?? false;
+                call.DurationMs = d["durationMs"]?.GetValue<int>();
+                call.CardKind = d["result"]?["kind"]?.GetValue<string>();
+                break;
+            case "proposal":
+                result.Proposals.Add(new ProposalRecord(
+                    d["tool"]?.GetValue<string>() ?? "", d["handle"]?.GetValue<string>() ?? "",
+                    d["verb"]?.GetValue<string>() ?? "", d["subject"]?.GetValue<string>() ?? "", d["summary"]?.GetValue<string>() ?? ""));
+                break;
+            case "question":
+                result.Questions = d["questions"]?.DeepClone();
+                break;
+            case "done":
+                result.Text = d["text"]?.GetValue<string>() ?? "";
+                if (d["usage"] is JsonObject usage)
+                {
+                    result.PromptTokens = usage["promptTokens"]?.GetValue<int>();
+                    result.CachedTokens = usage["cachedTokens"]?.GetValue<int>();
+                    result.ResponseTokens = usage["responseTokens"]?.GetValue<int>();
+                }
+
+                break;
+            case "error":
+                result.Error = $"{d["code"]}: {d["message"]}";
+                break;
+        }
+    }
+}

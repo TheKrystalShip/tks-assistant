@@ -29,9 +29,14 @@ internal sealed partial class PluginFileJsonContext : JsonSerializerContext;
 /// <c>references/</c> directory as the skill's reference files.</item>
 /// </list>
 /// Every file is optional; a directory with none of them is a plugin with no appendix, tools or skills.
+/// A plugin written with the framework keeps only <c>prompt.md</c> and <c>skills/</c> here; its tools,
+/// guards and speech are declared in code.
 /// </summary>
 public static class PluginProfileLoader
 {
+    /// <summary>The directory beside the binary a plugin's profile is read from unless it is configured otherwise.</summary>
+    public const string DefaultDirectory = "profile";
+
     public const string PromptFile = "prompt.md";
     public const string ToolsFile = "tools.json";
     public const string GuardsFile = "guards.json";

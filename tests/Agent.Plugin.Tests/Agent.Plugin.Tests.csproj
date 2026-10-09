@@ -29,7 +29,20 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Agent.Plugin\TheKrystalShip.Agent.Plugin.csproj" />
     <ProjectReference Include="..\..\src\Harness\TheKrystalShip.Harness.csproj" />
+    <ProjectReference Include="..\Agent.Plugin.SampleTools\Agent.Plugin.SampleTools.csproj" />
+    <ProjectReference Include="..\..\src\Agent.Plugin.Testing\TheKrystalShip.Agent.Plugin.Testing.csproj" />
+
+    <!-- What a plugin takes from the package: the generator as an analyzer, and the targets that hand its
+         skills to the generator. -->
+    <ProjectReference Include="..\..\src\Agent.Plugin.Generator\TheKrystalShip.Agent.Plugin.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <AssistantProfileDirectory>$(MSBuildProjectDirectory)/NotesPlugin/plugin</AssistantProfileDirectory>
+    <AssistantCopyProfile>false</AssistantCopyProfile>
+  </PropertyGroup>
+  <Import Project="..\..\src\Agent.Plugin\build\TheKrystalShip.Agent.Plugin.targets" />
 
   <!-- The harness's tests drive it with a scripted scheduler; these tests drive the same harness with
        the same one, so the file is compiled into this assembly rather than written twice. -->
@@ -41,6 +54,7 @@
   <!-- The example plugin's directory sits beside the test binary, where a plugin's own would be. -->
   <ItemGroup>
     <Content Include="NotesPlugin\plugin\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

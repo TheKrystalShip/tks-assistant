@@ -88,8 +88,10 @@ internal sealed class PluginFixture : IAsyncDisposable
 
         PluginDirectory = Path.Combine(Root, "plugin");
         CopyDirectory(Path.Combine(AppContext.BaseDirectory, "NotesPlugin", "plugin"), PluginDirectory);
+        // The notes tools are declared in code; the extra ones come from a tools.json beside them, which the
+        // plugin reads and joins to its catalog.
         if (extraTools)
-            MergeTools(Path.Combine(PluginDirectory, "tools.json"));
+            File.WriteAllText(Path.Combine(PluginDirectory, PluginProfileLoader.ToolsFile), ExtraTools);
 
         var settings = new Dictionary<string, string?>
         {
@@ -287,13 +289,6 @@ internal sealed class PluginFixture : IAsyncDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
-    }
-
-    private static void MergeTools(string path)
-    {
-        var tools = JsonDocument.Parse(File.ReadAllText(path)).RootElement.EnumerateArray().Select(e => e.GetRawText())
-            .Concat(JsonDocument.Parse(ExtraTools).RootElement.EnumerateArray().Select(e => e.GetRawText()));
-        File.WriteAllText(path, "[" + string.Join(",", tools) + "]");
     }
 }
 

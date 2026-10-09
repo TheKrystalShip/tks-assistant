@@ -17,25 +17,104 @@ public sealed class PluginRegistration
     private readonly ILogger<PluginRegistration> _logger;
     private readonly IReadOnlyList<IPluginTool> _tools;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly AssistantPluginOptions _settings;
     private volatile string? _hash;
+    private volatile PluginProfile _profile;
 
     public PluginRegistration(
         IOptions<AssistantPluginOptions> options, IEnumerable<IPluginTool> tools, HarnessClient harness,
-        ILogger<PluginRegistration> logger)
+        ILogger<PluginRegistration> logger, ProfileDeclarations declarations)
     {
         var settings = options.Value;
         if (string.IsNullOrWhiteSpace(settings.PluginId))
             throw new InvalidOperationException("The plugin has no id; set AssistantPluginOptions.PluginId.");
 
+        _settings = settings;
         _harness = harness;
         _logger = logger;
         _tools = [.. tools];
-        Profile = (settings.Profile ?? PluginProfileLoader.Load(settings.Directory, settings.PluginId, settings.Version))
-            with { Id = settings.PluginId };
+        _profile = settings.Profile is { } given
+            ? given with { Id = settings.PluginId }
+            : Compose(settings, declarations);
     }
 
     /// <summary>The profile this plugin registers.</summary>
-    public PluginProfile Profile { get; }
+    public PluginProfile Profile => _profile;
+
+    /// <summary>
+    /// The profile of a plugin: the prompt and the skills read from a directory, the tools, guards and
+    /// speech declared in code. A plugin declares each in one place: a file beside code that declares the
+    /// same part is a defect, and is refused rather than merged.
+    /// </summary>
+    private static PluginProfile Compose(AssistantPluginOptions settings, ProfileDeclarations declarations)
+    {
+        var directory = settings.TuneFrom.Length > 0 ? settings.TuneFrom : settings.Directory;
+        var declared = declarations.Tools.Count > 0 || declarations.Guards is not null || declarations.Speech is not null;
+
+        // A plugin that declares its whole profile in code may have no directory at all.
+        var profile = directory.Length == 0 && declared
+            ? new PluginProfile { Version = settings.Version }
+            : PluginProfileLoader.Load(directory, settings.PluginId, settings.Version);
+
+        // Tools declared in code and tools in tools.json make one catalog, so a plugin can move its tools
+        // into code a few at a time; a name in both is a defect.
+        if (declarations.Tools.Count > 0)
+        {
+            var clash = declarations.Tools.Select(t => t.Name).Intersect(profile.Tools.Select(t => t.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            if (clash.Count > 0)
+                throw new InvalidOperationException(
+                    $"The tool(s) {string.Join(", ", clash)} are declared in code and also in {PluginProfileLoader.ToolsFile}; delete the entries from the file.");
+
+            profile.Tools = [.. declarations.Tools, .. profile.Tools];
+        }
+
+        if (declarations.Guards is { } guards)
+        {
+            RequireNoFile(directory, PluginProfileLoader.GuardsFile, "guards");
+            profile.Guards = guards;
+        }
+
+        if (declarations.Speech is { } speech)
+        {
+            RequireNoFile(directory, PluginProfileLoader.SpeechFile, "speech");
+            profile.Speech = speech;
+        }
+
+        return profile with { Id = settings.PluginId };
+    }
+
+    private static void RequireNoFile(string directory, string file, string part)
+    {
+        if (directory.Length > 0 && File.Exists(Path.Combine(directory, file)))
+            throw new InvalidOperationException(
+                $"The {part} of the plugin are declared in code and also in {Path.Combine(directory, file)}; delete the file.");
+    }
+
+    /// <summary>
+    /// Reads <c>prompt.md</c> and the skills again from <see cref="AssistantPluginOptions.TuneFrom"/>,
+    /// keeps the tools, guards and speech the plugin was built with, and registers the result. A profile
+    /// that cannot be read or that the harness refuses leaves the one in force as it was.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A file under the directory is not what its name says it is.</exception>
+    /// <exception cref="HarnessException">The harness refused the profile or could not be reached.</exception>
+    internal async Task ReloadAsync(CancellationToken cancellationToken = default)
+    {
+        var read = PluginProfileLoader.Load(_settings.TuneFrom, _settings.PluginId, _settings.Version);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var current = _profile;
+            var next = current with { PromptAppendix = read.PromptAppendix, Skills = read.Skills };
+            var hash = await _harness.RegisterProfileAsync(next, cancellationToken);
+            _profile = next;
+            _hash = hash;
+            _logger.LogInformation("Tuning: registered the profile of {Plugin} as {Hash}", next.Id, hash);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <summary>The hash the harness holds the profile under, or null before the first registration.</summary>
     public string? Hash => _hash;

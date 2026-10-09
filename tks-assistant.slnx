@@ -1,10 +1,14 @@
 <Solution>
   <Project Path="src/Agent/TheKrystalShip.Agent.csproj" />
   <Project Path="src/Agent.Contracts/TheKrystalShip.Agent.Contracts.csproj" />
+  <Project Path="src/Agent.Plugin.Generator/TheKrystalShip.Agent.Plugin.Generator.csproj" />
   <Project Path="src/Agent.Plugin/TheKrystalShip.Agent.Plugin.csproj" />
+  <Project Path="src/Agent.Plugin.Testing/TheKrystalShip.Agent.Plugin.Testing.csproj" />
   <Project Path="src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
   <Project Path="src/Harness/TheKrystalShip.Harness.csproj" />
   <Project Path="src/Llm/TheKrystalShip.Llm.csproj" />
+  <Project Path="tests/Agent.Plugin.Generator.Tests/Agent.Plugin.Generator.Tests.csproj" />
+  <Project Path="tests/Agent.Plugin.SampleTools/Agent.Plugin.SampleTools.csproj" />
   <Project Path="tests/Agent.Plugin.Tests/Agent.Plugin.Tests.csproj" />
   <Project Path="tests/Agent.Tests/Agent.Tests.csproj" />
   <Project Path="tests/Discord.Voice.Tests/Discord.Voice.Tests.csproj" />

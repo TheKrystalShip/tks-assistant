@@ -1,0 +1,213 @@
+# Writing a plugin
+
+A plugin connects a product to the assistant harness. It provides its prompt, its tools and its skills,
+relays conversations between the harness and a chat surface, and holds the product's domain. The
+framework in `TheKrystalShip.Agent.Plugin` is everything else. This document is the way to write one.
+
+```
+profile/prompt.md           the prompt appendix, markdown
+profile/skills/<name>/      Agent Skills: SKILL.md and references/
+Tools/*.cs                  one partial type per tool
+Program.cs                  the plugin's domain registrations, and nothing else
+```
+
+Tools, guards and speech are code. `prompt.md` and the skills are files: prose, and the Agent Skills
+format every harness reads from disk.
+
+## A tool
+
+A tool is declared once, as a type. Its name, class and loading are an attribute; its description is the
+type's `[Description]`; its arguments are a record; its handler is `RunAsync`.
+
+```csharp
+[AssistantTool("search_titles", ToolClass.Read)]
+[Description("""
+    Films and shows found by their name, or by words from it.
+    - Use when the person names a title, even partly.
+    - Not for "films like X": use discover.
+    """)]
+internal sealed partial class SearchTitles(CinemaApi api) : AssistantTool<SearchTitles.Args, Caller>
+{
+    public sealed record Args(
+        [property: Description("The name, or words from it.")] string Query,
+        [property: Description("Only films or only shows.")] TitleKind? Kind = null,
+        [property: Range(1900, 2100)] int? Year = null);
+
+    protected override async ValueTask<ToolResult> RunAsync(Args args, ToolCall<Caller> call)
+    {
+        var found = await api.As(call.Principal.AccessToken).SearchAsync(args.Query, args.Kind, args.Year, call.CancellationToken);
+        return ToolResult.Ok(Facts(found), new TitleCards(found));
+    }
+}
+```
+
+The type is `partial`, derives from `AssistantTool<TArgs, TPrincipal>` and carries `[Description]`. The
+generator that ships in the package writes the rest at build time: the tool's name, its JSON schema, the
+reader of the model's arguments and the registration. Nothing reflects at run time, so a plugin may be
+published ahead-of-time.
+
+`[AssistantTool(name, class, loading)]`:
+
+| Part | Values |
+|---|---|
+| `name` | lowercase letters, digits and underscores, starting with a letter, at most 64 characters |
+| `class` | `Read`, `Staged`, `Search`, `Fetch`, `Write` |
+| `loading` | `Core` (always offered; the default), `OnDemand` (found through `tool_search` or brought by a skill) |
+| `ResultLimit`, `TimeoutSeconds` | the harness default applies when 0 |
+| `Parallel`, `Replay` | true unless set |
+| `Order` | where the tool stands in the catalog; equal orders stand in declaration order (file path, then position) |
+
+### Arguments
+
+The argument record is the schema. A member that is non-nullable and has no default is required; a
+nullable member, or one with a default, is optional. A class with settable members is read too, where only
+`required` members are required. The name the model writes is the member's name in snake case
+(`GoodOnly` is `good_only`), or `[JsonPropertyName]`.
+
+| C# | Schema | The reader accepts |
+|---|---|---|
+| `string` | `string` | text, trimmed; a blank string is absent; a number or boolean written out is its text. `[Verbatim]` keeps the text exactly as written, blank included |
+| `int`, `long`, `short`, `byte`, ... | `integer` | a number, or a string holding one; `5.0` is 5 |
+| `double`, `float`, `decimal` | `number` | a number, or a string holding one |
+| `bool` | `boolean` | `true`, `false`, `"true"`, `"yes"`, ... |
+| an enum | `string` with `enum` | the member's name in snake case (or `[JsonStringEnumMemberName]`), matched without regard to case, spacing, hyphens or underscores |
+| `T[]`, `List<T>`, `IReadOnlyList<T>`, `IEnumerable<T>`, ... of the above | `array` | an array, or one string with commas |
+
+`[Description]` on a member and `[Range]` on a number are carried into the schema. A name matches however
+the model cases it (`goodOnly`, `GOOD_ONLY`), and an argument the tool does not take is ignored.
+
+An argument the model got wrong is answered with an error result that names the argument and what it
+takes (`limit takes a whole number from 1 to 20; got 'many'.`, `kind is 'serial'; it has to be one of
+film, show.`, `query is required: The name, or words from it.`). The handler never sees a half-read call.
+A tool that takes nothing uses `NoArguments`.
+
+### What a tool runs under
+
+`AssistantTool<TArgs, TPrincipal>` owns what every tool would repeat.
+
+- The principal for the turn is `TPrincipal`, the object the plugin's sign-in (`IPluginPeople`) attached
+  to the person. A turn with nobody signed in is refused before the handler runs.
+- `ToolRefusal` is what a domain throws for "you may not" or "it does not exist"; its message becomes the
+  error result the model reads, and nothing is logged. Any other exception is logged and answered as
+  `<tool> could not finish.`; its message does not reach the model.
+- `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
+  `CallId`, `Logger`, `ReportProgressAsync(text)` and `Stage(...)`.
+- `call.Stage(verb, subject, summary, execute, ...)` proposes an action for a tool declared `Staged`: the
+  plugin holds `execute` for the person, who confirms or declines it, and it runs once after the plugin
+  checks again what that person may do.
+
+### Results and cards
+
+- `ToolResult.Ok(text, card)` and `ToolResult.Error(text)`; `.Ending()` ends the turn after the round.
+- `Facts` writes the facts of a result one per line, with a value that was not measured written as
+  `unknown`, never as zero or blank: `new Facts().Line("CPU", reading.Cpu, "%").Line("Players", count)`.
+  `ToolResult.Ok(facts)` takes it.
+- A card is the plugin's own record, written as JSON through a source-generated context registered once:
+  `builder.Plugin.Cards(CardJson.Default)`. It is for the person's surface and is never shown to the
+  model.
+
+## Guards and speech
+
+Declared on the builder, beside the tools they check. They produce exactly the data the harness reads
+from a profile.
+
+```csharp
+builder.Plugin
+    .AddGeneratedTools()
+    .Guard(g => g
+        .Claims("titles", @"(?<title>[^""*\n]{2,80}) \((?<year>\d{4})\)", group: "title", advice: "Name only titles a tool returned.")
+        .ActionClaims(a => a.Completed("added", "saved").Offered("add", "save").Correction("..."))
+        .PerMessageLimit(ToolClass.Search, 5))
+    .Speech(s => s.Voice("af_heart").Vocabulary("Ketchup", "Valheim"));
+```
+
+A part is declared in one place. A `guards.json` or `speech.json` in the profile directory beside the same
+part declared in code stops the plugin starting. Tools declared in code and tools in a `tools.json` make
+one catalog, and a name in both stops the plugin starting.
+
+## The host
+
+```csharp
+var builder = AssistantPlugin.CreateBuilder(args, pluginId: "moviebot");
+builder.Services.AddHttpClient<CinemaApi>(...);
+builder.Plugin.AddGeneratedTools().AddPeople<CinemaPeople>().AddTurnContext<CinemaTurnContext>();
+var app = builder.Build();
+app.MapAssistantPlugin();
+app.Run();
+```
+
+`CreateBuilder` adds, in order of precedence from the bottom:
+
+1. the settings file `<pluginId>-assistant.settings.json` (and its `.<Environment>.json` variant) beside
+   the binary, the configuration floor; a name given as `settingsFile` must exist;
+2. the usual sources above it (environment, command line), which override one key of the file;
+3. journald logging (`AddSystemdConsole`);
+4. the `Assistant` section's options (`AssistantPluginOptions`) and the plugin package.
+
+`Assistant` keys: `HarnessAddress` (default `http://127.0.0.1:8082`), `PluginKey`, `Directory` (default
+`profile` beside the binary), `DataDirectory`, `ConfirmationLifetime`, `SiteDirectory`, `TuneFrom`,
+`Listen` (the address the host serves) and the `Push` subsection.
+
+`MapAssistantPlugin(prefix)` maps the relayed routes, the standalone site when `Assistant:SiteDirectory`
+is set, and `GET /health`: `{ "status": "ok", "registered": true, "profile": "<hash>" }`, where
+`registered` is whether the harness holds the plugin's profile. A plugin that puts its own middleware in
+front (sign-in, CORS) adds it before this call.
+
+## Build
+
+The package carries the generator as an analyzer and a `.targets` file that copies the profile directory
+beside the binary, where the plugin reads it from, and hands the skills to the generator.
+`AssistantProfileDirectory` names the profile directory when it is not `profile` beside the project;
+`AssistantCopyProfile` set to `false` leaves the copy to the project. The build fails when:
+
+| Id | Cause |
+|---|---|
+| `TKSAT001` | a tool has no `[Description]` |
+| `TKSAT002` | two tools share a name |
+| `TKSAT003` | a tool type is not `partial` |
+| `TKSAT004` | a tool type does not derive from `AssistantTool<TArgs, TPrincipal>` |
+| `TKSAT005` | a tool name is not lowercase letters, digits and underscores |
+| `TKSAT006` | an argument has a type that cannot be read from JSON |
+| `TKSAT007` | a skill's `allowed-tools` names a tool the project does not declare |
+| `TKSAT008` | two arguments of a tool are written the same way by the model |
+
+`AddGeneratedTools()` registers every tool declared in the project's assembly.
+
+## Tuning
+
+`Assistant:TuneFrom`, set to the plugin's source directory on a development run, makes the plugin read
+`prompt.md` and the skills from there, watch them, and register the new profile whenever they change.
+The harness holds it within one registration watch. A change that cannot be read, or that the harness
+refuses, leaves the profile in force as it was and is logged. Anything declared in code (a tool, its
+description, a guard) is a build. `TuneFrom` is unset in production.
+
+## Testing
+
+`TheKrystalShip.Agent.Plugin.Testing`:
+
+- **A tool run as a model would.** `ToolTest.RunAsync(tool, """{"query":"heat"}""", principal)` runs the
+  tool with arguments as the model writes them and a stand-in principal, with no harness behind it. The
+  outcome holds the text, the card, the progress, and the proposal, which `ConfirmAsync()` confirms.
+- **Upstream HTTP recorded and replayed.** `client.RecordTo(path)` (in the plugin package) appends every
+  answer an `HttpClient` receives to a recording; `ReplayHandler` answers from it, or from answers written
+  down, and answers `404` to a question it was not given.
+- **The suite.** Cases are data: a file holds one case or `{ "cases": [...] }`, with comments and
+  trailing commas allowed and an unknown key failing the load.
+
+  ```json
+  { "id": "search-by-title", "group": "search_titles", "title": "A title named outright is searched for",
+    "turns": [ { "say": "Do you have the film Inception?" }, { "say": "And its sequel?" } ],
+    "expect": { "calls": [ { "tool": "search_titles", "args": { "query": "~inception" } } ],
+                "cards": [ "titles" ], "match": [ "Inception" ], "noQuestion": true } }
+  ```
+
+  A turn is a `say` or `answers` to a question the previous turn asked, and may carry its own `expect`.
+  `expect` on a case spans the conversation (calls over every turn, the reply of the last). The checks are
+  `calls` (a tool, a subset of its arguments, `~` for a regular expression, `min`), `notCalled`, `staged`,
+  `noProposal`, `cards`, `skills`, `refused`, `asks`, `noQuestion`, `match`, `notMatch` and `maxCalls`.
+  `person`, `world` and a turn's `before` are the plugin's own and reach its setup untouched.
+
+  A plugin's suite program builds a `SuiteSetup` (how a case is opened against the plugin, the profile,
+  the checks that apply to every turn) and calls `SuiteCommand.RunAsync`. The run drives the plugin's own
+  turn route against a live harness and writes `report.md` (pass rate, tool-choice accuracy, median and p90
+  turn time, prompt tokens), `summary.json` and a transcript per case.

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Plugin.Tests.Notes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -202,8 +203,12 @@ public class PluginSurfaceTests
             s.PostConfigure<AssistantPluginOptions>(o =>
             {
                 var loaded = PluginProfileLoader.Load(o.Directory, o.PluginId, o.Version);
-                var clash = loaded.Tools[0] with { Name = "remember" };
-                o.Profile = loaded with { Tools = [.. loaded.Tools, clash] };
+                // "remember" is one of the harness's own tools, which a plugin tool may not take.
+                var clash = new ProfileTool { Name = "remember", Description = "Remembers." };
+                o.Profile = loaded with
+                {
+                    Tools = [AddNote.GeneratedDefinition(), ListNotes.GeneratedDefinition(), ClearNotes.GeneratedDefinition(), clash],
+                };
             });
         });
 

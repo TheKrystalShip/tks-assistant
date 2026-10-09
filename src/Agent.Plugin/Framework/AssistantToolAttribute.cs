@@ -1,0 +1,78 @@
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>The class a tool is declared as; the harness counts and limits calls per class.</summary>
+public enum ToolClass
+{
+    /// <summary>Reads state and changes nothing.</summary>
+    Read,
+
+    /// <summary>Proposes an action that runs only once a person confirms it (<see cref="ToolCall{TPrincipal}.Stage"/>).</summary>
+    Staged,
+
+    /// <summary>Looks something up in a corpus or on the web; a query repeated within a message is refused.</summary>
+    Search,
+
+    /// <summary>Fetches a document by address; an address repeated within a message is refused.</summary>
+    Fetch,
+
+    /// <summary>Acts at once, without a confirmation step.</summary>
+    Write,
+}
+
+/// <summary>How the model comes to know a tool exists.</summary>
+public enum ToolLoading
+{
+    /// <summary>Always offered.</summary>
+    Core,
+
+    /// <summary>Kept out of the catalog and found through <c>tool_search</c>, or brought by a skill that lists it.</summary>
+    OnDemand,
+}
+
+/// <summary>
+/// Declares a type as a tool of the plugin: its name, its class and how it is loaded. The type is
+/// <c>partial</c>, derives from <see cref="AssistantTool{TArgs, TPrincipal}"/> and carries a
+/// <see cref="System.ComponentModel.DescriptionAttribute"/>, which is the description the model reads.
+/// The package's source generator writes the argument schema, the argument reader and the registration
+/// from it.
+/// </summary>
+/// <param name="name">What the model calls the tool: lowercase letters, digits and underscores.</param>
+/// <param name="toolClass">The tool's class.</param>
+/// <param name="loading">How the tool is offered.</param>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class AssistantToolAttribute(string name, ToolClass toolClass, ToolLoading loading = ToolLoading.Core) : Attribute
+{
+    public string Name { get; } = name;
+
+    public ToolClass Class { get; } = toolClass;
+
+    public ToolLoading Loading { get; } = loading;
+
+    /// <summary>The most characters of a result the model is shown; 0 leaves the harness default.</summary>
+    public int ResultLimit { get; set; }
+
+    /// <summary>The seconds a call may stay unanswered before the harness answers it with a failure; 0 leaves the harness default.</summary>
+    public int TimeoutSeconds { get; set; }
+
+    /// <summary>Whether a call may run alongside other calls of the same round.</summary>
+    public bool Parallel { get; set; } = true;
+
+    /// <summary>Whether a past call of this tool may be shown to the model again in a later turn.</summary>
+    public bool Replay { get; set; } = true;
+
+    /// <summary>
+    /// Where the tool stands in the catalog the model is offered. Tools with the same order stand in the
+    /// order their types are declared (file path, then position).
+    /// </summary>
+    public int Order { get; set; }
+}
+
+/// <summary>
+/// On a string argument: the value is kept exactly as the model wrote it, blank and surrounding spaces
+/// included. Without it a string is trimmed and a blank one counts as absent.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class VerbatimAttribute : Attribute;
+
+/// <summary>The arguments of a tool that takes none.</summary>
+public sealed record NoArguments;

@@ -1,0 +1,24 @@
+<Project>
+
+  <!-- A plugin's profile directory holds prompt.md and skills/. It is copied beside the binary, where the
+       plugin reads it from, and its skills are handed to the tool generator, which fails the build when
+       one lists in allowed-tools a tool no type declares. AssistantProfileDirectory names the directory
+       when it is not "profile" beside the project; AssistantCopyProfile=false leaves the copy to the
+       project. -->
+  <PropertyGroup>
+    <AssistantProfileDirectory Condition="'$(AssistantProfileDirectory)' == ''">$(MSBuildProjectDirectory)/profile</AssistantProfileDirectory>
+    <AssistantCopyProfile Condition="'$(AssistantCopyProfile)' == ''">true</AssistantCopyProfile>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(AssistantProfileDirectory)/skills')">
+    <AdditionalFiles Include="$(AssistantProfileDirectory)/skills/**/SKILL.md" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(AssistantCopyProfile)' == 'true' And Exists('$(AssistantProfileDirectory)')">
+    <Content Include="$(AssistantProfileDirectory)/**"
+             Link="profile/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
