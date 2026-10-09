@@ -3,17 +3,6 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
-## Harness (tks-assistant) 1.6.2
-
-- The reminder states the time in the host's local time with its offset (`2026-10-09 16:03 +02:00
-  (Friday)`), the form plugins write their tool results in, so the model reads one clock.
-
-## Harness (tks-assistant) 1.6.1, TheKrystalShip.Agent 4.2.1
-
-- The fabricated-figure review reads a decade ("the early 2000s", "the 1990's") as backed when a year
-  inside it was given, so a reply naming the decade of a year a tool returned is not sent back. A
-  decade with no given year in it is still flagged.
-
 ## Harness (tks-assistant) 1.7.0
 
 A tool that keeps failing ends the turn. Takes `TheKrystalShip.Llm` 4.10.0.
@@ -35,6 +24,17 @@ A tool that keeps failing ends the turn. Takes `TheKrystalShip.Llm` 4.10.0.
 
 - `LlmAgentOptions.RepeatedFailureLimit`, `RepeatedFailureNote` and `RepeatedFailureReply`; the loop ends
   a turn in its tool-less closing step when one tool's results fail that many times in a row.
+
+## Harness (tks-assistant) 1.6.2
+
+- The reminder states the time in the host's local time with its offset (`2026-10-09 16:03 +02:00
+  (Friday)`), the form plugins write their tool results in, so the model reads one clock.
+
+## Harness (tks-assistant) 1.6.1, TheKrystalShip.Agent 4.2.1
+
+- The fabricated-figure review reads a decade ("the early 2000s", "the 1990's") as backed when a year
+  inside it was given, so a reply naming the decade of a year a tool returned is not sent back. A
+  decade with no given year in it is still flagged.
 
 ## Harness (tks-assistant) 1.6.0
 
