@@ -19,7 +19,11 @@
 set -euo pipefail
 
 # ── Identity (needed by the project block below) ──────────────────────────────
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+#
+# This repository deploys two projects, each a template instance in its own directory under deploy/
+# (deploy/model-server, deploy/harness): DEPLOY_DIR is this project's, REPO_DIR the repository's.
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "${DEPLOY_DIR}/../.." && pwd)"
 
 # The user that owns the install and runs the service. Everything is provisioned FOR this
 # user so that day-to-day deploys need no privilege at all.
@@ -48,7 +52,7 @@ MODELS_DIR="${PREFIX}/models"
 ENV_DIR="/etc/${PROJECT}"
 ENV_FILE="${ENV_DIR}/${PROJECT}.env"
 # The repo template setup.sh seeds ENV_FILE from. Leave empty for a project with no env file.
-ENV_EXAMPLE="${REPO_DIR}/deploy/${PROJECT}.env.example"
+ENV_EXAMPLE="${DEPLOY_DIR}/${PROJECT}.env.example"
 
 # Health verification. A model takes seconds to load, so the probe is given a minute or two.
 HEALTH_TRIES="${HEALTH_TRIES:-180}"
@@ -61,7 +65,7 @@ LEAF_ID=""
 # deploy/<unit> is the template. Override the sed for a project with no User=/Group= to rewrite.
 render_unit() {   # $1 = unit filename
     sed "s/^User=.*/User=${DEPLOY_USER}/; s/^Group=.*/Group=${DEPLOY_GROUP}/" \
-        "${REPO_DIR}/deploy/$1"
+        "${DEPLOY_DIR}/$1"
 }
 
 # A value from the host's env file, or the second argument when it sets none.
@@ -165,7 +169,7 @@ POLKIT_DST="/etc/polkit-1/rules.d/48-${PROJECT}-deploy.rules"
 # The polkit rule's CONTENT is a committed file, not a heredoc, so what the host grants can be
 # read and reviewed without running anything. Only the deploying user and the unit list cannot be
 # known until install time, and those are the template's two placeholders.
-POLKIT_TEMPLATE="${REPO_DIR}/deploy/polkit/48-${PROJECT}-deploy.rules.in"
+POLKIT_TEMPLATE="${DEPLOY_DIR}/polkit/48-${PROJECT}-deploy.rules.in"
 
 render_polkit_rule() {
     [[ -f "$POLKIT_TEMPLATE" ]] || { err "missing polkit template: ${POLKIT_TEMPLATE}"; return 1; }
@@ -245,7 +249,7 @@ require_setup() {
     if [[ "$problem" -ne 0 ]]; then
         err ""
         err "this host is not provisioned for headless deploys of ${PROJECT}."
-        err "run ONCE (it will ask for your sudo password):   ${REPO_DIR}/deploy/setup.sh"
+        err "run ONCE (it will ask for your sudo password):   ${DEPLOY_DIR}/setup.sh"
         exit 1
     fi
 }
@@ -257,7 +261,7 @@ sysctl_do() {   # $@ = systemctl arguments
     if ! systemctl --no-ask-password "$@"; then
         err "systemctl $* was refused."
         err "the polkit grant for ${DEPLOY_USER} is missing or does not cover this unit."
-        err "re-run: ${REPO_DIR}/deploy/setup.sh"
+        err "re-run: ${DEPLOY_DIR}/setup.sh"
         return 1
     fi
 }
@@ -345,7 +349,7 @@ PY
 
     if [[ ! -d "$dir" ]]; then
         err "descriptor directory ${dir} is missing."
-        err "run ONCE (it will ask for your sudo password):   ${REPO_DIR}/deploy/setup.sh"
+        err "run ONCE (it will ask for your sudo password):   ${DEPLOY_DIR}/setup.sh"
         return 1
     fi
 

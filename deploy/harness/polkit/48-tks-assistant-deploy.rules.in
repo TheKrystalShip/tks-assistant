@@ -1,7 +1,7 @@
 // 48-@PROJECT@-deploy.rules — headless-deploy grant for @PROJECT@.
 //
-// Rendered from tks-assistant/deploy/polkit/48-@PROJECT@-deploy.rules.in and installed by
-// deploy/setup.sh. Lets '@DEPLOY_USER@' run the systemctl verbs that deploy/deploy.sh needs, for
+// Rendered from tks-assistant/deploy/harness/polkit/48-@PROJECT@-deploy.rules.in and installed by
+// deploy/harness/setup.sh. Lets '@DEPLOY_USER@' run the systemctl verbs that deploy.sh needs, for
 // THIS project's units only, with no password and no interactive auth agent. Every other unit on
 // the host is untouched by this rule.
 //

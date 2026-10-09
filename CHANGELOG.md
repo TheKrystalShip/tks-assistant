@@ -88,7 +88,39 @@ ahead-of-time compilation with zero analyzer warnings.
   reaching a running tool, reattach and replay, idempotent message ids, the conversation, memory and
   command relays, and the agreement check.
 
-## Harness (tks-assistant) 1.0.0-dev
+## tks-assistant package 1.0.0
+
+The harness as a pacman package, built from `packaging/harness/` on the `harness-v` tag prefix: the
+Native-AOT `tks-assistant` binary with its settings file and base prompts in `/opt/tks-assistant`,
+`tks-assistant.service`, the env template at `/etc/tks-assistant/tks-assistant.env` and an empty plugin
+key file. The release workflow publishes a Native-AOT build of `src/Harness` into the package.
+
+## Harness (tks-assistant) 1.0.0
+
+Deployed on the template's contract from `deploy/harness/` (`setup.sh` once, `deploy.sh` after, no
+sudo): `tks-assistant.service` runs the AOT binary from `/opt/tks-assistant` as the fleet's service
+account, listening on `127.0.0.1:8082`, with its config in `/etc/tks-assistant/tks-assistant.env`, its
+plugin keys in `/etc/tks-assistant/plugin-keys` (read again on change), its SQLite store in the state
+directory `/var/lib/tks-assistant`, `MemoryHigh`/`MemoryMax` bounding it and `Restart=on-failure`.
+Listening beyond loopback is the env file's choice, with `TKS_ASSISTANT_ALLOW_FROM` admitting named
+machines through ufw. The harness reaches the model server with a key of its own. The model server's
+files move to `deploy/model-server/` unchanged in behaviour: its unit, env file, key file, stamp and
+polkit grant keep their names and paths.
+
+`GET /status` reports the backend's `model`, `slots` and `slotWindow` only once the backend has
+answered a look at it, with `readAt`; before that they are absent rather than the configured
+fallbacks. The harness looks once at start (`BackendWatchWorker`), so the figures are measured soon
+after a restart without a turn.
+
+## TheKrystalShip.Llm 4.4.0
+
+- `IBackendTopology.LastReadAt` carries when the model server last answered a look at its `/props`,
+  null until it has.
+
+## TheKrystalShip.Agent.Contracts 1.4.0
+
+- `StatusBackend` has nullable `Model`, `Slots`, `SlotWindow` and `ReadAt`: absent until the backend
+  has answered, never a configured fallback.
 
 Proposals and the person's event stream (added to the service below; `docs/harness-protocol.md` §6.1
 and §9.1).
@@ -485,7 +517,7 @@ published to a feed. The protocol is `docs/harness-protocol.md`.
 
 ## tks-model-server 1.0.0
 
-The organization's model server, deployed from `deploy/` and packaged from `packaging/model-server/`
+The organization's model server, deployed from `deploy/model-server/` and packaged from `packaging/model-server/`
 on the `model-server-v` tag prefix: llama.cpp's `llama-server` holding the chat model every assistant
 talks to, loaded at boot and never unloaded. Two slots of 16,384 tokens (one per assistant's prompt
 family), no prompt cache in host RAM, the multi-token-prediction draft head on.

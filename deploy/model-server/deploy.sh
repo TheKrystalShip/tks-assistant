@@ -2,9 +2,9 @@
 #
 # deploy.sh — deploy the organization's model server. Fully headless: no sudo, no prompts, ever.
 #
-#   ./deploy/deploy.sh
+#   ./deploy/model-server/deploy.sh
 #
-# Assumes deploy/setup.sh has already provisioned this host (models directory owned by you, the unit
+# Assumes deploy/model-server/setup.sh has already provisioned this host (models directory owned by you, the unit
 # symlinked out of a directory you own, polkit grant in place). If it has not, this script says so and
 # stops before touching anything — it never half-deploys and never blocks on a password.
 #
@@ -29,7 +29,7 @@ trap 'err "deploy failed (line ${LINENO})."; exit 1' ERR
 refuse_root
 require_setup
 
-[[ -r "$ENV_FILE" ]] || { err "${ENV_FILE} is not readable by $(id -un) — re-run deploy/setup.sh"; exit 1; }
+[[ -r "$ENV_FILE" ]] || { err "${ENV_FILE} is not readable by $(id -un) — re-run ${DEPLOY_DIR}/setup.sh"; exit 1; }
 
 # A server reachable from the network answers whoever reaches it unless it asks for a key.
 if listens_beyond_loopback && [[ "$(key_count)" -eq 0 ]]; then
@@ -39,7 +39,7 @@ if listens_beyond_loopback && [[ "$(key_count)" -eq 0 ]]; then
 fi
 
 # ── 1. The models ─────────────────────────────────────────────────────────────
-"${REPO_DIR}/deploy/fetch-models.sh" --dir "$MODELS_DIR"
+"${DEPLOY_DIR}/fetch-models.sh" --dir "$MODELS_DIR"
 if ! models_present; then
     err "${ENV_FILE} names a model that is not on disk and fetch-models.sh does not know:"
     configured_models | while IFS= read -r m; do [[ -s "$m" ]] || err "    $m"; done

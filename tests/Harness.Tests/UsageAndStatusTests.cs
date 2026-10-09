@@ -87,6 +87,9 @@ public class UsageAndStatusTests
     public async Task Status_reports_the_backend_the_scheduler_and_each_profiles_warmth()
     {
         await using var fx = new HarnessFixture(model: "gemma-4-12b");
+        var readAt = new DateTimeOffset(2026, 10, 9, 14, 0, 0, TimeSpan.Zero);
+        fx.Topology.Slots = 2;
+        fx.Topology.ReadAt = readAt;
         var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("a"), Profiles.Tool("b")) with
         {
             Skills = [new ProfileSkill { Name = "s", Description = "d", Body = "b" }],
@@ -98,6 +101,8 @@ public class UsageAndStatusTests
 
         status.Backend.Model.Should().Be("gemma-4-12b");
         status.Backend.SlotWindow.Should().Be(1_000_000);
+        status.Backend.Slots.Should().Be(2);
+        status.Backend.ReadAt.Should().Be(readAt);
         status.Scheduler.Slots.Select(s => s.Family).Should().Equal($"kgsm:{hash}", "other:abc");
         status.Scheduler.FamilySlots.Should().ContainKey($"kgsm:{hash}").WhoseValue.Should().Be(0);
         status.Scheduler.Evictions.Should().Be(3);
@@ -105,6 +110,40 @@ public class UsageAndStatusTests
         var profile = status.Profiles.Should().ContainSingle().Subject;
         (profile.Plugin, profile.Hash, profile.Tools, profile.Skills).Should().Be(("kgsm", hash, 2, 1));
         profile.Warm.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Status_reports_the_backend_as_unknown_until_it_has_answered()
+    {
+        await using var fx = new HarnessFixture(model: "gemma-4-12b");
+
+        var before = await StatusAsync(fx);
+
+        before.Backend.Model.Should().BeNull();
+        before.Backend.Slots.Should().BeNull();
+        before.Backend.SlotWindow.Should().BeNull();
+        before.Backend.ReadAt.Should().BeNull();
+
+        fx.Topology.Slots = 2;
+        fx.Topology.ReadAt = new DateTimeOffset(2026, 10, 9, 14, 0, 0, TimeSpan.Zero);
+
+        var after = await StatusAsync(fx);
+
+        after.Backend.Model.Should().Be("gemma-4-12b");
+        after.Backend.Slots.Should().Be(2);
+        after.Backend.SlotWindow.Should().Be(1_000_000);
+    }
+
+    [Fact]
+    public async Task The_backend_is_looked_at_once_when_the_harness_starts()
+    {
+        await using var fx = new HarnessFixture();
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (fx.Scheduler.BackendChecks == 0 && DateTime.UtcNow < deadline)
+            await Task.Delay(10);
+
+        fx.Scheduler.BackendChecks.Should().Be(1, "the check interval is off, so only the start-up look happens");
     }
 
     [Fact]

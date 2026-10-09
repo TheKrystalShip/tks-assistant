@@ -13,6 +13,12 @@ public interface IBackendTopology
     /// </summary>
     int Slots { get; }
 
+    /// <summary>
+    /// When the server last answered a look at it; null until it has. <see cref="Slots"/> and the
+    /// window are measured only from then on. A topology that never looks (Ollama's) stays null.
+    /// </summary>
+    DateTimeOffset? LastReadAt => null;
+
     /// <summary>Counts the restarts seen. A change since the caller last read it means the server restarted.</summary>
     long Epoch { get; }
 

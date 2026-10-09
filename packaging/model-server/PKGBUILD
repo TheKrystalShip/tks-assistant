@@ -36,12 +36,12 @@ package() {
 
     # Installed verbatim: the committed unit already names /usr/bin/llama-server and the packaged kgsm
     # account, so there is nothing to rewrite.
-    install -Dm644 "${repo}/deploy/tks-model-server.service" \
+    install -Dm644 "${repo}/deploy/model-server/tks-model-server.service" \
         "${pkgdir}/usr/lib/systemd/system/tks-model-server.service"
 
     # The model, the address, the slots and the context. Required: the unit reads it with a bare
     # EnvironmentFile=. Listed in backup=(), so an upgrade writes .pacnew beside what a host chose.
-    install -Dm640 -g 0 "${repo}/deploy/tks-model-server.env.example" \
+    install -Dm640 -g 0 "${repo}/deploy/model-server/tks-model-server.env.example" \
         "${pkgdir}/etc/tks-model-server/tks-model-server.env"
 
     # Where the GGUFs go. The unit reads them under ReadOnlyPaths=/var/lib/llama as the kgsm account,
@@ -51,8 +51,8 @@ d /var/lib/llama         0755 kgsm kgsm -
 d /var/lib/llama/models  0755 kgsm kgsm -
 TMPFILES
 
-    install -Dm755 "${repo}/deploy/fetch-models.sh" "${pkgdir}/usr/bin/tks-model-server-fetch-models"
+    install -Dm755 "${repo}/deploy/model-server/fetch-models.sh" "${pkgdir}/usr/bin/tks-model-server-fetch-models"
 
-    install -Dm644 "${repo}/deploy/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    install -Dm644 "${repo}/deploy/model-server/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
     install -Dm644 "${repo}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

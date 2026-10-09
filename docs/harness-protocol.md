@@ -458,7 +458,11 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 
 `GET /status`, for any valid plugin key, answers:
 
-- `backend`: `model`, `slots`, `slotWindow` (the tokens one request has, as last read), `lastRestartSeen`.
+- `backend`: `model`, `slots`, `slotWindow` (the tokens one request has), `readAt` and
+  `lastRestartSeen`. The harness looks at the backend once when it starts and then on a timer. `model`,
+  `slots` and `slotWindow` are the backend's own figures as of `readAt`, and are absent (with `readAt`)
+  until the backend has answered a look; a configured fallback is never reported in their place. A
+  backend that later stops answering keeps its last figures and their `readAt`.
 - `scheduler`: `slots` (each `{ slot?, family?, active, queued }`), `familySlots`, `knownFamilies`,
   `oversubscribed`, `evictions`, `rejected`.
 - `profiles`: each registered profile as `{ plugin, hash, tools, skills, warm }`. `warm` is true when a

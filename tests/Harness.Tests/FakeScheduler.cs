@@ -146,7 +146,16 @@ internal sealed class FakeScheduler : IBackendScheduler
         return Task.FromResult(Result.Success(true));
     }
 
-    public Task CheckBackendAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    /// <summary>How many times the backend has been looked at.</summary>
+    public int BackendChecks => Volatile.Read(ref _backendChecks);
+
+    private int _backendChecks;
+
+    public Task CheckBackendAsync(CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _backendChecks);
+        return Task.CompletedTask;
+    }
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> _warmedAt = new();
 

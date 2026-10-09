@@ -21,13 +21,18 @@ internal sealed class StatusReader(
         var state = scheduler.State;
         var restarted = state.LastRestartSeen;
 
+        // Measured or unknown: the slot count and the window are the backend's only once it has
+        // answered a look at it; before that the configured fallbacks are not reported as its figures.
+        var readAt = topology.LastReadAt;
+
         return new HarnessStatus
         {
             Backend = new StatusBackend
             {
-                Model = backend.Value.Model,
-                Slots = topology.Slots,
-                SlotWindow = window.Current,
+                Model = readAt is null ? null : backend.Value.Model,
+                Slots = readAt is null ? null : topology.Slots,
+                SlotWindow = readAt is null ? null : window.Current,
+                ReadAt = readAt,
                 LastRestartSeen = restarted,
             },
             Scheduler = new StatusScheduler

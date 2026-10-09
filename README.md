@@ -33,13 +33,17 @@ Two contracts:
   actions, notifications and the event stream. `TheKrystalShip.Agent.Plugin` serves it. A product's own
   additions are documented by that product.
 
-## The model server
+## Deploying
 
-The repository also deploys the organization's model server, **`tks-model-server`**: llama.cpp holding
-the chat model every assistant on the network talks to, loaded at boot and never unloaded, one slot per
-assistant's prompt family. `deploy/setup.sh` once and `deploy/deploy.sh` after, or the
-`tks-model-server` package from `packaging/model-server/`. `deploy/README.md` holds its flags, the
-slot and context rules an assistant is configured by, and what it costs on the card.
+The repository deploys two projects, each on the KGSM deploy template (`setup.sh` once, `deploy.sh`
+after, no sudo); `deploy/README.md` indexes them.
+
+- **The harness**, `tks-assistant` (`deploy/harness/`, `packaging/harness/`): `tks-assistant.service` on
+  `127.0.0.1:8082`, plugin keys, the model-server key and LAN access.
+- **The model server**, `tks-model-server` (`deploy/model-server/`, `packaging/model-server/`):
+  llama.cpp holding the chat model every assistant on the network talks to, loaded at boot and never
+  unloaded, one slot per assistant's prompt family. `deploy/model-server/README.md` holds its flags, the
+  slot and context rules an assistant is configured by, and what it costs on the card.
 
 ## `TheKrystalShip.Llm`
 

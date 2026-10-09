@@ -121,6 +121,21 @@ public class LlamaCppContextWindowTests
     // ---- slots and restarts -----------------------------------------------------------------
 
     [Fact]
+    public async Task TheTimeOfTheLastRead_IsUnknownUntilTheServerHasAnswered()
+    {
+        var server = new Server { Answer = () => throw new HttpRequestException("refused") };
+        var clock = new Clock();
+        using var window = Window(server, clock);
+
+        await window.RefreshAsync(force: true);
+        window.LastReadAt.Should().BeNull("a failed look reads nothing");
+
+        server.Answer = () => Props(16384);
+        await window.RefreshAsync(force: true);
+        window.LastReadAt.Should().Be(clock.Now);
+    }
+
+    [Fact]
     public async Task TheSlotCountTheServerReports_IsTheTopologys()
     {
         using var window = Window(new Server(), new Clock());

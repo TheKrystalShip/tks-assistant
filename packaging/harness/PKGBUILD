@@ -1,0 +1,76 @@
+# Maintainer: Cristian Moraru <info@thekrystalship.com>
+#
+# Build from this directory:  cd packaging/harness && makepkg
+#
+# The assistant harness: the Native-AOT `tks-assistant` binary with its settings file and base prompts,
+# the unit, its env template and an empty plugin key file. Compiles nothing. CI publishes the binary
+# first (the release workflow does exactly what deploy/harness/deploy.sh does), and this places the
+# result, so the packaged bytes are the tested bytes. Point KGSM_STAGE at that publish output, or leave
+# it unset to use ../../artifacts/publish, which is where deploy.sh leaves one.
+#
+# Its own directory and its own version, on the `harness-v` tag prefix: the rest of this repository is
+# NuGet packages, each on its own clock, and none of them is this. pkgver moves with the harness's
+# <Version> in src/Harness/TheKrystalShip.Harness.csproj, which the release workflow checks.
+
+pkgname=tks-assistant
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="TheKrystalShip assistant harness — the one assistant service every product plugs into"
+arch=('x86_64')
+url="https://github.com/TheKrystalShip/tks-assistant"
+license=('GPL-3.0-or-later')
+options=('!debug')
+
+# kgsm-base declares the fleet's one service account, which the unit runs as. curl answers the unit's
+# start-up health probe.
+depends=('kgsm-base' 'systemd' 'curl')
+optdepends=(
+    'tks-model-server: the language model the harness talks to, on this machine or another'
+)
+backup=('etc/tks-assistant/tks-assistant.env')
+install="tks-assistant.install"
+
+_stage() { printf '%s' "${KGSM_STAGE:-${startdir}/../../artifacts/publish}"; }
+
+build() {
+    local stage; stage="$(_stage)"
+    [[ -x "${stage}/tks-assistant" ]] || {
+        printf '\n  no publish output at %s\n' "$stage" >&2
+        printf '  build it first:  dotnet publish src/Harness/TheKrystalShip.Harness.csproj -c Release -r linux-x64 -o artifacts/publish\n' >&2
+        printf '  or point KGSM_STAGE at an existing one.\n\n' >&2
+        return 1
+    }
+}
+
+package() {
+    local repo="${startdir}/../.." stage; stage="$(_stage)"
+    local prefix="${pkgdir}/opt/${pkgname}"
+
+    # The AOT binary, the SQLite native lib it dlopens, the settings file and the base prompts, exactly
+    # as published.
+    install -dm755 "$prefix"
+    cp -a "${stage}/." "${prefix}/"
+    # A published tree carries build leftovers a package should not.
+    rm -f "${prefix}"/*.pdb "${prefix}"/*.dbg "${prefix}"/*.xml
+
+    install -Dm644 "${repo}/deploy/harness/tks-assistant.service" \
+        "${pkgdir}/usr/lib/systemd/system/tks-assistant.service"
+
+    # The host's choices and the model-server key. Required: the unit reads it with a bare
+    # EnvironmentFile=. Listed in backup=(), so an upgrade writes .pacnew beside what a host chose.
+    # Root-owned 0640 is correct rather than strict: systemd reads EnvironmentFile= as root before
+    # dropping to User=, so nothing reads this as the service account.
+    install -Dm640 -g 0 "${repo}/deploy/harness/tks-assistant.env.example" \
+        "${pkgdir}/etc/${pkgname}/${pkgname}.env"
+
+    # The plugin key file, created once and never touched again: no package may carry a credential, and
+    # an upgrade must not empty the keys an administrator added. The harness reads it as the service
+    # account.
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/tmpfiles.d/${pkgname}.conf" <<'TMPFILES'
+f /etc/tks-assistant/plugin-keys 0640 root kgsm - # One line per key: <plugin-id> <key>. A plugin may hold several, which is how a key is rotated.\n
+TMPFILES
+
+    install -Dm644 "${repo}/deploy/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    install -Dm644 "${repo}/docs/harness-protocol.md" "${pkgdir}/usr/share/doc/${pkgname}/harness-protocol.md"
+    install -Dm644 "${repo}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

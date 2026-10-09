@@ -2489,17 +2489,26 @@
         "properties": {
           "model": {
             "type": "string",
-            "description": "The model id the harness is configured for."
+            "description": "The model id the harness requests (the server echoes whatever it is given). Absent until the backend has answered once.",
+            "nullable": true
           },
           "slots": {
             "type": "integer",
-            "description": "The server\u0027s slot count; 0 when the backend has none or has not answered yet.",
-            "format": "int32"
+            "description": "The server\u0027s slot count, as last read; 0 when the backend has none. Absent until the backend has answered once.",
+            "format": "int32",
+            "nullable": true
           },
           "slotWindow": {
             "type": "integer",
-            "description": "The tokens one request has: the server\u0027s per-slot window, as last read.",
-            "format": "int32"
+            "description": "The tokens one request has: the server\u0027s per-slot window, as last read. Absent until the backend has answered once.",
+            "format": "int32",
+            "nullable": true
+          },
+          "readAt": {
+            "type": "string",
+            "description": "When the backend last answered the harness\u0027s look at it; absent until it has.",
+            "format": "date-time",
+            "nullable": true
           },
           "lastRestartSeen": {
             "type": "string",

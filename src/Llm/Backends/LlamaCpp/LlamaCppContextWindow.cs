@@ -53,6 +53,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     private volatile bool _askNow;
     private long _epoch;
     private DateTimeOffset? _lastRestart;
+    private DateTimeOffset? _lastRead;
 
     public LlamaCppContextWindow(
         IOptions<LlmBackendOptions> options,
@@ -90,6 +91,8 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     public long Epoch => Interlocked.Read(ref _epoch);
 
     public DateTimeOffset? LastRestartSeen => _lastRestart;
+
+    public DateTimeOffset? LastReadAt => _lastRead;
 
     public async Task<int> GetAsync(CancellationToken cancellationToken = default)
     {
@@ -164,6 +167,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
 
         _reported = props.Window;
         Volatile.Write(ref _slots, props.Slots);
+        _lastRead = now;
         _failing = false;
     }
 

@@ -306,14 +306,20 @@ public sealed record HarnessStatus
 /// <summary>The model backend as the harness last saw it.</summary>
 public sealed record StatusBackend
 {
-    /// <summary>The model id the harness is configured for.</summary>
-    public string Model { get; set; } = "";
+    /// <summary>
+    /// The model id the harness requests (the server echoes whatever it is given). Absent until the
+    /// backend has answered once.
+    /// </summary>
+    public string? Model { get; set; }
 
-    /// <summary>The server's slot count; 0 when the backend has none or has not answered yet.</summary>
-    public int Slots { get; set; }
+    /// <summary>The server's slot count, as last read; 0 when the backend has none. Absent until the backend has answered once.</summary>
+    public int? Slots { get; set; }
 
-    /// <summary>The tokens one request has: the server's per-slot window, as last read.</summary>
-    public int SlotWindow { get; set; }
+    /// <summary>The tokens one request has: the server's per-slot window, as last read. Absent until the backend has answered once.</summary>
+    public int? SlotWindow { get; set; }
+
+    /// <summary>When the backend last answered the harness's look at it; absent until it has.</summary>
+    public DateTimeOffset? ReadAt { get; set; }
 
     /// <summary>When the backend was last seen to restart; absent until it has been.</summary>
     public DateTimeOffset? LastRestartSeen { get; set; }

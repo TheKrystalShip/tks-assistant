@@ -7,3 +7,6 @@ artifacts/
 packaging/model-server/pkg/
 packaging/model-server/src/
 packaging/model-server/*.pkg.tar.zst*
+packaging/harness/pkg/
+packaging/harness/src/
+packaging/harness/*.pkg.tar.zst*

@@ -1,0 +1,59 @@
+[Unit]
+# The assistant harness: the one service every product's assistant plugs into. It holds the agent loop,
+# the conversations, the memory and the base tools, and talks to the organization's model server; a
+# plugin (a product) brings its own tools and keeps its own people. Setup and configuration:
+# README.md beside this file.
+Description=TheKrystalShip assistant harness
+Documentation=https://github.com/TheKrystalShip/tks-assistant
+# Soft ordering: the harness starts and answers /health without a model server, and reports the
+# backend as unreachable until one is there.
+After=network.target tks-model-server.service
+
+[Service]
+Type=simple
+# The fleet's service account. setup.sh renders the account the deploying user runs as.
+User=kgsm
+Group=kgsm
+
+# The settings file and the base prompts sit beside the binary, and the settings file is found from the
+# working directory.
+WorkingDirectory=/opt/tks-assistant
+ExecStart=/opt/tks-assistant/tks-assistant
+
+# Loopback by default. Listening on the LAN is the env file's choice (Harness__Listen), together with
+# TKS_ASSISTANT_ALLOW_FROM for the firewall.
+Environment=Harness__Listen=http://127.0.0.1:8082
+
+# Conversations, memories and usage: one SQLite file in the state directory systemd creates owned by
+# the account above. 0700 because SQLite writes -wal and -shm beside its database.
+StateDirectory=tks-assistant
+StateDirectoryMode=0700
+Environment=Conversation__DatabasePath=/var/lib/tks-assistant/assistant.db
+
+# Where the model server is, and the key it was given for this harness: Llm__Endpoint and
+# Llm__LlamaCpp__ApiKey. Host choices, and the key is a secret, so they live in the env file.
+EnvironmentFile=/etc/tks-assistant/tks-assistant.env
+
+# Started means serving: the unit counts as started only once /health answers, retrying while the
+# port is not yet open.
+ExecStartPost=/usr/bin/curl -sf -o /dev/null --retry 50 --retry-delay 1 --retry-connrefused ${Harness__Listen}/health
+TimeoutStartSec=60
+
+Restart=on-failure
+RestartSec=3
+
+# A resident AOT process of tens of megabytes. The host's memory belongs to game servers, so the
+# harness is held well under what it could take: MemoryHigh throttles it, MemoryMax ends it.
+MemoryHigh=192M
+MemoryMax=256M
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

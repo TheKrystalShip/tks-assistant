@@ -24,6 +24,26 @@ internal sealed class FixedWindow(int tokens) : ILlmContextWindow
     public Task<int> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(tokens);
 }
 
+/// <summary>A topology the test sets: it has read nothing until <see cref="ReadAt"/> is given.</summary>
+internal sealed class FakeTopology : IBackendTopology
+{
+    public int Slots { get; set; }
+
+    public long Epoch => 0;
+
+    public DateTimeOffset? LastRestartSeen => null;
+
+    public DateTimeOffset? ReadAt { get; set; }
+
+    public DateTimeOffset? LastReadAt => ReadAt;
+
+    public Task RefreshAsync(bool force, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public void ReportUnreachable()
+    {
+    }
+}
+
 /// <summary>A clock that stands still.</summary>
 internal sealed class FixedClock : TimeProvider
 {
@@ -75,6 +95,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
             builder.Services.RemoveAll<IBackendScheduler>();
             builder.Services.AddSingleton<IBackendScheduler>(Scheduler);
+            builder.Services.RemoveAll<IBackendTopology>();
+            builder.Services.AddSingleton<IBackendTopology>(Topology);
             builder.Services.RemoveAll<ILlmContextWindow>();
             builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(1_000_000));
             builder.Services.RemoveAll<TimeProvider>();
@@ -91,6 +113,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
     public string KeysPath { get; }
 
     public FakeScheduler Scheduler { get; } = new();
+
+    public FakeTopology Topology { get; } = new();
 
     public IServiceProvider Services => _app.Services;
 

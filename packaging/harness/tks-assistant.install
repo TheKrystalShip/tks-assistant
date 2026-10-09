@@ -1,0 +1,33 @@
+# The preset policy in kgsm-base leaves this unit off. A host runs the harness because somebody chose to
+# give it a model and plugins, so the package installs it and the administrator enables it.
+#
+# post_install only: an administrator's enable or disable survives every later version.
+
+post_install() {
+    systemctl preset tks-assistant.service > /dev/null 2>&1 || true
+
+    cat <<'MSG'
+
+  The assistant harness is installed and not running. Four steps put it to work:
+
+    1. Give the harness a key at the model server: a line under a "# tks-assistant harness" comment in
+       /etc/tks-model-server/api-keys, restarting the model server afterwards.
+    2. Set the same key and the model server's address in /etc/tks-assistant/tks-assistant.env
+       (Llm__LlamaCpp__ApiKey, Llm__Endpoint).
+    3. Give each product a key, one "<plugin-id> <key>" line in /etc/tks-assistant/plugin-keys. The
+       harness reads the file again when it changes.
+    4. Load it at boot and now:   systemctl enable --now tks-assistant
+
+  It listens on 127.0.0.1:8082. To serve plugins on other machines, set Harness__Listen in the env file
+  and admit those machines in the firewall.
+
+MSG
+}
+
+post_upgrade() {
+    cat <<'MSG'
+
+  If pacman wrote a .pacnew beside /etc/tks-assistant/tks-assistant.env, merge it.
+
+MSG
+}

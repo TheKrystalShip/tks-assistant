@@ -2,11 +2,11 @@
 #
 # setup.sh — one-shot host provisioning for this project. Run it ONCE per host.
 #
-#   ./deploy/setup.sh
+#   ./deploy/harness/setup.sh
 #
 # This is the ONLY script in the project that needs privilege. It asks for your sudo password,
 # provisions everything that lives outside your ownership, and hands the host over to
-# deploy/deploy.sh — which from then on deploys with NO password and NO prompt, forever.
+# deploy/harness/deploy.sh — which from then on deploys with NO password and NO prompt, forever.
 #
 # Idempotent: safe to re-run any time. A steady-state re-run changes nothing (every install is
 # cmp-guarded). Re-run it after changing the systemd unit's User=/Group=, adding a unit, or if
@@ -26,7 +26,7 @@
 #   6. the units enabled at boot, and started when there is something to start. On a host
 #                                     that has never deployed this project there is no binary at the unit's
 #                                     ExecStart yet, so the unit is enabled and left stopped for
-#                                     deploy/deploy.sh to install and start.
+#                                     deploy.sh to install and start.
 #
 # Then it VERIFIES the grant by making the same unprivileged systemctl calls deploy.sh will,
 # and fails loudly if they would have prompted.
@@ -40,7 +40,7 @@
 # Non-interactive (CI / an agent): no password ever lives in this script — point sudo at an
 # askpass helper instead.
 #   printf '#!/bin/sh\necho YOUR_PASS\n' > /tmp/ap && chmod 700 /tmp/ap
-#   SUDO='sudo -A' SUDO_ASKPASS=/tmp/ap ./deploy/setup.sh
+#   SUDO='sudo -A' SUDO_ASKPASS=/tmp/ap ./deploy/harness/setup.sh
 #
 set -euo pipefail
 
@@ -70,12 +70,8 @@ unit_execstart_binary() {   # $1 = unit filename under deploy/
 # path (a .socket, or a command systemd resolves itself) can always start; a unit whose binary is
 # absent cannot — and that is the fresh-host case, where the prefix stays empty until deploy.sh
 # has run once.
-#
-# For the model server the binary is llama.cpp's, from the package manager; what a fresh host lacks
-# is the models, which deploy.sh fetches.
 unit_can_start() {          # $1 = unit filename under deploy/
     local bin
-    models_present || return 1
     bin="$(unit_execstart_binary "$1")"
     if [[ -z "$bin" || "$bin" != /* ]]; then
         return 0
@@ -197,7 +193,7 @@ for u in "${ENABLE_UNITS[@]}"; do
         log "enabling + starting ${u}"
         $SUDO systemctl enable --now "$u"
     else
-        log "enabling ${u} — NOT starting it: its models are not in ${MODELS_DIR} yet"
+        log "enabling ${u} — NOT starting it: ${PREFIX} holds no build yet"
         $SUDO systemctl enable "$u"
         NOT_STARTED+=("$u")
     fi
@@ -257,7 +253,7 @@ if [[ -f "$ENV_FILE" ]]; then
         "$([[ "$ENV_SEEDED" -eq 1 ]] && printf '  ← FRESH FROM TEMPLATE, EDIT IT' || printf '  (untouched)')"
 fi
 if [[ "${#NOT_STARTED[@]}" -gt 0 ]]; then
-    printf '   status : %s is ENABLED at boot but NOT RUNNING — its models are not fetched yet.\n' "${NOT_STARTED[*]}"
-    printf '            deploy/deploy.sh fetches them and starts it. Run it next.\n'
+    printf '   status : %s is ENABLED at boot but NOT RUNNING — no build is installed yet.\n' "${NOT_STARTED[*]}"
+    printf '            deploy.sh builds, installs and starts it. Run it next.\n'
 fi
-printf '\n   deploy from now on with:  %s/deploy/deploy.sh   (no sudo, no prompts)\n' "$REPO_DIR"
+printf '\n   deploy from now on with:  %s/deploy.sh   (no sudo, no prompts)\n' "$DEPLOY_DIR"
