@@ -140,7 +140,31 @@ public sealed class LlamaCppStreamParser
         return new LlmUsage(
             hasPrompt ? promptElement.GetInt32() : 0,
             hasCompletion ? completionElement.GetInt32() : 0,
-            contextWindow);
+            contextWindow,
+            ParseCachedTokens(root, usage));
+    }
+
+    /// <summary>
+    /// The prompt tokens the server read from its cache: <c>usage.prompt_tokens_details.cached_tokens</c>,
+    /// or <c>timings.cache_n</c> where a server reports only its timings. Null when neither is present.
+    /// </summary>
+    private static int? ParseCachedTokens(JsonElement root, JsonElement usage)
+    {
+        if (usage.TryGetProperty("prompt_tokens_details", out var details)
+            && details.ValueKind == JsonValueKind.Object
+            && details.TryGetProperty("cached_tokens", out var cached)
+            && cached.ValueKind == JsonValueKind.Number
+            && cached.TryGetInt32(out var cachedTokens))
+            return cachedTokens;
+
+        if (root.TryGetProperty("timings", out var timings)
+            && timings.ValueKind == JsonValueKind.Object
+            && timings.TryGetProperty("cache_n", out var cacheN)
+            && cacheN.ValueKind == JsonValueKind.Number
+            && cacheN.TryGetInt32(out var reused))
+            return reused;
+
+        return null;
     }
 
     private LlmStreamChunk? ParseObject(JsonElement root)

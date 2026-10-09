@@ -11,7 +11,10 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -26,15 +29,68 @@ internal static class HarnessEndpoints
 {
     public static void MapHarness(this IEndpointRouteBuilder routes)
     {
-        routes.MapGet(HarnessRoutes.Health, () => Results.Text("ok"));
-        routes.MapPut("/profiles/{plugin}", PutProfileAsync);
-        routes.MapPost(HarnessRoutes.Turns, PostTurnAsync);
-        routes.MapGet("/turns/{turnId}/events", GetEventsAsync);
-        routes.MapDelete("/turns/{turnId}", DeleteTurn);
-        routes.MapPost("/turns/{turnId}/tools/{callId}", PostToolResultAsync);
-        routes.MapPost("/turns/{turnId}/tools/{callId}/progress", PostToolProgressAsync);
-        routes.MapGet("/turns/{turnId}/pending", GetPending);
-        routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync);
+        const string Json = "application/json";
+        const string EventStream = "text/event-stream";
+
+        routes.MapGet(HarnessRoutes.Health, () => Results.Text("ok"))
+            .WithName("health").WithTags("service")
+            .Produces<string>(StatusCodes.Status200OK, "text/plain");
+
+        routes.MapPut("/profiles/{plugin}", PutProfileAsync)
+            .WithName("registerProfile").WithTags("profiles")
+            .Accepts<PluginProfile>(Json)
+            .Produces<ProfileRegistered>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status403Forbidden);
+
+        routes.MapPost(HarnessRoutes.Turns, PostTurnAsync)
+            .WithName("openTurn").WithTags("turns")
+            .Accepts<TurnRequest>(Json)
+            .Produces<string>(StatusCodes.Status200OK, EventStream)
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
+
+        routes.MapGet("/turns/{turnId}/events", GetEventsAsync)
+            .WithName("turnEvents").WithTags("turns")
+            .Produces<string>(StatusCodes.Status200OK, EventStream)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
+        routes.MapDelete("/turns/{turnId}", DeleteTurn)
+            .WithName("cancelTurn").WithTags("turns")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
+        routes.MapPost("/turns/{turnId}/tools/{callId}", PostToolResultAsync)
+            .WithName("answerToolCall").WithTags("tool calls")
+            .Accepts<ToolResultPost>(Json)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
+
+        routes.MapPost("/turns/{turnId}/tools/{callId}/progress", PostToolProgressAsync)
+            .WithName("reportToolProgress").WithTags("tool calls")
+            .Accepts<ToolProgressPost>(Json)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
+
+        routes.MapGet("/turns/{turnId}/pending", GetPending)
+            .WithName("pendingToolCalls").WithTags("tool calls")
+            .Produces<PendingToolCalls>()
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
+        routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync)
+            .WithName("complete").WithTags("completion")
+            .Accepts<CompleteRequest>(Json)
+            .Produces<CompleteResponse>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict)
+            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
+
+        routes.MapConversations();
+        routes.MapMemory();
+        routes.MapCommands();
+        routes.MapStatus();
     }
 
     // ---- profiles -----------------------------------------------------------------------------
@@ -122,8 +178,12 @@ internal static class HarnessEndpoints
             problems.Add("profileHash is required");
         if (string.IsNullOrWhiteSpace(request.ConversationId) || request.ConversationId.Length > 200)
             problems.Add("conversationId is required and at most 200 characters");
+        else if (request.ConversationId.Contains('/'))
+            problems.Add("conversationId may not contain '/', because the conversation routes carry it in the path");
         if (string.IsNullOrWhiteSpace(request.Person?.Subject))
             problems.Add("person.subject is required");
+        else if (request.Person.Subject.Contains('/'))
+            problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
         if (string.IsNullOrWhiteSpace(request.Prompt))
             problems.Add("prompt is required");
         return problems;
@@ -245,7 +305,7 @@ internal static class HarnessEndpoints
 
     // ---- shared -------------------------------------------------------------------------------
 
-    private static async Task<T?> ReadAsync<T>(HttpContext http, JsonTypeInfo<T> typeInfo) where T : class
+    internal static async Task<T?> ReadAsync<T>(HttpContext http, JsonTypeInfo<T> typeInfo) where T : class
     {
         try
         {
@@ -257,7 +317,37 @@ internal static class HarnessEndpoints
         }
     }
 
-    private static IResult Refusal(int status, string error, string? message = null, IReadOnlyList<string>? problems = null) =>
+    /// <summary>
+    /// A body that may be absent: an empty body reads as a default <typeparamref name="T"/>, a body that
+    /// is not JSON of its shape as null.
+    /// </summary>
+    internal static async Task<T?> ReadOptionalAsync<T>(HttpContext http, JsonTypeInfo<T> typeInfo)
+        where T : class, new()
+    {
+        using var buffer = new MemoryStream();
+        await http.Request.Body.CopyToAsync(buffer, http.RequestAborted);
+        if (buffer.Length == 0 || IsBlank(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)))
+            return new T();
+
+        try
+        {
+            return JsonSerializer.Deserialize(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), typeInfo);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsBlank(ReadOnlySpan<byte> bytes)
+    {
+        foreach (var b in bytes)
+            if (b is not (byte)' ' and not (byte)'\n' and not (byte)'\r' and not (byte)'\t')
+                return false;
+        return true;
+    }
+
+    internal static IResult Refusal(int status, string error, string? message = null, IReadOnlyList<string>? problems = null) =>
         Results.Json(
             new HarnessError { Error = error, Message = message, Problems = problems },
             AgentContractsJsonContext.Default.HarnessError,

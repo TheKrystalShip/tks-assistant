@@ -41,7 +41,10 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
     private readonly WebApplication _app;
 
-    public HarnessFixture(IReadOnlyDictionary<string, string?>? settings = null, string model = "test-model")
+    public HarnessFixture(
+        IReadOnlyDictionary<string, string?>? settings = null,
+        string model = "test-model",
+        Action<WebApplicationBuilder>? configure = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "harness-" + Guid.NewGuid().ToString("N"));
         PromptsDirectory = Path.Combine(Root, "prompts");
@@ -76,6 +79,7 @@ internal sealed class HarnessFixture : IAsyncDisposable
             builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(1_000_000));
             builder.Services.RemoveAll<TimeProvider>();
             builder.Services.AddSingleton<TimeProvider>(new FixedClock());
+            configure?.Invoke(builder);
         });
         _app.StartAsync().GetAwaiter().GetResult();
     }

@@ -58,12 +58,12 @@ public class StreamTests
         await using var replay = await fx.ReattachAsync(turnId, after: 0);
         var frames = await replay.ReadToEndAsync();
 
-        // admitted, 20 deltas and final: 22 frames, of which the last 5 are held.
+        // admitted, 20 deltas, the step's end and final: 23 frames, of which the last 5 are held.
         frames.Select(f => f.Type).Should().Equal(
-            "log.gap", "text.delta", "text.delta", "text.delta", "text.delta", "turn.final");
-        frames[0].Long("firstSeq").Should().Be(18);
-        frames[0].Seq.Should().Be(17);
-        frames.Skip(1).Select(f => f.Seq).Should().Equal(18, 19, 20, 21, 22);
+            "log.gap", "text.delta", "text.delta", "text.delta", "step.ended", "turn.final");
+        frames[0].Long("firstSeq").Should().Be(19);
+        frames[0].Seq.Should().Be(18);
+        frames.Skip(1).Select(f => f.Seq).Should().Equal(19, 20, 21, 22, 23);
     }
 
     [Fact]

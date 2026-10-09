@@ -66,6 +66,36 @@ public sealed class HarnessOptions
     /// <summary>How often the backend is asked whether it restarted. Zero turns the check off.</summary>
     public TimeSpan BackendCheckInterval { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// The share of a slot's window the memory index in a turn's reminder may take, by an estimate of
+    /// 3.5 characters a token. Memories past it are counted in a closing line instead of listed.
+    /// </summary>
+    public double MemoryIndexShare { get; set; } = 0.06;
+
+    /// <summary>Whether the <c>fetch_url</c> tool may fetch anything; off answers every call with a refusal.</summary>
+    public bool FetchEnabled { get; set; } = true;
+
+    /// <summary>The most characters of a fetched page the model is given; past it the head and the tail are returned.</summary>
+    public int FetchResultChars { get; set; } = 8000;
+
+    /// <summary>The most bytes read from a fetched page before the read stops.</summary>
+    public int FetchMaxBytes { get; set; } = 1_000_000;
+
+    /// <summary>How long one fetch may take, redirects included.</summary>
+    public TimeSpan FetchTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>The most redirects one fetch follows.</summary>
+    public int FetchMaxRedirects { get; set; } = 5;
+
+    /// <summary>Hosts <c>fetch_url</c> may reach, each with its subdomains; empty allows any host the address guard permits.</summary>
+    public List<string> FetchAllowedHosts { get; set; } = [];
+
+    /// <summary>Hosts <c>fetch_url</c> never reaches, each with its subdomains. Wins over <see cref="FetchAllowedHosts"/>.</summary>
+    public List<string> FetchDeniedHosts { get; set; } = [];
+
+    /// <summary>The most tools <c>tool_search</c> returns.</summary>
+    public int ToolSearchResults { get; set; } = 8;
+
     /// <summary>The note a turn carries when its reply is about to be spoken.</summary>
     public string VoiceStyleNote { get; set; } =
         "The reply will be spoken aloud: answer in short, plain sentences, with no markdown, lists or tables.";

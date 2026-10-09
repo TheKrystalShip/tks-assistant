@@ -76,6 +76,13 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
             return Touch(plugin, hash);
     }
 
+    /// <summary>Every registered profile, ordered by plugin and then least to most recently used.</summary>
+    public IReadOnlyList<RegisteredProfile> All()
+    {
+        lock (_gate)
+            return [.. _byPlugin.OrderBy(p => p.Key, StringComparer.Ordinal).SelectMany(p => p.Value)];
+    }
+
     // Finding a profile makes it the most recently used. Called under the lock.
     private RegisteredProfile? Touch(string plugin, string hash)
     {

@@ -46,12 +46,17 @@ public sealed class PromptComposer
     private readonly HarnessOptions _options;
     private readonly string _modelId;
     private readonly PromptDirectory _prompts;
+    private readonly BaseToolCatalog _baseTools;
 
     public PromptComposer(
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ILogger<PromptComposer> logger)
+        IOptions<HarnessOptions> options,
+        IOptions<LlmBackendOptions> backend,
+        BaseToolCatalog baseTools,
+        ILogger<PromptComposer> logger)
     {
         _options = options.Value;
         _modelId = backend.Value.Model;
+        _baseTools = baseTools;
         _prompts = new PromptDirectory(
             string.IsNullOrWhiteSpace(_options.PromptsDirectory)
                 ? Path.Combine(AppContext.BaseDirectory, "prompts")
@@ -90,7 +95,7 @@ public sealed class PromptComposer
         if (skills.Length > 0)
             prompt.Append("\n\n").Append(skills);
 
-        var tools = new List<LlmToolDefinition>(BaseTools.For(profile));
+        var tools = new List<LlmToolDefinition>(_baseTools.For(profile));
         foreach (var tool in profile.Tools.Where(t => !t.Deferred))
             tools.Add(new LlmToolDefinition(new Tool(tool.Name), tool.Description, tool.Parameters)
             {

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Models;
 
@@ -111,6 +112,7 @@ internal sealed class HarnessTurn : IDisposable
         Plugin = plugin;
         Request = request;
         Profile = profile;
+        ConversationKey = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
         _options = options;
         _logger = logger;
     }
@@ -120,6 +122,9 @@ internal sealed class HarnessTurn : IDisposable
     public string Plugin { get; }
 
     public TurnRequest Request { get; }
+
+    /// <summary>The key the turn's conversation is filed under: the person's scope and the plugin's conversation id.</summary>
+    public string ConversationKey { get; }
 
     public RegisteredProfile Profile { get; }
 

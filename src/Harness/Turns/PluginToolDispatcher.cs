@@ -1,4 +1,4 @@
-using TheKrystalShip.Agent.Skills;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -20,12 +20,12 @@ namespace TheKrystalShip.Harness.Turns;
 /// </para>
 /// </remarks>
 internal sealed class PluginToolDispatcher(
-    HarnessTurn turn, SkillTools skills, TimeSpan defaultTimeout) : IToolDispatcher
+    HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout) : IToolDispatcher
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
-        if (call.Name == SkillTools.Tool)
-            return await skills.ExecuteAsync(call, cancellationToken);
+        if (BaseToolHost.Handles(call.Name))
+            return await baseTools.ExecuteAsync(call, cancellationToken);
 
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds
             ? TimeSpan.FromSeconds(seconds)

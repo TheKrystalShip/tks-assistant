@@ -3,8 +3,10 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent;
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Prompts;
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Conversation;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -28,6 +30,7 @@ public sealed class PromptComposerTests : IDisposable
         shape?.Invoke(options);
         return new PromptComposer(
             Options.Create(options), Options.Create(new LlmBackendOptions { Model = model }),
+            new BaseToolCatalog(Options.Create(options), Options.Create(new MemoryOptions())),
             NullLogger<PromptComposer>.Instance);
     }
 
@@ -109,13 +112,15 @@ public sealed class PromptComposerTests : IDisposable
 
         var composed = Composer().Compose(profile);
 
-        composed.Tools.Select(t => t.Name).Should().Equal("use_skill", "zeta", "alpha");
+        composed.Tools.Select(t => t.Name).Should().Equal(
+            "remember", "forget", "recall", "fetch_url", "tool_search", "tool_describe", "use_skill", "zeta", "alpha");
     }
 
     [Fact]
     public void A_profile_without_skills_is_not_offered_use_skill()
     {
-        Composer().Compose(Profile()).Tools.Select(t => t.Name).Should().Equal("get_status", "stop_server");
+        Composer().Compose(Profile()).Tools.Select(t => t.Name).Should().Equal(
+            "remember", "forget", "recall", "fetch_url", "get_status", "stop_server");
     }
 
     [Fact]
@@ -126,7 +131,7 @@ public sealed class PromptComposerTests : IDisposable
             Tools = [new ProfileTool { Name = "list_all", Description = "d", Parameters = Profiles.Schema(), ResultLimit = 4000 }],
         };
 
-        Composer().Compose(profile).Tools.Single().ResultLimit.Should().Be(4000);
+        Composer().Compose(profile).Tools.Single(t => t.Name == "list_all").ResultLimit.Should().Be(4000);
     }
 
     [Fact]

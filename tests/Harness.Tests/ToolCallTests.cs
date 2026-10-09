@@ -33,7 +33,7 @@ public class ToolCallTests
         answer.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         var rest = await stream.ReadToEndAsync();
-        rest.Select(f => f.Type).Should().Equal("tool.success", "text.delta", "turn.final");
+        rest.Select(f => f.Type).Should().Equal("tool.success", "text.delta", "step.ended", "turn.final");
         var success = rest[0];
         success.Str("callId").Should().Be(callId);
         success.Str("tool").Should().Be("get_status");

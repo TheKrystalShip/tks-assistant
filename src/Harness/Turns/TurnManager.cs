@@ -8,8 +8,13 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Profiles;
 using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Agent.Skills;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Status;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -47,6 +52,10 @@ internal sealed class TurnManager : IDisposable
     private readonly IConversationStore _store;
     private readonly TurnReminder _reminder;
     private readonly LlmBackendOptions _backend;
+    private readonly IMemoryStore _memories;
+    private readonly MemoryOptions _memoryOptions;
+    private readonly PageFetcher _fetcher;
+    private readonly UsageLedger _usage;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
 
@@ -62,6 +71,10 @@ internal sealed class TurnManager : IDisposable
         IConversationStore store,
         TurnReminder reminder,
         IOptions<LlmBackendOptions> backend,
+        IMemoryStore memories,
+        IOptions<MemoryOptions> memoryOptions,
+        PageFetcher fetcher,
+        UsageLedger usage,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger)
     {
@@ -70,6 +83,10 @@ internal sealed class TurnManager : IDisposable
         _store = store;
         _reminder = reminder;
         _backend = backend.Value;
+        _memories = memories;
+        _memoryOptions = memoryOptions.Value;
+        _fetcher = fetcher;
+        _usage = usage;
         _logger = logger;
         _turnLogger = turnLogger;
     }
@@ -101,7 +118,7 @@ internal sealed class TurnManager : IDisposable
             if (_byMessage.TryGetValue(MessageKey(plugin, request.MessageId), out var existing))
                 return new Admission(existing, false, false);
 
-            var laneKey = $"{plugin}\n{request.ConversationId}";
+            var laneKey = $"{plugin}\n{ConversationKeys.Of(request.Person.Subject, request.ConversationId)}";
             if (!_lanes.TryGetValue(laneKey, out lane!))
                 _lanes[laneKey] = lane = new Lane();
             if (lane.Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
@@ -161,6 +178,7 @@ internal sealed class TurnManager : IDisposable
         {
             if (holdsLane)
                 lane.Gate.Release();
+            _usage.TurnEnded(turn.Plugin);
             turn.Finish();
             ReleaseLane(turn, lane);
             _ = RetireAsync(turn);
@@ -174,7 +192,7 @@ internal sealed class TurnManager : IDisposable
             if (--lane.Count > 0)
                 return;
 
-            _lanes.Remove($"{turn.Plugin}\n{turn.Request.ConversationId}");
+            _lanes.Remove($"{turn.Plugin}\n{turn.ConversationKey}");
         }
 
         lane.Gate.Dispose();
@@ -204,12 +222,20 @@ internal sealed class TurnManager : IDisposable
 
         var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request), token);
 
-        // What a skill loaded earlier left in the conversation, so loading it again returns a stub.
-        var replay = await _store.GetReplayAsync(turn.Plugin, request.ConversationId, token);
-        var skills = new SkillTools(
-            registered.Profile.Skills,
-            SkillTools.LoadedIn(replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>()));
-        var dispatcher = new MeasuringToolDispatcher(new PluginToolDispatcher(turn, skills, _options.DefaultToolTimeout));
+        // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
+        // a stub) and the deferred tools described (they stay on offer).
+        var conversation = turn.ConversationKey;
+        var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
+        var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
+        var skills = new SkillTools(registered.Profile.Skills, SkillTools.LoadedIn(replayed));
+        var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed));
+        var baseTools = new BaseToolHost(
+            turn.Plugin, request.Person.Subject, _memories, _memoryOptions, _fetcher, skills, deferred, _options);
+        var dispatcher = new MeasuringToolDispatcher(
+            new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout));
+
+        // The conversation's own switch applies when the turn does not set one.
+        var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);
 
         var gate = new ProfileGate(registered.Profile);
         var review = ProfileReplyReview.Create(
@@ -224,14 +250,15 @@ internal sealed class TurnManager : IDisposable
         var agentTurn = new AgentTurn
         {
             Plugin = turn.Plugin,
-            ConversationId = request.ConversationId,
+            ConversationId = conversation,
             UserPrompt = request.Prompt,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,
             Tools = registered.Prompt.Tools,
+            ExtraTools = deferred.Any ? deferred.Offered : null,
             Gate = gate.Gate,
             ReviewReply = review,
-            Think = request.Switches.Think ?? _backend.Think,
+            Think = request.Switches.Think ?? preferences.Think ?? _backend.Think,
             PromptFamily = registered.Family,
             Reminder = reminder,
             Dispatcher = dispatcher,
@@ -240,6 +267,8 @@ internal sealed class TurnManager : IDisposable
         await foreach (var agentEvent in _agent.RunStreamAsync(agentTurn, token))
         {
             var frame = FrameOf(agentEvent);
+            if (frame is StepEndedFrame step)
+                _usage.Step(turn.Plugin, step.Usage);
             if (frame is not null)
                 turn.Publish(frame);
         }
@@ -253,13 +282,18 @@ internal sealed class TurnManager : IDisposable
         AgentEventKind.Token => new TextDeltaFrame { Text = agentEvent.Text ?? "" },
         AgentEventKind.Thinking => new ThinkingDeltaFrame { Text = agentEvent.Text ?? "" },
         AgentEventKind.Compacting => new CompactingFrame { Stage = agentEvent.Text ?? "" },
-        AgentEventKind.ToolResult when agentEvent.ToolIsError => new ToolFailedFrame
+        AgentEventKind.StepEnded when agentEvent.Usage is not null => new StepEndedFrame
+        {
+            Usage = UsageOf(agentEvent.Usage)!,
+        },
+        AgentEventKind.ToolResult when agentEvent.ToolIsError || agentEvent.ToolRefused => new ToolFailedFrame
         {
             CallId = agentEvent.ToolCallId ?? "",
             Tool = agentEvent.ToolName?.Name ?? "",
             Text = agentEvent.ToolSummary ?? "",
             Card = agentEvent.ToolData,
             DurationMs = agentEvent.ToolDurationMs,
+            Refused = agentEvent.ToolRefused,
         },
         AgentEventKind.ToolResult => new ToolSuccessFrame
         {
@@ -292,6 +326,7 @@ internal sealed class TurnManager : IDisposable
             UsedTokens = usage.UsedTokens,
             ContextWindow = usage.ContextWindow,
             RemainingTokens = usage.RemainingTokens,
+            CachedTokens = usage.CachedTokens,
         };
 
     public void Dispose()

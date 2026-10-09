@@ -46,6 +46,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     private readonly Dictionary<string, FamilyInfo> _families = new(StringComparer.Ordinal);
     private readonly HashSet<string> _known = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WarmPayload> _warm = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _warmedAt = new(StringComparer.Ordinal);
     private long _tick;
     private long _evictions;
     private long _rejected;
@@ -85,7 +86,9 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
                 var families = _lanes
                     .Where(l => l.Family is not null && l.Slot is not null)
                     .ToDictionary(l => l.Family!, l => l.Slot!.Value, StringComparer.Ordinal);
-                return new SchedulerState(slots, families, _known.Count, _evictions, _rejected, _lastRestart);
+                return new SchedulerState(
+                    slots, families, _known.Count, _evictions, _rejected, _lastRestart,
+                    new Dictionary<string, DateTimeOffset>(_warmedAt, StringComparer.Ordinal));
             }
         }
     }
@@ -218,6 +221,8 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
                 return Result.Failure<bool>(result.Error!);
             }
 
+            lock (_gate)
+                _warmedAt[payload.Family] = DateTimeOffset.UtcNow;
             return Result.Success(true);
         }
     }

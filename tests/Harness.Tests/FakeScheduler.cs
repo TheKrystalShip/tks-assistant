@@ -22,24 +22,28 @@ internal static class Steps
 {
     private static readonly LlmUsage Usage = new(100, 20, 4096);
 
-    /// <summary>A reply written in <paramref name="pieces"/> deltas.</summary>
-    public static ModelStep Say(string text, int pieces = 1) => (_, _) => SayAsync(text, pieces);
+    /// <summary>A reply written in <paramref name="pieces"/> deltas; <paramref name="usage"/> is what the backend reports for it.</summary>
+    public static ModelStep Say(string text, int pieces = 1, LlmUsage? usage = null) =>
+        (_, _) => SayAsync(text, pieces, usage ?? Usage);
 
     /// <summary>One round of tool calls, each given as a tool name and its JSON arguments.</summary>
-    public static ModelStep Call(params (string Tool, string Json)[] calls) => (_, _) =>
+    public static ModelStep Call(params (string Tool, string Json)[] calls) => CallWith(null, calls);
+
+    /// <summary>One round of tool calls whose request the backend reports <paramref name="usage"/> for.</summary>
+    public static ModelStep CallWith(LlmUsage? usage, params (string Tool, string Json)[] calls) => (_, _) =>
         One(new LlmStreamChunk(
             null, [.. calls.Select(c => new LlmToolCall(new Tool(c.Tool), ToolArguments.Parse(c.Json)))], false),
-            new LlmStreamChunk(null, null, true, Usage));
+            new LlmStreamChunk(null, null, true, usage ?? Usage));
 
     /// <summary>A model that never answers; <paramref name="cancelled"/> is set when the request is cancelled.</summary>
     public static ModelStep Hang(TaskCompletionSource? cancelled = null) => (_, ct) => HangAsync(cancelled, ct);
 
-    private static async IAsyncEnumerable<LlmStreamChunk> SayAsync(string text, int pieces)
+    private static async IAsyncEnumerable<LlmStreamChunk> SayAsync(string text, int pieces, LlmUsage usage)
     {
         var size = Math.Max(1, text.Length / Math.Max(1, pieces));
         for (var at = 0; at < text.Length; at += size)
             yield return new LlmStreamChunk(text.Substring(at, Math.Min(size, text.Length - at)), null, false);
-        yield return new LlmStreamChunk(null, null, true, Usage);
+        yield return new LlmStreamChunk(null, null, true, usage);
         await Task.CompletedTask;
     }
 
@@ -137,11 +141,27 @@ internal sealed class FakeScheduler : IBackendScheduler
         CancellationToken cancellationToken = default)
     {
         Warmups.Enqueue((family, systemPrompt, tools));
+        _warmedAt[family] = DateTimeOffset.UtcNow;
         _warmed.Release();
         return Task.FromResult(Result.Success(true));
     }
 
     public Task CheckBackendAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-    public SchedulerState State { get; } = new([], new Dictionary<string, int>(), 0, 0, 0, null);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _warmedAt = new();
+
+    /// <summary>What <see cref="State"/> reports as the backend's last restart.</summary>
+    public DateTimeOffset? LastRestartSeen { get; set; }
+
+    /// <summary>The slots <see cref="State"/> reports: one per family, in the order given, each holding that family.</summary>
+    public IReadOnlyList<string> SlotFamilies { get; set; } = [];
+
+    public SchedulerState State => new(
+        [.. SlotFamilies.Select((family, slot) => new SlotStatus(slot, family, 0, 0))],
+        SlotFamilies.Select((family, slot) => (family, slot)).ToDictionary(x => x.family, x => x.slot),
+        _warmedAt.Count,
+        Evictions: 3,
+        Rejected: 1,
+        LastRestartSeen,
+        new Dictionary<string, DateTimeOffset>(_warmedAt));
 }

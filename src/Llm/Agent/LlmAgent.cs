@@ -126,7 +126,7 @@ public class LlmAgent : ILlmAgent
 
         var (working, turnStart) = await OpeningAsync(turn, cancellationToken);
 
-        var tools = turn.Tools;
+        var tools = OfferedTools(turn);
         var gate = turn.Gate;
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
         // stable one that pairs its tool.start with its tool.result.
@@ -139,6 +139,7 @@ public class LlmAgent : ILlmAgent
             for (var iteration = 0; iteration < _options.MaxIterations; iteration++)
             {
                 iterationsRun = iteration + 1;
+                tools = OfferedTools(turn);
 
                 // Checked before the turn's first request and again before each round that follows a
                 // tool round, so a turn that gathers a lot is fitted as it grows.
@@ -184,6 +185,9 @@ public class LlmAgent : ILlmAgent
                 var toolCalls = step.ToolCalls;
                 var error = step.Error;
                 var usage = step.Usage;
+
+                if (usage is not null)
+                    yield return AgentEvent.StepEnded(usage);
 
                 if (error is not null)
                 {
@@ -236,7 +240,7 @@ public class LlmAgent : ILlmAgent
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
-                            outputs[i].DurationMs);
+                            outputs[i].DurationMs, outputs[i].Refused);
                     }
 
                     // A round whose every result says the turn is over ends it here: the tools' results
@@ -324,6 +328,9 @@ public class LlmAgent : ILlmAgent
             await foreach (var streamEvent in StreamStepAsync(
                 working, Array.Empty<LlmToolDefinition>(), turn, closing, streamed, thinking, cancellationToken))
                 yield return streamEvent;
+
+            if (closing.Usage is not null)
+                yield return AgentEvent.StepEnded(closing.Usage);
 
             if (closing.Error is not null)
                 _logger.LogWarning(
@@ -549,7 +556,8 @@ public class LlmAgent : ILlmAgent
                 return new ToolExecution(
                     decision.RefusalMessage
                         ?? $"Refused: the '{call.Name}' tool is not permitted right now.",
-                    0);
+                    0,
+                    Refused: true);
             }
 
             var started = Stopwatch.GetTimestamp();
@@ -636,5 +644,20 @@ public class LlmAgent : ILlmAgent
     // Output = the model-facing summary; Data = the dispatcher's optional surface card
     // (ToolOutput.Data), index-aligned to its call by Task.WhenAll's input-order guarantee.
     private readonly record struct ToolExecution(
-        string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false);
+        string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
+        bool Refused = false);
+
+    /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
+    private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)
+    {
+        if (turn.ExtraTools?.Invoke() is not { Count: > 0 } extra)
+            return turn.Tools;
+
+        var offered = new List<LlmToolDefinition>(turn.Tools.Count + extra.Count);
+        offered.AddRange(turn.Tools);
+        foreach (var tool in extra)
+            if (offered.TrueForAll(t => t.Name != tool.Name))
+                offered.Add(tool);
+        return offered;
+    }
 }

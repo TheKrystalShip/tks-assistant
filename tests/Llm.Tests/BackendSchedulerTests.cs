@@ -436,6 +436,33 @@ public class BackendSchedulerTests
     }
 
     [Fact]
+    public async Task AWarmUp_IsRecordedWhenItSucceeds_AndAgainAfterARestartWarmsItAnew()
+    {
+        using var scheduler = Scheduler();
+
+        scheduler.State.WarmedAt.Should().BeEmpty();
+        await scheduler.WarmAsync("a", "SYSTEM A", null);
+        var first = scheduler.State.WarmedAt!["a"];
+
+        _topology.Restart();
+        await scheduler.CheckBackendAsync();
+
+        scheduler.State.WarmedAt!["a"].Should().BeOnOrAfter(first);
+        scheduler.State.WarmedAt.Should().ContainKey("a").And.HaveCount(1);
+    }
+
+    [Fact]
+    public async Task AFailedWarmUp_IsNotRecordedAsWarm()
+    {
+        _client.Fail = true;
+        using var scheduler = Scheduler();
+
+        await scheduler.WarmAsync("a", "SYSTEM", null);
+
+        scheduler.State.WarmedAt.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task AFailedWarmUp_IsReported_AndStillRemembered()
     {
         _client.Fail = true;

@@ -66,12 +66,15 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `call-closed` | 409 | the call is no longer waiting: answered, timed out, or its turn ended |
 | `backend-unavailable` | 503 | the model backend could not serve the request |
 | `prompt-unavailable` | 500 | the harness has no base prompt to build on; an operator repairs the install |
+| `not-found` | 404 | the turn record or command the route names does not exist for this plugin and person |
+| `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
 
 ## 2 · Routes
 
 | Route | Purpose |
 |---|---|
 | `GET /health` | open; `200` while the harness is up |
+| `GET /status` | the backend, the scheduler, the registered profiles and per-plugin usage (§12) |
 | `PUT /profiles/{plugin}` | register the plugin's profile; answers `{ hash }` |
 | `POST /turns` | open a turn; answers its event stream |
 | `GET /turns/{turnId}/events?after=<seq>` | reattach to a turn's stream and replay what was missed |
@@ -80,8 +83,21 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `POST /turns/{turnId}/tools/{callId}/progress` | report progress on a running call; `204` |
 | `GET /turns/{turnId}/pending` | the calls a turn waits on |
 | `POST /complete` | a completion with no tools |
+| `GET /people/{subject}/conversations` | a person's conversations under the plugin (§9) |
+| `POST /people/{subject}/conversations` | start a conversation |
+| `GET /people/{subject}/conversations/{id}` | one conversation's history |
+| `DELETE /people/{subject}/conversations/{id}` | hide a conversation; `204` |
+| `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` | rate a turn; `204` |
+| `POST /people/{subject}/conversations/{id}/compact` | compact a conversation now |
+| `GET /people/{subject}/memories` | a person's memories, from every plugin (§10) |
+| `PUT /people/{subject}/memories/{key}` | write a memory |
+| `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
+| `GET /memories/limits` | the bounds a memory is written within |
+| `GET /commands` | the commands the harness answers to (§11) |
+| `POST /commands/{name}` | run a command |
 
-`HarnessRoutes` in the contract package builds these paths.
+`HarnessRoutes` in the contract package builds these paths. `docs/harness-openapi.json` describes all of
+them (§13).
 
 ## 3 · Profiles
 
@@ -117,8 +133,23 @@ The **system prompt** is the same bytes every turn for a given profile and model
 3. the skills catalog: the sorted names and descriptions of the profile's skills.
 
 **Tools** are the harness's base tools and then the profile's tools in the order the profile lists
-them, leaving out tools the profile declares `deferred`. `use_skill` is a base tool, offered when the
-profile has skills. A plugin tool may not take any name in `BaseTools.ReservedNames`.
+them, leaving out tools the profile declares `deferred`. A plugin tool may not take any name in
+`BaseTools.ReservedNames`. The harness runs its base tools itself, in the order here:
+
+| Tool | Offered | Does |
+|---|---|---|
+| `remember`, `forget`, `recall` | always | write, drop and read one of the turn's person's memories (§10); a write records the turn's plugin |
+| `fetch_url` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
+| `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
+| `use_skill` | when the profile has skills | returns a skill's instructions or one of its reference files |
+
+A tool the model has had described is offered on the requests that follow, after the rest of the catalog,
+and again from the start of every later turn of that conversation while the describing call is still in
+its replay. Offering it changes the request ahead of the conversation, so the first request that does
+costs the backend a read of the whole prompt; the profile's warmed prefix is the one without it. A call
+to a deferred tool before it is described is refused as an unknown tool.
+
+There is no file-reading tool: no plugin grants the harness a directory to read from.
 
 Nothing that varies by turn is in the system prompt. It reaches the model as a **reminder block**
 appended to the latest user message, after the conversation, and is never recorded in it:
@@ -127,16 +158,26 @@ appended to the latest user message, after the conversation, and is never record
 <system-reminder>
 The current time is 2026-10-09 14:03 UTC (Friday).
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
+<memory>                                                                  (the person's memory index)
+...
+</memory>
 <context name="servers">
 ...                                                                       (the plugin's blocks)
 </context>
 </system-reminder>
 ```
 
-The harness's own contributions to the reminder are registered as `IReminderSource`s.
+The harness's own contributions to the reminder are registered as `IReminderSource`s. The memory index
+is one: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
+newest first, within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
+characters a token). Memories past the budget are counted in a closing line. A person with none adds
+nothing.
 
-The conversation history is the harness's: it is filed under the plugin and the `conversationId` the
-plugin names, and each completed turn is appended to it.
+The conversation history is the harness's: it is filed under the plugin, the person and the
+`conversationId` the plugin names, and each completed turn is appended to it. Two people of one plugin
+who use the same `conversationId` have two conversations. The conversation routes (§9) carry the
+subject and the id in the path, so neither may contain `/`; a turn that names one that does is
+`400 bad-request`.
 
 ## 5 · Turns
 
@@ -162,7 +203,8 @@ plugin names, and each completed turn is appended to it.
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.4) and is scoped to the plugin.
 - An unknown `profileHash` is `409 profile-unknown`.
-- `switches.think` absent uses the harness's default. `voiceStyle` asks for a reply meant to be spoken.
+- `switches.think` absent uses the conversation's own switch (set by the `think` command, §11), and
+  after that the harness's default. `voiceStyle` asks for a reply meant to be spoken.
 - A conversation runs **one turn at a time**: the model answers into a single history. A turn behind a
   running one waits, and the stream shows `turn.admitted` and nothing more until its turn comes, up to
   `Harness:MaxQueuedTurnsPerConversation`; past that the answer is `409 queue-full`.
@@ -190,11 +232,12 @@ line and its in-band `type`, which are equal.
 | `text.delta` | `text` | one slice of the reply |
 | `thinking.delta` | `text` | one slice of the model's reasoning, when thinking is on |
 | `context.compacting` | `stage` | the context is being reduced to fit the window: `clearing`, or `summarizing` (a model call, announced before it runs) |
+| `step.ended` | `usage` | one model request of the turn finished. `usage` is `{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`: `promptTokens` counts the cached ones, and `cachedTokens` is left out when the backend does not say. A turn has one per request, tool rounds included, and none for a request whose backend reported no usage |
 | `tool.called` | `callId`, `tool`, `arguments` | the model called one of the plugin's tools; the plugin runs it and posts the result (§6). Only for a plugin's tools |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given |
-| `tool.failed` | `callId`, `tool`, `text`, `card?`, `durationMs` | a tool failed, was refused for a malformed call, or was not answered in time |
-| `turn.final` | `text`, `usage?`, `recordId` | terminal success. `usage` is `{ promptTokens, responseTokens, usedTokens, contextWindow, remainingTokens }`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded |
+| `tool.failed` | `callId`, `tool`, `text`, `card?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
+| `turn.final` | `text`, `usage?`, `recordId` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded |
 | `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed` or `cancelled` |
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
 | `log.gap` | `firstSeq` | a reattach asked for frames the log no longer holds (§5.3) |
@@ -202,8 +245,8 @@ line and its in-band `type`, which are equal.
 A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it.
 
 A call refused by the profile's per-message limits, or whose arguments break the tool's schema, is not
-sent to the plugin: it has no `tool.called`, and the model is told why. A refusal by a limit is reported
-as a `tool.success` carrying the refusal; a malformed call is a `tool.failed`.
+sent to the plugin: it has no `tool.called`, and the model is told why. Both are `tool.failed`; the
+limit's refusal carries `refused: true`, which a malformed call does not.
 
 A sample of a turn with one plugin tool call:
 
@@ -284,7 +327,87 @@ the calls the turn is waiting on, so a plugin that restarted mid-turn can answer
 and answers `{ "text": "...", "usage": { ... } }`. An unknown hash is `409 profile-unknown`; a backend
 that cannot answer is `503 backend-unavailable`.
 
-## 9 · Compatibility
+## 9 · Conversations
+
+A plugin relays these to the people it fronts. The person is the `subject` in the path, the plugin is the
+key's, and a conversation belongs to both: an id in a path reaches only a conversation of that plugin
+and person.
+
+| Route | Body → answer |
+|---|---|
+| `GET /people/{subject}/conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
+| `POST /people/{subject}/conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the person already had it. Without an id the harness mints one |
+| `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
+| `DELETE /people/{subject}/conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
+| `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation |
+| `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
+
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think }`: `id` is the plugin's
+own, `title` is the first prompt shortened (`New chat` while there is none), and `think` is the switch the
+next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
+turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
+names; a turn is `{ prompt, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError,
+durationMs }], usage?, outcome }`.
+
+## 10 · Memory
+
+Memory is one set per person, shared by every plugin. It is keyed by the subject, and every memory
+records the plugin that made it; any plugin may list, write and delete any memory of a person.
+
+| Route | Body → answer |
+|---|---|
+| `GET /people/{subject}/memories` | → `{ memories: [MemoryEntry] }`, most recently written first |
+| `PUT /people/{subject}/memories/{key}` | `{ summary, body? }` → `MemoryEntry`. Writing a key again replaces it |
+| `DELETE /people/{subject}/memories/{key}` | → `204`, also when there was nothing to forget |
+| `GET /memories/limits` | → `{ maxPerPerson, maxSummaryLength, maxBodyLength }` |
+
+`MemoryEntry` is `{ key, summary, body, writtenAt, source, plugin }`. `source` is `conversation` for a
+memory the assistant wrote with `remember` and `person` for one written through this route. A key is
+lowercased and reduced to letters, digits and single hyphens, so a key read from a listing addresses the
+row it was shown. A write past a bound is `400 bad-request` naming the bound; a new key past the
+per-person maximum is `409 memory-full` (rewriting a key at the maximum always succeeds, so a full person
+can correct a memory that is wrong).
+
+## 11 · Commands
+
+The commands every assistant answers to. A plugin lists them beside its own and relays a typed one;
+authorizing the person is the plugin's. A plugin's own commands are the plugin's to run.
+
+`GET /commands` answers `{ commands: [{ name, description, mutates, options }] }`. `POST /commands/{name}`
+takes `{ subject, conversationId?, profileHash?, argument? }` and answers
+`{ command, message, ... }`, where `message` is the line a surface puts in the transcript. An unknown name
+is `404 not-found`; a command missing what it needs is `400 bad-request`.
+
+| Command | Needs | Does |
+|---|---|---|
+| `help` | | answers `commands` |
+| `new` | | starts a conversation: the offered `conversationId` when it holds no history, otherwise a fresh id; answers `conversationId` and `conversation` |
+| `compact` | `conversationId`, `profileHash` | compacts the conversation; answers `compaction` |
+| `memory` | | answers the person's `memories` |
+| `think` | `conversationId` | sets the conversation's thinking switch to `argument` (`on` or `off`), or toggles it; answers `state` |
+
+## 12 · Status
+
+`GET /status`, for any valid plugin key, answers:
+
+- `backend`: `model`, `slots`, `slotWindow` (the tokens one request has, as last read), `lastRestartSeen`.
+- `scheduler`: `slots` (each `{ slot?, family?, active, queued }`), `familySlots`, `knownFamilies`,
+  `oversubscribed`, `evictions`, `rejected`.
+- `profiles`: each registered profile as `{ plugin, hash, tools, skills, warm }`. `warm` is true when a
+  warm-up of its prompt succeeded after the backend's last restart and, on a backend with slots, the
+  profile still holds one.
+- `usage`: per plugin since the harness started, `{ plugin, turns, steps, promptTokens, cachedTokens,
+  completionTokens, prefixReuseRatio? }`. The ratio is `cachedTokens` over the prompt tokens of the steps
+  that reported cached tokens, and is absent when none did.
+
+## 13 · The OpenAPI document
+
+`docs/harness-openapi.json` describes every route and every body and frame type. It is generated from
+the routes' metadata and the contract types by `tests/Harness.Tests/OpenApiDocumentTests`, which fails
+when the committed file differs from what is generated. After a change to a route or a contract type,
+regenerate it with `TKS_UPDATE_OPENAPI=1 dotnet test tests/Harness.Tests`.
+
+## 14 · Compatibility
 
 Additive and free: a new frame, field, route or error code. A reader ignores what it does not know.
 Breaking: removing or renaming a frame, field or route, changing a field's type, or changing what an

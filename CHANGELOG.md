@@ -36,8 +36,49 @@ published to a feed. The protocol is `docs/harness-protocol.md`.
   `Harness:DefaultToolTimeout`. `GET /turns/{id}/pending` lists unanswered calls. The harness's own tools
   (`use_skill`) run in process.
 - `POST /complete` is a completion with no tools on the profile's prompt family.
-- Conversation, memory, command, confirmation, notification and speech routes are not served by the
-  harness.
+- **Conversations are a person's under a plugin.** The store key is the plugin, the percent-encoded
+  subject and the plugin's conversation id (`ConversationKeys`), so two people who use one id have two
+  conversations and a person lists only their own. `/people/{subject}/conversations` lists, starts,
+  reads, hides, rates a turn of, and compacts them. A subject or conversation id holding `/` is refused,
+  because the routes carry them in the path.
+- **Memory is one set per person, shared by every plugin**, and tagged by the plugin that wrote each
+  memory: `/people/{subject}/memories` lists, writes and forgets, `GET /memories/limits` states the
+  bounds. A turn's reminder carries the memory index (`MemoryIndexSource`), newest first, within
+  `Harness:MemoryIndexShare` of the slot's window, naming the plugin of a memory another plugin wrote.
+- **Base tools** run in process and are always offered: `remember`, `forget` and `recall` (on
+  `TheKrystalShip.Agent`'s `MemoryTools`, owned by the turn's person), `fetch_url`, and for a profile
+  with deferred tools `tool_search` and `tool_describe`; `use_skill` as before. `fetch_url` resolves the
+  name itself and connects to the address that passed `AddressGuard` (loopback, private, link-local,
+  carrier-grade, multicast and reserved ranges refused, on every redirect), reads text content types
+  only up to `Harness:FetchMaxBytes`, times out after `Harness:FetchTimeout`, honours
+  `Harness:FetchAllowedHosts` and `FetchDeniedHosts`, and returns a page over `Harness:FetchResultChars`
+  as its start and end with a note of how much was left out. A tool described in a conversation is
+  offered on later requests, and on later turns of that conversation while the describing call is in
+  the replay. The descriptions state the configured limits. There is no file-reading tool.
+- **Base prompts.** `prompts/base.default.md` and `prompts/base.gemma.md` hold the first full text: how
+  the assistant grounds its answers, acts in the response that announces an action, sizes its replies,
+  and treats the `<plugin>` block, skills, the reminder, summaries and fetched pages.
+- **The base commands** `help`, `new`, `compact`, `memory` and `think` at `/commands`. `think` sets the
+  conversation's switch, which a turn uses unless it sets its own.
+- **Usage.** `step.ended` closes every model request with its prompt, cached and completion tokens;
+  `UsageLedger` accumulates them per plugin.
+- A call the per-message gate refuses is reported as `tool.failed` with `refused: true`.
+- `GET /status`: the backend (model, slots, per-slot window, last restart), the scheduler (slots,
+  families, evictions), each registered profile with whether its prefix is warm, and per-plugin usage
+  with the prefix reuse ratio.
+- `docs/harness-openapi.json` is generated from the routes and the contract types by
+  `tests/Harness.Tests` and checked against the committed copy.
+
+## TheKrystalShip.Agent.Contracts 1.2.0
+
+- The people routes' types: `ConversationInfo`, `ConversationList`, `StartConversationRequest`,
+  `ConversationHistory` with `HistoryEntry`, `HistoryTurn`, `HistoryTool` and `HistoryFeedback`,
+  `FeedbackRequest`, `CompactRequest`, `CompactionResult`, `MemoryEntry`, `MemoryList`, `MemoryWrite`,
+  `MemoryLimits`, `CommandInfo`, `CommandOption`, `CommandList`, `CommandRequest`, `CommandResult`, and
+  `HarnessStatus` with `StatusBackend`, `StatusScheduler`, `StatusSlot`, `StatusProfile` and
+  `StatusPluginUsage`. `HarnessRoutes` builds their paths; `HarnessErrors` gains `NotFound` and
+  `MemoryFull`.
+- `StepEndedFrame` (`step.ended`), `TurnUsage.CachedTokens`, and `ToolFailedFrame.Refused`.
 
 ## TheKrystalShip.Agent.Contracts 1.1.0
 
@@ -45,6 +86,20 @@ published to a feed. The protocol is `docs/harness-protocol.md`.
   frames (`HarnessFrame` and its subtypes, named by `FrameTypes`), `ToolResultPost`, `ToolProgressPost`,
   `PendingToolCalls`, `CompleteRequest` and `CompleteResponse`, `ProfileRegistered`, `HarnessError` with
   `HarnessErrors`, and `HarnessRoutes`. `AgentContractsJsonContext` serializes all of them.
+
+## TheKrystalShip.Llm 4.2.0
+
+- `LlmUsage.CachedTokens`: the prompt tokens the backend read from its cache. The llama.cpp parser reads
+  `usage.prompt_tokens_details.cached_tokens` and falls back to `timings.cache_n`; null when the server
+  reports neither. Ollama reports none.
+- `AgentEventKind.StepEnded`: one event per model request that reported usage, tool rounds and the
+  closing step after the iteration cap included, carrying the request's `LlmUsage`.
+- `AgentEvent.ToolRefused`: a call the turn's gate turned away. It is still not `ToolIsError`, and the
+  model reads the refusal as the result as before.
+- `AgentTurn.ExtraTools`: tools offered beyond `Tools`, asked for before every request of the turn, for
+  a host whose tools become available partway through a turn.
+- `SchedulerState.WarmedAt`: when each family's prefix was last computed by a warm-up that succeeded,
+  restarts' re-warms included.
 
 ## TheKrystalShip.Llm 4.1.0
 

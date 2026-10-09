@@ -121,6 +121,14 @@ public sealed record AgentTurn
     public required IReadOnlyList<LlmToolDefinition> Tools { get; init; }
 
     /// <summary>
+    /// Tools offered beyond <see cref="Tools"/>, asked for before every request of the turn: a host whose
+    /// tools can become available mid-turn (one the model looked up and was told how to call) returns
+    /// them here. They follow <see cref="Tools"/> in the request, so the head of the catalog is the same
+    /// bytes as without them. Null adds none.
+    /// </summary>
+    public Func<IReadOnlyList<LlmToolDefinition>>? ExtraTools { get; init; }
+
+    /// <summary>
     /// Optional per-call gate evaluated before each dispatch. Return
     /// <see cref="ToolGate.Allow"/> to execute, or <see cref="ToolGate.Refuse"/>
     /// to feed a refusal back to the model without executing. A closure created

@@ -8,12 +8,16 @@ namespace TheKrystalShip.Llm.Models;
 /// the figure surfaces verbatim so callers can show "used / available" in tokens, never a
 /// percentage.
 /// <para>
+/// <see cref="CachedTokens"/> is how many of the <see cref="PromptTokens"/> the backend read from its
+/// cache instead of evaluating; null when the backend does not say, which is not the same as none.
+/// </para>
+/// <para>
 /// This is per-turn occupancy, not a cumulative session total: the conversation is a rolling
 /// window with a fresh system prompt each turn, so usage is recomputed every turn — which is also
 /// why a "/compact" visibly drops it.
 /// </para>
 /// </summary>
-public sealed record LlmUsage(int PromptTokens, int ResponseTokens, int ContextWindow)
+public sealed record LlmUsage(int PromptTokens, int ResponseTokens, int ContextWindow, int? CachedTokens = null)
 {
     /// <summary>Tokens occupied by this turn = prompt + generated response.</summary>
     public int UsedTokens => PromptTokens + ResponseTokens;

@@ -1,0 +1,395 @@
+using System.Text.Json;
+
+namespace TheKrystalShip.Agent.Contracts;
+
+// The routes a plugin relays to its people: conversations, memory and commands, each addressed by the
+// person's tks-auth subject, plus the harness's status. They follow the compatibility rule of
+// PluginProfile. docs/harness-protocol.md is the prose of this contract.
+
+/// <summary>One conversation of a person under the calling plugin, as a history list shows it.</summary>
+public sealed record ConversationInfo
+{
+    /// <summary>The plugin's own id for the conversation: what its turns name as <c>conversationId</c>.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>What the conversation is called: its first prompt, shortened, or <c>New chat</c> while it holds no turn.</summary>
+    public string Title { get; set; } = "";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset LastActivityAt { get; set; }
+
+    /// <summary>The completed turns in the conversation.</summary>
+    public int TurnCount { get; set; }
+
+    /// <summary>Whether the conversation's next turn reasons first, unless the turn says otherwise.</summary>
+    public bool Think { get; set; }
+}
+
+/// <summary>The answer to listing a person's conversations, most recently active first.</summary>
+public sealed record ConversationList
+{
+    public IReadOnlyList<ConversationInfo> Conversations { get; set; } = [];
+}
+
+/// <summary>The body of the request that starts a conversation.</summary>
+public sealed record StartConversationRequest
+{
+    /// <summary>
+    /// The id the plugin wants for the conversation. Absent lets the harness mint one. An id the person
+    /// already has is answered with that conversation unchanged.
+    /// </summary>
+    public string? ConversationId { get; set; }
+}
+
+/// <summary>One conversation's history: every turn and compaction checkpoint, oldest first.</summary>
+public sealed record ConversationHistory
+{
+    public string Id { get; set; } = "";
+
+    public IReadOnlyList<HistoryEntry> Entries { get; set; } = [];
+
+    /// <summary>Whether the next turn reasons first, unless the turn says otherwise.</summary>
+    public bool Think { get; set; }
+}
+
+/// <summary>An entry of a conversation's history: a turn, or a checkpoint a compaction wrote.</summary>
+public sealed record HistoryEntry
+{
+    /// <summary><c>turn</c> or <c>checkpoint</c>.</summary>
+    public string Kind { get; set; } = "";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When the turn began; absent on a checkpoint.</summary>
+    public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>
+    /// The id the entry is recorded under: the <c>recordId</c> of the turn's <c>turn.final</c> frame, and
+    /// what feedback names. 0 on a checkpoint.
+    /// </summary>
+    public long RecordId { get; set; }
+
+    public HistoryTurn? Turn { get; set; }
+
+    /// <summary>The compaction summary, on a checkpoint.</summary>
+    public string? CheckpointSummary { get; set; }
+
+    public HistoryFeedback? Feedback { get; set; }
+}
+
+/// <summary>One completed turn as recorded.</summary>
+public sealed record HistoryTurn
+{
+    public string Prompt { get; set; } = "";
+
+    public string? Final { get; set; }
+
+    public bool Think { get; set; }
+
+    public string? Thinking { get; set; }
+
+    /// <summary>The tool calls in the order they were made.</summary>
+    public IReadOnlyList<HistoryTool> Tools { get; set; } = [];
+
+    /// <summary>The producing call's token accounting; absent when the backend reported none.</summary>
+    public TurnUsage? Usage { get; set; }
+
+    /// <summary><c>ok</c>, <c>error</c>, <c>capHit</c>, <c>cancelled</c> or <c>empty</c>.</summary>
+    public string Outcome { get; set; } = "";
+}
+
+/// <summary>One tool call of a recorded turn, with the field names of the live tool frames.</summary>
+public sealed record HistoryTool
+{
+    public string Tool { get; set; } = "";
+
+    public JsonElement Arguments { get; set; }
+
+    /// <summary>What the model read.</summary>
+    public string Summary { get; set; } = "";
+
+    /// <summary>The structured result the plugin sent for a surface, untouched.</summary>
+    public JsonElement? Card { get; set; }
+
+    public bool IsError { get; set; }
+
+    public long DurationMs { get; set; }
+}
+
+/// <summary>A person's verdict on one recorded turn.</summary>
+public sealed record HistoryFeedback
+{
+    /// <summary><c>up</c> or <c>down</c>.</summary>
+    public string Rating { get; set; } = "";
+
+    public string? Note { get; set; }
+
+    public DateTimeOffset At { get; set; }
+}
+
+/// <summary>The body of the request that rates a turn.</summary>
+public sealed record FeedbackRequest
+{
+    /// <summary><c>up</c>, <c>down</c>, or absent to withdraw a verdict already left.</summary>
+    public string? Rating { get; set; }
+
+    /// <summary>What went wrong; kept on <c>down</c> only.</summary>
+    public string? Note { get; set; }
+}
+
+/// <summary>The body of the request that compacts a conversation.</summary>
+public sealed record CompactRequest
+{
+    /// <summary>
+    /// The profile the conversation's turns run under. The summary is written on that profile's slot, so
+    /// the only cached prompt it can disturb is the conversation's own.
+    /// </summary>
+    public string ProfileHash { get; set; } = "";
+}
+
+/// <summary>What compacting a conversation did.</summary>
+public sealed record CompactionResult
+{
+    /// <summary>False when there was too little history to be worth a model call; the history is untouched.</summary>
+    public bool Compacted { get; set; }
+
+    public int MessagesCompacted { get; set; }
+
+    public string Summary { get; set; } = "";
+}
+
+/// <summary>One thing the assistant remembers about a person.</summary>
+public sealed record MemoryEntry
+{
+    /// <summary>The slug the memory is filed under: lowercase letters, digits and single hyphens.</summary>
+    public string Key { get; set; } = "";
+
+    /// <summary>The line every turn of the person's reads.</summary>
+    public string Summary { get; set; } = "";
+
+    /// <summary>The detail, read on demand; empty when the summary said everything.</summary>
+    public string Body { get; set; } = "";
+
+    public DateTimeOffset WrittenAt { get; set; }
+
+    /// <summary><c>person</c> for one written through the memory routes, <c>conversation</c> for one the assistant wrote.</summary>
+    public string Source { get; set; } = "";
+
+    /// <summary>The plugin that wrote it.</summary>
+    public string Plugin { get; set; } = "";
+}
+
+/// <summary>A person's memories from every plugin, most recently written first.</summary>
+public sealed record MemoryList
+{
+    public IReadOnlyList<MemoryEntry> Memories { get; set; } = [];
+}
+
+/// <summary>The body of the request that writes a memory. The key is the route's.</summary>
+public sealed record MemoryWrite
+{
+    /// <summary>Required: the line every turn reads.</summary>
+    public string? Summary { get; set; }
+
+    /// <summary>The detail; absent means none.</summary>
+    public string? Body { get; set; }
+}
+
+/// <summary>What a memory may weigh.</summary>
+public sealed record MemoryLimits
+{
+    /// <summary>The most memories one person may hold, across every plugin.</summary>
+    public int MaxPerPerson { get; set; }
+
+    public int MaxSummaryLength { get; set; }
+
+    public int MaxBodyLength { get; set; }
+}
+
+/// <summary>A parameter of a command.</summary>
+public sealed record CommandOption
+{
+    public string Name { get; set; } = "";
+
+    public string? Description { get; set; }
+
+    public string Type { get; set; } = "string";
+
+    public bool Required { get; set; }
+
+    /// <summary>Whether a surface offers <see cref="Values"/> as choices.</summary>
+    public bool Autocomplete { get; set; }
+
+    public IReadOnlyList<string>? Values { get; set; }
+}
+
+/// <summary>A command the harness answers to.</summary>
+public sealed record CommandInfo
+{
+    public string Name { get; set; } = "";
+
+    public string Description { get; set; } = "";
+
+    /// <summary>Whether the command changes stored state rather than reading it.</summary>
+    public bool Mutates { get; set; }
+
+    public IReadOnlyList<CommandOption> Options { get; set; } = [];
+}
+
+/// <summary>The commands the harness answers to, in the order a surface shows them.</summary>
+public sealed record CommandList
+{
+    public IReadOnlyList<CommandInfo> Commands { get; set; } = [];
+}
+
+/// <summary>The body of the request that runs a command.</summary>
+public sealed record CommandRequest
+{
+    /// <summary>Who runs it, as the plugin has verified them.</summary>
+    public string Subject { get; set; } = "";
+
+    /// <summary>The conversation the command acts on; required by the commands that act on one.</summary>
+    public string? ConversationId { get; set; }
+
+    /// <summary>The profile the conversation's turns run under; required by <c>compact</c>.</summary>
+    public string? ProfileHash { get; set; }
+
+    /// <summary>A switch's state, <c>on</c> or <c>off</c>; absent toggles.</summary>
+    public string? Argument { get; set; }
+}
+
+/// <summary>What running a command produced. Only <see cref="Message"/> is always present.</summary>
+public sealed record CommandResult
+{
+    /// <summary>The command that ran.</summary>
+    public string Command { get; set; } = "";
+
+    /// <summary>What happened, in the assistant's words: the line a surface puts in the transcript.</summary>
+    public string Message { get; set; } = "";
+
+    /// <summary>The conversation <c>new</c> started.</summary>
+    public string? ConversationId { get; set; }
+
+    /// <summary>The conversation <c>new</c> started, as the conversation list shows it.</summary>
+    public ConversationInfo? Conversation { get; set; }
+
+    /// <summary>The state a switch now stands at, after <c>think</c>.</summary>
+    public bool? State { get; set; }
+
+    /// <summary>What <c>compact</c> did.</summary>
+    public CompactionResult? Compaction { get; set; }
+
+    /// <summary>The harness's commands, from <c>help</c>.</summary>
+    public IReadOnlyList<CommandInfo>? Commands { get; set; }
+
+    /// <summary>The person's memories, from <c>memory</c>.</summary>
+    public IReadOnlyList<MemoryEntry>? Memories { get; set; }
+}
+
+/// <summary>The answer to <c>GET /status</c>.</summary>
+public sealed record HarnessStatus
+{
+    public StatusBackend Backend { get; set; } = new();
+
+    public StatusScheduler Scheduler { get; set; } = new();
+
+    public IReadOnlyList<StatusProfile> Profiles { get; set; } = [];
+
+    /// <summary>Every plugin that has registered a profile or run a turn since the harness started.</summary>
+    public IReadOnlyList<StatusPluginUsage> Usage { get; set; } = [];
+}
+
+/// <summary>The model backend as the harness last saw it.</summary>
+public sealed record StatusBackend
+{
+    /// <summary>The model id the harness is configured for.</summary>
+    public string Model { get; set; } = "";
+
+    /// <summary>The server's slot count; 0 when the backend has none or has not answered yet.</summary>
+    public int Slots { get; set; }
+
+    /// <summary>The tokens one request has: the server's per-slot window, as last read.</summary>
+    public int SlotWindow { get; set; }
+
+    /// <summary>When the backend was last seen to restart; absent until it has been.</summary>
+    public DateTimeOffset? LastRestartSeen { get; set; }
+}
+
+/// <summary>One slot, or the single lane of a backend without slots.</summary>
+public sealed record StatusSlot
+{
+    /// <summary>The server's slot id; absent for a backend without slots.</summary>
+    public int? Slot { get; set; }
+
+    /// <summary>The prompt family the slot is assigned to; absent when none is.</summary>
+    public string? Family { get; set; }
+
+    public int Active { get; set; }
+
+    public int Queued { get; set; }
+}
+
+/// <summary>The scheduler's reading.</summary>
+public sealed record StatusScheduler
+{
+    public IReadOnlyList<StatusSlot> Slots { get; set; } = [];
+
+    /// <summary>The slot each assigned prompt family returns to.</summary>
+    public IReadOnlyDictionary<string, int> FamilySlots { get; set; } = new Dictionary<string, int>();
+
+    /// <summary>Every family the scheduler has served or warmed; more than the slots means they take turns.</summary>
+    public int KnownFamilies { get; set; }
+
+    /// <summary>Whether more families are known than the backend has slots to keep warm.</summary>
+    public bool Oversubscribed { get; set; }
+
+    /// <summary>How many times a family lost its slot to another since the harness started.</summary>
+    public long Evictions { get; set; }
+
+    /// <summary>How many requests were refused because a queue was full.</summary>
+    public long Rejected { get; set; }
+}
+
+/// <summary>A registered profile.</summary>
+public sealed record StatusProfile
+{
+    public string Plugin { get; set; } = "";
+
+    public string Hash { get; set; } = "";
+
+    public int Tools { get; set; }
+
+    public int Skills { get; set; }
+
+    /// <summary>
+    /// Whether the profile's prompt prefix is on a slot now: its warm-up succeeded, it holds a slot, and
+    /// the backend has not restarted since.
+    /// </summary>
+    public bool Warm { get; set; }
+}
+
+/// <summary>What one plugin's turns have cost since the harness started.</summary>
+public sealed record StatusPluginUsage
+{
+    public string Plugin { get; set; } = "";
+
+    /// <summary>Turns that ended, with a reply or without.</summary>
+    public long Turns { get; set; }
+
+    /// <summary>Model requests made, tool rounds included.</summary>
+    public long Steps { get; set; }
+
+    public long PromptTokens { get; set; }
+
+    /// <summary>The prompt tokens read from the backend's cache, over the steps that reported it.</summary>
+    public long CachedTokens { get; set; }
+
+    public long CompletionTokens { get; set; }
+
+    /// <summary>
+    /// <see cref="CachedTokens"/> over the prompt tokens of the steps that reported it; absent when no
+    /// step did.
+    /// </summary>
+    public double? PrefixReuseRatio { get; set; }
+}

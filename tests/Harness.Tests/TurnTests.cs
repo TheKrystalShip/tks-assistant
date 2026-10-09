@@ -109,7 +109,8 @@ public class TurnTests
 
         var request = fx.Scheduler.Requests.Single();
         request.Family.Should().Be($"kgsm:{hash}");
-        request.Tools!.Select(t => t.Name).Should().Equal("get_status", "stop_server");
+        request.Tools!.Select(t => t.Name).Should().Equal(
+            "remember", "forget", "recall", "fetch_url", "get_status", "stop_server");
         request.Messages[0].Role.Should().Be(LlmRole.System);
         request.Messages[0].Content.Should().Be(
             "BASE-DEFAULT\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>");
@@ -260,7 +261,10 @@ public class TurnTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("Refused");
+        frames.Select(f => f.Type).Should().NotContain("tool.success");
+        var refused = frames.Single(f => f.Type == "tool.failed");
+        refused.Str("text").Should().Contain("Refused");
+        refused.Data.GetProperty("refused").GetBoolean().Should().BeTrue();
         frames.Last().Str("text").Should().Be("I cannot do that.");
     }
 

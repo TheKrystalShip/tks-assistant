@@ -38,6 +38,39 @@ public static class HarnessRoutes
 
     /// <summary><c>GET</c>: the tool calls a turn is waiting on.</summary>
     public static string Pending(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}/pending";
+
+    /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
+    public const string Status = "/status";
+
+    /// <summary><c>GET</c>: the commands the harness answers to.</summary>
+    public const string Commands = "/commands";
+
+    /// <summary><c>GET</c>: the bounds a memory is written within.</summary>
+    public const string MemoryLimits = "/memories/limits";
+
+    /// <summary><c>POST</c>: runs a command.</summary>
+    public static string Command(string name) => $"/commands/{Uri.EscapeDataString(name)}";
+
+    /// <summary><c>GET</c> lists a person's conversations under the plugin; <c>POST</c> starts one.</summary>
+    public static string Conversations(string subject) => $"/people/{Uri.EscapeDataString(subject)}/conversations";
+
+    /// <summary><c>GET</c> reads a conversation's history; <c>DELETE</c> hides the conversation.</summary>
+    public static string Conversation(string subject, string conversationId) =>
+        $"{Conversations(subject)}/{Uri.EscapeDataString(conversationId)}";
+
+    /// <summary><c>POST</c>: records a person's verdict on a turn of the conversation.</summary>
+    public static string Feedback(string subject, string conversationId, long recordId) =>
+        $"{Conversation(subject, conversationId)}/turns/{recordId}/feedback";
+
+    /// <summary><c>POST</c>: compacts a conversation now.</summary>
+    public static string Compact(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/compact";
+
+    /// <summary><c>GET</c> lists a person's memories, from every plugin.</summary>
+    public static string Memories(string subject) => $"/people/{Uri.EscapeDataString(subject)}/memories";
+
+    /// <summary><c>PUT</c> writes one memory of a person; <c>DELETE</c> forgets it.</summary>
+    public static string Memory(string subject, string key) => $"{Memories(subject)}/{Uri.EscapeDataString(key)}";
 }
 
 /// <summary>The error codes of a refusal body (<see cref="HarnessError.Error"/>).</summary>
@@ -75,6 +108,12 @@ public static class HarnessErrors
 
     /// <summary>The harness has no base prompt to build the profile's prompt on; an operator has to repair the install.</summary>
     public const string PromptUnavailable = "prompt-unavailable";
+
+    /// <summary>The conversation, turn record, memory or command named in the route does not exist for this plugin and person.</summary>
+    public const string NotFound = "not-found";
+
+    /// <summary>The person already holds the most memories allowed and the key is a new one.</summary>
+    public const string MemoryFull = "memory-full";
 }
 
 /// <summary>The body of every refusal the harness answers.</summary>
@@ -158,11 +197,20 @@ public sealed record TurnRequest
 /// <summary>Token accounting for a model call, in tokens.</summary>
 public sealed record TurnUsage
 {
+    /// <summary>The tokens of the prompt, cached ones included.</summary>
     public int PromptTokens { get; set; }
+
+    /// <summary>The tokens the model generated.</summary>
     public int ResponseTokens { get; set; }
     public int UsedTokens { get; set; }
     public int ContextWindow { get; set; }
     public int RemainingTokens { get; set; }
+
+    /// <summary>
+    /// How many of <see cref="PromptTokens"/> the backend read from its cache; absent when the backend
+    /// does not say, which is not the same as none.
+    /// </summary>
+    public int? CachedTokens { get; set; }
 }
 
 /// <summary>The names of the frames, in the SSE <c>event:</c> line and the in-band <c>type</c>.</summary>
@@ -172,6 +220,7 @@ public static class FrameTypes
     public const string TextDelta = "text.delta";
     public const string ThinkingDelta = "thinking.delta";
     public const string ContextCompacting = "context.compacting";
+    public const string StepEnded = "step.ended";
     public const string ToolCalled = "tool.called";
     public const string ToolProgress = "tool.progress";
     public const string ToolSuccess = "tool.success";
@@ -233,6 +282,18 @@ public sealed record CompactingFrame : HarnessFrame
 }
 
 /// <summary>
+/// <c>step.ended</c> — one model request of the turn finished. A turn has one for every request it
+/// made, ending in a tool round or in the reply; a request whose backend reported no usage has none.
+/// </summary>
+public sealed record StepEndedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.StepEnded;
+
+    /// <summary>The request's token accounting, cached prompt tokens included when the backend reports them.</summary>
+    public TurnUsage Usage { get; set; } = new();
+}
+
+/// <summary>
 /// <c>tool.called</c> — the model called one of the plugin's tools. The plugin runs it as the person
 /// who opened the turn and answers with <see cref="ToolResultPost"/>.
 /// </summary>
@@ -285,6 +346,12 @@ public sealed record ToolFailedFrame : HarnessFrame
     public string Text { get; set; } = "";
     public JsonElement? Card { get; set; }
     public long DurationMs { get; set; }
+
+    /// <summary>
+    /// Whether the call was turned away by the profile's per-message limits before it ran, rather than
+    /// failing. The tool did not run, and no <c>tool.called</c> precedes the frame.
+    /// </summary>
+    public bool Refused { get; set; }
 }
 
 /// <summary><c>turn.final</c> — the turn ended with a reply. Terminal.</summary>

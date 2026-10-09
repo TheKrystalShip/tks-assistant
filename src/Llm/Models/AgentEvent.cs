@@ -34,6 +34,13 @@ public enum AgentEventKind
     /// </summary>
     Compacting,
 
+    /// <summary>
+    /// One model request finished; <see cref="AgentEvent.Usage"/> is the backend's token accounting for
+    /// it, cached prompt tokens included. A turn has one per request it made, whether the request ended in
+    /// a tool round or a reply, and none for a request whose backend reported no usage.
+    /// </summary>
+    StepEnded,
+
     /// <summary>The turn is complete; <see cref="AgentEvent.Text"/> holds the full final reply.</summary>
     Final,
 
@@ -60,8 +67,10 @@ public sealed record AgentEvent(
     JsonElement? ToolData = null,
     long TurnId = 0,
     bool ToolIsError = false,
-    long ToolDurationMs = 0)
+    long ToolDurationMs = 0,
+    bool ToolRefused = false)
 {
+    public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);
     public static AgentEvent Compacting(string stage) => new(AgentEventKind.Compacting, Text: stage);
@@ -69,12 +78,13 @@ public sealed record AgentEvent(
         new(AgentEventKind.ToolStart, ToolName: tool, ToolArguments: arguments, ToolCallId: id);
     // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), raw JSON carried untouched.
     // `isError` marks a call that failed or was not run (ToolOutput.IsError). `durationMs` is how long the
-    // dispatch took; 0 for a call that was refused without running.
+    // dispatch took; 0 for a call that was refused without running. `refused` marks a call the turn's gate
+    // turned away: the model reads the refusal as the result, and it is not an error of the tool.
     public static AgentEvent ToolResult(
         Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false,
-        long durationMs = 0) =>
+        long durationMs = 0, bool refused = false) =>
         new(AgentEventKind.ToolResult, ToolName: tool, ToolSummary: summary, ToolCallId: id, ToolData: data,
-            ToolIsError: isError, ToolDurationMs: durationMs);
+            ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused);
 
     /// <summary>
     /// The terminal success event: the full reply, the producing call's token usage (if any), and the

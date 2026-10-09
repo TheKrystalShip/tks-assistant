@@ -23,6 +23,11 @@
     </PackageReference>
     <PackageReference Include="FluentAssertions" Version="6.12.0" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.5" />
+    <!-- Generates the harness's OpenAPI document from its endpoint metadata and the contract types. The
+         generator lives in the tests, not in the binary: the document is a build artifact, and the
+         ahead-of-time binary carries none of it. -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.5" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
   </ItemGroup>
 
   <ItemGroup>

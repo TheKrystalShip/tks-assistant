@@ -6,7 +6,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Fetch;
+using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Prompts;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Extensions;
@@ -48,9 +51,14 @@ public static class HarnessHost
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<PluginKeyStore>();
+        services.AddSingleton<BaseToolCatalog>();
         services.AddSingleton<PromptComposer>();
         services.AddSingleton<ProfileRegistry>();
         services.AddSingleton<ProfileWarmer>();
+        services.AddSingleton<PageFetcher>();
+        services.AddSingleton<UsageLedger>();
+        services.AddSingleton<StatusReader>();
+        services.AddSingleton<IReminderSource, MemoryIndexSource>();
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<TurnManager>();
         services.AddHostedService<BackendWatchWorker>();
