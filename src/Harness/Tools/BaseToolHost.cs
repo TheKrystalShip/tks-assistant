@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Fetch;
@@ -26,7 +27,9 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly SkillTools _skills;
     private readonly DeferredTools _deferred;
     private readonly HarnessOptions _options;
+    private readonly Func<HarnessFrame, long> _publish;
 
+    /// <param name="publish">Writes a frame to the turn's stream and returns its number, or 0 when the stream accepts no more.</param>
     /// <param name="plugin">The plugin the turn belongs to; recorded on every memory the turn writes.</param>
     /// <param name="subject">The person the turn is for; the owner of the memory the tools touch.</param>
     public BaseToolHost(
@@ -38,8 +41,10 @@ internal sealed class BaseToolHost : IToolDispatcher
         WebSearchClient search,
         SkillTools skills,
         DeferredTools deferred,
-        HarnessOptions options)
+        HarnessOptions options,
+        Func<HarnessFrame, long> publish)
     {
+        _publish = publish;
         _search = search;
         _subject = subject;
         _memory = new MemoryTools(memories, memoryOptions, plugin);
@@ -52,7 +57,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.FetchUrl
-            or BaseTools.WebSearch or BaseTools.ToolSearch or BaseTools.ToolDescribe
+            or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
         || tool == SkillTools.Tool;
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -74,6 +79,10 @@ internal sealed class BaseToolHost : IToolDispatcher
 
             case BaseTools.WebSearch:
                 return await SearchAsync(call.GetString("query"), cancellationToken);
+
+            case BaseTools.AskQuestion:
+                return QuestionTool.Ask(
+                    call, asked => _publish(new QuestionFrame { CallId = call.Id ?? "", Questions = asked }) > 0);
 
             case BaseTools.ToolSearch:
                 return _deferred.Search(call.GetString("query"), _options.ToolSearchResults);

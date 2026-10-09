@@ -141,6 +141,9 @@
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/QuestionFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/StepEndedFrame"
                     },
                     {
@@ -253,6 +256,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuestionFrame"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -926,6 +932,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuestionFrame"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -2738,6 +2747,99 @@
         },
         "description": "One tool a plugin runs when the harness sends a call for it."
       },
+      "QuestionAnswer": {
+        "type": "object",
+        "properties": {
+          "header": {
+            "type": "string",
+            "description": "The question\u0027s header; absent when it had none.",
+            "nullable": true
+          },
+          "question": {
+            "type": "string",
+            "description": "The question\u0027s text. The answer is named by string? QuestionAnswer.Header when there is one, else by this."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The labels of the options they picked, in the order the options were shown."
+          },
+          "text": {
+            "type": "string",
+            "description": "What they wrote in their own words; absent when they wrote nothing.",
+            "nullable": true
+          }
+        },
+        "description": "The person\u0027s answer to one question, in the next turn\u0027s request."
+      },
+      "QuestionFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "question"
+            ],
+            "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The \u0060ask_question\u0060 call that asked them."
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "description": "The question, complete and specific."
+                },
+                "header": {
+                  "type": "string",
+                  "description": "A short label for the question, for a tab or a chip and for the rendered answer; absent when the question is short enough to stand in for it.",
+                  "nullable": true
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "description": "The choice, a few words. It is also what the answer names it by."
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "What picking it means; absent when the label says it.",
+                        "nullable": true
+                      }
+                    },
+                    "description": "One choice of a question."
+                  },
+                  "description": "The choices, two to six, the recommended one first."
+                },
+                "multiple": {
+                  "type": "boolean",
+                  "description": "Whether the person may pick more than one option."
+                },
+                "custom": {
+                  "type": "boolean",
+                  "description": "Whether the person may answer in their own words instead of, or as well as, picking."
+                }
+              },
+              "description": "One question the model put to the person."
+            }
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060question\u0060 \u2014 the model asked the person one to four questions. The turn ends after the call\u0027s \u0060tool.success\u0060 with its normal \u0060turn.final\u0060, which holds no reply text; the answer is the person\u0027s next message."
+      },
       "SpeechCapabilities": {
         "type": "object",
         "properties": {
@@ -3532,7 +3634,15 @@
           },
           "prompt": {
             "type": "string",
-            "description": "What was asked."
+            "description": "What was asked. Empty is allowed when IReadOnlyList\u0026lt;QuestionAnswer\u0026gt;? TurnRequest.Answers carries the message."
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionAnswer"
+            },
+            "description": "The person\u0027s answers to the questions the previous turn asked (QuestionFrame). The harness writes them into the message the model reads, after the prompt, so a client may send them with an empty prompt. Absent or empty when the message is not an answer.",
+            "nullable": true
           },
           "context": {
             "type": "array",

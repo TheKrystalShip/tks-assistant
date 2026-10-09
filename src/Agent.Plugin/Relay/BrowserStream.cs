@@ -61,6 +61,7 @@ internal static class BrowserStream
                 Summary = proposed.Confirmation.Summary,
                 ExpiresAt = proposed.Confirmation.ExpiresAt,
             },
+            QuestionFrame asked => new QuestionWire { Id = asked.CallId, Questions = asked.Questions },
             TurnFinalFrame final => new DoneWire
             {
                 Text = final.Text,

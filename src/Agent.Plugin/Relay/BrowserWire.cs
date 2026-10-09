@@ -117,6 +117,20 @@ internal sealed record ProposalWire : BrowserFrame
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
+/// <summary>
+/// Questions the assistant put to the person. The turn ends after this frame; the answer is the
+/// person's next message (<see cref="TurnBody.Answers"/>).
+/// </summary>
+internal sealed record QuestionWire : BrowserFrame
+{
+    public override string Type => "question";
+
+    /// <summary>The assistant's <c>ask_question</c> call, which also appears as a <c>tool.result</c>.</summary>
+    public string Id { get; set; } = "";
+
+    public IReadOnlyList<AskedQuestion> Questions { get; set; } = [];
+}
+
 internal sealed record ConversationStartedWire : BrowserFrame
 {
     public override string Type => "conversation.started";
@@ -253,7 +267,11 @@ internal sealed record RefusalWire(string Error, string Code);
 /// <summary>The body of <c>POST /turn</c>.</summary>
 internal sealed record TurnBody
 {
+    /// <summary>The message. Optional when <see cref="Answers"/> is given.</summary>
     public string? Prompt { get; set; }
+
+    /// <summary>The person's answers to the questions the previous turn asked, in the shape of <see cref="QuestionAnswer"/>.</summary>
+    public IReadOnlyList<QuestionAnswer>? Answers { get; set; }
     public string? ConversationId { get; set; }
     public string? MessageId { get; set; }
     public string? Style { get; set; }
@@ -314,6 +332,7 @@ internal sealed record ToolList
 [JsonSerializable(typeof(ErrorWire))]
 [JsonSerializable(typeof(LogGapWire))]
 [JsonSerializable(typeof(ProposalWire))]
+[JsonSerializable(typeof(QuestionWire))]
 [JsonSerializable(typeof(ConversationStartedWire))]
 [JsonSerializable(typeof(ConversationUpdatedWire))]
 [JsonSerializable(typeof(ConversationDeletedWire))]

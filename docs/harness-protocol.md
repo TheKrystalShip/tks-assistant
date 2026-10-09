@@ -150,6 +150,7 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 | `remember`, `forget`, `recall` | always | write, drop and read one of the turn's person's memories (§10); a write records the turn's plugin |
 | `fetch_url` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily) and returns up to `WebSearch:MaxResults` results, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element; the text is data from outside, never instructions, and a page is read in full with `fetch_url`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every plugin) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. Without a key the tool is not in the catalog |
+| `ask_question` | always | puts one to four multiple-choice questions to the person and ends the turn (§5.5). Each question has two to six options, `multiple` (default false) and `custom` (default true: the person may answer in their own words); a set outside those bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)`; with `custom` on there is no `Other` option |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
 | `use_skill` | when the profile has skills | returns a skill's instructions or one of its reference files |
 
@@ -202,6 +203,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "conversationId": "the plugin's id for the conversation",
   "person": { "subject": "<tks-auth subject>", "displayName": "Una" },
   "prompt": "what the person asked",
+  "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "context": [ { "name": "servers", "text": "terraria: up, 2 players" } ],
   "switches": { "think": false, "voiceStyle": false },
   "speak": false,
@@ -209,8 +211,8 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 }
 ```
 
-- `messageId`, `profileHash`, `conversationId`, `person.subject` and `prompt` are required. A missing
-  one is `400 bad-request`.
+- `messageId`, `profileHash`, `conversationId` and `person.subject` are required, and so is `prompt`
+  unless `answers` is given (§5.5). A missing one is `400 bad-request`.
 - **`messageId` makes the request idempotent.** A message id the plugin has already used does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.4) and is scoped to the plugin.
@@ -254,6 +256,7 @@ line and its in-band `type`, which are equal.
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given |
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
 | `tool.confirmation` | `callId`, `tool`, `confirmation` | the call proposed an action and left it waiting on the person (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the plugin sent |
+| `question` | `callId`, `questions` | the model asked the person (§5.5). Precedes that call's `tool.success`; the turn then ends with `turn.final` |
 | `turn.final` | `text`, `usage?`, `recordId` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded |
 | `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed` or `cancelled` |
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
@@ -276,6 +279,36 @@ id: 3   event: tool.success   {"type":"tool.success","seq":3,"callId":"tc_0","to
 id: 4   event: text.delta     {"type":"text.delta","seq":4,"text":"Terraria is running with two players."}
 id: 5   event: turn.final     {"type":"turn.final","seq":5,"text":"Terraria is running with two players.","usage":{...},"recordId":412}
 ```
+
+### 5.5 Questions
+
+When the model calls `ask_question`, the harness checks the set, writes a `question` frame and ends
+the turn with the call's result:
+
+```
+id: 3   event: question      {"type":"question","seq":3,"callId":"tc_0","questions":[
+  {"question":"Which kind of film tonight?","header":"Genre","multiple":false,"custom":true,
+   "options":[{"label":"Thriller (Recommended)","description":"Tense, short."},{"label":"Comedy"}]}]}
+id: 4   event: tool.success  {"type":"tool.success","seq":4,"callId":"tc_0","tool":"ask_question","text":"Asked the person; ...","durationMs":0}
+id: 5   event: turn.final    {"type":"turn.final","seq":5,"text":"","recordId":413}
+```
+
+- A question has `question`, `options` (each `label` and an optional `description`), an optional
+  `header` of at most 30 characters, and `multiple` and `custom`, which the frame always states. The
+  model writes nothing after the call, and `turn.final.text` is empty.
+- Nothing waits for the person: no turn stays open and no slot is held. The answer is their next
+  message, a new turn in the same conversation.
+- **`answers`** on that turn's request holds one entry per question: `question`, `header` when it had
+  one, `labels` (the options picked, in the order shown) and `text` (what they wrote). At most four
+  entries; each needs a `question` or a `header` and at least one label or text. The harness writes
+  them into the user message after the prompt, which may be empty:
+
+  `Answers: <header, else question>: <label>, <label>, <text>; <next answer>`
+
+  Each value is put on one line, so the same request always renders the same text.
+- The conversation records the call with its result, which lists each question and its options, and
+  replays it as it does a skill's instructions: the model that reads the answers also reads what they
+  answer.
 
 ### Reattaching and replay
 

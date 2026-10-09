@@ -239,11 +239,12 @@ internal sealed class PluginFixture : IAsyncDisposable
     }
 
     public Task<BrowserSse> TurnAsync(
-        HttpClient browser, string prompt, string conversation = "c1", string? messageId = null)
+        HttpClient browser, string? prompt, string conversation = "c1", string? messageId = null, object? answers = null)
     {
-        var body = JsonSerializer.Serialize(new Dictionary<string, string?>
+        var body = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["prompt"] = prompt,
+            ["answers"] = answers,
             ["conversationId"] = conversation,
             ["messageId"] = messageId,
         }.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value));

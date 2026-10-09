@@ -219,8 +219,17 @@ public sealed record TurnRequest
     /// <summary>Who asked.</summary>
     public TurnPerson Person { get; set; } = new();
 
-    /// <summary>What was asked.</summary>
+    /// <summary>
+    /// What was asked. Empty is allowed when <see cref="Answers"/> carries the message.
+    /// </summary>
     public string Prompt { get; set; } = "";
+
+    /// <summary>
+    /// The person's answers to the questions the previous turn asked (<see cref="QuestionFrame"/>). The
+    /// harness writes them into the message the model reads, after the prompt, so a client may send them
+    /// with an empty prompt. Absent or empty when the message is not an answer.
+    /// </summary>
+    public IReadOnlyList<QuestionAnswer>? Answers { get; set; }
 
     /// <summary>Live state for this turn only; never recorded in the conversation.</summary>
     public IReadOnlyList<ContextBlock> Context { get; set; } = [];
@@ -272,6 +281,7 @@ public static class FrameTypes
     public const string ToolSuccess = "tool.success";
     public const string ToolFailed = "tool.failed";
     public const string ToolConfirmation = "tool.confirmation";
+    public const string Question = "question";
     public const string TurnFinal = "turn.final";
     public const string TurnError = "turn.error";
     public const string Heartbeat = "heartbeat";

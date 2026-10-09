@@ -20,10 +20,11 @@ namespace TheKrystalShip.Llm.Conversation;
 /// re-queries live data.
 /// </para>
 /// <para>
-/// The exception is <see cref="SkillTool"/>: a skill's instructions are not a reading of anything, and
-/// the model must still hold them on the turn after it loaded them. Its results replay verbatim, every
-/// call of it replays whatever its position in the turn, and they stay in the history for as long as
-/// the turn does, which is until a compaction checkpoint folds it.
+/// The exceptions are <see cref="SkillTool"/> and <see cref="QuestionTool"/>: a skill's instructions
+/// and the questions put to the person are not readings of anything, and the model must still hold
+/// them on the turn after (the person's answers refer to them). Their results replay verbatim, every
+/// call of them replays whatever its position in the turn, and they stay in the history for as long
+/// as the turn does, which is until a compaction checkpoint folds it.
 /// </para>
 /// </summary>
 public static class ModelContextProjection
@@ -39,6 +40,15 @@ public static class ModelContextProjection
     /// The tool that loads a skill's instructions into the conversation. Its results replay verbatim.
     /// </summary>
     public static readonly Tool SkillTool = new("use_skill");
+
+    /// <summary>
+    /// The tool that puts questions to the person. Its results replay verbatim, because they hold the
+    /// questions the person's next message answers.
+    /// </summary>
+    public static readonly Tool QuestionTool = new("ask_question");
+
+    /// <summary>Whether a call of <paramref name="tool"/> replays with its result, and whatever its position in the turn.</summary>
+    public static bool ReplaysResult(Tool tool) => tool == SkillTool || tool == QuestionTool;
 
     /// <summary>
     /// How many of a turn's calls replay. The point is the shape of the turn, which the first few
@@ -81,7 +91,7 @@ public static class ModelContextProjection
         if (turn.Tools.Count > 0)
         {
             var replayed = turn.Tools
-                .Where((t, index) => index < MaxReplayedCallsPerTurn || t.Name == SkillTool)
+                .Where((t, index) => index < MaxReplayedCallsPerTurn || ReplaysResult(t.Name))
                 .ToList();
             var calls = replayed.Select(t => new LlmToolCall(t.Name, t.Arguments)).ToList();
 
@@ -90,7 +100,7 @@ public static class ModelContextProjection
             // that used tools rather than one that guessed.
             messages.Add(LlmMessage.AssistantToolCalls(calls));
             foreach (var call in replayed)
-                messages.Add(LlmMessage.Tool(call.Name, call.Name == SkillTool ? call.Summary : ReplayedToolResult));
+                messages.Add(LlmMessage.Tool(call.Name, ReplaysResult(call.Name) ? call.Summary : ReplayedToolResult));
         }
 
         if (!string.IsNullOrWhiteSpace(turn.Final))

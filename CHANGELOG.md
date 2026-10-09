@@ -3,6 +3,53 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.3.0
+
+Questions. `ask_question` is a base tool of the harness, offered to every plugin. Takes
+`TheKrystalShip.Agent.Contracts` 1.6.0 and `TheKrystalShip.Llm` 4.5.0.
+
+- **The tool.** One to four questions, each with two to six options, `multiple` (default false) and
+  `custom` (default true: the person may answer in their own words). A set outside those bounds, an
+  empty or repeated label, an empty question or a header over 30 characters is a tool result that names
+  each fault and sends nothing; the turn goes on and the model asks again.
+- **The turn ends after asking.** An accepted set is sent as a `question` frame `{ callId, questions }`
+  before the call's `tool.success`; the tool result ends the turn with its normal `turn.final`, which
+  holds no reply text. No turn is held open and no slot is held while the person thinks.
+- **The answer is the next message.** `TurnRequest.Answers` is written into the user message the model
+  reads, after the prompt: `Answers: <header or question>: <label>, <label>, <text>; ...`. The prompt may
+  be empty when answers are given; an answer with no label and no text, or more entries than the bounds
+  allow, is a `400`. The rendering puts each value on one line and is the same for the same request.
+- **The questions are recorded.** The call is replayed with its result, which lists each question and
+  its options, so the next turn's model reads what the answers answer.
+- Base prompts gain one line on when to ask.
+- **`read_file` is a plugin's to take.** The harness offers no file-reading tool, so the name is not
+  reserved.
+- Tests: the frame and its defaults, the end of the turn with no model text after it, the record the next
+  turn replays, the rendering (empty prompt, prompt, newlines), the bounds on both sides, the offered
+  definition.
+
+## TheKrystalShip.Llm 4.5.0
+
+- `ModelContextProjection.QuestionTool` (`ask_question`): a past call replays with its result, whatever
+  its position in the turn, and context clearing leaves its result in place, as for `use_skill`.
+  `ModelContextProjection.ReplaysResult(tool)` names both.
+
+## TheKrystalShip.Agent.Contracts 1.6.0
+
+- `QuestionFrame` (`question`, `FrameTypes.Question`) with `AskedQuestion` and `QuestionOption`.
+- `TurnRequest.Answers`, a list of `QuestionAnswer` (`header`, `question`, `labels`, `text`); `prompt`
+  may be empty when it is given.
+
+## Agent.Plugin 1.0.0-dev.4
+
+Questions. Takes `TheKrystalShip.Agent.Contracts` 1.6.0.
+
+- **`question`** is relayed to the plugin's client unchanged in meaning: `{ id, questions }`, `id` being
+  the `ask_question` call that also appears as a `tool.result`. The turn ends after it with `done`.
+- **`POST /turn` accepts `answers`** and passes them to the harness; `prompt` is optional when they are
+  given. A request with neither is a `400`.
+- `docs/wire-contract.md` documents the frame, the field and how a client renders and answers.
+
 ## Harness (tks-assistant) 1.2.0
 
 Web search. `web_search` is a base tool of the harness, offered to every plugin beside `fetch_url`.

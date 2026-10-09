@@ -93,9 +93,10 @@ internal sealed class AssistantRelay(
             return;
 
         var body = await ReadAsync(http, BrowserWireJsonContext.Default.TurnBody);
-        if (string.IsNullOrWhiteSpace(body?.Prompt))
+        if (body is null || (string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 }))
         {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "prompt is required.", HarnessErrors.BadRequest);
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest, "prompt is required unless answers is given.", HarnessErrors.BadRequest);
             return;
         }
 
@@ -110,12 +111,13 @@ internal sealed class AssistantRelay(
                     person,
                     conversationId,
                     string.IsNullOrWhiteSpace(body.MessageId) ? Guid.NewGuid().ToString("N") : body.MessageId,
-                    body.Prompt,
+                    body.Prompt ?? "",
                     string.Equals(body.Style, "voice", StringComparison.OrdinalIgnoreCase),
                     context,
                     // Audio travels as frames, so only a caller reading the stream can be read to.
                     body.Speak == true && WantsStream(http),
-                    SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav),
+                    SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav,
+                    body.Answers),
                 ct);
         }
         catch (HarnessException ex)

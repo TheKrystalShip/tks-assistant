@@ -277,16 +277,17 @@ internal sealed class TurnManager : IDisposable
         var skills = new SkillTools(registered.Profile.Skills, SkillTools.LoadedIn(replayed));
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed));
         var baseTools = new BaseToolHost(
-            turn.Plugin, request.Person.Subject, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options);
+            turn.Plugin, request.Person.Subject, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options, turn.Publish);
         var dispatcher = new MeasuringToolDispatcher(
             new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout));
 
         // The conversation's own switch applies when the turn does not set one.
         var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);
 
+        var userText = AnswerText.Of(request.Prompt, request.Answers);
         var gate = new ProfileGate(registered.Profile);
         var review = ProfileReplyReview.Create(
-            registered.Profile, request.Prompt, gate,
+            registered.Profile, userText, gate,
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
                 turn.Id, turn.Plugin, check, fault, resolution),
@@ -294,13 +295,13 @@ internal sealed class TurnManager : IDisposable
             spoken: request.Switches.VoiceStyle == true);
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
-        using var ledger = ProfileReplyReview.BeginTurn(request.Prompt, reminder, registered.Prompt.SystemPrompt);
+        using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, registered.Prompt.SystemPrompt);
 
         var agentTurn = new AgentTurn
         {
             Plugin = turn.Plugin,
             ConversationId = conversation,
-            UserPrompt = request.Prompt,
+            UserPrompt = userText,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,
             Tools = registered.Prompt.Tools,

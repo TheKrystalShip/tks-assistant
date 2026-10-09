@@ -223,7 +223,7 @@ public sealed class ContextFitter
 
             var message = messages[i];
             if (message.Role != LlmRole.Tool
-                || message.ToolName == ModelContextProjection.SkillTool
+                || (message.ToolName is { } named && ModelContextProjection.ReplaysResult(named))
                 || message.Content.Length <= placeholder.Length
                 || message.Content == ModelContextProjection.ReplayedToolResult)
                 continue;

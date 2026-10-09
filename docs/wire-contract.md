@@ -61,7 +61,8 @@ Request body:
 
 | Field | Meaning |
 |---|---|
-| `prompt` | required |
+| `prompt` | required unless `answers` is given |
+| `answers` | the person's answers to the questions the previous turn asked (§2.1): one entry per question, each `{ header?, question, labels, text? }`. A turn with neither `prompt` nor `answers` is `400` |
 | `conversationId` | the caller's own id for the conversation; absent is `default`. At most 200 characters, and no `/`. It carries no identity: a conversation is always the caller's, so two people who use one id have two conversations |
 | `messageId` | optional; makes the request idempotent. A message id the caller already used does not start a second turn: the response is the first turn's stream, replayed from the start |
 | `style` | how the reply will be delivered: `"voice"` for one about to be read aloud, absent for the full written answer |
@@ -94,6 +95,7 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 | `progress` | `{ id, tool, label, status }` | a step inside a still-running tool; `status` is always `active` |
 | `tool.result` | `{ id, tool, summary, result?, durationMs, isError, refused? }` | a tool finished |
 | `proposal` | `{ id, tool, handle, verb, subject, target, summary, expiresAt }` | a tool proposed an action and left it waiting on the person (§7); follows that call's `tool.result` |
+| `question` | `{ id, questions }` | the assistant asked the person one to four questions with options (§2.1); `id` is the `ask_question` call, which also appears as a `tool.result`. The turn ends after it with `done` |
 | `log.gap` | `{ firstSeq }` | a reattach asked for frames that are no longer held (§3); it has no `seq` and no `id` |
 | `error` | `{ code, message }` | terminal failure |
 | `done` | `{ text, completedAt, usage?, turnId }` | terminal success |
@@ -110,7 +112,7 @@ display label: a client derives a name from `tool`, or from the description it h
 (§6).
 
 **A `tool.result` can arrive with no `tool.start`.** The assistant's own tools (`remember`, `recall`,
-`fetch_url`, `web_search`, `use_skill`) finish with a result and never start one the plugin runs, and a call turned
+`fetch_url`, `web_search`, `ask_question`, `use_skill`) finish with a result and never start one the plugin runs, and a call turned
 away before it ran (`refused: true` when the product's per-message limits did it, `isError` in both
 cases) has no start either. A client renders a result from the frame alone.
 
@@ -123,6 +125,47 @@ whose read failed or came back empty stays summary-only rather than emitting a h
 opaque JSON whose shape belongs to the product and its tool; a client keys on `tool` to pick a renderer
 and **falls back to `summary` for a tool it does not recognise**. That fallback is load-bearing: it is
 what lets a product light a card on a new tool without waiting for any client to ship.
+
+### 2.1 Questions: `question` and `answers`
+
+The assistant asks when the person must choose between real alternatives: a preference, a survey a
+skill runs. The turn **ends** after asking: no turn is held open while the person thinks, and the
+answer is their next `POST /turn`.
+
+```
+event: question
+data: {"type":"question","seq":4,"id":"tc_0","questions":[
+  {"question":"Which kind of film tonight?","header":"Genre","multiple":false,"custom":true,
+   "options":[{"label":"Thriller (Recommended)","description":"Tense, short."},{"label":"Comedy"}]}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `questions` | one to four, in the order to show them |
+| `question` | the question's text |
+| `header` | a short label (at most 30 characters) for a tab or chip; absent when there is none |
+| `options` | two to six `{ label, description? }`; the recommended one is first, its label ending `(Recommended)` |
+| `multiple` | `true` when the person may pick more than one; always present |
+| `custom` | `true` when the person may answer in their own words, in place of or as well as picking; always present. A client offers a free-text field and adds no `Other` option of its own |
+
+A client draws each question with its options as tappable choices (a single choice for `multiple:
+false`, toggles for `true`), a text field when `custom` is true, and a way to send once every question
+has an answer. It sends them as the next turn, in the same conversation, with an empty or absent
+`prompt`:
+
+```json
+{ "conversationId": "c1", "answers": [
+  { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ] }
+```
+
+`labels` are the options picked, exactly as sent in the frame and in the order shown; `text` is what
+they wrote and is absent when they wrote nothing. Each entry names its question by `question`, and by
+`header` when the question had one. An entry with neither a label nor text, or more than four entries,
+is `400`. A person who types a message instead of answering sends a plain `prompt`, and the questions
+are left unanswered. Both may be sent together: the `prompt` leads the message.
+
+The `question` frame appears only on a stream. A buffered caller (no `Accept: text/event-stream`) gets
+the turn's `text`, which is empty.
 
 ### `progress`
 

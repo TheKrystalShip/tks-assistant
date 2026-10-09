@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Profiles;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -38,7 +39,21 @@ public class ProfileRegistrationTests
         var warm = fx.Scheduler.Warmups.Should().ContainSingle().Subject;
         warm.Family.Should().Be($"kgsm:{hash}");
         warm.SystemPrompt.Should().Contain("<plugin name=\"kgsm\">").And.Contain("You manage game servers.");
-        warm.Tools!.Select(t => t.Name).Should().Equal("remember", "forget", "recall", "fetch_url", "get_status");
+        warm.Tools!.Select(t => t.Name).Should().Equal("remember", "forget", "recall", "fetch_url", "ask_question", "get_status");
+    }
+
+    [Fact]
+    public async Task A_plugin_may_register_a_tool_named_read_file()
+    {
+        await using var fx = new HarnessFixture();
+        var profile = Profiles.Kgsm(Profiles.Tool("read_file"));
+
+        var hash = await fx.RegisterAsync(profile);
+        await fx.Scheduler.WaitForWarmupAsync();
+
+        hash.Should().Be(profile.ContentHash());
+        fx.Scheduler.Warmups.Single().Tools!.Select(t => t.Name).Should().Contain("read_file");
+        BaseTools.ReservedNames.Should().NotContain("read_file");
     }
 
     [Fact]
@@ -160,7 +175,7 @@ public class ProfileRegistrationTests
 
         var warm = fx.Scheduler.Warmups.Single();
         warm.Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "use_skill", "get_status");
+            "remember", "forget", "recall", "fetch_url", "ask_question", "use_skill", "get_status");
         warm.SystemPrompt.Should().Contain("<available_skills>").And.Contain("backup-guide");
     }
 }

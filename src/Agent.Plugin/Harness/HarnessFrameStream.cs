@@ -62,6 +62,7 @@ public sealed class HarnessFrameStream : IAsyncDisposable
                 FrameTypes.ToolSuccess => JsonSerializer.Deserialize(data, context.ToolSuccessFrame),
                 FrameTypes.ToolFailed => JsonSerializer.Deserialize(data, context.ToolFailedFrame),
                 FrameTypes.ToolConfirmation => JsonSerializer.Deserialize(data, context.ToolConfirmationFrame),
+                FrameTypes.Question => JsonSerializer.Deserialize(data, context.QuestionFrame),
                 FrameTypes.ConversationStarted => JsonSerializer.Deserialize(data, context.ConversationStartedEvent),
                 FrameTypes.ConversationUpdated => JsonSerializer.Deserialize(data, context.ConversationUpdatedEvent),
                 FrameTypes.ConversationDeleted => JsonSerializer.Deserialize(data, context.ConversationDeletedEvent),

@@ -187,8 +187,9 @@ internal static class HarnessEndpoints
             problems.Add("person.subject is required");
         else if (request.Person.Subject.Contains('/'))
             problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
-        if (string.IsNullOrWhiteSpace(request.Prompt))
-            problems.Add("prompt is required");
+        if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 })
+            problems.Add("prompt is required unless answers is given");
+        problems.AddRange(AnswerText.Problems(request.Answers));
         if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
             problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
         return problems;

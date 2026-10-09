@@ -44,7 +44,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
     {
         Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "fetch_url", "web_search");
+            .Should().Equal("remember", "forget", "recall", "fetch_url", "web_search", "ask_question");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -66,7 +66,8 @@ public class BaseToolTests
     [Fact]
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
-        Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal("remember", "forget", "recall", "fetch_url");
+        Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
+            "remember", "forget", "recall", "fetch_url", "ask_question");
     }
 
     [Fact]
@@ -78,7 +79,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "tool_search", "tool_describe", "use_skill");
+            "remember", "forget", "recall", "fetch_url", "ask_question", "tool_search", "tool_describe", "use_skill");
     }
 
     [Fact]
@@ -119,7 +120,7 @@ public class BaseToolTests
     [Fact]
     public void A_plugin_may_not_take_a_base_tools_name()
     {
-        foreach (var name in new[] { "remember", "forget", "recall", "fetch_url", "web_search", "tool_search", "tool_describe", "use_skill" })
+        foreach (var name in new[] { "remember", "forget", "recall", "fetch_url", "web_search", "ask_question", "tool_search", "tool_describe", "use_skill" })
             BaseTools.ReservedNames.Should().Contain(name);
     }
 
@@ -220,7 +221,7 @@ public class BaseToolTests
         await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "tool_search", "tool_describe", "get_status");
+            "remember", "forget", "recall", "fetch_url", "ask_question", "tool_search", "tool_describe", "get_status");
     }
 
     [Fact]

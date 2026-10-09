@@ -51,6 +51,17 @@ public sealed class ModelContextProjectionTests
     }
 
     [Fact]
+    public void AQuestionResult_ReplaysVerbatimEvenPastTheReplayCap()
+    {
+        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call("ask_question", "ASKED")).ToArray();
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(messages, Turn(calls), attributeSpeakers: false);
+
+        messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).Should().Contain("ASKED");
+    }
+
+    [Fact]
     public void ASkillCall_PastTheReplayCap_StillReplays()
     {
         var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call("use_skill", "BODY")).ToArray();
