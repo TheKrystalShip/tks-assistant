@@ -95,6 +95,141 @@ internal sealed record LogGapWire : BrowserFrame
     public long FirstSeq { get; set; }
 }
 
+/// <summary>An action a tool proposed on a turn, waiting on the person.</summary>
+internal sealed record ProposalWire : BrowserFrame
+{
+    public override string Type => "proposal";
+    public string Id { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public string Handle { get; set; } = "";
+    public string Verb { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string Target { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+internal sealed record ConversationStartedWire : BrowserFrame
+{
+    public override string Type => "conversation.started";
+    public string ConversationId { get; set; } = "";
+}
+
+internal sealed record ConversationUpdatedWire : BrowserFrame
+{
+    public override string Type => "conversation.updated";
+    public string ConversationId { get; set; } = "";
+    public string Change { get; set; } = "";
+}
+
+internal sealed record ConversationDeletedWire : BrowserFrame
+{
+    public override string Type => "conversation.deleted";
+    public string ConversationId { get; set; } = "";
+}
+
+internal sealed record ConversationSwitchesWire : BrowserFrame
+{
+    public override string Type => "conversation.switches";
+    public string ConversationId { get; set; } = "";
+    public bool Think { get; set; }
+}
+
+internal sealed record ProposalStagedWire : BrowserFrame
+{
+    public override string Type => "proposal.staged";
+    public string ConversationId { get; set; } = "";
+    public string Handle { get; set; } = "";
+    public string Verb { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string Target { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+internal sealed record ProposalRunningWire : BrowserFrame
+{
+    public override string Type => "proposal.running";
+    public string ConversationId { get; set; } = "";
+    public string Handle { get; set; } = "";
+}
+
+internal sealed record ProposalResolvedWire : BrowserFrame
+{
+    public override string Type => "proposal.resolved";
+    public string ConversationId { get; set; } = "";
+    public string Handle { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string? Result { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+
+/// <summary>A step of a confirmed action that is running.</summary>
+internal sealed record ConfirmProgressWire : BrowserFrame
+{
+    public override string Type => "progress";
+    public string Label { get; set; } = "";
+    public string Status { get; set; } = "active";
+}
+
+/// <summary>What a confirmation came to: the buffered answer, and the terminal <c>result</c> frame of the streamed one.</summary>
+internal sealed record ConfirmResultWire : BrowserFrame
+{
+    public override string Type => "result";
+    public string Handle { get; set; } = "";
+    public string Decision { get; set; } = "";
+    public string Status { get; set; } = "";
+    public bool Success { get; set; }
+    public string Text { get; set; } = "";
+    public JsonElement? Card { get; set; }
+}
+
+/// <summary>The body of <c>POST /confirm</c>.</summary>
+internal sealed record ConfirmBody
+{
+    public string? Handle { get; set; }
+    public string? Decision { get; set; }
+}
+
+internal sealed record PushKeyWire(string PublicKey, bool Enabled);
+
+internal sealed record PushSubscribeBody
+{
+    public string? Endpoint { get; set; }
+    public string? P256dh { get; set; }
+    public string? Auth { get; set; }
+}
+
+internal sealed record PushUnsubscribeBody
+{
+    public string? Endpoint { get; set; }
+}
+
+internal sealed record PushDevicesWire(IReadOnlyList<string> Endpoints);
+
+internal sealed record PushActionWire(bool Ok, string Message);
+
+/// <summary>The encrypted body of the notification a waiting proposal sends.</summary>
+internal sealed record ConfirmationNoticeWire
+{
+    public string Kind { get; set; } = "confirmation";
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string ExpiresAt { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public string Confirm { get; set; } = "";
+    public string Cancel { get; set; } = "";
+}
+
+/// <summary>The encrypted body of the notification that says how a proposal confirmed from a notification ended.</summary>
+internal sealed record OutcomeNoticeWire
+{
+    public string Kind { get; set; } = "outcome";
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string Tag { get; set; } = "";
+}
+
 /// <summary>The answer of a turn asked for without <c>Accept: text/event-stream</c>.</summary>
 internal sealed record TurnAnswerWire
 {
@@ -163,6 +298,25 @@ internal sealed record ToolList
 [JsonSerializable(typeof(DoneWire))]
 [JsonSerializable(typeof(ErrorWire))]
 [JsonSerializable(typeof(LogGapWire))]
+[JsonSerializable(typeof(ProposalWire))]
+[JsonSerializable(typeof(ConversationStartedWire))]
+[JsonSerializable(typeof(ConversationUpdatedWire))]
+[JsonSerializable(typeof(ConversationDeletedWire))]
+[JsonSerializable(typeof(ConversationSwitchesWire))]
+[JsonSerializable(typeof(ProposalStagedWire))]
+[JsonSerializable(typeof(ProposalRunningWire))]
+[JsonSerializable(typeof(ProposalResolvedWire))]
+[JsonSerializable(typeof(ConfirmProgressWire))]
+[JsonSerializable(typeof(ConfirmResultWire))]
+[JsonSerializable(typeof(ConfirmBody))]
+[JsonSerializable(typeof(PushKeyWire))]
+[JsonSerializable(typeof(PushSubscribeBody))]
+[JsonSerializable(typeof(PushUnsubscribeBody))]
+[JsonSerializable(typeof(PushDevicesWire))]
+[JsonSerializable(typeof(PushActionWire))]
+[JsonSerializable(typeof(TheKrystalShip.WebPush.VapidKeyPair))]
+[JsonSerializable(typeof(ConfirmationNoticeWire))]
+[JsonSerializable(typeof(OutcomeNoticeWire))]
 [JsonSerializable(typeof(TurnAnswerWire))]
 [JsonSerializable(typeof(RefusalWire))]
 [JsonSerializable(typeof(TurnBody))]

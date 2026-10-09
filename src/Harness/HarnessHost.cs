@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
@@ -60,6 +61,7 @@ public static class HarnessHost
         services.AddSingleton<StatusReader>();
         services.AddSingleton<IReminderSource, MemoryIndexSource>();
         services.AddSingleton<TurnReminder>();
+        services.AddSingleton<PersonEvents>();
         services.AddSingleton<TurnManager>();
         services.AddHostedService<BackendWatchWorker>();
 

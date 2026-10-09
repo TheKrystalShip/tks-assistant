@@ -3,6 +3,50 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Agent.Plugin 1.0.0-dev.2
+
+Staging, confirmation, Web Push and the person's event stream. Takes `TheKrystalShip.Agent.Contracts`
+1.3.0, `TheKrystalShip.WebPush` 2.0.0 and `Microsoft.Data.Sqlite`; still zero trim and AOT analyzer
+warnings.
+
+- **`PluginToolContext.Stage(verb, subject, summary, execute, ...)`.** A tool whose class is `staged`
+  proposes an action instead of taking it. The package holds the action as a held action: a 32-hex
+  handle from a cryptographic source, bound to the person who staged it, single-use, expiring
+  (`ConfirmationLifetime`, 10 minutes), in memory. The result carries a pending-confirmation
+  descriptor (`PluginToolResult.Pending`) which the pump posts with the tool's answer; a descriptor the
+  harness refuses is discarded and the call is answered with an error rather than left to time out.
+  `StagedRun` gives the executor the person who confirmed, their principal as resolved at that moment,
+  the person who staged it, progress and a token cancelled with the plugin's shutdown.
+- **`POST /confirm { handle, decision }`.** Only the person it was staged for redeems it: `403` for
+  anybody else with the handle left standing, `409` for a handle already decided, `410` for one past
+  its expiry, `404` for an unknown one. A confirmation runs once, streamed (`progress`, `result`,
+  keep-alives) or buffered, under the plugin's lifetime so a caller that leaves does not stop it, and
+  its ending (confirmed with its result, failed, declined, expired) is recorded at the harness.
+  A sweep records the proposals that lapsed with nobody deciding.
+- **Web Push** through `TheKrystalShip.WebPush`: `GET /push/key`, `POST`/`DELETE /push/subscribe`,
+  `GET /push/devices` and the anonymous `POST /push/actions/{handle}`. Subscriptions are SQLite in
+  `DataDirectory` keyed by the person's subject; the VAPID pair is a file generated once
+  (`Push:VapidKeysPath`, `vapid.json` by default). A worker announces a waiting proposal once to each
+  browser of its person when they have no stream open and have not had one within
+  `Push:PresenceGraceSeconds`; each button is a single-use handle per device, dead with the proposal;
+  Confirm runs the action detached and the outcome returns as a second push to that device. An action
+  staged with `runsFromNotification: false` explains and takes nothing from a button. Sending is
+  AOT-safe: the payload types are in the source-generated context.
+- **`GET /events`** relays the harness's per-person event stream, mapped to browser frames, with the
+  plugin's own `proposal.running` added; a turn's stream shows the proposal as a `proposal` frame.
+- `HarnessClient.RecordConfirmationAsync` and `PersonEventsAsync`; `HarnessFrameStream` decodes the
+  event frames.
+- `tests/Agent.Plugin.Tests`: the reference plugin gains one staged tool (`clear_notes`: 19 lines of
+  C#, its handler, a `Clear` on the notebook and one line of wiring, and 5 of catalog). New suites cover the proposal on the stream and in the history, a reply that claims the action
+  ran, the owner confirming once with progress and the outcome recorded, a stranger refused with the
+  handle left standing, a second press, decline, expiry on a press and by the sweep, authority
+  re-checked at confirmation, a throwing action, a refused proposal, the VAPID file and
+  subscription round trips (including across a restart), a push sent when no stream is open and not
+  while one is, once, a gone subscription retired, a transient failure retried, the buttons (confirm
+  once with the outcome pushed back, cancel, voided by confirming in the chat, lapsed, unknown, not
+  runnable from a button), and the event stream (several surfaces, other people kept out, replay, gap,
+  proposals).
+
 ## Agent.Plugin 1.0.0-dev.1
 
 `TheKrystalShip.Agent.Plugin`: what a product needs to be a plugin of the harness that is not its
@@ -45,6 +89,30 @@ ahead-of-time compilation with zero analyzer warnings.
   command relays, and the agreement check.
 
 ## Harness (tks-assistant) 1.0.0-dev
+
+Proposals and the person's event stream (added to the service below; `docs/harness-protocol.md` §6.1
+and §9.1).
+
+- **A tool result may carry `pending`**, the descriptor of an action a staged tool proposed and left
+  waiting on the person. The harness validates it (only a staged tool, never on a failed result, with
+  a handle, verb and subject; otherwise `400` and the call stays open), stores it with the recorded
+  call, sends `tool.confirmation` after the call's `tool.success` and `confirmation.pending` on the
+  person's event stream. It never holds or evaluates the action.
+- **`POST /people/{subject}/conversations/{id}/confirmations/{handle}`** records how a proposal ended
+  (`confirmed`, `declined`, `expired`, `failed`, with a result). The history shows it as `resolution`
+  on the call's `confirmation`, the latest ending standing; recording one is not conversation activity,
+  and it may land while the turn that made the proposal is still running.
+- **The reply review gives a reply the pending-confirmation note** when its turn left a proposal
+  waiting and the reply does not say so, so a reply cannot leave the person believing the action ran;
+  worded for the ear when the turn asked for a voice style.
+- **`GET /people/{subject}/events`**: a numbered, bounded (`Harness:MaxPersonEvents`), replayable
+  (`?after=`, `Last-Event-ID`) SSE log of a person's conversation-level changes under the plugin:
+  `conversation.started`, `.updated` (turn, compacted, feedback), `.deleted`, `.switches`, and
+  `confirmation.pending` / `.resolved`. A position the log no longer holds, or that is newer than
+  anything in it, is told with `log.gap`. `TurnStream` writes any numbered log, and after a gap it
+  moves its cursor past the dropped frames.
+- A proposal with no recorded ending whose `expiresAt` has passed reads as expired in the history.
+- `docs/harness-openapi.json` describes the new routes and frames.
 
 The central assistant service, `src/Harness`, binary `tks-assistant`. An application: nothing here is
 published to a feed. The protocol is `docs/harness-protocol.md`.
@@ -110,6 +178,15 @@ published to a feed. The protocol is `docs/harness-protocol.md`.
 - `docs/harness-openapi.json` is generated from the routes and the contract types by
   `tests/Harness.Tests` and checked against the committed copy.
 
+## TheKrystalShip.Agent.Contracts 1.3.0
+
+- `PendingConfirmation` (`handle`, `verb`, `subject`, `target`, `summary`, `expiresAt`, `resolution?`)
+  and `ConfirmationResolution`; `ToolResultPost.Pending`; `HistoryTool.Confirmation`.
+- The frame `tool.confirmation` (`ToolConfirmationFrame`) and the frames of a person's event stream
+  (`conversation.started`, `.updated`, `.deleted`, `.switches`, `confirmation.pending`,
+  `confirmation.resolved`), with `ConversationChanges` and `ConfirmationStatuses`.
+- `ConfirmationOutcomePost` and the routes `HarnessRoutes.Confirmation` and `HarnessRoutes.PersonEvents`.
+
 ## TheKrystalShip.Agent.Contracts 1.2.0
 
 - The people routes' types: `ConversationInfo`, `ConversationList`, `StartConversationRequest`,
@@ -127,6 +204,26 @@ published to a feed. The protocol is `docs/harness-protocol.md`.
   frames (`HarnessFrame` and its subtypes, named by `FrameTypes`), `ToolResultPost`, `ToolProgressPost`,
   `PendingToolCalls`, `CompleteRequest` and `CompleteResponse`, `ProfileRegistered`, `HarnessError` with
   `HarnessErrors`, and `HarnessRoutes`. `AgentContractsJsonContext` serializes all of them.
+
+## TheKrystalShip.Llm 4.3.0
+
+- **`PendingConfirmation` and `ConfirmationResolution`**: an action a tool proposed and left waiting on
+  a person, and how it ended. `ToolOutput.Pending` carries one out of a dispatcher; the loop carries it
+  on `AgentEvent.ToolPending` and into `RecordedToolCall.Pending` untouched and never acts on it.
+- **`IConversationStore.RecordConfirmationAsync`** appends how a proposal ended. The store reads it
+  back attached, by handle, to the recorded call that proposed it (latest wins); it is bookkeeping, so
+  recording one does not move a conversation in a list or un-hide it, and a handle no recorded call
+  carries yet is read by nothing.
+
+## TheKrystalShip.Agent 4.0.0
+
+- **Breaking:** `TheKrystalShip.Agent.Confirmations` (`ConfirmationHandle`, `HeldActions<T>`,
+  `ConfirmationStager`), `StateDatabase`, `PromptLabel` and `ToolCatalogFile` are removed; held actions
+  are the plugin package's.
+- `ProfileReplyReview.Create` takes `staged` (how many actions the turn left waiting on the person) and
+  `spoken`: a reply the turn ends on without saying something is waiting is amended with
+  `PendingConfirmationNote`; a verdict that sends the turn round again is left alone, and a guard's
+  amendment and the note are both appended.
 
 ## TheKrystalShip.Llm 4.2.0
 

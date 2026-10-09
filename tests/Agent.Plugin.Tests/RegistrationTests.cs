@@ -18,11 +18,11 @@ public class RegistrationTests
         var status = await fx.Harness.StatusAsync();
         var profile = status.Profiles.Should().ContainSingle(p => p.Plugin == "notes").Subject;
         profile.Hash.Should().Be(fx.Registration.Hash);
-        profile.Tools.Should().Be(2);
+        profile.Tools.Should().Be(3);
         profile.Skills.Should().Be(1);
 
         fx.Registration.Profile.PromptAppendix.Should().StartWith("You keep a person's notes.");
-        fx.Registration.Profile.Tools.Select(t => t.Name).Should().Equal("add_note", "list_notes");
+        fx.Registration.Profile.Tools.Select(t => t.Name).Should().Equal("add_note", "list_notes", "clear_notes");
         fx.Registration.Profile.Tools[0].Class.Should().Be(ToolClasses.Write);
     }
 

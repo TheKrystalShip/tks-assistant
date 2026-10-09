@@ -157,6 +157,17 @@ internal sealed class TestConversationStore : IConversationStore
     /// <summary>The verdict standing on each rated turn, keyed by turn id (latest-wins, like the store).</summary>
     public Dictionary<long, TurnFeedback?> Feedback { get; } = new();
 
+    /// <summary>How each proposal ended, keyed by handle (latest-wins, like the store).</summary>
+    public Dictionary<string, (string Status, string? Result)> Confirmations { get; } = new();
+
+    public Task RecordConfirmationAsync(
+        string plugin, string conversationId, string handle, string status, string? result,
+        CancellationToken cancellationToken = default)
+    {
+        Confirmations[handle] = (status, result);
+        return Task.CompletedTask;
+    }
+
     public Task<bool> SetTurnFeedbackAsync(
         string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default)

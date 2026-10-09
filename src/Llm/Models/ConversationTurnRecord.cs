@@ -37,6 +37,8 @@ public enum TurnOutcome
 /// refusal string as its <see cref="Summary"/> with a zero duration (it never reached the dispatcher).
 /// <see cref="IsError"/> is set when the call failed or the loop declined to run it (an unknown tool,
 /// input the schema rejects, a call repeated too often).
+/// <see cref="Pending"/> is the action the call proposed and left waiting on a person; it carries how the
+/// proposal ended once the host that held it said so.
 /// </summary>
 public sealed record RecordedToolCall(
     Tool Name,
@@ -44,7 +46,8 @@ public sealed record RecordedToolCall(
     string Summary,
     long DurationMs,
     JsonElement? Card = null,
-    bool IsError = false);
+    bool IsError = false,
+    PendingConfirmation? Pending = null);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

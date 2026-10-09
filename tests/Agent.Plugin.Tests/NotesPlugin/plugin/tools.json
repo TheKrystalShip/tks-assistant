@@ -15,5 +15,10 @@
     "name": "list_notes",
     "description": "Lists the notes in the person's notebook, oldest first.",
     "class": "read"
+  },
+  {
+    "name": "clear_notes",
+    "description": "Proposes deleting every note in the person's notebook. Nothing is deleted unless they confirm.",
+    "class": "staged"
   }
 ]

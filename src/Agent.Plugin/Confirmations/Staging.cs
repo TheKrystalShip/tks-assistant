@@ -1,0 +1,78 @@
+using System.Text.Json;
+
+namespace TheKrystalShip.Agent.Plugin;
+
+/// <summary>What an action a tool staged runs under when its person confirms it.</summary>
+public sealed class StagedRun
+{
+    private readonly Func<string, Task> _progress;
+
+    internal StagedRun(
+        PluginPerson person, PluginPerson stager, string conversationId, string handle, bool fromNotification,
+        Func<string, Task> progress, CancellationToken cancellationToken)
+    {
+        Person = person;
+        Stager = stager;
+        ConversationId = conversationId;
+        Handle = handle;
+        FromNotification = fromNotification;
+        _progress = progress;
+        CancellationToken = cancellationToken;
+    }
+
+    /// <summary>
+    /// The person who confirmed, as the plugin resolved them at that moment, so a grant removed since
+    /// the action was staged is gone here. When <see cref="FromNotification"/> is set no session was
+    /// presented and this is the person as they were when the action was staged.
+    /// </summary>
+    public PluginPerson Person { get; }
+
+    /// <summary>The plugin's own object for the confirming person (<see cref="PluginPerson.Principal"/>).</summary>
+    public object? Principal => Person.Principal;
+
+    /// <summary>The person who was talking to the assistant when the action was staged; the confirming person is always the same one.</summary>
+    public PluginPerson Stager { get; }
+
+    /// <summary>The plugin's id for the conversation the action was staged in.</summary>
+    public string ConversationId { get; }
+
+    /// <summary>The handle the action was proposed under.</summary>
+    public string Handle { get; }
+
+    /// <summary>Whether the person confirmed from a push notification's button, which presents no session.</summary>
+    public bool FromNotification { get; }
+
+    /// <summary>
+    /// Cancelled when the plugin is shutting down. A person who leaves the page does not cancel it: an
+    /// action confirmed runs to its end.
+    /// </summary>
+    public CancellationToken CancellationToken { get; }
+
+    /// <summary>The principal as a <typeparamref name="T"/>; null when the plugin attached none or another type.</summary>
+    public T? PrincipalAs<T>() where T : class => Person.Principal as T;
+
+    /// <summary>Reports a step of the action to the person watching it run.</summary>
+    public Task ReportProgressAsync(string text) => _progress(text);
+}
+
+/// <summary>What running a staged action came to.</summary>
+public sealed record StagedResult
+{
+    /// <summary>What the person is told, and what the conversation records.</summary>
+    public string Text { get; init; } = "";
+
+    /// <summary>
+    /// Whether the action may be presented as having succeeded: what it was meant to bring about was
+    /// observed, or it reported success and has nothing further to observe.
+    /// </summary>
+    public bool Success { get; init; } = true;
+
+    /// <summary>A structured result for the person's surface to draw; opaque JSON.</summary>
+    public JsonElement? Card { get; init; }
+
+    /// <summary>The action did what it was asked to.</summary>
+    public static StagedResult Ok(string text, JsonElement? card = null) => new() { Text = text, Card = card };
+
+    /// <summary>The action did not do what it was asked to; <paramref name="text"/> says what went wrong.</summary>
+    public static StagedResult Fail(string text) => new() { Text = text, Success = false };
+}

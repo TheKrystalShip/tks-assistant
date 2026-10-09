@@ -115,6 +115,9 @@ public sealed record HistoryTool
     public bool IsError { get; set; }
 
     public long DurationMs { get; set; }
+
+    /// <summary>The action the call proposed, with how it ended once it has; absent on a call that proposed none.</summary>
+    public PendingConfirmation? Confirmation { get; set; }
 }
 
 /// <summary>A person's verdict on one recorded turn.</summary>

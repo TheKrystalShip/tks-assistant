@@ -56,6 +56,17 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapPost("/people/{subject}/conversations/{id}/confirmations/{handle}", ConfirmationAsync)
+            .WithName("recordConfirmation").WithTags(Tag)
+            .Accepts<ConfirmationOutcomePost>(Json)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+
+        routes.MapGet("/people/{subject}/events", EventsAsync)
+            .WithName("personEvents").WithTags("events")
+            .Produces<string>(StatusCodes.Status200OK, "text/event-stream")
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+
         routes.MapPost("/people/{subject}/conversations/{id}/compact", CompactAsync)
             .WithName("compactConversation").WithTags(Tag)
             .Accepts<CompactRequest>(Json)
@@ -87,6 +98,7 @@ internal static class ConversationEndpoints
         string subject,
         HttpContext http,
         [FromServices] IConversationStore store,
+        [FromServices] PersonEvents events,
         [FromServices] IOptions<LlmBackendOptions> backend)
     {
         if (Blank(subject))
@@ -108,6 +120,8 @@ internal static class ConversationEndpoints
         var plugin = PluginAuthentication.PluginOf(http);
         var key = ConversationKeys.Of(subject, id);
         var created = await store.CreateConversationAsync(plugin, key, http.RequestAborted);
+        if (created)
+            events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
 
         var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
             .FirstOrDefault(r => r.ConversationId == key);
@@ -126,6 +140,7 @@ internal static class ConversationEndpoints
         string id,
         HttpContext http,
         [FromServices] IConversationStore store,
+        [FromServices] TimeProvider clock,
         [FromServices] IOptions<LlmBackendOptions> backend)
     {
         if (Blank(subject))
@@ -135,30 +150,41 @@ internal static class ConversationEndpoints
         var key = ConversationKeys.Of(subject, id);
         var entries = await store.GetHistoryAsync(plugin, key, http.RequestAborted);
         var preferences = await store.GetPreferencesAsync(plugin, key, http.RequestAborted);
+        var now = clock.GetUtcNow();
 
         return Results.Json(
             new ConversationHistory
             {
                 Id = id,
-                Entries = [.. entries.Select(EntryOf)],
+                Entries = [.. entries.Select(e => EntryOf(e, now))],
                 Think = preferences.Think ?? backend.Value.Think,
             },
             AgentContractsJsonContext.Default.ConversationHistory);
     }
 
     private static async Task<IResult> DeleteAsync(
-        string subject, string id, HttpContext http, [FromServices] IConversationStore store)
+        string subject,
+        string id,
+        HttpContext http,
+        [FromServices] IConversationStore store,
+        [FromServices] PersonEvents events)
     {
         if (Blank(subject))
             return NoSubject();
 
-        await store.SoftDeleteAsync(
-            PluginAuthentication.PluginOf(http), ConversationKeys.Of(subject, id), http.RequestAborted);
+        var plugin = PluginAuthentication.PluginOf(http);
+        await store.SoftDeleteAsync(plugin, ConversationKeys.Of(subject, id), http.RequestAborted);
+        events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
         return Results.NoContent();
     }
 
     private static async Task<IResult> FeedbackAsync(
-        string subject, string id, long recordId, HttpContext http, [FromServices] IConversationStore store)
+        string subject,
+        string id,
+        long recordId,
+        HttpContext http,
+        [FromServices] IConversationStore store,
+        [FromServices] PersonEvents events)
     {
         if (Blank(subject))
             return NoSubject();
@@ -185,10 +211,62 @@ internal static class ConversationEndpoints
         var note = rating == TurnFeedbackRating.Down ? request.Note : null;
 
         // The store checks the turn belongs to the conversation, so the id cannot reach another person's.
-        return await store.SetTurnFeedbackAsync(
-                PluginAuthentication.PluginOf(http), ConversationKeys.Of(subject, id), recordId, rating, note, http.RequestAborted)
-            ? Results.NoContent()
-            : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such turn in the conversation.");
+        var plugin = PluginAuthentication.PluginOf(http);
+        if (!await store.SetTurnFeedbackAsync(plugin, ConversationKeys.Of(subject, id), recordId, rating, note, http.RequestAborted))
+            return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such turn in the conversation.");
+
+        events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Feedback });
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ConfirmationAsync(
+        string subject,
+        string id,
+        string handle,
+        HttpContext http,
+        [FromServices] IConversationStore store,
+        [FromServices] PersonEvents events,
+        [FromServices] TimeProvider clock)
+    {
+        if (Blank(subject))
+            return NoSubject();
+
+        var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConfirmationOutcomePost);
+        if (request is null || !ConfirmationStatuses.All.Contains(request.Status))
+            return HarnessEndpoints.Refusal(
+                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
+                $"status must be one of {string.Join(", ", ConfirmationStatuses.All)}.");
+
+        var plugin = PluginAuthentication.PluginOf(http);
+        await store.RecordConfirmationAsync(
+            plugin, ConversationKeys.Of(subject, id), handle, request.Status, request.Result, http.RequestAborted);
+        events.Publish(plugin, subject, new ConfirmationResolvedEvent
+        {
+            ConversationId = id,
+            Handle = handle,
+            Resolution = new Agent.Contracts.ConfirmationResolution { Status = request.Status, Result = request.Result, At = clock.GetUtcNow() },
+        });
+        return Results.NoContent();
+    }
+
+    private static async Task EventsAsync(
+        string subject, HttpContext http, [FromServices] PersonEvents events, [FromServices] IOptions<HarnessOptions> options)
+    {
+        if (Blank(subject))
+        {
+            var refusal = NoSubject();
+            await refusal.ExecuteAsync(http);
+            return;
+        }
+
+        // `after` names the last event the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
+        var named = http.Request.Query["after"].ToString();
+        if (named.Length == 0)
+            named = http.Request.Headers["Last-Event-ID"].ToString();
+        var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
+
+        await TurnStream.WriteAsync(
+            http, events.Follow(PluginAuthentication.PluginOf(http), subject), after, options.Value.Heartbeat);
     }
 
     private static async Task<IResult> CompactAsync(
@@ -196,7 +274,8 @@ internal static class ConversationEndpoints
         string id,
         HttpContext http,
         [FromServices] ProfileRegistry registry,
-        [FromServices] IConversationCompactor compactor)
+        [FromServices] IConversationCompactor compactor,
+        [FromServices] PersonEvents events)
     {
         if (Blank(subject))
             return NoSubject();
@@ -213,6 +292,9 @@ internal static class ConversationEndpoints
         var result = await compactor.CompactAsync(plugin, ConversationKeys.Of(subject, id), profile.Family, http.RequestAborted);
         if (result.IsFailure)
             return HarnessEndpoints.Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.BackendUnavailable, result.Error);
+
+        if (result.Value!.Compacted)
+            events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Compacted });
 
         return Results.Json(ResultOf(result.Value!), AgentContractsJsonContext.Default.CompactionResult);
     }
@@ -236,7 +318,7 @@ internal static class ConversationEndpoints
         Think = row.Preferences.Think ?? thinkDefault,
     };
 
-    private static HistoryEntry EntryOf(ConversationEntry entry) =>
+    private static HistoryEntry EntryOf(ConversationEntry entry, DateTimeOffset now) =>
         entry.Kind == ConversationEntryKind.Checkpoint
             ? new HistoryEntry { Kind = "checkpoint", CreatedAt = entry.CreatedAt, CheckpointSummary = entry.CheckpointSummary }
             : new HistoryEntry
@@ -245,13 +327,13 @@ internal static class ConversationEndpoints
                 CreatedAt = entry.CreatedAt,
                 StartedAt = entry.Turn!.StartedAt,
                 RecordId = entry.Id,
-                Turn = TurnOf(entry.Turn),
+                Turn = TurnOf(entry.Turn, now),
                 Feedback = entry.Feedback is { } f
                     ? new HistoryFeedback { Rating = f.Rating.ToString().ToLowerInvariant(), Note = f.Note, At = f.At }
                     : null,
             };
 
-    private static HistoryTurn TurnOf(ConversationTurnRecord turn) => new()
+    private static HistoryTurn TurnOf(ConversationTurnRecord turn, DateTimeOffset now) => new()
     {
         Prompt = turn.UserPrompt,
         Final = turn.Final,
@@ -267,6 +349,7 @@ internal static class ConversationEndpoints
                 Card = call.Card,
                 IsError = call.IsError,
                 DurationMs = call.DurationMs,
+                Confirmation = ConfirmationOf(call.Pending, now),
             }),
         ],
         Usage = TurnManager.UsageOf(turn.Usage),
@@ -276,6 +359,30 @@ internal static class ConversationEndpoints
             var other => other.ToString().ToLowerInvariant(),
         },
     };
+
+    /// <summary>
+    /// The wire form of a recorded proposal, with how it ended when it has. A proposal nobody recorded an
+    /// ending for whose <c>expiresAt</c> is past reads as expired (a plugin that restarted holds none of
+    /// its proposals and cannot say), ended at its expiry and with no result.
+    /// </summary>
+    internal static Agent.Contracts.PendingConfirmation? ConfirmationOf(
+        Llm.Models.PendingConfirmation? pending, DateTimeOffset? now = null) =>
+        pending is null
+            ? null
+            : new Agent.Contracts.PendingConfirmation
+            {
+                Handle = pending.Handle,
+                Verb = pending.Verb,
+                Subject = pending.Subject,
+                Target = pending.Target,
+                Summary = pending.Summary,
+                ExpiresAt = pending.ExpiresAt,
+                Resolution = pending.Resolution is { } r
+                    ? new Agent.Contracts.ConfirmationResolution { Status = r.Status, Result = r.Result, At = r.At }
+                    : now is { } at && pending.ExpiresAt <= at
+                        ? new Agent.Contracts.ConfirmationResolution { Status = ConfirmationStatuses.Expired, At = pending.ExpiresAt }
+                        : null,
+            };
 
     private static bool Blank(string value) => string.IsNullOrWhiteSpace(value);
 

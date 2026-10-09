@@ -82,6 +82,30 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    /// <summary>Records how the proposal <paramref name="handle"/> of a person's conversation ended.</summary>
+    public async Task RecordConfirmationAsync(
+        string subject, string conversationId, string handle, string status, string? result,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = Request(
+            HttpMethod.Post,
+            HarnessRoutes.Confirmation(subject, conversationId, handle),
+            JsonContent.Create(new ConfirmationOutcomePost { Status = status, Result = result }, Contracts.ConfirmationOutcomePost));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    /// <summary>
+    /// A person's event stream: the conversation-level events of everything they do through this plugin,
+    /// from the events after <paramref name="after"/>. The stream stays open until it is disposed.
+    /// </summary>
+    public async Task<HarnessFrameStream> PersonEventsAsync(
+        string subject, long after, CancellationToken cancellationToken = default)
+    {
+        var request = Request(HttpMethod.Get, HarnessRoutes.PersonEvents(subject, after));
+        return await OpenStreamAsync(request, cancellationToken);
+    }
+
     /// <summary>The calls a turn is waiting on.</summary>
     public async Task<PendingToolCalls> PendingAsync(string turnId, CancellationToken cancellationToken = default)
     {

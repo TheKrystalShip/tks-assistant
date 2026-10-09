@@ -114,6 +114,24 @@
                       "$ref": "#/components/schemas/CompactingFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationDeletedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -130,6 +148,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ToolCalledFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolConfirmationFrame"
                     },
                     {
                       "$ref": "#/components/schemas/ToolFailedFrame"
@@ -204,6 +225,24 @@
                       "$ref": "#/components/schemas/CompactingFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationDeletedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -220,6 +259,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ToolCalledFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolConfirmationFrame"
                     },
                     {
                       "$ref": "#/components/schemas/ToolFailedFrame"
@@ -756,6 +798,166 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/confirmations/{handle}": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "recordConfirmation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "handle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmationOutcomePost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "personEvents",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CompactingFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationDeletedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HeartbeatFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StepEndedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextDeltaFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ThinkingDeltaFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolCalledFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolConfirmationFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolFailedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolSuccessFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnAdmittedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnErrorFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnFinalFrame"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -1416,6 +1618,156 @@
         },
         "description": "The answer to \u0060POST /complete\u0060."
       },
+      "ConfirmationOutcomePost": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "One of ConfirmationStatuses."
+          },
+          "result": {
+            "type": "string",
+            "description": "What running the action came to; absent when it never ran.",
+            "nullable": true
+          }
+        },
+        "description": "The body of the request that records how a proposal ended."
+      },
+      "ConfirmationPendingEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "confirmation.pending"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "confirmation": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "description": "Names the held action at the plugin. Single-use and unguessable."
+              },
+              "verb": {
+                "type": "string",
+                "description": "What the action does, as every surface names it: \u0060restart\u0060, \u0060back up\u0060."
+              },
+              "subject": {
+                "type": "string",
+                "description": "What the action is about: the question a surface asks reads \u0022Verb Subject?\u0022."
+              },
+              "target": {
+                "type": "string",
+                "description": "What the outcome names once the action has run."
+              },
+              "summary": {
+                "type": "string",
+                "description": "A sentence a person decides on."
+              },
+              "expiresAt": {
+                "type": "string",
+                "description": "When the proposal lapses.",
+                "format": "date-time"
+              },
+              "resolution": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "One of ConfirmationStatuses."
+                  },
+                  "result": {
+                    "type": "string",
+                    "description": "What running it came to, in the words the person was given; absent when it never ran.",
+                    "nullable": true
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "When it ended.",
+                    "format": "date-time"
+                  }
+                },
+                "description": "How a proposal ended."
+              }
+            },
+            "description": "An action a tool proposed and left waiting on a person. The plugin holds the action and redeems the handle; the harness records the descriptor with the call that proposed it and never sees the action."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060confirmation.pending\u0060 \u2014 a proposal is waiting on the person, in the named conversation."
+      },
+      "ConfirmationResolution": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "One of ConfirmationStatuses."
+          },
+          "result": {
+            "type": "string",
+            "description": "What running it came to, in the words the person was given; absent when it never ran.",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "description": "When it ended.",
+            "format": "date-time"
+          }
+        },
+        "description": "How a proposal ended."
+      },
+      "ConfirmationResolvedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "confirmation.resolved"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "The proposal\u0027s handle."
+          },
+          "resolution": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "description": "One of ConfirmationStatuses."
+              },
+              "result": {
+                "type": "string",
+                "description": "What running it came to, in the words the person was given; absent when it never ran.",
+                "nullable": true
+              },
+              "at": {
+                "type": "string",
+                "description": "When it ended.",
+                "format": "date-time"
+              }
+            },
+            "description": "How a proposal ended."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060confirmation.resolved\u0060 \u2014 a proposal ended."
+      },
       "ContextBlock": {
         "type": "object",
         "properties": {
@@ -1429,6 +1781,26 @@
           }
         },
         "description": "A named block of live state the plugin sends with a turn."
+      },
+      "ConversationDeletedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "conversation.deleted"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060conversation.deleted\u0060 \u2014 a conversation was hidden and leaves the list."
       },
       "ConversationHistory": {
         "type": "object",
@@ -1491,6 +1863,74 @@
           }
         },
         "description": "The answer to listing a person\u0027s conversations, most recently active first."
+      },
+      "ConversationStartedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "conversation.started"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060conversation.started\u0060 \u2014 a conversation exists and is listable."
+      },
+      "ConversationSwitchesEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "conversation.switches"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "think": {
+            "type": "boolean",
+            "description": "Whether the conversation\u0027s next turn reasons first."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060conversation.switches\u0060 \u2014 where a conversation\u0027s switches now stand, resolved as the list resolves them."
+      },
+      "ConversationUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "conversation.updated"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string",
+            "description": "One of ConversationChanges."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060conversation.updated\u0060 \u2014 the conversation\u0027s log grew or changed. A reader re-reads the conversation, or the list, to see how; the event carries no content."
       },
       "FeedbackRequest": {
         "type": "object",
@@ -1666,6 +2106,15 @@
           "durationMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "confirmation": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PendingConfirmation"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "One tool call of a recorded turn, with the field names of the live tool frames."
@@ -1809,6 +2258,46 @@
           }
         },
         "description": "The body of the request that writes a memory. The key is the route\u0027s."
+      },
+      "PendingConfirmation": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "description": "Names the held action at the plugin. Single-use and unguessable."
+          },
+          "verb": {
+            "type": "string",
+            "description": "What the action does, as every surface names it: \u0060restart\u0060, \u0060back up\u0060."
+          },
+          "subject": {
+            "type": "string",
+            "description": "What the action is about: the question a surface asks reads \u0022Verb Subject?\u0022."
+          },
+          "target": {
+            "type": "string",
+            "description": "What the outcome names once the action has run."
+          },
+          "summary": {
+            "type": "string",
+            "description": "A sentence a person decides on."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When the proposal lapses.",
+            "format": "date-time"
+          },
+          "resolution": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmationResolution"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "An action a tool proposed and left waiting on a person. The plugin holds the action and redeems the handle; the harness records the descriptor with the call that proposed it and never sees the action."
       },
       "PendingToolCall": {
         "type": "object",
@@ -2263,6 +2752,81 @@
         },
         "description": "\u0060tool.called\u0060 \u2014 the model called one of the plugin\u0027s tools. The plugin runs it as the person who opened the turn and answers with ToolResultPost."
       },
+      "ToolConfirmationFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "tool.confirmation"
+            ],
+            "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The call that proposed it."
+          },
+          "tool": {
+            "type": "string"
+          },
+          "confirmation": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "description": "Names the held action at the plugin. Single-use and unguessable."
+              },
+              "verb": {
+                "type": "string",
+                "description": "What the action does, as every surface names it: \u0060restart\u0060, \u0060back up\u0060."
+              },
+              "subject": {
+                "type": "string",
+                "description": "What the action is about: the question a surface asks reads \u0022Verb Subject?\u0022."
+              },
+              "target": {
+                "type": "string",
+                "description": "What the outcome names once the action has run."
+              },
+              "summary": {
+                "type": "string",
+                "description": "A sentence a person decides on."
+              },
+              "expiresAt": {
+                "type": "string",
+                "description": "When the proposal lapses.",
+                "format": "date-time"
+              },
+              "resolution": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "One of ConfirmationStatuses."
+                  },
+                  "result": {
+                    "type": "string",
+                    "description": "What running it came to, in the words the person was given; absent when it never ran.",
+                    "nullable": true
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "When it ended.",
+                    "format": "date-time"
+                  }
+                },
+                "description": "How a proposal ended."
+              }
+            },
+            "description": "An action a tool proposed and left waiting on a person. The plugin holds the action and redeems the handle; the harness records the descriptor with the call that proposed it and never sees the action."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060tool.confirmation\u0060 \u2014 a tool proposed an action and left it waiting on the person. Follows the call\u0027s \u0060tool.success\u0060, and is the frame a plugin turns into the proposal its person is shown."
+      },
       "ToolFailedFrame": {
         "type": "object",
         "properties": {
@@ -2361,6 +2925,15 @@
             "type": "integer",
             "description": "How long the tool ran, as the plugin measured it; absent uses the harness\u0027s own measurement.",
             "format": "int64",
+            "nullable": true
+          },
+          "pending": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PendingConfirmation"
+              }
+            ],
             "nullable": true
           }
         },
@@ -2632,6 +3205,9 @@
     },
     {
       "name": "conversations"
+    },
+    {
+      "name": "events"
     },
     {
       "name": "memory"

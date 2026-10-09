@@ -34,8 +34,17 @@ namespace TheKrystalShip.Llm.Models;
 /// the loop cannot time (the tool's own process). Null leaves the loop's own measurement of the
 /// dispatch standing.
 /// </param>
+/// <param name="Pending">
+/// The action this call proposed and left waiting on a person, when it did. The loop carries it to the
+/// streaming consumer and into the recorded call, and never acts on it.
+/// </param>
 public sealed record ToolOutput(
-    string Summary, JsonElement? Data = null, bool IsError = false, bool Terminate = false, long? DurationMs = null)
+    string Summary,
+    JsonElement? Data = null,
+    bool IsError = false,
+    bool Terminate = false,
+    long? DurationMs = null,
+    PendingConfirmation? Pending = null)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

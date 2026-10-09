@@ -65,7 +65,7 @@ public class ProfileLoaderTests
         profile.PromptAppendix.Should().Be(
             "You keep a person's notes. Use add_note to save one when they ask you to remember something for them\n"
             + "in their notebook, and list_notes to read the notebook back. Quote a note as it was written.");
-        profile.Tools.Select(t => t.Name).Should().Equal("add_note", "list_notes");
+        profile.Tools.Select(t => t.Name).Should().Equal("add_note", "list_notes", "clear_notes");
         profile.Tools[0].Parameters.GetProperty("required")[0].GetString().Should().Be("text");
         profile.Tools[1].Parameters.GetProperty("type").GetString().Should().Be("object");
 

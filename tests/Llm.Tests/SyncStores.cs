@@ -43,6 +43,9 @@ internal sealed class SyncConversationStore(IConversationStore store, string plu
     public bool SetTurnFeedback(string conversationId, long turnId, TurnFeedbackRating? rating, string? note) =>
         store.SetTurnFeedbackAsync(plugin, conversationId, turnId, rating, note).GetAwaiter().GetResult();
 
+    public void RecordConfirmation(string conversationId, string handle, string status, string? result) =>
+        store.RecordConfirmationAsync(plugin, conversationId, handle, status, result).GetAwaiter().GetResult();
+
     public ConversationPreferences GetPreferences(string conversationId) =>
         store.GetPreferencesAsync(plugin, conversationId).GetAwaiter().GetResult();
 

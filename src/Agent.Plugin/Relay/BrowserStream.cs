@@ -49,6 +49,17 @@ internal static class BrowserStream
                 IsError = true,
                 Refused = failed.Refused ? true : null,
             },
+            ToolConfirmationFrame proposed => new ProposalWire
+            {
+                Id = proposed.CallId,
+                Tool = proposed.Tool,
+                Handle = proposed.Confirmation.Handle,
+                Verb = proposed.Confirmation.Verb,
+                Subject = proposed.Confirmation.Subject,
+                Target = proposed.Confirmation.Target,
+                Summary = proposed.Confirmation.Summary,
+                ExpiresAt = proposed.Confirmation.ExpiresAt,
+            },
             TurnFinalFrame final => new DoneWire
             {
                 Text = final.Text,
@@ -67,6 +78,58 @@ internal static class BrowserStream
     }
 
     /// <summary>
+    /// The browser frame for a frame of a person's event stream; null for one a browser is not shown
+    /// (<c>heartbeat</c>). A proposal staged is <c>proposal.staged</c>, one that ended <c>proposal.resolved</c>.
+    /// </summary>
+    public static BrowserFrame? MapEvent(HarnessFrame frame)
+    {
+        BrowserFrame? mapped = frame switch
+        {
+            ConversationStartedEvent e => new ConversationStartedWire { ConversationId = e.ConversationId },
+            ConversationUpdatedEvent e => new ConversationUpdatedWire { ConversationId = e.ConversationId, Change = e.Change },
+            ConversationDeletedEvent e => new ConversationDeletedWire { ConversationId = e.ConversationId },
+            ConversationSwitchesEvent e => new ConversationSwitchesWire { ConversationId = e.ConversationId, Think = e.Think },
+            ConfirmationPendingEvent e => new ProposalStagedWire
+            {
+                ConversationId = e.ConversationId,
+                Handle = e.Confirmation.Handle,
+                Verb = e.Confirmation.Verb,
+                Subject = e.Confirmation.Subject,
+                Target = e.Confirmation.Target,
+                Summary = e.Confirmation.Summary,
+                ExpiresAt = e.Confirmation.ExpiresAt,
+            },
+            ConfirmationResolvedEvent e => new ProposalResolvedWire
+            {
+                ConversationId = e.ConversationId,
+                Handle = e.Handle,
+                Status = e.Resolution.Status,
+                Result = e.Resolution.Result,
+                At = e.Resolution.At,
+            },
+            LogGapFrame gap => new LogGapWire { FirstSeq = gap.FirstSeq },
+            _ => null,
+        };
+
+        if (mapped is not null && frame is not LogGapFrame)
+            mapped.Seq = frame.Seq;
+        return mapped;
+    }
+
+    /// <summary>Starts an event-stream response: the status, the headers a proxy must not buffer under, and the first flush.</summary>
+    public static async Task StartAsync(HttpContext http)
+    {
+        var response = http.Response;
+        response.StatusCode = StatusCodes.Status200OK;
+        response.ContentType = "text/event-stream";
+        response.Headers[HeaderNames.CacheControl] = "no-cache, no-transform";
+        response.Headers["X-Accel-Buffering"] = "no";
+        http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        await response.StartAsync(http.RequestAborted);
+        await response.Body.FlushAsync(http.RequestAborted);
+    }
+
+    /// <summary>
     /// Writes <paramref name="stream"/> to the response until the turn's terminal frame, the reader goes
     /// away, or the stream ends without one. A heartbeat becomes a comment line. Leaving ends nothing:
     /// the turn belongs to the plugin, which holds its own stream of it.
@@ -76,16 +139,10 @@ internal static class BrowserStream
     {
         var ct = http.RequestAborted;
         var response = http.Response;
-        response.StatusCode = StatusCodes.Status200OK;
-        response.ContentType = "text/event-stream";
-        response.Headers[HeaderNames.CacheControl] = "no-cache, no-transform";
-        response.Headers["X-Accel-Buffering"] = "no";
-        http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
 
         try
         {
-            await response.StartAsync(ct);
-            await response.Body.FlushAsync(ct);
+            await StartAsync(http);
 
             var ended = false;
             await foreach (var frame in stream.ReadAsync(ct))
@@ -121,7 +178,7 @@ internal static class BrowserStream
         }
     }
 
-    private static Task WriteFrameAsync(HttpResponse response, BrowserFrame frame, CancellationToken ct)
+    public static Task WriteFrameAsync(HttpResponse response, BrowserFrame frame, CancellationToken ct)
     {
         var data = JsonSerializer.Serialize(frame, frame.GetType(), BrowserWireJsonContext.Default);
 
@@ -132,7 +189,7 @@ internal static class BrowserStream
         return WriteTextAsync(response, text.ToString(), ct);
     }
 
-    private static async Task WriteTextAsync(HttpResponse response, string text, CancellationToken ct)
+    public static async Task WriteTextAsync(HttpResponse response, string text, CancellationToken ct)
     {
         await response.Body.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
         await response.Body.FlushAsync(ct);

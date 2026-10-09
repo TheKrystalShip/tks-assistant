@@ -12,13 +12,15 @@ resolves the caller with the product's own sign-in, and relays to the harness fo
 harness's frames and routes (`harness-protocol.md`) are the plugin's input and are not exposed: a
 client sees only what this document describes. A product's own additions, whether frames, request
 fields, routes or the shape of a tool's `result`, are documented by that product beside its code and
-are additive to this contract by the rules of §8.
+are additive to this contract by the rules of §11.
 
 How a caller authenticates is each product's own. Every route here requires a caller the product
 accepts and answers `401` without one. The harness never sees a caller's credential.
 
 This document covers the **turn** (`POST /turn`) with its **cancel** and **reattach**, the
-**conversations**, **memory**, the **commands** and the **tool catalog**.
+**conversations**, **memory**, the **commands** and the **tool catalog**, and what a person does about
+an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/push/*`) and
+the **event stream** that keeps a person's surfaces in step (`GET /events`).
 
 ---
 
@@ -43,7 +45,7 @@ Rules that hold for every frame on every stream:
 - **Unknown frames and unknown fields are ignored, never fatal.** This is what makes an additive
   change safe to deploy ahead of its clients.
 - **The response commits `200` on the first byte.** A failure after that is an in-band `error` frame,
-  never a status code. A failure before it is an ordinary 4xx/5xx with a JSON body (§7).
+  never a status code. A failure before it is an ordinary 4xx/5xx with a JSON body (§10).
 - **A line beginning `:` is a keep-alive comment** carrying no data. Standard SSE parsers drop it.
 - **`seq` is the frame's position in its turn.** It ascends but is not contiguous: the plugin shows a
   client fewer frames than the turn has. A client keeps the `seq` of the last frame it received and
@@ -87,6 +89,7 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 | `tool.start` | `{ id, tool, arguments }` | one of the plugin's tools is about to run |
 | `progress` | `{ id, tool, label, status }` | a step inside a still-running tool; `status` is always `active` |
 | `tool.result` | `{ id, tool, summary, result?, durationMs, isError, refused? }` | a tool finished |
+| `proposal` | `{ id, tool, handle, verb, subject, target, summary, expiresAt }` | a tool proposed an action and left it waiting on the person (§7); follows that call's `tool.result` |
 | `log.gap` | `{ firstSeq }` | a reattach asked for frames that are no longer held (§3); it has no `seq` and no `id` |
 | `error` | `{ code, message }` | terminal failure |
 | `done` | `{ text, completedAt, usage?, turnId }` | terminal success |
@@ -213,9 +216,11 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, turn?, checkpointSu
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `done` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
-- A turn is `{ prompt, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError, durationMs }], usage?, outcome }`.
-  A tool carries the field names of the live frames, with the product's `result` as `card`. `outcome` is
-  `ok`, `error`, `capHit`, `cancelled` or `empty`.
+- A turn is `{ prompt, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError, durationMs, confirmation? }], usage?, outcome }`.
+  A tool carries the field names of the live frames, with the product's `result` as `card`. A tool that
+  proposed an action carries `confirmation`, the proposal's `{ handle, verb, subject, target, summary, expiresAt }`
+  and, once it ended, `resolution: { status, result?, at }` (§7), so a transcript shows what became of
+  every proposal. `outcome` is `ok`, `error`, `capHit`, `cancelled` or `empty`.
 - `feedback` is `{ rating, note?, at }`.
 
 ---
@@ -297,7 +302,181 @@ never varies by person.
 
 ---
 
-## 7 · Refusals
+## 7 · Confirmation: `POST /confirm`
+
+The assistant **proposes** every action that changes something outside the conversation and runs none
+of them inside a turn. A tool that proposes leaves the action waiting with the product; the model reads
+that it has not run, and the person is shown a `proposal` frame.
+
+| Field | Meaning |
+|---|---|
+| `id` | the call that proposed it, as in `tool.start` |
+| `tool` | that tool's name |
+| `handle` | names the waiting action: 32 hex characters, minted from a cryptographic source, single-use. This is what `POST /confirm` takes, and it is the whole capability: what would be done never leaves the product |
+| `verb` | what the action does, in the product's vocabulary: `restart`, `back up` |
+| `subject` | what it is about; a surface asks "Verb subject?" |
+| `target` | what the outcome names once it has run |
+| `summary` | a sentence the person decides on |
+| `expiresAt` | when the proposal lapses, 10 minutes after it was made unless the product says otherwise |
+
+A reply that ends the turn without saying something is waiting on the person is given a closing note
+that the action has not run and will only if confirmed, so a reply cannot leave the person believing it
+did.
+
+`POST /confirm` takes `{ handle, decision }`, `decision` being `confirm` or `decline`. **Only the person
+the action was staged for can redeem it**, and the product checks what that person may do at the
+moment they confirm, not at the moment it was proposed. Everything that can refuse is decided before
+anything runs, so a refusal is a plain 4xx:
+
+| Status | Code | Meaning |
+|---|---|---|
+| 404 | `confirmation-unknown` | no action is waiting under that handle, or it is past the window in which a spent handle is still recognised |
+| 403 | `forbidden` | the action is waiting on somebody else. The handle is left standing: a wrong guess does not cancel an action its owner is about to approve |
+| 409 | `confirmation-handled` | already decided, by a press that got there first |
+| 410 | `confirmation-expired` | the action lapsed with nobody deciding |
+
+`decline` answers `200` with `{ handle, decision: "decline", status: "declined", success: true, text }`
+and the action can never run. `confirm` runs the action **once**, and answers its outcome:
+
+```json
+{ "handle": "…", "decision": "confirm", "status": "confirmed", "success": true, "text": "Cleared 2 notes.", "card": { } }
+```
+
+- `text` is the outcome in words, and what the conversation records.
+- `status` is `confirmed` when the action did what it was asked to, `failed` when it did not.
+- `success` is whether the action may be presented as having succeeded: true only when what it was
+  meant to bring about was **observed**, or when it reported success and has nothing further to observe.
+- `card` is the product's structured result, when it has one.
+
+**Every confirmation streams when asked to** (`Accept: text/event-stream`), because an action can be
+slow and silent, and buffered into one response that silence is what an idle-connection reaper drops.
+
+| Frame | Meaning |
+|---|---|
+| `progress` | `{ label, status }`, a step of the work; `status` is always `active` |
+| `: keepalive` | a comment every 15 seconds |
+| `result` | terminal: the whole object above |
+
+**An action confirmed runs to its end.** A caller that goes away does not stop it, and its outcome is
+recorded and sent to the person's other surfaces (§9) all the same. A proposal waits in memory: one that
+outlived a restart would be a button carrying out a decision nobody remembers, so the proposals of a
+product that restarted are gone and their handles are `404`.
+
+---
+
+## 8 · Notifications: `/push/*`
+
+An action waiting on a person reaches their phone as a Web Push with Confirm and Cancel buttons once
+they have walked away from every surface, and the outcome of one approved from the notification comes
+back as a second push to the same device. A product with nowhere to keep subscriptions has no push; it
+says so (`enabled: false`) and takes no subscription.
+
+| Route | Takes | Answers |
+|---|---|---|
+| `GET /push/key` | | `{ publicKey, enabled }` |
+| `POST /push/subscribe` | `{ endpoint, p256dh, auth }` (`PushSubscription.toJSON()`'s shape) | `204` |
+| `DELETE /push/subscribe` | `{ endpoint }` | `204`, whether or not it was registered |
+| `GET /push/devices` | | `{ endpoints: [..] }`, the caller's registered browsers |
+| `POST /push/actions/{handle}` | | `{ ok, message }`; **anonymous** |
+
+- **`publicKey` is the application server key** a browser subscribes against, fixed for the life of the
+  product: a subscription is bound to it at creation. `enabled` is whether the product would send
+  anything at all, so a settings screen can say the operator has it off rather than offering a toggle
+  that achieves nothing.
+- **A subscription belongs to the person who registered it last**, keyed by endpoint: a browser signed
+  into a second account moves to it. An endpoint that is not an absolute `https` URL, or a subscription
+  missing a key, is `400 bad-request`; a product with no push is `503 push-unavailable`. Unsubscribing
+  reaches only the caller's own browsers.
+- `GET /push/devices` answers only endpoints, which is all a browser can match its own subscription against.
+
+**When a notification is sent.** The trigger is presence, not a delay. A person is present while any
+stream of theirs is open (a turn's stream, the event stream) and for a grace period after the last one
+closes, and every stream shows a proposal inline. A proposal whose person is present is left alone and
+examined again, so somebody who walks away with minutes left is notified. It is sent once, to each
+registered browser of the person it is waiting on and nobody else, and never for a proposal that has
+lapsed.
+
+### What a notification carries
+
+The payload is encrypted to the browser (RFC 8291), so the push service routing it cannot read it:
+
+```json
+{ "kind": "confirmation", "title": "Clear the notebook?",
+  "body": "The assistant staged this and is waiting on you — you have about 10 minutes to decide.",
+  "expiresAt": "…", "tag": "<product tag>:<handle>", "confirm": "<button handle>", "cancel": "<button handle>" }
+```
+
+and, once an action approved from it has run:
+
+```json
+{ "kind": "outcome", "title": "Clear the notebook — done", "body": "Cleared 2 notes.", "tag": "<the same tag>" }
+```
+
+The outcome carries no handles, which is what a service worker draws it without buttons by, and its
+tag is the question's, so the answer replaces the question on the shade. A notification never carries
+the action's contents: nothing a product holds belongs in a push service or an OS's notification shade.
+
+### The buttons
+
+`POST /push/actions/{handle}` is the one anonymous route: a service worker wakes on a push with no page,
+no bearer and nothing it could sign with, so each button carries a handle of its own, one per device per
+button, single-use, and dead with the proposal it points at. Taking one button takes both, and
+confirming or declining the proposal anywhere else voids them. The action runs as the person it was
+staged for, and checks what they may still do when it runs.
+
+It always answers `200`, because the caller is a service worker with no user in front of it; every
+outcome is in the body:
+
+| `ok` | `message` |
+|---|---|
+| `false` | `That notification is no longer valid.`, for a handle that is unknown, used or expired; a caller never learns which |
+| `false` | `That action has already been handled or has expired.` |
+| `false` | the product's own sentence, when the action cannot be carried out from a button |
+| `true` | `Cancelled.` |
+| `true` | `Confirmed — running the <verb> now. I'll let you know how it goes.` |
+
+An action that runs only with a credential the confirming person presents cannot be carried out from a
+button, which presents none. Its Confirm answers why and takes nothing, so the action keeps waiting to
+be approved where it was staged; its Cancel works as anywhere else.
+
+A confirmed action runs detached from the request, because a service worker is terminated long before a
+slow action finishes; what the answer claims is only what is known at the tap, that it was approved and
+started. **Accepted by the push service is not shown on a phone**, and nothing here claims the second.
+
+---
+
+## 9 · The event stream: `GET /events`
+
+A person can have the assistant open in more than one place at once, and each shows state the others
+change: which conversations exist, what they are called, which switches they stand at, what is waiting
+on a decision. This stream is how they find out without asking each other.
+
+`Accept: text/event-stream`, the caller's credential, and the stream stays open. It is **person-scoped**:
+it carries the caller's own events and nothing else. Every event has a `seq` and an `id` equal to it,
+ascending within the person's log. `GET /events?after=<seq>` (or `Last-Event-ID`) replays the events
+after `seq`; a position from a log that no longer holds it, because it is older than the bound or newer
+than anything recorded, opens the stream with `log.gap { firstSeq }` and replays from `firstSeq`, and a
+client that sees one re-reads the conversation list. The log is bounded and kept in memory, so a client
+treats the stream as an optimisation: a surface with none is correct, only slower to notice.
+
+| Frame | Payload | Meaning |
+|---|---|---|
+| `conversation.started` | `{ conversationId }` | a conversation exists and is listable |
+| `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
+| `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
+| `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
+| `proposal.staged` | `{ conversationId, handle, verb, subject, target, summary, expiresAt }` | an action is waiting on the person |
+| `proposal.running` | `{ conversationId, handle }` | the person confirmed it and it has started; no `seq`, because only the product knows it |
+| `proposal.resolved` | `{ conversationId, handle, status, result?, at }` | it ended: `status` is `confirmed`, `declined`, `expired` or `failed` |
+| `log.gap` | `{ firstSeq }` | see above; no `seq` and no `id` |
+
+A comment line (`: keepalive`) arrives while the stream is quiet. Only the switches and the proposals
+travel by value; everything else names a conversation and stops there, since a transcript has one way to
+be obtained and a second path for it could drift from the first.
+
+---
+
+## 10 · Refusals
 
 A refusal before the first byte of a stream is a 4xx or 5xx whose body is
 `{ "error": "<sentence>", "code": "<code>" }`: `error` is written for the person reading it, which a
@@ -307,11 +486,16 @@ client shows as given, and `code` is what a client acts on.
 |---|---|---|
 | `unauthorized` | 401 | nobody is signed in |
 | `bad-request` | 400 | the body is missing a field or holds an unusable one; `error` names what |
+| `forbidden` | 403 | the action is waiting on somebody else (§7) |
 | `not-found` | 404 | the conversation, turn record or command does not exist for this caller |
 | `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
+| `confirmation-unknown` | 404 | nothing is waiting under that handle (§7) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
+| `confirmation-handled` | 409 | the action was already decided (§7) |
 | `cancelled` | 409 | the buffered form of a turn that was cancelled |
+| `confirmation-expired` | 410 | the action lapsed with nobody deciding (§7) |
+| `push-unavailable` | 503 | the product keeps no push subscriptions (§8) |
 | `assistant-unavailable` | 503 | the assistant cannot be used now: it is down, unreachable, or has no model to answer with |
 | `assistant_failed` | 502 | the buffered form of a turn that failed |
 
@@ -319,7 +503,7 @@ A client that meets an unrecognised code shows `error`.
 
 ---
 
-## 8 · Compatibility
+## 11 · Compatibility
 
 The contract version at the top of this document changes when a client must change with it.
 

@@ -38,6 +38,10 @@ public sealed class SqliteConversationStore : IConversationStore
     // same append-only shape as the tombstone above. Re-rating and un-rating are both just appends, so a
     // rated turn's own record is never rewritten, and the corpus keeps the fact that a verdict changed.
     private const string KindFeedback = "feedback";
+    // How a proposed action ended, carried as {handle, status, result} and matched by handle to the recorded
+    // call that proposed it when the history is read. Latest-wins, append-only, and bookkeeping like the
+    // verdict: settling a proposal is not activity in the conversation.
+    private const string KindConfirmation = "confirmation";
     // A per-conversation preference the next turn reads (thinking, auto-run), carried as a DELTA and
     // resolved latest-wins per field — the same append-only shape as the tombstone and the verdict, so
     // setting one is an append and the log keeps the fact that it changed.
@@ -203,6 +207,15 @@ public sealed class SqliteConversationStore : IConversationStore
         CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => SetTurnFeedback(Required(plugin), conversationId, turnId, rating, note));
 
+    public Task RecordConfirmationAsync(
+        string plugin, string conversationId, string handle, string status, string? result,
+        CancellationToken cancellationToken = default) =>
+        // Not checked against the recorded calls: the turn that proposed the action may still be running,
+        // so its record does not exist yet. An entry no call matches is read by nothing.
+        Complete(cancellationToken, () => Insert(
+            Required(plugin), conversationId, KindConfirmation, DateTimeOffset.UtcNow,
+            JsonSerializer.Serialize(new ConfirmationPayload(handle, status, result), StoreJsonContext.Default.ConfirmationPayload)));
+
     public Task<ConversationPreferences> GetPreferencesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => GetPreferences(Required(plugin), conversationId));
@@ -231,11 +244,11 @@ public sealed class SqliteConversationStore : IConversationStore
             END)
         """;
 
-    // A verdict and a preference are both bookkeeping ABOUT a conversation, not activity IN it, so every
-    // aggregate that treats an entry as the conversation happening has to skip them: rating an old chat
-    // — or flipping its thinking switch — must not bump it to the top of its owner's list, and neither
-    // must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference)";
+    // A verdict, a preference and the end of a proposal are all bookkeeping ABOUT a conversation, not
+    // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
+    // them: rating an old chat — or flipping its thinking switch, or confirming a proposal — must not bump
+    // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -1023,6 +1036,8 @@ public sealed class SqliteConversationStore : IConversationStore
         // attached below. Latest-wins falls out of the id ordering: a later verdict simply overwrites
         // the earlier one in the map, and a cleared one leaves a null behind.
         var feedback = new Dictionary<long, TurnFeedback?>();
+        // How each proposal ended, by handle, latest-wins for the same reason.
+        var settled = new Dictionary<string, ConfirmationResolution>(StringComparer.Ordinal);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -1048,6 +1063,13 @@ public sealed class SqliteConversationStore : IConversationStore
                 }
                 continue;
             }
+            if (kind == KindConfirmation)
+            {
+                var ended = JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConfirmationPayload);
+                if (ended is not null)
+                    settled[ended.Handle] = new ConfirmationResolution(ended.Status, ended.Result, createdAt);
+                continue;
+            }
             if (kind == KindPreference || kind == KindCreated)
             {
                 // Neither is a thing that was said. They carry their own payload shapes, so they must
@@ -1068,21 +1090,32 @@ public sealed class SqliteConversationStore : IConversationStore
             }
         }
 
-        if (feedback.Count == 0)
+        if (feedback.Count == 0 && settled.Count == 0)
             return entries;
 
         for (var i = 0; i < entries.Count; i++)
         {
-            if (entries[i].Kind == ConversationEntryKind.Turn
-                && feedback.TryGetValue(entries[i].Id, out var verdict)
-                && verdict is not null)
-            {
+            if (entries[i].Kind != ConversationEntryKind.Turn)
+                continue;
+
+            if (feedback.TryGetValue(entries[i].Id, out var verdict) && verdict is not null)
                 entries[i] = entries[i] with { Feedback = verdict };
-            }
+
+            if (settled.Count > 0 && entries[i].Turn!.Tools.Any(t => t.Pending is not null))
+                entries[i] = entries[i] with { Turn = entries[i].Turn! with { Tools = SettledTools(entries[i].Turn!.Tools, settled) } };
         }
 
         return entries;
     }
+
+    // The recorded calls with each proposal's ending attached to the call that proposed it.
+    private static List<RecordedToolCall> SettledTools(
+        IReadOnlyList<RecordedToolCall> tools, Dictionary<string, ConfirmationResolution> settled) =>
+        [
+            .. tools.Select(t => t.Pending is { } pending && settled.TryGetValue(pending.Handle, out var resolution)
+                ? t with { Pending = pending with { Resolution = resolution } }
+                : t),
+        ];
 
     private SqliteConnection Open()
     {

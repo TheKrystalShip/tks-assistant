@@ -39,7 +39,10 @@ public sealed class HarnessOptions
     /// <summary>The most frames a turn's log holds; the oldest are dropped past it.</summary>
     public int MaxLogFrames { get; set; } = 2000;
 
-    /// <summary>How long a finished turn's log, and the message id that opened it, are kept.</summary>
+    /// <summary>The most events a person's event log holds; the oldest are dropped past it.</summary>
+    public int MaxPersonEvents { get; set; } = 500;
+
+    /// <summary>How long a finished turn's log, and the message id that opened it, are kept; also how long a person's idle event log is.</summary>
     public TimeSpan LogRetention { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>

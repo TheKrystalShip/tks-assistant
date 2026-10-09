@@ -44,4 +44,66 @@ public sealed class AssistantPluginOptions
 
     /// <summary>The wait before the first reattach; it doubles on each attempt.</summary>
     public TimeSpan ReattachDelay { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// The directory the plugin keeps its own state in: the push subscriptions (<c>push.db</c>) and the
+    /// VAPID keys unless <see cref="PluginPushOptions.VapidKeysPath"/> says otherwise. Blank keeps none,
+    /// and with none Web Push is off.
+    /// </summary>
+    public string DataDirectory { get; set; } = "";
+
+    /// <summary>How long an action a tool staged waits for its person before it lapses, unless the tool says otherwise.</summary>
+    public TimeSpan ConfirmationLifetime { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How long a settled or lapsed proposal's handle is still recognised, so a second press is answered
+    /// as the second press it is rather than as a handle nobody knows.
+    /// </summary>
+    public TimeSpan ConfirmationRetention { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>How often waiting proposals are examined for having lapsed.</summary>
+    public TimeSpan ConfirmationSweepInterval { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>Web Push for proposals waiting on a person who has walked away.</summary>
+    public PluginPushOptions Push { get; set; } = new();
+}
+
+/// <summary>How confirmation notifications behave. Inert until somebody subscribes a browser.</summary>
+public sealed class PluginPushOptions
+{
+    /// <summary>Whether a waiting proposal may be announced at all.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// The file the VAPID key pair is read from, and written to when it does not exist yet. Blank means
+    /// <c>vapid.json</c> in <see cref="AssistantPluginOptions.DataDirectory"/>. A subscription is bound
+    /// to the public key its browser was handed, so a key pair that changes orphans every browser
+    /// already registered: keep the file.
+    /// </summary>
+    public string VapidKeysPath { get; set; } = "";
+
+    /// <summary>
+    /// The VAPID <c>sub</c> claim: a stable contact URI identifying who is sending, a <c>mailto:</c> or
+    /// <c>https:</c> URI (RFC 8292 §2.1), which a push service uses to reach an operator.
+    /// </summary>
+    public string Subject { get; set; } = "https://github.com/TheKrystalShip";
+
+    /// <summary>
+    /// How long after a person's last open stream closes they still count as present, and so are not
+    /// notified.
+    /// </summary>
+    public int PresenceGraceSeconds { get; set; } = 20;
+
+    /// <summary>How often waiting proposals are re-examined for announcing.</summary>
+    public int PollSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// The notification tag's prefix, followed by the proposal's handle, so a second notification about
+    /// one proposal replaces the first on the shade.
+    /// </summary>
+    public string NotificationTag { get; set; } = "assistant-confirmation";
+
+    /// <summary>The outcome's body when the plugin shut down while a proposal confirmed from a notification ran.</summary>
+    public string InterruptedMessage { get; set; } =
+        "The assistant restarted while this was running — check on it before retrying.";
 }

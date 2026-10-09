@@ -346,7 +346,7 @@ public class TurnTests
 
         var tools = JsonDocument.Parse(await browser.GetStringAsync("/assistant/tools")).RootElement.GetProperty("tools");
 
-        tools.GetArrayLength().Should().Be(2);
+        tools.GetArrayLength().Should().Be(3);
         var add = tools[0];
         add.GetProperty("name").GetString().Should().Be("add_note");
         add.GetProperty("class").GetString().Should().Be("write");

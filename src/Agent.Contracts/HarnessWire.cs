@@ -66,6 +66,14 @@ public static class HarnessRoutes
     public static string Compact(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/compact";
 
+    /// <summary><c>POST</c>: records how a proposal of the conversation ended.</summary>
+    public static string Confirmation(string subject, string conversationId, string handle) =>
+        $"{Conversation(subject, conversationId)}/confirmations/{Uri.EscapeDataString(handle)}";
+
+    /// <summary><c>GET</c>: a person's event stream, replaying the events after <paramref name="after"/>.</summary>
+    public static string PersonEvents(string subject, long after = 0) =>
+        $"/people/{Uri.EscapeDataString(subject)}/events?after={after}";
+
     /// <summary><c>GET</c> lists a person's memories, from every plugin.</summary>
     public static string Memories(string subject) => $"/people/{Uri.EscapeDataString(subject)}/memories";
 
@@ -225,10 +233,19 @@ public static class FrameTypes
     public const string ToolProgress = "tool.progress";
     public const string ToolSuccess = "tool.success";
     public const string ToolFailed = "tool.failed";
+    public const string ToolConfirmation = "tool.confirmation";
     public const string TurnFinal = "turn.final";
     public const string TurnError = "turn.error";
     public const string Heartbeat = "heartbeat";
     public const string LogGap = "log.gap";
+
+    // The frames of a person's event stream (GET /people/{subject}/events).
+    public const string ConversationStarted = "conversation.started";
+    public const string ConversationUpdated = "conversation.updated";
+    public const string ConversationDeleted = "conversation.deleted";
+    public const string ConversationSwitches = "conversation.switches";
+    public const string ConfirmationPending = "confirmation.pending";
+    public const string ConfirmationResolved = "confirmation.resolved";
 }
 
 /// <summary>
@@ -419,6 +436,13 @@ public sealed record ToolResultPost
 
     /// <summary>How long the tool ran, as the plugin measured it; absent uses the harness's own measurement.</summary>
     public long? DurationMs { get; set; }
+
+    /// <summary>
+    /// The action the call proposed and left waiting on the person, when it did. Only a tool whose
+    /// profile class is <c>staged</c> may send one, and not on a result that sets <see cref="IsError"/>.
+    /// The harness records it with the call and sends <c>tool.confirmation</c>.
+    /// </summary>
+    public PendingConfirmation? Pending { get; set; }
 }
 
 /// <summary>The body of <c>POST /turns/{turnId}/tools/{callId}/progress</c>.</summary>

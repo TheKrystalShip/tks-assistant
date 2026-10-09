@@ -47,20 +47,46 @@ public static class ProfileReplyReview
     /// <param name="userPrompt">The request, restated to the model when it is sent back.</param>
     /// <param name="turnActed">Whether the turn has staged or run anything yet, read when a reply is reviewed.</param>
     /// <param name="observed">Told of every fault and what was done about it, for the host's log and record.</param>
+    /// <param name="staged">
+    /// How many actions the turn has proposed and left waiting on the person, read when a reply is
+    /// reviewed. A reply that ends the turn without saying so is given <see cref="PendingConfirmationNote"/>,
+    /// which also corrects a reply that reports the proposal as done.
+    /// </param>
+    /// <param name="spoken">Whether the reply is about to be read aloud, which the note is worded for.</param>
     public static Func<string, ReplyReview> Create(
         PluginProfile profile,
         string userPrompt,
         Func<bool> turnActed,
-        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
-        ReplyGuard.Review(Checks(profile, userPrompt, turnActed), observed);
+        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null,
+        Func<int>? staged = null,
+        bool spoken = false)
+    {
+        var review = ReplyGuard.Review(Checks(profile, userPrompt, turnActed), observed);
+        return staged is null ? review : reply => Noted(review(reply), reply, staged(), spoken);
+    }
 
     /// <summary>The review for a turn gated by <paramref name="gate"/>, which knows whether the turn acted.</summary>
     public static Func<string, ReplyReview> Create(
         PluginProfile profile,
         string userPrompt,
         ProfileGate gate,
-        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
-        Create(profile, userPrompt, () => gate.Acted, observed);
+        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null,
+        Func<int>? staged = null,
+        bool spoken = false) =>
+        Create(profile, userPrompt, () => gate.Acted, observed, staged, spoken);
+
+    // The note goes on the reply the turn ends on, so a verdict that sends the turn round again is left
+    // alone; the next reply is reviewed in its turn. What the verdict amends is judged with the amendment
+    // appended, since that is the text the person reads.
+    private static ReplyReview Noted(ReplyReview verdict, string reply, int staged, bool spoken)
+    {
+        if (verdict.WantsRetry || staged == 0)
+            return verdict;
+
+        var shown = reply + verdict.Amendment;
+        var note = PendingConfirmationNote.Noted(shown, staged, spoken);
+        return ReferenceEquals(note, shown) ? verdict : ReplyReview.Amend(note[reply.Length..]);
+    }
 
     /// <summary>The checks the profile asks for, in the order they are asked.</summary>
     public static IReadOnlyList<ReplyCheck> Checks(PluginProfile profile, string userPrompt, Func<bool> turnActed)

@@ -10,8 +10,9 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Harness.Turns;
 
 /// <summary>
-/// Writes a turn's log to one response as Server-Sent Events, from a position, and follows the turn
-/// until it ends or the reader goes away.
+/// Writes a numbered log to one response as Server-Sent Events, from a position, and follows it until it
+/// ends or the reader goes away: a turn's log, which ends with the turn, or a person's event log, which
+/// does not end.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +29,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// </remarks>
 internal static class TurnStream
 {
-    public static async Task WriteAsync(HttpContext http, HarnessTurn turn, long after, TimeSpan heartbeat)
+    public static async Task WriteAsync(HttpContext http, IFrameLog turn, long after, TimeSpan heartbeat)
     {
         var ct = http.RequestAborted;
         using var listener = turn.Attach();
@@ -56,6 +57,7 @@ internal static class TurnStream
                 {
                     var gap = new LogGapFrame { Seq = first - 1, FirstSeq = first };
                     await WriteFrameAsync(response, gap.Type, gap.Seq, JsonSerializer.Serialize(gap, AgentContractsJsonContext.Default.LogGapFrame), ct);
+                    cursor = Math.Max(cursor, first - 1);
                     wrote = true;
                 }
 

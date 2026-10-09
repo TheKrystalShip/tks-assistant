@@ -7,7 +7,7 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>
-/// A turn's event stream from the harness, read a frame at a time. Disposing it closes the response.
+/// A turn's event stream, or a person's, from the harness, read a frame at a time. Disposing it closes the response.
 /// </summary>
 public sealed class HarnessFrameStream : IAsyncDisposable
 {
@@ -60,6 +60,13 @@ public sealed class HarnessFrameStream : IAsyncDisposable
                 FrameTypes.ToolProgress => JsonSerializer.Deserialize(data, context.ToolProgressFrame),
                 FrameTypes.ToolSuccess => JsonSerializer.Deserialize(data, context.ToolSuccessFrame),
                 FrameTypes.ToolFailed => JsonSerializer.Deserialize(data, context.ToolFailedFrame),
+                FrameTypes.ToolConfirmation => JsonSerializer.Deserialize(data, context.ToolConfirmationFrame),
+                FrameTypes.ConversationStarted => JsonSerializer.Deserialize(data, context.ConversationStartedEvent),
+                FrameTypes.ConversationUpdated => JsonSerializer.Deserialize(data, context.ConversationUpdatedEvent),
+                FrameTypes.ConversationDeleted => JsonSerializer.Deserialize(data, context.ConversationDeletedEvent),
+                FrameTypes.ConversationSwitches => JsonSerializer.Deserialize(data, context.ConversationSwitchesEvent),
+                FrameTypes.ConfirmationPending => JsonSerializer.Deserialize(data, context.ConfirmationPendingEvent),
+                FrameTypes.ConfirmationResolved => JsonSerializer.Deserialize(data, context.ConfirmationResolvedEvent),
                 FrameTypes.TurnFinal => JsonSerializer.Deserialize(data, context.TurnFinalFrame),
                 FrameTypes.TurnError => JsonSerializer.Deserialize(data, context.TurnErrorFrame),
                 FrameTypes.Heartbeat => JsonSerializer.Deserialize(data, context.HeartbeatFrame),

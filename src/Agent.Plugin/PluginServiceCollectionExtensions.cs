@@ -9,6 +9,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.WebPush;
+
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>Registers what a plugin supplies: its tools, its sign-in and its per-turn context.</summary>
@@ -58,17 +60,31 @@ public static class PluginServiceCollectionExtensions
                 http.Timeout = Timeout.InfiniteTimeSpan;
             });
 
+        // The sender posts to push services and nowhere else.
+        services.AddHttpClient<WebPushSender>();
+
         services.TryAddSingleton<PluginRegistration>();
+        services.TryAddSingleton<ConfirmationBook>();
+        services.TryAddSingleton<PluginPresence>();
+        services.TryAddSingleton<PluginEventHub>();
+        services.TryAddSingleton<PushStores>();
+        services.TryAddSingleton<PushTaps>();
+        services.TryAddSingleton<ConfirmationService>();
+        services.TryAddSingleton<PushTapRunner>();
+        services.TryAddSingleton<ConfirmationPushWorker>();
         services.TryAddSingleton<PluginTurns>();
         services.TryAddSingleton<AssistantRelay>();
         services.TryAddSingleton<IPluginTurnContext, NoTurnContext>();
         services.AddHostedService<PluginRegistrationService>();
+        services.AddHostedService<ConfirmationSweeper>();
+        services.AddHostedService(provider => provider.GetRequiredService<ConfirmationPushWorker>());
         return new Builder(services);
     }
 
     /// <summary>
     /// Adds the plugin package with its options read from <paramref name="section"/>: <c>PluginId</c>,
-    /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c> and <c>Directory</c>.
+    /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c>, <c>Directory</c>, <c>DataDirectory</c>,
+    /// <c>ConfirmationLifetime</c> and the <c>Push</c> subsection (<see cref="PluginPushOptions"/>).
     /// </summary>
     public static IAssistantPluginBuilder AddAssistantPlugin(
         this IServiceCollection services, IConfiguration configuration, string section = DefaultSection) =>
@@ -79,15 +95,33 @@ public static class PluginServiceCollectionExtensions
             options.Version = settings["Version"] ?? options.Version;
             options.PluginKey = settings["PluginKey"] ?? options.PluginKey;
             options.Directory = settings["Directory"] ?? options.Directory;
+            options.DataDirectory = settings["DataDirectory"] ?? options.DataDirectory;
             if (settings["HarnessAddress"] is { Length: > 0 } address)
                 options.HarnessAddress = new Uri(address);
+            if (TimeSpan.TryParse(settings["ConfirmationLifetime"], out var lifetime))
+                options.ConfirmationLifetime = lifetime;
+
+            var push = settings.GetSection("Push");
+            if (bool.TryParse(push["Enabled"], out var enabled))
+                options.Push.Enabled = enabled;
+            options.Push.VapidKeysPath = push["VapidKeysPath"] ?? options.Push.VapidKeysPath;
+            options.Push.Subject = push["Subject"] ?? options.Push.Subject;
+            options.Push.NotificationTag = push["NotificationTag"] ?? options.Push.NotificationTag;
+            if (int.TryParse(push["PresenceGraceSeconds"], out var grace))
+                options.Push.PresenceGraceSeconds = grace;
+            if (int.TryParse(push["PollSeconds"], out var poll))
+                options.Push.PollSeconds = poll;
         });
 
     /// <summary>
     /// Maps the routes a plugin's people call under <paramref name="prefix"/>: the turn (streamed or
-    /// buffered), cancel and reattach, conversations, memory, commands and the tool catalog. Every route
-    /// resolves its caller with the registered <see cref="IPluginPeople"/> and answers <c>401</c> without one.
-    /// The group is returned so the plugin can add its own conventions (CORS, rate limits) to it.
+    /// buffered), cancel and reattach, conversations, memory, commands, the tool catalog, confirmation
+    /// (<c>/confirm</c>), the person's event stream (<c>/events</c>) and Web Push (<c>/push/*</c>). Every
+    /// route resolves its caller with the registered <see cref="IPluginPeople"/> and answers <c>401</c>
+    /// without one, except <c>POST /push/actions/{handle}</c>, which a notification's button calls with no
+    /// session and which the handle alone authorises: a plugin that puts its own authentication in front
+    /// of the group exempts that path. The group is returned so the plugin can add its own conventions
+    /// (CORS, rate limits) to it.
     /// </summary>
     public static RouteGroupBuilder MapAssistant(this IEndpointRouteBuilder routes, string prefix = "")
     {

@@ -56,6 +56,7 @@ internal sealed class TurnManager : IDisposable
     private readonly MemoryOptions _memoryOptions;
     private readonly PageFetcher _fetcher;
     private readonly UsageLedger _usage;
+    private readonly PersonEvents _events;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
 
@@ -75,9 +76,11 @@ internal sealed class TurnManager : IDisposable
         IOptions<MemoryOptions> memoryOptions,
         PageFetcher fetcher,
         UsageLedger usage,
+        PersonEvents events,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger)
     {
+        _events = events;
         _options = options.Value;
         _agent = agent;
         _store = store;
@@ -242,7 +245,9 @@ internal sealed class TurnManager : IDisposable
             registered.Profile, request.Prompt, gate,
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
-                turn.Id, turn.Plugin, check, fault, resolution));
+                turn.Id, turn.Plugin, check, fault, resolution),
+            staged: () => turn.Staged,
+            spoken: request.Switches.VoiceStyle == true);
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(request.Prompt, reminder, registered.Prompt.SystemPrompt);
@@ -271,10 +276,32 @@ internal sealed class TurnManager : IDisposable
                 _usage.Step(turn.Plugin, step.Usage);
             if (frame is not null)
                 turn.Publish(frame);
+
+            if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } proposed, ToolIsError: false })
+                Propose(turn, agentEvent, proposed);
+            else if (frame is TurnFinalFrame { RecordId: > 0 })
+                _events.Publish(
+                    turn.Plugin, request.Person.Subject,
+                    new ConversationUpdatedEvent { ConversationId = request.ConversationId, Change = ConversationChanges.Turn });
         }
 
         // The loop ends every stream with a final or an error; this only covers one that did not.
         turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The turn ended without a reply." });
+    }
+
+    // A proposal is shown on the turn's own stream and to every other surface of the person.
+    private void Propose(HarnessTurn turn, AgentEvent result, Llm.Models.PendingConfirmation proposed)
+    {
+        var confirmation = ConversationEndpoints.ConfirmationOf(proposed)!;
+        turn.Publish(new ToolConfirmationFrame
+        {
+            CallId = result.ToolCallId ?? "",
+            Tool = result.ToolName?.Name ?? "",
+            Confirmation = confirmation,
+        });
+        _events.Publish(
+            turn.Plugin, turn.Request.Person.Subject,
+            new ConfirmationPendingEvent { ConversationId = turn.Request.ConversationId, Confirmation = confirmation });
     }
 
     private static HarnessFrame? FrameOf(AgentEvent agentEvent) => agentEvent.Kind switch

@@ -67,6 +67,7 @@ internal sealed class PluginTurns
     private readonly PluginRegistration _registration;
     private readonly Dictionary<string, IPluginTool> _tools;
     private readonly AssistantPluginOptions _options;
+    private readonly ConfirmationBook _confirmations;
     private readonly TimeProvider _clock;
     private readonly ILogger<PluginTurns> _logger;
     private readonly ConcurrentDictionary<string, ActiveTurn> _byId = new(StringComparer.Ordinal);
@@ -75,8 +76,10 @@ internal sealed class PluginTurns
 
     public PluginTurns(
         HarnessClient harness, PluginRegistration registration, IEnumerable<IPluginTool> tools,
-        IOptions<AssistantPluginOptions> options, TimeProvider clock, ILogger<PluginTurns> logger)
+        IOptions<AssistantPluginOptions> options, ConfirmationBook confirmations, TimeProvider clock,
+        ILogger<PluginTurns> logger)
     {
+        _confirmations = confirmations;
         _harness = harness;
         _registration = registration;
         _tools = tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
@@ -313,14 +316,19 @@ internal sealed class PluginTurns
             {
                 var context = new PluginToolContext(
                     turn.Person, turn.ConversationId, turn.TurnId, call.CallId, call.Tool,
-                    (text, ct) => ProgressAsync(turn, call, text, ct), token);
+                    (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token);
                 var result = await tool.ExecuteAsync(call.Arguments, context);
+
+                // A result that failed proposes nothing, whatever the tool staged on the way.
+                if (result is { IsError: true, Pending: { } abandoned })
+                    _confirmations.Discard(abandoned.Handle);
                 post = new ToolResultPost
                 {
                     Text = result.Text,
                     Card = result.Card,
                     IsError = result.IsError,
                     Terminate = result.Terminate,
+                    Pending = result.IsError ? null : result.Pending,
                 };
             }
         }
@@ -338,15 +346,50 @@ internal sealed class PluginTurns
         try
         {
             await _harness.PostToolResultAsync(turn.TurnId, call.CallId, post, token);
+            if (post.Pending is not null)
+                _confirmations.MarkProposed(post.Pending.Handle);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
+            Discard(post);
+        }
+        catch (HarnessException ex) when (post.Pending is not null && ex.Error == HarnessErrors.BadRequest)
+        {
+            // The harness refused the proposal itself (a tool whose profile class is not staged, say). The
+            // call is still waiting, so it is answered with a failure the model can read rather than left
+            // to time out.
+            _logger.LogError("The proposal of the {Tool} tool on turn {Turn} was refused: {Error}", call.Tool, turn.TurnId, ex.Message);
+            Discard(post);
+            await PostRefusedProposalAsync(turn, call, token);
         }
         catch (HarnessException ex)
         {
             // A call the harness already closed (timed out, or its turn ended) has no one left to answer to.
             _logger.LogWarning("The {Tool} result of turn {Turn} was not taken: {Error}", call.Tool, turn.TurnId, ex.Error);
+            Discard(post);
         }
+    }
+
+    private async Task PostRefusedProposalAsync(ActiveTurn turn, ToolCalledFrame call, CancellationToken token)
+    {
+        try
+        {
+            await _harness.PostToolResultAsync(
+                turn.TurnId, call.CallId,
+                new ToolResultPost { Text = $"The {call.Tool} tool could not propose that action.", IsError = true },
+                token);
+        }
+        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        {
+            _logger.LogWarning("The refusal of the {Tool} proposal on turn {Turn} was dropped", call.Tool, turn.TurnId);
+        }
+    }
+
+    // A proposal the harness did not take was shown to nobody, so nothing is left to redeem.
+    private void Discard(ToolResultPost post)
+    {
+        if (post.Pending is not null)
+            _confirmations.Discard(post.Pending.Handle);
     }
 
     private async Task PostUnconfirmedAsync(ActiveTurn turn, ToolCalledFrame call)

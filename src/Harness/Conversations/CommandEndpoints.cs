@@ -60,6 +60,7 @@ internal static class CommandEndpoints
         [FromServices] IConversationCompactor compactor,
         [FromServices] IMemoryStore memories,
         [FromServices] ProfileRegistry registry,
+        [FromServices] PersonEvents events,
         [FromServices] IOptions<LlmBackendOptions> backend)
     {
         if (Catalog.Find(name) is not { } command)
@@ -103,7 +104,8 @@ internal static class CommandEndpoints
                 var id = offered ? conversationId! : Guid.NewGuid().ToString("N");
 
                 var key = ConversationKeys.Of(subject, id);
-                await store.CreateConversationAsync(plugin, key, http.RequestAborted);
+                if (await store.CreateConversationAsync(plugin, key, http.RequestAborted))
+                    events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
                 var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
                     .FirstOrDefault(r => r.ConversationId == key);
                 return Ok(new CommandResult
@@ -131,6 +133,8 @@ internal static class CommandEndpoints
                         StatusCodes.Status503ServiceUnavailable, HarnessErrors.BackendUnavailable, result.Error);
 
                 var outcome = result.Value!;
+                if (outcome.Compacted)
+                    events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = conversationId, Change = ConversationChanges.Compacted });
                 var folded = outcome.MessagesCompacted;
                 return Ok(new CommandResult
                 {
@@ -151,6 +155,7 @@ internal static class CommandEndpoints
                 var standing = (await store.GetPreferencesAsync(plugin, key, http.RequestAborted)).Think ?? backend.Value.Think;
                 var next = requested ?? !standing;
                 await store.SetPreferencesAsync(plugin, key, new ConversationPreferences(next, null), http.RequestAborted);
+                events.Publish(plugin, subject, new ConversationSwitchesEvent { ConversationId = conversationId, Think = next });
                 return Ok(new CommandResult
                 {
                     Command = command.Name,

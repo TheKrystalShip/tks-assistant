@@ -166,6 +166,18 @@ public interface IConversationStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Records how the proposal named by <paramref name="handle"/> ended (<see cref="ConfirmationStatus"/>),
+    /// with <paramref name="result"/> as the words the person was given. Append-only and latest-wins, like
+    /// a verdict: the history reads it back attached to the recorded call that proposed the action
+    /// (<see cref="RecordedToolCall.Pending"/>), and the turn's own record is never rewritten. A handle no
+    /// recorded call carries is read by nothing, which is what lets a proposal settle while the turn that
+    /// made it is still running.
+    /// </summary>
+    Task RecordConfirmationAsync(
+        string plugin, string conversationId, string handle, string status, string? result,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// The switches standing on <paramref name="conversationId"/>, resolved latest-wins per field. A
     /// field is null when nothing has ever set it, which the caller reads as "use the configured
     /// default" — never as <c>false</c>. Unknown conversations answer

@@ -27,6 +27,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
     Converters = [typeof(CamelCaseEnumConverter<TurnOutcome>), typeof(CamelCaseEnumConverter<TurnFeedbackRating>)])]
 [JsonSerializable(typeof(ConversationTurnRecord))]
 [JsonSerializable(typeof(FeedbackPayload))]
+[JsonSerializable(typeof(ConfirmationPayload))]
 [JsonSerializable(typeof(PreferencePayload))]
 [JsonSerializable(typeof(MemoryPayload))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;
@@ -36,6 +37,12 @@ internal sealed partial class StoreJsonContext : JsonSerializerContext;
 /// why the property is nullable rather than the record being absent.
 /// </summary>
 internal sealed record FeedbackPayload(long TurnId, TurnFeedbackRating? Rating, string? Note);
+
+/// <summary>
+/// The stored shape of a confirmation entry: how the proposal named by <see cref="Handle"/> ended. It is
+/// matched to the recorded call that proposed it by handle when the history is read.
+/// </summary>
+internal sealed record ConfirmationPayload(string Handle, string Status, string? Result);
 
 /// <summary>
 /// The stored shape of a preference entry: a DELTA, so a null field is "this append said nothing about

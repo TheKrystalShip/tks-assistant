@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>The person a request or a turn is for, as the plugin has verified them.</summary>
@@ -16,11 +18,13 @@ public sealed record PluginPerson(string Subject, string DisplayName, object? Pr
 public sealed class PluginToolContext
 {
     private readonly Func<string, CancellationToken, Task> _progress;
+    private readonly ConfirmationBook _confirmations;
 
     internal PluginToolContext(
         PluginPerson person, string conversationId, string turnId, string callId, string tool,
-        Func<string, CancellationToken, Task> progress, CancellationToken cancellationToken)
+        Func<string, CancellationToken, Task> progress, ConfirmationBook confirmations, CancellationToken cancellationToken)
     {
+        _confirmations = confirmations;
         Person = person;
         ConversationId = conversationId;
         TurnId = turnId;
@@ -60,6 +64,37 @@ public sealed class PluginToolContext
     /// A report the harness no longer wants (the call already ended) is dropped.
     /// </summary>
     public Task ReportProgressAsync(string text) => _progress(text, CancellationToken);
+
+    /// <summary>
+    /// Proposes an action instead of taking it, for a tool whose profile class is <c>staged</c>. The
+    /// plugin holds <paramref name="execute"/> for the person who opened the turn; it runs only if that
+    /// person confirms, once, with the progress it reports reaching them as it happens. Return what this
+    /// gives back: the model reads that the action is waiting, the person is shown the proposal, and a
+    /// push notification goes out if they are not at a surface.
+    /// </summary>
+    /// <param name="verb">What the action does, as every surface names it: <c>restart</c>, <c>back up</c>.</param>
+    /// <param name="subject">What the action is about; the question reads "Verb subject?".</param>
+    /// <param name="summary">A sentence the person decides on.</param>
+    /// <param name="execute">Carries the action out when the person confirms. It must check what the confirming person may do.</param>
+    /// <param name="target">What the outcome names once the action has run; <paramref name="subject"/> when absent.</param>
+    /// <param name="lifetime">How long the proposal waits; <see cref="AssistantPluginOptions.ConfirmationLifetime"/> when absent.</param>
+    /// <param name="runsFromNotification">
+    /// Whether a push notification's Confirm button may run it. A button presents no session, so an
+    /// action that runs only with a credential the confirming person presents sets this false; its
+    /// button then explains and takes nothing, and Cancel still works.
+    /// </param>
+    public PluginToolResult Stage(
+        string verb, string subject, string summary, Func<StagedRun, Task<StagedResult>> execute,
+        string? target = null, TimeSpan? lifetime = null, bool runsFromNotification = true)
+    {
+        var pending = _confirmations.Hold(
+            Person, ConversationId, verb, subject, target ?? subject, summary, execute, lifetime, runsFromNotification);
+        return new PluginToolResult
+        {
+            Text = $"Proposed: {summary} It has not run, and runs only if the person confirms it.",
+            Pending = pending,
+        };
+    }
 }
 
 /// <summary>What a tool answers.</summary>
@@ -76,6 +111,9 @@ public sealed record PluginToolResult
 
     /// <summary>Whether the turn ends after the round this call belongs to (the harness ends it once every result of the round says so).</summary>
     public bool Terminate { get; init; }
+
+    /// <summary>The action the call proposed (<see cref="PluginToolContext.Stage"/>); the harness records it with the call.</summary>
+    public PendingConfirmation? Pending { get; init; }
 
     /// <summary>A result the model reads as <paramref name="text"/>, with an optional card.</summary>
     public static PluginToolResult Ok(string text, JsonElement? card = null) => new() { Text = text, Card = card };

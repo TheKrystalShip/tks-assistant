@@ -149,6 +149,7 @@ internal sealed class PluginFixture : IAsyncDisposable
                 ["Assistant:HarnessAddress"] = "http://harness.test",
                 ["Assistant:PluginKey"] = PluginKey,
                 ["Assistant:Directory"] = PluginDirectory,
+                ["Assistant:DataDirectory"] = Path.Combine(Root, "data"),
             });
             builder.Services.AddHttpClient<HarnessClient>().ConfigurePrimaryHttpMessageHandler(() => Gate);
             builder.Services.Configure<AssistantPluginOptions>(options =>
@@ -156,6 +157,10 @@ internal sealed class PluginFixture : IAsyncDisposable
                 options.RegistrationRetryInitial = TimeSpan.FromMilliseconds(20);
                 options.RegistrationRetryMax = TimeSpan.FromMilliseconds(100);
                 options.ReattachDelay = TimeSpan.FromMilliseconds(10);
+
+                // Timers never fire inside a test; a test drives the sweeps it is about.
+                options.ConfirmationSweepInterval = TimeSpan.FromHours(1);
+                options.Push.PollSeconds = 3600;
             });
             services?.Invoke(builder.Services);
         });

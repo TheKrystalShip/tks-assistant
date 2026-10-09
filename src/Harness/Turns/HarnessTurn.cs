@@ -54,6 +54,22 @@ internal enum CallOutcome
     Closed,
 }
 
+/// <summary>
+/// A numbered log of SSE frames that a reader follows from a position: a turn's, or a person's events.
+/// <see cref="TurnStream"/> writes any of them.
+/// </summary>
+internal interface IFrameLog
+{
+    /// <summary>Registers a reader; disposing it detaches.</summary>
+    IDisposable Attach();
+
+    /// <summary>The frames after <paramref name="after"/>, with a gap when some were dropped.</summary>
+    LogRead Read(long after);
+
+    /// <summary>The seq of the latest frame, or 0 when there is none.</summary>
+    long LastSeq { get; }
+}
+
 /// <summary>A call the model made to one of the plugin's tools, waiting for the plugin's answer.</summary>
 internal sealed class ToolCall(string id, string tool, JsonElement arguments, TimeSpan timeout)
 {
@@ -90,7 +106,7 @@ internal sealed class ToolCall(string id, string tool, JsonElement arguments, Ti
 /// grace passes; attaching again within it keeps the turn.
 /// </para>
 /// </remarks>
-internal sealed class HarnessTurn : IDisposable
+internal sealed class HarnessTurn : IFrameLog, IDisposable
 {
     private readonly Lock _gate = new();
     private readonly List<LoggedFrame> _log = [];
@@ -104,6 +120,7 @@ internal sealed class HarnessTurn : IDisposable
     private bool _finished;
     private bool _terminal;
     private int _listeners;
+    private int _staged;
     private CancellationTokenSource? _grace;
 
     public HarnessTurn(string id, string plugin, TurnRequest request, RegisteredProfile profile, HarnessOptions options, ILogger logger)
@@ -141,6 +158,12 @@ internal sealed class HarnessTurn : IDisposable
     public int Listeners
     {
         get { lock (_gate) return _listeners; }
+    }
+
+    /// <summary>How many proposals the turn's tools have left waiting on the person.</summary>
+    public int Staged
+    {
+        get { lock (_gate) return _staged; }
     }
 
     // ---- the log ------------------------------------------------------------------------------
@@ -333,7 +356,17 @@ internal sealed class HarnessTurn : IDisposable
         return call;
     }
 
-    /// <summary>Takes the plugin's answer to a call.</summary>
+    /// <summary>The tool the call named, or null when the turn has no such call.</summary>
+    public string? ToolOf(string callId)
+    {
+        lock (_gate)
+            return _calls.TryGetValue(callId, out var call) ? call.Tool : null;
+    }
+
+    /// <summary>
+    /// Takes the plugin's answer to a call. A proposal it carries is counted before the model reads the
+    /// answer, so the reply review that follows knows the turn left something waiting.
+    /// </summary>
     public CallOutcome Answer(string callId, ToolResultPost post)
     {
         ToolCall call;
@@ -344,11 +377,21 @@ internal sealed class HarnessTurn : IDisposable
             if (call.State != CallState.Pending)
                 return CallOutcome.Closed;
             call.State = CallState.Answered;
+            if (post.Pending is not null)
+                _staged++;
         }
 
-        call.Result.TrySetResult(new ToolOutput(post.Text ?? "", post.Card, post.IsError, post.Terminate, post.DurationMs));
+        call.Result.TrySetResult(new ToolOutput(
+            post.Text ?? "", post.Card, post.IsError, post.Terminate, post.DurationMs, PendingOf(post.Pending)));
         return CallOutcome.Accepted;
     }
+
+    /// <summary>The loop's form of a descriptor a plugin posted.</summary>
+    internal static Llm.Models.PendingConfirmation? PendingOf(Agent.Contracts.PendingConfirmation? pending) =>
+        pending is null
+            ? null
+            : new Llm.Models.PendingConfirmation(
+                pending.Handle, pending.Verb, pending.Subject, pending.Target ?? "", pending.Summary ?? "", pending.ExpiresAt);
 
     /// <summary>Takes a progress report on a call, which restarts the call's idle clock.</summary>
     public CallOutcome Progress(string callId, string text)

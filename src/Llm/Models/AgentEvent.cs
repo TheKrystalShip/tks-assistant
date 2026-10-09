@@ -68,7 +68,8 @@ public sealed record AgentEvent(
     long TurnId = 0,
     bool ToolIsError = false,
     long ToolDurationMs = 0,
-    bool ToolRefused = false)
+    bool ToolRefused = false,
+    PendingConfirmation? ToolPending = null)
 {
     public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
@@ -79,12 +80,13 @@ public sealed record AgentEvent(
     // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), raw JSON carried untouched.
     // `isError` marks a call that failed or was not run (ToolOutput.IsError). `durationMs` is how long the
     // dispatch took; 0 for a call that was refused without running. `refused` marks a call the turn's gate
-    // turned away: the model reads the refusal as the result, and it is not an error of the tool.
+    // turned away: the model reads the refusal as the result, and it is not an error of the tool. `pending`
+    // is the action the call proposed and left waiting on a person (ToolOutput.Pending).
     public static AgentEvent ToolResult(
         Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false,
-        long durationMs = 0, bool refused = false) =>
+        long durationMs = 0, bool refused = false, PendingConfirmation? pending = null) =>
         new(AgentEventKind.ToolResult, ToolName: tool, ToolSummary: summary, ToolCallId: id, ToolData: data,
-            ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused);
+            ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused, ToolPending: pending);
 
     /// <summary>
     /// The terminal success event: the full reply, the producing call's token usage (if any), and the

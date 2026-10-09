@@ -179,6 +179,71 @@ public sealed class ProfileReplyReviewTests
         Review(Profile())("It listens on 27015 and timed out after 30000 ms.").Should().Be(ReplyReview.Accept);
     }
 
+    private static Func<string, ReplyReview> Staging(int staged, bool spoken = false, ActionClaimGuard? claims = null) =>
+        ProfileReplyReview.Create(
+            Profile(claims: claims ?? Claims), "stop the server", () => true, staged: () => staged, spoken: spoken);
+
+    [Fact]
+    public void AReplyThatSaysNothingOfAProposal_IsAmendedWithTheNoteThatItHasNotRun()
+    {
+        using var turn = ProfileReplyReview.BeginTurn("stop the server");
+
+        var verdict = Staging(1)("Done. I stopped the server.");
+
+        verdict.WantsRetry.Should().BeFalse();
+        verdict.Amendment.Should().Be(PendingConfirmationNote.For(1));
+    }
+
+    [Fact]
+    public void AReplyThatAlreadyAsksForConfirmation_IsLeftAlone()
+    {
+        using var turn = ProfileReplyReview.BeginTurn("stop the server");
+
+        Staging(2)("I've proposed both; confirm them to go ahead.").Should().Be(ReplyReview.Accept);
+    }
+
+    [Fact]
+    public void ATurnThatProposedNothing_NeverGetsTheNote()
+    {
+        using var turn = ProfileReplyReview.BeginTurn("hi");
+
+        Staging(0)("Hello there.").Should().Be(ReplyReview.Accept);
+    }
+
+    [Fact]
+    public void AVerdictThatSendsTheTurnRoundAgain_IsNotNoted_TheNextReplyIs()
+    {
+        using var turn = ProfileReplyReview.BeginTurn("p");
+        MeasuredValues.Note("Configured port: 27015/udp");
+        var review = ProfileReplyReview.Create(Profile(), "p", () => true, staged: () => 1);
+
+        review("It listens on 21075.").WantsRetry.Should().BeTrue();
+
+        var second = review("It listens on 27015.");
+        second.Amendment.Should().Contain("has not run yet");
+    }
+
+    [Fact]
+    public void AnAmendmentTheGuardsMake_AndTheNote_AreBothAppended_WithoutRepeatingEitherOne()
+    {
+        using var turn = ProfileReplyReview.BeginTurn("how is the port?");
+        MeasuredValues.Note("Configured port: 27015/udp");
+        var review = ProfileReplyReview.Create(Profile(), "p", () => true, staged: () => 1);
+
+        review("It listens on 21075.");
+        var verdict = review("It listens on 21075.");
+
+        verdict.Amendment.Should().StartWith(FabricatedFigureClaim.Correction).And.EndWith(PendingConfirmationNote.For(1));
+    }
+
+    [Fact]
+    public void TheNoteIsWordedForSpeechWhenTheReplyIsSpoken()
+    {
+        using var turn = ProfileReplyReview.BeginTurn("stop the server");
+
+        Staging(1, spoken: true)("Done.").Amendment.Should().Be(PendingConfirmationNote.For(1, spoken: true));
+    }
+
     [Fact]
     public async Task TheMeasuringDispatcher_NotesNothing_WhenTheToolThrows()
     {

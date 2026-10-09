@@ -236,11 +236,11 @@ public class LlmAgent : ILlmAgent
                         // re-scaffold the §5·a tool.result (summary + card) from history.
                         trajectory.Add(new RecordedToolCall(
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
-                            outputs[i].IsError));
+                            outputs[i].IsError, outputs[i].Pending));
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
-                            outputs[i].DurationMs, outputs[i].Refused);
+                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending);
                     }
 
                     // A round whose every result says the turn is over ends it here: the tools' results
@@ -565,7 +565,7 @@ public class LlmAgent : ILlmAgent
             return new ToolExecution(
                 output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                output.Data, output.IsError, output.Terminate);
+                output.Data, output.IsError, output.Terminate, Pending: output.Pending);
         }));
     }
 
@@ -645,7 +645,7 @@ public class LlmAgent : ILlmAgent
     // (ToolOutput.Data), index-aligned to its call by Task.WhenAll's input-order guarantee.
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
-        bool Refused = false);
+        bool Refused = false, PendingConfirmation? Pending = null);
 
     /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
     private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)

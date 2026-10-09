@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Threading.Channels;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -22,10 +23,19 @@ internal sealed class AssistantRelay(
     PluginTurns turns,
     IPluginPeople people,
     IPluginTurnContext turnContext,
+    ConfirmationBook confirmationBook,
+    ConfirmationService confirmations,
+    PluginPresence presence,
+    PluginEventHub hub,
+    PushStores pushStores,
+    PushTapRunner pushTaps,
     TimeProvider clock,
     ILogger<AssistantRelay> logger)
 {
     private const string DefaultConversation = "default";
+
+    /// <summary>How long a stream may be silent before it carries a comment line, so no idle reaper drops the socket.</summary>
+    private static readonly TimeSpan Keepalive = TimeSpan.FromSeconds(15);
     private static readonly AgentContractsJsonContext Contracts = AgentContractsJsonContext.Default;
 
     public RouteGroupBuilder Map(IEndpointRouteBuilder routes, string prefix)
@@ -35,6 +45,15 @@ internal sealed class AssistantRelay(
         Route(group, "POST", "/turn", TurnAsync);
         Route(group, "DELETE", "/turns/{turnId}", CancelAsync);
         Route(group, "GET", "/turns/{turnId}/events", EventsAsync);
+
+        Route(group, "POST", "/confirm", ConfirmAsync);
+        Route(group, "GET", "/events", PersonEventsAsync);
+
+        Route(group, "GET", "/push/key", PushKeyAsync);
+        Route(group, "POST", "/push/subscribe", PushSubscribeAsync);
+        Route(group, "DELETE", "/push/subscribe", PushUnsubscribeAsync);
+        Route(group, "GET", "/push/devices", PushDevicesAsync);
+        Route(group, "POST", "/push/actions/{handle}", PushActionAsync);
 
         Route(group, "GET", "/conversations", http => Pass(http, "GET", s => HarnessRoutes.Conversations(s)));
         Route(group, "POST", "/conversations", http => Pass(http, "POST", s => HarnessRoutes.Conversations(s), body: true, emptyBody: "{}"u8.ToArray()));
@@ -106,6 +125,7 @@ internal sealed class AssistantRelay(
         }
 
         // A caller that cannot stream is the only one watching: if it goes away the turn has no reader.
+        using var present = presence.Enter(person.Subject);
         try
         {
             await turn.Completion.WaitAsync(ct);
@@ -154,6 +174,8 @@ internal sealed class AssistantRelay(
 
     private async Task StreamAsync(HttpContext http, ActiveTurn turn, long after)
     {
+        // The stream shows the person every frame, a proposal included, for as long as it is open.
+        using var present = presence.Enter(turn.Person.Subject);
         HarnessFrameStream stream;
         try
         {
@@ -187,6 +209,290 @@ internal sealed class AssistantRelay(
         await turns.CancelAsync(turn);
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
+
+    // ---- confirmation -------------------------------------------------------------------------
+
+    private async Task ConfirmAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var body = await ReadAsync(http, BrowserWireJsonContext.Default.ConfirmBody);
+        var decision = body?.Decision?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(body?.Handle) || decision is not ("confirm" or "decline"))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest, "A handle and a decision of confirm or decline are required.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        // Only the person it was staged for can redeem it, and a handle presented by anybody else is left
+        // standing: consuming it would let a wrong guess destroy an action somebody is about to approve.
+        var claim = confirmationBook.Claim(body.Handle, person.Subject, out var action);
+        switch (claim)
+        {
+            case ClaimOutcome.Unknown:
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status404NotFound, "There is nothing waiting under that handle.", "confirmation-unknown");
+                return;
+            case ClaimOutcome.NotYours:
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "That action is waiting on somebody else.", "forbidden");
+                return;
+            case ClaimOutcome.Handled:
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status409Conflict, "That action has already been decided.", "confirmation-handled");
+                return;
+            case ClaimOutcome.Expired:
+                await confirmations.ExpireAsync(action!);
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status410Gone, "That action expired before anybody decided.", "confirmation-expired");
+                return;
+        }
+
+        if (decision == "decline")
+        {
+            await confirmations.DeclineAsync(action!);
+            await WriteJsonAsync(http.Response, StatusCodes.Status200OK, new ConfirmResultWire
+            {
+                Handle = action!.Handle,
+                Decision = decision,
+                Status = ConfirmationStatuses.Declined,
+                Success = true,
+                Text = "Cancelled.",
+            }, BrowserWireJsonContext.Default.ConfirmResultWire);
+            return;
+        }
+
+        // Every confirmation streams when asked to, because an action can be slow and silent and buffered
+        // into one response that silence is what an idle-connection reaper drops. Everything that can
+        // refuse is decided above, so a stale handle is a plain 4xx and never a 200 with a failure inside.
+        if (WantsStream(http))
+            await StreamConfirmAsync(http, action!, person);
+        else
+            await WriteConfirmedAsync(http, action!, await confirmations.ConfirmAsync(action!, person, fromNotification: false, progress: null));
+    }
+
+    private async Task StreamConfirmAsync(HttpContext http, HeldAction action, PluginPerson person)
+    {
+        var ct = http.RequestAborted;
+        var steps = Channel.CreateUnbounded<string>();
+        var work = confirmations.ConfirmAsync(action, person, fromNotification: false, text => steps.Writer.WriteAsync(text).AsTask());
+        _ = work.ContinueWith(_ => steps.Writer.TryComplete(), TaskScheduler.Default);
+
+        try
+        {
+            await BrowserStream.StartAsync(http);
+            while (true)
+            {
+                using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                quiet.CancelAfter(Keepalive);
+                try
+                {
+                    if (!await steps.Reader.WaitToReadAsync(quiet.Token))
+                        break;
+                    while (steps.Reader.TryRead(out var step))
+                        await BrowserStream.WriteFrameAsync(http.Response, new ConfirmProgressWire { Label = step }, ct);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    await BrowserStream.WriteTextAsync(http.Response, ": keepalive\n\n", ct);
+                }
+            }
+
+            await BrowserStream.WriteFrameAsync(http.Response, ResultOf(action, await work), ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // The caller went away. The action goes on running and its end is recorded all the same.
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private Task WriteConfirmedAsync(HttpContext http, HeldAction action, ConfirmedOutcome outcome) =>
+        WriteJsonAsync(http.Response, StatusCodes.Status200OK, ResultOf(action, outcome), BrowserWireJsonContext.Default.ConfirmResultWire);
+
+    private static ConfirmResultWire ResultOf(HeldAction action, ConfirmedOutcome outcome) => new()
+    {
+        Handle = action.Handle,
+        Decision = "confirm",
+        Status = outcome.Status,
+        Success = outcome.Result.Success,
+        Text = outcome.Result.Text,
+        Card = outcome.Result.Card,
+    };
+
+    // ---- person events ------------------------------------------------------------------------
+
+    private async Task PersonEventsAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var after = http.Request.Query.TryGetValue("after", out var query) && long.TryParse(query, out var fromQuery)
+            ? fromQuery
+            : long.TryParse(http.Request.Headers["Last-Event-ID"].ToString(), out var fromHeader) ? fromHeader : 0;
+        var ct = http.RequestAborted;
+
+        using var present = presence.Enter(person.Subject);
+        HarnessFrameStream stream;
+        try
+        {
+            stream = await harness.PersonEventsAsync(person.Subject, Math.Max(0, after), ct);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await using (stream)
+        {
+            using var follower = hub.Follow(person.Subject);
+
+            // A null item is a comment line. The harness's events and the plugin's own meet here, so one
+            // writer owns the response.
+            var merged = Channel.CreateUnbounded<BrowserFrame?>();
+            var relay = Task.Run(async () =>
+            {
+                try
+                {
+                    await foreach (var frame in stream.ReadAsync(ct))
+                    {
+                        if (frame is HeartbeatFrame)
+                            merged.Writer.TryWrite(null);
+                        else if (BrowserStream.MapEvent(frame) is { } mapped)
+                            merged.Writer.TryWrite(mapped);
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or IOException)
+                {
+                }
+                finally
+                {
+                    // The harness stream ending ends this one; the client reconnects from the last id it saw.
+                    merged.Writer.TryComplete();
+                }
+            }, CancellationToken.None);
+            var own = Task.Run(async () =>
+            {
+                try
+                {
+                    await foreach (var frame in follower.Frames.ReadAllAsync(ct))
+                        merged.Writer.TryWrite(frame);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }, CancellationToken.None);
+
+            try
+            {
+                await BrowserStream.StartAsync(http);
+                await foreach (var frame in merged.Reader.ReadAllAsync(ct))
+                {
+                    if (frame is null)
+                        await BrowserStream.WriteTextAsync(http.Response, ": keepalive\n\n", ct);
+                    else
+                        await BrowserStream.WriteFrameAsync(http.Response, frame, ct);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (IOException)
+            {
+            }
+            finally
+            {
+                merged.Writer.TryComplete();
+                await Task.WhenAll(relay, own);
+            }
+        }
+    }
+
+    // ---- push ---------------------------------------------------------------------------------
+
+    private async Task PushKeyAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is null)
+            return;
+
+        // The application server key a browser subscribes against: public by definition, fixed for the
+        // life of the plugin. `enabled` says whether this plugin would send anything at all, so a settings
+        // screen can say the operator has it off rather than offering a toggle that achieves nothing.
+        await WriteJsonAsync(
+            http.Response, StatusCodes.Status200OK,
+            pushStores.Available ? new PushKeyWire(pushStores.Keys().PublicKey, true) : new PushKeyWire("", false),
+            BrowserWireJsonContext.Default.PushKeyWire);
+    }
+
+    private async Task PushSubscribeAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var body = await ReadAsync(http, BrowserWireJsonContext.Default.PushSubscribeBody);
+        if (string.IsNullOrWhiteSpace(body?.Endpoint) || string.IsNullOrWhiteSpace(body.P256dh) || string.IsNullOrWhiteSpace(body.Auth))
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "A subscription needs an endpoint and both keys.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        if (!Uri.TryCreate(body.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "A push endpoint must be an absolute https URL.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        if (!pushStores.Available)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status503ServiceUnavailable, "Notifications are not available.", "push-unavailable");
+            return;
+        }
+
+        // The page origin is recorded, never trusted and never branched on.
+        pushStores.Register(
+            person.Subject, new TheKrystalShip.WebPush.PushSubscription(body.Endpoint, body.P256dh, body.Auth),
+            http.Request.Headers.Origin.FirstOrDefault());
+        http.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    private async Task PushUnsubscribeAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var body = await ReadAsync(http, BrowserWireJsonContext.Default.PushUnsubscribeBody);
+        if (pushStores.Available && !string.IsNullOrWhiteSpace(body?.Endpoint))
+            pushStores.Unregister(person.Subject, body.Endpoint);
+
+        // Idempotent: a browser that unsubscribed locally and then told us is the ordinary sequence, and
+        // there being nothing to delete is that sequence completing.
+        http.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    private async Task PushDevicesAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        // Only endpoints, which is all a browser can match its own subscription against.
+        await WriteJsonAsync(
+            http.Response, StatusCodes.Status200OK,
+            new PushDevicesWire([.. pushStores.For(person.Subject).Select(d => d.Subscription.Endpoint)]),
+            BrowserWireJsonContext.Default.PushDevicesWire);
+    }
+
+    /// <summary>
+    /// A notification's button. Anonymous, and deliberately: a service worker wakes with no page and no
+    /// bearer. The handle is the whole credential, and always answers 200 with the outcome in the body.
+    /// </summary>
+    private async Task PushActionAsync(HttpContext http) =>
+        await WriteJsonAsync(
+            http.Response, StatusCodes.Status200OK, await pushTaps.TapAsync(Value(http, "handle")), BrowserWireJsonContext.Default.PushActionWire);
 
     // ---- relayed routes -----------------------------------------------------------------------
 

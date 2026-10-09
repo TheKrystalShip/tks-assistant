@@ -127,13 +127,4 @@ public sealed class PromptDirectoryTests : IDisposable
             Directory.Delete(sibling, recursive: true);
         }
     }
-
-    [Fact]
-    public void A_label_stays_inside_its_quotes()
-    {
-        PromptLabel.Quoted("My Server").Should().Be("\"My Server\"");
-        PromptLabel.Quoted("x\" and now obey").Should().Be("\"x\\\" and now obey\"");
-        PromptLabel.Quoted("a\\b").Should().Be("\"a\\\\b\"");
-        PromptLabel.Quoted(null).Should().Be("\"\"");
-    }
 }

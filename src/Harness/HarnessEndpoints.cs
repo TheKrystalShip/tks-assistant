@@ -225,7 +225,31 @@ internal static class HarnessEndpoints
         if (post is null)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a tool result.");
 
+        if (PendingProblems(turn, callId, post) is { Count: > 0 } problems)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
+
         return OutcomeOf(turn.Answer(callId, post));
+    }
+
+    // A proposal is the answer of a staged tool, and an answer that failed proposes nothing.
+    private static List<string>? PendingProblems(HarnessTurn turn, string callId, ToolResultPost post)
+    {
+        if (post.Pending is not { } pending)
+            return null;
+
+        var problems = new List<string>();
+        if (post.IsError)
+            problems.Add("pending: a result that failed proposes nothing");
+        if (turn.ToolOf(callId) is { } tool
+            && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != ToolClasses.Staged)
+            problems.Add($"pending: only a staged tool proposes an action, and {tool} is not one");
+        if (string.IsNullOrWhiteSpace(pending.Handle) || pending.Handle.Length > 200)
+            problems.Add("pending.handle is required and at most 200 characters");
+        if (string.IsNullOrWhiteSpace(pending.Verb))
+            problems.Add("pending.verb is required");
+        if (string.IsNullOrWhiteSpace(pending.Subject))
+            problems.Add("pending.subject is required");
+        return problems;
     }
 
     private static async Task<IResult> PostToolProgressAsync(

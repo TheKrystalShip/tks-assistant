@@ -89,6 +89,8 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `DELETE /people/{subject}/conversations/{id}` | hide a conversation; `204` |
 | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` | rate a turn; `204` |
 | `POST /people/{subject}/conversations/{id}/compact` | compact a conversation now |
+| `POST /people/{subject}/conversations/{id}/confirmations/{handle}` | record how a proposal ended (§6.1); `204` |
+| `GET /people/{subject}/events?after=<seq>` | a person's event stream (§9.1) |
 | `GET /people/{subject}/memories` | a person's memories, from every plugin (§10) |
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
@@ -237,6 +239,7 @@ line and its in-band `type`, which are equal.
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given |
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
+| `tool.confirmation` | `callId`, `tool`, `confirmation` | the call proposed an action and left it waiting on the person (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the plugin sent |
 | `turn.final` | `text`, `usage?`, `recordId` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded |
 | `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed` or `cancelled` |
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
@@ -290,8 +293,8 @@ answers with `POST /turns/{turnId}/tools/{callId}`:
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
-- A pending confirmation travels in `text` and `card` like any result; the harness holds nothing it
-  cannot evaluate.
+- **`pending`** is the action the call proposed and left waiting on the person (§6.1). Only a tool whose
+  profile class is `staged` may send one.
 - A second answer to a call, or an answer to one that timed out or whose turn ended, is
   `409 call-closed`. An unknown call is `404 call-unknown`.
 
@@ -305,6 +308,47 @@ frame is `tool.failed`, and the call is closed.
 
 `GET /turns/{turnId}/pending` answers `{ "calls": [ { callId, tool, arguments, secondsRemaining } ] }`:
 the calls the turn is waiting on, so a plugin that restarted mid-turn can answer them.
+
+### 6.1 Proposals
+
+A staged tool does not act: the plugin holds the action and its executor, and the tool's result carries
+a descriptor of what is waiting.
+
+```json
+{ "text": "Proposed: stop the Ketchup server. It has not run.",
+  "pending": { "handle": "<32 hex>", "verb": "stop", "subject": "Ketchup", "target": "Ketchup",
+               "summary": "Stop the Ketchup server.", "expiresAt": "2026-10-09T14:13:00Z" } }
+```
+
+`handle` names the held action at the plugin and `expiresAt` is when the proposal lapses; `verb`,
+`subject`, `target` and `summary` are the words a surface shows. **The harness never holds the action
+and never evaluates it**: it records the descriptor and nothing more, so it needs no path into a plugin
+outside a turn. A result that sets `isError` proposes nothing, and a descriptor with no `handle`, `verb`
+or `subject`, or from a tool that is not `staged`, is `400 bad-request` (the call stays open to be
+answered again).
+
+What the harness does with a descriptor:
+
+- Stores it with the turn's recorded call, so the transcript shows the proposal (`confirmation` on the
+  history tool, §9).
+- Sends `tool.confirmation` on the turn's stream right after the call's `tool.success`, and
+  `confirmation.pending` on the person's event stream (§9.1), so surfaces that are not on the turn see it.
+- Counts it. A reply that ends the turn without saying something is waiting on the person is given a
+  closing note that the action has not run, so a reply cannot leave the person believing it did. The
+  note is worded for the ear when the turn asked for a voice style.
+
+`POST /people/{subject}/conversations/{id}/confirmations/{handle}` records how a proposal ended, with
+`{ status, result? }`: `status` is `confirmed` (it ran), `declined`, `expired` or `failed` (it was
+confirmed and running it failed), and `result` is what the person was told. It answers `204`, and an
+unrecognised `status` is `400`. The history then shows `resolution: { status, result?, at }` on the
+call's `confirmation`, the latest ending standing, and the person's event stream carries
+`confirmation.resolved`. The record is matched to the call by handle when the history is read, so a
+proposal may end while the turn that made it is still running. A proposal with no recorded ending whose
+`expiresAt` has passed reads as `resolution: { status: "expired", at: <expiresAt> }` in the history, so
+a plugin that restarted and lost its proposals does not leave them waiting; a recorded ending always
+wins. The event stream carries `expiresAt` on `confirmation.pending`, and a reader compares it with its
+clock. Recording an ending is not activity in
+the conversation: it does not move the conversation up the list.
 
 ## 7 · Cancellation and disconnects
 
@@ -347,7 +391,31 @@ own, `title` is the first prompt shortened (`New chat` while there is none), and
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError,
-durationMs }], usage?, outcome }`.
+durationMs, confirmation? }], usage?, outcome }`. `confirmation` is the descriptor of a proposal the call
+made, with its `resolution` once it ended (§6.1).
+
+### 9.1 The person's event stream
+
+`GET /people/{subject}/events` is a Server-Sent Events stream of the conversation-level changes of one
+person under the calling plugin, so the several surfaces of one person stay in step. It is written like a
+turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules, from the events after
+`?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves.
+
+| Frame | Fields | Raised when |
+|---|---|---|
+| `conversation.started` | `conversationId` | a conversation was created (the start route, the `new` command) |
+| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |
+| `conversation.deleted` | `conversationId` | a conversation was hidden |
+| `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
+| `confirmation.pending` | `conversationId`, `confirmation` | a staged tool proposed an action (§6.1) |
+| `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a proposal ended (§6.1) |
+
+An event names what changed and carries no content beyond what a reader needs to decide what to read
+again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is
+dropped after `Harness:LogRetention`. A reader whose position is older than the log holds, or newer than
+anything in it because the harness restarted, is told with `log.gap { firstSeq }` and replayed what is
+held; it re-reads the conversation list. Nothing is promised for a reader that is not connected, so the
+stream is an optimisation and a surface without it is correct, only slower to notice.
 
 ## 10 · Memory
 
