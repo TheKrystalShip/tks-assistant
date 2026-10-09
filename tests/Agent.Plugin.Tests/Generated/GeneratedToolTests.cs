@@ -64,6 +64,30 @@ public class GeneratedToolTests
     }
 
     [Fact]
+    public void A_bound_the_type_already_holds_is_left_out_of_the_schema_and_a_map_is_an_object_of_text()
+    {
+        SampleCatalog.Bound.Parameters.GetRawText().Should().Be(
+            """{"type":"object","properties":{"offset":{"type":"integer","minimum":1},"run":{"type":"integer","minimum":0},"below":{"type":"integer","maximum":10},"rate":{"type":"number","minimum":0.5},"sources":{"type":"object","additionalProperties":{"type":"string"},"description":"Where each value was found."}}}""");
+    }
+
+    [Fact]
+    public async Task A_one_sided_range_is_enforced_on_the_side_it_names_and_a_map_is_read_as_text()
+    {
+        var read = await RunAsync(
+            new BoundThing(),
+            """{"offset":"3","run":0,"sources":{" ports ":" https://x.test ","max_players":8,"blank":"  ","gone":null}}""",
+            Writer);
+
+        read.IsError.Should().BeFalse();
+        read.Text.Should().Be("offset=3;run=0;below=-;rate=-;sources=max_players=8|ports=https://x.test");
+
+        (await RunAsync(new BoundThing(), """{"offset":0}""", Writer)).Text.Should().Be("offset takes a whole number of at least 1; got '0'.");
+        (await RunAsync(new BoundThing(), """{"below":11}""", Writer)).Text.Should().Be("below takes a whole number of at most 10; got '11'.");
+        (await RunAsync(new BoundThing(), """{"sources":"none"}""", Writer)).Text.Should().Be("sources takes an object of text values; got \"none\".");
+        (await RunAsync(new BoundThing(), """{"sources":{"ports":["a"]}}""", Writer)).Text.Should().Be("sources takes an object of text values; 'ports' is a list.");
+    }
+
+    [Fact]
     public void A_tool_that_takes_nothing_has_an_object_schema_with_no_properties()
     {
         SampleCatalog.Inner.Parameters.GetRawText().Should().Be("""{"type":"object","properties":{}}""");
@@ -275,7 +299,7 @@ public class GeneratedToolTests
         var declared = provider.GetRequiredService<ProfileDeclarations>().Tools.Select(t => t.Name).ToList();
 
         // The tools' Order first, then their file path, then their position in the file.
-        declared.Should().Equal("tag_thing", "inner_thing", "fail_in_ways", "search_things");
+        declared.Should().Equal("tag_thing", "inner_thing", "fail_in_ways", "bound_thing", "search_things");
         provider.GetServices<IPluginTool>().Select(t => t.Name).Should().BeEquivalentTo(declared);
     }
 }

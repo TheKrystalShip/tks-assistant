@@ -11,6 +11,9 @@ internal enum ArgKind
     Real,
     Flag,
     Choice,
+
+    /// <summary>An object of text values, keyed by text.</summary>
+    Map,
 }
 
 /// <summary>One argument of a tool, read from its argument record.</summary>
@@ -37,6 +40,10 @@ internal sealed class ArgInfo
 
     public long Min = long.MinValue;
     public long Max = long.MaxValue;
+
+    /// <summary>The smallest and largest value the member's own type holds; a bound equal to one of these is not written to the schema.</summary>
+    public long TypeMin = long.MinValue;
+    public long TypeMax = long.MaxValue;
     public double RealMin = double.MinValue;
     public double RealMax = double.MaxValue;
     public bool HasRange;

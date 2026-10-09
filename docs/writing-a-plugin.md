@@ -72,8 +72,10 @@ nullable member, or one with a default, is optional. A class with settable membe
 | `bool` | `boolean` | `true`, `false`, `"true"`, `"yes"`, ... |
 | an enum | `string` with `enum` | the member's name in snake case (or `[JsonStringEnumMemberName]`), matched without regard to case, spacing, hyphens or underscores |
 | `T[]`, `List<T>`, `IReadOnlyList<T>`, `IEnumerable<T>`, ... of the above | `array` | an array, or one string with commas |
+| `Dictionary<string, string>`, `IDictionary<...>`, `IReadOnlyDictionary<...>` | `object` of `string` values | an object; each key and value trimmed, a blank value left out, a number or boolean written out as text |
 
-`[Description]` on a member and `[Range]` on a number are carried into the schema. A name matches however
+`[Description]` on a member and `[Range]` on a number are carried into the schema. A bound equal to the
+type's own (`[Range(1, int.MaxValue)]` on an `int`) is not written, so it reads as "at least 1". A name matches however
 the model cases it (`goodOnly`, `GOOD_ONLY`), and an argument the tool does not take is ignored.
 
 An argument the model got wrong is answered with an error result that names the argument and what it

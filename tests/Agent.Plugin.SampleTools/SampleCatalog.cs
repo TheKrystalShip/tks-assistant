@@ -13,6 +13,8 @@ public static class SampleCatalog
 
     public static ProfileTool Fail => FailInWays.GeneratedDefinition();
 
+    public static ProfileTool Bound => BoundThing.GeneratedDefinition();
+
     /// <summary>Registers every tool of this assembly, as a plugin's <c>AddGeneratedTools()</c> does.</summary>
     public static IAssistantPluginBuilder Register(IAssistantPluginBuilder builder) => builder.AddGeneratedTools();
 }

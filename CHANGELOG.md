@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.12
+
+The generator reads two more shapes of argument. Nothing else changes.
+
+- **A bound the type already holds is left out of the schema.** `[Range(1, int.MaxValue)]` on an `int` is
+  `"minimum":1` alone, and `[Range(int.MinValue, 10)]` is `"maximum":10` alone, the way a catalog that
+  bounds one side writes it. A range with both bounds inside the type's is written as before.
+- **An object of text values is an argument.** `Dictionary<string, string>`, `IDictionary<string, string>`
+  and `IReadOnlyDictionary<string, string>` are `{"type":"object","additionalProperties":{"type":"string"}}`.
+  The reader trims each key and value, leaves a blank value out, writes a number or boolean out as its text
+  and skips a null; a value that is a list or an object is answered with a result naming the entry.
+
 ## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.11
 
 A new package: what a plugin tests itself with.

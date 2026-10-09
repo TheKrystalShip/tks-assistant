@@ -142,6 +142,8 @@ internal static class Emitter
                     + Real(arg.RealMin, "double.MinValue") + ", " + Real(arg.RealMax, "double.MaxValue") + ")";
             case ArgKind.Flag:
                 return "reader.Flag(" + name + ", " + required + ", " + description + ")";
+            case ArgKind.Map:
+                return "reader.TextMap(" + name + ", " + required + ", " + description + ")";
             default:
                 return "reader.Choice" + suffix + "(" + name + ", " + required + ", " + description + ", " + WireField(arg) + ")";
         }
@@ -173,7 +175,7 @@ internal static class Emitter
         {
             converted = arg.Kind switch
             {
-                ArgKind.Text or ArgKind.Flag => item,
+                ArgKind.Text or ArgKind.Flag or ArgKind.Map => item,
                 ArgKind.Whole => "checked((" + arg.TargetDisplay + ")" + item + ")",
                 ArgKind.Real => "(" + arg.TargetDisplay + ")" + item,
                 _ => ValueField(arg) + "[" + item + "]",
@@ -236,18 +238,24 @@ internal static class Emitter
                 return "{\"type\":\"boolean\"}";
             case ArgKind.Choice:
                 return "{\"type\":\"string\",\"enum\":[" + string.Join(",", arg.EnumWire.Select(JsonString)) + "]}";
+            case ArgKind.Map:
+                return "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"}}";
             case ArgKind.Real:
-                return arg.HasRange
-                    ? "{\"type\":\"number\",\"minimum\":" + arg.RealMin.ToString("R", CultureInfo.InvariantCulture)
-                        + ",\"maximum\":" + arg.RealMax.ToString("R", CultureInfo.InvariantCulture) + "}"
-                    : "{\"type\":\"number\"}";
+                return "{\"type\":\"number\""
+                    + Bound("minimum", arg.HasRange && arg.RealMin > double.MinValue, arg.RealMin.ToString("R", CultureInfo.InvariantCulture))
+                    + Bound("maximum", arg.HasRange && arg.RealMax < double.MaxValue, arg.RealMax.ToString("R", CultureInfo.InvariantCulture))
+                    + "}";
             default:
-                return arg.HasRange
-                    ? "{\"type\":\"integer\",\"minimum\":" + arg.Min.ToString(CultureInfo.InvariantCulture)
-                        + ",\"maximum\":" + arg.Max.ToString(CultureInfo.InvariantCulture) + "}"
-                    : "{\"type\":\"integer\"}";
+                return "{\"type\":\"integer\""
+                    + Bound("minimum", arg.HasRange && arg.Min > arg.TypeMin, arg.Min.ToString(CultureInfo.InvariantCulture))
+                    + Bound("maximum", arg.HasRange && arg.Max < arg.TypeMax, arg.Max.ToString(CultureInfo.InvariantCulture))
+                    + "}";
         }
     }
+
+    // A bound the member's type already holds is not part of the schema: [Range(1, int.MaxValue)] is "at least 1".
+    private static string Bound(string keyword, bool written, string value) =>
+        written ? ",\"" + keyword + "\":" + value : "";
 
     private static string WireField(ArgInfo arg) => "s_" + Identifier(arg.Member) + "_wire";
 

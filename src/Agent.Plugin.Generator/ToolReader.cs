@@ -195,6 +195,13 @@ internal static class ToolReader
         };
 
         var scalar = Unwrap(type);
+        if (IsTextMap(scalar))
+        {
+            arg.Kind = ArgKind.Map;
+            arg.TargetDisplay = "global::System.Collections.Generic.Dictionary<string, string>";
+            return arg;
+        }
+
         var element = ElementOf(scalar, out var isArray);
         if (element != null)
         {
@@ -220,6 +227,26 @@ internal static class ToolReader
         type is INamedTypeSymbol { IsGenericType: true } named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
             ? named.TypeArguments[0]
             : type;
+
+    // A dictionary of text to text: the one object shape an argument may take.
+    private static bool IsTextMap(ITypeSymbol type)
+    {
+        if (!(type is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 2 } named))
+            return false;
+
+        if (named.TypeArguments[0].SpecialType != SpecialType.System_String || named.TypeArguments[1].SpecialType != SpecialType.System_String)
+            return false;
+
+        switch (named.OriginalDefinition.ToDisplayString())
+        {
+            case "System.Collections.Generic.Dictionary<TKey, TValue>":
+            case "System.Collections.Generic.IDictionary<TKey, TValue>":
+            case "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>":
+                return true;
+            default:
+                return false;
+        }
+    }
 
     private static ITypeSymbol? ElementOf(ITypeSymbol type, out bool isArray)
     {
@@ -292,6 +319,8 @@ internal static class ToolReader
         arg.Kind = ArgKind.Whole;
         arg.Min = min;
         arg.Max = max;
+        arg.TypeMin = min;
+        arg.TypeMax = max;
     }
 
     private static void ApplyRange(ArgInfo arg, IPropertySymbol? property, IParameterSymbol? parameter)

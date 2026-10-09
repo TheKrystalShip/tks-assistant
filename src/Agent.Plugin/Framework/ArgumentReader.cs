@@ -80,6 +80,53 @@ public sealed class ArgumentReader(JsonElement arguments)
     public List<double>? Reals(string name, bool required, string? description, double min, double max) =>
         ListOf(name, required, description, "a list of numbers", token => ParseReal(name, token, min, max));
 
+    /// <summary>
+    /// An object of text values: each key and value trimmed, a blank value left out, a number or boolean
+    /// written out as its text and a null skipped.
+    /// </summary>
+    public Dictionary<string, string>? TextMap(string name, bool required, string? description)
+    {
+        if (Failed || !Find(name, out var value))
+        {
+            if (required && !Failed)
+                Missing(name, description, "an object of text values");
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            Fail($"{name} takes an object of text values; got {Describe(value)}.");
+            return null;
+        }
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in value.EnumerateObject())
+        {
+            string? text;
+            switch (entry.Value.ValueKind)
+            {
+                case JsonValueKind.String:
+                    text = entry.Value.GetString();
+                    break;
+                case JsonValueKind.Number:
+                case JsonValueKind.True:
+                case JsonValueKind.False:
+                    text = entry.Value.GetRawText();
+                    break;
+                case JsonValueKind.Null:
+                    continue;
+                default:
+                    Fail($"{name} takes an object of text values; '{entry.Name}' is {Describe(entry.Value)}.");
+                    return null;
+            }
+
+            if (entry.Name.Trim() is { Length: > 0 } key && text?.Trim() is { Length: > 0 } trimmed)
+                map[key] = trimmed;
+        }
+
+        return map;
+    }
+
     /// <summary>A boolean: <c>true</c> or <c>false</c>, written as a boolean or as text.</summary>
     public bool? Flag(string name, bool required, string? description)
     {

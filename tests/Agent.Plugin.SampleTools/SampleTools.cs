@@ -116,3 +116,22 @@ public sealed partial class FailInWays(ILogger<FailInWays> logger) : AssistantTo
         }
     }
 }
+
+/// <summary>A tool with a bound on one side only and an object of text values.</summary>
+[AssistantTool("bound_thing", ToolClass.Read)]
+[Description("Reads from an offset.")]
+public sealed partial class BoundThing : AssistantTool<BoundThing.Args, SamplePrincipal>
+{
+    public sealed record Args(
+        [property: Range(1, int.MaxValue)] int? Offset = null,
+        [property: Range(0, int.MaxValue)] int? Run = null,
+        [property: Range(int.MinValue, 10)] int? Below = null,
+        [property: Range(0.5, double.MaxValue)] double? Rate = null,
+        [property: Description("Where each value was found.")] IReadOnlyDictionary<string, string>? Sources = null);
+
+    protected override ValueTask<ToolResult> RunAsync(Args args, ToolCall<SamplePrincipal> call) =>
+        ValueTask.FromResult(ToolResult.Ok(
+            $"offset={args.Offset?.ToString() ?? "-"};run={args.Run?.ToString() ?? "-"};below={args.Below?.ToString() ?? "-"};"
+            + $"rate={args.Rate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"};"
+            + $"sources={(args.Sources is null ? "-" : string.Join("|", args.Sources.OrderBy(s => s.Key).Select(s => $"{s.Key}={s.Value}")))}"));
+}

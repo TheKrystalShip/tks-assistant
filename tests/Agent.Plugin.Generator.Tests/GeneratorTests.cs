@@ -182,7 +182,8 @@ public class GeneratorTests
 
     [Theory]
     [InlineData("DateTime When")]
-    [InlineData("Dictionary<string, string> Pairs")]
+    [InlineData("Dictionary<string, int> Pairs")]
+    [InlineData("Dictionary<int, string> Pairs")]
     [InlineData("Inner Nested")]
     [InlineData("List<bool> Flags")]
     public void An_argument_that_cannot_be_read_from_json_fails_the_build_and_names_it(string member)
