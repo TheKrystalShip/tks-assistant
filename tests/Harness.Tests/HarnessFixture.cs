@@ -45,10 +45,12 @@ internal sealed class FakeTopology : IBackendTopology
     }
 }
 
-/// <summary>A clock that stands still.</summary>
+/// <summary>A clock that stands still, in UTC wherever the tests run.</summary>
 internal sealed class FixedClock : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => new(2026, 10, 9, 14, 3, 0, TimeSpan.Zero);
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 }
 
 /// <summary>
