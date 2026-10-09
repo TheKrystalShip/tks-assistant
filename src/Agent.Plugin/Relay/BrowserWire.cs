@@ -32,6 +32,14 @@ internal sealed record TextDeltaWire : BrowserFrame
     public string Text { get; set; } = "";
 }
 
+/// <summary>One spoken sentence of a turn that asked to be read aloud; <see cref="Data"/> is base64 audio of <see cref="Mime"/>.</summary>
+internal sealed record AudioDeltaWire : BrowserFrame
+{
+    public override string Type => "audio.delta";
+    public string Mime { get; set; } = "";
+    public string Data { get; set; } = "";
+}
+
 internal sealed record ThinkingDeltaWire : BrowserFrame
 {
     public override string Type => "thinking.delta";
@@ -249,6 +257,12 @@ internal sealed record TurnBody
     public string? ConversationId { get; set; }
     public string? MessageId { get; set; }
     public string? Style { get; set; }
+
+    /// <summary>Whether the reply is read aloud as it is written, as <c>audio.delta</c> frames.</summary>
+    public bool? Speak { get; set; }
+
+    /// <summary><c>wav</c> (the default) or <c>pcm</c> (24 kHz mono 16-bit, for a voice channel).</summary>
+    public string? SpeechFormat { get; set; }
 }
 
 /// <summary>The body of <c>POST /commands/{name}</c>.</summary>
@@ -290,6 +304,7 @@ internal sealed record ToolList
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(TurnStartedWire))]
 [JsonSerializable(typeof(TextDeltaWire))]
+[JsonSerializable(typeof(AudioDeltaWire))]
 [JsonSerializable(typeof(ThinkingDeltaWire))]
 [JsonSerializable(typeof(CompactingWire))]
 [JsonSerializable(typeof(ToolStartWire))]

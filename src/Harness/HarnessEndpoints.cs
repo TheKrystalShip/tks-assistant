@@ -14,6 +14,7 @@ using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
@@ -91,6 +92,7 @@ internal static class HarnessEndpoints
         routes.MapMemory();
         routes.MapCommands();
         routes.MapStatus();
+        routes.MapSpeech();
     }
 
     // ---- profiles -----------------------------------------------------------------------------
@@ -100,6 +102,7 @@ internal static class HarnessEndpoints
         HttpContext http,
         [FromServices] ProfileRegistry registry,
         [FromServices] ProfileWarmer warmer,
+        [FromServices] SpeechService speech,
         [FromServices] ILogger<ProfileRegistry> logger)
     {
         if (!string.Equals(plugin, PluginAuthentication.PluginOf(http), StringComparison.Ordinal))
@@ -112,7 +115,7 @@ internal static class HarnessEndpoints
         Registration registration;
         try
         {
-            registration = registry.Register(plugin, profile);
+            registration = registry.Register(plugin, profile, await speech.ProblemsAsync(profile, http.RequestAborted));
         }
         catch (AssistantTextUnavailableException ex)
         {
@@ -186,6 +189,8 @@ internal static class HarnessEndpoints
             problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
         if (string.IsNullOrWhiteSpace(request.Prompt))
             problems.Add("prompt is required");
+        if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
+            problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
         return problems;
     }
 

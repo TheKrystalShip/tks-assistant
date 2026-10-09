@@ -47,6 +47,9 @@ public sealed record PluginProfile
     /// <summary>The data the harness's reply guards and per-message gate are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 
+    /// <summary>The voice and the fixed vocabulary of the plugin's speech; absent leaves both to the harness's defaults.</summary>
+    public ProfileSpeech? Speech { get; set; }
+
     /// <summary>
     /// A SHA-256, in lowercase hex, of the profile's canonical form: the profile serialized with this
     /// contract, then written compact with every object's properties in ordinal order at every depth

@@ -24,6 +24,17 @@ public interface IPluginTurnContext
     ValueTask<IReadOnlyList<ContextBlock>> BuildAsync(PluginPerson person, string conversationId, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// The terms the people of a plugin say that a recogniser would otherwise spell as ordinary words: a
+/// server called Ketchup, a film called Heat. Optional; a plugin without one primes nothing beyond its
+/// profile's fixed vocabulary.
+/// </summary>
+public interface ISpeechVocabulary
+{
+    /// <summary>The live terms for a recording of <paramref name="person"/>; build only what that person may see.</summary>
+    ValueTask<IReadOnlyList<string>> TermsAsync(PluginPerson person, CancellationToken cancellationToken);
+}
+
 internal sealed class NoTurnContext : IPluginTurnContext
 {
     public ValueTask<IReadOnlyList<ContextBlock>> BuildAsync(

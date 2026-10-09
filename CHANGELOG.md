@@ -3,6 +3,70 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.1.0
+
+Speech. The harness is the speech daemon's one client (`TheKrystalShip.Speech` 1.2.0, over its unix
+socket); a plugin never meets a speech engine. Takes `TheKrystalShip.Agent.Contracts` 1.5.0. Still zero
+trim and AOT analyzer warnings.
+
+- **A turn read aloud.** `speak: true` wakes the daemon when the turn starts, cuts the reply into
+  sentences as it is written and emits one `audio.delta { mime, data }` frame per sentence, in order,
+  through the same numbered and replayable log as every other frame. Synthesis runs on a task of its own,
+  one sentence at a time; a sentence the daemon cannot say is skipped; text frames are never held behind
+  it. `turn.final` is held until the last sentence's audio is out. `speechFormat` picks `wav` or `pcm`.
+- **Retained audio is bounded.** `Harness:AudioRetentionBytes` (32 MiB by default) caps the base64
+  audio held in the logs of finished turns; past it the oldest finished turns are forgotten whole, as if
+  their retention had expired. A running turn is never forgotten.
+- **Five routes**, plugin-key authenticated: `GET /speech` (hear, speak, scan, loaded, voice, answered
+  from the daemon's status without loading a model), `POST /speech/wake`, `POST /speech/transcribe`,
+  `POST /speech/scan` and `POST /speech/say`. A transcription keeps three outcomes apart (words, an
+  empty string for a pass that heard nothing, a status for a pass that did not happen), is primed with
+  the profile's vocabulary and the live terms of `X-Speech-Vocabulary`, and answers a transcript that is
+  only the priming coming back as empty. A scan is `ok`, `busy` or `unavailable`.
+- **The profile's `speech`** names the voice and the fixed vocabulary. An unknown voice is refused at
+  registration while the daemon's list can be read.
+- **`GET /status` gains `speech`**: whether it is enabled and the daemon's socket exists, and the
+  daemon as last read with `readAt`; nothing measured is reported before a read, and `/status` never asks
+  the daemon itself.
+- Configuration `Speech:Enabled` and `Speech:SocketPath`; `tks-assistant.service` wants and follows
+  `tks-speech.socket`.
+- `docs/harness-protocol.md` gains the speech section (§12) and `docs/harness-openapi.json` the routes
+  and types.
+- Tests: a scripted speech daemon behind `ISpeechBackend` drives spoken turns (ordered audio, the final
+  frame held, pcm, a skipped sentence, no speech, replay), every route and outcome, the vocabulary header,
+  voice validation and the status block.
+
+## TheKrystalShip.Agent.Contracts 1.5.0
+
+- `TurnRequest.Speak` and `TurnRequest.SpeechFormat`; the `audio.delta` frame (`AudioDeltaFrame`).
+- `PluginProfile.Speech` (`ProfileSpeech`: `voice`, `vocabulary`), part of the content hash; a profile
+  without it hashes as before.
+- The speech route bodies (`SpeechCapabilities`, `SpeechTranscript`, `SpeechScanResult`,
+  `SpeechSayRequest`), `HarnessRoutes.Speech*`, `SpeechFormats`, `SpeechMimeTypes`, `SpeechOutcomes`,
+  `SpeechLimits`, `SpeechVocabularyHeader`, the `speech-unavailable` and `speech-failed` error codes and
+  `HarnessStatus.Speech`.
+
+## Agent.Plugin 1.0.0-dev.3
+
+Speech. Takes `TheKrystalShip.Agent.Contracts` 1.5.0.
+
+- **A turn that sets `speak`** (and, optionally, `speechFormat`) relays the harness's `audio.delta`
+  frames to its client as `audio.delta`. Only a caller reading the stream is read to.
+- **`{prefix}/speech`, `/speech/wake`, `/speech/transcribe`, `/speech/scan` and `/speech/say`** behind
+  the plugin's own sign-in, relayed to the harness. A refusal keeps its meaning: `speech-unavailable` is
+  `503`, `speech-failed` is `502`.
+- **`ISpeechVocabulary`** (`AddSpeechVocabulary<T>()`), optional: the live terms for a person, sent with
+  each transcription in `X-Speech-Vocabulary`. A client cannot supply terms of its own, and a seam that
+  throws sends none.
+- **`speech.json`** in the profile directory gives the profile its voice and fixed vocabulary.
+- **`PluginSpeech`**, for surfaces in the plugin's own process: `CapabilitiesAsync`, `WakeAsync`,
+  `TranscribeAsync` (words, an empty string, or null), `ScanAsync` and `SayAsync`. Each answers with an
+  absence when the harness cannot do it.
+- `HarnessClient` gains the speech calls; `ForwardAsync` takes a content type and headers, and
+  `HarnessReply` carries a non-JSON content type.
+- `tests/Agent.Plugin.Tests`: the notes plugin gains a voice, a vocabulary and `NoteWords`; suites cover
+  the relay end to end against the in-process harness, the vocabulary seam, refusals and the client.
+
 ## Agent.Plugin 1.0.0-dev.2
 
 Staging, confirmation, Web Push and the person's event stream. Takes `TheKrystalShip.Agent.Contracts`

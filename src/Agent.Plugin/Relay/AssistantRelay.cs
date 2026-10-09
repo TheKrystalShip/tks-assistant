@@ -29,6 +29,7 @@ internal sealed class AssistantRelay(
     PluginEventHub hub,
     PushStores pushStores,
     PushTapRunner pushTaps,
+    PluginSpeech speech,
     TimeProvider clock,
     ILogger<AssistantRelay> logger)
 {
@@ -70,6 +71,12 @@ internal sealed class AssistantRelay(
         Route(group, "GET", "/commands", http => Pass(http, "GET", _ => HarnessRoutes.Commands));
         Route(group, "POST", "/commands/{name}", CommandAsync);
         Route(group, "GET", "/tools", ToolsAsync);
+
+        Route(group, "GET", "/speech", SpeechCapabilitiesAsync);
+        Route(group, "POST", "/speech/wake", SpeechWakeAsync);
+        Route(group, "POST", "/speech/transcribe", SpeechTranscribeAsync);
+        Route(group, "POST", "/speech/scan", SpeechScanAsync);
+        Route(group, "POST", "/speech/say", SpeechSayAsync);
         return group;
     }
 
@@ -105,7 +112,10 @@ internal sealed class AssistantRelay(
                     string.IsNullOrWhiteSpace(body.MessageId) ? Guid.NewGuid().ToString("N") : body.MessageId,
                     body.Prompt,
                     string.Equals(body.Style, "voice", StringComparison.OrdinalIgnoreCase),
-                    context),
+                    context,
+                    // Audio travels as frames, so only a caller reading the stream can be read to.
+                    body.Speak == true && WantsStream(http),
+                    SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav),
                 ct);
         }
         catch (HarnessException ex)
@@ -598,9 +608,102 @@ internal sealed class AssistantRelay(
         http.Response.StatusCode = reply.Status;
         if (reply.Body.Length > 0)
         {
-            http.Response.ContentType = "application/json";
+            http.Response.ContentType = reply.ContentType ?? "application/json";
             await http.Response.Body.WriteAsync(reply.Body);
         }
+    }
+
+    // ---- speech -------------------------------------------------------------------------------
+
+    private async Task SpeechCapabilitiesAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is null)
+            return;
+
+        await ForwardAsync(http, () => harness.ForwardAsync(HttpMethod.Get, HarnessRoutes.Speech, null, http.RequestAborted));
+    }
+
+    private async Task SpeechWakeAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is null)
+            return;
+
+        await ForwardAsync(http, () => harness.ForwardAsync(HttpMethod.Post, HarnessRoutes.SpeechWake, null, http.RequestAborted));
+    }
+
+    private async Task SpeechTranscribeAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var audio = await ReadBoundedAsync(http, SpeechLimits.MaxTranscribeBytes);
+        if (audio is null)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                $"That recording is too long: keep it under {SpeechLimits.MaxTranscribeSeconds / 60} minutes.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        // The terms this person says are the plugin's to know; the harness composes them with the profile's.
+        var header = await speech.VocabularyHeaderAsync(person, http.RequestAborted);
+        var headers = header is null
+            ? null
+            : new Dictionary<string, string> { [HarnessRoutes.SpeechVocabularyHeader] = header };
+        await ForwardAsync(http, () => harness.ForwardAsync(
+            HttpMethod.Post, HarnessRoutes.SpeechTranscribe, audio, http.RequestAborted, "application/octet-stream", headers));
+    }
+
+    private async Task SpeechScanAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is null)
+            return;
+
+        var audio = await ReadBoundedAsync(http, SpeechLimits.MaxScanBytes);
+        if (audio is null)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                $"A scan window is at most {SpeechLimits.MaxScanSeconds} seconds.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        await ForwardAsync(http, () => harness.ForwardAsync(
+            HttpMethod.Post, HarnessRoutes.SpeechScan, audio, http.RequestAborted, "application/octet-stream"));
+    }
+
+    private async Task SpeechSayAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is null)
+            return;
+
+        var json = await ReadBoundedAsync(http, 64 * 1024);
+        if (json is null)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "That line is too long to say.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        await ForwardAsync(http, () => harness.ForwardAsync(HttpMethod.Post, HarnessRoutes.SpeechSay, json, http.RequestAborted));
+    }
+
+    // The body, read with a hard ceiling rather than by trusting Content-Length. Null when it is longer.
+    private static async Task<byte[]?> ReadBoundedAsync(HttpContext http, int max)
+    {
+        if (http.Request.ContentLength > max)
+            return null;
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        int read;
+        while ((read = await http.Request.Body.ReadAsync(chunk, http.RequestAborted)) > 0)
+        {
+            if (buffer.Length + read > max)
+                return null;
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
     }
 
     // ---- shared -------------------------------------------------------------------------------

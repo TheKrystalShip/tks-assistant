@@ -19,8 +19,8 @@ public sealed class AssistantPluginOptions
 
     /// <summary>
     /// The directory the profile is read from: <c>prompt.md</c> (the prompt appendix), <c>tools.json</c>
-    /// (the tool catalog), <c>guards.json</c> (the reply-guard data) and <c>skills/</c> (one directory
-    /// per Agent Skill). Every file is optional.
+    /// (the tool catalog), <c>guards.json</c> (the reply-guard data), <c>speech.json</c> (the voice and
+    /// the fixed vocabulary) and <c>skills/</c> (one directory per Agent Skill). Every file is optional.
     /// </summary>
     public string Directory { get; set; } = "";
 

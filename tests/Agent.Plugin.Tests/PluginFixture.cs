@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Plugin.Tests.Notes;
 using TheKrystalShip.Harness;
+using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
@@ -74,8 +75,10 @@ internal sealed class PluginFixture : IAsyncDisposable
     public PluginFixture(
         bool extraTools = false,
         Action<IServiceCollection>? services = null,
-        IReadOnlyDictionary<string, string?>? harnessSettings = null)
+        IReadOnlyDictionary<string, string?>? harnessSettings = null,
+        FakeSpeechBackend? speech = null)
     {
+        Speech = speech;
         Root = Path.Combine(Path.GetTempPath(), "plugin-" + Guid.NewGuid().ToString("N"));
         var prompts = Path.Combine(Root, "prompts");
         Directory.CreateDirectory(prompts);
@@ -97,6 +100,10 @@ internal sealed class PluginFixture : IAsyncDisposable
             ["Harness:Heartbeat"] = "00:00:20",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = "test-model",
+
+            // Speech is off unless a test brings a daemon of its own: the real socket is never opened.
+            ["Speech:Enabled"] = speech is null ? "false" : "true",
+            ["Speech:SocketPath"] = Path.Combine(Root, "no-speech.sock"),
         };
         foreach (var (key, value) in harnessSettings ?? new Dictionary<string, string?>())
             settings[key] = value;
@@ -110,6 +117,11 @@ internal sealed class PluginFixture : IAsyncDisposable
             builder.Services.AddSingleton<IBackendScheduler>(Scheduler);
             builder.Services.RemoveAll<ILlmContextWindow>();
             builder.Services.AddSingleton<ILlmContextWindow>(new Window());
+            if (speech is not null)
+            {
+                builder.Services.RemoveAll<ISpeechBackend>();
+                builder.Services.AddSingleton<ISpeechBackend>(speech);
+            }
         });
         _harness.StartAsync().GetAwaiter().GetResult();
         Gate = new Gate(_harness.GetTestServer().CreateHandler());
@@ -167,6 +179,9 @@ internal sealed class PluginFixture : IAsyncDisposable
     }
 
     public string Root { get; }
+
+    /// <summary>The speech daemon the harness was given; null when it has none.</summary>
+    public FakeSpeechBackend? Speech { get; }
 
     public string PluginDirectory { get; }
 

@@ -42,6 +42,27 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
 
+    /// <summary><c>GET</c>: what speech can do now, measured without loading the models.</summary>
+    public const string Speech = "/speech";
+
+    /// <summary><c>POST</c>: a surface says speech is about to be wanted.</summary>
+    public const string SpeechWake = "/speech/wake";
+
+    /// <summary><c>POST</c>: a recording (16 kHz mono 16-bit PCM) in, the words out.</summary>
+    public const string SpeechTranscribe = "/speech/transcribe";
+
+    /// <summary><c>POST</c>: a few seconds of a voice channel (16 kHz mono 16-bit PCM) in, timed tokens out.</summary>
+    public const string SpeechScan = "/speech/scan";
+
+    /// <summary><c>POST</c>: a line of text in, audio out.</summary>
+    public const string SpeechSay = "/speech/say";
+
+    /// <summary>
+    /// The request header of a transcription that carries the live vocabulary: the base64url (no padding)
+    /// of a UTF-8 JSON array of strings.
+    /// </summary>
+    public const string SpeechVocabularyHeader = "X-Speech-Vocabulary";
+
     /// <summary><c>GET</c>: the commands the harness answers to.</summary>
     public const string Commands = "/commands";
 
@@ -116,6 +137,12 @@ public static class HarnessErrors
 
     /// <summary>The harness has no base prompt to build the profile's prompt on; an operator has to repair the install.</summary>
     public const string PromptUnavailable = "prompt-unavailable";
+
+    /// <summary>There is no daemon, model or card to do what a speech route asked.</summary>
+    public const string SpeechUnavailable = "speech-unavailable";
+
+    /// <summary>The daemon was asked and could not do it.</summary>
+    public const string SpeechFailed = "speech-failed";
 
     /// <summary>The conversation, turn record, memory or command named in the route does not exist for this plugin and person.</summary>
     public const string NotFound = "not-found";
@@ -200,6 +227,16 @@ public sealed record TurnRequest
 
     /// <summary>The turn's switches.</summary>
     public TurnSwitches Switches { get; set; } = new();
+
+    /// <summary>
+    /// Whether the reply is read aloud as it is written: the harness wakes the speech daemon when the turn
+    /// starts and sends an <c>audio.delta</c> frame for each sentence. On a host without speech the turn
+    /// runs as an unspoken one.
+    /// </summary>
+    public bool Speak { get; set; }
+
+    /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; <c>wav</c> for a browser, <c>pcm</c> for a voice channel.</summary>
+    public string SpeechFormat { get; set; } = SpeechFormats.Wav;
 }
 
 /// <summary>Token accounting for a model call, in tokens.</summary>
@@ -226,6 +263,7 @@ public static class FrameTypes
 {
     public const string TurnAdmitted = "turn.admitted";
     public const string TextDelta = "text.delta";
+    public const string AudioDelta = "audio.delta";
     public const string ThinkingDelta = "thinking.delta";
     public const string ContextCompacting = "context.compacting";
     public const string StepEnded = "step.ended";
@@ -279,6 +317,22 @@ public sealed record TextDeltaFrame : HarnessFrame
 {
     public override string Type => FrameTypes.TextDelta;
     public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// <c>audio.delta</c> — one spoken sentence of a turn that asked to be read aloud. The frames come in the
+/// order the sentences were written, their <see cref="HarnessFrame.Seq"/> in the same log as every other
+/// frame, and the last one precedes <c>turn.final</c>.
+/// </summary>
+public sealed record AudioDeltaFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.AudioDelta;
+
+    /// <summary>The media type of <see cref="Data"/> (<see cref="SpeechMimeTypes"/>).</summary>
+    public string Mime { get; set; } = "";
+
+    /// <summary>The audio, base64.</summary>
+    public string Data { get; set; } = "";
 }
 
 /// <summary><c>thinking.delta</c> — one slice of the model's reasoning.</summary>

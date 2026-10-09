@@ -74,7 +74,7 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | Route | Purpose |
 |---|---|
 | `GET /health` | open; `200` while the harness is up |
-| `GET /status` | the backend, the scheduler, the registered profiles and per-plugin usage (§12) |
+| `GET /status` | the backend, the scheduler, the registered profiles, per-plugin usage and the speech daemon (§13) |
 | `PUT /profiles/{plugin}` | register the plugin's profile; answers `{ hash }` |
 | `POST /turns` | open a turn; answers its event stream |
 | `GET /turns/{turnId}/events?after=<seq>` | reattach to a turn's stream and replay what was missed |
@@ -97,17 +97,24 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `GET /memories/limits` | the bounds a memory is written within |
 | `GET /commands` | the commands the harness answers to (§11) |
 | `POST /commands/{name}` | run a command |
+| `GET /speech` | what speech can do now: hear, speak, scan (§12) |
+| `POST /speech/wake` | speech is about to be wanted; `204` |
+| `POST /speech/transcribe` | a recording in, the words out |
+| `POST /speech/scan` | a few seconds of a voice channel in, timed tokens out |
+| `POST /speech/say` | a line of text in, audio out |
 
 `HarnessRoutes` in the contract package builds these paths. `docs/harness-openapi.json` describes all of
-them (§13).
+them (§14).
 
 ## 3 · Profiles
 
 `PUT /profiles/{plugin}` takes a `PluginProfile`: the plugin's prompt appendix, its tools with full JSON
-Schemas and their classes and limits, its skills, and the data the reply guards need. A profile is
-static between turns.
+Schemas and their classes and limits, its skills, the data the reply guards need, and optionally its
+`speech` (a Kokoro `voice` and a fixed `vocabulary`, §12). A profile is static between turns.
 
 - The profile's `id` must be the plugin id the key belongs to.
+- A `speech.voice` the speech daemon does not list is refused while the daemon's list can be read; when
+  it cannot be read, or the host has no daemon, the voice is accepted.
 - It is validated (`ProfileValidator`): tool names, schemas, classes, timeouts, skill names and sizes,
   guard data. A tool may not take the name of one of the harness's own tools. Every fault is returned
   in one `profile-invalid` answer.
@@ -195,7 +202,9 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "person": { "subject": "<tks-auth subject>", "displayName": "Una" },
   "prompt": "what the person asked",
   "context": [ { "name": "servers", "text": "terraria: up, 2 players" } ],
-  "switches": { "think": false, "voiceStyle": false }
+  "switches": { "think": false, "voiceStyle": false },
+  "speak": false,
+  "speechFormat": "wav"
 }
 ```
 
@@ -207,6 +216,9 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 - An unknown `profileHash` is `409 profile-unknown`.
 - `switches.think` absent uses the conversation's own switch (set by the `think` command, §11), and
   after that the harness's default. `voiceStyle` asks for a reply meant to be spoken.
+- `speak: true` reads the reply aloud as it is written (§12). `speechFormat` is `wav` (the default) or
+  `pcm`; any other value on a turn that speaks is `400 bad-request`. `speak` and `voiceStyle` are
+  independent: the first asks for audio, the second for words worded for the ear.
 - A conversation runs **one turn at a time**: the model answers into a single history. A turn behind a
   running one waits, and the stream shows `turn.admitted` and nothing more until its turn comes, up to
   `Harness:MaxQueuedTurnsPerConversation`; past that the answer is `409 queue-full`.
@@ -232,6 +244,7 @@ line and its in-band `type`, which are equal.
 |---|---|---|
 | `turn.admitted` | `turnId` | the first frame; `turnId` addresses the turn's other routes |
 | `text.delta` | `text` | one slice of the reply |
+| `audio.delta` | `mime`, `data` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order the sentences were written (§12). The last precedes `turn.final` |
 | `thinking.delta` | `text` | one slice of the model's reasoning, when thinking is on |
 | `context.compacting` | `stage` | the context is being reduced to fit the window: `clearing`, or `summarizing` (a model call, announced before it runs) |
 | `step.ended` | `usage` | one model request of the turn finished. `usage` is `{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`: `promptTokens` counts the cached ones, and `cachedTokens` is left out when the backend does not say. A turn has one per request, tool rounds included, and none for a request whose backend reported no usage |
@@ -245,7 +258,8 @@ line and its in-band `type`, which are equal.
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
 | `log.gap` | `firstSeq` | a reattach asked for frames the log no longer holds (§5.3) |
 
-A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it.
+A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it. A spoken turn's
+`turn.final` is written only after its last `audio.delta`.
 
 A call refused by the profile's per-message limits, or whose arguments break the tool's schema, is not
 sent to the plugin: it has no `tool.called`, and the model is told why. Both are `tool.failed`; the
@@ -267,6 +281,12 @@ id: 5   event: turn.final     {"type":"turn.final","seq":5,"text":"Terraria is r
 Every frame of a turn is kept in a bounded log (`Harness:MaxLogFrames`, 2,000 by default) and retained
 for `Harness:LogRetention` (10 minutes by default) after the turn ends. After that the turn, its log and
 its message id are gone.
+
+The audio of spoken turns is held to a byte budget as well: `Harness:AudioRetentionBytes` (32 MiB by
+default) bounds the base64 bytes of `audio.delta` frames that the logs of finished turns hold in all.
+When it is exceeded, the oldest finished turns that hold audio are forgotten whole, exactly as if
+their retention had expired: the turn, its log and its message id are gone, a reattach is
+`404 turn-unknown`, and the message id opens a new turn. A running turn is never forgotten.
 
 `GET /turns/{turnId}/events?after=<seq>` streams the frames with a `seq` greater than `after`, then
 follows the turn until it ends. `after` absent or `0` replays everything. A `Last-Event-ID` header is
@@ -454,7 +474,76 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 | `memory` | | answers the person's `memories` |
 | `think` | `conversationId` | sets the conversation's thinking switch to `argument` (`on` or `off`), or toggles it; answers `state` |
 
-## 12 · Status
+## 12 · Speech
+
+Speech is the harness's, like the model. A plugin never meets a speech engine: it asks the harness to
+read a turn aloud, to transcribe a recording, to scan a window for a trigger word or to say a line, and
+gets text or audio back. The harness is the speech daemon's one client, over the daemon's unix socket
+(`Speech:SocketPath`, `/run/tks-speech/speech.sock` by default; `Speech:Enabled`, on by default). The
+daemon loads its models on demand and unloads them when idle.
+
+**Speech is an enhancement.** A host with speech turned off, no daemon socket, no model or no card
+answers every speech path with an absence, never an exception: a spoken turn runs unspoken, a scan is
+`unavailable`, a transcription or a line is `503 speech-unavailable`.
+
+**Formats.** `wav` is 24 kHz mono 16-bit samples behind a RIFF header, what a browser decodes as it is
+(`audio/wav`); `pcm` is the same samples with no header, what a voice channel plays
+(`audio/pcm;rate=24000;channels=1`). Recordings and scan windows go the other way as raw 16 kHz mono
+signed 16-bit little-endian PCM in the request body, whatever its `Content-Type`.
+
+**The voice is the profile's.** A profile's `speech.voice` is the Kokoro voice its turns and lines are
+spoken in; without one the daemon's own voice is used. A route that names no profile acts under the
+plugin's most recently used one, and a plugin with none gets the defaults.
+
+### A turn read aloud
+
+A turn with `speak: true` wakes the daemon when it starts. The reply is cut into sentences as it is
+written (`SpokenSentences`: markup and fenced code are not read, nothing is reworded), and each sentence
+is synthesised on a task of its own, one at a time and in the order written. Each result is an
+`audio.delta { mime, data }` frame in the turn's log, with a `seq` like every other frame, so a reattach
+replays the audio too. Text frames are never held behind the daemon. A sentence the daemon cannot say is
+skipped, because the reader has it as text. `turn.final` is held until the last sentence's audio has
+been emitted; a `turn.error` is not, and drops whatever audio is still waiting.
+
+### Routes
+
+All five take the plugin key and act for the plugin it names.
+
+- **`GET /speech`** answers `{ hear, speak, scan, loaded?, voice? }` without loading a model: it reads
+  the daemon's status, which the daemon does not count as use. `hear`, `speak` and `scan` are whether
+  each can be done now (a model that is not loaded yet but whose file is present counts), `loaded` is
+  whether the models are in memory, and `voice` is the voice the daemon is speaking in. A host without
+  speech answers all three false with no `loaded` and no `voice`, and so does a daemon that did not
+  answer.
+- **`POST /speech/wake`** says speech is about to be wanted (a microphone opening, a voice channel
+  joined) and answers `204` at once, with or without a daemon.
+- **`POST /speech/transcribe`** takes a recording of at most three minutes and answers
+  `{ text }`. The text is trimmed. Three outcomes stay apart:
+  words are words; an empty `text` is a pass that ran and heard nothing recognisable; a pass that did not
+  happen is a status, `502 speech-failed` when the daemon was asked and could not read the recording and
+  `503 speech-unavailable` when there is no daemon or model to ask. An empty body, an odd number of bytes
+  and a recording past three minutes are `400 bad-request`. The recogniser is primed with the profile's
+  `speech.vocabulary` followed by the request's live terms, composed by `SpokenVocabulary` and bounded
+  by its budget, and a transcript that is only that priming text coming back is answered as an empty one.
+- **`POST /speech/scan`** takes a window of at most ten seconds and answers
+  `{ outcome, text, tokens }`. `outcome` is `ok` (the text and the tokens, each `{ text, startMs, endMs }`,
+  are what the window held), `busy` (the recogniser was reading something else; offer the window again
+  a moment later) or `unavailable` (no daemon, no model, or no scan lane). All three are `200`. The scan
+  never waits for the recogniser. An empty, odd or longer window is `400 bad-request`.
+- **`POST /speech/say`** takes `{ text, format }` (`format` defaults to `wav`; the text is at most 4,000
+  characters) and answers the audio with the format's media type, or `503 speech-unavailable` when the
+  line cannot be said.
+
+### The live vocabulary
+
+The words a plugin's people say are partly fixed (the profile) and partly live (a server's name, a
+film's title). A transcription carries the live ones in the `X-Speech-Vocabulary` request header: the
+base64url, without padding, of a UTF-8 JSON array of strings, at most 16,384 characters. An absent
+header carries none; one that cannot be read is `400 bad-request`. `SpeechVocabularyHeader` in the
+contract package writes and reads it. The terms are composed as spoken names, the profile's first,
+without duplicates.
+
+## 13 · Status
 
 `GET /status`, for any valid plugin key, answers:
 
@@ -471,15 +560,20 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 - `usage`: per plugin since the harness started, `{ plugin, turns, steps, promptTokens, cachedTokens,
   completionTokens, prefixReuseRatio? }`. The ratio is `cachedTokens` over the prompt tokens of the steps
   that reported cached tokens, and is absent when none did.
+- `speech`: `enabled` and `provisioned` (whether `Speech:Enabled` is on and the daemon's socket exists
+  now), and the daemon as the harness last read it: `readAt`, `loaded`, `loadedAt`, `unloadsAt`, `voice`,
+  and whether it can `hearing`, `scanning` and `speaking`. Every measured field is absent until a
+  `GET /speech` has read the daemon, and `readAt` says when that was. `GET /status` never asks the
+  daemon itself, because asking starts a socket-activated daemon.
 
-## 13 · The OpenAPI document
+## 14 · The OpenAPI document
 
 `docs/harness-openapi.json` describes every route and every body and frame type. It is generated from
 the routes' metadata and the contract types by `tests/Harness.Tests/OpenApiDocumentTests`, which fails
 when the committed file differs from what is generated. After a change to a route or a contract type,
 regenerate it with `TKS_UPDATE_OPENAPI=1 dotnet test tests/Harness.Tests`.
 
-## 14 · Compatibility
+## 15 · Compatibility
 
 Additive and free: a new frame, field, route or error code. A reader ignores what it does not know.
 Breaking: removing or renaming a frame, field or route, changing a field's type, or changing what an

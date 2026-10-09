@@ -32,6 +32,10 @@ public interface IAssistantPluginBuilder
     /// <summary>Registers the live context blocks sent with each turn.</summary>
     IAssistantPluginBuilder AddTurnContext<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TContext>()
         where TContext : class, IPluginTurnContext;
+
+    /// <summary>Registers the live terms a recording of each person is primed with.</summary>
+    IAssistantPluginBuilder AddSpeechVocabulary<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TVocabulary>()
+        where TVocabulary : class, ISpeechVocabulary;
 }
 
 public static class PluginServiceCollectionExtensions
@@ -73,6 +77,7 @@ public static class PluginServiceCollectionExtensions
         services.TryAddSingleton<PushTapRunner>();
         services.TryAddSingleton<ConfirmationPushWorker>();
         services.TryAddSingleton<PluginTurns>();
+        services.TryAddSingleton<PluginSpeech>();
         services.TryAddSingleton<AssistantRelay>();
         services.TryAddSingleton<IPluginTurnContext, NoTurnContext>();
         services.AddHostedService<PluginRegistrationService>();
@@ -116,7 +121,8 @@ public static class PluginServiceCollectionExtensions
     /// <summary>
     /// Maps the routes a plugin's people call under <paramref name="prefix"/>: the turn (streamed or
     /// buffered), cancel and reattach, conversations, memory, commands, the tool catalog, confirmation
-    /// (<c>/confirm</c>), the person's event stream (<c>/events</c>) and Web Push (<c>/push/*</c>). Every
+    /// (<c>/confirm</c>), the person's event stream (<c>/events</c>), Web Push (<c>/push/*</c>) and speech
+    /// (<c>/speech</c>, <c>/speech/wake</c>, <c>/speech/transcribe</c>, <c>/speech/scan</c>, <c>/speech/say</c>). Every
     /// route resolves its caller with the registered <see cref="IPluginPeople"/> and answers <c>401</c>
     /// without one, except <c>POST /push/actions/{handle}</c>, which a notification's button calls with no
     /// session and which the handle alone authorises: a plugin that puts its own authentication in front
@@ -161,6 +167,13 @@ public static class PluginServiceCollectionExtensions
             where TContext : class, IPluginTurnContext
         {
             services.Replace(ServiceDescriptor.Singleton<IPluginTurnContext, TContext>());
+            return this;
+        }
+
+        public IAssistantPluginBuilder AddSpeechVocabulary<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TVocabulary>()
+            where TVocabulary : class, ISpeechVocabulary
+        {
+            services.Replace(ServiceDescriptor.Singleton<ISpeechVocabulary, TVocabulary>());
             return this;
         }
     }

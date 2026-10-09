@@ -46,6 +46,13 @@ public sealed class HarnessOptions
     public TimeSpan LogRetention { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
+    /// The most base64 bytes of spoken audio the logs of finished turns hold in all. Past it the oldest
+    /// finished turns' logs are dropped whole, as if their retention had expired. A running turn is never
+    /// dropped.
+    /// </summary>
+    public long AudioRetentionBytes { get; set; } = 32L * 1024 * 1024;
+
+    /// <summary>
     /// How long a running turn with nobody attached to its stream is kept before it is cancelled. A
     /// reattach within it keeps the turn alive.
     /// </summary>

@@ -13,7 +13,8 @@ namespace TheKrystalShip.Harness.Turns;
 /// <param name="Seq">The frame's position in its turn.</param>
 /// <param name="Event">The SSE event name, which is also the in-band <c>type</c>.</param>
 /// <param name="Json">The frame's data, compact JSON on one line.</param>
-internal sealed record LoggedFrame(long Seq, string Event, string Json);
+/// <param name="AudioBytes">The base64 characters of audio the frame holds; 0 for a frame that holds none.</param>
+internal sealed record LoggedFrame(long Seq, string Event, string Json, int AudioBytes = 0);
 
 /// <summary>What reading a turn's log from a position found.</summary>
 /// <param name="Frames">Every held frame after the position, in order.</param>
@@ -121,6 +122,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private bool _terminal;
     private int _listeners;
     private int _staged;
+    private long _audioBytes;
     private CancellationTokenSource? _grace;
 
     public HarnessTurn(string id, string plugin, TurnRequest request, RegisteredProfile profile, HarnessOptions options, ILogger logger)
@@ -155,6 +157,12 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         get { lock (_gate) return _finished; }
     }
 
+    /// <summary>The base64 bytes of audio the turn's log holds now.</summary>
+    public long AudioBytes
+    {
+        get { lock (_gate) return _audioBytes; }
+    }
+
     public int Listeners
     {
         get { lock (_gate) return _listeners; }
@@ -183,9 +191,14 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             _terminal = frame is TurnFinalFrame or TurnErrorFrame;
             frame.Seq = _nextSeq++;
             var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
-            _log.Add(new LoggedFrame(frame.Seq, frame.Type, json));
+            var audio = frame is AudioDeltaFrame spoken ? spoken.Data.Length : 0;
+            _audioBytes += audio;
+            _log.Add(new LoggedFrame(frame.Seq, frame.Type, json, audio));
             while (_log.Count > Math.Max(1, _options.MaxLogFrames))
+            {
+                _audioBytes -= _log[0].AudioBytes;
                 _log.RemoveAt(0);
+            }
 
             Wake();
             return frame.Seq;

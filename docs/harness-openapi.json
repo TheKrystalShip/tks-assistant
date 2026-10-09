@@ -111,6 +111,9 @@
                 "schema": {
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/AudioDeltaFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/CompactingFrame"
                     },
                     {
@@ -221,6 +224,9 @@
               "text/event-stream": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AudioDeltaFrame"
+                    },
                     {
                       "$ref": "#/components/schemas/CompactingFrame"
                     },
@@ -892,6 +898,9 @@
                 "schema": {
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/AudioDeltaFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/CompactingFrame"
                     },
                     {
@@ -1333,6 +1342,207 @@
           }
         }
       }
+    },
+    "/speech": {
+      "get": {
+        "tags": [
+          "speech"
+        ],
+        "operationId": "speechCapabilities",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechCapabilities"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech/wake": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "operationId": "speechWake",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/speech/transcribe": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "operationId": "speechTranscribe",
+        "parameters": [
+          {
+            "name": "X-Speech-Vocabulary",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechTranscript"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech/scan": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "operationId": "speechScan",
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechScanResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech/say": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "operationId": "speechSay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechSayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              },
+              "audio/pcm": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1364,6 +1574,31 @@
           }
         },
         "description": "The domain words of the unbacked-action check: a reply that says the assistant did something, on a turn that staged and ran nothing, is sent back once and then corrected. The shapes of a claim are the harness\u0027s; the verbs are the plugin\u0027s, because a game server is stopped and a film is paused."
+      },
+      "AudioDeltaFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "audio.delta"
+            ],
+            "type": "string"
+          },
+          "mime": {
+            "type": "string",
+            "description": "The media type of data (SpeechMimeTypes)."
+          },
+          "data": {
+            "type": "string",
+            "description": "The audio, base64."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060audio.delta\u0060 \u2014 one spoken sentence of a turn that asked to be read aloud. The frames come in the order the sentences were written, their seq in the same log as every other frame, and the last one precedes \u0060turn.final\u0060."
       },
       "CommandInfo": {
         "type": "object",
@@ -1992,6 +2227,9 @@
               "$ref": "#/components/schemas/StatusPluginUsage"
             },
             "description": "Every plugin that has registered a profile or run a turn since the harness started."
+          },
+          "speech": {
+            "$ref": "#/components/schemas/StatusSpeech"
           }
         },
         "description": "The answer to \u0060GET /status\u0060."
@@ -2362,6 +2600,15 @@
           },
           "guards": {
             "$ref": "#/components/schemas/ProfileGuards"
+          },
+          "speech": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProfileSpeech"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "What a plugin registers with the harness: the prompt text it adds to the base assistant, the tools it runs, the skills it offers and the data the harness\u0027s reply guards need. A profile is static between turns; the harness keys it by plugin id and contentHash()."
@@ -2428,6 +2675,24 @@
         },
         "description": "A skill in the Agent Skills form (agentskills.io): a name, a description, markdown instructions and reference files beside them. Only the name and description sit in the prompt; the body is loaded when the model asks for it."
       },
+      "ProfileSpeech": {
+        "type": "object",
+        "properties": {
+          "voice": {
+            "type": "string",
+            "description": "The Kokoro voice the plugin\u0027s replies and lines are spoken in; absent speaks in the daemon\u0027s own voice. A name the daemon does not list is refused at registration while the list is readable.",
+            "nullable": true
+          },
+          "vocabulary": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Terms the plugin\u0027s people say that a recogniser would otherwise spell as ordinary words: product names, a trigger phrase. A transcription adds the live ones."
+          }
+        },
+        "description": "What a plugin\u0027s profile says about its speech."
+      },
       "ProfileTool": {
         "type": "object",
         "properties": {
@@ -2472,6 +2737,99 @@
           }
         },
         "description": "One tool a plugin runs when the harness sends a call for it."
+      },
+      "SpeechCapabilities": {
+        "type": "object",
+        "properties": {
+          "hear": {
+            "type": "boolean",
+            "description": "Whether a recording can be transcribed."
+          },
+          "speak": {
+            "type": "boolean",
+            "description": "Whether a line can be spoken."
+          },
+          "scan": {
+            "type": "boolean",
+            "description": "Whether a window can be scanned for a trigger word."
+          },
+          "loaded": {
+            "type": "boolean",
+            "description": "Whether the models are in memory now; absent when the daemon was not read.",
+            "nullable": true
+          },
+          "voice": {
+            "type": "string",
+            "description": "The voice replies are spoken in when a profile names none; absent when the daemon was not read.",
+            "nullable": true
+          }
+        },
+        "description": "The answer to \u0060GET /speech\u0060: what can be done now, measured without loading anything."
+      },
+      "SpeechSayRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What to say. Plain text: markup is read out as the characters it is."
+          },
+          "format": {
+            "type": "string",
+            "description": "One of SpeechFormats."
+          }
+        },
+        "description": "The body of \u0060POST /speech/say\u0060."
+      },
+      "SpeechScanResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "One of SpeechOutcomes."
+          },
+          "text": {
+            "type": "string",
+            "description": "The tokens joined; empty unless the outcome is ok."
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpeechScanToken"
+            },
+            "description": "The tokens the text is made of, with their times."
+          }
+        },
+        "description": "The answer to \u0060POST /speech/scan\u0060."
+      },
+      "SpeechScanToken": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The token as the recogniser wrote it, leading space included."
+          },
+          "startMs": {
+            "type": "integer",
+            "description": "Milliseconds from the start of the scanned audio.",
+            "format": "int32"
+          },
+          "endMs": {
+            "type": "integer",
+            "description": "Milliseconds from the start of the scanned audio.",
+            "format": "int32"
+          }
+        },
+        "description": "One token of a scan and where in the audio it was placed."
+      },
+      "SpeechTranscript": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The words heard. Empty is a pass that ran and heard nothing recognisable, which a quiet room is; a pass that did not happen is a refusal, never an empty transcript."
+          }
+        },
+        "description": "The answer to \u0060POST /speech/transcribe\u0060."
       },
       "StartConversationRequest": {
         "type": "object",
@@ -2644,6 +3002,63 @@
           }
         },
         "description": "One slot, or the single lane of a backend without slots."
+      },
+      "StatusSpeech": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the harness is configured to use speech at all."
+          },
+          "provisioned": {
+            "type": "boolean",
+            "description": "Whether the daemon\u0027s socket exists now."
+          },
+          "readAt": {
+            "type": "string",
+            "description": "When the daemon was last read; absent until it has been.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "loaded": {
+            "type": "boolean",
+            "description": "Whether the models were in memory at DateTimeOffset? StatusSpeech.ReadAt.",
+            "nullable": true
+          },
+          "loadedAt": {
+            "type": "string",
+            "description": "When the models were loaded; absent while they are not.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "unloadsAt": {
+            "type": "string",
+            "description": "When the models are unloaded if nothing else is asked; absent when the daemon stays loaded.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "voice": {
+            "type": "string",
+            "description": "The voice the daemon was speaking in at DateTimeOffset? StatusSpeech.ReadAt.",
+            "nullable": true
+          },
+          "hearing": {
+            "type": "boolean",
+            "description": "Whether recordings can be transcribed, as read.",
+            "nullable": true
+          },
+          "scanning": {
+            "type": "boolean",
+            "description": "Whether windows can be scanned, as read.",
+            "nullable": true
+          },
+          "speaking": {
+            "type": "boolean",
+            "description": "Whether lines can be spoken, as read.",
+            "nullable": true
+          }
+        },
+        "description": "The speech block of \u0060GET /status\u0060: the daemon as the harness last read it. Every measured field is absent until a read has happened, and DateTimeOffset? StatusSpeech.ReadAt says when that was."
       },
       "StepEndedFrame": {
         "type": "object",
@@ -3128,6 +3543,14 @@
           },
           "switches": {
             "$ref": "#/components/schemas/TurnSwitches"
+          },
+          "speak": {
+            "type": "boolean",
+            "description": "Whether the reply is read aloud as it is written: the harness wakes the speech daemon when the turn starts and sends an \u0060audio.delta\u0060 frame for each sentence. On a host without speech the turn runs as an unspoken one."
+          },
+          "speechFormat": {
+            "type": "string",
+            "description": "The format spoken audio is sent in, one of SpeechFormats; \u0060wav\u0060 for a browser, \u0060pcm\u0060 for a voice channel."
           }
         },
         "description": "The body of \u0060POST /turns\u0060."
@@ -3223,6 +3646,9 @@
     },
     {
       "name": "commands"
+    },
+    {
+      "name": "speech"
     }
   ]
 }

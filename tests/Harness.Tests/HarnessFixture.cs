@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -64,8 +65,10 @@ internal sealed class HarnessFixture : IAsyncDisposable
     public HarnessFixture(
         IReadOnlyDictionary<string, string?>? settings = null,
         string model = "test-model",
-        Action<WebApplicationBuilder>? configure = null)
+        Action<WebApplicationBuilder>? configure = null,
+        FakeSpeechBackend? speech = null)
     {
+        Speech = speech;
         Root = Path.Combine(Path.GetTempPath(), "harness-" + Guid.NewGuid().ToString("N"));
         PromptsDirectory = Path.Combine(Root, "prompts");
         KeysPath = Path.Combine(Root, "plugin-keys");
@@ -83,6 +86,10 @@ internal sealed class HarnessFixture : IAsyncDisposable
             ["Harness:Heartbeat"] = "00:00:20",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = model,
+
+            // Speech is off unless a test brings a daemon of its own: the real socket is never opened.
+            ["Speech:Enabled"] = speech is null ? "false" : "true",
+            ["Speech:SocketPath"] = Path.Combine(Root, "no-speech.sock"),
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
             configuration[key] = value;
@@ -101,12 +108,21 @@ internal sealed class HarnessFixture : IAsyncDisposable
             builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(1_000_000));
             builder.Services.RemoveAll<TimeProvider>();
             builder.Services.AddSingleton<TimeProvider>(new FixedClock());
+            if (speech is not null)
+            {
+                builder.Services.RemoveAll<ISpeechBackend>();
+                builder.Services.AddSingleton<ISpeechBackend>(speech);
+            }
+
             configure?.Invoke(builder);
         });
         _app.StartAsync().GetAwaiter().GetResult();
     }
 
     public string Root { get; }
+
+    /// <summary>The speech daemon the harness was given; null when it has none.</summary>
+    public FakeSpeechBackend? Speech { get; }
 
     public string PromptsDirectory { get; }
 

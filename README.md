@@ -16,7 +16,6 @@ Several projects, one repository.
 | `TheKrystalShip.Agent.Contracts` | The wire contract between the harness and its plugins: the profile a plugin registers, the turn request, the frames of a turn's stream, the tool result a plugin posts back and the completion request, with the source-generated JSON context both sides serialize them with. The package a plugin compiles against. |
 | `TheKrystalShip.Agent.Plugin` | What a product needs to be a plugin that is not its domain: the harness client, the profile read from a directory and registered, the tool host that answers tool calls, staging and confirmation of the actions a tool proposes, Web Push for the ones waiting on a person who has walked away, and the routes its people call, relayed to the harness. |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, memory tools and the command catalog. |
-| `TheKrystalShip.Agent.Service.Speech` | The voice: replies read aloud as they are written, and recordings transcribed, through a speech daemon. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
 
 Libraries are consumed as versioned `PackageReference`s from the org feed
@@ -375,6 +374,12 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
   a profile's deferred tools, and `use_skill`.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) a plugin relays; its own
   commands are its own.
+- **Speech**, as the speech daemon's one client over its unix socket (`Speech:SocketPath`,
+  `Speech:Enabled`). A turn with `speak` is read aloud sentence by sentence as `audio.delta` frames, the
+  final frame held until the last sentence is out; five routes (`/speech`, `/speech/wake`,
+  `/speech/transcribe`, `/speech/scan`, `/speech/say`) hear and say for a plugin, primed with its
+  profile's vocabulary and voiced in its profile's voice. Every path answers with an absence, never an
+  exception, on a host without a daemon, a model or a card.
 - **Metering.** A `step.ended` frame closes every model request with its prompt, cached and
   completion tokens, accumulated per plugin; `GET /status` reports the backend, the slots, each
   profile's warmth and the prefix reuse ratio of each plugin.
@@ -384,7 +389,7 @@ Its routes, at a high level:
 | Route | Purpose |
 |---|---|
 | `GET /health` | open |
-| `GET /status` | backend, scheduler, profiles and per-plugin usage |
+| `GET /status` | backend, scheduler, profiles, per-plugin usage and the speech daemon |
 | `PUT /profiles/{plugin}` | register a plugin's profile |
 | `POST /turns` | open a turn; the response is its event stream |
 | `GET /turns/{turnId}/events` | reattach and replay |
@@ -395,6 +400,7 @@ Its routes, at a high level:
 | `/people/{subject}/conversations[/{id}[/compact, /turns/{recordId}/feedback]]` | a person's conversations |
 | `/people/{subject}/memories[/{key}]` and `GET /memories/limits` | a person's memories |
 | `GET /commands` and `POST /commands/{name}` | the base commands |
+| `GET /speech`, `POST /speech/wake`, `/speech/transcribe`, `/speech/scan`, `/speech/say` | speech |
 
 Every route but `/health` needs a plugin key (`Authorization: Bearer`), from a key file
 (`Harness:PluginKeysPath`) read again when it changes. The harness never sees a person's token and
@@ -493,9 +499,18 @@ app.Run();
   in front of the route group exempts `POST {prefix}/push/actions/*`.
 - **Relays the person's event stream** as `GET /events`, with the plugin's own events added (a proposal
   that has started to run) and the plugin's presence tracking fed by every stream it holds open.
+- **Speaks and hears through the harness.** A turn that sets `speak` relays the harness's `audio.delta`
+  frames to its client, and `speech.json` in the plugin's directory (`{ "voice": ..., "vocabulary": [...] }`)
+  gives the profile its Kokoro voice and fixed vocabulary. `{prefix}/speech`, `/speech/wake`,
+  `/speech/transcribe`, `/speech/scan` and `/speech/say` sit behind the plugin's own sign-in and relay to
+  the harness; a transcription carries the terms an optional `ISpeechVocabulary`
+  (`AddSpeechVocabulary<T>()`) supplies for that person, in the `X-Speech-Vocabulary` header, and a
+  client cannot send terms of its own. `PluginSpeech` is the same surface for the plugin's own process,
+  a Discord bot for one: capabilities, wake, transcribe (words, an empty string for a quiet room, null
+  for a pass that did not happen), scan and say.
 - **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to
   `MapAssistant`: the turn (streamed or buffered), cancel and reattach, conversations, memory, commands
-  and the tool catalog, confirmation, push and events. Each resolves its caller with `IPluginPeople`,
+  and the tool catalog, confirmation, push, events and speech. Each resolves its caller with `IPluginPeople`,
   acts for that person's subject and answers a refusal as `{ error, code }`. A harness that cannot be
   used is `503 assistant-unavailable`. `MapAssistant` returns the route group, so the plugin adds its
   own conventions to it.
@@ -507,22 +522,7 @@ app.Run();
 tools and a staged one, a skill and a live context block) on a test server, talking to a real
 in-process harness over a scripted model.
 
-## `TheKrystalShip.Agent.Service.Speech`
-
-The voice. `AddAssistantSpeech(socketPath)` registers `ISpokenReplies` and `ISpokenWords` over a speech
-daemon through the `TheKrystalShip.Speech` client. Without them `NoSpokenReplies` and `NoSpokenWords`
-report themselves unavailable, so a surface hears nothing and speaks nothing.
-
-- **Read aloud while it is written.** A turn asked to be spoken has each sentence synthesised the moment
-  it is complete, in order and one at a time, on its own task, so the first sentence plays while the
-  model writes the third and nothing the reader receives waits for it. The last frame of the turn is
-  held until the last sentence has been said. A sentence that fails is skipped: the reader has it as
-  text.
-- **Heard with the assistant's own names.** Recognition primes the recogniser with what an
-  `IAssistantSpeechVocabulary` composes, read again every two minutes, and discards a transcript that is
-  only that priming coming back. Without one nothing is primed.
-
-The Discord half of a voice — listening in a voice channel, waking on a trigger word — is
+The Discord half of a voice, listening in a voice channel and waking on a trigger word, is
 `TheKrystalShip.Discord.Voice`, below.
 
 ## `TheKrystalShip.Discord.Voice`

@@ -11,6 +11,7 @@ using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Backends;
@@ -57,6 +58,7 @@ internal sealed class TurnManager : IDisposable
     private readonly PageFetcher _fetcher;
     private readonly UsageLedger _usage;
     private readonly PersonEvents _events;
+    private readonly SpeechService _speech;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
 
@@ -77,9 +79,11 @@ internal sealed class TurnManager : IDisposable
         PageFetcher fetcher,
         UsageLedger usage,
         PersonEvents events,
+        SpeechService speech,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger)
     {
+        _speech = speech;
         _events = events;
         _options = options.Value;
         _agent = agent;
@@ -184,8 +188,46 @@ internal sealed class TurnManager : IDisposable
             _usage.TurnEnded(turn.Plugin);
             turn.Finish();
             ReleaseLane(turn, lane);
+            RetainAudio(turn);
             _ = RetireAsync(turn);
         }
+    }
+
+    // Finished turns that hold audio, oldest first. Called under no lock; takes _audio.
+    private readonly List<HarnessTurn> _spoken = [];
+    private readonly Lock _audio = new();
+
+    // A finished turn's audio counts against the budget; past it the oldest finished turns are forgotten
+    // whole, exactly as retention forgets them. A running turn is not in the list.
+    private void RetainAudio(HarnessTurn turn)
+    {
+        List<HarnessTurn> evicted = [];
+        lock (_audio)
+        {
+            if (turn.AudioBytes > 0)
+                _spoken.Add(turn);
+
+            var held = _spoken.Sum(t => t.AudioBytes);
+            while (held > _options.AudioRetentionBytes && _spoken.Count > 0)
+            {
+                var oldest = _spoken[0];
+                _spoken.RemoveAt(0);
+                held -= oldest.AudioBytes;
+                evicted.Add(oldest);
+            }
+        }
+
+        foreach (var gone in evicted)
+            Forget(gone);
+    }
+
+    private void Forget(HarnessTurn turn)
+    {
+        _byId.TryRemove(new KeyValuePair<string, HarnessTurn>(turn.Id, turn));
+        _byMessage.TryRemove(new KeyValuePair<string, HarnessTurn>(MessageKey(turn.Plugin, turn.Request.MessageId), turn));
+        lock (_audio)
+            _spoken.Remove(turn);
+        turn.Dispose();
     }
 
     private void ReleaseLane(HarnessTurn turn, Lane lane)
@@ -212,9 +254,7 @@ internal sealed class TurnManager : IDisposable
             return;
         }
 
-        _byId.TryRemove(turn.Id, out _);
-        _byMessage.TryRemove(MessageKey(turn.Plugin, turn.Request.MessageId), out _);
-        turn.Dispose();
+        Forget(turn);
     }
 
     private async Task ExecuteAsync(HarnessTurn turn)
@@ -269,12 +309,36 @@ internal sealed class TurnManager : IDisposable
             Dispatcher = dispatcher,
         };
 
+        // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is
+        // fed the same text the stream carries and emits its own frames beside them; nothing waits for it
+        // until the reply is complete.
+        await using var spoken = request.Speak
+            ? _speech.Begin(
+                request.SpeechFormat,
+                registered.Profile.Speech?.Voice,
+                (mime, audio) => turn.Publish(new AudioDeltaFrame { Mime = mime, Data = Convert.ToBase64String(audio) }),
+                token)
+            : null;
+
+        // A spoken turn is not over when its last word is written: the last sentence is still being
+        // synthesised. The final frame is held until the audio has caught up, because it is what a client
+        // tears its turn down on.
+        TurnFinalFrame? ending = null;
+
         await foreach (var agentEvent in _agent.RunStreamAsync(agentTurn, token))
         {
             var frame = FrameOf(agentEvent);
             if (frame is StepEndedFrame step)
                 _usage.Step(turn.Plugin, step.Usage);
-            if (frame is not null)
+
+            // Before the frame is published, so the sentence is on its way to the speech daemon while the
+            // words are on their way to the reader.
+            if (spoken is not null && frame is TextDeltaFrame spokenText)
+                spoken.Take(spokenText.Text);
+
+            if (spoken is not null && frame is TurnFinalFrame final)
+                ending = final;
+            else if (frame is not null)
                 turn.Publish(frame);
 
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } proposed, ToolIsError: false })
@@ -283,6 +347,13 @@ internal sealed class TurnManager : IDisposable
                 _events.Publish(
                     turn.Plugin, request.Person.Subject,
                     new ConversationUpdatedEvent { ConversationId = request.ConversationId, Change = ConversationChanges.Turn });
+        }
+
+        if (ending is not null)
+        {
+            await spoken!.FinishAsync();
+            turn.Publish(ending);
+            return;
         }
 
         // The loop ends every stream with a final or an error; this only covers one that did not.

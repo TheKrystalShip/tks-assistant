@@ -90,6 +90,13 @@ public sealed class NotebookContext(NoteBook book) : IPluginTurnContext
             [new ContextBlock { Name = "notebook", Text = $"{book.Of(person.Subject).Count} notes" }]);
 }
 
+/// <summary>The words a person says to a notes assistant: what is already in their notebook.</summary>
+public sealed class NoteWords(NoteBook book) : ISpeechVocabulary
+{
+    public ValueTask<IReadOnlyList<string>> TermsAsync(PluginPerson person, CancellationToken ct) =>
+        ValueTask.FromResult(book.Of(person.Subject));
+}
+
 public static class NotesPlugin
 {
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
@@ -101,6 +108,7 @@ public static class NotesPlugin
             .AddTool<ListNotes>()
             .AddTool<ClearNotes>()
             .AddTurnContext<NotebookContext>()
+            .AddSpeechVocabulary<NoteWords>()
             .AddPeople<HeaderPeople>();
         configure?.Invoke(builder);
 

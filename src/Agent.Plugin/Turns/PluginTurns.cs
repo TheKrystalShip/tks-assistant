@@ -15,7 +15,9 @@ internal sealed record StartTurn(
     string MessageId,
     string Prompt,
     bool VoiceStyle,
-    IReadOnlyList<ContextBlock> Context);
+    IReadOnlyList<ContextBlock> Context,
+    bool Speak = false,
+    string SpeechFormat = SpeechFormats.Wav);
 
 /// <summary>A turn the plugin opened and holds the stream of.</summary>
 internal sealed class ActiveTurn(PluginPerson person, string conversationId, (string Subject, string MessageId) key)
@@ -122,6 +124,8 @@ internal sealed class PluginTurns
             Prompt = start.Prompt,
             Context = start.Context,
             Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null },
+            Speak = start.Speak,
+            SpeechFormat = start.SpeechFormat,
         };
 
         try

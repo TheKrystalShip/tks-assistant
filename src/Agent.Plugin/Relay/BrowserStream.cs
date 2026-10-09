@@ -22,6 +22,7 @@ internal static class BrowserStream
         {
             TurnAdmittedFrame admitted => new TurnStartedWire { TurnId = admitted.TurnId, ConversationId = conversationId },
             TextDeltaFrame text => new TextDeltaWire { Text = text.Text },
+            AudioDeltaFrame audio => new AudioDeltaWire { Mime = audio.Mime, Data = audio.Data },
             ThinkingDeltaFrame thinking => new ThinkingDeltaWire { Text = thinking.Text },
             CompactingFrame compacting => new CompactingWire { Stage = compacting.Stage },
             ToolCalledFrame call => new ToolStartWire

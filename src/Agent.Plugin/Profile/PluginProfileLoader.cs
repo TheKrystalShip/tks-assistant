@@ -13,6 +13,7 @@ namespace TheKrystalShip.Agent.Plugin;
     AllowTrailingCommas = true)]
 [JsonSerializable(typeof(List<ProfileTool>))]
 [JsonSerializable(typeof(ProfileGuards))]
+[JsonSerializable(typeof(ProfileSpeech))]
 internal sealed partial class PluginFileJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -22,6 +23,8 @@ internal sealed partial class PluginFileJsonContext : JsonSerializerContext;
 /// <item><c>tools.json</c>: the tool catalog, an array of tools in the profile's own shape
 /// (<c>name</c>, <c>description</c>, <c>parameters</c> as a JSON Schema, <c>class</c>, <c>timeoutSeconds</c>, ...).</item>
 /// <item><c>guards.json</c>: the reply-guard data, in the profile's <c>guards</c> shape.</item>
+/// <item><c>speech.json</c>: the plugin's speech, in the profile's <c>speech</c> shape: the Kokoro
+/// <c>voice</c> its replies are spoken in and the fixed <c>vocabulary</c> its people say.</item>
 /// <item><c>skills/&lt;name&gt;/SKILL.md</c>: one Agent Skill per directory, with the files under its
 /// <c>references/</c> directory as the skill's reference files.</item>
 /// </list>
@@ -32,6 +35,7 @@ public static class PluginProfileLoader
     public const string PromptFile = "prompt.md";
     public const string ToolsFile = "tools.json";
     public const string GuardsFile = "guards.json";
+    public const string SpeechFile = "speech.json";
     public const string SkillsDirectory = "skills";
     public const string SkillFile = "SKILL.md";
     public const string ReferencesDirectory = "references";
@@ -51,6 +55,7 @@ public static class PluginProfileLoader
             PromptAppendix = Read(directory, PromptFile)?.Trim() ?? "",
             Tools = Parse(directory, ToolsFile, PluginFileJsonContext.Default.ListProfileTool) ?? [],
             Guards = Parse(directory, GuardsFile, PluginFileJsonContext.Default.ProfileGuards) ?? new ProfileGuards(),
+            Speech = Parse(directory, SpeechFile, PluginFileJsonContext.Default.ProfileSpeech),
             Skills = Skills(Path.Combine(directory, SkillsDirectory)),
         };
     }

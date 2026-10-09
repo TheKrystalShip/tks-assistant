@@ -36,8 +36,8 @@ public sealed class HarnessException : Exception
     public bool IsProfileUnknown => Error == HarnessErrors.ProfileUnknown;
 }
 
-/// <summary>A harness answer carried as it came: the status and the body, unread.</summary>
-public sealed record HarnessReply(int Status, byte[] Body)
+/// <summary>A harness answer carried as it came: the status and the body, unread, with the body's media type when it is not JSON.</summary>
+public sealed record HarnessReply(int Status, byte[] Body, string? ContentType = null)
 {
     /// <summary>Whether the status is a success.</summary>
     public bool IsSuccess => Status is >= 200 and < 300;

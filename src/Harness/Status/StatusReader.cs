@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
 
@@ -14,7 +15,8 @@ internal sealed class StatusReader(
     IBackendTopology topology,
     ILlmContextWindow window,
     ProfileRegistry profiles,
-    UsageLedger usage)
+    UsageLedger usage,
+    SpeechService speech)
 {
     public HarnessStatus Read()
     {
@@ -65,6 +67,7 @@ internal sealed class StatusReader(
                 }),
             ],
             Usage = usage.Snapshot(),
+            Speech = speech.Snapshot(),
         };
     }
 

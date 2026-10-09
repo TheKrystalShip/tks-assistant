@@ -33,7 +33,9 @@ public class OpenApiDocumentTests
             // The schemas come from the contract's own source-generated context, the one the wire uses.
             builder.Services.ConfigureHttpJsonOptions(o =>
             {
-                o.SerializerOptions.TypeInfoResolver = AgentContractsJsonContext.Default;
+                // A raw audio body is a byte array, which the contract's context has no reason to carry.
+                o.SerializerOptions.TypeInfoResolver = System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.Combine(
+                    AgentContractsJsonContext.Default, new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver());
                 o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
             });
             builder.Services.AddOpenApi(DocumentName, options => options.AddDocumentTransformer(Describe));
@@ -164,6 +166,7 @@ public class OpenApiDocumentTests
             "/people/{subject}/conversations/{id}/compact",
             "/people/{subject}/conversations/{id}/turns/{recordId}/feedback",
             "/people/{subject}/memories", "/people/{subject}/memories/{key}",
+            "/speech", "/speech/wake", "/speech/transcribe", "/speech/scan", "/speech/say",
         ]);
     }
 
@@ -177,6 +180,7 @@ public class OpenApiDocumentTests
             "TurnAdmittedFrame", "TextDeltaFrame", "StepEndedFrame", "ToolCalledFrame", "ToolSuccessFrame",
             "ToolFailedFrame", "TurnFinalFrame", "TurnErrorFrame", "LogGapFrame", "HeartbeatFrame",
             "TurnRequest", "PluginProfile", "ToolResultPost", "HarnessStatus", "MemoryEntry", "ConversationHistory",
+            "AudioDeltaFrame", "SpeechCapabilities", "SpeechTranscript", "SpeechScanResult", "SpeechSayRequest",
         ]);
     }
 }

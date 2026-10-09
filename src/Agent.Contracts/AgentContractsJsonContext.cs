@@ -57,4 +57,10 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(CommandRequest))]
 [JsonSerializable(typeof(CommandResult))]
 [JsonSerializable(typeof(HarnessStatus))]
+[JsonSerializable(typeof(AudioDeltaFrame))]
+[JsonSerializable(typeof(SpeechCapabilities))]
+[JsonSerializable(typeof(SpeechTranscript))]
+[JsonSerializable(typeof(SpeechScanResult))]
+[JsonSerializable(typeof(SpeechSayRequest))]
+[JsonSerializable(typeof(string[]))]
 public sealed partial class AgentContractsJsonContext : JsonSerializerContext;

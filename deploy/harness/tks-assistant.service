@@ -6,8 +6,11 @@
 Description=TheKrystalShip assistant harness
 Documentation=https://github.com/TheKrystalShip/tks-assistant
 # Soft ordering: the harness starts and answers /health without a model server, and reports the
-# backend as unreachable until one is there.
-After=network.target tks-model-server.service
+# backend as unreachable until one is there. The speech socket is wanted so it exists when the harness
+# looks for it; the daemon itself starts on the first connection, and a host without one is served
+# without speech.
+Wants=tks-speech.socket
+After=network.target tks-model-server.service tks-speech.socket
 
 [Service]
 Type=simple

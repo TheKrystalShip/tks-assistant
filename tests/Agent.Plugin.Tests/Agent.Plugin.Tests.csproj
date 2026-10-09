@@ -34,6 +34,7 @@
        the same one, so the file is compiled into this assembly rather than written twice. -->
   <ItemGroup>
     <Compile Include="..\Harness.Tests\FakeScheduler.cs" Link="FakeScheduler.cs" />
+    <Compile Include="..\Harness.Tests\FakeSpeechBackend.cs" Link="FakeSpeechBackend.cs" />
   </ItemGroup>
 
   <!-- The example plugin's directory sits beside the test binary, where a plugin's own would be. -->

@@ -301,6 +301,9 @@ public sealed record HarnessStatus
 
     /// <summary>Every plugin that has registered a profile or run a turn since the harness started.</summary>
     public IReadOnlyList<StatusPluginUsage> Usage { get; set; } = [];
+
+    /// <summary>The speech daemon as the harness last read it.</summary>
+    public StatusSpeech Speech { get; set; } = new();
 }
 
 /// <summary>The model backend as the harness last saw it.</summary>

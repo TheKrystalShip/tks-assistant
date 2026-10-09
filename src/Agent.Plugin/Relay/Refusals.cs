@@ -40,6 +40,12 @@ internal static class Refusals
                 return (StatusCodes.Status409Conflict, new RefusalWire(
                     ex.Detail ?? "The most memories allowed are already held. Forget one that no longer matters, then write this one again.",
                     HarnessErrors.MemoryFull));
+            case HarnessErrors.SpeechUnavailable:
+                return (StatusCodes.Status503ServiceUnavailable, new RefusalWire(
+                    ex.Detail ?? "Speech is not available.", HarnessErrors.SpeechUnavailable));
+            case HarnessErrors.SpeechFailed:
+                return (StatusCodes.Status502BadGateway, new RefusalWire(
+                    ex.Detail ?? "The speech engine could not do that.", HarnessErrors.SpeechFailed));
             case HarnessErrors.NotFound:
             case HarnessErrors.TurnUnknown:
                 return (StatusCodes.Status404NotFound, new RefusalWire(ex.Detail ?? "There is no such thing.", ex.Error));

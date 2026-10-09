@@ -1,3 +1,5 @@
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
 public class ProfileLoaderTests
@@ -102,6 +104,46 @@ public class ProfileLoaderTests
 
         var missing = () => PluginProfileLoader.Load(Path.Combine(empty.FullName, "nope"), "bare");
         missing.Should().Throw<DirectoryNotFoundException>();
+    }
+
+    [Fact]
+    public void A_speech_file_gives_the_profile_its_voice_and_vocabulary_and_no_file_gives_it_none()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            PluginProfileLoader.Load(directory.FullName, "mute").Speech.Should().BeNull();
+
+            File.WriteAllText(
+                Path.Combine(directory.FullName, "speech.json"),
+                "{ // the voice\n \"voice\": \"am_adam\", \"vocabulary\": [\"Ketchup\", \"Heat\",], }");
+
+            var speech = PluginProfileLoader.Load(directory.FullName, "voiced").Speech;
+
+            speech.Should().BeEquivalentTo(new ProfileSpeech { Voice = "am_adam", Vocabulary = ["Ketchup", "Heat"] });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_speech_file_that_is_not_json_is_refused_naming_the_file()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(directory.FullName, "speech.json"), "{ not json");
+
+            var load = () => PluginProfileLoader.Load(directory.FullName, "bad");
+
+            load.Should().Throw<InvalidDataException>().WithMessage("*speech.json*");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

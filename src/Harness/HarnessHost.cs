@@ -4,12 +4,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Prompts;
 using TheKrystalShip.Harness.Turns;
@@ -44,6 +46,15 @@ public static class HarnessHost
 
         var services = builder.Services;
         services.Configure<HarnessOptions>(builder.Configuration.GetSection(HarnessOptions.Section));
+        services.Configure<SpeechOptions>(builder.Configuration.GetSection(SpeechOptions.Section));
+        services.AddSingleton<ISpeechBackend>(provider =>
+        {
+            var speech = provider.GetRequiredService<IOptions<SpeechOptions>>().Value;
+            return speech.Enabled && !string.IsNullOrWhiteSpace(speech.SocketPath)
+                ? new DaemonSpeechBackend(speech.SocketPath, provider.GetRequiredService<ILogger<DaemonSpeechBackend>>())
+                : new NoSpeechBackend();
+        });
+        services.AddSingleton<SpeechService>();
 
         // The model stack: the scheduler, the conversation and memory stores, the loop. The loop wants a
         // dispatcher registered; every turn brings its own, so this one only refuses.

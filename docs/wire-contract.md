@@ -12,7 +12,7 @@ resolves the caller with the product's own sign-in, and relays to the harness fo
 harness's frames and routes (`harness-protocol.md`) are the plugin's input and are not exposed: a
 client sees only what this document describes. A product's own additions, whether frames, request
 fields, routes or the shape of a tool's `result`, are documented by that product beside its code and
-are additive to this contract by the rules of §11.
+are additive to this contract by the rules of §12.
 
 How a caller authenticates is each product's own. Every route here requires a caller the product
 accepts and answers `401` without one. The harness never sees a caller's credential.
@@ -20,7 +20,8 @@ accepts and answers `401` without one. The harness never sees a caller's credent
 This document covers the **turn** (`POST /turn`) with its **cancel** and **reattach**, the
 **conversations**, **memory**, the **commands** and the **tool catalog**, and what a person does about
 an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/push/*`) and
-the **event stream** that keeps a person's surfaces in step (`GET /events`).
+the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
+read aloud, a recording heard, a window scanned, a line said (`/speech/*`).
 
 ---
 
@@ -45,7 +46,7 @@ Rules that hold for every frame on every stream:
 - **Unknown frames and unknown fields are ignored, never fatal.** This is what makes an additive
   change safe to deploy ahead of its clients.
 - **The response commits `200` on the first byte.** A failure after that is an in-band `error` frame,
-  never a status code. A failure before it is an ordinary 4xx/5xx with a JSON body (§10).
+  never a status code. A failure before it is an ordinary 4xx/5xx with a JSON body (§11).
 - **A line beginning `:` is a keep-alive comment** carrying no data. Standard SSE parsers drop it.
 - **`seq` is the frame's position in its turn.** It ascends but is not contiguous: the plugin shows a
   client fewer frames than the turn has. A client keeps the `seq` of the last frame it received and
@@ -64,6 +65,8 @@ Request body:
 | `conversationId` | the caller's own id for the conversation; absent is `default`. At most 200 characters, and no `/`. It carries no identity: a conversation is always the caller's, so two people who use one id have two conversations |
 | `messageId` | optional; makes the request idempotent. A message id the caller already used does not start a second turn: the response is the first turn's stream, replayed from the start |
 | `style` | how the reply will be delivered: `"voice"` for one about to be read aloud, absent for the full written answer |
+| `speak` | `true` to have the reply read aloud as it is written: the stream carries `audio.delta` frames (§10). Honoured only for a caller reading the stream; a buffered request is never read to |
+| `speechFormat` | `"wav"` (the default; a browser decodes it as it is) or `"pcm"` (24 kHz mono signed 16-bit, for a voice channel). Any other value reads as `"wav"` |
 
 **`style` describes the surface, not the person**: one assistant serves both, and a bot sends `"voice"`
 from a voice channel and nothing from a text channel under the same identity. It fails open: an
@@ -84,6 +87,7 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 |---|---|---|
 | `turn.started` | `{ turnId, conversationId }` | the first frame; `turnId` addresses the turn's other routes (§3) |
 | `text.delta` | `{ text }` | one slice of the reply |
+| `audio.delta` | `{ mime, data }` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order written; the last precedes `done` (§10) |
 | `thinking.delta` | `{ text }` | one slice of the model's reasoning; sent only when the conversation's thinking switch is on |
 | `context.compacting` | `{ stage }` | the context is being reduced to fit the model's window; `stage` is `clearing` or `summarizing`, the latter sent before a model call that can take seconds. A client shows it as a wait and treats it as optional |
 | `tool.start` | `{ id, tool, arguments }` | one of the plugin's tools is about to run |
@@ -476,7 +480,39 @@ be obtained and a second path for it could drift from the first.
 
 ---
 
-## 10 · Refusals
+## 10 · Speech: `/speech/*`
+
+Speech is an enhancement. A product whose assistant has no speech daemon behind it answers every route
+here as one that neither hears nor speaks, and a client that wants speech asks `GET /speech` first.
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /speech` | | `{ hear, speak, scan, loaded?, voice? }`: what can be done now, answered without loading anything. All three are false, with no `loaded` and no `voice`, when there is nothing to speak or hear with |
+| `POST /speech/wake` | | `204`. Says speech is about to be wanted (a microphone opening, a voice channel joined), so the models are loaded ahead of need |
+| `POST /speech/transcribe` | the recording: 16 kHz mono signed 16-bit little-endian PCM, at most three minutes, whole samples | `{ text }` |
+| `POST /speech/scan` | a window of a voice channel in the same format, at most ten seconds | `{ outcome, text, tokens }` |
+| `POST /speech/say` | `{ text, format }`; `format` is `wav` (the default) or `pcm`; the text is at most 4,000 characters | the audio, with the format's media type (`audio/wav`, `audio/pcm;rate=24000;channels=1`) |
+
+- **A transcript is returned, never sent.** What somebody says into a microphone is a draft until they
+  look at it.
+- **Hearing has three outcomes.** Words are words. An empty `text` is a pass that ran and heard nothing
+  recognisable, which a quiet room is. A pass that did not happen is a refusal: `503 speech-unavailable`
+  when there is nothing to hear with, `502 speech-failed` when it was tried and failed. A client that
+  flattens the last two tells somebody they said nothing when the truth is that nobody listened.
+- **The recogniser is primed with the names the person's product knows.** The product's fixed
+  vocabulary and the live terms it supplies for this person (a server's name, a film's title) go to the
+  recogniser, which would otherwise spell them as ordinary words. A client cannot supply terms of its
+  own.
+- **A scan never waits.** `outcome` is `ok` (the `text` and the `tokens`, each `{ text, startMs, endMs }`,
+  are what the window held), `busy` (the recogniser was reading something else: offer the window again
+  a moment later) or `unavailable`. All three are `200`.
+- **A line that cannot be said is `503 speech-unavailable`.** The voice is the product's.
+- A recording over three minutes, a window over ten seconds, no audio, a length that is not whole samples,
+  and a line with no text or an unknown format are `400 bad-request`.
+
+---
+
+## 11 · Refusals
 
 A refusal before the first byte of a stream is a 4xx or 5xx whose body is
 `{ "error": "<sentence>", "code": "<code>" }`: `error` is written for the person reading it, which a
@@ -496,6 +532,8 @@ client shows as given, and `code` is what a client acts on.
 | `cancelled` | 409 | the buffered form of a turn that was cancelled |
 | `confirmation-expired` | 410 | the action lapsed with nobody deciding (§7) |
 | `push-unavailable` | 503 | the product keeps no push subscriptions (§8) |
+| `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |
+| `speech-failed` | 502 | the speech engine was asked and could not do it (§10) |
 | `assistant-unavailable` | 503 | the assistant cannot be used now: it is down, unreachable, or has no model to answer with |
 | `assistant_failed` | 502 | the buffered form of a turn that failed |
 
@@ -503,7 +541,7 @@ A client that meets an unrecognised code shows `error`.
 
 ---
 
-## 11 · Compatibility
+## 12 · Compatibility
 
 The contract version at the top of this document changes when a client must change with it.
 

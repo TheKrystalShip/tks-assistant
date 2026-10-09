@@ -130,23 +130,91 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         return await ReadAsync(response, Contracts.HarnessStatus, cancellationToken);
     }
 
+    /// <summary>What speech can do now. The harness answers without loading anything.</summary>
+    public async Task<SpeechCapabilities> SpeechCapabilitiesAsync(CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Get, HarnessRoutes.Speech);
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.SpeechCapabilities, cancellationToken);
+    }
+
+    /// <summary>Says speech is about to be wanted, so the harness has the daemon load its models ahead of need.</summary>
+    public async Task SpeechWakeAsync(CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Post, HarnessRoutes.SpeechWake);
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    /// <summary>
+    /// Transcribes a 16 kHz mono 16-bit recording. <paramref name="vocabulary"/> is the live terms, as
+    /// <see cref="SpeechVocabularyHeader.Encode"/> writes them. An empty transcript is a recording that
+    /// held nothing recognisable; a harness that cannot hear is a <see cref="HarnessException"/> with
+    /// <see cref="HarnessErrors.SpeechUnavailable"/>, and one that tried and failed is
+    /// <see cref="HarnessErrors.SpeechFailed"/>.
+    /// </summary>
+    public async Task<SpeechTranscript> SpeechTranscribeAsync(
+        byte[] pcm16k, string? vocabulary = null, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Post, HarnessRoutes.SpeechTranscribe, Audio(pcm16k));
+        if (vocabulary is not null)
+            request.Headers.TryAddWithoutValidation(HarnessRoutes.SpeechVocabularyHeader, vocabulary);
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.SpeechTranscript, cancellationToken);
+    }
+
+    /// <summary>Looks through a few seconds of 16 kHz mono 16-bit audio for what was said and when.</summary>
+    public async Task<SpeechScanResult> SpeechScanAsync(byte[] pcm16k, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Post, HarnessRoutes.SpeechScan, Audio(pcm16k));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.SpeechScanResult, cancellationToken);
+    }
+
+    /// <summary>Says a line in one of <see cref="SpeechFormats"/>, in the plugin's profile voice.</summary>
+    public async Task<byte[]> SpeechSayAsync(string text, string format, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(
+            HttpMethod.Post,
+            HarnessRoutes.SpeechSay,
+            JsonContent.Create(new SpeechSayRequest { Text = text, Format = format }, Contracts.SpeechSayRequest));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+    }
+
+    private static ByteArrayContent Audio(byte[] pcm)
+    {
+        var content = new ByteArrayContent(pcm);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        return content;
+    }
+
     /// <summary>
     /// Sends one request and returns the answer as it came, whatever its status: for a route the plugin
-    /// relays without reading the body. <paramref name="json"/> is the request body, when it has one.
+    /// relays without reading the body. <paramref name="body"/> is the request body, when it has one, of
+    /// <paramref name="contentType"/>; <paramref name="headers"/> are added to the request.
     /// </summary>
     public async Task<HarnessReply> ForwardAsync(
-        HttpMethod method, string path, byte[]? json = null, CancellationToken cancellationToken = default)
+        HttpMethod method, string path, byte[]? body = null, CancellationToken cancellationToken = default,
+        string contentType = "application/json", IReadOnlyDictionary<string, string>? headers = null)
     {
         HttpContent? content = null;
-        if (json is not null)
+        if (body is not null)
         {
-            content = new ByteArrayContent(json);
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            content = new ByteArrayContent(body);
+            content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         }
 
         using var request = Request(method, path, content);
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+            request.Headers.TryAddWithoutValidation(name, value);
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
-        return new HarnessReply((int)response.StatusCode, await response.Content.ReadAsByteArrayAsync(cancellationToken));
+        var media = response.Content.Headers.ContentType?.MediaType;
+        return new HarnessReply(
+            (int)response.StatusCode,
+            await response.Content.ReadAsByteArrayAsync(cancellationToken),
+            media is null or "application/json" ? null : response.Content.Headers.ContentType!.ToString());
     }
 
     private HttpRequestMessage Request(HttpMethod method, string path, HttpContent? content = null)

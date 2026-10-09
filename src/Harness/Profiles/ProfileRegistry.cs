@@ -42,11 +42,13 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
     /// </summary>
     /// <param name="plugin">The plugin the key belongs to; the profile's id must be the same.</param>
     /// <param name="profile">The profile as the plugin sent it.</param>
-    public Registration Register(string plugin, PluginProfile profile)
+    /// <param name="extraProblems">Faults found outside the profile's own validation, such as a voice the speech daemon does not list.</param>
+    public Registration Register(string plugin, PluginProfile profile, IReadOnlyList<string>? extraProblems = null)
     {
         profile = Normalize(profile);
 
         var problems = new List<string>(ProfileValidator.Validate(profile, BaseTools.ReservedNames));
+        problems.AddRange(extraProblems ?? []);
         if (!string.Equals(profile.Id, plugin, StringComparison.Ordinal))
             problems.Insert(0, $"profile: the id '{profile.Id}' must be the plugin id '{plugin}' the key belongs to");
         if (problems.Count > 0)
@@ -74,6 +76,16 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
     {
         lock (_gate)
             return Touch(plugin, hash);
+    }
+
+    /// <summary>
+    /// The profile <paramref name="plugin"/> used or registered last, or null when it has none. A route that
+    /// names no profile acts under this one.
+    /// </summary>
+    public RegisteredProfile? Current(string plugin)
+    {
+        lock (_gate)
+            return _byPlugin.TryGetValue(plugin, out var kept) && kept.Count > 0 ? kept[^1] : null;
     }
 
     /// <summary>Every registered profile, ordered by plugin and then least to most recently used.</summary>
@@ -110,5 +122,12 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
         Tools = profile.Tools ?? [],
         Skills = profile.Skills ?? [],
         Guards = profile.Guards ?? new ProfileGuards(),
+        Speech = profile.Speech is null
+            ? null
+            : profile.Speech with
+            {
+                Voice = string.IsNullOrWhiteSpace(profile.Speech.Voice) ? null : profile.Speech.Voice.Trim(),
+                Vocabulary = profile.Speech.Vocabulary ?? [],
+            },
     };
 }
