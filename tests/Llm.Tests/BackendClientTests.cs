@@ -78,13 +78,13 @@ public class BackendClientTests
     private static string OllamaFrame(string text) =>
         $$$"""{"message":{"role":"assistant","content":"{{{text}}}"},"done":false}""" + "\n";
 
-    private static readonly LlamaCppOptions NoDry = new();
+    private static readonly LlamaCppOptions NoDry = new() { TokensBarredWithoutThinking = [] };
 
-    private static LlamaCppLlmClient LlamaClient(Server server, LlmBackendOptions? options = null)
+    private static LlamaCppLlmClient LlamaClient(Server server, LlmBackendOptions? options = null, LlamaCppOptions? llamaCpp = null)
     {
         options ??= new LlmBackendOptions { Model = "m", IdleTimeout = Idle };
         return new LlamaCppLlmClient(
-            Options.Create(options), Options.Create(NoDry), NullLogger<LlamaCppLlmClient>.Instance,
+            Options.Create(options), Options.Create(llamaCpp ?? NoDry), NullLogger<LlamaCppLlmClient>.Instance,
             new ConfiguredContextWindow(Options.Create(options)), sanitizer: null, server);
     }
 
@@ -121,6 +121,71 @@ public class BackendClientTests
         body.GetProperty("cache_prompt").GetBoolean().Should().BeTrue();
         body.GetProperty("max_tokens").GetInt32().Should().Be(1);
         body.GetProperty("stream").GetBoolean().Should().BeFalse();
+    }
+
+    private static Server TokenizingServer(string tokens) => new((request, _) =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(request.RequestUri!.AbsolutePath == "/tokenize"
+                ? $$"""{"tokens":{{tokens}}}"""
+                : """{"choices":[{"message":{"role":"assistant","content":"x"}}]}"""),
+        }));
+
+    private static JsonElement ChatBody(Server server) =>
+        JsonDocument.Parse(server.Bodies.Single(b => b.Contains("\"messages\""))).RootElement;
+
+    [Fact]
+    public async Task WithoutThinking_TheBarredTokenIsResolvedOnceAndBiasedAgainstOnEveryRequest()
+    {
+        var server = TokenizingServer("[100]");
+        var client = LlamaClient(server, llamaCpp: new LlamaCppOptions());
+
+        await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
+        await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
+
+        server.Bodies.Count(b => b.Contains("parse_special")).Should().Be(1);
+        server.Bodies.Where(b => b.Contains("\"messages\""))
+            .Select(b => JsonDocument.Parse(b).RootElement.GetProperty("logit_bias").GetProperty("100").GetDouble())
+            .Should().AllBeEquivalentTo(-100.0);
+    }
+
+    [Fact]
+    public async Task WithThinking_NothingIsBarredAndTheServerIsNotAsked()
+    {
+        var server = TokenizingServer("[100]");
+
+        await LlamaClient(server, llamaCpp: new LlamaCppOptions()).ChatAsync(Hi, null, new LlmRequestOptions { Think = true });
+
+        server.Bodies.Should().NotContain(b => b.Contains("parse_special"));
+        ChatBody(server).TryGetProperty("logit_bias", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ATokenThatIsNotOneTokenOnTheServer_IsNotBarred()
+    {
+        var server = TokenizingServer("[60,124,9]");
+
+        await LlamaClient(server, llamaCpp: new LlamaCppOptions()).ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
+
+        ChatBody(server).TryGetProperty("logit_bias", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AServerThatCannotTokenize_StillAnswers_AndIsAskedAgainOnTheNextRequest()
+    {
+        var server = new Server((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath == "/tokenize"
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"choices":[{"message":{"role":"assistant","content":"x"}}]}"""),
+            }));
+        var client = LlamaClient(server, llamaCpp: new LlamaCppOptions());
+
+        (await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false })).IsSuccess.Should().BeTrue();
+        (await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false })).IsSuccess.Should().BeTrue();
+
+        server.Bodies.Count(b => b.Contains("parse_special")).Should().Be(2);
+        server.Bodies.Where(b => b.Contains("\"messages\"")).Should().OnlyContain(b => !b.Contains("logit_bias"));
     }
 
     [Fact]

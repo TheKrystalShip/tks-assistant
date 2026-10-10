@@ -52,6 +52,10 @@ public sealed record LlamaCppChatRequest
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, bool>? ChatTemplateKwargs { get; init; }
 
+    [JsonPropertyName("logit_bias")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, double>? LogitBias { get; init; }
+
     [JsonPropertyName("dry_multiplier")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? DryMultiplier { get; init; }

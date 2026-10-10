@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
@@ -35,7 +37,8 @@ public static class LlamaCppRequestBuilder
         IReadOnlyList<LlmToolDefinition>? tools,
         bool stream,
         LlmRequestOptions? request = null,
-        IToolSchemaSanitizer? sanitizer = null)
+        IToolSchemaSanitizer? sanitizer = null,
+        IReadOnlyList<int>? tokensBarredWithoutThinking = null)
     {
         bool hasTools = tools is { Count: > 0 };
 
@@ -88,6 +91,16 @@ public static class LlamaCppRequestBuilder
             ChatTemplateKwargs = string.IsNullOrWhiteSpace(llamaCpp.ThinkingTemplateKwarg)
                 ? null
                 : new Dictionary<string, bool> { [llamaCpp.ThinkingTemplateKwarg] = think },
+
+            // With reasoning off, a prompt that ends on the person's message ends on an empty reasoning
+            // channel the template wrote, and a model that opens another one starts a cycle DRY cannot
+            // see (the line break inside it is a breaker), which runs to the generation cap. Barring the
+            // opening token leaves the answer as the only way to continue. A prompt that ends on a tool
+            // result carries no such channel, and the model opens one there itself before it answers, so
+            // nothing is barred. -100 is the strongest bias the OpenAI-shaped field is meant to carry.
+            LogitBias = !think && messages is [.., { Role: LlmRole.User }] && tokensBarredWithoutThinking is { Count: > 0 }
+                ? tokensBarredWithoutThinking.ToDictionary(id => id.ToString(CultureInfo.InvariantCulture), _ => -100.0)
+                : null,
 
             // DRY penalises only VERBATIM repetition of a sequence already generated, which is what a
             // degenerate loop is made of; llama-server disables it by default and leaves no other

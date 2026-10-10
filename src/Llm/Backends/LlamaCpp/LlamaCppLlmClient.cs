@@ -34,6 +34,10 @@ public sealed class LlamaCppBackendException : Exception
 public class LlamaCppLlmClient : ILlmClient
 {
     private const string ChatPath = "/v1/chat/completions";
+    private const string TokenizePath = "/tokenize";
+    private static readonly TimeSpan TokenizeTimeout = TimeSpan.FromSeconds(3);
+
+    private IReadOnlyList<int>? _barredTokens;
 
     private readonly HttpClient _httpClient;
     private readonly LlmBackendOptions _options;
@@ -91,6 +95,52 @@ public class LlamaCppLlmClient : ILlmClient
                 new AuthenticationHeaderValue("Bearer", _llamaCpp.ApiKey);
     }
 
+    /// <summary>
+    /// The token ids of <see cref="LlamaCppOptions.TokensBarredWithoutThinking"/> on this server, asked
+    /// for once through <c>POST /tokenize</c> and kept. Empty when reasoning is on for the request,
+    /// when nothing is configured, and, without being kept, when the server could not be asked.
+    /// </summary>
+    private async Task<IReadOnlyList<int>> BarredTokensAsync(LlmRequestOptions? options, CancellationToken cancellationToken)
+    {
+        if (options?.Think ?? _options.Think)
+            return [];
+
+        if (_barredTokens is { } known)
+            return known;
+
+        var ids = new List<int>();
+        using var ask = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        ask.CancelAfter(TokenizeTimeout);
+        var token = ask.Token;
+        foreach (var text in _llamaCpp.TokensBarredWithoutThinking.Where(t => !string.IsNullOrEmpty(t)))
+        {
+            try
+            {
+                var body = $$"""{"content":"{{JsonEncodedText.Encode(text)}}","parse_special":true,"add_special":false}""";
+                using var content = new StringContent(body, Encoding.UTF8, "application/json");
+                using var response = await _httpClient.PostAsync(TokenizePath, content, token);
+                if (!response.IsSuccessStatusCode)
+                    return [];
+
+                await using var stream = await response.Content.ReadAsStreamAsync(token);
+                using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
+                if (document.RootElement.TryGetProperty("tokens", out var tokens)
+                    && tokens.ValueKind == JsonValueKind.Array
+                    && tokens.GetArrayLength() == 1
+                    && tokens[0].TryGetInt32(out var id))
+                    ids.Add(id);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Could not resolve the tokens to bar without reasoning; sending the request without them");
+                return [];
+            }
+        }
+
+        _barredTokens = ids;
+        return ids;
+    }
+
     public async Task<Result<LlmResponse>> ChatAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition>? tools = null,
@@ -100,7 +150,8 @@ public class LlamaCppLlmClient : ILlmClient
         try
         {
             var json = JsonSerializer.Serialize(
-                LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: false, options, _sanitizer),
+                LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: false, options, _sanitizer,
+                    await BarredTokensAsync(options, cancellationToken)),
                 LlmWireJsonContext.Default.LlamaCppChatRequest);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
@@ -153,7 +204,8 @@ public class LlamaCppLlmClient : ILlmClient
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var json = JsonSerializer.Serialize(
-            LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: true, options, _sanitizer),
+            LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: true, options, _sanitizer,
+                await BarredTokensAsync(options, cancellationToken)),
             LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, ChatPath)

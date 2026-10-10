@@ -262,6 +262,23 @@ public class LlamaCppRequestBuilderTests
     }
 
     [Fact]
+    public void BarredTokens_AreBiasedAgainstOnlyWhenReasoningIsOffAndThePromptEndsOnThePerson()
+    {
+        JsonElement WithBarred(bool think, params LlmMessage[] messages) => JsonSerializer.SerializeToElement(
+            LlamaCppRequestBuilder.Build(Backend, LlamaCpp, messages, null, false, new LlmRequestOptions { Think = think },
+                tokensBarredWithoutThinking: [100]));
+
+        WithBarred(think: false, LlmMessage.User("hi"))
+            .GetProperty("logit_bias").GetProperty("100").GetDouble().Should().Be(-100);
+        WithBarred(think: true, LlmMessage.User("hi")).TryGetProperty("logit_bias", out _).Should().BeFalse();
+        Build([LlmMessage.User("hi")]).TryGetProperty("logit_bias", out _).Should().BeFalse();
+
+        // After a tool result the template writes no empty channel and the model opens one itself.
+        WithBarred(think: false, LlmMessage.User("hi"), LlmMessage.Assistant("ok"), LlmMessage.Tool(new Tool("t"), "x"))
+            .TryGetProperty("logit_bias", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public void Dry_IsSentByDefault_SoARepetitionLoopIsBounded()
     {
         var body = Build([LlmMessage.User("hi")]);

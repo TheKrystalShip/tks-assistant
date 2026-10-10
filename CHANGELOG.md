@@ -3,6 +3,30 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.8.1, TheKrystalShip.Llm 4.11.0
+
+A closing message no longer runs to the generation cap.
+
+- **Cause.** With reasoning off, a Gemma 4 template ends a prompt that ends on the person's message with an
+  empty reasoning channel (`<|channel>thought\n<channel|>`). About one turn in four, the model answered by
+  opening another empty channel, then another, until the 4,096-token cap: 75 to 197 seconds, no reply, an
+  empty turn. DRY could not stop it, because the cycle is four tokens with a line break inside it and the line
+  break is a sequence breaker, so no repeat reached `dry_allowed_length`. A recorded KGSM request replayed
+  against the model server ran away in 9 of 40 attempts; the production probes were 1 of 12 and 1 of 3 for
+  "Thanks, bye." on KGSM and 1 of 4 on MovieBot. Short replies are where it shows, because the first token is
+  the whole decision.
+- **The request bars the opening token of the channel.** When reasoning is off and the prompt ends on the
+  person's message, `logit_bias` sets the channel's opening token to -100, so the answer is the only way to
+  continue. The same replay: 0 of 40; through the harness 70 of 70 KGSM and 30 of 30 MovieBot closing
+  messages answered. A prompt ending on a tool result is not barred: the template writes no channel there,
+  and the model opens an empty one before it answers, so barring it leaves the reply as the word `thought`.
+- `LlamaCppOptions.TokensBarredWithoutThinking` (default `<|channel>`; empty bars nothing). Each string is
+  resolved once through the server's `POST /tokenize` and kept; a string that is not exactly one token on the
+  server is skipped, and a server that cannot tokenize is asked again on the next request.
+- Tests: the bias on a person-ended prompt with reasoning off and absent with reasoning on or after a tool
+  result, resolved once and sent on every request, a multi-token string left alone, an unreachable tokenizer
+  not failing the request.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.13
 
 A plugin's tools, guards and speech are declared in code and nowhere else.
