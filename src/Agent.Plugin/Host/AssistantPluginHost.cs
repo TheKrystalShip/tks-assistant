@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -69,6 +70,14 @@ public static class AssistantPlugin
             });
         }
 
+        // The framework's harness watch polls the harness every few seconds, and an HttpClient logs two
+        // Information lines per request. This default sits below every other source, so a settings file,
+        // the environment or the command line sets the category's level outright.
+        host.Configuration.Sources.Insert(0, new MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?> { [$"Logging:LogLevel:{HttpClientLogCategory}"] = nameof(LogLevel.Warning) },
+        });
+
         // One journald-native sink: the <N> syslog priority prefix lets `journalctl -p` filter by level.
         host.Logging.ClearProviders();
         host.Logging.AddSystemdConsole();
@@ -91,7 +100,10 @@ public static class AssistantPlugin
         return new AssistantPluginApplicationBuilder(host, plugin);
     }
 
-    internal const string AssistantPluginOptionsSection = PluginServiceCollectionExtensions.DefaultSection;
+    /// <summary>The category prefix of every typed and named <c>HttpClient</c>'s request log.</summary>
+    internal const string HttpClientLogCategory = "System.Net.Http.HttpClient";
+
+    internal const string AssistantPluginOptionsSection =PluginServiceCollectionExtensions.DefaultSection;
 
     /// <summary>
     /// Maps the plugin's relayed routes (<see cref="PluginServiceCollectionExtensions.MapAssistant"/>),

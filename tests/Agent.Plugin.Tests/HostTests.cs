@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Plugin.Tests.Notes;
@@ -87,6 +88,20 @@ public class HostTests
         options.Directory.Should().Be(Path.Combine(AppContext.BaseDirectory, "profile"));
         options.TuneFrom.Should().BeEmpty();
         options.SiteDirectory.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(new string[0], false)]
+    [InlineData(new[] { "--Logging:LogLevel:System.Net.Http.HttpClient=Information" }, true)]
+    public void An_HttpClient_logs_its_requests_only_when_the_configuration_asks_for_it(string[] args, bool logged)
+    {
+        var builder = AssistantPlugin.CreateBuilder(args, "quiet");
+        using var provider = builder.Services.BuildServiceProvider();
+        var logger = provider.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("System.Net.Http.HttpClient.HarnessClient.ClientHandler");
+
+        logger.IsEnabled(LogLevel.Information).Should().Be(logged);
+        logger.IsEnabled(LogLevel.Warning).Should().BeTrue();
     }
 
     [Fact]

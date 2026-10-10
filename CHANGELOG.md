@@ -27,6 +27,16 @@ A closing message no longer runs to the generation cap.
   result, resolved once and sent on every request, a multi-token string left alone, an unreachable tokenizer
   not failing the request.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.14
+
+A plugin's journal no longer carries a line pair for every poll of the harness.
+
+- **`System.Net.Http.HttpClient.*` logs at Warning by default.** The harness watch polls the harness every
+  three seconds and each request logged two Information lines, about 16,000 an hour. The default is a
+  configuration source under every other one, so a settings file, the environment or the command line
+  sets `Logging:LogLevel:System.Net.Http.HttpClient` outright.
+- Tests: the category is quiet by default and logs again when the configuration sets it to Information.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.13
 
 A plugin's tools, guards and speech are declared in code and nowhere else.
