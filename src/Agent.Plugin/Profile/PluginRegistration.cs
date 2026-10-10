@@ -43,51 +43,22 @@ public sealed class PluginRegistration
 
     /// <summary>
     /// The profile of a plugin: the prompt and the skills read from a directory, the tools, guards and
-    /// speech declared in code. A plugin declares each in one place: a file beside code that declares the
-    /// same part is a defect, and is refused rather than merged.
+    /// speech declared in code.
     /// </summary>
     private static PluginProfile Compose(AssistantPluginOptions settings, ProfileDeclarations declarations)
     {
         var directory = settings.TuneFrom.Length > 0 ? settings.TuneFrom : settings.Directory;
-        var declared = declarations.Tools.Count > 0 || declarations.Guards is not null || declarations.Speech is not null;
 
-        // A plugin that declares its whole profile in code may have no directory at all.
-        var profile = directory.Length == 0 && declared
+        // A plugin with no prompt or skills may have no directory at all.
+        var profile = directory.Length == 0
             ? new PluginProfile { Version = settings.Version }
             : PluginProfileLoader.Load(directory, settings.PluginId, settings.Version);
 
-        // Tools declared in code and tools in tools.json make one catalog, so a plugin can move its tools
-        // into code a few at a time; a name in both is a defect.
-        if (declarations.Tools.Count > 0)
-        {
-            var clash = declarations.Tools.Select(t => t.Name).Intersect(profile.Tools.Select(t => t.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            if (clash.Count > 0)
-                throw new InvalidOperationException(
-                    $"The tool(s) {string.Join(", ", clash)} are declared in code and also in {PluginProfileLoader.ToolsFile}; delete the entries from the file.");
-
-            profile.Tools = [.. declarations.Tools, .. profile.Tools];
-        }
-
-        if (declarations.Guards is { } guards)
-        {
-            RequireNoFile(directory, PluginProfileLoader.GuardsFile, "guards");
-            profile.Guards = guards;
-        }
-
-        if (declarations.Speech is { } speech)
-        {
-            RequireNoFile(directory, PluginProfileLoader.SpeechFile, "speech");
-            profile.Speech = speech;
-        }
+        profile.Tools = [.. declarations.Tools];
+        profile.Guards = declarations.Guards ?? new ProfileGuards();
+        profile.Speech = declarations.Speech;
 
         return profile with { Id = settings.PluginId };
-    }
-
-    private static void RequireNoFile(string directory, string file, string part)
-    {
-        if (directory.Length > 0 && File.Exists(Path.Combine(directory, file)))
-            throw new InvalidOperationException(
-                $"The {part} of the plugin are declared in code and also in {Path.Combine(directory, file)}; delete the file.");
     }
 
     /// <summary>

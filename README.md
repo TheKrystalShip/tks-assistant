@@ -245,19 +245,18 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 `MemoryTools` implements the three capabilities `memory.write`, `memory.forget` and `memory.read`.
 None of them takes an owner: the host opens `MemoryOwner.BeginTurn` with the owner of the
 conversation the turn runs in, in the flow the dispatcher runs on, and every call outside such a scope
-refuses. Whether a model is handed them at all is its `tools.json`'s to say, and what they are called
+refuses. Whether a model is handed them at all is its catalog's to say, and what they are called
 there is passed to each call, so a refusal pointing at another of them names it the way the model
 knows it. `MemoryTools` is built for a plugin, which it records on every note it writes, and a note
 another plugin wrote is recalled with that plugin named.
 
-### The text lives on disk, the decisions live in code
+### The text and the decisions live in code
 
-`tools.json` carries everything the model reads about a tool — its description, each parameter's
-prose, type, whether it is required, its allowed values — so routing is tuned by editing a file.
-Which tools a caller is offered, and whether a call runs at once or waits for a person, are declared
-by the host in code: a text file able to move a proposal among the tools that act immediately would
-be an escalation nobody reviewed. An entry may name a `capability`, for a host that binds its handlers
-to a stable id rather than to the name the model is shown.
+A tool's catalog entry carries everything the model reads about it — its description, each
+parameter's prose, type, whether it is required, its allowed values — and is declared with the tool in
+code. Which tools a caller is offered, and whether a call runs at once or waits for a person, are
+declared by the host in code too, where a change to which tools act immediately is reviewed like any
+other.
 
 ### Holding a reply to what its turn did
 
@@ -434,11 +433,11 @@ analyzer warning.
 
 **What a plugin writes**
 
-- **A directory** holding its profile: `prompt.md` (the appendix to the base prompt), `tools.json`
-  (the tool catalog, an array in the profile's own tool shape: `name`, `description`, `parameters` as a
-  JSON Schema, `class`, `timeoutSeconds`, ...), optionally `guards.json` (the reply-guard data), and
+- **A directory** holding the prose of its profile: `prompt.md` (the appendix to the base prompt) and
   `skills/<name>/SKILL.md` for each [Agent Skill](https://agentskills.io/specification), with the files
-  under its `references/` as its reference files. `PluginProfileLoader` builds the `PluginProfile`.
+  under its `references/` as its reference files. `PluginProfileLoader` reads them. The tool catalog,
+  the reply-guard data and the speech are declared in code on the plugin's builder
+  (`docs/writing-a-plugin.md`), and the `PluginProfile` is those plus the directory.
 - **Its tools**: an `IPluginTool` (`Name`, `ExecuteAsync(JsonElement arguments, PluginToolContext)`), or a
   delegate. The context carries the person who opened the turn (subject, display name and the plugin's
   own principal object), the conversation, `ReportProgressAsync` and a cancellation token that fires
@@ -477,8 +476,8 @@ app.Run();
   unreachable, and again whenever a request names a hash the harness answers `profile-unknown` for (a
   harness restart): it registers and tries the request once more. Registering a profile the harness
   already holds changes nothing there.
-- **Checks the catalog against the handlers** at startup. A tool in `tools.json` with no handler, or a
-  handler `tools.json` does not list, stops the host from starting and names the tool.
+- **Checks the catalog against the handlers** at startup. A tool in the catalog with no handler, or a
+  handler the catalog does not list, stops the host from starting and names the tool.
 - **Holds each turn's stream** from the moment it opens it until it ends. A `tool.called` frame runs the
   tool and posts the result with its duration; cancelling the turn, or the harness ending it, cancels
   the tools still running. A person's own stream is a second attachment to the harness's replayable
@@ -508,7 +507,7 @@ app.Run();
 - **Relays the person's event stream** as `GET /events`, with the plugin's own events added (a proposal
   that has started to run) and the plugin's presence tracking fed by every stream it holds open.
 - **Speaks and hears through the harness.** A turn that sets `speak` relays the harness's `audio.delta`
-  frames to its client, and `speech.json` in the plugin's directory (`{ "voice": ..., "vocabulary": [...] }`)
+  frames to its client, and the plugin's `Speech(...)` declaration
   gives the profile its Kokoro voice and fixed vocabulary. `{prefix}/speech`, `/speech/wake`,
   `/speech/transcribe`, `/speech/scan` and `/speech/say` sit behind the plugin's own sign-in and relay to
   the harness; a transcription carries the terms an optional `ISpeechVocabulary`

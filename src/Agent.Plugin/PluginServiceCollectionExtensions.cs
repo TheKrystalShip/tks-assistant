@@ -57,14 +57,13 @@ public interface IAssistantPluginBuilder
 
     /// <summary>
     /// Declares the reply-guard data of the profile: the claims a reply must back, the words an act is
-    /// claimed in and the calls a message may make. A plugin that declares guards here has no
-    /// <c>guards.json</c>.
+    /// claimed in and the calls a message may make.
     /// </summary>
     IAssistantPluginBuilder Guard(Action<GuardBuilder> configure);
 
     /// <summary>
     /// Declares the speech of the profile: the voice replies are spoken in and the fixed vocabulary its
-    /// people say. A plugin that declares speech here has no <c>speech.json</c>.
+    /// people say.
     /// </summary>
     IAssistantPluginBuilder Speech(Action<SpeechBuilder> configure);
 

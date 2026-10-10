@@ -33,7 +33,7 @@ public sealed record MemoryToolNames(string Remember, string Forget, string Reca
 /// </para>
 /// <para>
 /// Offered, never imposed: a host composes these into its dispatcher under the capabilities named here,
-/// and its <c>tools.json</c> decides whether its model is handed them and what they are called.
+/// and its catalog decides whether its model is handed them and what they are called.
 /// </para>
 /// </remarks>
 /// <param name="memories">The store a person's memory lives in.</param>

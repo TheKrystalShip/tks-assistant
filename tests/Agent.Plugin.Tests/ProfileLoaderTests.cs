@@ -88,10 +88,6 @@ public class ProfileLoaderTests
         profile.PromptAppendix.Should().Be(
             "You keep a person's notes. Use add_note to save one when they ask you to remember something for them\n"
             + "in their notebook, and list_notes to read the notebook back. Quote a note as it was written.");
-        // The notes plugin declares its tools, guards and speech in code, so its directory holds none.
-        profile.Tools.Should().BeEmpty();
-        profile.Speech.Should().BeNull();
-
         var skill = profile.Skills.Should().ContainSingle().Subject;
         skill.Name.Should().Be("note-style");
         skill.References.Keys.Should().Equal("references/format.md");
@@ -128,60 +124,12 @@ public class ProfileLoaderTests
     }
 
     [Fact]
-    public void A_speech_file_gives_the_profile_its_voice_and_vocabulary_and_no_file_gives_it_none()
+    public void A_directory_gives_the_profile_no_tools_guards_or_speech()
     {
-        var directory = Directory.CreateTempSubdirectory();
-        try
-        {
-            PluginProfileLoader.Load(directory.FullName, "mute").Speech.Should().BeNull();
+        var profile = PluginProfileLoader.Load(Path.Combine(AppContext.BaseDirectory, "NotesPlugin", "plugin"), "notes");
 
-            File.WriteAllText(
-                Path.Combine(directory.FullName, "speech.json"),
-                "{ // the voice\n \"voice\": \"am_adam\", \"vocabulary\": [\"Ketchup\", \"Heat\",], }");
-
-            var speech = PluginProfileLoader.Load(directory.FullName, "voiced").Speech;
-
-            speech.Should().BeEquivalentTo(new ProfileSpeech { Voice = "am_adam", Vocabulary = ["Ketchup", "Heat"] });
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
-
-    [Fact]
-    public void A_speech_file_that_is_not_json_is_refused_naming_the_file()
-    {
-        var directory = Directory.CreateTempSubdirectory();
-        try
-        {
-            File.WriteAllText(Path.Combine(directory.FullName, "speech.json"), "{ not json");
-
-            var load = () => PluginProfileLoader.Load(directory.FullName, "bad");
-
-            load.Should().Throw<InvalidDataException>().WithMessage("*speech.json*");
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
-
-    [Fact]
-    public void A_catalog_that_is_not_json_is_refused_naming_the_file()
-    {
-        var directory = Directory.CreateTempSubdirectory();
-        try
-        {
-            File.WriteAllText(Path.Combine(directory.FullName, "tools.json"), "[ not json");
-
-            var load = () => PluginProfileLoader.Load(directory.FullName, "bad");
-
-            load.Should().Throw<InvalidDataException>().WithMessage("*tools.json*");
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
+        profile.Tools.Should().BeEmpty();
+        profile.Speech.Should().BeNull();
+        profile.Guards.Should().BeEquivalentTo(new ProfileGuards());
     }
 }

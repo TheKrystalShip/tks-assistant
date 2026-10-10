@@ -289,7 +289,7 @@ public class GeneratorTests
     [Fact]
     public void Skills_are_not_checked_in_a_project_that_declares_no_tool()
     {
-        // A plugin that still keeps its tools in tools.json has nothing here to check a skill against.
+        // A project with no tool has nothing here to check a skill against.
         Run("public sealed class Other;", SkillNaming("anything")).Generator.Should().BeEmpty();
     }
 

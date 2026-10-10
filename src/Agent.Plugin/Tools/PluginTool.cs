@@ -213,7 +213,7 @@ public sealed record PluginToolResult
 /// <summary>A tool the plugin runs when the harness sends a call for it.</summary>
 public interface IPluginTool
 {
-    /// <summary>The tool's name in the plugin's catalog (<c>tools.json</c>).</summary>
+    /// <summary>The tool's name in the plugin's catalog.</summary>
     string Name { get; }
 
     /// <summary>

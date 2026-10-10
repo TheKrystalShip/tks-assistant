@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.13
+
+A plugin's tools, guards and speech are declared in code and nowhere else.
+
+- **The profile directory holds `prompt.md` and `skills/`.** `PluginProfileLoader` reads those two;
+  `tools.json`, `guards.json` and `speech.json` are not read. The catalog is the tools the plugin
+  declared, in declaration order, and the guards and speech are the ones its builder declared (default
+  guards when it declared none). A plugin with no prompt and no skills may configure no directory.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.12
 
 The generator reads two more shapes of argument. Nothing else changes.

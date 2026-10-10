@@ -61,14 +61,15 @@ internal sealed class PluginFixture : IAsyncDisposable
 {
     public const string PluginKey = "key-for-notes";
 
-    private static readonly string ExtraTools = """
-        [
-          { "name": "explode", "description": "Always throws.", "class": "read" },
-          { "name": "slow", "description": "Waits until the turn is cancelled.", "class": "read" },
-          { "name": "import_notes", "description": "Reports progress.", "class": "read" },
-          { "name": "guarded", "description": "Must never run unconfirmed.", "class": "write", "replay": false }
-        ]
-        """;
+    private static readonly ProfileTool[] ExtraTools =
+    [
+        new() { Name = "explode", Description = "Always throws.", Class = ToolClasses.Read },
+        new() { Name = "slow", Description = "Waits until the turn is cancelled.", Class = ToolClasses.Read },
+        new() { Name = "import_notes", Description = "Reports progress.", Class = ToolClasses.Read },
+        new() { Name = "guarded", Description = "Must never run unconfirmed.", Class = ToolClasses.Write, Replay = false },
+    ];
+
+    private readonly bool _extraTools;
 
     private readonly WebApplication _harness;
 
@@ -88,10 +89,7 @@ internal sealed class PluginFixture : IAsyncDisposable
 
         PluginDirectory = Path.Combine(Root, "plugin");
         CopyDirectory(Path.Combine(AppContext.BaseDirectory, "NotesPlugin", "plugin"), PluginDirectory);
-        // The notes tools are declared in code; the extra ones come from a tools.json beside them, which the
-        // plugin reads and joins to its catalog.
-        if (extraTools)
-            File.WriteAllText(Path.Combine(PluginDirectory, PluginProfileLoader.ToolsFile), ExtraTools);
+        _extraTools = extraTools;
 
         var settings = new Dictionary<string, string?>
         {
@@ -178,6 +176,13 @@ internal sealed class PluginFixture : IAsyncDisposable
                 options.Push.PollSeconds = 3600;
             });
             services?.Invoke(builder.Services);
+
+            // The extra tools join the catalog the notes plugin declared in code.
+            if (_extraTools)
+            {
+                var declarations = (ProfileDeclarations)builder.Services.Single(d => d.ServiceType == typeof(ProfileDeclarations)).ImplementationInstance!;
+                declarations.Tools.AddRange(ExtraTools);
+            }
         });
     }
 

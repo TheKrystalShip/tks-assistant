@@ -123,9 +123,8 @@ builder.Plugin
     .Speech(s => s.Voice("af_heart").Vocabulary("Ketchup", "Valheim"));
 ```
 
-A part is declared in one place. A `guards.json` or `speech.json` in the profile directory beside the same
-part declared in code stops the plugin starting. Tools declared in code and tools in a `tools.json` make
-one catalog, and a name in both stops the plugin starting.
+The profile directory holds `prompt.md` and `skills/` and nothing else; the tools, guards and speech are
+the ones declared in code.
 
 ## The host
 

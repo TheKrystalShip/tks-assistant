@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
@@ -38,23 +40,22 @@ public class ProfileBuilderTests
     private static string HashOf(ProfileGuards? guards = null, ProfileSpeech? speech = null) =>
         new PluginProfile { Id = "x", Guards = guards ?? new ProfileGuards(), Speech = speech }.ContentHash();
 
-    private static PluginProfile FromFiles()
+    private static readonly JsonSerializerOptions WireOptions = new(JsonSerializerDefaults.Web)
     {
-        var directory = Directory.CreateTempSubdirectory();
-        try
-        {
-            File.WriteAllText(Path.Combine(directory.FullName, "guards.json"), GuardsJson);
-            File.WriteAllText(Path.Combine(directory.FullName, "speech.json"), SpeechJson);
-            return PluginProfileLoader.Load(directory.FullName, "x");
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    /// <summary>The guards and speech as the profile's wire shape spells them.</summary>
+    private static PluginProfile FromWire() => new()
+    {
+        Id = "x",
+        Guards = JsonSerializer.Deserialize<ProfileGuards>(GuardsJson, WireOptions)!,
+        Speech = JsonSerializer.Deserialize<ProfileSpeech>(SpeechJson, WireOptions),
+    };
 
     [Fact]
-    public void Guards_declared_on_the_builder_are_the_guards_the_file_gave()
+    public void Guards_declared_on_the_builder_are_the_guards_of_the_wire_shape()
     {
         var built = new GuardBuilder()
             .Claims("titles", TitlePattern, group: "title", against: ClaimSources.ToolResults, advice: "Name only titles a tool returned.")
@@ -68,16 +69,16 @@ public class ProfileBuilderTests
             .PerMessageLimit(ToolClass.Fetch, 4)
             .Build();
 
-        HashOf(built).Should().Be(HashOf(FromFiles().Guards));
-        built.Should().BeEquivalentTo(FromFiles().Guards);
+        HashOf(built).Should().Be(HashOf(FromWire().Guards));
+        built.Should().BeEquivalentTo(FromWire().Guards);
     }
 
     [Fact]
-    public void Speech_declared_on_the_builder_is_the_speech_the_file_gave()
+    public void Speech_declared_on_the_builder_is_the_speech_of_the_wire_shape()
     {
         var built = new SpeechBuilder().Voice("af_heart").Vocabulary("Krystal Cinema", "Valheim").Build();
 
-        HashOf(speech: built).Should().Be(HashOf(speech: FromFiles().Speech));
+        HashOf(speech: built).Should().Be(HashOf(speech: FromWire().Speech));
     }
 
     [Fact]
@@ -115,10 +116,10 @@ public class ProfileBuilderTests
     }
 
     [Fact]
-    public void The_same_declarations_give_the_same_hash_as_the_same_files()
+    public void The_same_declarations_give_the_same_profile_hash_as_the_wire_shape()
     {
-        var fromFiles = FromFiles();
-        var built = fromFiles with
+        var fromWire = FromWire();
+        var built = fromWire with
         {
             Guards = new GuardBuilder()
                 .Claims("titles", TitlePattern, group: "title", against: ClaimSources.ToolResults, advice: "Name only titles a tool returned.")
@@ -134,39 +135,7 @@ public class ProfileBuilderTests
             Speech = new SpeechBuilder().Voice("af_heart").Vocabulary("Krystal Cinema", "Valheim").Build(),
         };
 
-        built.ContentHash().Should().Be(fromFiles.ContentHash());
-    }
-
-    // ---- declared in code and in a file -----------------------------------------------------------------------
-
-    [Fact]
-    public void Speech_declared_in_code_and_in_a_file_stops_the_plugin_starting()
-    {
-        var build = () => new PluginFixture(services: s => s.PostConfigure<AssistantPluginOptions>(o =>
-        {
-            var copy = Directory.CreateTempSubdirectory().FullName;
-            File.WriteAllText(Path.Combine(copy, "speech.json"), SpeechJson);
-            o.Directory = copy;
-        }));
-
-        build.Should().Throw<InvalidOperationException>()
-            .Which.Message.Should().Contain("speech").And.Contain("declared in code").And.Contain("speech.json");
-    }
-
-    [Fact]
-    public void A_tool_declared_in_code_and_in_the_file_stops_the_plugin_starting_and_names_it()
-    {
-        var build = () => new PluginFixture(services: s => s.PostConfigure<AssistantPluginOptions>(o =>
-        {
-            var copy = Directory.CreateTempSubdirectory().FullName;
-            File.WriteAllText(
-                Path.Combine(copy, "tools.json"),
-                """[ { "name": "add_note", "description": "Again.", "class": "read" } ]""");
-            o.Directory = copy;
-        }));
-
-        build.Should().Throw<InvalidOperationException>()
-            .Which.Message.Should().Contain("add_note").And.Contain("tools.json");
+        built.ContentHash().Should().Be(fromWire.ContentHash());
     }
 
     [Fact]
