@@ -41,8 +41,8 @@ after, no sudo); `deploy/README.md` indexes them.
 - **The harness**, `tks-assistant` (`deploy/harness/`, `packaging/harness/`): `tks-assistant.service` on
   `127.0.0.1:8082`, plugin keys, the model-server key and LAN access.
 - **The model server**, `tks-model-server` (`deploy/model-server/`, `packaging/model-server/`):
-  llama.cpp holding the chat model every assistant on the network talks to, loaded at boot and never
-  unloaded, one slot per assistant's prompt family. `deploy/model-server/README.md` holds its flags, the
+  llama.cpp holding the chat model the harness answers every assistant turn with, on loopback with one
+  key per client, loaded at boot and never unloaded, one slot per assistant's prompt family. `deploy/model-server/README.md` holds its flags, the
   slot and context rules an assistant is configured by, and what it costs on the card.
 
 ## `TheKrystalShip.Llm`

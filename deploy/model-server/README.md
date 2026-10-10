@@ -1,8 +1,8 @@
 # The model server
 
 `tks-model-server` is the organization's language model: one llama.cpp `llama-server` holding the chat
-model that every assistant on the network talks to. It names no product. An assistant reaches it as
-`Llm:Provider=LlamaCpp` at `Llm:Endpoint`, and nothing in one assistant knows another shares it.
+model that answers every assistant turn on its host. It names no product. The harness beside it reaches
+it as `Llm:Provider=LlamaCpp` at `Llm:Endpoint` on loopback, and no plugin knows a model server exists.
 
 ```bash
 ./deploy/model-server/setup.sh     # ONCE per host. Asks for sudo. Idempotent, re-runnable.
@@ -29,19 +29,20 @@ started only from then.
 
 ## Who may ask
 
-On `127.0.0.1` the server serves its own machine. To serve assistants on other machines it listens on
-`LLAMA_ARG_HOST=0.0.0.0`, and two things then stand between it and the network:
+The server listens on `127.0.0.1` and serves its own machine: the harness beside it is its client
+(`kgsm-docs/decisions/0056-model-server-loopback-key-per-client.md`, `kgsm-docs/systems/assistant/model-server.md`).
 
-- **A key per assistant.** `/etc/tks-model-server/api-keys` holds one key per line, each under a
-  `#` comment naming the assistant that presents it, so one can be withdrawn without the others.
-  setup.sh creates it empty and nothing here writes a key; an administrator adds one as the env
-  template shows, restarts the server (deploy.sh does, when the file changed), and gives it to that
-  assistant as `Llm:LlamaCpp:ApiKey`. With a key in the file every caller presents one, loopback
-  included; `/health` alone answers without. deploy.sh refuses a listener beyond loopback with no
-  key in the file.
-- **The firewall.** `TKS_MODEL_SERVER_ALLOW_FROM` names the machines allowed to reach the port, and
-  setup.sh admits each through ufw. On a host whose firewall is its only perimeter, the key alone is
-  not the boundary. A machine dropped from the list keeps its rule until `ufw delete` removes it.
+**A key per client.** `/etc/tks-model-server/api-keys` holds one key per line, each under a `#` comment
+naming the client that presents it, so one can be withdrawn without the others. setup.sh creates it
+empty and nothing here writes a key; an administrator adds one as the env template shows and restarts
+the server (deploy.sh does, when the file changed). The harness's key is one of them, given to it as
+`Llm:LlamaCpp:ApiKey`; any other local client presents its own. With a key in the file every caller
+presents one, loopback included; `/health` alone answers without.
+
+**Beyond loopback** is an administrator's choice for a host that wants it, and the design uses none.
+With `LLAMA_ARG_HOST` set to a non-loopback address, deploy.sh refuses to start the server while the
+key file holds no key, and `TKS_MODEL_SERVER_ALLOW_FROM` names the machines setup.sh admits through
+ufw. A machine dropped from the list keeps its rule until `ufw delete` removes it.
 
 ## Slots, families and the context window
 

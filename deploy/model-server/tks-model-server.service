@@ -1,6 +1,6 @@
 [Unit]
-# The organization's model server: one llama.cpp process holding the chat model every assistant on
-# the network talks to. It names no product. Loaded at boot and never unloaded, so no assistant's
+# The organization's model server: one llama.cpp process holding the chat model the harness on
+# this host answers every assistant turn with. It names no product. Loaded at boot and never unloaded, so no assistant's
 # first turn pays the load. Setup and the flag rationale: README.md beside this file.
 Description=TheKrystalShip model server (llama.cpp)
 Documentation=https://github.com/ggml-org/llama.cpp
