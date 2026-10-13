@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-model-server 1.1.0
+
+Two slots of 43,008 tokens, and an image read at 1120 tokens.
+
+- **`LLAMA_ARG_CTX_SIZE=86016`**: two slots of 43,008 tokens, from two of 16,384. Measured on an RTX
+  3060 beside the speech service, reading a screenshot at a 13,500-token prompt while speech transcribed
+  and spoke: 65,536 and 86,016 total fit (peaks 11,559 and 11,833 MiB of 12,288), 98,304 ran whisper
+  out of memory and 131,072 ran out both whisper and the server.
+- **`LLAMA_ARG_IMAGE_MIN_TOKENS` and `LLAMA_ARG_IMAGE_MAX_TOKENS` at 1120.** At llama.cpp's own budget
+  (about 260 tokens for an image of any size) the model invented the error line of a 1600x1000 console
+  screenshot, and a prompt telling it never to guess changed nothing; at 1120 it read the line.
+- A host's own env file is never overwritten: one seeded from the earlier template takes the three keys
+  by hand, or from the package's `.pacnew`.
+
 ## Harness (tks-assistant) 1.8.1, TheKrystalShip.Llm 4.11.0
 
 A closing message no longer runs to the generation cap.

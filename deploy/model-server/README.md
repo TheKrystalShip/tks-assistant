@@ -90,7 +90,19 @@ identical; only the speed changes, in proportion to how predictable the text is.
 
 ## Memory on the card
 
-With two slots of 16,384 tokens and the draft head, the server holds 9.1 GB of an RTX 3060's
-11.9 GB. Whisper and Kokoro, when the speech service shares the card, take about 1.2 GB more: 10.8 GB
-at peak with both families' turns, a long spoken reply and a transcription at once. A third slot does
-not fit beside speech.
+The context is cheap on the card: the model's sliding-window layers hold a fixed window, and only the
+rest grow with it, about 213 MiB per 16,384 tokens of total context, all of it reserved at launch. With
+two slots of 43,008 tokens, the draft head and the 1120-token image budget, the server holds 9,772 MiB
+of an RTX 3060's 12,288. Whisper and Kokoro, when the speech service shares the card, take about
+1,150 MiB idle and 1,670 MiB transcribing and speaking at once. Measured with all of it at once (a
+screenshot read at a 13,500-token prompt while speech transcribed and spoke):
+
+| Total context | Peak with speech | |
+|---|---|---|
+| 65,536 | 11,559 MiB | fits |
+| 86,016 | 11,833 MiB | fits; the template's setting |
+| 98,304 | 11,955 MiB | whisper runs out of memory |
+| 131,072 | over 12,288 MiB | whisper and the server run out of memory |
+
+Whichever of the two loads last is the one that fails, which is usually speech: it starts on demand
+and unloads when idle. A third slot does not fit beside speech.
