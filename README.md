@@ -526,7 +526,7 @@ app.Run();
   a Discord bot for one: capabilities, wake, transcribe (words, an empty string for a quiet room, null
   for a pass that did not happen), scan and say.
 - **Relays attachments.** `{prefix}/attachments` uploads a file for the signed-in person, read to at most
-  `AttachmentUploads.MaxBytes` (50 MB) and never past it, whatever the host's own request limit, and the harness decides what it is; a turn's
+  `AttachmentUploads.MaxBytes` (8 MB) and never past it, whatever the host's own request limit, and the harness decides what it is; a turn's
   `attachments` names the uploads, and an attachment reads back for its person, or for a reviewer the
   plugin's `IPluginReviewAccess` admits, as bytes that are `private, immutable` and `nosniff`.
 - **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to

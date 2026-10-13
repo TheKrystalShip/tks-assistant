@@ -123,6 +123,32 @@ public class BackendClientTests
         body.GetProperty("stream").GetBoolean().Should().BeFalse();
     }
 
+    [Fact]
+    public async Task ARequestWhoseConnectionClosedWhileItWasWritten_IsSentOnceMore_AndAStreamOpens()
+    {
+        var attempts = 0;
+        var server = new Server((_, _) => ++attempts == 1
+            ? throw new HttpRequestException("Error while copying content to a stream.", new IOException("Broken pipe"))
+            : Task.FromResult(Streaming(new PacedStream([(TimeSpan.Zero, LlamaFrame("hi")), (TimeSpan.Zero, "data: [DONE]\n\n")], silentAtEnd: false))));
+
+        var chunks = await Drain(LlamaClient(server).ChatStreamAsync(Hi));
+
+        attempts.Should().Be(2);
+        server.Bodies.Should().HaveCount(2).And.OnlyContain(body => body == server.Bodies[0]);
+        string.Concat(chunks.Select(c => c.ContentDelta)).Should().Be("hi");
+    }
+
+    [Fact]
+    public async Task ARequestThatFailsTwice_FailsTheCall()
+    {
+        var server = new Server((_, _) => throw new HttpRequestException("closed", new IOException("Broken pipe")));
+
+        var result = await LlamaClient(server).ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
+
+        result.IsSuccess.Should().BeFalse();
+        server.Bodies.Should().HaveCount(2);
+    }
+
     private static Server TokenizingServer(string tokens) => new((request, _) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {

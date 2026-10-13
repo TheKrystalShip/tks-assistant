@@ -8,13 +8,13 @@ public sealed class AttachmentOptions
 
     /// <summary>
     /// The largest image an upload takes, in bytes. Its default is the most a plugin relays
-    /// (<see cref="TheKrystalShip.Agent.Contracts.AttachmentUploads.MaxBytes"/>): a phone's full-size photo
-    /// or a screenshot of several screens.
+    /// (<see cref="TheKrystalShip.Agent.Contracts.AttachmentUploads.MaxBytes"/>). Every picture a turn
+    /// shows is read and written into the request whole, so this bounds what a turn holds in memory.
     /// </summary>
     public long MaxImageBytes { get; set; } = TheKrystalShip.Agent.Contracts.AttachmentUploads.MaxBytes;
 
-    /// <summary>The most pixels an image may have, width times height: a 108-megapixel photo.</summary>
-    public long MaxImagePixels { get; set; } = 110_000_000;
+    /// <summary>The most pixels an image may have, width times height.</summary>
+    public long MaxImagePixels { get; set; } = 40_000_000;
 
     /// <summary>The most tokens the text files of one message come to together.</summary>
     public int MaxTextTokens { get; set; } = 8_000;

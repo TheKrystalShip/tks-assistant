@@ -197,7 +197,8 @@ public sealed class LlamaCppContentConverter : JsonConverter<LlamaCppContent>
             writer.WriteStartObject();
             writer.WriteString("type", "image_url");
             writer.WriteStartObject("image_url");
-            writer.WriteString("url", image.DataUrl());
+            writer.WritePropertyName("url");
+            writer.WriteRawValue(image.DataUrlJson(), skipInputValidation: true);
             writer.WriteEndObject();
             writer.WriteEndObject();
         }

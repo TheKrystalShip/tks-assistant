@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -69,7 +70,8 @@ internal static class AttachmentEndpoints
             await LimitsOfAsync(images, options.Value.Attachments, http.RequestAborted),
             AgentContractsJsonContext.Default.AttachmentLimits);
 
-    // The body is the file itself; its name is the `name` query parameter.
+    // The body is the file itself; its name is the `name` query parameter. Its bytes, and the copies
+    // taking it makes, are garbage once it is kept, and are handed back (LargeBuffers).
     private static async Task<IResult> UploadAsync(
         string subject,
         HttpContext http,
@@ -78,7 +80,19 @@ internal static class AttachmentEndpoints
         [FromServices] TokenCalibration calibration,
         [FromServices] IOptions<HarnessOptions> options)
     {
-        var limits = options.Value.Attachments;
+        var result = await TakeAsync(subject, http, store, images, calibration, options.Value.Attachments);
+        LargeBuffers.Release();
+        return result;
+    }
+
+    private static async Task<IResult> TakeAsync(
+        string subject,
+        HttpContext http,
+        IAttachmentStore store,
+        ILlmImageInput images,
+        TokenCalibration calibration,
+        AttachmentOptions limits)
+    {
         var plugin = PluginAuthentication.PluginOf(http);
 
         // The harness reads a request body of a few megabytes at most; an upload alone reads as much as
@@ -87,20 +101,20 @@ internal static class AttachmentEndpoints
             bodyLimit.MaxRequestBodySize = Math.Max(limits.MaxImageBytes, limits.MaxTextBytes);
 
         byte[] bytes;
-        using (var body = new MemoryStream())
+        try
         {
-            try
-            {
-                await http.Request.Body.CopyToAsync(body, http.RequestAborted);
-            }
-            catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
-            {
-                return HarnessEndpoints.Refusal(
-                    StatusCodes.Status413PayloadTooLarge, HarnessErrors.AttachmentRefused,
-                    $"The file is larger than the {limits.MaxImageBytes / (1024 * 1024)} MB an upload may be.");
-            }
-
-            bytes = body.ToArray();
+            bytes = await ReadBodyAsync(http);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return HarnessEndpoints.Refusal(
+                StatusCodes.Status413PayloadTooLarge, HarnessErrors.AttachmentRefused,
+                $"The file is larger than the {limits.MaxImageBytes / (1024 * 1024)} MB an upload may be.");
+        }
+        catch (EndOfStreamException)
+        {
+            return HarnessEndpoints.Refusal(
+                StatusCodes.Status400BadRequest, HarnessErrors.AttachmentRefused, "The file arrived shorter than its stated length.");
         }
 
         var (taken, refusal) = AttachmentIntake.Take(
@@ -125,6 +139,22 @@ internal static class AttachmentEndpoints
         };
         await store.SaveAsync(plugin, ConversationKeys.ScopeOf(subject), attachment, taken.Bytes, http.RequestAborted);
         return Results.Json(InfoOf(attachment), AgentContractsJsonContext.Default.AttachmentInfo);
+    }
+
+    // The body in one array: of the length it states, when it states one, so a large file is not
+    // copied as a growing buffer is.
+    private static async Task<byte[]> ReadBodyAsync(HttpContext http)
+    {
+        if (http.Request.ContentLength is { } length and <= int.MaxValue)
+        {
+            var exact = new byte[length];
+            await http.Request.Body.ReadExactlyAsync(exact, http.RequestAborted);
+            return exact;
+        }
+
+        using var body = new MemoryStream();
+        await http.Request.Body.CopyToAsync(body, http.RequestAborted);
+        return body.ToArray();
     }
 
     // The person's own, and a review's: only an attachment a turn of this conversation named.

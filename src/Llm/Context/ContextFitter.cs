@@ -89,7 +89,9 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// keeping a verbatim tail of whole turns, and rebuild the request over it.</item>
 /// </list>
 /// An image counts as what the backend says one costs (<see cref="ILlmImageInput"/>); a backend that
-/// takes no images has every image in the request hidden, whatever the budget.
+/// takes no images has every image in the request hidden, whatever the budget. Whatever the tokens, the
+/// request's pictures come to <see cref="ContextOptions.MaxImageBytes"/> at most, the history's giving way
+/// oldest first.
 /// </summary>
 public sealed class ContextFitter
 {
@@ -168,6 +170,14 @@ public sealed class ContextFitter
         }
 
         var chars = TokenCalibration.Characters(messages, request.Tools);
+        var heavy = HideImagesOverBytes(messages, request.TurnStart, ref chars);
+        if (heavy > 0)
+        {
+            _logger.LogInformation(
+                "Hid {Count} earlier image(s) of {Conversation} to keep the request's pictures under {Bytes} bytes",
+                heavy, request.ConversationId, _options.MaxImageBytes);
+        }
+
         var estimate = Estimate(request.Family, chars, messages, perImage);
 
         if (!_options.Enabled || (!request.Overflowed && estimate <= budget))
@@ -229,6 +239,7 @@ public sealed class ContextFitter
                 summarized = true;
                 chars = TokenCalibration.Characters(messages, request.Tools);
                 // The rebuilt history shows its images again; those that do not fit stand as lines.
+                HideImagesOverBytes(messages, turnStart, ref chars);
                 HideImages(messages, turnStart, request.Family, clearing.PerImage, budget, ref chars);
                 estimate = Estimate(request.Family, chars, messages, clearing.PerImage);
                 _logger.LogInformation(
@@ -304,16 +315,39 @@ public sealed class ContextFitter
             if (targetTokens > 0 && _calibration.Tokens(family, chars) + Images(messages, perImage) <= targetTokens)
                 break;
 
-            if (messages[i].Images is not { Count: > 0 } images)
-                continue;
-
-            var lines = string.Join("\n\n", images.Select(image => AttachmentMessage.Hidden(image.Name ?? "image")));
-            var content = string.IsNullOrEmpty(messages[i].Content) ? lines : lines + "\n\n" + messages[i].Content;
-            chars += content.Length - messages[i].Content.Length;
-            messages[i] = messages[i] with { Content = content, Images = null };
-            hidden += images.Count;
+            hidden += Hide(messages, i, ref chars);
         }
 
         return hidden;
+    }
+
+    /// <summary>
+    /// Replaces the images of the messages before <paramref name="end"/>, oldest first, until the
+    /// request's pictures come to <see cref="ContextOptions.MaxImageBytes"/> or less.
+    /// </summary>
+    private int HideImagesOverBytes(List<LlmMessage> messages, int end, ref int chars)
+    {
+        var bytes = messages.Sum(m => m.Images?.Sum(image => image.Size) ?? 0);
+        var hidden = 0;
+        for (var i = 0; i < end && i < messages.Count && bytes > _options.MaxImageBytes; i++)
+        {
+            bytes -= messages[i].Images?.Sum(image => image.Size) ?? 0;
+            hidden += Hide(messages, i, ref chars);
+        }
+
+        return hidden;
+    }
+
+    // The images of message i, replaced with the line that names each. The count it hid.
+    private static int Hide(List<LlmMessage> messages, int i, ref int chars)
+    {
+        if (messages[i].Images is not { Count: > 0 } images)
+            return 0;
+
+        var lines = string.Join("\n\n", images.Select(image => AttachmentMessage.Hidden(image.Name ?? "image")));
+        var content = string.IsNullOrEmpty(messages[i].Content) ? lines : lines + "\n\n" + messages[i].Content;
+        chars += content.Length - messages[i].Content.Length;
+        messages[i] = messages[i] with { Content = content, Images = null };
+        return images.Count;
     }
 }

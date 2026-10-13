@@ -960,7 +960,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
             """
-            SELECT owner, conversation_id, kind, name, mime, size, bytes
+            SELECT owner, conversation_id, kind, name, mime, size
             FROM attachments WHERE plugin = $plugin AND id = $id;
             """;
         cmd.Parameters.AddWithValue("$plugin", plugin);
@@ -980,7 +980,19 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             },
             reader.GetString(0),
             reader.IsDBNull(1) ? null : reader.GetString(1),
-            (byte[])reader.GetValue(6));
+            () => ReadAttachmentBytes(plugin, id));
+    }
+
+    // An attachment's bytes, read each time they are wanted. An attachment lasts as long as the turn
+    // that names it, so one a reader holds is there; an empty file stands for one that is not.
+    private byte[] ReadAttachmentBytes(string plugin, string id)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT bytes FROM attachments WHERE plugin = $plugin AND id = $id;";
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$id", id);
+        return cmd.ExecuteScalar() as byte[] ?? [];
     }
 
     private ConversationReplay GetReplay(string plugin, string conversationId)

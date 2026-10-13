@@ -45,10 +45,12 @@ TimeoutStartSec=60
 Restart=on-failure
 RestartSec=3
 
-# A resident AOT process of tens of megabytes. The host's memory belongs to game servers, so the
-# harness is held well under what it could take: MemoryHigh throttles it, MemoryMax ends it.
-MemoryHigh=192M
-MemoryMax=256M
+# A resident AOT process of tens of megabytes, which a turn showing pictures grows for a moment by what
+# it writes to the model: five of the largest an upload takes come to a few hundred megabytes, handed
+# back once the request is sent. The host's memory belongs to game servers, so the harness is held to
+# that: MemoryHigh throttles it, MemoryMax ends it.
+MemoryHigh=512M
+MemoryMax=640M
 
 NoNewPrivileges=true
 PrivateTmp=true

@@ -9,6 +9,7 @@ back as a plausible value, never as a refusal, so only checking the values tells
 sudo python3 tools/vision-check/vision_check.py                       # 3 runs of each fixture, the question alone
 sudo python3 tools/vision-check/vision_check.py --prompt request.json # read as an assistant reads
 sudo python3 tools/vision-check/vision_check.py --runs 1 --min 90     # exit 1 below 90% of values exact
+sudo python3 tools/vision-check/vision_check.py --fixtures DIR        # another set, rendered or resized
 ```
 
 `sudo` is for the key in `/etc/tks-model-server/api-keys`; `VISION_CHECK_KEY` gives one instead.

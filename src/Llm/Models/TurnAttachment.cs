@@ -29,9 +29,20 @@ public sealed record TurnAttachment
     public required long Size { get; init; }
 }
 
-/// <summary>An attachment with its bytes and whose it is.</summary>
+/// <summary>An attachment, whose it is, and how to read its bytes.</summary>
 /// <param name="Attachment">What it is.</param>
 /// <param name="Owner">The person's scope it was uploaded under.</param>
 /// <param name="ConversationId">The conversation a turn used it in; null while no turn has.</param>
-/// <param name="Bytes">The file itself.</param>
-public sealed record StoredAttachment(TurnAttachment Attachment, string Owner, string? ConversationId, byte[] Bytes);
+/// <param name="Read">Reads the file itself. A picture can be tens of megabytes, so it is read when it is
+/// used and not held.</param>
+public sealed record StoredAttachment(TurnAttachment Attachment, string Owner, string? ConversationId, Func<byte[]> Read)
+{
+    /// <summary>An attachment whose bytes are already in hand.</summary>
+    public StoredAttachment(TurnAttachment attachment, string owner, string? conversationId, byte[] bytes)
+        : this(attachment, owner, conversationId, () => bytes)
+    {
+    }
+
+    /// <summary>The file itself, read now.</summary>
+    public byte[] Bytes => Read();
+}

@@ -28,7 +28,8 @@ The prefix holds the binary, `appsettings.json` and the base prompts in `prompts
 repository's, so a change to one is made there and deployed. The unit runs as the fleet's service
 account (`kgsm`; `setup.sh` renders the deploying user on a host provisioned from a checkout), as every
 other component of the fleet does, so one account owns what the services on a machine share. It is limited by `MemoryHigh` and
-`MemoryMax`: the process is tens of megabytes and the host's memory belongs to game servers.
+`MemoryMax`: the process is tens of megabytes, a turn that shows the model pictures a few hundred for
+a moment, and the host's memory belongs to game servers.
 
 ## Configuration
 

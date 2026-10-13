@@ -14,6 +14,14 @@ public sealed class ContextOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>
+    /// The most bytes of pictures one request carries. llama-server refuses a request body past about
+    /// 100 MiB, and a picture goes as base64, a third larger: this keeps a request of a window full of
+    /// pictures under that. Over it, the history's pictures give way oldest first as they do for tokens;
+    /// the running turn's stay. Held whatever <see cref="Enabled"/> says, since the server's limit is.
+    /// </summary>
+    public long MaxImageBytes { get; set; } = 48L * 1024 * 1024;
+
+    /// <summary>
     /// The share of the window held back for the model's reply. A request is budgeted at the window
     /// minus this.
     /// </summary>

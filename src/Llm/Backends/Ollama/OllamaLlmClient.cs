@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
@@ -65,10 +64,8 @@ public class OllamaLlmClient : ILlmClient
     {
         try
         {
-            var json = JsonSerializer.Serialize(
-                OllamaRequestBuilder.Build(_options, messages, tools, stream: false, options, _sanitizer),
-                LlmWireJsonContext.Default.OllamaChatRequest);
-            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var content = JsonBody.Of(
+                OllamaRequestBuilder.Build(_options, messages, tools, stream: false, options, _sanitizer), LlmWireJsonContext.Default.OllamaChatRequest);
 
             // A buffered response is silent until it is complete, so the whole call is what gets capped.
             using var cap = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -122,13 +119,12 @@ public class OllamaLlmClient : ILlmClient
         LlmRequestOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var json = JsonSerializer.Serialize(
-            OllamaRequestBuilder.Build(_options, messages, tools, stream: true, options, _sanitizer),
-            LlmWireJsonContext.Default.OllamaChatRequest);
+        var body = JsonBody.Of(
+            OllamaRequestBuilder.Build(_options, messages, tools, stream: true, options, _sanitizer), LlmWireJsonContext.Default.OllamaChatRequest);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat")
         {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
+            Content = body
         };
 
         // The idle watch times the wait for the first byte (the model may have to load first) and every

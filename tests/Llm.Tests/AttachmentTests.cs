@@ -133,6 +133,38 @@ public sealed class AttachmentTests : IDisposable
     }
 
     [Fact]
+    public async Task AReplayedImage_IsReadWhenTheRequestIsWritten_NotWhenTheContextIsBuilt()
+    {
+        var store = Open();
+        await store.SaveAsync(TestTurns.Plugin, Owner, Image("i"), [9, 9]);
+        await store.AppendTurnAsync(TestTurns.Plugin, TestTurns.Turn(Conversation, "look", "ok") with { Attachments = [Image("i")] });
+        var image = (await store.GetModelContextAsync(TestTurns.Plugin, Conversation)).Single(m => m.Role == LlmRole.User).Images!.Single();
+
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "UPDATE attachments SET bytes = x'0707' WHERE id = 'i';";
+            cmd.ExecuteNonQuery();
+        }
+
+        image.Bytes.Should().Equal(7, 7);
+    }
+
+    [Fact]
+    public void TheMessage_ReadsTheTextFilesItQuotes_AndNoImage()
+    {
+        var reads = 0;
+        var picture = new StoredAttachment(Image("i"), Owner, Conversation, () => { reads++; return [1]; });
+
+        var message = AttachmentMessage.User("what is this?", [picture]);
+
+        reads.Should().Be(0);
+        message.Images!.Single().Bytes.Should().Equal(1);
+        reads.Should().Be(1);
+    }
+
+    [Fact]
     public async Task ARecordedTurn_WhoseAttachmentIsGone_NamesIt()
     {
         var store = Open();
@@ -161,10 +193,10 @@ public sealed class AttachmentTests : IDisposable
 
     // ---- the fitter -----------------------------------------------------------------------------
 
-    private static ContextFitter Fitter(int window, ImageInput images) => new(
+    private static ContextFitter Fitter(int window, ImageInput images, ContextOptions? options = null) => new(
         new FixedWindow(window), new FixedImages(images),
         new TokenCalibration(Options.Create(new ContextOptions())), new TestConversationStore(),
-        Substitute.For<IConversationCompactor>(), Options.Create(new ContextOptions()),
+        Substitute.For<IConversationCompactor>(), Options.Create(options ?? new ContextOptions()),
         NullLogger<ContextFitter>.Instance);
 
     private static ContextFitRequest Request(List<LlmMessage> messages, int turnStart) => new()
@@ -209,6 +241,30 @@ public sealed class AttachmentTests : IDisposable
         messages[1].Content.Should().Be(AttachmentMessage.Hidden("old.png") + "\n\nfirst");
         messages[3].Images.Should().ContainSingle();
         messages[5].Images.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task PicturesPastTheRequestsBytes_GiveWayOldestFirst_WhateverTheTokens_AndTheTurnsOwnStay()
+    {
+        static LlmImage Sized(string name) => new("image/png", () => [1], name, Size: 10);
+        var messages = new List<LlmMessage>
+        {
+            LlmMessage.System("s"),
+            LlmMessage.User("first", [Sized("a.png"), Sized("b.png")]),
+            LlmMessage.Assistant("seen"),
+            LlmMessage.User("second", [Sized("c.png")]),
+            LlmMessage.Assistant("seen too"),
+            LlmMessage.User("now", [Sized("d.png"), Sized("e.png")]),
+        };
+
+        // A window with room for every one, and pictures of 50 bytes against 30: the first message's go.
+        await Fitter(1_000_000, new ImageInput(true, 1800), new ContextOptions { MaxImageBytes = 30 })
+            .FitAsync(Request(messages, 5));
+
+        messages[1].Images.Should().BeNull();
+        messages[1].Content.Should().Be(AttachmentMessage.Hidden("a.png") + "\n\n" + AttachmentMessage.Hidden("b.png") + "\n\nfirst");
+        messages[3].Images.Should().ContainSingle();
+        messages[5].Images.Should().HaveCount(2);
     }
 
     [Fact]

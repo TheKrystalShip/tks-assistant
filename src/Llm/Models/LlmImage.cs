@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
@@ -17,15 +20,45 @@ namespace TheKrystalShip.Llm.Models;
 /// nothing.
 /// </para>
 /// </remarks>
+/// <para>
+/// The bytes are read when the request is written and not held: a conversation's pictures are kept
+/// by the attachment store, and a message that carries one holds only how to read it, so a turn holds
+/// none of them in memory but the one being written.
+/// </para>
 /// <param name="MimeType">The image's media type, such as <c>image/jpeg</c>.</param>
-/// <param name="Bytes">The encoded image itself.</param>
+/// <param name="Read">Reads the encoded image.</param>
 /// <param name="Name">The file's name, where a person attached it: what stands for the image in a
 /// replayed turn that no longer shows it (<see cref="AttachmentMessage.Hidden"/>).</param>
-public sealed record LlmImage(string MimeType, byte[] Bytes, string? Name = null)
+/// <param name="Size">The size of the encoded image in bytes, known without reading it.</param>
+public sealed record LlmImage(string MimeType, Func<byte[]> Read, string? Name = null, long Size = 0)
 {
+    /// <summary>An image whose bytes are already in hand.</summary>
+    public LlmImage(string mimeType, byte[] bytes, string? name = null)
+        : this(mimeType, () => bytes, name, bytes.Length)
+    {
+    }
+
+    /// <summary>The encoded image, read now.</summary>
+    public byte[] Bytes => Read();
+
     /// <summary>The image base64-encoded, which is Ollama's <c>images</c> element.</summary>
     public string Base64() => Convert.ToBase64String(Bytes);
 
     /// <summary>The image as a <c>data:</c> URL, which is the OpenAI content part's <c>url</c>.</summary>
     public string DataUrl() => $"data:{MimeType};base64,{Base64()}";
+
+    /// <summary>
+    /// <see cref="DataUrl"/> as a JSON string value in UTF-8, quotes included, for a writer to take raw:
+    /// the base64 is encoded once into the bytes that are sent, with no string between.
+    /// </summary>
+    public byte[] DataUrlJson()
+    {
+        var bytes = Bytes;
+        var prefix = Encoding.UTF8.GetBytes($"\"data:{JsonEncodedText.Encode(MimeType)};base64,");
+        var json = new byte[prefix.Length + System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(bytes.Length) + 1];
+        prefix.CopyTo(json, 0);
+        System.Buffers.Text.Base64.EncodeToUtf8(bytes, json.AsSpan(prefix.Length), out _, out var written);
+        json[prefix.Length + written] = (byte)'"';
+        return json;
+    }
 }

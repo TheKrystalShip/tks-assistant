@@ -53,6 +53,7 @@ def main():
     ap.add_argument("--endpoint", default="http://127.0.0.1:8081")
     ap.add_argument("--key-file", default="/etc/tks-model-server/api-keys")
     ap.add_argument("--prompt", help="a captured chat-completions request whose system message, tools and settings are reused")
+    ap.add_argument("--fixtures", default=FIXTURES, help="a directory of fixtures and their fixtures.json, as render.mjs writes them")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--think", action="store_true", help="let the model reason before answering")
     ap.add_argument("--min", type=float, help="exit 1 below this percentage of values exact")
@@ -80,10 +81,10 @@ def main():
         b["stream"] = False
         return b
 
-    fixtures = json.load(open(os.path.join(FIXTURES, "fixtures.json")))
+    fixtures = json.load(open(os.path.join(args.fixtures, "fixtures.json")))
     rows = []
     for fx in fixtures:
-        image = "data:image/png;base64," + base64.b64encode(open(os.path.join(FIXTURES, fx["file"]), "rb").read()).decode()
+        image = "data:image/png;base64," + base64.b64encode(open(os.path.join(args.fixtures, fx["file"]), "rb").read()).decode()
         without = call(request(fx["question"], 1))["usage"]["prompt_tokens"]
         for run in range(args.runs):
             started = time.time()

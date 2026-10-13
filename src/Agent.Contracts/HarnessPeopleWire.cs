@@ -433,9 +433,11 @@ public static class AttachmentUploads
 {
     /// <summary>
     /// The largest upload body the harness or a plugin reads, in bytes: the largest picture a message
-    /// may carry by default. A surface shrinks a larger picture before it uploads it.
+    /// may carry by default. A surface shrinks a picture to the size the model reads it at before it
+    /// uploads it (2048 pixels on its longer side), which comes to a megabyte or so; this is the room
+    /// for one that has not.
     /// </summary>
-    public const int MaxBytes = 50 * 1024 * 1024;
+    public const int MaxBytes = 8 * 1024 * 1024;
 }
 
 /// <summary>

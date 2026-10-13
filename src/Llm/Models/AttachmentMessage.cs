@@ -32,7 +32,7 @@ public static class AttachmentMessage
             }
             else
             {
-                images.Add(new LlmImage(attachment.MimeType, stored.Bytes, attachment.Name));
+                images.Add(new LlmImage(attachment.MimeType, stored.Read, attachment.Name, attachment.Size));
             }
         }
 

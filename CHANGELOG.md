@@ -3,6 +3,27 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.11.0, TheKrystalShip.Llm 4.13.0, TheKrystalShip.Agent.Contracts 1.13.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.17
+
+A turn holds its pictures in memory only while it writes them.
+
+- **An image is 8 MB at most and 40 megapixels** (`AttachmentUploads.MaxBytes`, `Harness:Attachments`), from
+  50 MB and 110. A surface shrinks every picture to 2048 pixels on its longer side before it uploads it
+  (`docs/wire-contract.md` §2.2), a megabyte or so, so the limit is room for a caller that does not.
+- **A picture is read when the request is written.** `StoredAttachment` and `LlmImage` carry how to read
+  their bytes (`Read`) rather than the bytes; a replayed history's pictures, and the running turn's, are
+  read from the attachment store as their message is written, and a hidden one is never read.
+- **The request streams.** A llama.cpp or Ollama request is serialized into the connection as it is
+  sent (`JsonBody`, chunked), a picture's `data:` URL written as UTF-8 bytes, so no request is held
+  whole. A request that carried pictures, and an upload, hand their memory back when done
+  (`LargeBuffers`).
+- **A request's pictures come to `Llm:Context:MaxImageBytes` at most** (48 MiB), under llama-server's
+  limit on a request body: past it the history's pictures give way oldest first, as they do for tokens.
+- **A request whose connection closed while it was written is sent once more**, on a new one; the
+  client reuses a connection for 3 seconds, under the 5 llama-server keeps one open.
+- The unit's `MemoryHigh` and `MemoryMax` are 512M and 640M.
+- `tools/vision-check`: `--fixtures` measures another set.
+
 ## Harness (tks-assistant) 1.10.0, TheKrystalShip.Agent.Contracts 1.12.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.16
 
 A picture may be as large as a phone's full-size photo.
