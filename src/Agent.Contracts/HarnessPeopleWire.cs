@@ -428,6 +428,16 @@ public sealed record AttachmentInfo
     public long Size { get; set; }
 }
 
+/// <summary>The bounds every party to an upload reads it under.</summary>
+public static class AttachmentUploads
+{
+    /// <summary>
+    /// The largest upload body the harness or a plugin reads, in bytes: the largest picture a message
+    /// may carry by default. A surface shrinks a larger picture before it uploads it.
+    /// </summary>
+    public const int MaxBytes = 50 * 1024 * 1024;
+}
+
 /// <summary>
 /// What a message may carry: the answer of <c>GET /attachments/limits</c>, which a surface offers its
 /// person what to attach by and checks a file against before it uploads it.

@@ -132,7 +132,7 @@ public class AttachmentRelayTests
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
 
-        var refused = await UploadAsync(browser, new byte[8 * 1024 * 1024 + 1], "huge.png");
+        var refused = await UploadAsync(browser, new byte[50 * 1024 * 1024 + 1], "huge.png");
 
         refused.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
         (await ReadAsync(refused)).GetProperty("code").GetString().Should().Be("attachment-refused");

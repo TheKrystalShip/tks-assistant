@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.10.0, TheKrystalShip.Agent.Contracts 1.12.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.16
+
+A picture may be as large as a phone's full-size photo.
+
+- **An image may be 50 MB and 110 megapixels** (`Harness:Attachments`), from 8 MB and 40. The bound is
+  `AttachmentUploads.MaxBytes` in the contracts: the harness's default and what a plugin reads.
+- **An upload raises the request limit for itself**: the harness's other routes keep 8 MB, and a
+  plugin's upload is bounded by its own read rather than by its host's request limit.
+- `docs/wire-contract.md` §2.2: a client shrinks a picture larger than the limits, and never refuses
+  one for its size; the model reads every picture at about 4 megapixels.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.15, TheKrystalShip.Agent.Contracts 1.11.0
 
 A plugin's people attach pictures and text files to a message.

@@ -3,6 +3,7 @@ using System.Threading.Channels;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -36,8 +37,8 @@ internal sealed class AssistantRelay(
 {
     private const string DefaultConversation = "default";
 
-    /// <summary>The largest file an upload reads: the harness's request limit, which no attachment is past.</summary>
-    private const int MaxUploadBytes = 8 * 1024 * 1024;
+    /// <summary>The largest file an upload reads, as the harness bounds it.</summary>
+    private const int MaxUploadBytes = AttachmentUploads.MaxBytes;
 
     /// <summary>How long a stream may be silent before it carries a comment line, so no idle reaper drops the socket.</summary>
     private static readonly TimeSpan Keepalive = TimeSpan.FromSeconds(15);
@@ -578,6 +579,10 @@ internal sealed class AssistantRelay(
     {
         if (await SignedInAsync(http) is not { } person)
             return;
+
+        // The host's own request limit is lower than an upload may be, and the read below is the bound.
+        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+            bodyLimit.MaxRequestBodySize = null;
 
         var file = await ReadBoundedAsync(http, MaxUploadBytes);
         if (file is null)

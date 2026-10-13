@@ -668,7 +668,7 @@ answers `AttachmentInfo`, `{ id, kind, name, mimeType, size }`, and the turn nam
   the last lines of a log, the lines around an error, one stretch of time, one section of a config.
 - Anything else is refused: not a picture the model reads, nor text.
 
-A refusal is `400 attachment-refused` (`413` for a body past the harness's request limit) whose
+A refusal is `400 attachment-refused` (`413` for a body larger than any file an upload takes) whose
 `message` is written for the person. An image is refused at upload too when the model reads none.
 
 `GET /attachments/limits` answers `AttachmentLimits`: `{ images, imageTypes, maxImages, maxImageBytes,

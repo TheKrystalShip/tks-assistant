@@ -159,10 +159,10 @@ public sealed class AttachmentRouteTests
     {
         await using var fx = new HarnessFixture();
 
-        var response = await UploadAsync(fx, Png(10_000, 10_000), "huge.png");
+        var response = await UploadAsync(fx, Png(12_000, 10_000), "huge.png");
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await RefusalAsync(response)).Message.Should().Contain("10000x10000 pixels");
+        (await RefusalAsync(response)).Message.Should().Contain("12000x10000 pixels");
     }
 
     // ---- a turn ---------------------------------------------------------------------------------

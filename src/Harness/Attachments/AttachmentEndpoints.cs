@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
@@ -79,6 +80,11 @@ internal static class AttachmentEndpoints
     {
         var limits = options.Value.Attachments;
         var plugin = PluginAuthentication.PluginOf(http);
+
+        // The harness reads a request body of a few megabytes at most; an upload alone reads as much as
+        // the largest file it takes.
+        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+            bodyLimit.MaxRequestBodySize = Math.Max(limits.MaxImageBytes, limits.MaxTextBytes);
 
         byte[] bytes;
         using (var body = new MemoryStream())

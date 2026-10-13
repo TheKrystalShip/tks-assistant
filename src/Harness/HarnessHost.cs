@@ -42,7 +42,8 @@ public static class HarnessHost
                 builder.Configuration[$"{HarnessOptions.Section}:{nameof(HarnessOptions.Listen)}"]
                 ?? new HarnessOptions().Listen);
 
-        // A profile can carry skills with bodies, so the bound is generous; nothing else is large.
+        // A profile can carry skills with bodies, so the bound is generous. An attachment's upload raises it
+        // for its own request to the largest file it takes.
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 8 * 1024 * 1024);
 
         var services = builder.Services;

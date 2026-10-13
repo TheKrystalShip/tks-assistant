@@ -185,10 +185,12 @@ the ids the uploads answered.
 without them `maxImages` is 0 and `imageTypes` empty, and a client offers text files only. `imageTypes`
 are the picture formats an upload is taken as (`image/png`, `image/jpeg`): a client converts any other
 picture first. A picture may be up to `maxImageBytes` and `maxImagePixels` (width times height), and a
-message carries at most `maxImages`. Each takes `imageTokens` of the model's window. A text file may be
-up to `maxTextBytes`, and the text files of one message come to at most `maxTextTokens` together. A
-client checks a file against them as it is attached, to say so at once; the assistant checks again, and
-its check is the rule.
+message carries at most `maxImages`. Each takes `imageTokens` of the model's window, whatever its size:
+the model reads every picture at the same resolution, about 4 megapixels, so a client shrinks a larger
+one before it uploads it and loses nothing the model would see. A client never refuses a picture for
+its size: it shrinks it. A text file may be up to `maxTextBytes`, and the text files of one message
+come to at most `maxTextTokens` together. A client checks a file against them as it is attached, to
+say so at once; the assistant checks again, and its check is the rule.
 
 **An upload is taken as what its bytes are**, never its name or its content type: a PNG or JPEG
 picture, or UTF-8 text with no NUL byte (`kind` is `image` or `text`). A picture keeps its pixels, and
