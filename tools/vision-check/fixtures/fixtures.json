@@ -1,0 +1,355 @@
+[
+ {
+  "name": "console-a",
+  "file": "console-a.png",
+  "px": [
+   1600,
+   1000
+  ],
+  "question": "This is a screenshot of my game server console. One line is an error. Give its timestamp, the plugin's name and version, the missing dependency and the version it needs.",
+  "facts": [
+   "00:37:44",
+   "ThistleChat",
+   "8.0.29",
+   "HarborLib",
+   "4.2.7"
+  ]
+ },
+ {
+  "name": "console-b",
+  "file": "console-b.png",
+  "px": [
+   1600,
+   1000
+  ],
+  "question": "This is a screenshot of my game server console. One line is an error. Give its timestamp, the plugin's name and version, the missing dependency and the version it needs.",
+  "facts": [
+   "19:18:43",
+   "MarrowCore",
+   "6.9.1",
+   "LumenLib",
+   "9.13.12"
+  ]
+ },
+ {
+  "name": "console-c",
+  "file": "console-c.png",
+  "px": [
+   1600,
+   1000
+  ],
+  "question": "This is a screenshot of my game server console. One line is an error. Give its timestamp, the plugin's name and version, the missing dependency and the version it needs.",
+  "facts": [
+   "23:31:41",
+   "BrambleCore",
+   "5.15.2",
+   "QuartzLib",
+   "7.3.19"
+  ]
+ },
+ {
+  "name": "console-d",
+  "file": "console-d.png",
+  "px": [
+   1920,
+   1080
+  ],
+  "question": "This is a screenshot of my game server console. One line is an error. Give its timestamp, the plugin's name and version, the missing dependency and the version it needs.",
+  "facts": [
+   "19:54:13",
+   "VesperCore",
+   "8.13.27",
+   "JuniperLib",
+   "7.5.21"
+  ]
+ },
+ {
+  "name": "console-e",
+  "file": "console-e.png",
+  "px": [
+   1366,
+   768
+  ],
+  "question": "This is a screenshot of my game server console. One line is an error. Give its timestamp, the plugin's name and version, the missing dependency and the version it needs.",
+  "facts": [
+   "10:08:07",
+   "MarrowEdit",
+   "5.19.13",
+   "LumenLib",
+   "6.17.3"
+  ]
+ },
+ {
+  "name": "console-f",
+  "file": "console-f.png",
+  "px": [
+   900,
+   500
+  ],
+  "question": "This is a screenshot of my game server console. One line is an error. Give its timestamp, the plugin's name and version, the missing dependency and the version it needs.",
+  "facts": [
+   "19:07:54",
+   "ThistleCore",
+   "4.4.15",
+   "LumenLib",
+   "8.12.0"
+  ]
+ },
+ {
+  "name": "config-a",
+  "file": "config-a.png",
+  "px": [
+   1600,
+   1000
+  ],
+  "question": "This is my server.properties open in an editor. What are server-port, max-players, view-distance, rcon.port and level-seed set to?",
+  "facts": [
+   "27417",
+   "115",
+   "7",
+   "27764",
+   "337830293"
+  ]
+ },
+ {
+  "name": "config-b",
+  "file": "config-b.png",
+  "px": [
+   1600,
+   1000
+  ],
+  "question": "This is my server.properties open in an editor. What are server-port, max-players, view-distance, rcon.port and level-seed set to?",
+  "facts": [
+   "26059",
+   "56",
+   "18",
+   "25563",
+   "852474990"
+  ]
+ },
+ {
+  "name": "config-c",
+  "file": "config-c.png",
+  "px": [
+   1920,
+   1080
+  ],
+  "question": "This is my server.properties open in an editor. What are server-port, max-players, view-distance, rcon.port and level-seed set to?",
+  "facts": [
+   "27597",
+   "29",
+   "31",
+   "27142",
+   "238816225"
+  ]
+ },
+ {
+  "name": "dialog-a",
+  "file": "dialog-a.png",
+  "px": [
+   1920,
+   1080
+  ],
+  "question": "I got this error. What is the error code, the module and the line number?",
+  "facts": [
+   "0x76947318",
+   "lumen_39.dll",
+   "138"
+  ]
+ },
+ {
+  "name": "dialog-b",
+  "file": "dialog-b.png",
+  "px": [
+   1920,
+   1080
+  ],
+  "question": "I got this error. What is the error code, the module and the line number?",
+  "facts": [
+   "0x6A1F2BD0",
+   "juniper_26.dll",
+   "112"
+  ]
+ },
+ {
+  "name": "table-a",
+  "file": "table-a.png",
+  "px": [
+   1280,
+   800
+  ],
+  "question": "From this table, give the address and port of Quartz, Cobalt, Onyx.",
+  "facts": [
+   "10.54.209.25",
+   "29718",
+   "192.235.12.20",
+   "28563",
+   "10.143.12.32",
+   "21639"
+  ]
+ },
+ {
+  "name": "table-b",
+  "file": "table-b.png",
+  "px": [
+   1280,
+   800
+  ],
+  "question": "From this table, give the address and port of Quartz, Cobalt, Onyx.",
+  "facts": [
+   "172.20.161.42",
+   "25206",
+   "192.207.146.153",
+   "21054",
+   "172.4.93.62",
+   "28507"
+  ]
+ },
+ {
+  "name": "table-c",
+  "file": "table-c.png",
+  "px": [
+   1920,
+   1080
+  ],
+  "question": "From this table, give the address and port of Quartz, Cobalt, Onyx.",
+  "facts": [
+   "172.13.199.116",
+   "24204",
+   "192.145.170.152",
+   "29082",
+   "10.150.52.19",
+   "27127"
+  ]
+ },
+ {
+  "name": "chat-a",
+  "file": "chat-a.png",
+  "px": [
+   1080,
+   2340
+  ],
+  "question": "From this chat, what time are we meeting, in which room, what is the door code and the phone number?",
+  "facts": [
+   "17:15",
+   "9A",
+   "1028",
+   "+34 625 409 704"
+  ]
+ },
+ {
+  "name": "chat-b",
+  "file": "chat-b.png",
+  "px": [
+   1080,
+   2340
+  ],
+  "question": "From this chat, what time are we meeting, in which room, what is the door code and the phone number?",
+  "facts": [
+   "19:05",
+   "8A",
+   "8211",
+   "+34 649 725 923"
+  ]
+ },
+ {
+  "name": "chat-c",
+  "file": "chat-c.png",
+  "px": [
+   1170,
+   2532
+  ],
+  "question": "From this chat, what time are we meeting, in which room, what is the door code and the phone number?",
+  "facts": [
+   "18:35",
+   "9D",
+   "8203",
+   "+34 699 279 724"
+  ]
+ },
+ {
+  "name": "watchlist-a",
+  "file": "watchlist-a.png",
+  "px": [
+   1080,
+   2340
+  ],
+  "question": "List every title in this watchlist with its year, one per line.",
+  "facts": [
+   "The Quartz Affair|1980",
+   "The Marrow Line|2023",
+   "The Juniper Signal|2011",
+   "The Vesper Signal|1961",
+   "The Harbor Garden|1964",
+   "The Wren Line|2015",
+   "The Harbor Signal|2021",
+   "The Pylon Winter|1960",
+   "The Cobalt Winter|1962"
+  ]
+ },
+ {
+  "name": "watchlist-b",
+  "file": "watchlist-b.png",
+  "px": [
+   1080,
+   2340
+  ],
+  "question": "List every title in this watchlist with its year, one per line.",
+  "facts": [
+   "The Harbor Affair|2022",
+   "The Vesper Signal|2011",
+   "The Bramble Line|1988",
+   "The Juniper Winter|2006",
+   "The Thistle Winter|2005",
+   "The Vesper Affair|1975",
+   "The Harbor Affair|1997",
+   "The Lumen Line|1968",
+   "The Marrow Winter|2016"
+  ]
+ },
+ {
+  "name": "settings-a",
+  "file": "settings-a.png",
+  "px": [
+   1080,
+   2340
+  ],
+  "question": "From this screenshot, what are the build number, storage used, serial number and kernel version?",
+  "facts": [
+   "9.13.23",
+   "11.4 GB",
+   "Y3VWUCXT",
+   "5.14.70"
+  ]
+ },
+ {
+  "name": "settings-b",
+  "file": "settings-b.png",
+  "px": [
+   1080,
+   2340
+  ],
+  "question": "From this screenshot, what are the build number, storage used, serial number and kernel version?",
+  "facts": [
+   "8.12.19",
+   "79.2 GB",
+   "WGLXDHSX",
+   "6.13.184"
+  ]
+ },
+ {
+  "name": "ide-a",
+  "file": "ide-a.png",
+  "px": [
+   1920,
+   1080
+  ],
+  "question": "What exception was thrown, in which class and at which line numbers?",
+  "facts": [
+   "NullPointerException",
+   "PylonService",
+   "938",
+   "15"
+  ]
+ }
+]

@@ -111,7 +111,8 @@ and unloads when idle. A third slot does not fit beside speech.
 
 ## Images
 
-Every image takes the same number of tokens, `LLAMA_ARG_IMAGE_MIN_TOKENS` and `..._MAX_TOKENS` held
+`tools/vision-check/` measures what follows; run it after a change to the model, its projector or the
+budget. Every image takes the same number of tokens, `LLAMA_ARG_IMAGE_MIN_TOKENS` and `..._MAX_TOKENS` held
 equal: llama.cpp resizes it and cuts it into that many patches, whatever its size. Measured over 22
 screenshots with 111 random values the model was asked for (server consoles, config files, dialogs,
 tables of addresses, an IDE, phone chats, lists and settings), on two assistants' real prompts:
