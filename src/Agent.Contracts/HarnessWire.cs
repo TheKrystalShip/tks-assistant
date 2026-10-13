@@ -177,6 +177,12 @@ public static class HarnessErrors
 
     /// <summary>The person already holds the most memories allowed and the key is a new one.</summary>
     public const string MemoryFull = "memory-full";
+
+    /// <summary>
+    /// The upload, or a message's files together, cannot be taken; <see cref="HarnessError.Message"/> says why
+    /// in words for the person, and how to make it fit where it can.
+    /// </summary>
+    public const string AttachmentRefused = "attachment-refused";
 }
 
 /// <summary>The body of every refusal the harness answers.</summary>
@@ -258,6 +264,14 @@ public sealed record TurnRequest
     /// with an empty prompt. Absent or empty when the message is not an answer.
     /// </summary>
     public IReadOnlyList<QuestionAnswer>? Answers { get; set; }
+
+    /// <summary>
+    /// The files the person sent with the message, by the ids their uploads answered
+    /// (<c>POST /people/{subject}/attachments</c>), in the order they attached them. Each is the person's
+    /// own, uploaded through the calling plugin, and named by no other conversation. Absent or empty
+    /// attaches nothing.
+    /// </summary>
+    public IReadOnlyList<string>? Attachments { get; set; }
 
     /// <summary>Live state for this turn only; never recorded in the conversation.</summary>
     public IReadOnlyList<ContextBlock> Context { get; set; } = [];

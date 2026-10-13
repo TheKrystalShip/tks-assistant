@@ -83,6 +83,9 @@ public sealed record HistoryTurn
 {
     public string Prompt { get; set; } = "";
 
+    /// <summary>The files the person attached to <see cref="Prompt"/>, in the order they attached them.</summary>
+    public IReadOnlyList<AttachmentInfo> Attachments { get; set; } = [];
+
     public string? Final { get; set; }
 
     public bool Think { get; set; }
@@ -404,4 +407,54 @@ public sealed record StatusPluginUsage
     /// step did.
     /// </summary>
     public double? PrefixReuseRatio { get; set; }
+}
+
+/// <summary>A file a person attached to a message: what an upload answers, and what a recorded turn lists.</summary>
+public sealed record AttachmentInfo
+{
+    /// <summary>What a turn names it by, and what its bytes are read back by.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary><c>image</c> or <c>text</c>.</summary>
+    public string Kind { get; set; } = "";
+
+    /// <summary>The file's name, as the person's device gave it.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary><c>image/png</c>, <c>image/jpeg</c> or <c>text/plain</c>.</summary>
+    public string MimeType { get; set; } = "";
+
+    /// <summary>The size of its bytes as kept.</summary>
+    public long Size { get; set; }
+}
+
+/// <summary>
+/// What a message may carry: the answer of <c>GET /attachments/limits</c>, which a surface offers its
+/// person what to attach by and checks a file against before it uploads it.
+/// </summary>
+public sealed record AttachmentLimits
+{
+    /// <summary>Whether the model reads images. False when it has no vision projector, or the harness cannot tell what one costs.</summary>
+    public bool Images { get; set; }
+
+    /// <summary>The image types an upload is taken as: <c>image/png</c> and <c>image/jpeg</c>. Anything else is converted by the surface first.</summary>
+    public IReadOnlyList<string> ImageTypes { get; set; } = [];
+
+    /// <summary>The most images one message carries.</summary>
+    public int MaxImages { get; set; }
+
+    /// <summary>The largest image an upload takes, in bytes.</summary>
+    public long MaxImageBytes { get; set; }
+
+    /// <summary>The most pixels an image may have, width times height.</summary>
+    public long MaxImagePixels { get; set; }
+
+    /// <summary>The tokens of the window an image takes, whatever its size.</summary>
+    public int ImageTokens { get; set; }
+
+    /// <summary>The most tokens the text files of one message come to together.</summary>
+    public int MaxTextTokens { get; set; }
+
+    /// <summary>The largest text file an upload takes, in bytes.</summary>
+    public long MaxTextBytes { get; set; }
 }

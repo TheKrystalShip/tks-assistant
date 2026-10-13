@@ -162,6 +162,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
     public RegisteredProfile Profile { get; }
 
+    /// <summary>The files the message carries, claimed for its conversation when it was admitted, in the order attached.</summary>
+    public IReadOnlyList<StoredAttachment> Attachments { get; init; } = [];
+
     /// <summary>Cancelled when the turn is to stop: asked for, or abandoned by every listener.</summary>
     public CancellationToken Token => _cts.Token;
 

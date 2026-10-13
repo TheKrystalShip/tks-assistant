@@ -1,0 +1,147 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Attachments;
+
+/// <summary>
+/// The files people attach to their messages (<c>docs/harness-protocol.md</c>, §9.4): what a message may
+/// carry, an upload, and an attachment read back by the person who sent it or by a review.
+/// </summary>
+internal static class AttachmentEndpoints
+{
+    public static void MapAttachments(this IEndpointRouteBuilder routes)
+    {
+        const string Tag = "attachments";
+
+        routes.MapGet("/attachments/limits", LimitsAsync)
+            .WithName("attachmentLimits").WithTags(Tag)
+            .Produces<AttachmentLimits>();
+
+        routes.MapPost("/people/{subject}/attachments", UploadAsync)
+            .WithName("uploadAttachment").WithTags(Tag)
+            .Produces<AttachmentInfo>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status413PayloadTooLarge);
+
+        routes.MapGet("/people/{subject}/conversations/{id}/attachments/{attachmentId}", ReadAsync)
+            .WithName("readAttachment").WithTags(Tag)
+            .Produces(StatusCodes.Status200OK)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
+        routes.MapGet("/review/people/{subject}/conversations/{id}/attachments/{attachmentId}", ReadAsync)
+            .WithName("reviewAttachment").WithTags("review")
+            .Produces(StatusCodes.Status200OK)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+    }
+
+    /// <summary>What a message may carry now: whether images, by what the model server says of them.</summary>
+    internal static async Task<AttachmentLimits> LimitsOfAsync(
+        ILlmImageInput images, AttachmentOptions options, CancellationToken cancellationToken)
+    {
+        var input = await images.GetAsync(cancellationToken);
+        return new AttachmentLimits
+        {
+            Images = input.Accepted,
+            ImageTypes = input.Accepted ? [AttachmentIntake.Png, AttachmentIntake.Jpeg] : [],
+            MaxImages = input.Accepted ? options.MaxImages : 0,
+            MaxImageBytes = options.MaxImageBytes,
+            MaxImagePixels = options.MaxImagePixels,
+            ImageTokens = input.TokensPerImage,
+            MaxTextTokens = options.MaxTextTokens,
+            MaxTextBytes = options.MaxTextBytes,
+        };
+    }
+
+    private static async Task<IResult> LimitsAsync(
+        HttpContext http, [FromServices] ILlmImageInput images, [FromServices] IOptions<HarnessOptions> options) =>
+        Results.Json(
+            await LimitsOfAsync(images, options.Value.Attachments, http.RequestAborted),
+            AgentContractsJsonContext.Default.AttachmentLimits);
+
+    // The body is the file itself; its name is the `name` query parameter.
+    private static async Task<IResult> UploadAsync(
+        string subject,
+        HttpContext http,
+        [FromServices] IAttachmentStore store,
+        [FromServices] ILlmImageInput images,
+        [FromServices] TokenCalibration calibration,
+        [FromServices] IOptions<HarnessOptions> options)
+    {
+        var limits = options.Value.Attachments;
+        var plugin = PluginAuthentication.PluginOf(http);
+
+        byte[] bytes;
+        using (var body = new MemoryStream())
+        {
+            try
+            {
+                await http.Request.Body.CopyToAsync(body, http.RequestAborted);
+            }
+            catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            {
+                return HarnessEndpoints.Refusal(
+                    StatusCodes.Status413PayloadTooLarge, HarnessErrors.AttachmentRefused,
+                    $"The file is larger than the {limits.MaxImageBytes / (1024 * 1024)} MB an upload may be.");
+            }
+
+            bytes = body.ToArray();
+        }
+
+        var (taken, refusal) = AttachmentIntake.Take(
+            bytes, http.Request.Query["name"], limits, chars => calibration.Tokens(null, chars));
+        if (taken is null)
+            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.AttachmentRefused, refusal);
+
+        if (taken.Kind == TurnAttachment.Image && !(await images.GetAsync(http.RequestAborted)).Accepted)
+            return HarnessEndpoints.Refusal(
+                StatusCodes.Status400BadRequest, HarnessErrors.AttachmentRefused, "The assistant cannot read pictures.");
+
+        // An upload no turn named is kept only for a while; sweeping when another arrives keeps it so.
+        await store.RemoveUnusedAsync(DateTimeOffset.UtcNow - limits.UnusedRetention, http.RequestAborted);
+
+        var attachment = new TurnAttachment
+        {
+            Id = "a_" + Guid.NewGuid().ToString("N"),
+            Kind = taken.Kind,
+            Name = taken.Name,
+            MimeType = taken.MimeType,
+            Size = taken.Bytes.Length,
+        };
+        await store.SaveAsync(plugin, ConversationKeys.ScopeOf(subject), attachment, taken.Bytes, http.RequestAborted);
+        return Results.Json(InfoOf(attachment), AgentContractsJsonContext.Default.AttachmentInfo);
+    }
+
+    // The person's own, and a review's: only an attachment a turn of this conversation named.
+    private static async Task<IResult> ReadAsync(
+        string subject, string id, string attachmentId, HttpContext http, [FromServices] IAttachmentStore store)
+    {
+        var stored = await store.GetAsync(PluginAuthentication.PluginOf(http), attachmentId, http.RequestAborted);
+        if (stored is null
+            || stored.Owner != ConversationKeys.ScopeOf(subject)
+            || stored.ConversationId != ConversationKeys.Of(subject, id))
+            return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such attachment.");
+
+        http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+        var type = stored.Attachment.Kind == TurnAttachment.Text ? stored.Attachment.MimeType + "; charset=utf-8" : stored.Attachment.MimeType;
+        return Results.Bytes(stored.Bytes, type);
+    }
+
+    internal static AttachmentInfo InfoOf(TurnAttachment attachment) => new()
+    {
+        Id = attachment.Id,
+        Kind = attachment.Kind,
+        Name = attachment.Name,
+        MimeType = attachment.MimeType,
+        Size = attachment.Size,
+    };
+}

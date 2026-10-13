@@ -79,6 +79,18 @@ public sealed class TokenCalibration
         return total;
     }
 
+    /// <summary>
+    /// How many images a request carries. They are counted apart from its characters: an image costs what
+    /// the backend says one does (<see cref="ILlmImageInput"/>), whatever its bytes.
+    /// </summary>
+    public static int Images(IReadOnlyList<LlmMessage> messages)
+    {
+        var total = 0;
+        foreach (var message in messages)
+            total += message.Images?.Count ?? 0;
+        return total;
+    }
+
     /// <summary>The characters one message puts in front of the model.</summary>
     public static int Characters(LlmMessage message)
     {

@@ -132,7 +132,8 @@ internal sealed class TurnManager : IDisposable
             : null;
 
     /// <summary>Opens a turn, or answers with the one the message id already opened.</summary>
-    public Admission Admit(string plugin, TurnRequest request, RegisteredProfile profile)
+    public Admission Admit(
+        string plugin, TurnRequest request, RegisteredProfile profile, IReadOnlyList<StoredAttachment>? attachments = null)
     {
         HarnessTurn turn;
         Lane lane;
@@ -154,6 +155,7 @@ internal sealed class TurnManager : IDisposable
             lane.Count++;
             turn = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger)
             {
+                Attachments = attachments ?? [],
                 QueuedBehind = lane.Order.Count > 0 ? lane.Order[^1] : null,
                 Ahead = lane.Order.Count,
             };
@@ -348,6 +350,7 @@ internal sealed class TurnManager : IDisposable
             Plugin = turn.Plugin,
             ConversationId = conversation,
             UserPrompt = userText,
+            Attachments = turn.Attachments,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,
             Tools = registered.Prompt.Tools,

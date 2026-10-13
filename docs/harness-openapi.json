@@ -1900,6 +1900,174 @@
           }
         }
       }
+    },
+    "/attachments/limits": {
+      "get": {
+        "tags": [
+          "attachments"
+        ],
+        "operationId": "attachmentLimits",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentLimits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/attachments": {
+      "post": {
+        "tags": [
+          "attachments"
+        ],
+        "operationId": "uploadAttachment",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/attachments/{attachmentId}": {
+      "get": {
+        "tags": [
+          "attachments"
+        ],
+        "operationId": "readAttachment",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review/people/{subject}/conversations/{id}/attachments/{attachmentId}": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "reviewAttachment",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1939,6 +2107,80 @@
           }
         },
         "description": "The domain words of the unbacked-action check: a reply that says the assistant did something, on a turn that staged and ran nothing, is sent back once and then corrected. The shapes of a claim are the harness\u0027s; the verbs are the plugin\u0027s, because a game server is stopped and a film is paused."
+      },
+      "AttachmentInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What a turn names it by, and what its bytes are read back by."
+          },
+          "kind": {
+            "type": "string",
+            "description": "\u0060image\u0060 or \u0060text\u0060."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file\u0027s name, as the person\u0027s device gave it."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "\u0060image/png\u0060, \u0060image/jpeg\u0060 or \u0060text/plain\u0060."
+          },
+          "size": {
+            "type": "integer",
+            "description": "The size of its bytes as kept.",
+            "format": "int64"
+          }
+        },
+        "description": "A file a person attached to a message: what an upload answers, and what a recorded turn lists."
+      },
+      "AttachmentLimits": {
+        "type": "object",
+        "properties": {
+          "images": {
+            "type": "boolean",
+            "description": "Whether the model reads images. False when it has no vision projector, or the harness cannot tell what one costs."
+          },
+          "imageTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The image types an upload is taken as: \u0060image/png\u0060 and \u0060image/jpeg\u0060. Anything else is converted by the surface first."
+          },
+          "maxImages": {
+            "type": "integer",
+            "description": "The most images one message carries.",
+            "format": "int32"
+          },
+          "maxImageBytes": {
+            "type": "integer",
+            "description": "The largest image an upload takes, in bytes.",
+            "format": "int64"
+          },
+          "maxImagePixels": {
+            "type": "integer",
+            "description": "The most pixels an image may have, width times height.",
+            "format": "int64"
+          },
+          "imageTokens": {
+            "type": "integer",
+            "description": "The tokens of the window an image takes, whatever its size.",
+            "format": "int32"
+          },
+          "maxTextTokens": {
+            "type": "integer",
+            "description": "The most tokens the text files of one message come to together.",
+            "format": "int32"
+          },
+          "maxTextBytes": {
+            "type": "integer",
+            "description": "The largest text file an upload takes, in bytes.",
+            "format": "int64"
+          }
+        },
+        "description": "What a message may carry: the answer of \u0060GET /attachments/limits\u0060, which a surface offers its person what to attach by and checks a file against before it uploads it."
       },
       "AudioDeltaFrame": {
         "type": "object",
@@ -2757,6 +2999,13 @@
         "properties": {
           "prompt": {
             "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInfo"
+            },
+            "description": "The files the person attached to prompt, in the order they attached them."
           },
           "final": {
             "type": "string",
@@ -4530,6 +4779,14 @@
             "description": "The person\u0027s answers to the questions the previous turn asked (QuestionFrame). The harness writes them into the message the model reads, after the prompt, so a client may send them with an empty prompt. Absent or empty when the message is not an answer.",
             "nullable": true
           },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files the person sent with the message, by the ids their uploads answered (\u0060POST /people/{subject}/attachments\u0060), in the order they attached them. Each is the person\u0027s own, uploaded through the calling plugin, and named by no other conversation. Absent or empty attaches nothing.",
+            "nullable": true
+          },
           "context": {
             "type": "array",
             "items": {
@@ -4691,6 +4948,9 @@
     },
     {
       "name": "speech"
+    },
+    {
+      "name": "attachments"
     }
   ]
 }

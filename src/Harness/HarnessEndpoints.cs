@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent;
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Attachments;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Memory;
@@ -17,6 +18,7 @@ using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -95,6 +97,7 @@ internal static class HarnessEndpoints
         routes.MapCommands();
         routes.MapStatus();
         routes.MapSpeech();
+        routes.MapAttachments();
     }
 
     // ---- profiles -----------------------------------------------------------------------------
@@ -146,6 +149,9 @@ internal static class HarnessEndpoints
         HttpContext http,
         [FromServices] ProfileRegistry registry,
         [FromServices] TurnManager turns,
+        [FromServices] IAttachmentStore attachments,
+        [FromServices] ILlmImageInput images,
+        [FromServices] TokenCalibration calibration,
         [FromServices] IOptions<HarnessOptions> options)
     {
         var plugin = PluginAuthentication.PluginOf(http);
@@ -164,7 +170,12 @@ internal static class HarnessEndpoints
             if (registry.Find(plugin, request.ProfileHash) is not { } profile)
                 return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
 
-            var admission = turns.Admit(plugin, request, profile);
+            var (attached, refusal) = await AttachmentAdmission.ClaimAsync(
+                plugin, request, attachments, images, calibration, options.Value.Attachments, http.RequestAborted);
+            if (refusal is not null)
+                return refusal;
+
+            var admission = turns.Admit(plugin, request, profile, attached);
             if (admission.QueueFull)
                 return Refusal(StatusCodes.Status409Conflict, HarnessErrors.QueueFull);
             turn = admission.Turn!;
@@ -189,8 +200,9 @@ internal static class HarnessEndpoints
             problems.Add("person.subject is required");
         else if (request.Person.Subject.Contains('/'))
             problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
-        if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 })
-            problems.Add("prompt is required unless answers is given");
+        if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 }
+            && request.Attachments is not { Count: > 0 })
+            problems.Add("prompt is required unless answers or attachments are given");
         problems.AddRange(AnswerText.Problems(request.Answers));
         if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
             problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");

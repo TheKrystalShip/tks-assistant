@@ -58,6 +58,9 @@ public sealed class HarnessOptions
     /// </summary>
     public TimeSpan DisconnectGrace { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>What a message may carry, and how long an upload no turn named is kept.</summary>
+    public Attachments.AttachmentOptions Attachments { get; set; } = new();
+
     /// <summary>How long a stream may be silent before it carries a heartbeat.</summary>
     public TimeSpan Heartbeat { get; set; } = TimeSpan.FromSeconds(10);
 

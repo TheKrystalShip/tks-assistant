@@ -26,8 +26,10 @@ public sealed class ContextFitterTests
 
     public static TheoryData<int> Windows => new() { 8_192, 16_384, 65_536 };
 
+    private readonly FixedImages _images = new(new ImageInput(true, 1800));
+
     private ContextFitter Create(int window) => new(
-        new FixedWindow(window), new TokenCalibration(Microsoft.Extensions.Options.Options.Create(_options)),
+        new FixedWindow(window), _images, new TokenCalibration(Microsoft.Extensions.Options.Options.Create(_options)),
         _store, _compactor, Microsoft.Extensions.Options.Options.Create(_options),
         Microsoft.Extensions.Logging.Abstractions.NullLogger<ContextFitter>.Instance);
 

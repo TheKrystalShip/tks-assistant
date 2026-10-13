@@ -10,7 +10,8 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
 /// <summary>
 /// What llama-server says about itself in <c>GET /props</c>: the window one request has, how many
-/// slots it serves at once, and, from the way those answers come and go, whether it restarted.
+/// slots it serves at once, whether its model reads images, and, from the way those answers come and
+/// go, whether it restarted.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,6 +49,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
 
     private int? _reported;
     private int _slots;
+    private volatile bool _vision;
     private DateTimeOffset _askAgainAt = DateTimeOffset.MinValue;
     private bool _failing;
     private volatile bool _askNow;
@@ -87,6 +89,12 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     public int Current => _reported ?? _configured;
 
     public int Slots => Volatile.Read(ref _slots);
+
+    /// <summary>
+    /// Whether the server said its model reads images (<c>modalities.vision</c>, a vision projector
+    /// loaded); false until it has answered.
+    /// </summary>
+    public bool Vision => _vision;
 
     public long Epoch => Interlocked.Read(ref _epoch);
 
@@ -139,7 +147,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
         }
     }
 
-    private void Accept((int Window, int Slots) props, DateTimeOffset now)
+    private void Accept((int Window, int Slots, bool Vision) props, DateTimeOffset now)
     {
         var previousWindow = _reported;
         var previousSlots = _slots;
@@ -167,11 +175,12 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
 
         _reported = props.Window;
         Volatile.Write(ref _slots, props.Slots);
+        _vision = props.Vision;
         _lastRead = now;
         _failing = false;
     }
 
-    private async Task<(int Window, int Slots)?> AskAsync(CancellationToken cancellationToken)
+    private async Task<(int Window, int Slots, bool Vision)?> AskAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -193,7 +202,10 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
             var slots = root.TryGetProperty("total_slots", out var total) && total.TryGetInt32(out var count) && count > 0
                 ? count
                 : 0;
-            return (window, slots);
+            var vision = root.TryGetProperty("modalities", out var modalities)
+                         && modalities.TryGetProperty("vision", out var reads)
+                         && reads.ValueKind == JsonValueKind.True;
+            return (window, slots, vision);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

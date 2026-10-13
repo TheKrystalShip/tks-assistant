@@ -26,7 +26,7 @@ namespace TheKrystalShip.Llm.Conversation;
 /// requested before the call.
 /// </para>
 /// </summary>
-public sealed class SqliteConversationStore : IConversationStore
+public sealed class SqliteConversationStore : IConversationStore, IAttachmentStore
 {
     private const string KindTurn = "turn";
     private const string KindCheckpoint = "checkpoint";
@@ -102,6 +102,21 @@ public sealed class SqliteConversationStore : IConversationStore
             );
             CREATE INDEX IF NOT EXISTS ix_conversation
                 ON conversation_entries (plugin, conversation_id, id);
+            CREATE TABLE IF NOT EXISTS attachments (
+                plugin          TEXT    NOT NULL,
+                id              TEXT    NOT NULL,
+                owner           TEXT    NOT NULL,
+                conversation_id TEXT,
+                kind            TEXT    NOT NULL,
+                name            TEXT    NOT NULL,
+                mime            TEXT    NOT NULL,
+                size            INTEGER NOT NULL,
+                created_at      TEXT    NOT NULL,
+                bytes           BLOB    NOT NULL,
+                PRIMARY KEY (plugin, id)
+            );
+            CREATE INDEX IF NOT EXISTS ix_attachments_unused
+                ON attachments (created_at) WHERE conversation_id IS NULL;
             """;
         cmd.ExecuteNonQuery();
     }
@@ -384,8 +399,9 @@ public sealed class SqliteConversationStore : IConversationStore
             }
         }
 
-        // Per conversation, the first turn's prompt → the title. Pull only the first turn's payload
-        // (one small-ish row each) rather than the whole transcript: the lowest id of kind='turn'.
+        // Per conversation, the first prompt with words in it → the title: a message that was only
+        // attachments names nothing. Pull only that turn's payload (one small-ish row each) rather than
+        // the whole transcript: the lowest id of kind='turn' whose prompt is not blank.
         var titles = new Dictionary<string, string>(StringComparer.Ordinal);
         using (var firsts = connection.CreateCommand())
         {
@@ -398,6 +414,7 @@ public sealed class SqliteConversationStore : IConversationStore
                     FROM conversation_entries
                     WHERE kind = $turn AND plugin = $plugin
                       AND (conversation_id = $scope OR conversation_id LIKE $child)
+                      AND TRIM(COALESCE(json_extract(payload, '$.userPrompt'), '')) <> ''
                     GROUP BY conversation_id
                 ) f ON e.id = f.first_turn_id;
                 """;
@@ -853,7 +870,118 @@ public sealed class SqliteConversationStore : IConversationStore
     }
 
     private IReadOnlyList<LlmMessage> GetModelContext(string plugin, string conversationId, bool attributeSpeakers) =>
-        ModelContextProjection.Replay(GetReplay(plugin, conversationId), attributeSpeakers);
+        ModelContextProjection.Replay(
+            GetReplay(plugin, conversationId), attributeSpeakers, id => ReadAttachment(plugin, id));
+
+    // ---- attachments --------------------------------------------------------------------------
+
+    public Task SaveAsync(
+        string plugin, string owner, TurnAttachment attachment, byte[] bytes, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+        {
+            lock (_writeGate)
+            {
+                using var connection = Open();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText =
+                    """
+                    INSERT INTO attachments (plugin, id, owner, conversation_id, kind, name, mime, size, created_at, bytes)
+                    VALUES ($plugin, $id, $owner, NULL, $kind, $name, $mime, $size, $createdAt, $bytes);
+                    """;
+                cmd.Parameters.AddWithValue("$plugin", Required(plugin));
+                cmd.Parameters.AddWithValue("$id", attachment.Id);
+                cmd.Parameters.AddWithValue("$owner", owner);
+                cmd.Parameters.AddWithValue("$kind", attachment.Kind);
+                cmd.Parameters.AddWithValue("$name", attachment.Name);
+                cmd.Parameters.AddWithValue("$mime", attachment.MimeType);
+                cmd.Parameters.AddWithValue("$size", attachment.Size);
+                cmd.Parameters.AddWithValue("$createdAt", DateTimeOffset.UtcNow.ToString("O"));
+                cmd.Parameters.AddWithValue("$bytes", bytes);
+                cmd.ExecuteNonQuery();
+            }
+        });
+
+    public Task<StoredAttachment?> GetAsync(string plugin, string id, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ReadAttachment(Required(plugin), id));
+
+    public Task<IReadOnlyList<StoredAttachment>?> ClaimAsync(
+        string plugin, string owner, string conversationId, IReadOnlyList<string> ids,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+        {
+            Required(plugin);
+            lock (_writeGate)
+            {
+                var found = new List<StoredAttachment>(ids.Count);
+                foreach (var id in ids)
+                {
+                    if (ReadAttachment(plugin, id) is not { } stored
+                        || stored.Owner != owner
+                        || (stored.ConversationId is { } tied && tied != conversationId))
+                        return (IReadOnlyList<StoredAttachment>?)null;
+                    found.Add(stored);
+                }
+
+                using var connection = Open();
+                using var transaction = connection.BeginTransaction();
+                foreach (var stored in found.Where(a => a.ConversationId is null))
+                {
+                    using var cmd = connection.CreateCommand();
+                    cmd.Transaction = transaction;
+                    cmd.CommandText =
+                        "UPDATE attachments SET conversation_id = $cid WHERE plugin = $plugin AND id = $id AND conversation_id IS NULL;";
+                    cmd.Parameters.AddWithValue("$cid", conversationId);
+                    cmd.Parameters.AddWithValue("$plugin", plugin);
+                    cmd.Parameters.AddWithValue("$id", stored.Attachment.Id);
+                    cmd.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
+                return found.Select(a => a with { ConversationId = conversationId }).ToList();
+            }
+        });
+
+    public Task<int> RemoveUnusedAsync(DateTimeOffset before, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+        {
+            lock (_writeGate)
+            {
+                using var connection = Open();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = "DELETE FROM attachments WHERE conversation_id IS NULL AND created_at < $before;";
+                cmd.Parameters.AddWithValue("$before", before.ToUniversalTime().ToString("O"));
+                return cmd.ExecuteNonQuery();
+            }
+        });
+
+    private StoredAttachment? ReadAttachment(string plugin, string id)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT owner, conversation_id, kind, name, mime, size, bytes
+            FROM attachments WHERE plugin = $plugin AND id = $id;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$id", id);
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+            return null;
+
+        return new StoredAttachment(
+            new TurnAttachment
+            {
+                Id = id,
+                Kind = reader.GetString(2),
+                Name = reader.GetString(3),
+                MimeType = reader.GetString(4),
+                Size = reader.GetInt64(5),
+            },
+            reader.GetString(0),
+            reader.IsDBNull(1) ? null : reader.GetString(1),
+            (byte[])reader.GetValue(6));
+    }
 
     private ConversationReplay GetReplay(string plugin, string conversationId)
     {

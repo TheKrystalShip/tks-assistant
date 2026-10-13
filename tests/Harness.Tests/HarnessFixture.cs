@@ -45,6 +45,16 @@ internal sealed class FakeTopology : IBackendTopology
     }
 }
 
+/// <summary>The model server's answer about images, as the test sets it: images read at 1800 tokens unless told otherwise.</summary>
+internal sealed class FakeImages : ILlmImageInput
+{
+    public ImageInput Input { get; set; } = new(true, 1800);
+
+    public ImageInput Current => Input;
+
+    public Task<ImageInput> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Input);
+}
+
 /// <summary>A clock that stands still, in UTC wherever the tests run.</summary>
 internal sealed class FixedClock : TimeProvider
 {
@@ -108,6 +118,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
             builder.Services.AddSingleton<IBackendTopology>(Topology);
             builder.Services.RemoveAll<ILlmContextWindow>();
             builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(1_000_000));
+            builder.Services.RemoveAll<ILlmImageInput>();
+            builder.Services.AddSingleton<ILlmImageInput>(Images);
             builder.Services.RemoveAll<TimeProvider>();
             builder.Services.AddSingleton<TimeProvider>(new FixedClock());
             if (speech is not null)
@@ -133,6 +145,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
     public FakeScheduler Scheduler { get; } = new();
 
     public FakeTopology Topology { get; } = new();
+
+    public FakeImages Images { get; } = new();
 
     public IServiceProvider Services => _app.Services;
 

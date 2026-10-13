@@ -45,6 +45,14 @@ public sealed record AgentTurn
     public required string UserPrompt { get; init; }
 
     /// <summary>
+    /// The files attached to <see cref="UserPrompt"/>, with their bytes, in the order they were attached:
+    /// text files go in the message as fenced blocks before the prompt and images beside it
+    /// (<see cref="AttachmentMessage"/>). The record keeps what they are; their bytes stay in the
+    /// attachment store. Empty attaches nothing.
+    /// </summary>
+    public IReadOnlyList<StoredAttachment> Attachments { get; init; } = [];
+
+    /// <summary>
     /// The name to attribute <see cref="UserPrompt"/> to in the model's view, for a conversation
     /// several people share. Null leaves the prompt unattributed — the right shape for a
     /// conversation with one participant, where a label answers a question nobody asked.

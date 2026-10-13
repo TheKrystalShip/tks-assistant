@@ -156,7 +156,9 @@ each request whether the request fits and, when it does not, what to drop.
 
 - **The estimate.** A request's tokens are its characters divided by a ratio learned per prompt family
   (`TokenCalibration`): the first reported prompt size replaces the default of 3.0 characters per
-  token and later ones move it. No extra round trip. The budget is the slot's window less a reserve
+  token and later ones move it. No extra round trip. An image counts apart from the characters, at
+  what the backend says one costs (`ILlmImageInput`; llama.cpp's is measured once each time the server
+  restarts), and what the images took is taken off a reported size before it moves the ratio. The budget is the slot's window less a reserve
   for the reply (`ReserveFraction`, 15 percent). One model step is asked to write no more than
   `StepFraction` of the window (25 percent), reasoning included, so a reply that never stops ends at
   that many tokens and not at a full context.
@@ -165,9 +167,11 @@ each request whether the request fits and, when it does not, what to drop.
   `ContextExceededException`): the context is reduced as far as the stages allow and that request is
   sent once more; a second refusal ends the turn with an error. The refusal's own `n_prompt_tokens`
   calibrates the estimate.
-- **Stage 1, no model call.** Tool outputs earlier than the latest round are replaced with a short
-  placeholder, oldest first, until the request fits. The latest round's outputs stay whole and a
-  skill's body (`use_skill`) is never cleared.
+- **Stage 1, no model call.** The replayed history's images give way first, oldest first, each
+  standing as a line that names it and says it is no longer shown; then tool outputs earlier than the
+  latest round are replaced with a short placeholder, oldest first, until the request fits. The
+  running turn's images stay, the latest round's outputs stay whole, and a skill's body (`use_skill`)
+  is never cleared. A model that reads no images is sent none.
 - **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
   summary by a request of its own: a short system prompt that forbids continuing the conversation, no
   tools, the previous summary alongside the turns to fold in (so a checkpoint updates the last one),
@@ -369,6 +373,11 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
 - **Conversations** in the SQLite file `Conversation:DatabasePath` names, filed under the plugin and
   the person (the tks-auth subject a plugin names), so a plugin lists, reads, hides, rates and compacts
   its people's conversations by subject.
+- **Attachments**, pictures and text files a person sends with a message, uploaded before the turn
+  that names them and kept in the same database for as long as that turn's record. A picture is a PNG
+  or a JPEG with what the camera wrote beside it taken out; a text file is UTF-8, within a token cap a
+  message's files share. The model reads a file as a fenced block before the prompt and a picture
+  beside it (`docs/harness-protocol.md` §9.4).
 - **Memory**, one set per person shared by every plugin, each memory tagged with the plugin that
   wrote it. The model reads and writes it with `remember`, `recall` and `forget`; a turn's reminder
   carries an index of it within a share of the slot's window; a plugin relays the memory routes to

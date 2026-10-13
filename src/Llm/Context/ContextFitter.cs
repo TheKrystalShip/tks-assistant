@@ -69,7 +69,8 @@ public sealed record ContextFit(
 /// <param name="Estimate">The request's estimated size after clearing.</param>
 /// <param name="Cleared">How many tool outputs were replaced with a placeholder.</param>
 /// <param name="NeedsSummary">Whether a checkpoint is still needed and allowed.</param>
-public sealed record ContextClearing(int Window, int Budget, int Estimate, int Cleared, bool NeedsSummary)
+/// <param name="PerImage">The tokens an image in the request counts as; 0 when it carries none the model reads.</param>
+public sealed record ContextClearing(int Window, int Budget, int Estimate, int Cleared, bool NeedsSummary, int PerImage = 0)
 {
     internal ContextFit ToFit(int turnStart) => new(turnStart, Estimate, Budget, Cleared, false, false);
 }
@@ -80,15 +81,20 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// window less a reserve for the reply. Over budget, it works in two stages and stops at the first that
 /// is enough:
 /// <list type="number">
-/// <item>Clear old tool outputs to a placeholder, oldest first, without a model call. The most recent
-/// round's outputs stay whole, and a skill's body is never cleared.</item>
+/// <item>Hide the replayed history's images, oldest first, each standing as a line that names it
+/// (<see cref="AttachmentMessage.Hidden"/>); then clear old tool outputs to a placeholder, oldest first.
+/// Neither takes a model call. The running turn's images stay, the most recent round's outputs stay
+/// whole, and a skill's body is never cleared.</item>
 /// <item>Fold the replayed history into a checkpoint summary (<see cref="IConversationCompactor"/>),
 /// keeping a verbatim tail of whole turns, and rebuild the request over it.</item>
 /// </list>
+/// An image counts as what the backend says one costs (<see cref="ILlmImageInput"/>); a backend that
+/// takes no images has every image in the request hidden, whatever the budget.
 /// </summary>
 public sealed class ContextFitter
 {
     private readonly ILlmContextWindow _window;
+    private readonly ILlmImageInput _images;
     private readonly TokenCalibration _calibration;
     private readonly IConversationStore _store;
     private readonly IConversationCompactor _compactor;
@@ -97,6 +103,7 @@ public sealed class ContextFitter
 
     public ContextFitter(
         ILlmContextWindow window,
+        ILlmImageInput images,
         TokenCalibration calibration,
         IConversationStore store,
         IConversationCompactor compactor,
@@ -104,6 +111,7 @@ public sealed class ContextFitter
         ILogger<ContextFitter> logger)
     {
         _window = window;
+        _images = images;
         _calibration = calibration;
         _store = store;
         _compactor = compactor;
@@ -140,14 +148,41 @@ public sealed class ContextFitter
         var window = await _window.GetAsync(cancellationToken);
         var budget = Math.Max(1, window - (int)(window * _options.ReserveFraction));
         var messages = request.Messages;
+
+        // A model that reads no images is sent none, the running turn's included: the harness admits
+        // none to it, so any here are a replay from when it did. Hidden before the characters are counted,
+        // the lines that stand for them are counted with the rest.
+        var perImage = 0;
+        if (TokenCalibration.Images(messages) > 0)
+        {
+            var input = await _images.GetAsync(cancellationToken);
+            if (input.Accepted)
+            {
+                perImage = input.TokensPerImage;
+            }
+            else
+            {
+                var uncounted = 0;
+                HideImages(messages, messages.Count, request.Family, perImage: 0, targetTokens: 0, ref uncounted);
+            }
+        }
+
         var chars = TokenCalibration.Characters(messages, request.Tools);
-        var estimate = _calibration.Tokens(request.Family, chars);
+        var estimate = Estimate(request.Family, chars, messages, perImage);
 
         if (!_options.Enabled || (!request.Overflowed && estimate <= budget))
-            return new ContextClearing(window, budget, estimate, 0, false);
+            return new ContextClearing(window, budget, estimate, 0, false, perImage);
 
-        var cleared = ClearOutputs(messages, request.Family, ref chars, request.Overflowed ? 0 : budget);
-        estimate = _calibration.Tokens(request.Family, chars);
+        var target = request.Overflowed ? 0 : budget;
+        var hidden = HideImages(messages, request.TurnStart, request.Family, perImage, target, ref chars);
+        if (hidden > 0)
+        {
+            _logger.LogInformation(
+                "Hid {Count} earlier image(s) of {Conversation} to fit the window", hidden, request.ConversationId);
+        }
+
+        var cleared = ClearOutputs(messages, request.Family, ref chars, target, Images(messages, perImage));
+        estimate = Estimate(request.Family, chars, messages, perImage);
         if (cleared > 0)
         {
             _logger.LogInformation(
@@ -156,7 +191,7 @@ public sealed class ContextFitter
         }
 
         var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > 1;
-        return new ContextClearing(window, budget, estimate, cleared, needsSummary);
+        return new ContextClearing(window, budget, estimate, cleared, needsSummary, perImage);
     }
 
     /// <summary>Stage 2: a checkpoint over the replayed history, after <see cref="ClearAsync"/>.</summary>
@@ -193,7 +228,9 @@ public sealed class ContextFitter
                 turnStart = 1 + history.Count;
                 summarized = true;
                 chars = TokenCalibration.Characters(messages, request.Tools);
-                estimate = _calibration.Tokens(request.Family, chars);
+                // The rebuilt history shows its images again; those that do not fit stand as lines.
+                HideImages(messages, turnStart, request.Family, clearing.PerImage, budget, ref chars);
+                estimate = Estimate(request.Family, chars, messages, clearing.PerImage);
                 _logger.LogInformation(
                     "Compacted {Conversation} to fit the window; request now about {Tokens} of {Budget} tokens",
                     request.ConversationId, estimate, budget);
@@ -214,7 +251,7 @@ public sealed class ContextFitter
     /// contiguous run of tool results, the most recent round's, is left whole; a skill's results and
     /// outputs already no longer than the placeholder are left alone.
     /// </summary>
-    private int ClearOutputs(List<LlmMessage> messages, string family, ref int chars, int targetTokens)
+    private int ClearOutputs(List<LlmMessage> messages, string family, ref int chars, int targetTokens, int imageTokens)
     {
         var latestEnd = messages.FindLastIndex(m => m.Role == LlmRole.Tool);
         if (latestEnd < 0)
@@ -228,7 +265,7 @@ public sealed class ContextFitter
         var cleared = 0;
         for (var i = 0; i < latestStart; i++)
         {
-            if (targetTokens > 0 && _calibration.Tokens(family, chars) <= targetTokens)
+            if (targetTokens > 0 && _calibration.Tokens(family, chars) + imageTokens <= targetTokens)
                 break;
 
             var message = messages[i];
@@ -244,5 +281,39 @@ public sealed class ContextFitter
         }
 
         return cleared;
+    }
+
+    /// <summary>The estimated tokens of a request of <paramref name="chars"/> characters and its images.</summary>
+    private int Estimate(string family, int chars, IReadOnlyList<LlmMessage> messages, int perImage) =>
+        _calibration.Tokens(family, chars) + Images(messages, perImage);
+
+    private static int Images(IReadOnlyList<LlmMessage> messages, int perImage) =>
+        TokenCalibration.Images(messages) * perImage;
+
+    /// <summary>
+    /// Stage 1, before the tool outputs: replaces the images of the messages before <paramref name="end"/>,
+    /// oldest first, with the line that names each, until the request is at or under
+    /// <paramref name="targetTokens"/> (zero hides every one).
+    /// </summary>
+    private int HideImages(
+        List<LlmMessage> messages, int end, string family, int perImage, int targetTokens, ref int chars)
+    {
+        var hidden = 0;
+        for (var i = 0; i < end && i < messages.Count; i++)
+        {
+            if (targetTokens > 0 && _calibration.Tokens(family, chars) + Images(messages, perImage) <= targetTokens)
+                break;
+
+            if (messages[i].Images is not { Count: > 0 } images)
+                continue;
+
+            var lines = string.Join("\n\n", images.Select(image => AttachmentMessage.Hidden(image.Name ?? "image")));
+            var content = string.IsNullOrEmpty(messages[i].Content) ? lines : lines + "\n\n" + messages[i].Content;
+            chars += content.Length - messages[i].Content.Length;
+            messages[i] = messages[i] with { Content = content, Images = null };
+            hidden += images.Count;
+        }
+
+        return hidden;
     }
 }

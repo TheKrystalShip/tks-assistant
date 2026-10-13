@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using TheKrystalShip.Llm.Conversation;
+
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
@@ -57,8 +59,9 @@ public sealed record RecordedToolCall(
 /// the conversation history (a <see cref="ConversationEntry"/> of kind <see cref="ConversationEntryKind.Turn"/>
 /// in the store) AND the self-improvement record — one canon log, captured at the agent loop (the one
 /// place the whole picture coexists). Reconstruct a whole conversation by replaying entries for a
-/// <see cref="ConversationId"/> in order; the model only ever replays <see cref="UserPrompt"/> +
-/// <see cref="Final"/> (the rich fields are for display + analysis, never fed back).
+/// <see cref="ConversationId"/> in order; what the model replays of it is
+/// <see cref="ModelContextProjection"/>'s projection: the prompt with its attachments, the shape of the
+/// tool trajectory and the final reply.
 /// </summary>
 public sealed record ConversationTurnRecord
 {
@@ -78,6 +81,13 @@ public sealed record ConversationTurnRecord
 
     /// <summary>The user's prompt, verbatim.</summary>
     public required string UserPrompt { get; init; }
+
+    /// <summary>
+    /// The files the person attached to <see cref="UserPrompt"/>, in the order they attached them; null
+    /// when they attached none. What they are, not their bytes, which the attachment store keeps: a replay
+    /// reads them from there and shows them to the model as the turn did.
+    /// </summary>
+    public IReadOnlyList<TurnAttachment>? Attachments { get; init; }
 
     /// <summary>
     /// A short, stable hash of the system prompt that drove this turn. Lets analysis bucket turns

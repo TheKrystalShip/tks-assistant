@@ -58,9 +58,10 @@ public static class ModelContextProjection
 
     /// <summary>
     /// The messages a conversation replays: the checkpoint summary behind its lead-in, when there is
-    /// one, then every replayed turn.
+    /// one, then every replayed turn. <paramref name="attachment"/> reads an attachment's bytes by id.
     /// </summary>
-    public static List<LlmMessage> Replay(ConversationReplay replay, bool attributeSpeakers)
+    public static List<LlmMessage> Replay(
+        ConversationReplay replay, bool attributeSpeakers, Func<string, StoredAttachment?>? attachment = null)
     {
         var messages = new List<LlmMessage>();
 
@@ -70,23 +71,42 @@ public static class ModelContextProjection
             messages.Add(CheckpointRecap.Message(replay.Summary));
 
         foreach (var entry in replay.Turns)
-            AppendTurn(messages, entry.Turn!, attributeSpeakers);
+            AppendTurn(messages, entry.Turn!, attributeSpeakers, attachment);
 
         return messages;
     }
 
     /// <summary>
-    /// Appends <paramref name="turn"/>'s messages to <paramref name="messages"/>: the user prompt,
-    /// this turn's tool calls (each against a placeholder result), then the final reply.
+    /// Appends <paramref name="turn"/>'s messages to <paramref name="messages"/>: the user prompt with
+    /// its attachments, this turn's tool calls (each against a placeholder result), then the final reply.
     /// <paramref name="attributeSpeakers"/> labels the prompt with the display name recorded on the
-    /// turn, for a conversation several people share.
+    /// turn, for a conversation several people share. <paramref name="attachment"/> reads an attachment's
+    /// bytes; one it cannot read, or every one when it is null, stands as a line naming the file.
     /// </summary>
     public static void AppendTurn(
-        List<LlmMessage> messages, ConversationTurnRecord turn, bool attributeSpeakers)
+        List<LlmMessage> messages, ConversationTurnRecord turn, bool attributeSpeakers,
+        Func<string, StoredAttachment?>? attachment = null)
     {
-        messages.Add(attributeSpeakers
-            ? SpeakerAttribution.Message(turn.UserDisplay, turn.UserPrompt)
-            : LlmMessage.User(turn.UserPrompt));
+        var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, turn.UserPrompt) : turn.UserPrompt;
+        if (turn.Attachments is not { Count: > 0 } attached)
+        {
+            messages.Add(LlmMessage.User(prompt));
+        }
+        else
+        {
+            var loaded = new List<StoredAttachment>(attached.Count);
+            var unread = new List<string>();
+            foreach (var reference in attached)
+            {
+                if (attachment?.Invoke(reference.Id) is { } stored)
+                    loaded.Add(stored);
+                else
+                    unread.Add(AttachmentMessage.Named(reference));
+            }
+
+            messages.Add(AttachmentMessage.User(
+                unread.Count == 0 ? prompt : string.Join("\n\n", unread.Append(prompt)), loaded));
+        }
 
         if (turn.Tools.Count > 0)
         {

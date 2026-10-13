@@ -19,7 +19,9 @@ namespace TheKrystalShip.Llm.Models;
 /// </remarks>
 /// <param name="MimeType">The image's media type, such as <c>image/jpeg</c>.</param>
 /// <param name="Bytes">The encoded image itself.</param>
-public sealed record LlmImage(string MimeType, byte[] Bytes)
+/// <param name="Name">The file's name, where a person attached it: what stands for the image in a
+/// replayed turn that no longer shows it (<see cref="AttachmentMessage.Hidden"/>).</param>
+public sealed record LlmImage(string MimeType, byte[] Bytes, string? Name = null)
 {
     /// <summary>The image base64-encoded, which is Ollama's <c>images</c> element.</summary>
     public string Base64() => Convert.ToBase64String(Bytes);

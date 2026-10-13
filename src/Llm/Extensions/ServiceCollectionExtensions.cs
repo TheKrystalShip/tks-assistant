@@ -57,6 +57,7 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<ILlmContextWindow, ConfiguredContextWindow>();
                 // No slots to address and no restart to detect: requests are admitted by concurrency.
                 services.AddSingleton<IBackendTopology, NoSlotsTopology>();
+                services.AddSingleton<ILlmImageInput, NoImageInput>();
                 break;
             default:
                 services.AddSingleton<ILlmClient, LlamaCppLlmClient>();
@@ -65,6 +66,7 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<LlamaCppContextWindow>();
                 services.AddSingleton<ILlmContextWindow>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
                 services.AddSingleton<IBackendTopology>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
+                services.AddSingleton<ILlmImageInput, LlamaCppImageInput>();
                 break;
         }
 
@@ -78,8 +80,11 @@ public static class ServiceCollectionExtensions
         // The canonical conversation history: SQLite-backed, append-only (per-turn deltas + checkpoints).
         // It is BOTH the model's continuity memory AND the durable record mined for self-improvement —
         // one log, never trimmed. Path comes from ConversationOptions.DatabasePath (a host points it at
-        // its state dir). The agent loop writes turns here.
-        services.AddSingleton<IConversationStore, SqliteConversationStore>();
+        // its state dir). The agent loop writes turns here, and the files attached to them are kept in the
+        // same database, so one object answers for both.
+        services.AddSingleton<SqliteConversationStore>();
+        services.AddSingleton<IConversationStore>(sp => sp.GetRequiredService<SqliteConversationStore>());
+        services.AddSingleton<IAttachmentStore>(sp => sp.GetRequiredService<SqliteConversationStore>());
 
         // Durable memory: what was written down in one conversation and is read back in later ones.
         // Separate from the conversation store because it is keyed to a PERSON rather than to a

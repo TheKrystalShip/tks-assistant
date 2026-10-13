@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Attachments;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Turns;
@@ -336,6 +337,7 @@ internal static class ConversationEndpoints
     private static HistoryTurn TurnOf(ConversationTurnRecord turn, DateTimeOffset now) => new()
     {
         Prompt = turn.UserPrompt,
+        Attachments = turn.Attachments is { } attached ? [.. attached.Select(AttachmentEndpoints.InfoOf)] : [],
         Final = turn.Final,
         Think = turn.Think,
         Thinking = turn.Thinking,

@@ -3,6 +3,36 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.9.0, TheKrystalShip.Llm 4.12.0, TheKrystalShip.Agent.Contracts 1.10.0
+
+A person attaches pictures and text files to a message, and the model reads them with it.
+
+- **Uploads** (`POST /people/{subject}/attachments?name=`), taken by what their bytes are: a PNG or a
+  JPEG, with EXIF, XMP, comments and the text, time and EXIF chunks taken out and the picture kept byte
+  for byte (no image library, so the AOT build is untouched); or UTF-8 text with no NUL. A refusal is
+  the new `attachment-refused`, its message written for the person, with how to trim a text file too
+  long for a message. `GET /attachments/limits` says what a message may carry
+  (`Harness:Attachments`: five pictures, 8 MB and 40 megapixels each, 8,000 tokens of text files
+  together).
+- **A turn names them** (`TurnRequest.Attachments`). Everything is checked (the person's own, no other
+  conversation's, none twice, the counts) before anything is claimed, so a refused message leaves its
+  uploads free. A message may be attachments alone. The model reads each text file as a fenced block
+  before the prompt, its fence longer than any run of backticks in it, and each picture beside it; a
+  replay shows them again (`AttachmentMessage`, one composer for the live turn and its replay).
+- **History** lists a turn's attachments (`HistoryTurn.Attachments`), and the person's own route and the
+  review route read one back. An attachment lasts as long as its turn's record, which a hidden
+  conversation keeps; an upload no turn named is removed after an hour. They are kept in the conversation
+  database, in a table of their own beside the log (`IAttachmentStore`).
+- **Images in the window.** `ILlmImageInput` says whether the model reads images and what one costs:
+  llama.cpp's reads `modalities.vision` from `/props` and measures the cost, once each time the server
+  restarts, as the difference in prompt tokens between one word alone and with a one-pixel image (the
+  server states no image budget). The fitter counts an image at that cost; over budget the history's
+  images give way first, oldest first, each standing as a line naming it, before tool outputs are
+  cleared; the running turn's stay. Calibration takes the images off a reported size before it learns.
+  Ollama states no image cost, so it is sent none.
+- A conversation is titled by its first prompt with words in it, so one opened with only a picture is
+  named by what the person says next.
+
 ## tks-model-server 1.2.0
 
 An image takes 1800 tokens.

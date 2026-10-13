@@ -50,6 +50,7 @@ public class LlmAgent : ILlmAgent
     private readonly IConversationStore _conversationStore;
     private readonly ContextFitter _fitter;
     private readonly TokenCalibration _calibration;
+    private readonly ILlmImageInput _images;
     private readonly LlmAgentOptions _options;
     private readonly ILogger<LlmAgent> _logger;
 
@@ -59,6 +60,7 @@ public class LlmAgent : ILlmAgent
         IConversationStore conversationStore,
         ContextFitter fitter,
         TokenCalibration calibration,
+        ILlmImageInput images,
         IOptions<LlmAgentOptions> options,
         ILogger<LlmAgent> logger)
     {
@@ -67,6 +69,7 @@ public class LlmAgent : ILlmAgent
         _conversationStore = conversationStore;
         _fitter = fitter;
         _calibration = calibration;
+        _images = images;
         _options = options.Value;
         _logger = logger;
     }
@@ -163,11 +166,12 @@ public class LlmAgent : ILlmAgent
                 {
                     step = new StepState();
                     var requestChars = TokenCalibration.Characters(working, tools);
+                    var imageTokens = TokenCalibration.Images(working) * _images.Current.TokensPerImage;
                     await foreach (var streamEvent in StreamStepAsync(
                         working, tools, turn, step, streamed, thinking, cancellationToken))
                         yield return streamEvent;
 
-                    Calibrate(turn, requestChars, step);
+                    Calibrate(turn, requestChars, imageTokens, step);
                     if (step.Overflow is null || overflowRetried)
                         break;
 
@@ -498,11 +502,14 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>
     /// Teaches the token estimate what the backend counted for the request just sent: from the usage a
-    /// finished step reports, or from the figures an overflow refusal carries.
+    /// finished step reports, or from the figures an overflow refusal carries. What the request's images
+    /// took is taken off first, since the estimate counts them apart from the characters.
     /// </summary>
-    private void Calibrate(AgentTurn turn, int requestChars, StepState step)
+    private void Calibrate(AgentTurn turn, int requestChars, int imageTokens, StepState step)
     {
         var tokens = step.Usage?.PromptTokens ?? step.Overflow?.PromptTokens ?? 0;
+        if (tokens > 0)
+            tokens -= imageTokens;
         _calibration.Observe(turn.PromptFamily ?? IBackendScheduler.DefaultFamily, requestChars, tokens);
     }
 
@@ -618,7 +625,7 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>
     /// The messages a turn opens with: the system prompt, the replayed history, the turn's context, and
-    /// the prompt. The prompt is not yet in the store — it is persisted with the whole turn at
+    /// the prompt with its attachments. The prompt is not yet in the store — it is persisted with the whole turn at
     /// completion.
     /// </summary>
     private async Task<(List<LlmMessage> Working, int TurnStart)> OpeningAsync(
@@ -640,8 +647,8 @@ public class LlmAgent : ILlmAgent
             working.Add(LlmMessage.System(turn.Context));
 
         var message = SpeakerAttribution.Compose(turn.Speaker, turn.UserPrompt);
-        working.Add(LlmMessage.User(
-            string.IsNullOrWhiteSpace(turn.Reminder) ? message : $"{message}\n\n{turn.Reminder}"));
+        working.Add(AttachmentMessage.User(
+            string.IsNullOrWhiteSpace(turn.Reminder) ? message : $"{message}\n\n{turn.Reminder}", turn.Attachments));
         return (working, turnStart);
     }
 
@@ -664,6 +671,7 @@ public class LlmAgent : ILlmAgent
                 StartedAt = startedAt,
                 CompletedAt = DateTimeOffset.UtcNow,
                 UserPrompt = turn.UserPrompt,
+                Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
                 // Prefer the host's template fingerprint (tracks prompt EDITS, not injected lists);
                 // fall back to hashing the whole assembled prompt for hosts that don't supply one.
                 SystemPromptHash = turn.SystemPromptHash ?? PromptHash.Short(turn.SystemPrompt),

@@ -3,8 +3,9 @@ namespace TheKrystalShip.Llm.Models;
 /// <summary>
 /// What a conversation is called — the ONE place a title is authored, for every surface.
 /// <para>
-/// A conversation's name is its first prompt, shortened. Until it holds a turn it has no prompt to be
-/// named after, and it is called <see cref="NewConversation"/> — a name the store gives it, not an
+/// A conversation's name is its first prompt with words in it, shortened; a message that was only
+/// attachments names nothing. Until it holds such a prompt it has none to be named after, and it is
+/// called <see cref="NewConversation"/> — a name the store gives it, not an
 /// absence a client has to invent a word for. A title is therefore never null, which is what lets two
 /// surfaces reading the same conversation show the same name: the alternative is each one choosing its
 /// own label for null, and they choose differently.

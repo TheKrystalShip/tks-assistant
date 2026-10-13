@@ -68,6 +68,7 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `prompt-unavailable` | 500 | the harness has no base prompt to build on; an operator repairs the install |
 | `not-found` | 404 | the turn record or command the route names does not exist for this plugin and person |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
+| `attachment-refused` | 400, 413 | an upload, or a message's files together, cannot be taken; `message` says why in words for the person (§9.4) |
 
 ## 2 · Routes
 
@@ -98,6 +99,10 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `GET /review/conversations` | the plugin's conversations across people, filterable and paged (§9.3) |
 | `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.3) |
 | `GET /review/usage` | the plugin's usage over a window (§9.3) |
+| `GET /review/people/{subject}/conversations/{id}/attachments/{attachmentId}` | an attachment of a conversation under review (§9.4) |
+| `GET /attachments/limits` | what a message may carry (§9.4) |
+| `POST /people/{subject}/attachments?name=<name>` | upload a file a person attaches; answers what it was taken as |
+| `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}` | an attachment a turn of the conversation carried |
 | `GET /people/{subject}/memories` | a person's memories, from every plugin (§10) |
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
@@ -263,6 +268,16 @@ newest first, within `Harness:MemoryIndexShare` of the slot's window (6% by defa
 characters a token). Memories past the budget are counted in a closing line. A person with none adds
 nothing.
 
+**Attachments** come before the prompt in the person's message: each text file as a fenced block under
+`` Attached file `<name>`: ``, its fence longer than any run of backticks in the file, and each image as
+an image part beside the text, in the order the person attached them. A replayed turn shows them again,
+read from the attachment store. An image counts against the window at what the model server says one
+costs (measured once each time it restarts: the same one-word request alone and with a one-pixel image,
+the difference in the prompt tokens it counted); over budget, the replayed history's images give way
+first, oldest first, each standing as a line that names it and says it is no longer shown, before any
+tool output is cleared. The running turn's images always stay. A backend whose model reads no images,
+or whose image cost cannot be measured, is sent none.
+
 The conversation history is the harness's: it is filed under the plugin, the person and the
 `conversationId` the plugin names, and each completed turn is appended to it. Two people of one plugin
 who use the same `conversationId` have two conversations. The conversation routes (§9) carry the
@@ -282,6 +297,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "conversationId": "the plugin's id for the conversation",
   "person": { "subject": "<tks-auth subject>", "displayName": "Una" },
   "prompt": "what the person asked",
+  "attachments": ["a_4f0c…", "a_91d2…"],
   "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "context": [ { "name": "servers", "text": "terraria: up, 2 players" } ],
   "switches": { "think": false, "voiceStyle": false },
@@ -291,7 +307,13 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 ```
 
 - `messageId`, `profileHash`, `conversationId` and `person.subject` are required, and so is `prompt`
-  unless `answers` is given (§5.5). A missing one is `400 bad-request`.
+  unless `answers` (§5.5) or `attachments` is given. A missing one is `400 bad-request`.
+- `attachments` names the person's uploads (§9.4) by id, in the order attached. Each must be the
+  person's own, uploaded through this plugin, and named by no other conversation, and none may be named
+  twice: otherwise `400 bad-request`. More images than `maxImages`, any image to a model that reads none,
+  or text files that come to more than `maxTextTokens` together is `400 attachment-refused`. Everything
+  is checked before anything is claimed, so a refused message leaves its uploads free; an admitted one
+  ties them to its conversation.
 - **`messageId` makes the request idempotent.** A message id the plugin has already used does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.4) and is scoped to the plugin.
@@ -540,11 +562,11 @@ and person.
 | `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think }`: `id` is the plugin's
-own, `title` is the first prompt shortened (`New chat` while there is none), and `think` is the switch the
+own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
-names; a turn is `{ prompt, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError,
-durationMs, confirmation? }], usage?, outcome }`. `confirmation` is the descriptor of a proposal the call
+names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
+arguments, summary, card?, isError, durationMs, confirmation? }], usage?, outcome }`. `confirmation` is the descriptor of a proposal the call
 made, with its `resolution` once it ended (§6.1).
 
 ### 9.1 The person's event stream
@@ -627,6 +649,39 @@ p95TurnMs?, tokens, feedback, tools, daily, feedbackNotes }`:
   per UTC day; `feedbackNotes` is the latest fifty notes left with thumbs-downs, each `{ person,
   conversationId, recordId, note, prompt, at }`.
 - A figure that was not measured is absent, never zero.
+
+### 9.4 Attachments
+
+A person attaches pictures and text files to a message. The plugin uploads each one first, with the
+person's subject in the path and the file's name as `name`, the body being the file itself; the upload
+answers `AttachmentInfo`, `{ id, kind, name, mimeType, size }`, and the turn names the ids (§5).
+
+**What an upload is taken as is what its bytes are**, never its name or the request's content type:
+
+- **A picture** is a PNG or a JPEG, the two the model server decodes; a surface converts anything else
+  first. One larger than `maxImageBytes` or with more pixels than `maxImagePixels` is refused. What a
+  camera or an editor writes beside the picture is taken out (EXIF, XMP and the other application
+  segments and comments of a JPEG, keeping its colour profile and Adobe marker; the text, time and EXIF
+  chunks of a PNG); the picture itself is kept byte for byte.
+- **A text file** is UTF-8 with no NUL byte, kept without a byte-order mark. One longer than
+  `maxTextBytes`, or one that comes to more than `maxTextTokens`, is refused with how to make it fit:
+  the last lines of a log, the lines around an error, one stretch of time, one section of a config.
+- Anything else is refused: not a picture the model reads, nor text.
+
+A refusal is `400 attachment-refused` (`413` for a body past the harness's request limit) whose
+`message` is written for the person. An image is refused at upload too when the model reads none.
+
+`GET /attachments/limits` answers `AttachmentLimits`: `{ images, imageTypes, maxImages, maxImageBytes,
+maxImagePixels, imageTokens, maxTextTokens, maxTextBytes }` (`Harness:Attachments`). `images` and
+`imageTokens` are what the model server says now; with no images, `maxImages` is 0 and `imageTypes`
+empty.
+
+An attachment is read back by `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}`, as
+its bytes with their type, for the person whose upload it was, in the conversation a turn of which named
+it; the review route of the same shape (§9.3) reads it in any conversation under review. Anything else
+is `404 not-found`. An attachment lasts as long as the turn that carried it: a hidden conversation keeps
+its turns, and so its attachments. An upload no turn named is removed after
+`Harness:Attachments:UnusedRetention` (an hour). They are kept in the conversation database.
 
 ## 10 · Memory
 
