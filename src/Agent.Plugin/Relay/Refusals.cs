@@ -36,6 +36,9 @@ internal static class Refusals
                 return (StatusCodes.Status400BadRequest, new RefusalWire(
                     ex.Problems.Count > 0 ? string.Join("; ", ex.Problems) : ex.Detail ?? "The request is not valid.",
                     HarnessErrors.BadRequest));
+            case HarnessErrors.AttachmentRefused:
+                return (ex.Status == StatusCodes.Status413PayloadTooLarge ? ex.Status : StatusCodes.Status400BadRequest,
+                    new RefusalWire(ex.Detail ?? "That file cannot be attached.", HarnessErrors.AttachmentRefused));
             case HarnessErrors.MemoryFull:
                 return (StatusCodes.Status409Conflict, new RefusalWire(
                     ex.Detail ?? "The most memories allowed are already held. Forget one that no longer matters, then write this one again.",

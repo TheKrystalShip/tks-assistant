@@ -123,6 +123,21 @@ public static class HarnessRoutes
     public static string PersonEvents(string subject, long after = 0) =>
         $"/people/{Uri.EscapeDataString(subject)}/events?after={after}";
 
+    /// <summary><c>GET</c>: what a message may carry.</summary>
+    public const string AttachmentLimits = "/attachments/limits";
+
+    /// <summary><c>POST</c>: uploads one file of the person's under its <paramref name="name"/>; the body is the file itself.</summary>
+    public static string Attachments(string subject, string name) =>
+        $"/people/{Uri.EscapeDataString(subject)}/attachments?name={Uri.EscapeDataString(name)}";
+
+    /// <summary><c>GET</c>: an attachment of a turn of the person's conversation, as its bytes.</summary>
+    public static string Attachment(string subject, string conversationId, string attachmentId) =>
+        $"{Conversation(subject, conversationId)}/attachments/{Uri.EscapeDataString(attachmentId)}";
+
+    /// <summary><c>GET</c>: an attachment of a conversation under review, as its bytes.</summary>
+    public static string ReviewAttachment(string subject, string conversationId, string attachmentId) =>
+        $"{ReviewConversation(subject, conversationId)}/attachments/{Uri.EscapeDataString(attachmentId)}";
+
     /// <summary><c>GET</c> lists a person's memories, from every plugin.</summary>
     public static string Memories(string subject) => $"/people/{Uri.EscapeDataString(subject)}/memories";
 

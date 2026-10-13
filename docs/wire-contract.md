@@ -17,7 +17,7 @@ are additive to this contract by the rules of §14.
 How a caller authenticates is each product's own. Every route here requires a caller the product
 accepts and answers `401` without one. The harness never sees a caller's credential.
 
-This document covers the **turn** (`POST /turn`) with its **cancel** and **reattach**, the
+This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
 **conversations**, **memory**, the **commands** and the **tool catalog**, and what a person does about
 an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/push/*`) and
 the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
@@ -63,8 +63,9 @@ Request body:
 
 | Field | Meaning |
 |---|---|
-| `prompt` | required unless `answers` is given |
-| `answers` | the person's answers to the questions the previous turn asked (§2.1): one entry per question, each `{ header?, question, labels, text? }`. A turn with neither `prompt` nor `answers` is `400` |
+| `prompt` | required unless `answers` or `attachments` is given |
+| `answers` | the person's answers to the questions the previous turn asked (§2.1): one entry per question, each `{ header?, question, labels, text? }`. A turn with none of `prompt`, `answers` and `attachments` is `400` |
+| `attachments` | the ids of the caller's uploads the message carries (§2.2), in the order they were attached |
 | `conversationId` | the caller's own id for the conversation; absent is `default`. At most 200 characters, and no `/`. It carries no identity: a conversation is always the caller's, so two people who use one id have two conversations |
 | `messageId` | optional; makes the request idempotent. A message id the caller already used does not start a second turn: the response is the first turn's stream, replayed from the start |
 | `style` | how the reply will be delivered: `"voice"` for one about to be read aloud, absent for the full written answer |
@@ -168,6 +169,50 @@ are left unanswered. Both may be sent together: the `prompt` leads the message.
 
 The `question` frame appears only on a stream. A buffered caller (no `Accept: text/event-stream`) gets
 the turn's `text`, which is empty.
+
+### 2.2 Attachments
+
+A person attaches pictures and text files to a message. Each file is uploaded first, and the turn names
+the ids the uploads answered.
+
+| Route | Takes → answers |
+|---|---|
+| `GET /attachments/limits` | → `{ images, imageTypes, maxImages, maxImageBytes, maxImagePixels, imageTokens, maxTextTokens, maxTextBytes }` |
+| `POST /attachments?name=<file name>` | the file itself as the body → `{ id, kind, name, mimeType, size }` |
+| `GET /conversations/{id}/attachments/{attachmentId}` | → the attachment's bytes, of its `mimeType` |
+
+**The limits say what a message may carry, now.** `images` is whether the model reads pictures at all;
+without them `maxImages` is 0 and `imageTypes` empty, and a client offers text files only. `imageTypes`
+are the picture formats an upload is taken as (`image/png`, `image/jpeg`): a client converts any other
+picture first. A picture may be up to `maxImageBytes` and `maxImagePixels` (width times height), and a
+message carries at most `maxImages`. Each takes `imageTokens` of the model's window. A text file may be
+up to `maxTextBytes`, and the text files of one message come to at most `maxTextTokens` together. A
+client checks a file against them as it is attached, to say so at once; the assistant checks again, and
+its check is the rule.
+
+**An upload is taken as what its bytes are**, never its name or its content type: a PNG or JPEG
+picture, or UTF-8 text with no NUL byte (`kind` is `image` or `text`). A picture keeps its pixels, and
+what a camera or editor wrote beside them (location, device, software, comments) is removed. Anything
+else, a picture too large, or a text file too long, is `400 attachment-refused` whose `error` is written
+for the person and names the file; a text file too long says how to trim it. A body larger than any
+upload is `413 attachment-refused`. `name` is the file's name as the person's device gave it, and is
+what the model and the transcript call it.
+
+**A turn names its uploads.** An upload is the caller's alone, and once a turn names it, it belongs to
+that turn's conversation. A turn that names an id that is not the caller's upload, one of another
+conversation, or one twice is `400 bad-request`; one whose files together are more than a message
+carries is `400 attachment-refused`. Nothing is taken from a refused turn, so its uploads can be sent
+again. A message may be its attachments alone. An upload no turn names is removed after an hour.
+
+The model reads a text file as part of the message and each picture beside it. A picture of an earlier
+turn stays in view while the conversation's context holds it; past that, the model is told it was
+attached and is no longer shown, so it asks for it again rather than describing it.
+
+**Reading one back.** The history lists each turn's attachments (§4), and the route above reads one for
+the caller in the conversation a turn of which carried it; anything else is `404 not-found`. The answer
+never changes under its address and is cached as `private, immutable`; a text file is
+`text/plain; charset=utf-8`. The route takes the caller's credential like any other, so a browser
+fetches it and shows the result, rather than pointing an `<img>` at it.
 
 ### `progress`
 
@@ -301,7 +346,9 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, turn?, checkpointSu
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `done` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
-- A turn is `{ prompt, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError, durationMs, confirmation? }], usage?, outcome }`.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError, durationMs, confirmation? }], usage?, outcome }`.
+  `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
+  attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the product's `result` as `card`. A tool that
   proposed an action carries `confirmation`, the proposal's `{ handle, verb, subject, target, summary, expiresAt }`
   and, once it ended, `resolution: { status, result?, at }` (§7), so a transcript shows what became of
@@ -612,6 +659,7 @@ client shows as given, and `code` is what a client acts on.
 | `confirmation-unknown` | 404 | nothing is waiting under that handle (§7) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
+| `attachment-refused` | 400, 413 | a file cannot be attached, or the files of a message are more than it carries (§2.2) |
 | `confirmation-handled` | 409 | the action was already decided (§7) |
 | `cancelled` | 409 | the buffered form of a turn that was cancelled |
 | `confirmation-expired` | 410 | the action lapsed with nobody deciding (§7) |
@@ -628,7 +676,7 @@ A client that meets an unrecognised code shows `error`.
 ## 12 · Review: `/review/*`
 
 Conversation review for the people a product lets read other people's conversations: an administrator
-tuning the assistant, an operator following up on a complaint. Four read-only routes, relayed from the
+tuning the assistant, an operator following up on a complaint. Read-only routes, relayed from the
 harness (`harness-protocol.md` §9.3 describes the shapes in full). **The product decides who may call
 them**, with `IPluginReviewAccess` against its own permissions; a product that registers none answers
 `403 forbidden` to everybody, and a caller nobody signed in is `401` as everywhere.
@@ -638,6 +686,7 @@ them**, with `IPluginReviewAccess` against its own permissions; a product that r
 | `GET /review/people` | who has talked to the assistant: `{ people: [{ subject, displayName?, conversationCount, hiddenCount, turnCount, firstActivityAt, lastActivityAt }] }` |
 | `GET /review/conversations` | conversations across people, newest activity first, one page: `{ total, offset, conversations: [...] }`. Query: `person`, `from`, `until`, `deleted` (`include`, `only`, `exclude`), `limit` (1 to 200), `offset` |
 | `GET /review/people/{subject}/conversations/{id}` | one transcript in full, in the shape of a person's own history (§4) with the person and the `hidden` flag beside it |
+| `GET /review/people/{subject}/conversations/{id}/attachments/{attachmentId}` | an attachment of that transcript, as its owner reads it (§2.2) |
 | `GET /review/usage` | turns, people, outcomes, tokens and prefix reuse, verdicts, tools, days and the notes left with thumbs-downs, over `from` to `until` |
 
 A conversation a person hid is listed (`hidden: true`) and read in full: hiding it removed it from their

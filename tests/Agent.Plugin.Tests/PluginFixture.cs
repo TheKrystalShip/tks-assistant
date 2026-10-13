@@ -25,6 +25,14 @@ internal sealed class Window : ILlmContextWindow
     public Task<int> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
 }
 
+/// <summary>A model that reads images at 1800 tokens each.</summary>
+internal sealed class ReadsImages : ILlmImageInput
+{
+    public ImageInput Current { get; } = new(true, 1800);
+
+    public Task<ImageInput> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+}
+
 /// <summary>Stands between the plugin and the harness; while closed, every request fails as a refused connection does.</summary>
 internal sealed class Gate(HttpMessageHandler inner) : DelegatingHandler(inner)
 {
@@ -117,6 +125,8 @@ internal sealed class PluginFixture : IAsyncDisposable
             builder.Services.AddSingleton<IBackendScheduler>(Scheduler);
             builder.Services.RemoveAll<ILlmContextWindow>();
             builder.Services.AddSingleton<ILlmContextWindow>(new Window());
+            builder.Services.RemoveAll<ILlmImageInput>();
+            builder.Services.AddSingleton<ILlmImageInput>(new ReadsImages());
             if (speech is not null)
             {
                 builder.Services.RemoveAll<ISpeechBackend>();
@@ -247,12 +257,14 @@ internal sealed class PluginFixture : IAsyncDisposable
     }
 
     public Task<BrowserSse> TurnAsync(
-        HttpClient browser, string? prompt, string conversation = "c1", string? messageId = null, object? answers = null)
+        HttpClient browser, string? prompt, string conversation = "c1", string? messageId = null, object? answers = null,
+        IReadOnlyList<string>? attachments = null)
     {
         var body = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["prompt"] = prompt,
             ["answers"] = answers,
+            ["attachments"] = attachments,
             ["conversationId"] = conversation,
             ["messageId"] = messageId,
         }.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value));

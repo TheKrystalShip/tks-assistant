@@ -18,7 +18,8 @@ internal sealed record StartTurn(
     IReadOnlyList<ContextBlock> Context,
     bool Speak = false,
     string SpeechFormat = SpeechFormats.Wav,
-    IReadOnlyList<QuestionAnswer>? Answers = null);
+    IReadOnlyList<QuestionAnswer>? Answers = null,
+    IReadOnlyList<string>? Attachments = null);
 
 /// <summary>A turn the plugin opened and holds the stream of.</summary>
 internal sealed class ActiveTurn(PluginPerson person, string conversationId, (string Subject, string MessageId) key)
@@ -126,6 +127,7 @@ internal sealed class PluginTurns
             Person = new TurnPerson { Subject = start.Person.Subject, DisplayName = start.Person.DisplayName },
             Prompt = start.Prompt,
             Answers = start.Answers,
+            Attachments = start.Attachments,
             Context = start.Context,
             Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null },
             Speak = start.Speak,

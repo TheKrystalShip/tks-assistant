@@ -36,6 +36,9 @@ internal sealed class AssistantRelay(
 {
     private const string DefaultConversation = "default";
 
+    /// <summary>The largest file an upload reads: the harness's request limit, which no attachment is past.</summary>
+    private const int MaxUploadBytes = 8 * 1024 * 1024;
+
     /// <summary>How long a stream may be silent before it carries a comment line, so no idle reaper drops the socket.</summary>
     private static readonly TimeSpan Keepalive = TimeSpan.FromSeconds(15);
     private static readonly AgentContractsJsonContext Contracts = AgentContractsJsonContext.Default;
@@ -64,6 +67,11 @@ internal sealed class AssistantRelay(
         Route(group, "DELETE", "/conversations/{id}", http => Pass(http, "DELETE", s => HarnessRoutes.Conversation(s, Value(http, "id"))));
         Route(group, "POST", "/conversations/{id}/turns/{recordId}/feedback", FeedbackAsync);
         Route(group, "POST", "/conversations/{id}/compact", CompactAsync);
+        Route(group, "GET", "/conversations/{id}/attachments/{attachmentId}",
+            http => Pass(http, "GET", s => HarnessRoutes.Attachment(s, Value(http, "id"), Value(http, "attachmentId")), file: true));
+
+        Route(group, "GET", "/attachments/limits", http => Pass(http, "GET", _ => HarnessRoutes.AttachmentLimits));
+        Route(group, "POST", "/attachments", UploadAsync);
 
         Route(group, "GET", "/memories", http => Pass(http, "GET", s => HarnessRoutes.Memories(s)));
         Route(group, "GET", "/memories/limits", http => Pass(http, "GET", _ => HarnessRoutes.MemoryLimits));
@@ -78,6 +86,9 @@ internal sealed class AssistantRelay(
         Route(group, "GET", "/review/conversations", http => ReviewAsync(http, HarnessRoutes.ReviewConversations));
         Route(group, "GET", "/review/people/{subject}/conversations/{id}",
             http => ReviewAsync(http, HarnessRoutes.ReviewConversation(Value(http, "subject"), Value(http, "id"))));
+        Route(group, "GET", "/review/people/{subject}/conversations/{id}/attachments/{attachmentId}",
+            http => ReviewAsync(
+                http, HarnessRoutes.ReviewAttachment(Value(http, "subject"), Value(http, "id"), Value(http, "attachmentId")), file: true));
         Route(group, "GET", "/review/usage", http => ReviewAsync(http, HarnessRoutes.ReviewUsage));
 
         Route(group, "GET", "/speech", SpeechCapabilitiesAsync);
@@ -101,10 +112,12 @@ internal sealed class AssistantRelay(
             return;
 
         var body = await ReadAsync(http, BrowserWireJsonContext.Default.TurnBody);
-        if (body is null || (string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 }))
+        if (body is null
+            || (string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 } && body.Attachments is not { Count: > 0 }))
         {
             await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest, "prompt is required unless answers is given.", HarnessErrors.BadRequest);
+                http.Response, StatusCodes.Status400BadRequest,
+                "prompt is required unless answers or attachments are given.", HarnessErrors.BadRequest);
             return;
         }
 
@@ -125,7 +138,8 @@ internal sealed class AssistantRelay(
                     // Audio travels as frames, so only a caller reading the stream can be read to.
                     body.Speak == true && WantsStream(http),
                     SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav,
-                    body.Answers),
+                    body.Answers,
+                    body.Attachments),
                 ct);
         }
         catch (HarnessException ex)
@@ -556,6 +570,29 @@ internal sealed class AssistantRelay(
         await WriteJsonAsync(
             http.Response, StatusCodes.Status200OK, await pushTaps.TapAsync(Value(http, "handle")), BrowserWireJsonContext.Default.PushActionWire);
 
+    // ---- attachments --------------------------------------------------------------------------
+
+    // The body is the file itself and `name` its name. The harness decides what it is; the plugin only
+    // keeps a body larger than any upload from being read whole.
+    private async Task UploadAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var file = await ReadBoundedAsync(http, MaxUploadBytes);
+        if (file is null)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status413PayloadTooLarge,
+                $"That file is larger than the {MaxUploadBytes / (1024 * 1024)} MB a file may be.", HarnessErrors.AttachmentRefused);
+            return;
+        }
+
+        var name = http.Request.Query["name"].ToString();
+        await ForwardAsync(http, () => harness.ForwardAsync(
+            HttpMethod.Post, HarnessRoutes.Attachments(person.Subject, name), file, http.RequestAborted, "application/octet-stream"));
+    }
+
     // ---- relayed routes -----------------------------------------------------------------------
 
     private async Task FeedbackAsync(HttpContext http)
@@ -618,7 +655,8 @@ internal sealed class AssistantRelay(
 
     /// <summary>Relays one route to the harness for the signed-in person and answers what it answered.</summary>
     private async Task Pass(
-        HttpContext http, string method, Func<string, string> path, bool body = false, byte[]? emptyBody = null)
+        HttpContext http, string method, Func<string, string> path, bool body = false, byte[]? emptyBody = null,
+        bool file = false)
     {
         if (await SignedInAsync(http) is not { } person)
             return;
@@ -631,10 +669,14 @@ internal sealed class AssistantRelay(
                 json = emptyBody ?? json;
         }
 
-        await ForwardAsync(http, () => harness.ForwardAsync(new HttpMethod(method), path(person.Subject), json, http.RequestAborted));
+        await ForwardAsync(http, () => harness.ForwardAsync(new HttpMethod(method), path(person.Subject), json, http.RequestAborted), file);
     }
 
-    private async Task ForwardAsync(HttpContext http, Func<Task<HarnessReply>> send)
+    /// <summary>
+    /// Answers what the harness answered. A <paramref name="file"/> is an attachment's bytes: it never
+    /// changes under its address, and a browser takes it as the type it is named and nothing else.
+    /// </summary>
+    private async Task ForwardAsync(HttpContext http, Func<Task<HarnessReply>> send, bool file = false)
     {
         HarnessReply reply;
         try
@@ -658,6 +700,13 @@ internal sealed class AssistantRelay(
         }
 
         http.Response.StatusCode = reply.Status;
+        if (file)
+        {
+            http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        }
+
         if (reply.Body.Length > 0)
         {
             http.Response.ContentType = reply.ContentType ?? "application/json";
@@ -669,7 +718,7 @@ internal sealed class AssistantRelay(
 
     // The harness answers for the plugin's whole corpus, so the plugin decides who may ask. The query
     // string goes to the harness as it came.
-    private async Task ReviewAsync(HttpContext http, string path)
+    private async Task ReviewAsync(HttpContext http, string path, bool file = false)
     {
         if (await SignedInAsync(http) is not { } person)
             return;
@@ -682,7 +731,7 @@ internal sealed class AssistantRelay(
         }
 
         await ForwardAsync(http, () => harness.ForwardAsync(
-            HttpMethod.Get, path + http.Request.QueryString.Value, null, http.RequestAborted));
+            HttpMethod.Get, path + http.Request.QueryString.Value, null, http.RequestAborted), file);
     }
 
     private async Task<bool> MayReviewAsync(PluginPerson person, HttpContext http)

@@ -163,7 +163,8 @@ public static class PluginServiceCollectionExtensions
 
     /// <summary>
     /// Maps the routes a plugin's people call under <paramref name="prefix"/>: the turn (streamed or
-    /// buffered), cancel and reattach, conversations, memory, commands, the tool catalog, confirmation
+    /// buffered) and its attachments (<c>/attachments</c>), cancel and reattach, conversations, memory,
+    /// commands, the tool catalog, confirmation
     /// (<c>/confirm</c>), the person's event stream (<c>/events</c>), Web Push (<c>/push/*</c>) and speech
     /// (<c>/speech</c>, <c>/speech/wake</c>, <c>/speech/transcribe</c>, <c>/speech/scan</c>, <c>/speech/say</c>). Every
     /// route resolves its caller with the registered <see cref="IPluginPeople"/> and answers <c>401</c>

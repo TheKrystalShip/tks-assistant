@@ -3,6 +3,22 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.15, TheKrystalShip.Agent.Contracts 1.11.0
+
+A plugin's people attach pictures and text files to a message.
+
+- **`POST {prefix}/attachments?name=`** uploads one file for the signed-in person, its body the file. The
+  plugin reads at most 8 MB, the harness's request limit, and refuses a longer body as
+  `413 attachment-refused` without reading it whole; the harness decides what the file is.
+  `GET {prefix}/attachments/limits` relays what a message may carry.
+- **The turn's `attachments`** names the uploads, and a message may be its attachments alone.
+- **An attachment reads back** at `GET {prefix}/conversations/{id}/attachments/{attachmentId}`, and for a
+  reviewer at the review route of the same shape. The bytes come with their type, `private, immutable`,
+  `nosniff` and a sandboxing content policy. A history turn lists its `attachments`.
+- **`attachment-refused`** is a refusal of its own, 400 or 413, with the harness's sentence for the person.
+- Contracts: `HarnessRoutes.AttachmentLimits`, `Attachments`, `Attachment` and `ReviewAttachment`.
+- `docs/wire-contract.md` §2.2 describes them; additive, so the contract stays 3.0.
+
 ## Harness (tks-assistant) 1.9.0, TheKrystalShip.Llm 4.12.0, TheKrystalShip.Agent.Contracts 1.10.0
 
 A person attaches pictures and text files to a message, and the model reads them with it.

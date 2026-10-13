@@ -297,11 +297,14 @@ internal sealed record RefusalWire(string Error, string Code);
 /// <summary>The body of <c>POST /turn</c>.</summary>
 internal sealed record TurnBody
 {
-    /// <summary>The message. Optional when <see cref="Answers"/> is given.</summary>
+    /// <summary>The message. Optional when <see cref="Answers"/> or <see cref="Attachments"/> is given.</summary>
     public string? Prompt { get; set; }
 
     /// <summary>The person's answers to the questions the previous turn asked, in the shape of <see cref="QuestionAnswer"/>.</summary>
     public IReadOnlyList<QuestionAnswer>? Answers { get; set; }
+
+    /// <summary>The ids of the person's uploads the message carries (<c>POST /attachments</c>), in order.</summary>
+    public IReadOnlyList<string>? Attachments { get; set; }
     public string? ConversationId { get; set; }
     public string? MessageId { get; set; }
     public string? Style { get; set; }

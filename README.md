@@ -415,6 +415,7 @@ Its routes, at a high level:
 | `POST /complete` | a completion with no tools |
 | `/people/{subject}/conversations[/{id}[/compact, /turns/{recordId}/feedback]]` | a person's conversations |
 | `/people/{subject}/memories[/{key}]` and `GET /memories/limits` | a person's memories |
+| `POST /people/{subject}/attachments`, `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}` and `GET /attachments/limits` | the files a person attaches to a message |
 | `GET /commands` and `POST /commands/{name}` | the base commands |
 | `GET /speech`, `POST /speech/wake`, `/speech/transcribe`, `/speech/scan`, `/speech/say` | speech |
 
@@ -524,9 +525,13 @@ app.Run();
   client cannot send terms of its own. `PluginSpeech` is the same surface for the plugin's own process,
   a Discord bot for one: capabilities, wake, transcribe (words, an empty string for a quiet room, null
   for a pass that did not happen), scan and say.
+- **Relays attachments.** `{prefix}/attachments` uploads a file for the signed-in person, read to at most
+  8 MB (the harness's request limit) and never past it, and the harness decides what it is; a turn's
+  `attachments` names the uploads, and an attachment reads back for its person, or for a reviewer the
+  plugin's `IPluginReviewAccess` admits, as bytes that are `private, immutable` and `nosniff`.
 - **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to
-  `MapAssistant`: the turn (streamed or buffered), cancel and reattach, conversations, memory, commands
-  and the tool catalog, confirmation, push, events and speech. Each resolves its caller with `IPluginPeople`,
+  `MapAssistant`: the turn (streamed or buffered) and its attachments, cancel and reattach,
+  conversations, memory, commands and the tool catalog, confirmation, push, events and speech. Each resolves its caller with `IPluginPeople`,
   acts for that person's subject and answers a refusal as `{ error, code }`. A harness that cannot be
   used is `503 assistant-unavailable`. `MapAssistant` returns the route group, so the plugin adds its
   own conventions to it.
