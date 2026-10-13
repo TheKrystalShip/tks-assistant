@@ -92,10 +92,12 @@ identical; only the speed changes, in proportion to how predictable the text is.
 
 The context is cheap on the card: the model's sliding-window layers hold a fixed window, and only the
 rest grow with it, about 213 MiB per 16,384 tokens of total context, all of it reserved at launch. With
-two slots of 43,008 tokens, the draft head and the 1120-token image budget, the server holds 9,772 MiB
-of an RTX 3060's 12,288. Whisper and Kokoro, when the speech service shares the card, take about
+two slots of 43,008 tokens, the draft head and the 1800-token image budget, the server holds 9,812 MiB
+of an RTX 3060's 12,288 once it has read an image. Whisper and Kokoro, when the speech service shares the card, take about
 1,150 MiB idle and 1,670 MiB transcribing and speaking at once. Measured with all of it at once (a
-screenshot read at a 13,500-token prompt while speech transcribed and spoke):
+screenshot read at a 13,500-token prompt while speech transcribed and spoke; with the 1800-token
+budget, a five-image message in one slot and a screenshot in the other while speech ran, the card
+peaks at 11,873 MiB):
 
 | Total context | Peak with speech | |
 |---|---|---|
@@ -106,3 +108,24 @@ screenshot read at a 13,500-token prompt while speech transcribed and spoke):
 
 Whichever of the two loads last is the one that fails, which is usually speech: it starts on demand
 and unloads when idle. A third slot does not fit beside speech.
+
+## Images
+
+Every image takes the same number of tokens, `LLAMA_ARG_IMAGE_MIN_TOKENS` and `..._MAX_TOKENS` held
+equal: llama.cpp resizes it and cuts it into that many patches, whatever its size. Measured over 22
+screenshots with 111 random values the model was asked for (server consoles, config files, dialogs,
+tables of addresses, an IDE, phone chats, lists and settings), on two assistants' real prompts:
+
+| Tokens an image | Values exact | Consoles | Config files | Phone, chat, table, dialog |
+|---|---|---|---|---|
+| 560 | 70% | 42% | 26% | 94-100% |
+| 1,120 | 84% | 64% | 66% | 83-100% |
+| 1,500 | 91% | 72% | 97% | 100% |
+| 1,800 | 94% | 80% | 96% | 100% |
+| 2,240 | 91% | 73% | 96% | 96-100% |
+
+A turn takes the same time at every one of them. Ordinary text reads at any budget; small desktop text
+is where the budget matters, and is not exact at any. A minimum below the maximum lets llama.cpp size
+an image's tokens by its pixels, which gives a large desktop screenshot, whose text is smallest, the
+fewest. The model reads a value it cannot make out as a plausible one, often a product's default, and
+says nothing of it.

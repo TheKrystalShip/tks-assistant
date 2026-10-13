@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-model-server 1.2.0
+
+An image takes 1800 tokens.
+
+- **`LLAMA_ARG_IMAGE_MIN_TOKENS` and `LLAMA_ARG_IMAGE_MAX_TOKENS` at 1800**, from 1120. Over 22 screenshots
+  with 111 random values asked for, on the KGSM and Cinema assistants' real prompts, 132 turns per
+  setting: 70% of values exact at 560, 84% at 1120, 91% at 1500, 94% at 1800, 91% at 2240; a turn's
+  median time 1.8 s at each. A 280-1120 range scored 70%. Beside the speech service, with a five-image
+  message in one slot and a screenshot in the other, the card peaks at 11,873 MiB of 12,288.
+- A host's own env file takes the change by hand, or from the package's `.pacnew`.
+
 ## tks-model-server 1.1.0
 
 Two slots of 43,008 tokens, and an image read at 1120 tokens.
