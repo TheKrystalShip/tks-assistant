@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.18
+
+A plugin serves the assistant's routes and its health, and no web page.
+
+- **`MapAssistantSite` and `Assistant:SiteDirectory` are gone**, with the wire contract's section on serving
+  a site; the compatibility rules are §13. No plugin served a page: the Control Panel's dock and Cinema's
+  site are served by their own products.
+
 ## Harness (tks-assistant) 1.11.0, TheKrystalShip.Llm 4.13.0, TheKrystalShip.Agent.Contracts 1.13.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.17
 
 A turn holds its pictures in memory only while it writes them.

@@ -34,9 +34,6 @@ public sealed class AssistantPluginOptions
     /// <summary>How long a change under <see cref="TuneFrom"/> must stay quiet before the profile is read and registered again.</summary>
     public TimeSpan TuneDebounce { get; set; } = TimeSpan.FromMilliseconds(300);
 
-    /// <summary>The directory of the plugin's standalone chat site; blank serves none.</summary>
-    public string SiteDirectory { get; set; } = "";
-
     /// <summary>The profile to register instead of reading <see cref="Directory"/>; its id is <see cref="PluginId"/>.</summary>
     public PluginProfile? Profile { get; set; }
 

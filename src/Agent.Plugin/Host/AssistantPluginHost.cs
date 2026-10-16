@@ -106,8 +106,8 @@ public static class AssistantPlugin
     internal const string AssistantPluginOptionsSection =PluginServiceCollectionExtensions.DefaultSection;
 
     /// <summary>
-    /// Maps the plugin's relayed routes (<see cref="PluginServiceCollectionExtensions.MapAssistant"/>),
-    /// the standalone site when <c>Assistant:SiteDirectory</c> is set, and <c>/health</c>: alive, whether the
+    /// Maps the plugin's relayed routes (<see cref="PluginServiceCollectionExtensions.MapAssistant"/>)
+    /// and <c>/health</c>: alive, whether the
     /// harness holds the plugin's profile and under which hash. A plugin that puts its own middleware in
     /// front (sign-in, CORS) adds it before this call. The relayed routes' group is returned for the plugin's
     /// own conventions.
@@ -119,8 +119,6 @@ public static class AssistantPlugin
             app.Logger.LogError("Assistant:PluginKey is not set: the harness will refuse this plugin and the assistant is unavailable.");
 
         var routes = app.MapAssistant(prefix);
-        if (options.SiteDirectory.Length > 0)
-            app.MapAssistantSite(options.SiteDirectory, prefix);
 
         // A plugin the harness has not accepted is running and of no use, so a deploy waits for registered.
         app.MapGet(HealthPath, (RequestDelegate)(http =>

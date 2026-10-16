@@ -146,11 +146,10 @@ app.Run();
 4. the `Assistant` section's options (`AssistantPluginOptions`) and the plugin package.
 
 `Assistant` keys: `HarnessAddress` (default `http://127.0.0.1:8082`), `PluginKey`, `Directory` (default
-`profile` beside the binary), `DataDirectory`, `ConfirmationLifetime`, `SiteDirectory`, `TuneFrom`,
+`profile` beside the binary), `DataDirectory`, `ConfirmationLifetime`, `TuneFrom`,
 `Listen` (the address the host serves) and the `Push` subsection.
 
-`MapAssistantPlugin(prefix)` maps the relayed routes, the standalone site when `Assistant:SiteDirectory`
-is set, and `GET /health`: `{ "status": "ok", "registered": true, "profile": "<hash>" }`, where
+`MapAssistantPlugin(prefix)` maps the relayed routes and `GET /health`: `{ "status": "ok", "registered": true, "profile": "<hash>" }`, where
 `registered` is whether the harness holds the plugin's profile. A plugin that puts its own middleware in
 front (sign-in, CORS) adds it before this call.
 

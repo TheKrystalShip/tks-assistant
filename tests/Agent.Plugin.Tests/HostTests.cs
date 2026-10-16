@@ -87,7 +87,6 @@ public class HostTests
         options.HarnessAddress.Should().Be(new Uri(AssistantPlugin.DefaultHarnessAddress));
         options.Directory.Should().Be(Path.Combine(AppContext.BaseDirectory, "profile"));
         options.TuneFrom.Should().BeEmpty();
-        options.SiteDirectory.Should().BeEmpty();
     }
 
     [Theory]
@@ -118,27 +117,6 @@ public class HostTests
         var builder = AssistantPlugin.CreateBuilder(["--Assistant:Listen=http://127.0.0.1:8191"], "bare");
 
         builder.Configuration["Kestrel:Endpoints:Http:Url"].Should().Be("http://127.0.0.1:8191");
-    }
-
-    [Fact]
-    public async Task The_site_is_served_when_a_site_directory_is_set_and_not_otherwise()
-    {
-        var site = Directory.CreateTempSubdirectory("host-site-");
-        File.WriteAllText(Path.Combine(site.FullName, "index.html"), "<title>Assistant</title>");
-        try
-        {
-            await using var with = await new PluginFixture(services: s =>
-                s.PostConfigure<AssistantPluginOptions>(o => o.SiteDirectory = site.FullName)).StartAsync();
-            await using var without = await new PluginFixture().StartAsync();
-
-            // The site stands under the same prefix as the routes.
-            (await with.Plugin.GetTestClient().GetStringAsync("/assistant/")).Should().Contain("<title>Assistant</title>");
-            (await without.Plugin.GetTestClient().GetAsync("/assistant/")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        }
-        finally
-        {
-            site.Delete(recursive: true);
-        }
     }
 
     [Fact]

@@ -12,7 +12,7 @@ resolves the caller with the product's own sign-in, and relays to the harness fo
 harness's frames and routes (`harness-protocol.md`) are the plugin's input and are not exposed: a
 client sees only what this document describes. A product's own additions, whether frames, request
 fields, routes or the shape of a tool's `result`, are documented by that product beside its code and
-are additive to this contract by the rules of §14.
+are additive to this contract by the rules of §13.
 
 How a caller authenticates is each product's own. Every route here requires a caller the product
 accepts and answers `401` without one. The harness never sees a caller's credential.
@@ -22,8 +22,7 @@ This document covers the **turn** (`POST /turn`) with its **attachments**, **can
 an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/push/*`) and
 the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
 read aloud, a recording heard, a window scanned, a line said (`/speech/*`), and **review**: reading
-conversations across people, for the people a product allows (`/review/*`, §12). A product that serves a
-static site of its own with the plugin package is described in §13.
+conversations across people, for the people a product allows (`/review/*`, §12).
 
 ---
 
@@ -701,27 +700,7 @@ rather than drawing a zero.
 
 ---
 
-## 13 · Serving the site
-
-A product that ships the standalone assistant site serves the built bundle with the plugin package:
-`MapAssistantSite(directory, prefix)`.
-
-- A file in the directory is served as it is. A path with no extension that matches no file is
-  `index.html`, which the app routes itself; a missing file that has an extension is `404`, so a missing
-  script is never a page of HTML.
-- **Caching.** A file under `assets/`, or one whose name carries a content hash, is
-  `public, max-age=31536000, immutable`. `index.html`, the service worker (`sw.js`) and the web manifest
-  are `no-cache`, so a deploy reaches the next load. Every other file is `public, max-age=3600`. All carry
-  an `ETag` and answer `304` to a matching `If-None-Match`.
-- Only `GET` and `HEAD` are answered, and no path leaves the directory.
-- The routes of the assistant itself (§2 onward) are mapped more specifically and win. A path under the
-  site's prefix that matches no route is the app, so a mistyped assistant route under the same prefix
-  answers with the page and not a `404`: serve the site at the origin's root and the assistant under its
-  own prefix.
-
----
-
-## 14 · Compatibility
+## 13 · Compatibility
 
 The contract version at the top of this document changes when a client must change with it.
 
