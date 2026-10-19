@@ -326,14 +326,21 @@ internal sealed class AssistantRelay(
         if (decision == "decline")
         {
             await confirmations.DeclineAsync(action!);
-            await WriteJsonAsync(http.Response, StatusCodes.Status200OK, new ConfirmResultWire
+            var declined = new ConfirmResultWire
             {
                 Handle = action!.Handle,
                 Decision = decision,
                 Status = ConfirmationStatuses.Declined,
                 Success = true,
                 Text = "Cancelled.",
-            }, BrowserWireJsonContext.Default.ConfirmResultWire);
+            };
+            if (WantsStream(http))
+            {
+                await BrowserStream.StartAsync(http);
+                await BrowserStream.WriteFrameAsync(http.Response, declined, http.RequestAborted);
+            }
+            else
+                await WriteJsonAsync(http.Response, StatusCodes.Status200OK, declined, BrowserWireJsonContext.Default.ConfirmResultWire);
             return;
         }
 

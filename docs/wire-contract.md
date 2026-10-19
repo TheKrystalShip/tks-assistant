@@ -471,8 +471,8 @@ anything runs, so a refusal is a plain 4xx:
 | 409 | `confirmation-handled` | already decided, by a press that got there first |
 | 410 | `confirmation-expired` | the action lapsed with nobody deciding |
 
-`decline` answers `200` with `{ handle, decision: "decline", status: "declined", success: true, text }`
-and the action can never run. `confirm` runs the action **once**, and answers its outcome:
+`decline` answers `200` with `{ handle, decision: "decline", status: "declined", success: true, text }`,
+as the stream's one `result` frame when the caller asks for a stream, and the action can never run. `confirm` runs the action **once**, and answers its outcome:
 
 ```json
 { "handle": "…", "decision": "confirm", "status": "confirmed", "success": true, "text": "Cleared 2 notes.", "card": { } }

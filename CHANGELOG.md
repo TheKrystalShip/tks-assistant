@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.19
+
+A decline streams when it is asked to.
+
+- **`POST /confirm` with `decline` and `Accept: text/event-stream`** answers its result as the stream's one
+  `result` frame, as a confirmation does, so a surface reading the stream sees the decline settle.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.18
 
 A plugin serves the assistant's routes and its health, and no web page.

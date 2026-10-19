@@ -182,6 +182,26 @@ public class ConfirmationTests
     }
 
     [Fact]
+    public async Task A_decline_asked_for_as_a_stream_ends_in_its_result_frame()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Notes.Add("u1", "one");
+        using var browser = fx.Browser();
+        var (handle, _) = await ProposeAsync(fx, browser);
+
+        using var response = await ConfirmAsync(browser, handle, "decline", stream: true);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("text/event-stream");
+        var frames = ParseFrames(await response.Content.ReadAsStringAsync());
+        frames.Select(f => f.Event).Should().Equal("result");
+        frames[0].Str("status").Should().Be("declined");
+        frames[0].Str("decision").Should().Be("decline");
+        frames[0].Str("text").Should().Be("Cancelled.");
+        fx.Notes.Of("u1").Should().HaveCount(1, "a declined action never runs");
+    }
+
+    [Fact]
     public async Task An_expired_proposal_is_refused_and_the_conversation_records_that_it_lapsed()
     {
         var clock = new ManualClock();
