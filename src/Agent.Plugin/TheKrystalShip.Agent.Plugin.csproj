@@ -14,7 +14,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Plugin</PackageId>
-    <Version>1.0.0-dev.22</Version>
+    <Version>1.0.0-dev.23</Version>
     <Authors>Heisenberg</Authors>
     <Description>The framework a product is a plugin of the assistant harness with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the build), guards and speech declared on the builder, the host (settings, logging, options, health, relayed routes), the profile registered and kept registered, tuning mode, and the routes a plugin's people call, relayed to the harness.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -45,7 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="TheKrystalShip.Notifications" Version="1.0.0-dev.1" />
+    <PackageReference Include="TheKrystalShip.Notifications" Version="1.0.0" />
     <!-- Microsoft.Data.Sqlite asks for the 2.1 native bundle at a floor that carries GHSA-2m69-gcr7-jv3q;
          naming the patched 2.1 release here lifts every plugin that takes this package onto it. -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />

@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.23
+
+- On `TheKrystalShip.Notifications` 1.0.0.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.22
 
 - **A plugin that keeps no notifications declares no kind.** With no `DataDirectory` or `Push:Enabled` false,
