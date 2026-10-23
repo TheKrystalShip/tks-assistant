@@ -154,6 +154,7 @@ public static class PluginServiceCollectionExtensions
                 options.Push.PresenceGraceSeconds = grace;
             if (int.TryParse(push["PollSeconds"], out var poll))
                 options.Push.PollSeconds = poll;
+            options.Push.VapidKeysPath = push["VapidKeysPath"] ?? options.Push.VapidKeysPath;
         });
 
     /// <summary>

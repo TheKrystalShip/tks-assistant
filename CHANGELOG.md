@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.25
+
+- **`Assistant:Push:VapidKeysPath` is read from configuration**, so a plugin shares the key pair a
+  site's other services push with.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.24
 
 - **`Assistant:Push:VapidKeysPath`** names the file holding the VAPID key pair; blank keeps `vapid.json` in
