@@ -69,11 +69,17 @@ public sealed class AssistantPluginOptions
     public TimeSpan ReattachDelay { get; set; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
-    /// The directory the plugin keeps its own state in: the push subscriptions (<c>push.db</c>) and the
-    /// VAPID keys unless <see cref="PluginPushOptions.VapidKeysPath"/> says otherwise. Blank keeps none,
-    /// and with none Web Push is off.
+    /// The directory the plugin keeps its own state in: the notification history, the push subscriptions
+    /// and the VAPID keys. Blank keeps none, and with none notifications are off.
     /// </summary>
     public string DataDirectory { get; set; } = "";
+
+    /// <summary>
+    /// The absolute address of the plugin's routes as a browser reaches them, route prefix included, for
+    /// example <c>https://example.com/assistant</c>. A notification's Confirm and Cancel buttons post to
+    /// <c>{PublicBaseUrl}/push/actions/{handle}</c>. Blank sends notifications without buttons.
+    /// </summary>
+    public string PublicBaseUrl { get; set; } = "";
 
     /// <summary>How long an action a tool staged waits for its person before it lapses, unless the tool says otherwise.</summary>
     public TimeSpan ConfirmationLifetime { get; set; } = TimeSpan.FromMinutes(10);
@@ -87,23 +93,15 @@ public sealed class AssistantPluginOptions
     /// <summary>How often waiting proposals are examined for having lapsed.</summary>
     public TimeSpan ConfirmationSweepInterval { get; set; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>Web Push for proposals waiting on a person who has walked away.</summary>
+    /// <summary>Notifications for proposals waiting on a person who has walked away.</summary>
     public PluginPushOptions Push { get; set; } = new();
 }
 
-/// <summary>How confirmation notifications behave. Inert until somebody subscribes a browser.</summary>
+/// <summary>How the notification for a waiting proposal behaves.</summary>
 public sealed class PluginPushOptions
 {
-    /// <summary>Whether a waiting proposal may be announced at all.</summary>
+    /// <summary>Whether a waiting proposal is told to its person at all.</summary>
     public bool Enabled { get; set; } = true;
-
-    /// <summary>
-    /// The file the VAPID key pair is read from, and written to when it does not exist yet. Blank means
-    /// <c>vapid.json</c> in <see cref="AssistantPluginOptions.DataDirectory"/>. A subscription is bound
-    /// to the public key its browser was handed, so a key pair that changes orphans every browser
-    /// already registered: keep the file.
-    /// </summary>
-    public string VapidKeysPath { get; set; } = "";
 
     /// <summary>
     /// The VAPID <c>sub</c> claim: a stable contact URI identifying who is sending, a <c>mailto:</c> or
@@ -117,14 +115,8 @@ public sealed class PluginPushOptions
     /// </summary>
     public int PresenceGraceSeconds { get; set; } = 20;
 
-    /// <summary>How often waiting proposals are re-examined for announcing.</summary>
+    /// <summary>How often waiting proposals are re-examined for telling.</summary>
     public int PollSeconds { get; set; } = 5;
-
-    /// <summary>
-    /// The notification tag's prefix, followed by the proposal's handle, so a second notification about
-    /// one proposal replaces the first on the shade.
-    /// </summary>
-    public string NotificationTag { get; set; } = "assistant-confirmation";
 
     /// <summary>The outcome's body when the plugin shut down while a proposal confirmed from a notification ran.</summary>
     public string InterruptedMessage { get; set; } =

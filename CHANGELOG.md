@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.21
+
+A plugin's notifications are the organisation's shared ones.
+
+- **The package takes `TheKrystalShip.Notifications`** for its history, push subscriptions and buttons. The
+  plugin maps `GET /notifications`, `POST /notifications/read`, `GET /notifications/kinds`, `GET`/`PUT
+  /notifications/preferences`, `GET /push/key`, `POST`/`DELETE /push/subscribe`, `GET /push/devices` and
+  the anonymous `POST /push/actions/{handle}` at its root (`docs/wire-contract.md` §8). Push
+  subscriptions are not carried over: a browser subscribes again.
+- **One kind, `proposal`** ("Actions waiting on you", switchable, on by default). A proposal waiting on a
+  person who has left every surface is recorded as a row whether or not they have a device, and that row
+  is rewritten as the proposal settles: confirmed, failed, declined or expired. Only the outcome of one
+  confirmed from the notification is pushed again.
+- **`Assistant:PublicBaseUrl`** is the plugin's public address, route prefix included; the buttons post to
+  `{PublicBaseUrl}/push/actions/{handle}`. Blank sends notifications without buttons.
+- **`Assistant:Push:VapidKeysPath` and `Assistant:Push:NotificationTag` are not read.** The VAPID keys and
+  the history live in `Assistant:DataDirectory`. `Enabled`, `Subject`, `PresenceGraceSeconds`,
+  `PollSeconds` and `InterruptedMessage` remain.
+
 ## Harness (tks-assistant) 1.12.0, TheKrystalShip.Agent 4.3.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.20
 
 What the assistant writes down, and what it knows how to do, reach the person.

@@ -19,7 +19,7 @@ accepts and answers `401` without one. The harness never sees a caller's credent
 
 This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
 **conversations**, **memory**, the **commands** and the **tool catalog**, and what a person does about
-an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/push/*`) and
+an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
 the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
 read aloud, a recording heard, a window scanned, a line said (`/speech/*`), and **review**: reading
 conversations across people, for the people a product allows (`/review/*`, §12).
@@ -512,65 +512,77 @@ product that restarted are gone and their handles are `404`.
 
 ---
 
-## 8 · Notifications: `/push/*`
+## 8 · Notifications: `/notifications` and `/push/*`
 
-An action waiting on a person reaches their phone as a Web Push with Confirm and Cancel buttons once
-they have walked away from every surface, and the outcome of one approved from the notification comes
-back as a second push to the same device. A product with nowhere to keep subscriptions has no push; it
-says so (`enabled: false`) and takes no subscription.
+A person's notifications are a history kept a year by the product, shown in the chat's Notifications
+entry, and pushed to their phone. The product keeps them with `TheKrystalShip.Notifications`; its route
+shape and payload are the organisation's one notification contract
+(`kgsm-docs/plans/notifications-unification.md`). JSON is camelCase and absent fields are omitted. A
+product with nowhere to keep them (no `DataDirectory`, or push switched off) says so (`enabled: false`, an
+empty history) and takes no subscription.
 
 | Route | Takes | Answers |
 |---|---|---|
+| `GET /notifications?before=<id>&limit=<n>` | `limit` defaults to 50, at most 200 | `{ unread, items: [Notification], more }`, newest first |
+| `POST /notifications/read` | `{ ids?: [string] }`; none marks every one | `204` |
+| `GET /notifications/kinds` | | `{ kinds: [{ id, title, description?, icon, tone, switchable, enabledByDefault }] }` |
+| `GET /notifications/preferences` | | `{ kinds: { "<id>": bool } }`, every switchable kind |
+| `PUT /notifications/preferences` | `{ kinds: { "<id>": bool } }`, any subset | the same as `GET` |
 | `GET /push/key` | | `{ publicKey, enabled }` |
-| `POST /push/subscribe` | `{ endpoint, p256dh, auth }` (`PushSubscription.toJSON()`'s shape) | `204` |
+| `POST /push/subscribe` | `{ endpoint, p256dh, auth }` (`PushSubscription.toJSON()`'s shape) | `204`; `400` for a malformed one, `503` with push off |
 | `DELETE /push/subscribe` | `{ endpoint }` | `204`, whether or not it was registered |
 | `GET /push/devices` | | `{ endpoints: [..] }`, the caller's registered browsers |
 | `POST /push/actions/{handle}` | | `{ ok, message }`; **anonymous** |
+
+`Notification` is `{ id, kind, text, detail?, url?, action?, data?, createdAt, updatedAt?, read }`. The
+routes are mapped at the plugin's root beside the others and resolve their caller with `IPluginPeople`
+(`401`, `403`, `502` as everywhere); only the button route is anonymous.
 
 - **`publicKey` is the application server key** a browser subscribes against, fixed for the life of the
   product: a subscription is bound to it at creation. `enabled` is whether the product would send
   anything at all, so a settings screen can say the operator has it off rather than offering a toggle
   that achieves nothing.
-- **A subscription belongs to the person who registered it last**, keyed by endpoint: a browser signed
-  into a second account moves to it. An endpoint that is not an absolute `https` URL, or a subscription
-  missing a key, is `400 bad-request`; a product with no push is `503 push-unavailable`. Unsubscribing
-  reaches only the caller's own browsers.
-- `GET /push/devices` answers only endpoints, which is all a browser can match its own subscription against.
+- **A subscription belongs to the person who registered it last**, keyed by endpoint. Unsubscribing
+  reaches only the caller's own browsers; `GET /push/devices` answers only endpoints, which is all a
+  browser can match its own subscription against.
 
-**When a notification is sent.** The trigger is presence, not a delay. A person is present while any
-stream of theirs is open (a turn's stream, the event stream) and for a grace period after the last one
-closes, and every stream shows a proposal inline. A proposal whose person is present is left alone and
-examined again, so somebody who walks away with minutes left is notified. It is sent once, to each
-registered browser of the person it is waiting on and nobody else, and never for a proposal that has
-lapsed.
+### The proposal kind
 
-### What a notification carries
+The plugin tells one kind, `proposal` ("Actions waiting on you"; switchable, on by default). **Recording
+is strict:** a proposal the person was shown and that is still waiting once they have left every surface
+becomes one row, whether or not they have a device; a person who switched the kind off has neither the
+row nor the push. The trigger is presence, not a delay. A person is present while any stream of theirs is
+open (a turn's stream, the event stream) and for a grace period after the last one closes, and every
+stream shows a proposal inline. A proposal whose person is present is left alone and examined again, so
+somebody who walks away with minutes left is told. It is told once, to the person it is waiting on and
+nobody else, and never for a proposal that has lapsed.
 
-The payload is encrypted to the browser (RFC 8291), so the push service routing it cannot read it:
+The row is keyed `proposal:<handle>`: `text` is the proposal's title ("Clear the notebook?"), `detail`
+"Waiting on you" and the time left, and `data` is `{ conversationId }`. **It is one row that changes as
+the proposal settles**, `detail` stating how it ended:
 
-```json
-{ "kind": "confirmation", "title": "Clear the notebook?",
-  "body": "The assistant staged this and is waiting on you — you have about 10 minutes to decide.",
-  "expiresAt": "…", "tag": "<product tag>:<handle>", "confirm": "<button handle>", "cancel": "<button handle>" }
-```
+| Ending | `detail` | Pushed |
+|---|---|---|
+| confirmed from the notification | `Confirmed from the notification · <result>` | yes, under the question's tag |
+| confirmed in the chat | `Confirmed · <result>` | no |
+| failed | `Failed · <reason>` | yes when it was confirmed from the notification, otherwise no |
+| declined | `Declined` | no |
+| lapsed | `Expired before you answered` | no |
 
-and, once an action approved from it has run:
-
-```json
-{ "kind": "outcome", "title": "Clear the notebook — done", "body": "Cleared 2 notes.", "tag": "<the same tag>" }
-```
-
-The outcome carries no handles, which is what a service worker draws it without buttons by, and its
-tag is the question's, so the answer replaces the question on the shade. A notification never carries
-the action's contents: nothing a product holds belongs in a push service or an OS's notification shade.
+The push is encrypted to the browser (RFC 8291), so the push service routing it cannot read it; its
+payload is `{ title, body, url?, tag, actions?, data? }` with the title "The assistant", the proposal's
+title and `detail` as the body, `tag` `proposal:<handle>`, and `actions` Confirm and Cancel. A
+notification never carries the action's contents: nothing a product holds belongs in a push service or
+an OS's notification shade.
 
 ### The buttons
 
 `POST /push/actions/{handle}` is the one anonymous route: a service worker wakes on a push with no page,
 no bearer and nothing it could sign with, so each button carries a handle of its own, one per device per
-button, single-use, and dead with the proposal it points at. Taking one button takes both, and
-confirming or declining the proposal anywhere else voids them. The action runs as the person it was
-staged for, and checks what they may still do when it runs.
+button, single-use, and dead with the proposal's own expiry. Taking one button takes both, and a proposal
+confirmed or declined anywhere else answers a later tap as already handled. The action runs as the person
+it was staged for, and checks what they may still do when it runs. A button's address is
+`{Assistant:PublicBaseUrl}/push/actions/{handle}`; a plugin with no `PublicBaseUrl` pushes without buttons.
 
 It always answers `200`, because the caller is a service worker with no user in front of it; every
 outcome is in the body:

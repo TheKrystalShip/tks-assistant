@@ -12,7 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.WebPush;
+using TheKrystalShip.Notifications;
 
 namespace TheKrystalShip.Agent.Plugin;
 
@@ -103,22 +103,19 @@ public static class PluginServiceCollectionExtensions
                 http.Timeout = Timeout.InfiniteTimeSpan;
             });
 
-        // The sender posts to push services and nowhere else.
-        services.AddHttpClient<WebPushSender>();
-
         services.TryAddSingleton<PluginRegistration>();
         services.TryAddSingleton<ConfirmationBook>();
         services.TryAddSingleton<PluginPresence>();
         services.TryAddSingleton<PluginEventHub>();
-        services.TryAddSingleton<PushStores>();
-        services.TryAddSingleton<PushTaps>();
+        services.TryAddSingleton<ProposalNotifier>();
         services.TryAddSingleton<ConfirmationService>();
-        services.TryAddSingleton<PushTapRunner>();
+        services.TryAddSingleton<INotificationActionHandler, ProposalActions>();
         services.TryAddSingleton<ConfirmationPushWorker>();
         services.TryAddSingleton<PluginTurns>();
         services.TryAddSingleton<PluginSpeech>();
         services.TryAddSingleton<AssistantRelay>();
         services.TryAddSingleton<IPluginTurnContext, NoTurnContext>();
+        AddNotifications(services);
         services.AddHostedService<PluginRegistrationService>();
         services.AddHostedService<ProfileTuner>();
         services.AddHostedService<ConfirmationSweeper>();
@@ -129,7 +126,7 @@ public static class PluginServiceCollectionExtensions
     /// <summary>
     /// Adds the plugin package with its options read from <paramref name="section"/>: <c>PluginId</c>,
     /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c>, <c>Directory</c>, <c>TuneFrom</c>,
-    /// <c>DataDirectory</c>, <c>ConfirmationLifetime</c> and the <c>Push</c>
+    /// <c>DataDirectory</c>, <c>PublicBaseUrl</c>, <c>ConfirmationLifetime</c> and the <c>Push</c>
     /// subsection (<see cref="PluginPushOptions"/>).
     /// </summary>
     public static IAssistantPluginBuilder AddAssistantPlugin(
@@ -142,6 +139,7 @@ public static class PluginServiceCollectionExtensions
             options.PluginKey = settings["PluginKey"] ?? options.PluginKey;
             options.Directory = settings["Directory"] ?? options.Directory;
             options.DataDirectory = settings["DataDirectory"] ?? options.DataDirectory;
+            options.PublicBaseUrl = settings["PublicBaseUrl"] ?? options.PublicBaseUrl;
             options.TuneFrom = settings["TuneFrom"] ?? options.TuneFrom;
             if (settings["HarnessAddress"] is { Length: > 0 } address)
                 options.HarnessAddress = new Uri(address);
@@ -151,9 +149,7 @@ public static class PluginServiceCollectionExtensions
             var push = settings.GetSection("Push");
             if (bool.TryParse(push["Enabled"], out var enabled))
                 options.Push.Enabled = enabled;
-            options.Push.VapidKeysPath = push["VapidKeysPath"] ?? options.Push.VapidKeysPath;
             options.Push.Subject = push["Subject"] ?? options.Push.Subject;
-            options.Push.NotificationTag = push["NotificationTag"] ?? options.Push.NotificationTag;
             if (int.TryParse(push["PresenceGraceSeconds"], out var grace))
                 options.Push.PresenceGraceSeconds = grace;
             if (int.TryParse(push["PollSeconds"], out var poll))
@@ -164,7 +160,7 @@ public static class PluginServiceCollectionExtensions
     /// Maps the routes a plugin's people call under <paramref name="prefix"/>: the turn (streamed or
     /// buffered) and its attachments (<c>/attachments</c>), cancel and reattach, conversations, memory,
     /// commands, the tool catalog, confirmation
-    /// (<c>/confirm</c>), the person's event stream (<c>/events</c>), Web Push (<c>/push/*</c>) and speech
+    /// (<c>/confirm</c>), the person's event stream (<c>/events</c>), notifications (<c>/notifications</c> and <c>/push/*</c>) and speech
     /// (<c>/speech</c>, <c>/speech/wake</c>, <c>/speech/transcribe</c>, <c>/speech/scan</c>, <c>/speech/say</c>). Every
     /// route resolves its caller with the registered <see cref="IPluginPeople"/> and answers <c>401</c>
     /// without one, except <c>POST /push/actions/{handle}</c>, which a notification's button calls with no
@@ -180,6 +176,24 @@ public static class PluginServiceCollectionExtensions
                 "The plugin has no sign-in; register one with AddAssistantPlugin(...).AddPeople<T>().");
 
         return services.GetRequiredService<AssistantRelay>().Map(routes, prefix);
+    }
+
+    // The shared notification library, configured from the plugin's options: the history and the push
+    // subscriptions live in DataDirectory, and the buttons post to the plugin's own anonymous route.
+    private static void AddNotifications(IServiceCollection services)
+    {
+        services.AddNotifications(o =>
+        {
+            o.PushTitle = ProposalNotice.PushTitle;
+            o.Kinds = [ProposalNotice.Kind];
+        });
+        services.AddOptions<NotificationsOptions>().Configure<IOptions<AssistantPluginOptions>>((o, plugin) =>
+        {
+            var value = plugin.Value;
+            o.StateDirectory = value.Push.Enabled ? value.DataDirectory : "";
+            o.PushSubject = value.Push.Subject;
+            o.ActionBaseUrl = string.IsNullOrWhiteSpace(value.PublicBaseUrl) ? null : value.PublicBaseUrl.TrimEnd('/') + "/push/actions";
+        });
     }
 
     private sealed class Builder(IServiceCollection services, ProfileDeclarations declarations) : IAssistantPluginBuilder

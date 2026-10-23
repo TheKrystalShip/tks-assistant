@@ -28,7 +28,7 @@ internal sealed record ConfirmedOutcome(string Status, StagedResult Result);
 /// </remarks>
 internal sealed class ConfirmationService(
     ConfirmationBook book,
-    PushTaps taps,
+    ProposalNotifier notifier,
     HarnessClient harness,
     PluginEventHub hub,
     IHostApplicationLifetime lifetime,
@@ -72,8 +72,8 @@ internal sealed class ConfirmationService(
 
         var status = result.Success ? ConfirmationStatuses.Confirmed : ConfirmationStatuses.Failed;
         book.Settle(action, status);
-        taps.VoidForAction(action.Handle);
         await RecordAsync(action, status, result.Text);
+        await notifier.SettledAsync(action, status, result.Text, fromNotification);
         return new ConfirmedOutcome(status, result);
     }
 
@@ -81,8 +81,8 @@ internal sealed class ConfirmationService(
     public async Task DeclineAsync(HeldAction action)
     {
         book.Settle(action, ConfirmationStatuses.Declined);
-        taps.VoidForAction(action.Handle);
         await RecordAsync(action, ConfirmationStatuses.Declined, null);
+        await notifier.SettledAsync(action, ConfirmationStatuses.Declined, null, fromNotification: false);
     }
 
     /// <summary>Lapses an action found past its expiry; the call that lapses it records it.</summary>
@@ -91,8 +91,8 @@ internal sealed class ConfirmationService(
         if (!book.TryExpire(action))
             return;
 
-        taps.VoidForAction(action.Handle);
         await RecordAsync(action, ConfirmationStatuses.Expired, null);
+        await notifier.SettledAsync(action, ConfirmationStatuses.Expired, null, fromNotification: false);
     }
 
     /// <summary>Lapses every waiting action past its expiry. Public so a test can drive it against a clock.</summary>
@@ -100,8 +100,8 @@ internal sealed class ConfirmationService(
     {
         foreach (var action in book.ExpireDue())
         {
-            taps.VoidForAction(action.Handle);
-            await RecordAsync(action, ConfirmationStatuses.Expired, null);
+                await RecordAsync(action, ConfirmationStatuses.Expired, null);
+        await notifier.SettledAsync(action, ConfirmationStatuses.Expired, null, fromNotification: false);
         }
     }
 

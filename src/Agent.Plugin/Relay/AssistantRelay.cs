@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Notifications;
 
 namespace TheKrystalShip.Agent.Plugin;
 
@@ -28,8 +29,6 @@ internal sealed class AssistantRelay(
     ConfirmationService confirmations,
     PluginPresence presence,
     PluginEventHub hub,
-    PushStores pushStores,
-    PushTapRunner pushTaps,
     PluginSpeech speech,
     IEnumerable<IPluginReviewAccess> reviewAccess,
     TimeProvider clock,
@@ -56,11 +55,7 @@ internal sealed class AssistantRelay(
         Route(group, "POST", "/confirm", ConfirmAsync);
         Route(group, "GET", "/events", PersonEventsAsync);
 
-        Route(group, "GET", "/push/key", PushKeyAsync);
-        Route(group, "POST", "/push/subscribe", PushSubscribeAsync);
-        Route(group, "DELETE", "/push/subscribe", PushUnsubscribeAsync);
-        Route(group, "GET", "/push/devices", PushDevicesAsync);
-        Route(group, "POST", "/push/actions/{handle}", PushActionAsync);
+        MapNotificationRoutes(group);
 
         Route(group, "GET", "/conversations", http => Pass(http, "GET", s => HarnessRoutes.Conversations(s)));
         Route(group, "POST", "/conversations", http => Pass(http, "POST", s => HarnessRoutes.Conversations(s), body: true, emptyBody: "{}"u8.ToArray()));
@@ -498,86 +493,34 @@ internal sealed class AssistantRelay(
         }
     }
 
-    // ---- push ---------------------------------------------------------------------------------
+    // ---- notifications ------------------------------------------------------------------------
 
-    private async Task PushKeyAsync(HttpContext http)
+    private const string PersonItem = "assistant.person";
+
+    // The library's signed-in routes, behind the plugin's own sign-in: a convention on a subgroup resolves
+    // the caller (and writes the 401, 403 or 502) before the library's handler runs. The button route is
+    // mapped on the group itself, anonymous: a service worker wakes with no page and no bearer, and the
+    // handle is the whole credential.
+    private void MapNotificationRoutes(RouteGroupBuilder group)
     {
-        if (await SignedInAsync(http) is null)
-            return;
-
-        // The application server key a browser subscribes against: public by definition, fixed for the
-        // life of the plugin. `enabled` says whether this plugin would send anything at all, so a settings
-        // screen can say the operator has it off rather than offering a toggle that achieves nothing.
-        await WriteJsonAsync(
-            http.Response, StatusCodes.Status200OK,
-            pushStores.Available ? new PushKeyWire(pushStores.Keys().PublicKey, true) : new PushKeyWire("", false),
-            BrowserWireJsonContext.Default.PushKeyWire);
-    }
-
-    private async Task PushSubscribeAsync(HttpContext http)
-    {
-        if (await SignedInAsync(http) is not { } person)
-            return;
-
-        var body = await ReadAsync(http, BrowserWireJsonContext.Default.PushSubscribeBody);
-        if (string.IsNullOrWhiteSpace(body?.Endpoint) || string.IsNullOrWhiteSpace(body.P256dh) || string.IsNullOrWhiteSpace(body.Auth))
+        var signedIn = group.MapGroup("");
+        ((IEndpointConventionBuilder)signedIn).Add(builder =>
         {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "A subscription needs an endpoint and both keys.", HarnessErrors.BadRequest);
-            return;
-        }
+            if (builder is not RouteEndpointBuilder { RequestDelegate: { } inner } route)
+                return;
 
-        if (!Uri.TryCreate(body.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps)
-        {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "A push endpoint must be an absolute https URL.", HarnessErrors.BadRequest);
-            return;
-        }
+            route.RequestDelegate = async http =>
+            {
+                if (await SignedInAsync(http) is not { } person)
+                    return;
 
-        if (!pushStores.Available)
-        {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status503ServiceUnavailable, "Notifications are not available.", "push-unavailable");
-            return;
-        }
-
-        // The page origin is recorded, never trusted and never branched on.
-        pushStores.Register(
-            person.Subject, new TheKrystalShip.WebPush.PushSubscription(body.Endpoint, body.P256dh, body.Auth),
-            http.Request.Headers.Origin.FirstOrDefault());
-        http.Response.StatusCode = StatusCodes.Status204NoContent;
+                http.Items[PersonItem] = person.Subject;
+                await inner(http);
+            };
+        });
+        signedIn.MapNotifications(http => http.Items[PersonItem] as string);
+        group.MapNotificationActions("/push/actions");
     }
-
-    private async Task PushUnsubscribeAsync(HttpContext http)
-    {
-        if (await SignedInAsync(http) is not { } person)
-            return;
-
-        var body = await ReadAsync(http, BrowserWireJsonContext.Default.PushUnsubscribeBody);
-        if (pushStores.Available && !string.IsNullOrWhiteSpace(body?.Endpoint))
-            pushStores.Unregister(person.Subject, body.Endpoint);
-
-        // Idempotent: a browser that unsubscribed locally and then told us is the ordinary sequence, and
-        // there being nothing to delete is that sequence completing.
-        http.Response.StatusCode = StatusCodes.Status204NoContent;
-    }
-
-    private async Task PushDevicesAsync(HttpContext http)
-    {
-        if (await SignedInAsync(http) is not { } person)
-            return;
-
-        // Only endpoints, which is all a browser can match its own subscription against.
-        await WriteJsonAsync(
-            http.Response, StatusCodes.Status200OK,
-            new PushDevicesWire([.. pushStores.For(person.Subject).Select(d => d.Subscription.Endpoint)]),
-            BrowserWireJsonContext.Default.PushDevicesWire);
-    }
-
-    /// <summary>
-    /// A notification's button. Anonymous, and deliberately: a service worker wakes with no page and no
-    /// bearer. The handle is the whole credential, and always answers 200 with the outcome in the body.
-    /// </summary>
-    private async Task PushActionAsync(HttpContext http) =>
-        await WriteJsonAsync(
-            http.Response, StatusCodes.Status200OK, await pushTaps.TapAsync(Value(http, "handle")), BrowserWireJsonContext.Default.PushActionWire);
 
     // ---- attachments --------------------------------------------------------------------------
 

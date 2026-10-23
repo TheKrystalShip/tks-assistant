@@ -243,45 +243,6 @@ internal sealed record ConfirmBody
     public string? Decision { get; set; }
 }
 
-internal sealed record PushKeyWire(string PublicKey, bool Enabled);
-
-internal sealed record PushSubscribeBody
-{
-    public string? Endpoint { get; set; }
-    public string? P256dh { get; set; }
-    public string? Auth { get; set; }
-}
-
-internal sealed record PushUnsubscribeBody
-{
-    public string? Endpoint { get; set; }
-}
-
-internal sealed record PushDevicesWire(IReadOnlyList<string> Endpoints);
-
-internal sealed record PushActionWire(bool Ok, string Message);
-
-/// <summary>The encrypted body of the notification a waiting proposal sends.</summary>
-internal sealed record ConfirmationNoticeWire
-{
-    public string Kind { get; set; } = "confirmation";
-    public string Title { get; set; } = "";
-    public string Body { get; set; } = "";
-    public string ExpiresAt { get; set; } = "";
-    public string Tag { get; set; } = "";
-    public string Confirm { get; set; } = "";
-    public string Cancel { get; set; } = "";
-}
-
-/// <summary>The encrypted body of the notification that says how a proposal confirmed from a notification ended.</summary>
-internal sealed record OutcomeNoticeWire
-{
-    public string Kind { get; set; } = "outcome";
-    public string Title { get; set; } = "";
-    public string Body { get; set; } = "";
-    public string Tag { get; set; } = "";
-}
-
 /// <summary>The answer of a turn asked for without <c>Accept: text/event-stream</c>.</summary>
 internal sealed record TurnAnswerWire
 {
@@ -391,14 +352,6 @@ internal sealed record SkillList
 [JsonSerializable(typeof(ConfirmProgressWire))]
 [JsonSerializable(typeof(ConfirmResultWire))]
 [JsonSerializable(typeof(ConfirmBody))]
-[JsonSerializable(typeof(PushKeyWire))]
-[JsonSerializable(typeof(PushSubscribeBody))]
-[JsonSerializable(typeof(PushUnsubscribeBody))]
-[JsonSerializable(typeof(PushDevicesWire))]
-[JsonSerializable(typeof(PushActionWire))]
-[JsonSerializable(typeof(TheKrystalShip.WebPush.VapidKeyPair))]
-[JsonSerializable(typeof(ConfirmationNoticeWire))]
-[JsonSerializable(typeof(OutcomeNoticeWire))]
 [JsonSerializable(typeof(TurnAnswerWire))]
 [JsonSerializable(typeof(RefusalWire))]
 [JsonSerializable(typeof(TurnBody))]

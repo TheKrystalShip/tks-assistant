@@ -14,7 +14,7 @@ Several projects, one repository.
 | `src/Harness` | The application: `tks-assistant`, the central assistant service. Ahead-of-time compiled; not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
 | `TheKrystalShip.Agent.Contracts` | The wire contract between the harness and its plugins: the profile a plugin registers, the turn request, the frames of a turn's stream, the tool result a plugin posts back and the completion request, with the source-generated JSON context both sides serialize them with. The package a plugin compiles against. |
-| `TheKrystalShip.Agent.Plugin` | The framework a product is a plugin with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the source generator the package carries), guards and speech declared on the builder, the host (settings file, logging, options, `/health`, relayed routes), the profile registered and kept registered, tuning mode, staging and confirmation of the actions a tool proposes, Web Push for the ones waiting on a person who has walked away, and the routes its people call, relayed to the harness. `docs/writing-a-plugin.md` is the way to write one. |
+| `TheKrystalShip.Agent.Plugin` | The framework a product is a plugin with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the source generator the package carries), guards and speech declared on the builder, the host (settings file, logging, options, `/health`, relayed routes), the profile registered and kept registered, tuning mode, staging and confirmation of the actions a tool proposes, notifications for the ones waiting on a person who has walked away, and the routes its people call, relayed to the harness. `docs/writing-a-plugin.md` is the way to write one. |
 | `TheKrystalShip.Agent.Plugin.Testing` | What a plugin tests itself with: a tool run with arguments as a model writes them and a stand-in principal, replay of the HTTP a plugin's tools make upstream, and the behavioural suite runner (cases as data, run against a live harness, reporting pass rate, tool choice and turn latency). |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, memory tools and the command catalog. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
@@ -437,8 +437,8 @@ dotnet publish src/Harness -c Release -r linux-x64    # the ahead-of-time binary
 ## `TheKrystalShip.Agent.Plugin`
 
 A plugin is its domain plus a few lines of wiring. The package supplies the rest: an ASP.NET Core
-library that references `TheKrystalShip.Agent.Contracts`, `TheKrystalShip.WebPush`,
-`Microsoft.Data.Sqlite` and the shared framework, annotated for ahead-of-time compilation with no
+library that references `TheKrystalShip.Agent.Contracts`, `TheKrystalShip.Notifications`
+and the shared framework, annotated for ahead-of-time compilation with no
 analyzer warning.
 
 **What a plugin writes**
@@ -505,15 +505,15 @@ app.Run();
   (`403` otherwise, and the handle stands), a second press is `409`, a lapsed one `410`. A confirmation
   runs the closure once with its progress streamed to the caller, under the plugin's lifetime so a
   caller that leaves does not stop it, and records the ending at the harness.
-- **Notifies.** Web Push (`TheKrystalShip.WebPush`) for a proposal whose person has no stream open:
-  subscriptions are kept per person in `push.db` and the VAPID pair in `vapid.json` (or
-  `Push:VapidKeysPath`), both in `DataDirectory`; a plugin with no `DataDirectory` has no push. A
-  worker announces each waiting proposal once, with a Confirm and a Cancel handle per device, and the
-  anonymous `POST /push/actions/{handle}` redeems a button: Cancel discards, Confirm runs the action as
-  the person who staged it and sends the outcome back to that device as a second push. The payload is
-  encrypted and never carries the action. Options are `Push:Enabled`, `Subject` (the VAPID contact),
-  `PresenceGraceSeconds`, `PollSeconds` and `NotificationTag`. A plugin that puts its own authentication
-  in front of the route group exempts `POST {prefix}/push/actions/*`.
+- **Notifies.** Through `TheKrystalShip.Notifications`: a proposal whose person has no stream open is
+  recorded as a row of the `proposal` kind in their notification history (and pushed to their devices),
+  and the row is rewritten as the proposal settles. The history, the push subscriptions and the VAPID
+  pair are kept in `DataDirectory`; a plugin with no `DataDirectory` has no notifications. The anonymous
+  `POST /push/actions/{handle}` redeems a button: Cancel discards, Confirm runs the action as the person
+  who staged it and pushes the outcome. Buttons post to `PublicBaseUrl` (the plugin's public address,
+  prefix included); blank sends none. Options are `Push:Enabled`, `Subject` (the VAPID contact),
+  `PresenceGraceSeconds` and `PollSeconds`. A plugin that puts its own authentication in front of the
+  route group exempts `POST {prefix}/push/actions/*`.
 - **Relays the person's event stream** as `GET /events`, with the plugin's own events added (a proposal
   that has started to run) and the plugin's presence tracking fed by every stream it holds open.
 - **Speaks and hears through the harness.** A turn that sets `speak` relays the harness's `audio.delta`
