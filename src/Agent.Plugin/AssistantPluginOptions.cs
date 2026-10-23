@@ -110,6 +110,13 @@ public sealed class PluginPushOptions
     public string Subject { get; set; } = "https://github.com/TheKrystalShip";
 
     /// <summary>
+    /// The file holding the VAPID key pair. Blank keeps <c>vapid.json</c> in <c>DataDirectory</c>. A plugin
+    /// beside an API on one site points this at the API's key file, so a browser's one subscription per
+    /// site serves both.
+    /// </summary>
+    public string VapidKeysPath { get; set; } = "";
+
+    /// <summary>
     /// How long after a person's last open stream closes they still count as present, and so are not
     /// notified.
     /// </summary>

@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.24
+
+- **`Assistant:Push:VapidKeysPath`** names the file holding the VAPID key pair; blank keeps `vapid.json` in
+  `Assistant:DataDirectory`. A plugin beside its site's API points it at the API's key file, so the
+  browser's one subscription per site serves both.
+- On `TheKrystalShip.Notifications` 1.1.0.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.23
 
 - On `TheKrystalShip.Notifications` 1.0.0.
