@@ -196,4 +196,14 @@ public class NotificationTests
         (await TapAsync(fx, HandleOf(question, "confirm"))).GetProperty("ok").GetBoolean().Should().BeFalse();
         push.Sent.Should().ContainSingle("only an outcome confirmed from the notification is pushed");
     }
+
+    [Fact]
+    public async Task A_plugin_that_keeps_nothing_declares_no_kind()
+    {
+        await using var fx = await new PluginFixture(services: s =>
+            s.Configure<AssistantPluginOptions>(o => o.DataDirectory = "")).StartAsync();
+
+        JsonDocument.Parse(await fx.Browser().GetStringAsync("/assistant/notifications/kinds")).RootElement
+            .GetProperty("kinds").GetArrayLength().Should().Be(0);
+    }
 }

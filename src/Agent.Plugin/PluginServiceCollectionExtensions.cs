@@ -185,12 +185,15 @@ public static class PluginServiceCollectionExtensions
         services.AddNotifications(o =>
         {
             o.PushTitle = ProposalNotice.PushTitle;
-            o.Kinds = [ProposalNotice.Kind];
         });
         services.AddOptions<NotificationsOptions>().Configure<IOptions<AssistantPluginOptions>>((o, plugin) =>
         {
             var value = plugin.Value;
             o.StateDirectory = value.Push.Enabled ? value.DataDirectory : "";
+
+            // A plugin that keeps nothing tells nothing, so it declares no kind and a client offers no
+            // notification settings.
+            o.Kinds = string.IsNullOrWhiteSpace(o.StateDirectory) ? [] : [ProposalNotice.Kind];
             o.PushSubject = value.Push.Subject;
             o.ActionBaseUrl = string.IsNullOrWhiteSpace(value.PublicBaseUrl) ? null : value.PublicBaseUrl.TrimEnd('/') + "/push/actions";
         });
