@@ -515,36 +515,18 @@ product that restarted are gone and their handles are `404`.
 ## 8 · Notifications: `/notifications` and `/push/*`
 
 A person's notifications are a history kept a year by the product, shown in the chat's Notifications
-entry, and pushed to their phone. The product keeps them with `TheKrystalShip.Notifications`; its route
-shape and payload are the organisation's one notification contract
-(`kgsm-docs/plans/notifications-unification.md`). JSON is camelCase and absent fields are omitted. A
-product with nowhere to keep them (no `DataDirectory`, or push switched off) says so (`enabled: false`, an
-empty history) and takes no subscription.
+entry, and pushed to their phone. The product keeps them with `TheKrystalShip.Notifications`, and the
+routes it serves (`GET /notifications`, `POST /notifications/read`, `GET /notifications/kinds`,
+`GET`/`PUT /notifications/preferences`, `GET /push/key`, `POST`/`DELETE /push/subscribe`,
+`GET /push/devices`, and the anonymous `POST /push/actions/{handle}`), their shapes, the `Notification`
+object and the push payload are the organisation's one notification contract
+(`kgsm-docs/reference/notifications.md`), mapped at the plugin's root and resolving their caller with
+`IPluginPeople` (`401`, `403`, `502` as everywhere). A product with nowhere to keep them (no
+`DataDirectory`, or push switched off) says so (`enabled: false`, an empty history) and takes no
+subscription.
 
-| Route | Takes | Answers |
-|---|---|---|
-| `GET /notifications?before=<id>&limit=<n>` | `limit` defaults to 50, at most 200 | `{ unread, items: [Notification], more }`, newest first |
-| `POST /notifications/read` | `{ ids?: [string] }`; none marks every one | `204` |
-| `GET /notifications/kinds` | | `{ kinds: [{ id, title, description?, icon, tone, switchable, enabledByDefault }] }` |
-| `GET /notifications/preferences` | | `{ kinds: { "<id>": bool } }`, every switchable kind |
-| `PUT /notifications/preferences` | `{ kinds: { "<id>": bool } }`, any subset | the same as `GET` |
-| `GET /push/key` | | `{ publicKey, enabled }` |
-| `POST /push/subscribe` | `{ endpoint, p256dh, auth }` (`PushSubscription.toJSON()`'s shape) | `204`; `400` for a malformed one, `503` with push off |
-| `DELETE /push/subscribe` | `{ endpoint }` | `204`, whether or not it was registered |
-| `GET /push/devices` | | `{ endpoints: [..] }`, the caller's registered browsers |
-| `POST /push/actions/{handle}` | | `{ ok, message }`; **anonymous** |
-
-`Notification` is `{ id, kind, text, detail?, url?, action?, data?, createdAt, updatedAt?, read }`. The
-routes are mapped at the plugin's root beside the others and resolve their caller with `IPluginPeople`
-(`401`, `403`, `502` as everywhere); only the button route is anonymous.
-
-- **`publicKey` is the application server key** a browser subscribes against, fixed for the life of the
-  product: a subscription is bound to it at creation. `enabled` is whether the product would send
-  anything at all, so a settings screen can say the operator has it off rather than offering a toggle
-  that achieves nothing.
-- **A subscription belongs to the person who registered it last**, keyed by endpoint. Unsubscribing
-  reaches only the caller's own browsers; `GET /push/devices` answers only endpoints, which is all a
-  browser can match its own subscription against.
+The push key pair is the file `Assistant:Push:VapidKeysPath` names (`vapid.json` in the product's
+`DataDirectory` when blank); a subscription is bound to it.
 
 ### The proposal kind
 
