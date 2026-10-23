@@ -349,6 +349,19 @@ internal sealed record ToolList
     public IReadOnlyList<ToolView> Tools { get; set; } = [];
 }
 
+/// <summary>A skill of the plugin's profile, as <c>GET /skills</c> lists it: what it is called and what it does.</summary>
+internal sealed record SkillView
+{
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+}
+
+/// <summary>The answer to <c>GET /skills</c>.</summary>
+internal sealed record SkillList
+{
+    public IReadOnlyList<SkillView> Skills { get; set; } = [];
+}
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true,
@@ -391,4 +404,5 @@ internal sealed record ToolList
 [JsonSerializable(typeof(TurnBody))]
 [JsonSerializable(typeof(CommandBody))]
 [JsonSerializable(typeof(ToolList))]
+[JsonSerializable(typeof(SkillList))]
 internal sealed partial class BrowserWireJsonContext : JsonSerializerContext;

@@ -150,7 +150,7 @@ public class RelayTests
         await using var fx = await new PluginFixture().StartAsync();
         using var nobody = fx.Browser(subject: null);
 
-        foreach (var route in new[] { "conversations", "conversations/c1", "memories", "memories/limits", "commands", "tools", "turns/t1/events" })
+        foreach (var route in new[] { "conversations", "conversations/c1", "memories", "memories/limits", "commands", "tools", "skills", "turns/t1/events" })
             (await nobody.GetAsync($"/assistant/{route}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized, route);
         (await nobody.DeleteAsync("/assistant/turns/t1")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await nobody.PutAsync("/assistant/memories/k", Json("""{"summary":"x"}"""))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);

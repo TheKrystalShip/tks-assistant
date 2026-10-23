@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness (tks-assistant) 1.12.0, TheKrystalShip.Agent 4.3.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.20
+
+What the assistant writes down, and what it knows how to do, reach the person.
+
+- **`remember` and `forget` carry a memory card.** A call that changed the person's memory finishes with
+  `{ kind: "memory", action, key, summary }` as its card (`MemoryCard`), `action` being `remembered` or
+  `forgotten` and `summary` the line as written or as it stood before it went. The conversation's history
+  keeps it with the call. A refused call, a `forget` of a key that does not exist and every `recall`
+  carry none (`docs/wire-contract.md` §5).
+- **`GET /skills`** on every plugin answers `{ skills: [{ name, description }] }`, the skills its profile
+  registered, without their instructions (`docs/wire-contract.md` §6).
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.19
 
 A decline streams when it is asked to.

@@ -103,9 +103,12 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
                  + $"limit. Use {names.Forget} on one that no longer matters, then write this "
                  + "one again.";
 
-        return $"Remembered, under the key '{key}': {summary}\n"
-             + $"It will be there at the start of every later conversation with this person. "
-             + $"Write it again under the same key to correct it, or {names.Forget} to drop it.";
+        return ToolOutput.Card(
+            $"Remembered, under the key '{key}': {summary}\n"
+            + $"It will be there at the start of every later conversation with this person. "
+            + $"Write it again under the same key to correct it, or {names.Forget} to drop it.",
+            new MemoryCard { Action = MemoryCard.Remembered, Key = key, Summary = summary },
+            MemoryCardJsonContext.Default.MemoryCard);
     }
 
     /// <summary>Drops one memory. An unknown key lists what does exist, so the model corrects the key
@@ -120,8 +123,13 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
         if (key is null)
             return $"Error: {names.Forget} needs a 'key' — the name of the memory to drop.";
 
+        // Read before it goes, so the card says what was forgotten in the words the person knows it by.
+        var standingMemory = await memories.GetAsync(owner, key, cancellationToken);
         if (await memories.ForgetAsync(owner, key, cancellationToken))
-            return $"Forgotten: '{key}' is no longer remembered about this person.";
+            return ToolOutput.Card(
+                $"Forgotten: '{key}' is no longer remembered about this person.",
+                new MemoryCard { Action = MemoryCard.Forgotten, Key = key, Summary = standingMemory?.Summary ?? key },
+                MemoryCardJsonContext.Default.MemoryCard);
 
         var standing = await memories.ListAsync(owner, cancellationToken);
         return standing.Count == 0

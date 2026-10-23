@@ -82,6 +82,7 @@ internal sealed class AssistantRelay(
         Route(group, "GET", "/commands", http => Pass(http, "GET", _ => HarnessRoutes.Commands));
         Route(group, "POST", "/commands/{name}", CommandAsync);
         Route(group, "GET", "/tools", ToolsAsync);
+        Route(group, "GET", "/skills", SkillsAsync);
 
         Route(group, "GET", "/review/people", http => ReviewAsync(http, HarnessRoutes.ReviewPeople));
         Route(group, "GET", "/review/conversations", http => ReviewAsync(http, HarnessRoutes.ReviewConversations));
@@ -663,6 +664,20 @@ internal sealed class AssistantRelay(
 
         await WriteJsonAsync(
             http.Response, StatusCodes.Status200OK, ToolCatalogView.Of(registration.Profile), BrowserWireJsonContext.Default.ToolList);
+    }
+
+    // The skills the plugin registered, by name and description: what the assistant knows how to do, in
+    // the words the person reads. A skill's body is the model's instructions and is not listed.
+    private async Task SkillsAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is null)
+            return;
+
+        var skills = new SkillList
+        {
+            Skills = [.. registration.Profile.Skills.Select(skill => new SkillView { Name = skill.Name, Description = skill.Description })],
+        };
+        await WriteJsonAsync(http.Response, StatusCodes.Status200OK, skills, BrowserWireJsonContext.Default.SkillList);
     }
 
     /// <summary>Relays one route to the harness for the signed-in person and answers what it answered.</summary>

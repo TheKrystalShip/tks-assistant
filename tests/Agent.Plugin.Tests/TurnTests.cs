@@ -339,6 +339,20 @@ public class TurnTests
     }
 
     [Fact]
+    public async Task The_skills_are_listed_by_name_and_description_without_their_instructions()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        using var browser = fx.Browser();
+
+        var skills = JsonDocument.Parse(await browser.GetStringAsync("/assistant/skills")).RootElement.GetProperty("skills");
+
+        skills.GetArrayLength().Should().Be(1);
+        skills[0].GetProperty("name").GetString().Should().Be("note-style");
+        skills[0].GetProperty("description").GetString().Should().NotBeNullOrWhiteSpace();
+        skills[0].TryGetProperty("body", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task The_tool_catalog_lists_each_tool_with_its_parameters()
     {
         await using var fx = await new PluginFixture().StartAsync();

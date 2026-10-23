@@ -149,6 +149,48 @@ public sealed class MemoryToolTests
         reply.Should().Be("There is no memory called 'nonsense'. What is remembered: 'preferred-game'.");
     }
 
+    // ── the card a surface reads ─────────────────────────────────────────────
+
+    private static System.Text.Json.JsonElement CardOf(ToolOutput output)
+    {
+        output.Data.Should().NotBeNull("a change to the person's memory carries a card for the surface");
+        return output.Data!.Value;
+    }
+
+    [Fact]
+    public void Remember_CarriesTheMemoryWritten()
+    {
+        using var _ = MemoryOwner.BeginTurn("web:alice");
+
+        var card = CardOf(Tools.RememberAsync(Call("remember", [("key", "Game"), ("summary", "Tests with Factorio.")]), Names).GetAwaiter().GetResult());
+
+        card.GetProperty("kind").GetString().Should().Be("memory");
+        card.GetProperty("action").GetString().Should().Be("remembered");
+        card.GetProperty("key").GetString().Should().Be("game");
+        card.GetProperty("summary").GetString().Should().Be("Tests with Factorio.");
+    }
+
+    [Fact]
+    public void Forget_CarriesTheLineThatWasForgotten()
+    {
+        using var _ = MemoryOwner.BeginTurn("web:alice");
+        Remember(("key", "game"), ("summary", "Tests with Factorio."));
+
+        var card = CardOf(Tools.ForgetAsync(Call("forget", [("key", "game")]), Names).GetAwaiter().GetResult());
+
+        card.GetProperty("action").GetString().Should().Be("forgotten");
+        card.GetProperty("summary").GetString().Should().Be("Tests with Factorio.");
+    }
+
+    [Fact]
+    public void A_RefusedWrite_CarriesNoCard()
+    {
+        using var _ = MemoryOwner.BeginTurn("web:alice");
+
+        Tools.RememberAsync(Call("remember", [("key", "game")]), Names).GetAwaiter().GetResult().Data.Should().BeNull();
+        Tools.ForgetAsync(Call("forget", [("key", "nothing")]), Names).GetAwaiter().GetResult().Data.Should().BeNull();
+    }
+
     // ── recalling ────────────────────────────────────────────────────────────
 
     [Fact]

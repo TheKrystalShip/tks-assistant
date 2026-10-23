@@ -124,7 +124,8 @@ refused, or was not answered in time; `summary` then says why.
 `result` is present **only when the tool has a structured source**, and is omitted otherwise. This is
 the never-fabricate rule at the wire: a tool whose output is plain text is summary-only, and a tool
 whose read failed or came back empty stays summary-only rather than emitting a hollow card. `result` is
-opaque JSON whose shape belongs to the product and its tool; a client keys on `tool` to pick a renderer
+opaque JSON whose shape belongs to the product and its tool, except the memory card the assistant's own
+`remember` and `forget` carry (§5); a client keys on `tool` to pick a renderer
 and **falls back to `summary` for a tool it does not recognise**. That fallback is load-bearing: it is
 what lets a product light a card on a new tool without waiting for any client to ship.
 
@@ -387,10 +388,16 @@ it.
   rewriting one at the cap is accepted, so somebody full can still correct a memory that is wrong.
 - **The limits describe the assistant**, so an editor reads its counters from here rather than
   restating them.
+- **A memory the assistant writes or forgets is seen where it happens.** The `tool.result` of a
+  `remember` or `forget` that changed the memory carries
+  `result: { kind: "memory", action, key, summary }`, `action` being `remembered` or `forgotten` and
+  `summary` the memory's line as written or as it stood. The conversation's history keeps it as the
+  call's `card`. A call that was refused, a `forget` of a key that does not exist, and every `recall`
+  carry none.
 
 ---
 
-## 6 · Commands and tools: `GET /commands`, `POST /commands/{name}`, `GET /tools`
+## 6 · Commands, tools and skills: `GET /commands`, `POST /commands/{name}`, `GET /tools`, `GET /skills`
 
 The commands a person can type at the assistant. A name that appears in `GET /commands` is a name
 `POST /commands/{name}` will honour.
@@ -435,6 +442,11 @@ shows what every other surface will read.
 the product's tool catalog, which is the same for every person. A person who may not run a tool is
 refused when the model calls it, with a `tool.result` that names what they lack; the catalog itself
 never varies by person.
+
+`GET /skills` answers `{ skills: [{ name, description }] }`: the skills the product's profile registered,
+in its order, each a name of lowercase letters, digits and single hyphens and the one description the
+model reads for it. It is what the assistant knows how to do, in words a person can read; a skill's
+instructions are the model's and are not listed. Like the tool catalog it is the same for every person.
 
 ---
 

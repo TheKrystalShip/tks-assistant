@@ -696,7 +696,9 @@ records the plugin that made it; any plugin may list, write and delete any memor
 | `GET /memories/limits` | → `{ maxPerPerson, maxSummaryLength, maxBodyLength }` |
 
 `MemoryEntry` is `{ key, summary, body, writtenAt, source, plugin }`. `source` is `conversation` for a
-memory the assistant wrote with `remember` and `person` for one written through this route. A key is
+memory the assistant wrote with `remember` and `person` for one written through this route. A `remember`
+or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
+`tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps. A key is
 lowercased and reduced to letters, digits and single hyphens, so a key read from a listing addresses the
 row it was shown. A write past a bound is `400 bad-request` naming the bound; a new key past the
 per-person maximum is `409 memory-full` (rewriting a key at the maximum always succeeds, so a full person
