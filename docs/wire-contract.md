@@ -17,6 +17,11 @@ are additive to this contract by the rules of §13.
 How a caller authenticates is each product's own. Every route here requires a caller the product
 accepts and answers `401` without one. The harness never sees a caller's credential.
 
+A browser client names the person's time zone on every call as `X-Time-Zone`, an IANA id
+(`Europe/Madrid`), absent where the browser names none. The package passes it through untouched; a
+product whose tools read or write times reads it in its sign-in, and a zone it does not know is no zone.
+A product reached across origins admits the header in its CORS policy.
+
 This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
 **conversations**, **memory**, the **commands** and the **tool catalog**, and what a person does about
 an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
