@@ -28,6 +28,7 @@ internal static class BrowserStream
                 Ahead = admitted.Ahead > 0 ? admitted.Ahead : null,
             },
             TextDeltaFrame text => new TextDeltaWire { Text = text.Text },
+            TextResetFrame => new TextResetWire(),
             AudioDeltaFrame audio => new AudioDeltaWire { Mime = audio.Mime, Data = audio.Data },
             ThinkingDeltaFrame thinking => new ThinkingDeltaWire { Text = thinking.Text },
             CompactingFrame compacting => new CompactingWire { Stage = compacting.Stage },

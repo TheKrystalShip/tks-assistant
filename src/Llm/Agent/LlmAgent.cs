@@ -81,6 +81,9 @@ public class LlmAgent : ILlmAgent
     /// </summary>
     private const int MaxReplyRetries = 1;
 
+    /// <summary>How much of the failing tool's last answer the closing step is shown.</summary>
+    private const int MaxFailureShown = 600;
+
     public async Task<Result<AgentRunResult>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default)
     {
         await foreach (var agentEvent in RunStreamAsync(turn, cancellationToken))
@@ -109,19 +112,14 @@ public class LlmAgent : ILlmAgent
         // The model's reasoning across the WHOLE turn (every round), captured for the record only —
         // never replayed into the model's context.
         var thinking = new StringBuilder();
-        // Everything handed to the caller as reply text, across every round. A turn that is stopped is
-        // recorded with THIS rather than with nothing: the text was generated, it was shown, and a
-        // record that omits it makes the surfaces reading that record disagree with the one that
-        // watched it arrive.
+        // The reply text handed to the caller since the turn began or since its last text reset. A turn
+        // that is stopped is recorded with THIS rather than with nothing: the text was generated, it was
+        // shown, and a record that omits it makes the surfaces reading that record disagree with the one
+        // that watched it arrive.
         var streamed = new StringBuilder();
         // A terminal record was emitted (Ok/Error/CapHit). The finally then captures only the case
         // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
         var recorded = false;
-        // Reply text the consumer has already been handed by a round the reviewer sent back, plus the
-        // amendment qualifying it. It stays part of the turn — it was shown, so the final text and the
-        // record carry it ahead of whatever the re-prompted round produces, and every surface describes
-        // the turn the same way whether it watched the tokens or read the record afterwards.
-        var shown = new StringBuilder();
         var replyRetries = 0;
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
@@ -140,6 +138,8 @@ public class LlmAgent : ILlmAgent
         string? failingTool = null;
         var failureRun = 0;
         string? stuckTool = null;
+        // What the failing tool last answered, for the closing step to tell the person.
+        string? lastFailure = null;
 
         try
         {
@@ -216,6 +216,9 @@ public class LlmAgent : ILlmAgent
                     // Each is then repaired against the offered tools: the call the model sees, the
                     // events carry and the dispatcher receives is the repaired one.
                     var prepared = new List<PreparedCall>(toolCalls.Count);
+                    // A call refused for its input and then sent again unchanged will be refused the same
+                    // way every time, so the second one ends the tool rounds.
+                    string? refusedAgain = null;
                     foreach (var call in toolCalls)
                     {
                         var id = !string.IsNullOrEmpty(call.Id) && usedCallIds.Add(call.Id)
@@ -225,6 +228,8 @@ public class LlmAgent : ILlmAgent
                         // Every call is counted, so a loop is seen whether or not its calls were valid.
                         if (repeats.IsRepeat(candidate.Call) && candidate.Refusal is null)
                             candidate = candidate with { Refusal = RepeatedCallGuard.Refusal(candidate.Call.Name) };
+                        else if (candidate.Refusal is not null && candidate.Tool is not null && repeats.Run >= 2)
+                            refusedAgain ??= candidate.Call.Name.Name;
                         prepared.Add(candidate);
                     }
 
@@ -273,8 +278,11 @@ public class LlmAgent : ILlmAgent
                         {
                             failingTool = null;
                             failureRun = 0;
+                            continue;
                         }
-                        else if (string.Equals(failingTool, calls[i].Name.Name, StringComparison.Ordinal))
+
+                        lastFailure = outputs[i].Output;
+                        if (string.Equals(failingTool, calls[i].Name.Name, StringComparison.Ordinal))
                         {
                             failureRun++;
                         }
@@ -284,7 +292,9 @@ public class LlmAgent : ILlmAgent
                             failureRun = 1;
                         }
 
-                        if (_options.RepeatedFailureLimit > 0 && failureRun >= _options.RepeatedFailureLimit)
+                        if (_options.RepeatedFailureLimit > 0
+                            && (failureRun >= _options.RepeatedFailureLimit
+                                || string.Equals(refusedAgain, failingTool, StringComparison.Ordinal)))
                         {
                             stuckTool = failingTool;
                             break;
@@ -317,14 +327,15 @@ public class LlmAgent : ILlmAgent
                     _logger.LogWarning(
                         "Reply rejected by the turn's review; re-prompting once for conversation {Conversation}",
                         turn.ConversationId);
-                    shown.Append(text);
+                    // The rejected attempt is taken back: a surface that honours the reset clears it now,
+                    // and the final text and the record hold only what the next attempt writes, so a
+                    // claim the review found false is never the answer a person is left with.
+                    streamed.Clear();
+                    yield return AgentEvent.TextReset();
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                     working.Add(LlmMessage.User(review.Nudge!));
                     continue;
                 }
-
-                if (shown.Length > 0)
-                    text = shown + text;
 
                 // A turn that ran to completion and wrote nothing is not a success. Handing an empty
                 // string to a surface is indistinguishable from being ignored, so it is recorded as
@@ -365,7 +376,9 @@ public class LlmAgent : ILlmAgent
             // thrown away.
             working.Add(LlmMessage.User(stuckTool is null
                 ? _options.IterationLimitNote
-                : _options.RepeatedFailureNote.Replace("{tool}", stuckTool, StringComparison.Ordinal)));
+                : _options.RepeatedFailureNote
+                    .Replace("{tool}", stuckTool, StringComparison.Ordinal)
+                    .Replace("{error}", ToolResultText.Truncate(lastFailure ?? "", MaxFailureShown), StringComparison.Ordinal)));
             await foreach (var fitEvent in FitAsync(
                 turn, working, Array.Empty<LlmToolDefinition>(), turnStart, overflowed: false,
                 allowSummary: !summaryFailed, new FitResult(), cancellationToken))
@@ -404,9 +417,6 @@ public class LlmAgent : ILlmAgent
                 yield return AgentEvent.Token(cappedText);
             }
 
-            // What was already shown stays in the answer.
-            if (shown.Length > 0)
-                cappedText = shown + cappedText;
             var cappedTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, closing.Usage, null, thinking.ToString());
             recorded = true;
             yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId);

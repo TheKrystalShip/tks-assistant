@@ -167,7 +167,8 @@ A reply with an unsupported claim is sent back once with a note naming the claim
 from the capture to the end of the match (`No tool returned: Glass Anthem (2024). Name only titles a tool
 returned, or say you could not find it. Write the reply again.`). A second reply with the same fault gets
 a correction appended (`Correction — not from any tool result in this turn: ...`), in the answer and in the
-record. This is the reply review's rule for every check: one second attempt for each, in the order the
+record. A reply sent back is taken back with `text.reset`, and the answer and the record hold only the
+attempt that follows it. This is the reply review's rule for every check: one second attempt for each, in the order the
 checks are asked (figures, acted-on claims, then these), and the loop's own cap of one re-prompt per turn
 and its step cap still hold.
 
@@ -348,6 +349,7 @@ line and its in-band `type`, which are equal.
 |---|---|---|
 | `turn.admitted` | `turnId`, `conversationId`, `queuedBehind?`, `ahead` | the first frame; `turnId` addresses the turn's other routes. `queuedBehind` is the turn directly ahead in the conversation and `ahead` how many turns are ahead (0 when it runs at once); a queued turn's stream shows this frame and nothing more until that turn ends (§9.2) |
 | `text.delta` | `text` | one slice of the reply |
+| `text.reset` | — | the reply text sent so far is taken back, because it failed its review and is being written again; the `text.delta` frames that follow are the reply, and `turn.final`'s text holds only them |
 | `audio.delta` | `mime`, `data` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order the sentences were written (§12). The last precedes `turn.final` |
 | `thinking.delta` | `text` | one slice of the model's reasoning, when thinking is on |
 | `context.compacting` | `stage` | the context is being reduced to fit the window: `clearing`, or `summarizing` (a model call, announced before it runs) |
@@ -515,12 +517,14 @@ reads or in a closing step; none is a failure of the turn.
 - **A tool that keeps failing.** When the results of one tool fail or are refused three times in a row,
   whatever the arguments (`isError`, input the tool's schema rejects, a refusal by the profile's limits, the
   identical-call refusal above), the next step runs with no tools on offer and a note: the tool has failed
-  several times, tell the person what went wrong and what they could do, and do not say it worked. A
+  several times, its last answer, tell the person what went wrong and what they could do, that input the
+  schema rejected is not fixed by waiting, and do not say it worked. A call the schema rejected that is
+  sent again unchanged ends the tool rounds the same way at once, since it will be rejected every time. A
   success, or the result of any other tool, starts the count again, so a model changing one character of
   its arguments, or alternating between two calls of the tool, reaches the same end. The turn is recorded
   as `capHit`. The count is `LlmAgent:RepeatedFailureLimit` (env `LlmAgent__RepeatedFailureLimit`), 3 by
-  default, and 0 turns the guard off; `LlmAgent:RepeatedFailureNote` and `RepeatedFailureReply` (both with
-  `{tool}`) are the note and the reply used when the step says nothing.
+  default, and 0 turns the guard off; `LlmAgent:RepeatedFailureNote` (with `{tool}` and `{error}`, the tool's last
+  answer) is the note, and `RepeatedFailureReply` (with `{tool}`) the reply used when the step says nothing.
 - **The iteration cap.** At `LlmAgent:MaxIterations` (25) the same closing step runs, with the cap's note.
 - **A step's length.** Each model step may write at most `Llm:Context:StepFraction` of the window (25 percent by default).
 - **A reply that fails review** is sent back once (§3.1, §3.3).

@@ -53,6 +53,7 @@ public sealed class HarnessFrameStream : IAsyncDisposable
             {
                 FrameTypes.TurnAdmitted => JsonSerializer.Deserialize(data, context.TurnAdmittedFrame),
                 FrameTypes.TextDelta => JsonSerializer.Deserialize(data, context.TextDeltaFrame),
+                FrameTypes.TextReset => JsonSerializer.Deserialize(data, context.TextResetFrame),
                 FrameTypes.AudioDelta => JsonSerializer.Deserialize(data, context.AudioDeltaFrame),
                 FrameTypes.ThinkingDelta =>JsonSerializer.Deserialize(data, context.ThinkingDeltaFrame),
                 FrameTypes.ContextCompacting => JsonSerializer.Deserialize(data, context.CompactingFrame),

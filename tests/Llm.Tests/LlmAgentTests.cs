@@ -186,11 +186,11 @@ public class LlmAgentTests
     }
 
     /// <summary>
-    /// The buffered answer is read off the stream, so a rejected reply stays in it — with the amendment
-    /// that qualifies it — exactly as it stays in the text a streaming surface was shown.
+    /// The buffered answer is the final text, so a rejected reply is not in it, nor in the record: only
+    /// what the re-prompted round wrote is.
     /// </summary>
     [Fact]
-    public async Task ARejectedReply_StaysInTheAnswer_AheadOfTheRePromptedOne()
+    public async Task ARejectedReply_IsLeftOutOfTheAnswer_AndTheRecord()
     {
         ScriptLlm(Text("I stopped it."), Text("Stopping it now."));
         var asked = false;
@@ -205,8 +205,8 @@ public class LlmAgentTests
 
         var result = await CreateAgent().RunAsync(Turn() with { ReviewReply = Review });
 
-        result.Value!.Text.Should().Be("I stopped it.[amended]Stopping it now.");
-        _store.Messages.Last().Content.Should().Be("I stopped it.[amended]Stopping it now.");
+        result.Value!.Text.Should().Be("Stopping it now.");
+        _store.Messages.Last().Content.Should().Be("Stopping it now.");
         // The nudge and the reply it refers to are what the second round reads.
         _seen.Last().Should().Contain(m => m.Role == LlmRole.Assistant && m.Content == "I stopped it.");
         _seen.Last().Last().Content.Should().Be("call the tool");

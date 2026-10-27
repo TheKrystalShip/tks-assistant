@@ -41,13 +41,17 @@ public class LlmAgentOptions
     public int RepeatedFailureLimit { get; set; } = 3;
 
     /// <summary>
-    /// What the model is told at the closing step after <see cref="RepeatedFailureLimit"/> failures;
-    /// <c>{tool}</c> is the tool that kept failing.
+    /// What the model is told at the closing step after <see cref="RepeatedFailureLimit"/> failures, or
+    /// after a call refused for its input is sent again unchanged; <c>{tool}</c> is the tool that kept
+    /// failing and <c>{error}</c> its last answer.
     /// </summary>
     public string RepeatedFailureNote { get; set; } =
-        "The {tool} tool has failed several times in a row, so no more tools are available. Tell the person "
-        + "what went wrong and what they could do about it. Do not say it worked, and do not repeat figures or "
-        + "names it did not return.";
+        "The {tool} tool has failed several times in a row, so no more tools are available. Its last answer "
+        + "was:\n{error}\nTell the person what went wrong and what they could do about it, in plain words. When "
+        + "that answer says the input did not satisfy the tool's schema, the request was never made and the "
+        + "fault is in how you called it, so waiting will not fix it: say you could not make the request, "
+        + "and do not suggest trying again later. Do not say it worked, and do not repeat figures or names it "
+        + "did not return.";
 
     /// <summary>
     /// Reply returned when the closing step after <see cref="RepeatedFailureLimit"/> failures also produces

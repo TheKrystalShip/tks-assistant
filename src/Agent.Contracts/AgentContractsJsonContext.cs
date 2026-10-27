@@ -19,6 +19,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(AttachmentLimits))]
 [JsonSerializable(typeof(TurnAdmittedFrame))]
 [JsonSerializable(typeof(TextDeltaFrame))]
+[JsonSerializable(typeof(TextResetFrame))]
 [JsonSerializable(typeof(ThinkingDeltaFrame))]
 [JsonSerializable(typeof(CompactingFrame))]
 [JsonSerializable(typeof(StepEndedFrame))]

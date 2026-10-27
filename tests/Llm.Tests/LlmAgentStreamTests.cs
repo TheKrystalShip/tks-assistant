@@ -125,12 +125,11 @@ public class LlmAgentStreamTests
     }
 
     /// <summary>
-    /// A rejected reply buys the turn one more round. The rejected text is already on the consumer's
-    /// screen, so it stays in the answer — with the amendment that qualifies it — ahead of what the
-    /// re-prompted round produces, and the record says the same thing the stream did.
+    /// A rejected reply runs another round and is taken back: the retry notice is streamed after it, then
+    /// a text reset, and the final text and the record hold only what the re-prompted round wrote.
     /// </summary>
     [Fact]
-    public async Task ARejectedReply_RunsAnotherRound_AndTheAnswerKeepsWhatWasAlreadyShown()
+    public async Task ARejectedReply_RunsAnotherRound_AndIsTakenBack()
     {
         var client = new ScriptedStreamClient(new[]
         {
@@ -143,12 +142,14 @@ public class LlmAgentStreamTests
             Turn() with { ReviewReply = Reviewing(reviewed, once: true) }));
 
         reviewed.Should().Equal("I stopped it.", "Stopping it now.");
-        var final = events.Single(e => e.Kind == AgentEventKind.Final);
-        final.Text.Should().Be("I stopped it.[amended]Stopping it now.");
-        // The amendment reaches a client that renders live tokens and never re-reads the final text.
-        string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text))
-            .Should().Be("I stopped it.[amended]Stopping it now.");
-        _store.Messages.Last().Content.Should().Be("I stopped it.[amended]Stopping it now.");
+        events.Single(e => e.Kind == AgentEventKind.Final).Text.Should().Be("Stopping it now.");
+        var reset = events.FindIndex(e => e.Kind == AgentEventKind.TextReset);
+        reset.Should().BePositive();
+        string.Concat(events.Take(reset).Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text))
+            .Should().Be("I stopped it.[amended]");
+        string.Concat(events.Skip(reset).Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text))
+            .Should().Be("Stopping it now.");
+        _store.Messages.Last().Content.Should().Be("Stopping it now.");
     }
 
     /// <summary>
@@ -170,8 +171,8 @@ public class LlmAgentStreamTests
             Turn() with { ReviewReply = Reviewing(reviewed, once: false) }));
 
         reviewed.Should().HaveCount(2);
-        events.Single(e => e.Kind == AgentEventKind.Final).Text
-            .Should().Be("I stopped it.[amended]I stopped it.[amended]");
+        events.Count(e => e.Kind == AgentEventKind.TextReset).Should().Be(1);
+        events.Single(e => e.Kind == AgentEventKind.Final).Text.Should().Be("I stopped it.[amended]");
     }
 
     /// <summary>An accepted reply is untouched: no amendment, no extra round.</summary>

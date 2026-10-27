@@ -3,6 +3,39 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.13.0
+
+- **A reply rejected on review is taken back.** After the retry notice the turn's stream carries
+  `text.reset`, and `turn.final` and the conversation's record hold only the attempt that follows, so a
+  claim the review found false is never the answer a person is left with. A spoken reply drops the
+  sentence it was still writing.
+- On `TheKrystalShip.Llm` 4.14.0 and `TheKrystalShip.Agent.Contracts` 1.14.0.
+
+## TheKrystalShip.Llm 4.14.0
+
+- **`AgentEventKind.TextReset`**: the loop emits it when the review sends a reply back, and the final
+  text and the record leave the rejected attempt out.
+- **A schema refusal names a misspelt property.** A required property missing beside one the schema does
+  not declare names the undeclared property and the properties the tool takes.
+- **A call the schema rejected, sent again unchanged, ends the tool rounds** at the second attempt, as
+  `RepeatedFailureLimit` failures do.
+- **The closing note after repeated failures carries the tool's last answer** (`{error}` in
+  `RepeatedFailureNote`) and says that input the schema rejected is not fixed by waiting.
+
+## TheKrystalShip.Agent.Contracts 1.14.0
+
+- **`text.reset`** (`TextResetFrame`): the reply text sent so far is taken back.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.26
+
+- **`text.reset` is relayed to the browser**, so a client clears a reply the review rejected.
+- The browser wire contract names `X-Time-Zone`.
+- On `TheKrystalShip.Agent.Contracts` 1.14.0.
+
+## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.12
+
+- **The suite client clears the reply on `text.reset`.**
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.25
 
 - **`Assistant:Push:VapidKeysPath` is read from configuration**, so a plugin shares the key pair a

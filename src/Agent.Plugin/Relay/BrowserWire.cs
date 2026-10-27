@@ -62,6 +62,12 @@ internal sealed record TextDeltaWire : BrowserFrame
     public string Text { get; set; } = "";
 }
 
+/// <summary>The reply text sent so far is taken back; the <c>text.delta</c> frames that follow are the reply.</summary>
+internal sealed record TextResetWire : BrowserFrame
+{
+    public override string Type => "text.reset";
+}
+
 /// <summary>One spoken sentence of a turn that asked to be read aloud; <see cref="Data"/> is base64 audio of <see cref="Mime"/>.</summary>
 internal sealed record AudioDeltaWire : BrowserFrame
 {
@@ -329,6 +335,7 @@ internal sealed record SkillList
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(TurnStartedWire))]
 [JsonSerializable(typeof(TextDeltaWire))]
+[JsonSerializable(typeof(TextResetWire))]
 [JsonSerializable(typeof(AudioDeltaWire))]
 [JsonSerializable(typeof(ThinkingDeltaWire))]
 [JsonSerializable(typeof(CompactingWire))]

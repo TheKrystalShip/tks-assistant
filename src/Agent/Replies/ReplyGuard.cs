@@ -4,7 +4,7 @@ namespace TheKrystalShip.Agent.Replies;
 
 /// <summary>What a check found wrong with a reply, and the three things said about it.</summary>
 /// <param name="Nudge">Fed back to the model for its second attempt.</param>
-/// <param name="RetryNotice">Shown after the reply already on screen, so the attempt that follows reads as a second one.</param>
+/// <param name="RetryNotice">Shown after the rejected reply, before the reply is taken back and written again.</param>
 /// <param name="Correction">Appended to the reply when the second attempt has the same fault.</param>
 /// <param name="Detail">What exactly was wrong — the figures, the claim — for the host's log. Never shown.</param>
 public sealed record ReplyFault(string Nudge, string RetryNotice, string Correction, string? Detail = null);

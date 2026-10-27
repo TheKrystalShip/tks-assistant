@@ -150,6 +150,9 @@
                       "$ref": "#/components/schemas/TextDeltaFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TextResetFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/ThinkingDeltaFrame"
                     },
                     {
@@ -271,6 +274,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TextDeltaFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextResetFrame"
                     },
                     {
                       "$ref": "#/components/schemas/ThinkingDeltaFrame"
@@ -955,6 +961,9 @@
                       "$ref": "#/components/schemas/TextDeltaFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TextResetFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/ThinkingDeltaFrame"
                     },
                     {
@@ -1192,6 +1201,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TextDeltaFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextResetFrame"
                     },
                     {
                       "$ref": "#/components/schemas/ThinkingDeltaFrame"
@@ -4326,6 +4338,23 @@
           }
         },
         "description": "\u0060text.delta\u0060 \u2014 one slice of the reply."
+      },
+      "TextResetFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "text.reset"
+            ],
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060text.reset\u0060 \u2014 the reply text sent so far is taken back, because the reply was rejected on review and is being written again. A reader clears what it holds of the reply; the \u0060text.delta\u0060 frames that follow are the reply, and the final text holds only them."
       },
       "ThinkingDeltaFrame": {
         "type": "object",

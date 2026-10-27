@@ -54,13 +54,15 @@ owns that loop and nothing about what the tools do:
   feed the results back, repeat. `LlmAgentOptions.MaxIterations` stops a runaway loop rather than
   rationing work: at the cap the model is told so and takes one last step with no tools, and that
   step's text is the reply. The same last step ends a turn in which one tool's results fail or are
-  refused `LlmAgentOptions.RepeatedFailureLimit` times in a row (3), whatever the arguments.
+  refused `LlmAgentOptions.RepeatedFailureLimit` times in a row (3), whatever the arguments, and one
+  in which a call the schema rejected is sent again unchanged.
 - **A bad call is a result, not a failure.** A tool name differing from an offered tool's only in case
   is mapped to it, and the arguments are coerced against the tool's schema (`"42"` to 42, `"true"` to
   true, a JSON-encoded string to its array or object, a scalar into a one-element array), keeping what
   was sent when unsure. A call to a tool that is not offered, input the schema still rejects, and the
   third identical call in a row are not dispatched: the model is handed a result saying what was wrong
-  and to rewrite the call. Those results, and a dispatcher's failures (`ToolOutput.Failure`), carry
+  and to rewrite the call. A required property missing beside one the schema does not declare names the
+  undeclared one and the properties the tool takes, since that is usually the same property misspelt. Those results, and a dispatcher's failures (`ToolOutput.Failure`), carry
   `IsError` on the tool-result event and the recorded call.
 - **Results fit the context.** A tool result is cut after the last whole line within
   `LlmToolDefinition.ResultLimit` (`LlmAgentOptions.MaxToolOutputChars` when unset), with a footer
@@ -277,7 +279,8 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
 - **`PendingConfirmationNote`** — the opposite error: an action is waiting on a person and the reply
   never says so.
 
-`ReplyGuard.Review` gives each check one second attempt and then a correction appended to the reply,
+`ReplyGuard.Review` gives each check one second attempt, taking the rejected reply back, and then a
+correction appended to the reply,
 asking them in order so a check about whether the work was done precedes one about how it was
 described.
 

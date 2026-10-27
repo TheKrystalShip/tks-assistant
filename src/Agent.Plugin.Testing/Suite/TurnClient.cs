@@ -158,6 +158,9 @@ public static class TurnClient
                 result.FirstTextSeconds ??= frame.At;
                 deltas.Append(d["text"]?.GetValue<string>());
                 break;
+            case "text.reset":
+                deltas.Clear();
+                break;
             case "tool.start":
                 result.Calls.Add(new ToolCallRecord
                 {

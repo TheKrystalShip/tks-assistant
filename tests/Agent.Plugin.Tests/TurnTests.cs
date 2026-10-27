@@ -156,6 +156,23 @@ public class TurnTests
     }
 
     [Fact]
+    public async Task A_reply_rejected_on_review_is_taken_back_with_a_text_reset_and_left_out_of_done()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Say("I archived your notes."), Steps.Say("Nothing is archived yet."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "archive my notes");
+        var frames = await stream.ReadToEndAsync();
+
+        var events = frames.Select(f => f.Event).ToList();
+        events.Should().ContainInOrder("text.delta", "text.reset", "text.delta", "done");
+        var reset = events.IndexOf("text.reset");
+        string.Concat(frames.Skip(reset).Where(f => f.Event == "text.delta").Select(f => f.Str("text")))
+            .Should().Be("Nothing is archived yet.");
+        frames.Last().Str("text").Should().Be("Nothing is archived yet.");
+    }
+
+    [Fact]
     public async Task A_person_who_reconnects_is_replayed_what_they_missed()
     {
         await using var fx = await new PluginFixture().StartAsync();

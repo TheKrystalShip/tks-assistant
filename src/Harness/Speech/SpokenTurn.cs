@@ -77,6 +77,12 @@ internal sealed class SpokenTurn : IAsyncDisposable
             _pending.Writer.TryWrite(sentence);
     }
 
+    /// <summary>
+    /// Drops the sentence still being written, because the text it belongs to was taken back. A sentence
+    /// already complete has been sent to be spoken and stays.
+    /// </summary>
+    public void Discard() => _sentences.Flush();
+
     /// <summary>Says whatever is left and waits for the audio to catch up with the words.</summary>
     public async Task FinishAsync()
     {

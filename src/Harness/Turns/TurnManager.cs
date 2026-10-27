@@ -389,6 +389,8 @@ internal sealed class TurnManager : IDisposable
             // words are on their way to the reader.
             if (spoken is not null && frame is TextDeltaFrame spokenText)
                 spoken.Take(spokenText.Text);
+            else if (spoken is not null && frame is TextResetFrame)
+                spoken.Discard();
 
             if (spoken is not null && frame is TurnFinalFrame final)
                 ending = final;
@@ -432,6 +434,7 @@ internal sealed class TurnManager : IDisposable
     private static HarnessFrame? FrameOf(AgentEvent agentEvent) => agentEvent.Kind switch
     {
         AgentEventKind.Token => new TextDeltaFrame { Text = agentEvent.Text ?? "" },
+        AgentEventKind.TextReset => new TextResetFrame(),
         AgentEventKind.Thinking => new ThinkingDeltaFrame { Text = agentEvent.Text ?? "" },
         AgentEventKind.Compacting => new CompactingFrame { Stage = agentEvent.Text ?? "" },
         AgentEventKind.StepEnded when agentEvent.Usage is not null => new StepEndedFrame

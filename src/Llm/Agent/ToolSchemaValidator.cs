@@ -100,6 +100,9 @@ internal static class ToolSchemaValidator
             }
         }
 
+        // A property the schema does not declare, sent beside a missing required one, is usually that
+        // property misspelt: it is named back with the ones the tool takes, so the next call can fix it.
+        var undeclared = new List<string>();
         foreach (var property in value.EnumerateObject())
         {
             if (missing.Contains(property.Name))
@@ -112,7 +115,10 @@ internal static class ToolSchemaValidator
             }
 
             if (!schema.TryGetProperty("additionalProperties", out var additional))
+            {
+                undeclared.Add(property.Name);
                 continue;
+            }
 
             if (additional.ValueKind == JsonValueKind.False)
             {
@@ -125,6 +131,15 @@ internal static class ToolSchemaValidator
             {
                 Check(additional, property.Value, Join(path, property.Name), problems);
             }
+        }
+
+        if (missing.Count > 0 && undeclared.Count > 0 && properties is not null)
+        {
+            var sent = string.Join(", ", undeclared.Select(n => $"'{Join(path, n)}'"));
+            var known = string.Join(", ", properties.Value.EnumerateObject().Select(p => p.Name));
+            var of = path.Length == 0 ? "" : $" of {Label(path)}";
+            problems.Add($"{sent} {(undeclared.Count == 1 ? "is not a property" : "are not properties")}{of}; "
+                         + $"the properties are: {known}");
         }
     }
 

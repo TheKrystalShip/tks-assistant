@@ -95,6 +95,7 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 |---|---|---|
 | `turn.started` | `{ turnId, conversationId, queuedBehind?, ahead? }` | the first frame; `turnId` addresses the turn's other routes (§3). When the conversation is busy the turn is **queued**: `queuedBehind` is the turn directly ahead, `ahead` how many are ahead, and the stream shows this frame and nothing more until that turn ends. Both are absent when the turn runs at once |
 | `text.delta` | `{ text }` | one slice of the reply |
+| `text.reset` | `{}` | the reply text sent so far is taken back: the reply failed its review and is being written again. A client clears what it drew of the reply; the `text.delta` frames that follow are the reply |
 | `audio.delta` | `{ mime, data }` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order written; the last precedes `done` (§10) |
 | `thinking.delta` | `{ text }` | one slice of the model's reasoning; sent only when the conversation's thinking switch is on |
 | `context.compacting` | `{ stage }` | the context is being reduced to fit the model's window; `stage` is `clearing` or `summarizing`, the latter sent before a model call that can take seconds. A client shows it as a wait and treats it as optional |
@@ -254,17 +255,19 @@ unrecognised code renders `message`.
 
 The assistant checks its reply against what its tools returned before the turn ends: a figure no tool
 reported, a claim of having acted when nothing was done, and, for a product that declares them, a name
-(a film, a server) that no tool returned. A reply that fails is written again once. A client sees this in
-the text it already renders:
+(a film, a server) that no tool returned. A reply that fails is written again once:
 
 - the first attempt's `text.delta` frames have been sent, followed by a line in italics that says it is
   being checked again (`*(Correction — that reply named something no tool returned. Checking again.)*`),
-  and the second attempt's text follows. `done.text` holds all of it, in order;
+  then a `text.reset` frame. A client clears the reply it has drawn, and the second attempt's text follows.
+  `done.text` and the conversation's record hold only the second attempt, so a client that does not know
+  `text.reset` still ends on it when it draws `done.text`;
 - when the second attempt has the same fault the reply ends with a bold `**Correction — ...**` paragraph
   naming what was unsupported (`**Correction — not from any tool result in this turn: Glass Anthem (2024).**
-  Treat those as unverified.`).
+  Treat those as unverified.`), drawn as ordinary text.
 
-A client draws these as ordinary text. They are not frames, and nothing in them is a code to act on.
+A reply read aloud has already spoken the sentences of the first attempt it completed; the sentence it
+was still writing is dropped.
 
 ### The buffered form
 

@@ -329,6 +329,7 @@ public static class FrameTypes
 {
     public const string TurnAdmitted = "turn.admitted";
     public const string TextDelta = "text.delta";
+    public const string TextReset = "text.reset";
     public const string AudioDelta = "audio.delta";
     public const string ThinkingDelta = "thinking.delta";
     public const string ContextCompacting = "context.compacting";
@@ -400,6 +401,16 @@ public sealed record TextDeltaFrame : HarnessFrame
 {
     public override string Type => FrameTypes.TextDelta;
     public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// <c>text.reset</c> — the reply text sent so far is taken back, because the reply was rejected on review
+/// and is being written again. A reader clears what it holds of the reply; the <c>text.delta</c> frames
+/// that follow are the reply, and the final text holds only them.
+/// </summary>
+public sealed record TextResetFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TextReset;
 }
 
 /// <summary>

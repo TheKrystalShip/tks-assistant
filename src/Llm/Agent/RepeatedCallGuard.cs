@@ -19,6 +19,9 @@ internal sealed class RepeatedCallGuard
     private string? _last;
     private int _run;
 
+    /// <summary>How many calls in a row, the last recorded one included, have been that same call.</summary>
+    public int Run => _run;
+
     /// <summary>Records <paramref name="call"/> and says whether it is one call too many in a row.</summary>
     public bool IsRepeat(LlmToolCall call)
     {

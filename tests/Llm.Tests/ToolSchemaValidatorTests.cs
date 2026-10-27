@@ -130,6 +130,15 @@ public class ToolSchemaValidatorTests
     }
 
     [Fact]
+    public void AnUndeclaredProperty_BesideAMissingRequiredOne_IsNamedWithTheProperties()
+    {
+        var open = Json("""{"type":"object","properties":{"titles":{"type":"array","items":{"type":"string"}},"remove":{"type":"boolean"}},"required":["titles"]}""");
+        ToolSchemaValidator.Validate(open, Json("""{"title":["The Gorge (2025)"]}""")).Should().Equal(
+            "missing required property 'titles'",
+            "'title' is not a property; the properties are: titles, remove");
+    }
+
+    [Fact]
     public void NestedProblems_CarryTheirPath()
     {
         Problems("""{"name":"a","filter":{}}""").Should().ContainSingle()

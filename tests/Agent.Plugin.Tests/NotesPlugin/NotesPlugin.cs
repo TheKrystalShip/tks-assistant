@@ -110,7 +110,8 @@ public static class NotesPlugin
             .Speech(s => s.Voice("af_sky").Vocabulary("Notes"))
             .AddTurnContext<NotebookContext>()
             .AddSpeechVocabulary<NoteWords>()
-            .AddPeople<HeaderPeople>();
+            .AddPeople<HeaderPeople>()
+            .Guard(g => g.ActionClaims("archived"));
         configure?.Invoke(builder.Host);
 
         var app = builder.Build();

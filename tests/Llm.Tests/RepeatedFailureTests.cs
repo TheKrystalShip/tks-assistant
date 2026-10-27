@@ -170,6 +170,34 @@ public class RepeatedFailureTests
     }
 
     [Fact]
+    public async Task ACallRefusedForItsInput_SentAgainUnchanged_EndsTheTurnAtTheSecond()
+    {
+        var script = new Script(
+            Call("lookup", """{"nam":"a"}"""), Call("lookup", """{"nam":"a"}"""), Text("I could not make that request."));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.ToolsOffered.Should().Equal(2, 2, 0);
+        await _tools.DidNotReceive().ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        events[^1].Text.Should().Be("I could not make that request.");
+        _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
+    }
+
+    [Fact]
+    public async Task TheClosingNote_CarriesTheToolsLastAnswer()
+    {
+        var script = new Script(
+            Call("lookup", """{"nam":"a"}"""), Call("lookup", """{"nam":"a"}"""), Text("No."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.LastUserMessages[^1].Should()
+            .Contain("missing required property 'name'")
+            .And.Contain("'nam' is not a property; the properties are: name")
+            .And.Contain("do not suggest trying again later");
+    }
+
+    [Fact]
     public async Task AnIdenticalRepeat_IsStillRefusedOnItsOwn()
     {
         Succeeds("lookup");

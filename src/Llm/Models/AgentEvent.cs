@@ -41,6 +41,12 @@ public enum AgentEventKind
     /// </summary>
     StepEnded,
 
+    /// <summary>
+    /// The reply text streamed so far is taken back: the review rejected it and the model is writing it
+    /// again. A surface clears what it drew of the reply; the tokens that follow are the reply.
+    /// </summary>
+    TextReset,
+
     /// <summary>The turn is complete; <see cref="AgentEvent.Text"/> holds the full final reply.</summary>
     Final,
 
@@ -73,6 +79,7 @@ public sealed record AgentEvent(
 {
     public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
+    public static AgentEvent TextReset() => new(AgentEventKind.TextReset);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);
     public static AgentEvent Compacting(string stage) => new(AgentEventKind.Compacting, Text: stage);
     public static AgentEvent ToolStart(Tool tool, JsonElement arguments, string? id = null) =>
