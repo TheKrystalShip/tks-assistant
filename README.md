@@ -469,10 +469,12 @@ analyzer warning.
   and the staging person. It answers `StagedResult.Ok(text)` or `StagedResult.Fail(text)`. A tool that
   cannot be run by a push notification's button, because it needs a credential only the person's session
   holds, says `runsFromNotification: false`.
-- **Its reversible tools**: a tool whose catalog class is `reversible` makes its change at once and
-  answers `context.Changed(text, verb, subject, summary, undo, edits: ...)`. The person is shown the change
-  with its `edits` as a diff and keeps it or undoes it; `undo` runs once, as a `StagedRun`, and fails with
-  the reason when the target changed since. A change left alone is kept when it expires.
+- **Its reversible tools**: a tool whose catalog class is `reversible` answers an edit
+  (`context.Edited(...)`, not written until the person keeps it) or a change (`context.Changed(...)`, done
+  at once and reversed if the person undoes it), each with its `edits` the person sees as a diff and a
+  payload the harness keeps with the conversation. The tool implements `IChangeTool`: `WriteAsync` writes a
+  kept edit and `ReverseAsync` reverses an undone change, from that payload, after a restart too. Nothing
+  expires.
 - **Its sign-in**: `IPluginPeople.ResolveAsync(HttpContext)`, its own session check, returning the
   subject, display name and the principal, or null for `401`. The harness never sees what it checks.
 - **Optionally its live context**: `IPluginTurnContext.BuildAsync`, the blocks the model reads after

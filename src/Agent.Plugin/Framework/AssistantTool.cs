@@ -19,7 +19,7 @@ namespace TheKrystalShip.Agent.Plugin;
 /// </remarks>
 /// <typeparam name="TArgs">The argument record. A non-nullable member without a default is required.</typeparam>
 /// <typeparam name="TPrincipal">The plugin's principal type (<see cref="PluginPerson.Principal"/>).</typeparam>
-public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool
+public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeTool
     where TArgs : class
     where TPrincipal : class
 {
@@ -35,6 +35,26 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool
     /// <summary>Runs one call as the person in <paramref name="call"/>.</summary>
     protected abstract ValueTask<ToolResult> RunAsync(TArgs args, ToolCall<TPrincipal> call);
 
+    /// <summary>
+    /// Writes an edit the person kept, for a tool that returns <see cref="ToolCall{TPrincipal}.Edited"/>, from the
+    /// payload it attached. It checks what the person may do and fails, writing nothing, when the target no
+    /// longer holds what the edit was made against.
+    /// </summary>
+    protected virtual Task<StagedResult> WriteEditAsync(JsonElement payload, StagedRun run) =>
+        Task.FromResult(StagedResult.Fail($"The {Name} tool writes no edits."));
+
+    /// <summary>
+    /// Reverses a change the person undid, for a tool that returns <see cref="ToolCall{TPrincipal}.Changed"/>,
+    /// from the payload it attached. It checks what the person may do and fails, leaving it as it is, when the
+    /// target was changed since.
+    /// </summary>
+    protected virtual Task<StagedResult> ReverseChangeAsync(JsonElement payload, StagedRun run) =>
+        Task.FromResult(StagedResult.Fail($"The {Name} tool reverses no changes."));
+
+    Task<StagedResult> IChangeTool.WriteAsync(JsonElement payload, StagedRun run) => WriteEditAsync(payload, run);
+
+    Task<StagedResult> IChangeTool.ReverseAsync(JsonElement payload, StagedRun run) => ReverseChangeAsync(payload, run);
+
     /// <summary>What a turn with nobody signed in is answered with.</summary>
     protected virtual string SignedOutMessage => "Nobody is signed in for this turn, so nothing was done.";
 
@@ -49,7 +69,7 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool
 
         try
         {
-            var result = await RunAsync(args!, new ToolCall<TPrincipal>(context, principal));
+            var result = await RunAsync(args!, new ToolCall<TPrincipal>(context, principal, this));
             return result.ToWire(context.Cards);
         }
         catch (ToolRefusal refusal)

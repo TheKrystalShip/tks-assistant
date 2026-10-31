@@ -465,34 +465,42 @@ instructions are the model's and are not listed. Like the tool catalog it is the
 
 ## 7 · Proposals and changes: `POST /confirm`
 
-What the assistant does outside the conversation takes one of two forms, and both reach the person as a
+What the assistant does outside the conversation takes one of three forms, each reaching the person as a
 `proposal` frame told apart by `kind`:
 
-- **A change** (`kind: "change"`) is done at once: a tool whose effect has a clean undo makes it, and the
-  product holds the undo. The person keeps the change or undoes it; left alone, it is kept when it
-  expires. The model reads that it is done and can be undone.
+- **An edit** (`kind: "edit"`) is a setting or file edit prepared and **not written**. The person keeps it,
+  and it is written then, or undoes it, and it never is. The model reads that it is not written yet, and
+  sees it in place when it reads what it edits later in the conversation.
+- **A change** (`kind: "change"`) is an action with a clean undo that disturbs nobody, done at once (a
+  server started, a list item added). The person keeps it or undoes it, and undoing it reverses it.
 - **A proposal** (`kind: "proposal"`) is an action that disrupts people or cannot be undone. It waits
   with the product and runs only once the person confirms it; the model reads that it has not run.
 
+**An edit or a change never expires.** It waits for the person's decision however long they take, across
+conversations, reloads and restarts of the product: what writes or reverses it is a record the product
+attached, kept with the conversation.
+
 | Field | Meaning |
 |---|---|
-| `kind` | `change` or `proposal` |
+| `kind` | `edit`, `change` or `proposal` |
 | `id` | the call that proposed it, as in `tool.start` |
 | `tool` | that tool's name |
 | `handle` | names the waiting action: 32 hex characters, minted from a cryptographic source, single-use. This is what `POST /confirm` takes, and it is the whole capability: what would be done never leaves the product |
 | `verb` | what the action does, in the product's vocabulary: `restart`, `back up` |
 | `subject` | what it is about; a surface asks "Verb subject?" |
 | `target` | what the outcome names once it has run |
-| `summary` | a sentence the person decides on; for a change, what was done |
-| `expiresAt` | when a proposal lapses, or a change's undo stops being offered: 10 minutes after it was made unless the product says otherwise |
-| `edits` | a change's edits, when it edited text: `[{ path, before, after, startLine? }]`. `path` names what was edited (for a game server, the file relative to the server's directory), `before` and `after` are the whole text, and `startLine`, when present, is the number of their first line in a longer text cut to its changed region. A client draws the diff, with line numbers, from them |
+| `summary` | a sentence the person decides on; for an edit or a change, what it does |
+| `expiresAt` | when a proposal lapses, 10 minutes after it was made unless the product says otherwise. An edit or a change carries the latest representable time: it never lapses, and a client ignores the field for it |
+| `edits` | an edit's or change's edits, when it edited text: `[{ path, before, after, startLine? }]`. `path` names what was edited (for a game server, the file relative to the server's directory), `before` and `after` are the whole text, and `startLine`, when present, is the number of their first line in a longer text cut to its changed region. A client draws the diff, with line numbers, from them |
 
 A reply that ends the turn without saying a proposal is waiting on the person is given a closing note
 that the action has not run and will only if confirmed, so a reply cannot leave the person believing it
-did. A change waits on nobody and gets no such note.
+did. An edit or a change gets no such note.
 
-`POST /confirm` takes `{ handle, decision }`: `confirm` or `decline` for a proposal, `keep` or `undo` for a
-change. A decision of the other kind is `400` and consumes nothing. **Only the person it was made for can
+`POST /confirm` takes `{ handle, decision, conversationId }`: `confirm` or `decline` for a proposal, `keep`
+or `undo` for an edit or a change. `conversationId` is required for an edit or a change, whose entry the
+product may have to find again from the conversation (it restarted since). A decision of the other kind is
+`400` and consumes nothing. **Only the person it was made for can
 decide**, and the product checks what that person may do at the moment they decide, not at the moment it
 was made. Everything that can refuse is decided before anything runs, so a refusal is a plain 4xx:
 
@@ -504,22 +512,24 @@ was made. Everything that can refuse is decided before anything runs, so a refus
 | 410 | `confirmation-expired` | the action lapsed with nobody deciding |
 
 `decline` answers `200` with `{ handle, decision: "decline", status: "declined", success: true, text }`,
-as the stream's one `result` frame when the caller asks for a stream, and the action can never run. `keep`
-answers the same way with `status: "kept"`, and the change stands. `confirm` runs a proposal's action
-**once**, and `undo` a change's undo once, and each answers its outcome:
+as the stream's one `result` frame when the caller asks for a stream, and the action can never run.
+Keeping a change and undoing an edit answer the same way, with `status: "kept"` (the change stands) and
+`status: "undone"` (the edit is discarded, never written). `confirm` runs a proposal's action **once**,
+`keep` writes an edit once and `undo` reverses a change once, and each answers its outcome:
 
 ```json
 { "handle": "…", "decision": "confirm", "status": "confirmed", "success": true, "text": "Cleared 2 notes.", "card": { } }
 ```
 
 - `text` is the outcome in words, and what the conversation records.
-- `status` is `confirmed` (or `undone`) when it did what it was asked to, `failed` when it did not. An undo
-  fails when what the change touched was changed again since; the change then stands.
+- `status` is `confirmed` (a proposal), `kept` (an edit written) or `undone` (a change reversed) when it did
+  what it was asked to, `failed` when it did not: an edit is not written, and a change not reversed, when
+  what it touches was changed since; nothing is touched then.
 - `success` is whether the action may be presented as having succeeded: true only when what it was
   meant to bring about was **observed**, or when it reported success and has nothing further to observe.
 - `card` is the product's structured result, when it has one.
 
-**Every confirm and undo streams when asked to** (`Accept: text/event-stream`), because an action can be
+**Every decision that runs something streams when asked to** (`Accept: text/event-stream`), because an action can be
 slow and silent, and buffered into one response that silence is what an idle-connection reaper drops.
 
 | Frame | Meaning |
@@ -529,13 +539,14 @@ slow and silent, and buffered into one response that silence is what an idle-con
 | `result` | terminal: the whole object above |
 
 **An action confirmed runs to its end.** A caller that goes away does not stop it, and its outcome is
-recorded and sent to the person's other surfaces (§9) all the same. Proposals and undos wait in memory:
-one that outlived a restart would be a button carrying out a decision nobody remembers, so those of a
-product that restarted are gone and their handles are `404`; such a change simply stands.
+recorded and sent to the person's other surfaces (§9) all the same. Proposals wait in memory: one that
+outlived a restart would be a button carrying out a decision nobody remembers, so the proposals of a
+product that restarted are gone and their handles are `404`. Edits and changes do not lapse that way.
 
 **The model hears what the person decided.** The next turn's reminder lists, under
 `<since_your_last_reply>`, the changes the person undid and the proposals they confirmed or declined since
-the model's last reply, so it never goes on believing an undone change holds.
+the model's last reply (edits kept or undone, changes undone), so it never goes on believing an undone
+change holds or an unkept edit is written.
 
 ---
 
@@ -636,7 +647,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
-| `proposal.staged` | `{ conversationId, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a proposal is waiting on the person, or a change was made (`kind`) |
+| `proposal.staged` | `{ conversationId, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a proposal is waiting on the person, or an edit or a change was made (`kind`) |
 | `proposal.running` | `{ conversationId, handle }` | the person confirmed it and it has started; no `seq`, because only the product knows it |
 | `proposal.resolved` | `{ conversationId, handle, status, result?, at }` | it ended: `status` is `confirmed`, `declined`, `expired` or `failed` |
 | `log.gap` | `{ firstSeq }` | see above; no `seq` and no `id` |

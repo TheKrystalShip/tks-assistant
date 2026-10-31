@@ -25,19 +25,53 @@ internal sealed class HeldAction
     public required string Handle { get; init; }
 
     /// <summary>
-    /// <see cref="ConfirmationKinds.Proposal"/>, an action that runs once confirmed, or
-    /// <see cref="ConfirmationKinds.Change"/>, an action already taken whose undo <see cref="Execute"/> is.
+    /// <see cref="ConfirmationKinds.Proposal"/>, an action that runs once confirmed;
+    /// <see cref="ConfirmationKinds.Change"/>, an action already taken whose reversal <see cref="Execute"/> is;
+    /// or <see cref="ConfirmationKinds.Edit"/>, an edit not yet written, which <see cref="Execute"/> writes.
     /// </summary>
     public required string Kind { get; init; }
 
-    /// <summary>Whether this holds the undo of a change already taken.</summary>
-    public bool IsChange => Kind == ConfirmationKinds.Change;
+    /// <summary>Whether the person keeps or undoes this rather than confirming it.</summary>
+    public bool IsChange => ConfirmationKinds.IsKeepable(Kind);
 
-    /// <summary>What a change edited, already fitted to the wire; null otherwise.</summary>
+    /// <summary>Whether this is an edit, written only when the person keeps it.</summary>
+    public bool IsEdit => Kind == ConfirmationKinds.Edit;
+
+    /// <summary>
+    /// Whether <paramref name="decision"/> runs <see cref="Execute"/>: confirming a proposal, undoing a change,
+    /// keeping an edit. The other decision of each kind settles it without running anything.
+    /// </summary>
+    public bool Runs(string decision) => Kind switch
+    {
+        ConfirmationKinds.Change => decision == "undo",
+        ConfirmationKinds.Edit => decision == "keep",
+        _ => decision == "confirm",
+    };
+
+    /// <summary>The status a decision that runs nothing ends it with.</summary>
+    public string SettledWithoutRunning => Kind switch
+    {
+        ConfirmationKinds.Change => ConfirmationStatuses.Kept,
+        ConfirmationKinds.Edit => ConfirmationStatuses.Undone,
+        _ => ConfirmationStatuses.Declined,
+    };
+
+    /// <summary>The status running <see cref="Execute"/> successfully ends it with.</summary>
+    public string SettledByRunning => Kind switch
+    {
+        ConfirmationKinds.Change => ConfirmationStatuses.Undone,
+        ConfirmationKinds.Edit => ConfirmationStatuses.Kept,
+        _ => ConfirmationStatuses.Confirmed,
+    };
+
+    /// <summary>The tool whose call made it; it writes an edit or reverses a change.</summary>
+    public string? Tool { get; init; }
+
+    /// <summary>What a change or edit edited, already fitted to the wire; null otherwise.</summary>
     public IReadOnlyList<ChangeEdit>? Edits { get; init; }
 
-    /// <summary>How the entry ends when nobody decides in time: a proposal lapses, a change is kept.</summary>
-    public string LapsedStatus => IsChange ? ConfirmationStatuses.Kept : ConfirmationStatuses.Expired;
+    /// <summary>The tool's payload for writing an edit or reversing a change; kept by the harness with the conversation.</summary>
+    public System.Text.Json.JsonElement? Payload { get; init; }
 
     /// <summary>The subject of the person it was staged for: the only one who may redeem it.</summary>
     public required string Owner { get; init; }
@@ -64,6 +98,9 @@ internal sealed class HeldAction
 
     // The fields below change under the book's lock.
 
+    /// <summary>Where it stands in the order the book took its entries; what lists them oldest first.</summary>
+    public long Order { get; set; }
+
     /// <summary>Whether the harness took the descriptor; an action it did not is never shown, so never announced.</summary>
     public bool Proposed { get; set; }
 
@@ -82,6 +119,7 @@ internal sealed class HeldAction
         Handle = Handle,
         Kind = Kind,
         Edits = Edits,
+        Payload = Payload,
         Verb = Verb,
         Subject = Subject,
         Target = Target,
@@ -132,6 +170,7 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, HeldAction> _held = new(StringComparer.Ordinal);
+    private long _order;
 
     /// <summary>How many actions the book holds, settled ones included.</summary>
     public int Count
@@ -146,12 +185,15 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
     public PendingConfirmation Hold(
         PluginPerson stager, string conversationId, string verb, string subject, string target, string summary,
         Func<StagedRun, Task<StagedResult>> execute, TimeSpan? lifetime, bool runsFromNotification,
-        string kind = ConfirmationKinds.Proposal, IReadOnlyList<ChangeEdit>? edits = null)
+        string kind = ConfirmationKinds.Proposal, IReadOnlyList<ChangeEdit>? edits = null,
+        string? tool = null, System.Text.Json.JsonElement? payload = null)
     {
         var action = new HeldAction
         {
             Handle = NewHandle(),
             Kind = kind,
+            Tool = tool,
+            Payload = payload,
             Edits = edits is { Count: > 0 } ? [.. edits.Select(ChangeEdits.Fit)] : null,
             Owner = stager.Subject,
             Stager = stager,
@@ -160,7 +202,10 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
             Subject = subject,
             Target = target,
             Summary = summary,
-            ExpiresAt = clock.GetUtcNow() + (lifetime ?? options.Value.ConfirmationLifetime),
+            // A change or edit waits for the person however long they take.
+            ExpiresAt = ConfirmationKinds.IsKeepable(kind)
+                ? DateTimeOffset.MaxValue
+                : clock.GetUtcNow() + (lifetime ?? options.Value.ConfirmationLifetime),
             Execute = execute,
             RunsFromNotification = runsFromNotification,
         };
@@ -168,10 +213,59 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
         lock (_gate)
         {
             Prune();
+            action.Order = ++_order;
             _held.Add(action.Handle, action);
         }
 
         return action.Describe();
+    }
+
+    /// <summary>
+    /// Holds again a change or edit the harness keeps and this book does not (the plugin restarted since it was
+    /// made), with <paramref name="execute"/> bound to its tool, and returns the entry. One the book holds is
+    /// returned as it is.
+    /// </summary>
+    public HeldAction Restore(
+        PluginPerson owner, string conversationId, string tool, PendingConfirmation held,
+        Func<StagedRun, Task<StagedResult>> execute)
+    {
+        lock (_gate)
+        {
+            if (_held.TryGetValue(held.Handle, out var known))
+                return known;
+
+            var action = new HeldAction
+            {
+                Handle = held.Handle,
+                Kind = held.Kind ?? ConfirmationKinds.Proposal,
+                Tool = tool,
+                Payload = held.Payload,
+                Edits = held.Edits,
+                Owner = owner.Subject,
+                Stager = owner,
+                ConversationId = conversationId,
+                Verb = held.Verb,
+                Subject = held.Subject,
+                Target = held.Target,
+                Summary = held.Summary,
+                ExpiresAt = DateTimeOffset.MaxValue,
+                Execute = execute,
+                RunsFromNotification = false,
+                Proposed = true,
+                Order = ++_order,
+            };
+            _held.Add(action.Handle, action);
+            return action;
+        }
+    }
+
+    /// <summary>The changes and edits of <paramref name="owner"/>'s conversation this book holds and nobody decided, oldest first.</summary>
+    public IReadOnlyList<HeldAction> Undecided(string owner, string conversationId)
+    {
+        lock (_gate)
+            return [.. _held.Values
+                .Where(a => a.IsChange && a.State == HeldState.Waiting && a.Owner == owner && a.ConversationId == conversationId)
+                .OrderBy(a => a.Order)];
     }
 
     /// <summary>The action under <paramref name="handle"/>, without taking it; null when the book has none.</summary>
@@ -256,7 +350,7 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
                 return false;
 
             action.State = HeldState.Settled;
-            action.Status = action.LapsedStatus;
+            action.Status = ConfirmationStatuses.Expired;
             action.SettledAt = clock.GetUtcNow();
             return true;
         }
@@ -275,7 +369,7 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
             foreach (var action in due)
             {
                 action.State = HeldState.Settled;
-                action.Status = action.LapsedStatus;
+                action.Status = ConfirmationStatuses.Expired;
                 action.SettledAt = now;
             }
 

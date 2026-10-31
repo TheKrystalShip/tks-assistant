@@ -1,23 +1,26 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
 /// <summary>
-/// A reversible tool changes at once and holds its undo: the person is shown the change with its edits,
-/// keeps it or undoes it, and nothing about it waits for a confirmation.
+/// A reversible tool either prepares an edit that is written only when the person keeps it, or makes a
+/// change at once that the person can undo. Neither expires; the decision is the person's, whenever they
+/// come back, and after the plugin restarted.
 /// </summary>
 public class ChangeTests
 {
-    private static async Task<(string Handle, List<BrowserFrame> Frames)> ChangeAsync(PluginFixture fx, HttpClient browser)
+    private static async Task<(string Handle, List<BrowserFrame> Frames)> EditAsync(PluginFixture fx, HttpClient browser)
     {
         fx.Notes.Add("u1", "buy milk");
         fx.Notes.Add("u1", "call mum");
-        fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":2,"text":"call dad"}""")), Steps.Say("I rewrote note 2 to call dad."));
+        fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":2,"text":"call dad"}""")), Steps.Say("Note 2 will read call dad once you keep it."));
         await using var stream = await fx.TurnAsync(browser, "change note 2 to call dad");
         var frames = await stream.ReadToEndAsync();
         return (frames.Single(f => f.Event == "proposal").Str("handle")!, frames);
@@ -26,112 +29,193 @@ public class ChangeTests
     private static Task<HttpResponseMessage> DecideAsync(HttpClient browser, string handle, string decision) =>
         browser.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/assistant/confirm")
         {
-            Content = new StringContent(JsonSerializer.Serialize(new { handle, decision }), Encoding.UTF8, "application/json"),
+            Content = new StringContent(JsonSerializer.Serialize(new { handle, decision, conversationId = "c1" }), Encoding.UTF8, "application/json"),
         });
 
-    private static async Task<JsonElement> ChangeOfAsync(HttpClient browser) =>
+    private static async Task<JsonElement> ResultAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
+
+    private static async Task<JsonElement> RecordedAsync(HttpClient browser) =>
         JsonDocument.Parse(await browser.GetStringAsync("/assistant/conversations/c1")).RootElement
             .GetProperty("entries")[0].GetProperty("turn").GetProperty("tools")[0].GetProperty("confirmation").Clone();
 
     [Fact]
-    public async Task A_reversible_tool_changes_at_once_and_the_person_is_shown_the_change_with_its_edits()
+    public async Task An_edit_writes_nothing_and_the_person_is_shown_it_with_its_diff_and_no_expiry()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
 
-        var (_, frames) = await ChangeAsync(fx, browser);
+        var (_, frames) = await EditAsync(fx, browser);
 
+        fx.Notes.Of("u1").Should().Equal(["buy milk", "call mum"], "nothing is written until the person keeps it");
+        var edit = frames.Single(f => f.Event == "proposal");
+        edit.Str("kind").Should().Be(ConfirmationKinds.Edit);
+        edit.Data.GetProperty("edits")[0].GetProperty("after").GetString().Should().Be("buy milk\ncall dad");
+        edit.Has("payload").Should().BeFalse("the plugin's payload never reaches a person's surface");
+        DateTimeOffset.Parse(edit.Str("expiresAt")!).Should().Be(DateTimeOffset.MaxValue);
+        frames.Single(f => f.Event == "done").Str("text").Should().NotContain("Awaiting your confirmation");
+        fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool).Content
+            .Should().Contain("It is not written yet");
+        (await RecordedAsync(browser)).TryGetProperty("payload", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Keeping_an_edit_writes_it_and_undoing_one_discards_it()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        using var browser = fx.Browser();
+        var (handle, _) = await EditAsync(fx, browser);
+
+        var kept = await ResultAsync(await DecideAsync(browser, handle, "keep"));
+
+        kept.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Kept);
         fx.Notes.Of("u1").Should().Equal("buy milk", "call dad");
-        var change = frames.Single(f => f.Event == "proposal");
-        change.Str("kind").Should().Be(ConfirmationKinds.Change);
-        var edit = change.Data.GetProperty("edits")[0];
-        edit.GetProperty("path").GetString().Should().Be("notebook");
-        edit.GetProperty("before").GetString().Should().Be("buy milk\ncall mum");
-        edit.GetProperty("after").GetString().Should().Be("buy milk\ncall dad");
-
-        var reply = frames.Single(f => f.Event == "done").Str("text");
-        reply.Should().NotContain("Awaiting your confirmation", "a change waits on nobody");
-        var toolMessage = fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool);
-        toolMessage.Content.Should().Contain("It is done; the person can undo it.");
-
-        var recorded = await ChangeOfAsync(browser);
-        recorded.GetProperty("kind").GetString().Should().Be(ConfirmationKinds.Change);
-        recorded.GetProperty("edits")[0].GetProperty("after").GetString().Should().Be("buy milk\ncall dad");
+        (await RecordedAsync(browser)).GetProperty("resolution").GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Kept);
     }
 
     [Fact]
-    public async Task Undo_puts_back_what_was_there_and_the_conversation_records_it_undone()
+    public async Task Undoing_an_edit_discards_it_and_writes_nothing()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
-        var (handle, _) = await ChangeAsync(fx, browser);
+        var (handle, _) = await EditAsync(fx, browser);
 
-        var response = await DecideAsync(browser, handle, "undo");
+        var undone = await ResultAsync(await DecideAsync(browser, handle, "undo"));
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        result.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Undone);
-        result.GetProperty("decision").GetString().Should().Be("undo");
+        undone.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Undone);
         fx.Notes.Of("u1").Should().Equal("buy milk", "call mum");
-        (await ChangeOfAsync(browser)).GetProperty("resolution").GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Undone);
     }
 
     [Fact]
-    public async Task An_undo_whose_target_changed_since_fails_and_leaves_it_as_it_is()
+    public async Task Keeping_an_edit_whose_target_changed_since_writes_nothing()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
-        var (handle, _) = await ChangeAsync(fx, browser);
-        fx.Notes.Replace("u1", 1, "call dad", "call grandma");
+        var (handle, _) = await EditAsync(fx, browser);
+        fx.Notes.Replace("u1", 1, "call mum", "call grandma");
 
-        var result = JsonDocument.Parse(await (await DecideAsync(browser, handle, "undo")).Content.ReadAsStringAsync()).RootElement;
+        var result = await ResultAsync(await DecideAsync(browser, handle, "keep"));
 
         result.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Failed);
-        result.GetProperty("text").GetString().Should().Contain("changed again since");
+        result.GetProperty("text").GetString().Should().Contain("changed since; nothing was written");
         fx.Notes.Of("u1").Should().Equal("buy milk", "call grandma");
     }
 
     [Fact]
-    public async Task Keep_leaves_the_change_and_records_it_kept()
+    public async Task The_conversation_reads_its_unkept_edits_in_place()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
-        var (handle, _) = await ChangeAsync(fx, browser);
+        await EditAsync(fx, browser);
 
-        var result = JsonDocument.Parse(await (await DecideAsync(browser, handle, "keep")).Content.ReadAsStringAsync()).RootElement;
+        fx.Scheduler.Enqueue(Steps.Call(("list_notes", "{}")), Steps.Say("Two notes."));
+        await using (var next = await fx.TurnAsync(browser, "what are my notes?"))
+            await next.ReadToEndAsync();
 
-        result.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Kept);
-        fx.Notes.Of("u1").Should().Equal("buy milk", "call dad");
-        (await ChangeOfAsync(browser)).GetProperty("resolution").GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Kept);
+        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool).Content
+            .Should().Be("1. buy milk\n2. call dad");
+        fx.Notes.Of("u1").Should().Equal("buy milk", "call mum");
     }
 
     [Theory]
     [InlineData("confirm")]
     [InlineData("decline")]
-    public async Task A_proposals_decision_on_a_change_is_refused_and_spends_nothing(string decision)
+    public async Task A_proposals_decision_on_an_edit_is_refused_and_spends_nothing(string decision)
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
-        var (handle, _) = await ChangeAsync(fx, browser);
+        var (handle, _) = await EditAsync(fx, browser);
 
         (await DecideAsync(browser, handle, decision)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        (await DecideAsync(browser, handle, "undo")).StatusCode.Should().Be(HttpStatusCode.OK, "the change was still there to undo");
+        (await DecideAsync(browser, handle, "keep")).StatusCode.Should().Be(HttpStatusCode.OK, "the edit was still there to keep");
     }
 
     [Fact]
-    public async Task On_the_next_turn_the_model_is_told_the_person_undid_the_change()
+    public async Task An_edit_is_kept_after_the_plugin_restarted_from_what_the_harness_kept()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        using var first = fx.Browser();
+        var (handle, _) = await EditAsync(fx, first);
+
+        var restarted = await fx.RestartedPluginAsync(null);
+        var book = restarted.Services.GetRequiredService<Notes.NoteBook>();
+        book.Add("u1", "buy milk");
+        book.Add("u1", "call mum");
+        using var browser = PluginFixture.BrowserOf(restarted);
+
+        var kept = await ResultAsync(await DecideAsync(browser, handle, "keep"));
+
+        kept.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Kept);
+        book.Of("u1").Should().Equal("buy milk", "call dad");
+    }
+
+    [Fact]
+    public async Task On_the_next_turn_the_model_is_told_the_person_undid_the_edit()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
-        var (handle, _) = await ChangeAsync(fx, browser);
+        var (handle, _) = await EditAsync(fx, browser);
         (await DecideAsync(browser, handle, "undo")).EnsureSuccessStatusCode();
 
-        fx.Scheduler.Enqueue(Steps.Say("Note 2 is back to call mum."));
+        fx.Scheduler.Enqueue(Steps.Say("Note 2 still reads call mum."));
         await using (var next = await fx.TurnAsync(browser, "what does note 2 say?"))
             await next.ReadToEndAsync();
 
         var prompt = fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.User).Content;
-        prompt.Should().Contain("<since_your_last_reply>").And.Contain("The person undid your change: Rewrote note 2");
+        prompt.Should().Contain("<since_your_last_reply>").And.Contain("The person undid your edit: Rewrote note 2. It was never written.");
+    }
+
+    /// <summary>A tool that adds a note at once and reverses it on undo: the change kind.</summary>
+    private sealed class AddNow(Notes.NoteBook book) : IPluginTool, IChangeTool
+    {
+        public string Name => "edit_note";
+
+        public ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context)
+        {
+            book.Add(context.Person.Subject, "added now");
+            var undo = JsonSerializer.SerializeToElement(context.Person.Subject, NotesStringJson.Default.String);
+            return ValueTask.FromResult(context.Changed("Added a note.", "add", "a note", "Added a note.", this, undo));
+        }
+
+        public Task<StagedResult> WriteAsync(JsonElement payload, StagedRun run) => Task.FromResult(StagedResult.Fail("nothing to write"));
+
+        public Task<StagedResult> ReverseAsync(JsonElement payload, StagedRun run)
+        {
+            var subject = payload.Deserialize(NotesStringJson.Default.String)!;
+            return Task.FromResult(book.Replace(subject, book.Of(subject).Count - 1, "added now", "(removed)")
+                ? StagedResult.Ok("Removed it.")
+                : StagedResult.Fail("It was changed since; it was left as it is."));
+        }
+    }
+
+    [Fact]
+    public async Task A_change_is_made_at_once_and_undoing_it_reverses_it_while_keeping_it_leaves_it()
+    {
+        Notes.NoteBook? book = null;
+        await using var fx = await new PluginFixture(services: s =>
+        {
+            s.RemoveAll<IPluginTool>();
+            s.AddSingleton<IPluginTool>(new TestTool("add_note", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            s.AddSingleton<IPluginTool>(new TestTool("list_notes", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            s.AddSingleton<IPluginTool>(new TestTool("clear_notes", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            s.AddSingleton<IPluginTool>(p => new AddNow(book = p.GetRequiredService<Notes.NoteBook>()));
+        }).StartAsync();
+        using var browser = fx.Browser();
+        fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":1,"text":"x"}""")), Steps.Say("Added."));
+        await using (var stream = await fx.TurnAsync(browser, "add one"))
+        {
+            var frames = await stream.ReadToEndAsync();
+            var change = frames.Single(f => f.Event == "proposal");
+            change.Str("kind").Should().Be(ConfirmationKinds.Change);
+            fx.Notes.Of("u1").Should().Equal(["added now"], "a change is made at once");
+
+            var undone = await ResultAsync(await DecideAsync(browser, change.Str("handle")!, "undo"));
+            undone.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Undone);
+            fx.Notes.Of("u1").Should().Equal("(removed)");
+        }
     }
 }
+
+[System.Text.Json.Serialization.JsonSerializable(typeof(string))]
+internal sealed partial class NotesStringJson : System.Text.Json.Serialization.JsonSerializerContext;

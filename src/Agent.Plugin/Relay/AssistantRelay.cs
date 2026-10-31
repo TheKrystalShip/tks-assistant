@@ -31,6 +31,7 @@ internal sealed class AssistantRelay(
     PluginEventHub hub,
     PluginSpeech speech,
     IEnumerable<IPluginReviewAccess> reviewAccess,
+    IEnumerable<IPluginTool> tools,
     TimeProvider clock,
     ILogger<AssistantRelay> logger)
 {
@@ -300,9 +301,14 @@ internal sealed class AssistantRelay(
             return;
         }
 
-        // A proposal is confirmed or declined and a change kept or undone. A decision of the other kind is
-        // refused before anything is taken, so the entry is still there for the right one.
-        if (confirmationBook.Peek(body.Handle) is { } peeked && peeked.IsChange != (decision is "keep" or "undo"))
+        // A change or edit waits however long the person takes, so the plugin may have restarted since it was
+        // made: the harness keeps it with the conversation, and it is held again from there.
+        var peeked = confirmationBook.Peek(body.Handle)
+            ?? (string.IsNullOrWhiteSpace(body.ConversationId) ? null : await RestoreAsync(person, body.ConversationId, body.Handle, http.RequestAborted));
+
+        // A proposal is confirmed or declined, and a change or an edit kept or undone. A decision of the other
+        // kind is refused before anything is taken, so the entry is still there for the right one.
+        if (peeked is not null && peeked.IsChange != (decision is "keep" or "undo"))
         {
             await Refusals.WriteAsync(
                 http.Response, StatusCodes.Status400BadRequest,
@@ -331,16 +337,22 @@ internal sealed class AssistantRelay(
                 return;
         }
 
-        if (decision is "decline" or "keep")
+        // Declining a proposal, keeping a change and undoing an edit run nothing; the rest run the held code.
+        if (!action!.Runs(decision))
         {
-            await confirmations.DeclineAsync(action!);
+            await confirmations.DeclineAsync(action);
             var declined = new ConfirmResultWire
             {
-                Handle = action!.Handle,
+                Handle = action.Handle,
                 Decision = decision,
-                Status = action.IsChange ? ConfirmationStatuses.Kept : ConfirmationStatuses.Declined,
+                Status = action.SettledWithoutRunning,
                 Success = true,
-                Text = action.IsChange ? "Kept." : "Cancelled.",
+                Text = action.Kind switch
+                {
+                    ConfirmationKinds.Change => "Kept.",
+                    ConfirmationKinds.Edit => "Discarded; nothing was written.",
+                    _ => "Cancelled.",
+                },
             };
             if (WantsStream(http))
             {
@@ -359,6 +371,32 @@ internal sealed class AssistantRelay(
             await StreamConfirmAsync(http, action!, person);
         else
             await WriteConfirmedAsync(http, action!, await confirmations.ConfirmAsync(action!, person, fromNotification: false, progress: null));
+    }
+
+    // A change or edit of the person's conversation that the harness keeps and this plugin no longer holds,
+    // held again with the code its tool writes or reverses it with; null when there is none or no tool for it.
+    private async Task<HeldAction?> RestoreAsync(PluginPerson person, string conversationId, string handle, CancellationToken cancellationToken)
+    {
+        HeldChanges held;
+        try
+        {
+            held = await harness.HeldChangesAsync(person.Subject, conversationId, cancellationToken);
+        }
+        catch (HarnessException ex)
+        {
+            logger.LogWarning("The harness could not say what waits in a conversation: {Error}", ex.Error);
+            return null;
+        }
+
+        if (held.Changes.FirstOrDefault(c => c.Confirmation.Handle == handle) is not { } change
+            || tools.OfType<IChangeTool>().FirstOrDefault(t => t.Name == change.Tool) is not { } tool)
+            return null;
+
+        var payload = change.Confirmation.Payload ?? default;
+        Func<StagedRun, Task<StagedResult>> execute = change.Confirmation.Kind == ConfirmationKinds.Edit
+            ? run => tool.WriteAsync(payload, run)
+            : run => tool.ReverseAsync(payload, run);
+        return confirmationBook.Restore(person, conversationId, tool.Name, change.Confirmation, execute);
     }
 
     private async Task StreamConfirmAsync(HttpContext http, HeldAction action, PluginPerson person)
@@ -405,7 +443,12 @@ internal sealed class AssistantRelay(
     private static ConfirmResultWire ResultOf(HeldAction action, ConfirmedOutcome outcome) => new()
     {
         Handle = action.Handle,
-        Decision = action.IsChange ? "undo" : "confirm",
+        Decision = action.Kind switch
+        {
+            ConfirmationKinds.Change => "undo",
+            ConfirmationKinds.Edit => "keep",
+            _ => "confirm",
+        },
         Status = outcome.Status,
         Success = outcome.Result.Success,
         Text = outcome.Result.Text,

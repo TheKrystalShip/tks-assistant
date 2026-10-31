@@ -34,6 +34,15 @@ internal static class DecisionsSince
     {
         var what = held.Summary.TrimEnd('.');
         var result = string.IsNullOrWhiteSpace(ended.Result) ? "" : $" {ended.Result.Trim()}";
+        if (held.IsEdit)
+            return ended.Status switch
+            {
+                ConfirmationStatus.Kept => $"The person kept your edit: {what}. It is written now.",
+                ConfirmationStatus.Undone => $"The person undid your edit: {what}. It was never written.",
+                ConfirmationStatus.Failed => $"The person kept your edit ({what}) but writing it failed; nothing was written.{result}",
+                _ => null,
+            };
+
         if (held.IsChange)
             return ended.Status switch
             {

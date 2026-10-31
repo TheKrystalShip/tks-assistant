@@ -22,13 +22,15 @@ public sealed class PluginToolContext
 {
     private readonly Func<string, CancellationToken, Task> _progress;
     private readonly ConfirmationBook _confirmations;
+    private readonly Func<CancellationToken, Task<HeldChanges>>? _heldChanges;
 
     internal PluginToolContext(
         PluginPerson person, string conversationId, string turnId, string callId, string tool,
         Func<string, CancellationToken, Task> progress, ConfirmationBook confirmations, CancellationToken cancellationToken,
-        ILogger? logger = null, CardSerializer? cards = null)
+        ILogger? logger = null, CardSerializer? cards = null, Func<CancellationToken, Task<HeldChanges>>? heldChanges = null)
     {
         _confirmations = confirmations;
+        _heldChanges = heldChanges;
         Logger = logger ?? NullLogger.Instance;
         Cards = cards;
         Person = person;
@@ -182,35 +184,101 @@ public sealed class PluginToolContext
     }
 
     /// <summary>
-    /// Reports a change the tool has already made, for a tool whose profile class is <c>reversible</c>,
-    /// and holds its undo. The person is shown what changed, with the choice to keep it or undo it;
-    /// <paramref name="undo"/> runs once if they undo it, and the change stands if they keep it or let the
-    /// choice lapse. Return what this gives back.
+    /// Reports a change <paramref name="tool"/> has already made, for a tool whose profile class is
+    /// <c>reversible</c>. The person is shown what changed and keeps it or undoes it, whenever they come back
+    /// to it; undoing it runs <see cref="IChangeTool.ReverseAsync"/> with <paramref name="undo"/>. Return what
+    /// this gives back.
     /// </summary>
     /// <param name="text">What the model reads about what was done.</param>
-    /// <param name="verb">What the change did, as every surface names it: <c>set</c>, <c>edit</c>.</param>
+    /// <param name="verb">What the change did, as every surface names it: <c>start</c>, <c>back up</c>.</param>
     /// <param name="subject">What it changed.</param>
     /// <param name="summary">A sentence saying what was done, in the past tense.</param>
-    /// <param name="undo">Puts back what was there. It must check what the person may do, and fail when the target changed since.</param>
+    /// <param name="tool">The tool, which reverses it.</param>
+    /// <param name="undo">What reversing it needs: a record of the plugin's own, written through its card context, or a <see cref="JsonElement"/>.</param>
+    /// <param name="edits">What it edited, each the whole text before and after under the name the person knows it by.</param>
     /// <param name="target">What the outcome names; <paramref name="subject"/> when absent.</param>
-    /// <param name="lifetime">How long the undo is offered; the plugin's confirmation lifetime when absent.</param>
-    /// <param name="edits">
-    /// What the change edited, each the whole text before and after under the name the person knows it
-    /// by (for a game server, the file relative to the server's directory). The person is shown the diff.
-    /// </param>
     public PluginToolResult Changed(
-        string text, string verb, string subject, string summary, Func<StagedRun, Task<StagedResult>> undo,
-        string? target = null, TimeSpan? lifetime = null, IReadOnlyList<ChangeEdit>? edits = null)
+        string text, string verb, string subject, string summary, IChangeTool tool, object undo,
+        IReadOnlyList<ChangeEdit>? edits = null, string? target = null)
     {
+        var payload = PayloadOf(undo);
         var change = _confirmations.Hold(
-            Person, ConversationId, verb, subject, target ?? subject, summary, undo, lifetime,
-            runsFromNotification: false, kind: ConfirmationKinds.Change, edits: edits);
+            Person, ConversationId, verb, subject, target ?? subject, summary, run => tool.ReverseAsync(payload, run),
+            lifetime: null, runsFromNotification: false, kind: ConfirmationKinds.Change, edits: edits, tool: tool.Name, payload: payload);
         return new PluginToolResult
         {
             Text = $"{text.TrimEnd()} It is done; the person can undo it.",
             Pending = change,
         };
     }
+
+    /// <summary>
+    /// Reports an edit <paramref name="tool"/> has prepared and not written, for a tool whose profile class is
+    /// <c>reversible</c>. Nothing changes until the person keeps it, whenever they come back to it; keeping it
+    /// runs <see cref="IChangeTool.WriteAsync"/> with <paramref name="write"/>, and undoing it discards it.
+    /// The tool's later reads in this conversation see it in place (<see cref="HeldEditsAsync"/>). Return what
+    /// this gives back.
+    /// </summary>
+    /// <param name="text">What the model reads about the edit.</param>
+    /// <param name="verb">What the edit does, as every surface names it: <c>set</c>, <c>edit</c>.</param>
+    /// <param name="subject">What it edits.</param>
+    /// <param name="summary">A sentence saying what the edit does, in the past tense, as done once kept.</param>
+    /// <param name="tool">The tool, which writes it.</param>
+    /// <param name="write">What writing it needs: a record of the plugin's own, written through its card context, or a <see cref="JsonElement"/>.</param>
+    /// <param name="edits">What it edits, each the whole text before and after under the name the person knows it by.</param>
+    /// <param name="target">What the outcome names; <paramref name="subject"/> when absent.</param>
+    public PluginToolResult Edited(
+        string text, string verb, string subject, string summary, IChangeTool tool, object write,
+        IReadOnlyList<ChangeEdit>? edits = null, string? target = null)
+    {
+        var payload = PayloadOf(write);
+        var edit = _confirmations.Hold(
+            Person, ConversationId, verb, subject, target ?? subject, summary, run => tool.WriteAsync(payload, run),
+            lifetime: null, runsFromNotification: false, kind: ConfirmationKinds.Edit, edits: edits, tool: tool.Name, payload: payload);
+        return new PluginToolResult
+        {
+            Text = $"{text.TrimEnd()} It is not written yet: it is written when the person keeps it, and nothing "
+                + "changes until then. Your reads in this conversation show it in place.",
+            Pending = edit,
+        };
+    }
+
+    /// <summary>
+    /// The changes and edits of this conversation the person has not decided, oldest first: those of earlier
+    /// turns, which the harness keeps, then this turn's. A tool that reads what an edit touches shows the
+    /// model its edits in place by applying the <c>edit</c> ones' after texts.
+    /// </summary>
+    public async Task<IReadOnlyList<HeldEdit>> HeldEditsAsync()
+    {
+        var held = new List<HeldEdit>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (_heldChanges is not null)
+        {
+            var earlier = await _heldChanges(CancellationToken);
+            foreach (var change in earlier.Changes)
+            {
+                var c = change.Confirmation;
+                if (seen.Add(c.Handle))
+                    held.Add(new HeldEdit(change.Tool, c.Handle, c.Kind ?? ConfirmationKinds.Change, c.Summary, c.Edits ?? [], c.Payload));
+            }
+        }
+
+        foreach (var action in _confirmations.Undecided(Person.Subject, ConversationId))
+        {
+            if (seen.Add(action.Handle))
+                held.Add(new HeldEdit(action.Tool ?? "", action.Handle, action.Kind, action.Summary, action.Edits ?? [], action.Payload));
+        }
+
+        return held;
+    }
+
+    private JsonElement PayloadOf(object payload) => payload switch
+    {
+        JsonElement element => element,
+        _ => (Cards ?? throw new InvalidOperationException(
+            $"The change carries a {payload.GetType().Name} payload and no JSON context is registered for cards; call Cards(...) on the plugin builder."))
+            .Serialize(payload),
+    };
 }
 
 /// <summary>How a confirmed proposal ended in a test: <see cref="ConfirmationStatuses.Confirmed"/> or <see cref="ConfirmationStatuses.Failed"/>, and what the action answered.</summary>

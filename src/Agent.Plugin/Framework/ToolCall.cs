@@ -9,10 +9,12 @@ namespace TheKrystalShip.Agent.Plugin;
 public sealed class ToolCall<TPrincipal> where TPrincipal : class
 {
     private readonly PluginToolContext _context;
+    private readonly IChangeTool? _tool;
 
-    internal ToolCall(PluginToolContext context, TPrincipal principal)
+    internal ToolCall(PluginToolContext context, TPrincipal principal, IChangeTool? tool = null)
     {
         _context = context;
+        _tool = tool;
         Principal = principal;
     }
 
@@ -68,27 +70,56 @@ public sealed class ToolCall<TPrincipal> where TPrincipal : class
     }
 
     /// <summary>
-    /// Reports a change this call has already made, for a tool declared <see cref="ToolClass.Reversible"/>,
-    /// and holds its undo. The person is shown what changed with Keep and Undo; <paramref name="undo"/>
-    /// runs once if they undo it, and the change stands otherwise. Return what this gives back.
+    /// Reports a change this call has already made, for a tool declared <see cref="ToolClass.Reversible"/>.
+    /// The person is shown what changed and keeps it or undoes it, whenever they come back to it; undoing it
+    /// runs the tool's <c>ReverseAsync</c> with <paramref name="undo"/>. Return what this gives back.
     /// </summary>
     /// <param name="text">What the model reads about what was done.</param>
-    /// <param name="verb">What the change did, as every surface names it: <c>set</c>, <c>edit</c>.</param>
+    /// <param name="verb">What the change did, as every surface names it: <c>start</c>, <c>back up</c>.</param>
     /// <param name="subject">What it changed.</param>
     /// <param name="summary">A sentence saying what was done, in the past tense.</param>
-    /// <param name="undo">Puts back what was there. It must check what the person may do, and fail when the target changed since.</param>
+    /// <param name="undo">What reversing it needs: a record of the plugin's own, registered in its card context.</param>
+    /// <param name="edits">What it edited, each the whole text before and after under the name the person knows it by.</param>
     /// <param name="target">What the outcome names; <paramref name="subject"/> when absent.</param>
-    /// <param name="lifetime">How long the undo is offered; the plugin's confirmation lifetime when absent.</param>
-    /// <param name="edits">
-    /// What the change edited, each the whole text before and after (<c>new ChangeEdit { Path, Before, After }</c>)
-    /// under the name the person knows it by: for a game server, the file relative to the server's
-    /// directory. The person is shown the diff with line numbers; a text over 256 KB is cut to its changed region.
-    /// </param>
     public ToolResult Changed(
-        string text, string verb, string subject, string summary, Func<StagedRun, Task<StagedResult>> undo,
-        string? target = null, TimeSpan? lifetime = null, IReadOnlyList<ChangeEdit>? edits = null)
+        string text, string verb, string subject, string summary, object undo,
+        IReadOnlyList<ChangeEdit>? edits = null, string? target = null)
     {
-        var changed = _context.Changed(text, verb, subject, summary, undo, target, lifetime, edits);
+        var changed = _context.Changed(text, verb, subject, summary, ChangeTool(), undo, edits, target);
         return new ToolResult { Text = changed.Text, Pending = changed.Pending };
     }
+
+    /// <summary>
+    /// Reports an edit this call prepared and did not write, for a tool declared <see cref="ToolClass.Reversible"/>:
+    /// a setting or a file the person sees as a diff. Nothing changes until they keep it, whenever they come
+    /// back to it; keeping it runs the tool's <c>WriteAsync</c> with <paramref name="write"/>. Return what
+    /// this gives back.
+    /// </summary>
+    /// <param name="text">What the model reads about the edit.</param>
+    /// <param name="verb">What the edit does, as every surface names it: <c>set</c>, <c>edit</c>.</param>
+    /// <param name="subject">What it edits.</param>
+    /// <param name="summary">A sentence saying what the edit does, in the past tense, as done once kept.</param>
+    /// <param name="write">What writing it needs: a record of the plugin's own, registered in its card context.</param>
+    /// <param name="edits">
+    /// What it edits, each the whole text before and after (<c>new ChangeEdit { Path, Before, After }</c>) under
+    /// the name the person knows it by: for a game server, the file relative to the server's directory. A text
+    /// over 256 KB is cut to its changed region.
+    /// </param>
+    /// <param name="target">What the outcome names; <paramref name="subject"/> when absent.</param>
+    public ToolResult Edited(
+        string text, string verb, string subject, string summary, object write,
+        IReadOnlyList<ChangeEdit>? edits = null, string? target = null)
+    {
+        var edited = _context.Edited(text, verb, subject, summary, ChangeTool(), write, edits, target);
+        return new ToolResult { Text = edited.Text, Pending = edited.Pending };
+    }
+
+    /// <summary>
+    /// The changes and edits of this conversation the person has not decided, oldest first; a tool that reads
+    /// what an edit touches shows the model its edits in place.
+    /// </summary>
+    public Task<IReadOnlyList<HeldEdit>> HeldEditsAsync() => _context.HeldEditsAsync();
+
+    private IChangeTool ChangeTool() => _tool
+        ?? throw new InvalidOperationException("Only a tool deriving from AssistantTool reports changes and edits through its call.");
 }

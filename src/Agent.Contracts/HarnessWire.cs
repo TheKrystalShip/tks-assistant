@@ -119,6 +119,10 @@ public static class HarnessRoutes
     public static string Confirmation(string subject, string conversationId, string handle) =>
         $"{Conversation(subject, conversationId)}/confirmations/{Uri.EscapeDataString(handle)}";
 
+    /// <summary><c>GET</c>: the changes and edits of a person's conversation not decided yet, with their payloads.</summary>
+    public static string Changes(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/changes";
+
     /// <summary><c>GET</c>: a person's event stream, replaying the events after <paramref name="after"/>.</summary>
     public static string PersonEvents(string subject, long after = 0) =>
         $"/people/{Uri.EscapeDataString(subject)}/events?after={after}";

@@ -432,7 +432,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 Kind: pending.Kind,
                 Edits: pending.Edits is { Count: > 0 } edits
                     ? [.. edits.Select(e => new Llm.Models.ChangeEdit(e.Path, e.Before ?? "", e.After ?? "", e.StartLine))]
-                    : null);
+                    : null,
+                Payload: pending.Payload);
 
     /// <summary>Takes a progress report on a call, which restarts the call's idle clock.</summary>
     public CallOutcome Progress(string callId, string text)

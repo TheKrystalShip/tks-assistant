@@ -261,13 +261,13 @@ internal static class HarnessEndpoints
         var problems = new List<string>();
         if (post.IsError)
             problems.Add("pending: a result that failed proposes nothing");
-        if (pending.Kind is { } kind && kind != ConfirmationKinds.Proposal && kind != ConfirmationKinds.Change)
-            problems.Add($"pending.kind is '{ConfirmationKinds.Proposal}' or '{ConfirmationKinds.Change}'");
+        if (pending.Kind is { } kind && kind != ConfirmationKinds.Proposal && !ConfirmationKinds.IsKeepable(kind))
+            problems.Add($"pending.kind is '{ConfirmationKinds.Proposal}', '{ConfirmationKinds.Change}' or '{ConfirmationKinds.Edit}'");
         var wanted = pending.IsChange ? ToolClasses.Reversible : ToolClasses.Staged;
         if (turn.ToolOf(callId) is { } tool
             && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != wanted)
             problems.Add(pending.IsChange
-                ? $"pending: only a reversible tool makes a change, and {tool} is not one"
+                ? $"pending: only a reversible tool makes a change or an edit, and {tool} is not one"
                 : $"pending: only a staged tool proposes an action, and {tool} is not one");
         if (string.IsNullOrWhiteSpace(pending.Handle) || pending.Handle.Length > 200)
             problems.Add("pending.handle is required and at most 200 characters");
@@ -278,7 +278,7 @@ internal static class HarnessEndpoints
         if (pending.Edits is { Count: > 0 } edits)
         {
             if (!pending.IsChange)
-                problems.Add("pending.edits: only a change carries edits");
+                problems.Add("pending.edits: only a change or an edit carries edits");
             foreach (var edit in edits)
             {
                 if (string.IsNullOrWhiteSpace(edit.Path) || edit.Path.Length > 512)

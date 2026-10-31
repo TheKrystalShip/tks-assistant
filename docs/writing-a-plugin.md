@@ -95,13 +95,22 @@ A tool that takes nothing uses `NoArguments`.
   `<tool> could not finish.`; its message does not reach the model.
 - `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
   `CallId`, `Logger`, `ReportProgressAsync(text)` and `Stage(...)`.
-- `call.Changed(text, verb, subject, summary, undo, edits: ...)` reports a change a tool declared
-  `Reversible` has already made, and holds its `undo`. The person is shown the change, as a diff of each
-  `ChangeEdit { Path, Before, After }` (the whole text before and after, `Path` being what the person
-  knows it as: for a game server the file relative to the server's directory), and keeps it or undoes it.
-  `undo` runs once, checks what the person may do, and fails with the reason when the target changed since.
-  Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
-  disrupts people or cannot be undone.
+- A tool declared `Reversible` answers one of two ways, and the person keeps or undoes the result whenever
+  they come back to it (nothing expires):
+  - `call.Edited(text, verb, subject, summary, write, edits: ...)` for a setting or file edit: nothing is
+    written. Keeping it calls the tool's `WriteEditAsync(payload, run)` with `write`, which writes it, or
+    fails writing nothing when the target no longer holds what the edit was made against.
+  - `call.Changed(text, verb, subject, summary, undo, edits: ...)` for an action already taken with a clean
+    undo (a start, a list item). Undoing it calls the tool's `ReverseChangeAsync(payload, run)` with `undo`.
+  - `write` and `undo` are records of the plugin's own, registered in its card context
+    (`builder.Plugin.Cards(...)`); the harness keeps them with the conversation, so the decision works after
+    the plugin restarted. Each `ChangeEdit { Path, Before, After }` is the whole text before and after,
+    `Path` being what the person knows it as (for a game server, the file relative to the server's
+    directory); the person is shown the diff.
+  - `call.HeldEditsAsync()` lists the conversation's undecided edits and changes, oldest first, with their
+    payloads; a tool that reads what an edit touches applies them, so the model sees its edits in place.
+  - Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
+    disrupts people or cannot be undone.
 - `call.Stage(verb, subject, summary, execute, ...)` proposes an action for a tool declared `Staged`: the
   plugin holds `execute` for the person, who confirms or declines it, and it runs once after the plugin
   checks again what that person may do.

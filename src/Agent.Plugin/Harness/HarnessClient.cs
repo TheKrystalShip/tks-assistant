@@ -125,6 +125,14 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         return await OpenStreamAsync(request, cancellationToken);
     }
 
+    /// <summary>The changes and edits of a person's conversation nobody decided yet, oldest first, with their payloads.</summary>
+    public async Task<HeldChanges> HeldChangesAsync(string subject, string conversationId, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Get, HarnessRoutes.Changes(subject, conversationId));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.HeldChanges, cancellationToken);
+    }
+
     /// <summary>The calls a turn is waiting on.</summary>
     public async Task<PendingToolCalls> PendingAsync(string turnId, CancellationToken cancellationToken = default)
     {

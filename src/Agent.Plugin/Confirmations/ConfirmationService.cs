@@ -70,9 +70,7 @@ internal sealed class ConfirmationService(
             result = StagedResult.Fail($"The {action.Verb} failed unexpectedly.");
         }
 
-        var status = !result.Success ? ConfirmationStatuses.Failed
-            : action.IsChange ? ConfirmationStatuses.Undone
-            : ConfirmationStatuses.Confirmed;
+        var status = result.Success ? action.SettledByRunning : ConfirmationStatuses.Failed;
         book.Settle(action, status);
         await RecordAsync(action, status, result.Text);
         await notifier.SettledAsync(action, status, result.Text, fromNotification);
@@ -80,12 +78,12 @@ internal sealed class ConfirmationService(
     }
 
     /// <summary>
-    /// Discards a claimed action: it is consumed and can never run. A proposal discarded is declined; a
-    /// change whose undo is discarded is kept.
+    /// Settles a claimed entry without running anything: a proposal declined, a change kept, an edit undone
+    /// (never written). It is consumed and can never run.
     /// </summary>
     public async Task DeclineAsync(HeldAction action)
     {
-        var status = action.IsChange ? ConfirmationStatuses.Kept : ConfirmationStatuses.Declined;
+        var status = action.SettledWithoutRunning;
         book.Settle(action, status);
         await RecordAsync(action, status, null);
         await notifier.SettledAsync(action, status, null, fromNotification: false);
@@ -97,8 +95,8 @@ internal sealed class ConfirmationService(
         if (!book.TryExpire(action))
             return;
 
-        await RecordAsync(action, action.LapsedStatus, null);
-        await notifier.SettledAsync(action, action.LapsedStatus, null, fromNotification: false);
+        await RecordAsync(action, ConfirmationStatuses.Expired, null);
+        await notifier.SettledAsync(action, ConfirmationStatuses.Expired, null, fromNotification: false);
     }
 
     /// <summary>Lapses every waiting action past its expiry. Public so a test can drive it against a clock.</summary>
@@ -106,8 +104,8 @@ internal sealed class ConfirmationService(
     {
         foreach (var action in book.ExpireDue())
         {
-            await RecordAsync(action, action.LapsedStatus, null);
-            await notifier.SettledAsync(action, action.LapsedStatus, null, fromNotification: false);
+            await RecordAsync(action, ConfirmationStatuses.Expired, null);
+            await notifier.SettledAsync(action, ConfirmationStatuses.Expired, null, fromNotification: false);
         }
     }
 

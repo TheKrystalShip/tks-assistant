@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Builder;
@@ -45,8 +46,12 @@ public sealed record NotesPrincipal(bool CanWrite);
 
 public sealed record NoteCard(int Count);
 
+/// <summary>An edit of one note, as the edit_note tool attaches it: written only if the note still reads <see cref="Before"/>.</summary>
+public sealed record NoteEdit(int Index, string Before, string After);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(NoteCard))]
+[JsonSerializable(typeof(NoteEdit))]
 internal sealed partial class NotesJson : JsonSerializerContext;
 
 /// <summary>The plugin's own sign-in: a test header stands where a real plugin checks its session.</summary>
@@ -74,32 +79,57 @@ public sealed partial class AddNote(NoteBook book) : AssistantTool<AddNote.Args,
     }
 }
 
-/// <summary>A reversible tool: it edits a note at once and holds the edit's undo.</summary>
+/// <summary>A reversible tool: it prepares a note's new text, written only when the person keeps it.</summary>
 [AssistantTool("edit_note", ToolClass.Reversible, Title = "Edit note {number}")]
 [Description("Rewrites one note of the person's notebook.")]
 public sealed partial class EditNote(NoteBook book) : AssistantTool<EditNote.Args, NotesPrincipal>
 {
     public sealed record Args([property: Description("The note's number, from 1.")] int Number, [property: Description("The new text.")] string Text);
 
-    protected override ValueTask<ToolResult> RunAsync(Args args, ToolCall<NotesPrincipal> call)
+    protected override async ValueTask<ToolResult> RunAsync(Args args, ToolCall<NotesPrincipal> call)
     {
-        var subject = call.Person.Subject;
-        var notes = book.Of(subject);
+        // The notebook as this conversation sees it: what is written, with its edits nobody kept yet in place.
+        var notes = await Notebook.AsSeenAsync(book, call);
         if (args.Number < 1 || args.Number > notes.Count)
             throw new ToolRefusal($"There is no note {args.Number}.");
 
         var index = args.Number - 1;
-        var before = notes[index];
-        book.Replace(subject, index, before, args.Text);
-        var file = (IReadOnlyList<string> lines) => string.Join('\n', lines);
-        var after = book.Of(subject);
-        return ValueTask.FromResult(call.Changed(
-            $"Rewrote note {args.Number} from '{before}' to '{args.Text}'.",
+        var after = notes.ToList();
+        after[index] = args.Text;
+        return call.Edited(
+            $"Rewrote note {args.Number} from '{notes[index]}' to '{args.Text}'.",
             "edit", $"note {args.Number}", $"Rewrote note {args.Number}.",
-            run => Task.FromResult(book.Replace(subject, index, args.Text, before)
-                ? StagedResult.Ok($"Note {args.Number} reads '{before}' again.")
-                : StagedResult.Fail($"Note {args.Number} was changed again since; it was left as it is.")),
-            edits: [new TheKrystalShip.Agent.Contracts.ChangeEdit { Path = "notebook", Before = file(notes), After = file(after) }]));
+            new NoteEdit(index, notes[index], args.Text),
+            edits: [new TheKrystalShip.Agent.Contracts.ChangeEdit { Path = "notebook", Before = string.Join('\n', notes), After = string.Join('\n', after) }]);
+    }
+
+    protected override Task<StagedResult> WriteEditAsync(JsonElement payload, StagedRun run)
+    {
+        if (run.PrincipalAs<NotesPrincipal>() is not { CanWrite: true })
+            return Task.FromResult(StagedResult.Fail("This person may read notes but not write them."));
+
+        var edit = payload.Deserialize(NotesJson.Default.NoteEdit)!;
+        return Task.FromResult(book.Replace(run.Person.Subject, edit.Index, edit.Before, edit.After)
+            ? StagedResult.Ok($"Note {edit.Index + 1} reads '{edit.After}'.")
+            : StagedResult.Fail($"Note {edit.Index + 1} was changed since; nothing was written."));
+    }
+}
+
+/// <summary>The notebook as a conversation sees it: what is written, with the conversation's unkept edits applied in order.</summary>
+internal static class Notebook
+{
+    public static async Task<IReadOnlyList<string>> AsSeenAsync(NoteBook book, ToolCall<NotesPrincipal> call)
+    {
+        var notes = book.Of(call.Person.Subject).ToList();
+        foreach (var held in await call.HeldEditsAsync())
+        {
+            if (held is { Kind: "edit", Tool: "edit_note", Payload: { } payload }
+                && payload.Deserialize(NotesJson.Default.NoteEdit) is { } edit
+                && edit.Index < notes.Count && notes[edit.Index] == edit.Before)
+                notes[edit.Index] = edit.After;
+        }
+
+        return notes;
     }
 }
 
@@ -107,8 +137,8 @@ public sealed partial class EditNote(NoteBook book) : AssistantTool<EditNote.Arg
 [Description("Lists the notes in the person's notebook, oldest first.")]
 public sealed partial class ListNotes(NoteBook book) : AssistantTool<NoArguments, NotesPrincipal>
 {
-    protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call) =>
-        ValueTask.FromResult(ToolResult.Ok(string.Join('\n', book.Of(call.Person.Subject).Select((n, i) => $"{i + 1}. {n}"))));
+    protected override async ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call) =>
+        ToolResult.Ok(string.Join('\n', (await Notebook.AsSeenAsync(book, call)).Select((n, i) => $"{i + 1}. {n}")));
 }
 
 /// <summary>A staged tool proposes; the closure runs only if the person confirms, and checks them again.</summary>

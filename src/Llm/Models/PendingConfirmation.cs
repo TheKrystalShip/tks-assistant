@@ -58,7 +58,8 @@ public sealed record ConfirmationResolution(string Status, string? Result, DateT
 /// <c>proposal</c>, an action that runs once confirmed, or <c>change</c>, one already taken whose undo
 /// the host holds; null reads as a proposal.
 /// </param>
-/// <param name="Edits">What a change edited; null on a proposal and on a change that edited no text.</param>
+/// <param name="Edits">What a change or edit edited; null on a proposal and on one that edited no text.</param>
+/// <param name="Payload">The host's own record of how to write an edit or reverse a change; never shown to the model.</param>
 public sealed record PendingConfirmation(
     string Handle,
     string Verb,
@@ -68,8 +69,12 @@ public sealed record PendingConfirmation(
     DateTimeOffset ExpiresAt,
     ConfirmationResolution? Resolution = null,
     string? Kind = null,
-    IReadOnlyList<ChangeEdit>? Edits = null)
+    IReadOnlyList<ChangeEdit>? Edits = null,
+    System.Text.Json.JsonElement? Payload = null)
 {
-    /// <summary>Whether this is a change already taken rather than a proposal.</summary>
-    public bool IsChange => Kind == "change";
+    /// <summary>Whether the person keeps or undoes this (a change already made, or an edit not yet written) rather than confirming it.</summary>
+    public bool IsChange => Kind is "change" or "edit";
+
+    /// <summary>Whether this is an edit not written until the person keeps it.</summary>
+    public bool IsEdit => Kind == "edit";
 }

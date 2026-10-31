@@ -63,6 +63,11 @@ internal static class ConversationEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
+        routes.MapGet("/people/{subject}/conversations/{id}/changes", ChangesAsync)
+            .WithName("readHeldChanges").WithTags(Tag)
+            .Produces<HeldChanges>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+
         routes.MapGet("/people/{subject}/events", EventsAsync)
             .WithName("personEvents").WithTags("events")
             .Produces<string>(StatusCodes.Status200OK, "text/event-stream")
@@ -161,6 +166,28 @@ internal static class ConversationEndpoints
                 Think = preferences.Think ?? backend.Value.Think,
             },
             AgentContractsJsonContext.Default.ConversationHistory);
+    }
+
+    // The plugin's own read of what waits on the person: the changes and edits of the conversation nobody
+    // decided, oldest first, with the payloads the history leaves out. It is how a plugin writes an edit
+    // or reverses a change it no longer holds in memory, and how it shows the model its edits in place.
+    private static async Task<IResult> ChangesAsync(
+        string subject,
+        string id,
+        HttpContext http,
+        [FromServices] IConversationStore store)
+    {
+        if (Blank(subject))
+            return NoSubject();
+
+        var entries = await store.GetHistoryAsync(PluginAuthentication.PluginOf(http), ConversationKeys.Of(subject, id), http.RequestAborted);
+        var held = entries
+            .Where(e => e.Turn is not null)
+            .SelectMany(e => e.Turn!.Tools)
+            .Where(t => t.Pending is { IsChange: true, Resolution: null })
+            .Select(t => new HeldChange { Tool = t.Name.Name, Confirmation = ConfirmationOf(t.Pending, includePayload: true)! });
+
+        return Results.Json(new HeldChanges { Changes = [.. held] }, AgentContractsJsonContext.Default.HeldChanges);
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -371,7 +398,7 @@ internal static class ConversationEndpoints
     /// its proposals and cannot say), ended at its expiry and with no result.
     /// </summary>
     internal static Agent.Contracts.PendingConfirmation? ConfirmationOf(
-        Llm.Models.PendingConfirmation? pending, DateTimeOffset? now = null) =>
+        Llm.Models.PendingConfirmation? pending, DateTimeOffset? now = null, bool includePayload = false) =>
         pending is null
             ? null
             : new Agent.Contracts.PendingConfirmation
@@ -386,16 +413,13 @@ internal static class ConversationEndpoints
                 Target = pending.Target,
                 Summary = pending.Summary,
                 ExpiresAt = pending.ExpiresAt,
-                // An entry nobody recorded an ending for, past its expiry, ended as an unattended one
-                // does: a proposal lapsed, a change was kept.
+                Payload = includePayload ? pending.Payload : null,
+                // A proposal nobody recorded an ending for, past its expiry, lapsed. A change or edit never
+                // expires: it waits for the person however long they take.
                 Resolution = pending.Resolution is { } r
                     ? new Agent.Contracts.ConfirmationResolution { Status = r.Status, Result = r.Result, At = r.At }
-                    : now is { } at && pending.ExpiresAt <= at
-                        ? new Agent.Contracts.ConfirmationResolution
-                        {
-                            Status = pending.Kind == ConfirmationKinds.Change ? ConfirmationStatuses.Kept : ConfirmationStatuses.Expired,
-                            At = pending.ExpiresAt,
-                        }
+                    : !pending.IsChange && now is { } at && pending.ExpiresAt <= at
+                        ? new Agent.Contracts.ConfirmationResolution { Status = ConfirmationStatuses.Expired, At = pending.ExpiresAt }
                         : null,
             };
 

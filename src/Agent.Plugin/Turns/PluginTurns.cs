@@ -326,7 +326,8 @@ internal sealed class PluginTurns
             {
                 var context = new PluginToolContext(
                     turn.Person, turn.ConversationId, turn.TurnId, call.CallId, call.Tool,
-                    (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token, _logger, _cards);
+                    (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token, _logger, _cards,
+                    ct => _harness.HeldChangesAsync(turn.Person.Subject, turn.ConversationId, ct));
                 var result = await tool.ExecuteAsync(call.Arguments, context);
 
                 // A result that failed proposes nothing, whatever the tool staged on the way.

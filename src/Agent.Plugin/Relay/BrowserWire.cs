@@ -258,6 +258,9 @@ internal sealed record ConfirmBody
 {
     public string? Handle { get; set; }
     public string? Decision { get; set; }
+
+    /// <summary>The conversation a change or edit belongs to, so one the plugin no longer holds is found again.</summary>
+    public string? ConversationId { get; set; }
 }
 
 /// <summary>The answer of a turn asked for without <c>Accept: text/event-stream</c>.</summary>

@@ -3,6 +3,43 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.21.0
+
+- **An edit, beside a change and a proposal**: a `reversible` tool's result may carry an edit (`kind:
+  "edit"`), a setting or file edit not written until the person keeps it. Only a `reversible` tool may send
+  an edit or a change, and either may carry `edits`.
+- **Edits and changes never expire**, and the history never reads one as ended because time passed.
+- **A plugin's payload is kept with the call** (`pending.payload`) and left out of the history; `GET
+  /people/{subject}/conversations/{id}/changes` gives a conversation's undecided edits and changes with their
+  payloads, oldest first.
+- The next turn's `<since_your_last_reply>` names edits kept (written) and undone (never written).
+- On `TheKrystalShip.Llm` 4.21.0 and `TheKrystalShip.Agent.Contracts` 1.17.0.
+
+## TheKrystalShip.Llm 4.21.0
+
+- `PendingConfirmation.Payload`, `IsEdit`; `IsChange` covers an edit and a change.
+
+## TheKrystalShip.Agent.Contracts 1.17.0
+
+- `ConfirmationKinds.Edit` and `IsKeepable`; `PendingConfirmation.Payload`; `HeldChange`, `HeldChanges` and
+  `HarnessRoutes.Changes`.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.29
+
+- **`ToolCall.Edited(text, verb, subject, summary, write, edits)`**: an edit not written until the person
+  keeps it; keeping it calls the tool's `WriteEditAsync(payload, run)`, and undoing it discards it.
+- **`ToolCall.Changed(text, verb, subject, summary, undo, edits)` takes a payload**, not a closure; undoing
+  it calls the tool's `ReverseChangeAsync(payload, run)`. `IChangeTool` is the pair, which `AssistantTool`
+  implements.
+- **Nothing expires, and a decision works after a restart**: payloads are records of the plugin's card
+  context, kept by the harness, and `POST /confirm` takes `conversationId` so an entry the plugin no longer
+  holds is found again from the harness and decided.
+- **`call.HeldEditsAsync()`** lists the conversation's undecided edits and changes, earlier turns' and this
+  turn's, oldest first, with payloads; a tool that reads what an edit touches shows the model its edits in
+  place.
+- `/confirm` decides per kind: confirming a proposal, keeping an edit and undoing a change run code; declining
+  a proposal, keeping a change and undoing an edit settle it without running anything.
+
 ## TheKrystalShip.Harness 1.20.0
 
 - **A change, beside a proposal.** A `reversible` tool's result may carry a change (`pending.kind:

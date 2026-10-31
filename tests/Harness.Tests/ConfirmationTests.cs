@@ -161,9 +161,9 @@ public class ConfirmationTests
             new ToolResultPost { Text = "Proposed.", Pending = Proposal() with { Edits = edits } });
 
         change.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await change.Content.ReadAsStringAsync()).Should().Contain("only a reversible tool makes a change");
+        (await change.Content.ReadAsStringAsync()).Should().Contain("only a reversible tool makes a change or an edit");
         proposalWithEdits.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await proposalWithEdits.Content.ReadAsStringAsync()).Should().Contain("only a change carries edits");
+        (await proposalWithEdits.Content.ReadAsStringAsync()).Should().Contain("only a change or an edit carries edits");
     }
 
     [Fact]

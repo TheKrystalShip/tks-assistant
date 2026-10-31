@@ -904,6 +904,54 @@
         }
       }
     },
+    "/people/{subject}/conversations/{id}/changes": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "readHeldChanges",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/events": {
       "get": {
         "tags": [
@@ -2603,9 +2651,10 @@
                   },
                   "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
                 },
-                "description": "What a change edited, for a surface to show as a diff; absent on a proposal and on a change that edited no text.",
+                "description": "What a change or edit edited, for a surface to show as a diff; absent on a proposal and on one that edited no text.",
                 "nullable": true
               },
+              "payload": {},
               "verb": {
                 "type": "string",
                 "description": "What the action does, as every surface names it: \u0060restart\u0060, \u0060back up\u0060."
@@ -2970,6 +3019,31 @@
         },
         "description": "\u0060heartbeat\u0060 \u2014 nothing happened for a while. Not part of the turn\u0027s log."
       },
+      "HeldChange": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "description": "The tool whose call made it, which writes or reverses it."
+          },
+          "confirmation": {
+            "$ref": "#/components/schemas/PendingConfirmation"
+          }
+        },
+        "description": "A change or edit of a conversation the person has not decided yet, with the call that made it."
+      },
+      "HeldChanges": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldChange"
+            }
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/changes\u0060: the undecided changes and edits, oldest first."
+      },
       "HistoryEntry": {
         "type": "object",
         "properties": {
@@ -3255,7 +3329,15 @@
             "items": {
               "$ref": "#/components/schemas/ChangeEdit"
             },
-            "description": "What a change edited, for a surface to show as a diff; absent on a proposal and on a change that edited no text.",
+            "description": "What a change or edit edited, for a surface to show as a diff; absent on a proposal and on one that edited no text.",
+            "nullable": true
+          },
+          "payload": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ],
             "nullable": true
           },
           "verb": {
@@ -4558,9 +4640,10 @@
                   },
                   "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
                 },
-                "description": "What a change edited, for a surface to show as a diff; absent on a proposal and on a change that edited no text.",
+                "description": "What a change or edit edited, for a surface to show as a diff; absent on a proposal and on one that edited no text.",
                 "nullable": true
               },
+              "payload": {},
               "verb": {
                 "type": "string",
                 "description": "What the action does, as every surface names it: \u0060restart\u0060, \u0060back up\u0060."
