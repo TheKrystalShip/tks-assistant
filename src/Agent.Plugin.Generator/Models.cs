@@ -61,6 +61,7 @@ internal sealed class ToolInfo
     public string Name = "";
     public string? Description;
     public string ClassName = "";
+    public string? Title;
     public int Loading;
     public int Order;
     public int ResultLimit;

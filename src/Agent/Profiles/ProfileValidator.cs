@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Agent.Profiles;
 
@@ -23,6 +24,7 @@ public static partial class ProfileValidator
 {
     private const int MaxNameLength = 64;
     private const int MaxToolTimeoutSeconds = 3600;
+    private const int MaxTitleLength = 120;
     private const int MaxVerbLength = 40;
     private const int MaxVerbs = 64;
     private const int MaxPhraseLength = 80;
@@ -85,6 +87,15 @@ public static partial class ProfileValidator
 
             if (tool.TimeoutSeconds is <= 0 or > MaxToolTimeoutSeconds)
                 errors.Add($"{label}: timeoutSeconds must be between 1 and {MaxToolTimeoutSeconds}");
+
+            if (tool.Title is { } title)
+            {
+                if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitleLength)
+                    errors.Add($"{label}: the title must be 1 to {MaxTitleLength} characters");
+                var arguments = ToolSchema.ReadParameters(tool.Parameters).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+                foreach (var name in ToolTitle.Names(title).Where(n => !arguments.Contains(n)))
+                    errors.Add($"{label}: the title names '{name}', which is not one of the tool's arguments");
+            }
         }
     }
 

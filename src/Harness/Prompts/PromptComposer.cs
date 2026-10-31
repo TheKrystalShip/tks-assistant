@@ -100,6 +100,8 @@ public sealed class PromptComposer
             tools.Add(new LlmToolDefinition(new Tool(tool.Name), tool.Description, tool.Parameters)
             {
                 ResultLimit = tool.ResultLimit,
+                Title = tool.Title,
+                Kind = tool.Class,
             });
 
         return new ComposedPrompt(prompt.ToString(), tools, file);

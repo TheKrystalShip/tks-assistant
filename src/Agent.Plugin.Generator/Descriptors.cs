@@ -46,4 +46,9 @@ internal static class Descriptors
         "TKSAT008", "Two arguments of a tool share a name",
         "The tool {0} has two arguments the model writes as '{1}'",
         Category, DiagnosticSeverity.Error, true);
+
+    public static readonly DiagnosticDescriptor UnknownTitleArgument = new DiagnosticDescriptor(
+        "TKSAT009", "A tool's title names an argument the tool does not take",
+        "The title of the tool {0} names '{1}', which is not an argument the model writes for it",
+        Category, DiagnosticSeverity.Error, true);
 }

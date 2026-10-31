@@ -113,6 +113,14 @@ public sealed record ProfileTool
     /// <summary>One of <see cref="ToolClasses"/>.</summary>
     public string Class { get; set; } = ToolClasses.Read;
 
+    /// <summary>
+    /// How a person's surface titles one call of the tool, as a pattern filled from the call's arguments:
+    /// <c>{name}</c> is an argument's value, and a part in square brackets is left out when an argument
+    /// it names is absent (<c>Console of {server}[, run {run}]</c>). Never shown to the model. Null names
+    /// the call by the tool.
+    /// </summary>
+    public string? Title { get; set; }
+
     /// <summary>Whether a call may run alongside other calls of the same round.</summary>
     public bool Parallel { get; set; } = true;
 

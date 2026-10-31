@@ -441,6 +441,14 @@ internal sealed class TurnManager : IDisposable
         {
             Usage = UsageOf(agentEvent.Usage)!,
         },
+        AgentEventKind.ToolStart => new ToolStartedFrame
+        {
+            CallId = agentEvent.ToolCallId ?? "",
+            Tool = agentEvent.ToolName?.Name ?? "",
+            Arguments = agentEvent.ToolArguments ?? default,
+            Title = agentEvent.ToolTitle,
+            Class = agentEvent.ToolKind,
+        },
         AgentEventKind.ToolResult when agentEvent.ToolIsError || agentEvent.ToolRefused => new ToolFailedFrame
         {
             CallId = agentEvent.ToolCallId ?? "",
@@ -448,6 +456,7 @@ internal sealed class TurnManager : IDisposable
             Text = agentEvent.ToolSummary ?? "",
             Card = agentEvent.ToolData,
             DurationMs = agentEvent.ToolDurationMs,
+            Outcome = agentEvent.ToolOutcome,
             Refused = agentEvent.ToolRefused,
         },
         AgentEventKind.ToolResult => new ToolSuccessFrame
@@ -457,6 +466,7 @@ internal sealed class TurnManager : IDisposable
             Text = agentEvent.ToolSummary ?? "",
             Card = agentEvent.ToolData,
             DurationMs = agentEvent.ToolDurationMs,
+            Outcome = agentEvent.ToolOutcome,
         },
         AgentEventKind.Final => new TurnFinalFrame
         {

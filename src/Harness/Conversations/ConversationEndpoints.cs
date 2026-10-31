@@ -347,7 +347,10 @@ internal static class ConversationEndpoints
             {
                 Tool = call.Name.Name,
                 Arguments = call.Arguments,
+                Title = call.Title,
+                Class = call.Kind,
                 Summary = call.Summary,
+                Outcome = call.Outcome,
                 Card = call.Card,
                 IsError = call.IsError,
                 DurationMs = call.DurationMs,

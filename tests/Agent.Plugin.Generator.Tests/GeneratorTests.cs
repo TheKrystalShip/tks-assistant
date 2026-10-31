@@ -221,6 +221,41 @@ public class GeneratorTests
     }
 
     [Fact]
+    public void A_title_goes_into_the_tools_definition()
+    {
+        var outcome = Run("""
+            [AssistantTool("search", ToolClass.Read, Title = "Search \"{query}\"[ in {year}]")]
+            [Description("One.")]
+            public sealed partial class First : AssistantTool<First.Args, Who>
+            {
+                public sealed record Args(string Query, int? Year = null);
+                protected override ValueTask<ToolResult> RunAsync(Args args, ToolCall<Who> call) => ValueTask.FromResult(ToolResult.Ok("x"));
+            }
+            """);
+
+        outcome.Generator.Should().BeEmpty();
+        outcome.Compilation.Should().BeEmpty();
+        outcome.Sources.Should().Contain(s => s.Contains("Title = \"Search \\\"{query}\\\"[ in {year}]\","));
+    }
+
+    [Fact]
+    public void A_title_that_names_an_argument_the_tool_does_not_take_fails_the_build()
+    {
+        var outcome = Run("""
+            [AssistantTool("search", ToolClass.Read, Title = "Search {text}")]
+            [Description("One.")]
+            public sealed partial class First : AssistantTool<First.Args, Who>
+            {
+                public sealed record Args(string Query);
+                protected override ValueTask<ToolResult> RunAsync(Args args, ToolCall<Who> call) => ValueTask.FromResult(ToolResult.Ok("x"));
+            }
+            """);
+
+        outcome.Ids.Should().Equal("TKSAT009");
+        outcome.Generator.Single().GetMessage().Should().Contain("'text'");
+    }
+
+    [Fact]
     public void A_tool_with_a_problem_does_not_stop_the_others_being_generated()
     {
         var outcome = Run(Good + """

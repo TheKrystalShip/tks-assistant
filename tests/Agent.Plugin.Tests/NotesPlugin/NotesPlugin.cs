@@ -44,7 +44,7 @@ public sealed class HeaderPeople : IPluginPeople
             : null);
 }
 
-[AssistantTool("add_note", ToolClass.Write)]
+[AssistantTool("add_note", ToolClass.Write, Title = "Note \"{text}\"")]
 [Description("Saves a note in the person's notebook.")]
 public sealed partial class AddNote(NoteBook book) : AssistantTool<AddNote.Args, NotesPrincipal>
 {
@@ -56,7 +56,7 @@ public sealed partial class AddNote(NoteBook book) : AssistantTool<AddNote.Args,
             throw new ToolRefusal("This person may read notes but not write them.");
 
         var count = book.Add(call.Person.Subject, args.Text);
-        return ValueTask.FromResult(ToolResult.Ok($"Saved note {count}.", new NoteCard(count)));
+        return ValueTask.FromResult(ToolResult.Ok($"Saved note {count}.", new NoteCard(count)).Showing($"note {count}"));
     }
 }
 

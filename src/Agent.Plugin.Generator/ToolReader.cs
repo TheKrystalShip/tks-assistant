@@ -55,6 +55,7 @@ internal static class ToolReader
                 case "Parallel": info.Parallel = !(named.Value.Value is bool p) || p; break;
                 case "Replay": info.Replay = !(named.Value.Value is bool y) || y; break;
                 case "Order": info.Order = named.Value.Value is int o ? o : 0; break;
+                case "Title": info.Title = named.Value.Value as string; break;
             }
         }
 
@@ -75,13 +76,30 @@ internal static class ToolReader
         info.DerivesFromBase = true;
         info.ArgsDisplay = argsType.ToDisplayString(Fq);
         if (argsType.ToDisplayString() == PluginNamespace + ".NoArguments")
-        {
             info.IsNoArguments = true;
-            return info;
-        }
+        else
+            ReadArguments(info, argsType);
 
-        ReadArguments(info, argsType);
+        CheckTitle(info);
         return info;
+    }
+
+    // Every name the title fills must be an argument the model writes, or the title would never fill.
+    private static void CheckTitle(ToolInfo info)
+    {
+        var title = info.Title;
+        if (string.IsNullOrWhiteSpace(title))
+            return;
+
+        for (var open = title!.IndexOf('{'); open >= 0; open = title.IndexOf('{', open + 1))
+        {
+            var close = title.IndexOf('}', open + 1);
+            if (close < 0)
+                break;
+            var name = title.Substring(open + 1, close - open - 1).Trim();
+            if (!info.Args.Any(a => a.Wire == name))
+                info.Problems.Add(Diagnostic.Create(Descriptors.UnknownTitleArgument, info.NameLocation, info.TypeName, name));
+        }
     }
 
     private static INamedTypeSymbol? ArgsTypeOf(INamedTypeSymbol tool)

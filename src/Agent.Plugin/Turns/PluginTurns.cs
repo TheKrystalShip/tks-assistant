@@ -336,6 +336,7 @@ internal sealed class PluginTurns
                 {
                     Text = result.Text,
                     Card = result.Card,
+                    Outcome = result.Outcome,
                     IsError = result.IsError,
                     Terminate = result.Terminate,
                     Pending = result.IsError ? null : result.Pending,

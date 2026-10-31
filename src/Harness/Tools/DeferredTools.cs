@@ -105,6 +105,8 @@ internal sealed class DeferredTools
                     .Select(t => new LlmToolDefinition(new Tool(t.Name), t.Description, t.Parameters)
                     {
                         ResultLimit = t.ResultLimit,
+                        Title = t.Title,
+                        Kind = t.Class,
                     }),
             ];
     }

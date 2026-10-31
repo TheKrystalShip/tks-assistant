@@ -48,6 +48,14 @@ public sealed class AssistantToolAttribute(string name, ToolClass toolClass, Too
 
     public ToolLoading Loading { get; } = loading;
 
+    /// <summary>
+    /// How a person's surface titles one call, as a pattern filled from the call's arguments by their
+    /// names on the wire: <c>{server}</c> is the value of the argument <c>server</c>, and a part in square
+    /// brackets is left out when an argument it names is absent (<c>"Console of {server}[, run {run}]"</c>).
+    /// Never shown to the model. Null names the call by the tool.
+    /// </summary>
+    public string? Title { get; set; }
+
     /// <summary>The most characters of a result the model is shown; 0 leaves the harness default.</summary>
     public int ResultLimit { get; set; }
 

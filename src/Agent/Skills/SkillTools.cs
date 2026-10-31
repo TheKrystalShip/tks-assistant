@@ -40,7 +40,11 @@ public sealed class SkillTools : IToolDispatcher
         [
             new LlmToolParameter("name", "The skill's name, from the available_skills list."),
             new LlmToolParameter("file", "A reference file of the skill: its name, or the path the skill lists.", Required: false),
-        ]));
+        ]))
+    {
+        Title = "Skill {name}[, {file}]",
+        Kind = ToolClasses.Read,
+    };
 
     private readonly Dictionary<string, ProfileSkill> _skills;
     private readonly HashSet<string> _held;

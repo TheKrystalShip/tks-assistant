@@ -109,8 +109,17 @@ public sealed record HistoryTool
 
     public JsonElement Arguments { get; set; }
 
+    /// <summary>The call as a person reads it, as its <c>tool.started</c> carried it; absent when the tool declares no title.</summary>
+    public string? Title { get; set; }
+
+    /// <summary>The tool's class; absent on a call recorded without one.</summary>
+    public string? Class { get; set; }
+
     /// <summary>What the model read.</summary>
     public string Summary { get; set; } = "";
+
+    /// <summary>The tool's line on what came of the call; absent when it wrote none.</summary>
+    public string? Outcome { get; set; }
 
     /// <summary>The structured result the plugin sent for a surface, untouched.</summary>
     public JsonElement? Card { get; set; }

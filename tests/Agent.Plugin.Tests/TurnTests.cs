@@ -28,9 +28,12 @@ public class TurnTests
         var start = frames.Single(f => f.Event == "tool.start");
         start.Str("tool").Should().Be("add_note");
         start.Data.GetProperty("arguments").GetProperty("text").GetString().Should().Be("buy milk");
+        start.Str("title").Should().Be("Note \"buy milk\"");
+        start.Str("class").Should().Be("write");
         var result = frames.Single(f => f.Event == "tool.result");
         result.Str("id").Should().Be(start.Str("id"));
         result.Str("summary").Should().Be("Saved note 1.");
+        result.Str("outcome").Should().Be("note 1");
         result.Data.GetProperty("result").GetProperty("count").GetInt32().Should().Be(1);
         result.Data.GetProperty("isError").GetBoolean().Should().BeFalse();
         result.Data.GetProperty("durationMs").GetInt64().Should().BeGreaterThanOrEqualTo(0);
@@ -48,6 +51,21 @@ public class TurnTests
 
         var toolMessage = fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == LlmRole.Tool);
         toolMessage.Content.Should().Be("Saved note 1.");
+    }
+
+    [Fact]
+    public async Task A_tool_the_harness_runs_itself_is_shown_starting_too()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        fx.Scheduler.Enqueue(Steps.Call(("recall", """{"key":"milk"}""")), Steps.Say("Nothing saved."));
+
+        await using var stream = await fx.TurnAsync(fx.Browser(), "what about milk?");
+        var frames = await stream.ReadToEndAsync();
+
+        var start = frames.Single(f => f.Event == "tool.start");
+        start.Str("tool").Should().Be("recall");
+        start.Str("title").Should().Be("Recall milk");
+        frames.Single(f => f.Event == "tool.result").Str("id").Should().Be(start.Str("id"));
     }
 
     [Fact]

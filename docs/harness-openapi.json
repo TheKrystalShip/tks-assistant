@@ -168,6 +168,9 @@
                       "$ref": "#/components/schemas/ToolProgressFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/ToolStartedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/ToolSuccessFrame"
                     },
                     {
@@ -292,6 +295,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ToolProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolStartedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/ToolSuccessFrame"
@@ -979,6 +985,9 @@
                       "$ref": "#/components/schemas/ToolProgressFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/ToolStartedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/ToolSuccessFrame"
                     },
                     {
@@ -1219,6 +1228,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ToolProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ToolStartedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/ToolSuccessFrame"
@@ -2975,9 +2987,24 @@
           "arguments": {
             "$ref": "#/components/schemas/JsonElement"
           },
+          "title": {
+            "type": "string",
+            "description": "The call as a person reads it, as its \u0060tool.started\u0060 carried it; absent when the tool declares no title.",
+            "nullable": true
+          },
+          "class": {
+            "type": "string",
+            "description": "The tool\u0027s class; absent on a call recorded without one.",
+            "nullable": true
+          },
           "summary": {
             "type": "string",
             "description": "What the model read."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "The tool\u0027s line on what came of the call; absent when it wrote none.",
+            "nullable": true
           },
           "card": {
             "oneOf": [
@@ -3382,6 +3409,11 @@
           "class": {
             "type": "string",
             "description": "One of ToolClasses."
+          },
+          "title": {
+            "type": "string",
+            "description": "How a person\u0027s surface titles one call of the tool, as a pattern filled from the call\u0027s arguments: \u0060{name}\u0060 is an argument\u0027s value, and a part in square brackets is left out when an argument it names is absent (\u0060Console of {server}[, run {run}]\u0060). Never shown to the model. Null names the call by the tool.",
+            "nullable": true
           },
           "parallel": {
             "type": "boolean",
@@ -4499,6 +4531,11 @@
             "type": "integer",
             "format": "int64"
           },
+          "outcome": {
+            "type": "string",
+            "description": "One line for a surface on what came of the call; absent when the tool wrote none.",
+            "nullable": true
+          },
           "refused": {
             "type": "boolean",
             "description": "Whether the call was turned away by the profile\u0027s per-message limits before it ran, rather than failing. The tool did not run, and no \u0060tool.called\u0060 precedes the frame."
@@ -4562,6 +4599,11 @@
             ],
             "nullable": true
           },
+          "outcome": {
+            "type": "string",
+            "description": "One line for the person\u0027s surface on what came of the call (\u00223 matches\u0022), never shown to the model.",
+            "nullable": true
+          },
           "isError": {
             "type": "boolean",
             "description": "Whether the call failed. The model reads text either way."
@@ -4588,6 +4630,41 @@
         },
         "description": "The body of \u0060POST /turns/{turnId}/tools/{callId}\u0060: the plugin\u0027s answer to a call."
       },
+      "ToolStartedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "tool.started"
+            ],
+            "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "Names the call, as its \u0060tool.called\u0060 and its result do."
+          },
+          "tool": {
+            "type": "string"
+          },
+          "arguments": {},
+          "title": {
+            "type": "string",
+            "description": "The call as a person reads it: the tool\u0027s title pattern filled from the arguments. Absent when the tool declares none.",
+            "nullable": true
+          },
+          "class": {
+            "type": "string",
+            "description": "The tool\u0027s class (ToolClasses); absent when the tool has none.",
+            "nullable": true
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060tool.started\u0060 \u2014 the model called a tool, the harness\u0027s own or the plugin\u0027s, and the call is about to run. It is what a person\u0027s surface shows of the call; it asks the plugin to run nothing (that is \u0060tool.called\u0060, which follows it for a plugin\u0027s tool). A call refused before it ran has one too."
+      },
       "ToolSuccessFrame": {
         "type": "object",
         "properties": {
@@ -4610,6 +4687,11 @@
           "durationMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "One line for a surface on what came of the call; absent when the tool wrote none.",
+            "nullable": true
           },
           "seq": {
             "type": "integer",

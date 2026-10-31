@@ -377,10 +377,11 @@ line and its in-band `type`, which are equal.
 | `thinking.delta` | `text` | one slice of the model's reasoning, when thinking is on |
 | `context.compacting` | `stage` | the context is being reduced to fit the window: `clearing`, or `summarizing` (a model call, announced before it runs) |
 | `step.ended` | `usage` | one model request of the turn finished. `usage` is `{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`: `promptTokens` counts the cached ones, and `cachedTokens` is left out when the backend does not say. A turn has one per request, tool rounds included, and none for a request whose backend reported no usage |
-| `tool.called` | `callId`, `tool`, `arguments` | the model called one of the plugin's tools; the plugin runs it and posts the result (§6). Only for a plugin's tools |
+| `tool.started` | `callId`, `tool`, `arguments`, `title?`, `class?` | the model called a tool and the call is about to run. For every call, the harness's own tools and a call refused before it ran included; it is what a surface shows, and asks the plugin to run nothing. `title` is the tool's title pattern filled from `arguments` (§6), absent when the tool declares none or an argument it needs is missing; `class` is the tool's class |
+| `tool.called` | `callId`, `tool`, `arguments` | the plugin is to run one of its tools and post the result (§6). Follows the call's `tool.started`; only for a plugin's tools |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
-| `tool.success` | `callId`, `tool`, `text`, `card?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given |
-| `tool.failed` | `callId`, `tool`, `text`, `card?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
+| `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it |
+| `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
 | `tool.confirmation` | `callId`, `tool`, `confirmation` | the call proposed an action and left it waiting on the person (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the plugin sent |
 | `question` | `callId`, `questions` | the model asked the person (§5.5). Precedes that call's `tool.success`; the turn then ends with `turn.final` |
 | `turn.final` | `text`, `usage?`, `recordId` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded |
@@ -392,18 +393,19 @@ A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows 
 `turn.final` is written only after its last `audio.delta`.
 
 A call refused by the profile's per-message limits, or whose arguments break the tool's schema, is not
-sent to the plugin: it has no `tool.called`, and the model is told why. Both are `tool.failed`; the
+sent to the plugin: it has a `tool.started` and no `tool.called`, and the model is told why. Both are `tool.failed`; the
 limit's refusal carries `refused: true`, which a malformed call does not.
 
 A sample of a turn with one plugin tool call:
 
 ```
 id: 1   event: turn.admitted  {"type":"turn.admitted","seq":1,"turnId":"t_9f2c..."}
-id: 2   event: tool.called    {"type":"tool.called","seq":2,"callId":"tc_0","tool":"get_status","arguments":{"name":"terraria"}}
-        (the plugin runs the tool and POSTs { "text": "running, 2 players" } to /turns/t_9f2c.../tools/tc_0)
-id: 3   event: tool.success   {"type":"tool.success","seq":3,"callId":"tc_0","tool":"get_status","text":"running, 2 players","durationMs":41}
-id: 4   event: text.delta     {"type":"text.delta","seq":4,"text":"Terraria is running with two players."}
-id: 5   event: turn.final     {"type":"turn.final","seq":5,"text":"Terraria is running with two players.","usage":{...},"recordId":412}
+id: 2   event: tool.started   {"type":"tool.started","seq":2,"callId":"tc_0","tool":"get_status","arguments":{"name":"terraria"},"title":"Status of terraria","class":"read"}
+id: 3   event: tool.called    {"type":"tool.called","seq":3,"callId":"tc_0","tool":"get_status","arguments":{"name":"terraria"}}
+        (the plugin runs the tool and POSTs { "text": "running, 2 players", "outcome": "running, 2 online" } to /turns/t_9f2c.../tools/tc_0)
+id: 4   event: tool.success   {"type":"tool.success","seq":4,"callId":"tc_0","tool":"get_status","text":"running, 2 players","outcome":"running, 2 online","durationMs":41}
+id: 5   event: text.delta     {"type":"text.delta","seq":5,"text":"Terraria is running with two players."}
+id: 6   event: turn.final     {"type":"turn.final","seq":6,"text":"Terraria is running with two players.","usage":{...},"recordId":412}
 ```
 
 ### 5.5 Questions
@@ -463,11 +465,12 @@ missed the frames between and takes the turn's `turn.final` text as the whole re
 answers with `POST /turns/{turnId}/tools/{callId}`:
 
 ```json
-{ "text": "what the model reads", "card": { }, "isError": false, "terminate": false, "durationMs": 41 }
+{ "text": "what the model reads", "card": { }, "outcome": "3 matches", "isError": false, "terminate": false, "durationMs": 41 }
 ```
 
 - `text` is what the model reads. `card` is opaque JSON for the surface, passed through untouched on
-  the `tool.success` frame and never shown to the model. `isError` marks a failure, which becomes
+  the `tool.success` frame and never shown to the model. `outcome` is one line a surface shows beside
+  the call for what came of it; the model never reads it either. `isError` marks a failure, which becomes
   `tool.failed`. `durationMs`, when sent, is the time the tool ran as the plugin measured it; the
   harness's own measurement of the round trip is used otherwise.
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets

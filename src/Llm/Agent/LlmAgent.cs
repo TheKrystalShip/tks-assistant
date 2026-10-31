@@ -236,8 +236,10 @@ public class LlmAgent : ILlmAgent
 
                     var calls = prepared.Select(p => p.Call).ToList();
                     working.Add(LlmMessage.AssistantToolCalls(calls));
-                    foreach (var call in calls)
-                        yield return AgentEvent.ToolStart(call.Name, call.Arguments, call.Id);
+                    // What a surface shows of each call: its title, filled from the arguments, and its class.
+                    var titles = prepared.Select(p => ToolTitle.Fill(p.Tool?.Title, p.Call.Arguments)).ToList();
+                    for (int i = 0; i < calls.Count; i++)
+                        yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
 
                     var outputs = await DispatchRoundAsync(prepared, gate, turn.Dispatcher ?? _dispatcher, cancellationToken);
 
@@ -253,11 +255,11 @@ public class LlmAgent : ILlmAgent
                         // re-scaffold the §5·a tool.result (summary + card) from history.
                         trajectory.Add(new RecordedToolCall(
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
-                            outputs[i].IsError, outputs[i].Pending));
+                            outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome));
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
-                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending);
+                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome);
                     }
 
                     // A round whose every result says the turn is over, or one that holds a result that
@@ -652,7 +654,8 @@ public class LlmAgent : ILlmAgent
             return new ToolExecution(
                 output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn);
+                output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
+                Outcome: output.Outcome);
         }));
     }
 
@@ -730,10 +733,11 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>One tool call's raw output and how long the dispatch took.</summary>
     // Output = the model-facing summary; Data = the dispatcher's optional surface card
-    // (ToolOutput.Data), index-aligned to its call by Task.WhenAll's input-order guarantee.
+    // (ToolOutput.Data) and Outcome its line for a surface, index-aligned to its call by Task.WhenAll's
+    // input-order guarantee.
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
-        bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false);
+        bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null);
 
     /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
     private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)

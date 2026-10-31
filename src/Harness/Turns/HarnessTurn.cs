@@ -417,7 +417,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         }
 
         call.Result.TrySetResult(new ToolOutput(
-            post.Text ?? "", post.Card, post.IsError, post.Terminate, post.DurationMs, PendingOf(post.Pending)));
+            post.Text ?? "", post.Card, post.IsError, post.Terminate, post.DurationMs, PendingOf(post.Pending),
+            Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim()));
         return CallOutcome.Accepted;
     }
 

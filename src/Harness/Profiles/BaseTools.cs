@@ -85,20 +85,32 @@ public sealed class BaseToolCatalog
                 new LlmToolParameter("key", "A short name for the memory."),
                 new LlmToolParameter("summary", "The fact itself, one line."),
                 new LlmToolParameter("body", "Optional detail.", Required: false),
-            ]);
+            ])
+        {
+            Title = "Remember {key}",
+            Kind = ToolClasses.Write,
+        };
 
         _forget = new LlmToolDefinition(
             new Tool(BaseTools.Forget),
             "Fails and lists the keys that exist when no memory has this key.\n"
             + "Deletes one memory of the person.",
-            [new LlmToolParameter("key", "The memory's key, from the memory index or from recall.")]);
+            [new LlmToolParameter("key", "The memory's key, from the memory index or from recall.")])
+        {
+            Title = "Forget {key}",
+            Kind = ToolClasses.Write,
+        };
 
         _recall = new LlmToolDefinition(
             new Tool(BaseTools.Recall),
             "Fails and lists the keys that exist when no memory has this key.\n"
             + "Reads one memory in full: summary, body, when it was written and which product wrote it.\n"
             + "The memory index shows summaries only.",
-            [new LlmToolParameter("key", "The memory's key, from the memory index.")]);
+            [new LlmToolParameter("key", "The memory's key, from the memory index.")])
+        {
+            Title = "Recall {key}",
+            Kind = ToolClasses.Read,
+        };
 
         _fetchUrl = new LlmToolDefinition(
             new Tool(BaseTools.FetchUrl),
@@ -110,6 +122,8 @@ public sealed class BaseToolCatalog
             [new LlmToolParameter("url", "The full address, starting with http:// or https://.")])
         {
             ResultLimit = fetchChars + 600,
+            Title = "Fetch {url}",
+            Kind = ToolClasses.Fetch,
         };
 
         // A tool with nothing behind it is left out, never offered dead.
@@ -126,6 +140,8 @@ public sealed class BaseToolCatalog
                 [new LlmToolParameter("query", "What to search for, in a few plain words.")])
             {
                 ResultLimit = web.MaxResults * (web.SnippetChars + 600) + 400,
+                Title = "Web search \"{query}\"",
+                Kind = ToolClasses.Search,
             };
 
         _askQuestion = LlmToolDefinition.FromSchema(
@@ -144,14 +160,22 @@ public sealed class BaseToolCatalog
             + "Finds tools that are not in your tool list, by words in their names and descriptions.\n"
             + $"Returns up to {harness.Value.ToolSearchResults} names with a line each, best match first.\n"
             + "Call tool_describe on a name before calling the tool.",
-            [new LlmToolParameter("query", "Words from what you need to do.")]);
+            [new LlmToolParameter("query", "Words from what you need to do.")])
+        {
+            Title = "Find tools for \"{query}\"",
+            Kind = ToolClasses.Search,
+        };
 
         _toolDescribe = new LlmToolDefinition(
             new Tool(BaseTools.ToolDescribe),
             "Fails and suggests similar names when no tool has this name.\n"
             + "Returns one tool's full description and parameter schema, and makes the tool callable "
             + "from then on in this conversation.",
-            [new LlmToolParameter("name", "A tool name from tool_search.")]);
+            [new LlmToolParameter("name", "A tool name from tool_search.")])
+        {
+            Title = "Describe {name}",
+            Kind = ToolClasses.Read,
+        };
     }
 
     /// <summary>The base tools offered to a plugin whose profile is <paramref name="profile"/>, in a fixed order.</summary>

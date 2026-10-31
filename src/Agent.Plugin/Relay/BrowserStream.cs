@@ -14,7 +14,8 @@ internal static class BrowserStream
 {
     /// <summary>
     /// The browser frame for <paramref name="frame"/>; null for a frame a browser is not shown
-    /// (<c>step.ended</c>, <c>heartbeat</c>).
+    /// (<c>step.ended</c>, <c>heartbeat</c>, and <c>tool.called</c>, the plugin's own instruction to run a
+    /// call, which <c>tool.started</c> has already shown).
     /// </summary>
     public static BrowserFrame? Map(HarnessFrame frame, string conversationId, TimeProvider clock)
     {
@@ -32,11 +33,13 @@ internal static class BrowserStream
             AudioDeltaFrame audio => new AudioDeltaWire { Mime = audio.Mime, Data = audio.Data },
             ThinkingDeltaFrame thinking => new ThinkingDeltaWire { Text = thinking.Text },
             CompactingFrame compacting => new CompactingWire { Stage = compacting.Stage },
-            ToolCalledFrame call => new ToolStartWire
+            ToolStartedFrame started => new ToolStartWire
             {
-                Id = call.CallId,
-                Tool = call.Tool,
-                Arguments = call.Arguments.ValueKind == JsonValueKind.Undefined ? null : call.Arguments,
+                Id = started.CallId,
+                Tool = started.Tool,
+                Arguments = started.Arguments.ValueKind == JsonValueKind.Undefined ? null : started.Arguments,
+                Title = started.Title,
+                Class = started.Class,
             },
             ToolProgressFrame progress => new ProgressWire { Id = progress.CallId, Tool = progress.Tool, Label = progress.Text },
             ToolSuccessFrame success => new ToolResultWire
@@ -44,6 +47,7 @@ internal static class BrowserStream
                 Id = success.CallId,
                 Tool = success.Tool,
                 Summary = success.Text,
+                Outcome = success.Outcome,
                 Result = success.Card,
                 DurationMs = success.DurationMs,
             },
@@ -52,6 +56,7 @@ internal static class BrowserStream
                 Id = failed.CallId,
                 Tool = failed.Tool,
                 Summary = failed.Text,
+                Outcome = failed.Outcome,
                 Result = failed.Card,
                 DurationMs = failed.DurationMs,
                 IsError = true,

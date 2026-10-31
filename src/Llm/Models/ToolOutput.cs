@@ -44,6 +44,10 @@ namespace TheKrystalShip.Llm.Models;
 /// person (a question to answer) sets it, so a model that called it beside other tools writes nothing
 /// after it.
 /// </param>
+/// <param name="Outcome">
+/// One line a surface shows beside the call for what came of it ("3 matches", "stopped since 14:02"),
+/// never shown to the model. Null shows none.
+/// </param>
 public sealed record ToolOutput(
     string Summary,
     JsonElement? Data = null,
@@ -51,7 +55,8 @@ public sealed record ToolOutput(
     bool Terminate = false,
     long? DurationMs = null,
     PendingConfirmation? Pending = null,
-    bool EndsTurn = false)
+    bool EndsTurn = false,
+    string? Outcome = null)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

@@ -75,25 +75,34 @@ public sealed record AgentEvent(
     bool ToolIsError = false,
     long ToolDurationMs = 0,
     bool ToolRefused = false,
-    PendingConfirmation? ToolPending = null)
+    PendingConfirmation? ToolPending = null,
+    string? ToolTitle = null,
+    string? ToolKind = null,
+    string? ToolOutcome = null)
 {
     public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
     public static AgentEvent TextReset() => new(AgentEventKind.TextReset);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);
     public static AgentEvent Compacting(string stage) => new(AgentEventKind.Compacting, Text: stage);
-    public static AgentEvent ToolStart(Tool tool, JsonElement arguments, string? id = null) =>
-        new(AgentEventKind.ToolStart, ToolName: tool, ToolArguments: arguments, ToolCallId: id);
+    // `title` is the call as a surface names it (the tool's title pattern filled from `arguments`) and
+    // `kind` the tool's class; either is null when the tool declares none.
+    public static AgentEvent ToolStart(
+        Tool tool, JsonElement arguments, string? id = null, string? title = null, string? kind = null) =>
+        new(AgentEventKind.ToolStart, ToolName: tool, ToolArguments: arguments, ToolCallId: id,
+            ToolTitle: title, ToolKind: kind);
     // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), raw JSON carried untouched.
     // `isError` marks a call that failed or was not run (ToolOutput.IsError). `durationMs` is how long the
     // dispatch took; 0 for a call that was refused without running. `refused` marks a call the turn's gate
     // turned away: the model reads the refusal as the result, and it is not an error of the tool. `pending`
-    // is the action the call proposed and left waiting on a person (ToolOutput.Pending).
+    // is the action the call proposed and left waiting on a person (ToolOutput.Pending). `outcome` is the
+    // line a surface shows beside the call (ToolOutput.Outcome).
     public static AgentEvent ToolResult(
         Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false,
-        long durationMs = 0, bool refused = false, PendingConfirmation? pending = null) =>
+        long durationMs = 0, bool refused = false, PendingConfirmation? pending = null, string? outcome = null) =>
         new(AgentEventKind.ToolResult, ToolName: tool, ToolSummary: summary, ToolCallId: id, ToolData: data,
-            ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused, ToolPending: pending);
+            ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused, ToolPending: pending,
+            ToolOutcome: outcome);
 
     /// <summary>
     /// The terminal success event: the full reply, the producing call's token usage (if any), and the

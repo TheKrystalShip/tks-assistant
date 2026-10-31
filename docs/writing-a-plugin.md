@@ -53,6 +53,7 @@ published ahead-of-time.
 | `name` | lowercase letters, digits and underscores, starting with a letter, at most 64 characters |
 | `class` | `Read`, `Staged`, `Search`, `Fetch`, `Write` |
 | `loading` | `Core` (always offered; the default), `OnDemand` (found through `tool_search` or brought by a skill) |
+| `Title` | how the person's surface titles one call, filled from its arguments by their names on the wire: `"Console of {server}[, run {run}]"`. A part in square brackets is left out when an argument it names is absent; a title that names an argument the tool does not take fails the build (`TKSAT009`). Without one the call is named by the tool |
 | `ResultLimit`, `TimeoutSeconds` | the harness default applies when 0 |
 | `Parallel`, `Replay` | true unless set |
 | `Order` | where the tool stands in the catalog; equal orders stand in declaration order (file path, then position) |
@@ -101,6 +102,9 @@ A tool that takes nothing uses `NoArguments`.
 ### Results and cards
 
 - `ToolResult.Ok(text, card)` and `ToolResult.Error(text)`; `.Ending()` ends the turn after the round.
+- `.Showing(outcome)` gives the call one line the person's surface shows beside its title for what came
+  of it (`"3 matches"`, `"stopped since 14:02"`). The model never reads it, so it says nothing the text
+  does not.
 - `Facts` writes the facts of a result one per line, with a value that was not measured written as
   `unknown`, never as zero or blank: `new Facts().Line("CPU", reading.Cpu, "%").Line("Players", count)`.
   `ToolResult.Ok(facts)` takes it.

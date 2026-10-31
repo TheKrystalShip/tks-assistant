@@ -94,6 +94,8 @@ internal sealed record ToolStartWire : BrowserFrame
     public string Id { get; set; } = "";
     public string Tool { get; set; } = "";
     public JsonElement? Arguments { get; set; }
+    public string? Title { get; set; }
+    public string? Class { get; set; }
 }
 
 internal sealed record ProgressWire : BrowserFrame
@@ -111,6 +113,7 @@ internal sealed record ToolResultWire : BrowserFrame
     public string Id { get; set; } = "";
     public string Tool { get; set; } = "";
     public string Summary { get; set; } = "";
+    public string? Outcome { get; set; }
     public JsonElement? Result { get; set; }
     public long DurationMs { get; set; }
     public bool IsError { get; set; }

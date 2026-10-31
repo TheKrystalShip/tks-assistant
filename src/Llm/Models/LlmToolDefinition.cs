@@ -57,6 +57,19 @@ public sealed record LlmToolDefinition(Tool Tool, string Description, JsonElemen
     public int? ResultLimit { get; init; }
 
     /// <summary>
+    /// How a surface titles one call of the tool, as a pattern filled from the call's arguments
+    /// (<see cref="ToolTitle"/>): <c>Console of {server}[, run {run}]</c>. Never shown to the model. Null
+    /// leaves a surface to name the call by the tool.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// The tool's class as a surface counts its calls (read, search, staged and so on), carried on the
+    /// tool's events and its recorded calls. Never shown to the model; null when the definer gave none.
+    /// </summary>
+    public string? Kind { get; init; }
+
+    /// <summary>
     /// The schema's top-level properties as a flat list, for a surface that lists a tool's parameters.
     /// A parameter whose schema has no <c>type</c> reads as a string.
     /// </summary>

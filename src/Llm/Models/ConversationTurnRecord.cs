@@ -41,6 +41,9 @@ public enum TurnOutcome
 /// input the schema rejects, a call repeated too often).
 /// <see cref="Pending"/> is the action the call proposed and left waiting on a person; it carries how the
 /// proposal ended once the host that held it said so.
+/// <see cref="Title"/>, <see cref="Kind"/> and <see cref="Outcome"/> are what a surface shows of the call
+/// (<see cref="LlmToolDefinition.Title"/> filled from the arguments, the tool's class, and
+/// <see cref="ToolOutput.Outcome"/>); null when the tool gave none.
 /// </summary>
 public sealed record RecordedToolCall(
     Tool Name,
@@ -49,7 +52,10 @@ public sealed record RecordedToolCall(
     long DurationMs,
     JsonElement? Card = null,
     bool IsError = false,
-    PendingConfirmation? Pending = null);
+    PendingConfirmation? Pending = null,
+    string? Title = null,
+    string? Kind = null,
+    string? Outcome = null);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

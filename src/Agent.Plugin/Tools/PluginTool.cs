@@ -194,6 +194,9 @@ public sealed record PluginToolResult
     /// <summary>A structured result for the person's surface to draw; opaque JSON, never shown to the model.</summary>
     public JsonElement? Card { get; init; }
 
+    /// <summary>One line the person's surface shows beside the call for what came of it; never shown to the model.</summary>
+    public string? Outcome { get; init; }
+
     /// <summary>Whether the call failed. The model reads <see cref="Text"/> either way.</summary>
     public bool IsError { get; init; }
 

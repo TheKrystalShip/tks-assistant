@@ -3,6 +3,52 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.16.0
+
+- **Every call is shown before it runs, with a title.** `tool.started` carries each call's id, tool,
+  arguments, title and class, the harness's own tools (`use_skill`, `web_search`, `fetch_url`, the memory
+  tools, the tool lookup) and a call refused before it ran included. It asks the plugin to run nothing;
+  `tool.called` still does that, after it.
+- **The harness's own tools have titles and classes**: `Skill {name}[, {file}]`, `Web search "{query}"`,
+  `Fetch {url}`, `Remember {key}`, `Forget {key}`, `Recall {key}`, `Find tools for "{query}"`,
+  `Describe {name}`. A web search's outcome is how many results it found, a fetched page's its title.
+- **A plugin's outcome line** (`ToolResultPost.Outcome`) rides `tool.success` and `tool.failed`.
+- **The history keeps what a surface shows of each call**: a tool carries `title`, `class` and
+  `outcome`.
+- **A profile tool's title is validated** at registration: at most 120 characters, and every name it
+  fills is one of the tool's arguments.
+- On `TheKrystalShip.Llm` 4.17.0, `TheKrystalShip.Agent` 4.5.0 and `TheKrystalShip.Agent.Contracts` 1.15.0.
+
+## TheKrystalShip.Llm 4.17.0
+
+- **`LlmToolDefinition.Title` and `Kind`**: a pattern a surface titles each call with, and the tool's
+  class. Neither reaches the model.
+- **`ToolTitle.Fill`** fills a pattern from a call's arguments: `{name}` is an argument's value, a part
+  in square brackets is left out when an argument it names is absent, and a pattern that cannot be filled
+  gives no title.
+- **`ToolOutput.Outcome`**: one line for a surface on what came of a call.
+- The `ToolStart` event carries the call's title and class, the `ToolResult` event its outcome, and the
+  recorded call all three.
+
+## TheKrystalShip.Agent 4.5.0
+
+- `use_skill` is titled `Skill {name}[, {file}]` and classed `read`.
+- `ProfileValidator` checks a tool's title: 1 to 120 characters, naming only the tool's arguments.
+
+## TheKrystalShip.Agent.Contracts 1.15.0
+
+- **`tool.started`** (`ToolStartedFrame`): a call about to run, for a surface to show.
+- `ProfileTool.Title`, `ToolResultPost.Outcome`, `Outcome` on `ToolSuccessFrame` and `ToolFailedFrame`,
+  and `Title`, `Class` and `Outcome` on `HistoryTool`.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.27
+
+- **`[AssistantTool(Title = "...")]`** titles each call for the person's surface. A title that names an
+  argument the tool does not take fails the build (`TKSAT009`).
+- **`ToolResult.Showing(outcome)`** gives a call its one line on what came of it.
+- **The browser's `tool.start` is `tool.started`**, so the assistant's own tools start too, and it
+  carries `title` and `class`; `tool.result` carries `outcome`.
+
 ## TheKrystalShip.Harness 1.15.0
 
 - On `TheKrystalShip.Llm` 4.16.0: a model that writes nothing right after its tool results is asked once

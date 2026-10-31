@@ -16,6 +16,12 @@ public sealed record ToolResult
     /// </summary>
     public object? Card { get; init; }
 
+    /// <summary>
+    /// One line the person's surface shows beside the call for what came of it ("3 matches", "stopped
+    /// since 14:02"), never shown to the model. Null shows none.
+    /// </summary>
+    public string? Outcome { get; init; }
+
     /// <summary>Whether the call failed. The model reads <see cref="Text"/> either way.</summary>
     public bool IsError { get; init; }
 
@@ -36,9 +42,13 @@ public sealed record ToolResult
     /// <summary>This result, ending the turn after its round.</summary>
     public ToolResult Ending() => this with { Terminate = true };
 
+    /// <summary>This result, with <paramref name="outcome"/> as the line the person's surface shows beside the call.</summary>
+    public ToolResult Showing(string? outcome) => this with { Outcome = outcome };
+
     internal PluginToolResult ToWire(CardSerializer? cards) => new()
     {
         Text = Text,
+        Outcome = Outcome,
         IsError = IsError,
         Terminate = Terminate,
         Pending = Pending,

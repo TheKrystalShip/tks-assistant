@@ -114,12 +114,14 @@ internal sealed class BaseToolHost : IToolDispatcher
         var hits = searched.Value!;
         var quoted = query.Replace("\"", "'", StringComparison.Ordinal);
         if (hits.Count == 0)
-            return $"<search_results query=\"{quoted}\">\nNo results.\n</search_results>";
+            return new ToolOutput($"<search_results query=\"{quoted}\">\nNo results.\n</search_results>", Outcome: "no results");
 
         var snippetChars = _search.SnippetChars;
         var body = string.Join("\n\n", hits.Select((hit, i) =>
             $"{i + 1}. {Inline(hit.Title)}\n   {hit.Url}\n   {Inline(Truncate(hit.Snippet, snippetChars))}"));
-        return $"<search_results query=\"{quoted}\">\n{body}\n</search_results>";
+        return new ToolOutput(
+            $"<search_results query=\"{quoted}\">\n{body}\n</search_results>",
+            Outcome: hits.Count == 1 ? "1 result" : $"{hits.Count} results");
     }
 
     private static string Truncate(string text, int chars) =>
@@ -144,6 +146,8 @@ internal sealed class BaseToolHost : IToolDispatcher
             ? $"\n[The page is longer than the {_options.FetchMaxBytes} bytes the harness reads; the end of it is not here.]"
             : "";
         var title = page.Title is { } t ? $" title=\"{t.Replace("\"", "'", StringComparison.Ordinal)}\"" : "";
-        return $"<fetched_page url=\"{page.Url}\"{title}>\n{text}{note}\n</fetched_page>";
+        return new ToolOutput(
+            $"<fetched_page url=\"{page.Url}\"{title}>\n{text}{note}\n</fetched_page>",
+            Outcome: page.Title);
     }
 }

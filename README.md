@@ -319,6 +319,7 @@ field optional but the names:
       "description": "Proposes stopping a server.",
       "parameters": { "type": "object", "properties": { "instance": { "type": "string" } }, "required": ["instance"] },
       "class": "staged",
+      "title": "Stop {instance}",
       "parallel": false,
       "replay": false,
       "resultLimit": 4000,

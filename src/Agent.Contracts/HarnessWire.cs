@@ -334,6 +334,7 @@ public static class FrameTypes
     public const string ThinkingDelta = "thinking.delta";
     public const string ContextCompacting = "context.compacting";
     public const string StepEnded = "step.ended";
+    public const string ToolStarted = "tool.started";
     public const string ToolCalled = "tool.called";
     public const string ToolProgress = "tool.progress";
     public const string ToolSuccess = "tool.success";
@@ -459,6 +460,30 @@ public sealed record StepEndedFrame : HarnessFrame
 }
 
 /// <summary>
+/// <c>tool.started</c> — the model called a tool, the harness's own or the plugin's, and the call is
+/// about to run. It is what a person's surface shows of the call; it asks the plugin to run nothing (that
+/// is <c>tool.called</c>, which follows it for a plugin's tool). A call refused before it ran has one too.
+/// </summary>
+public sealed record ToolStartedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.ToolStarted;
+
+    /// <summary>Names the call, as its <c>tool.called</c> and its result do.</summary>
+    public string CallId { get; set; } = "";
+
+    public string Tool { get; set; } = "";
+
+    /// <summary>The arguments the model sent.</summary>
+    public JsonElement Arguments { get; set; }
+
+    /// <summary>The call as a person reads it: the tool's title pattern filled from the arguments. Absent when the tool declares none.</summary>
+    public string? Title { get; set; }
+
+    /// <summary>The tool's class (<see cref="ToolClasses"/>); absent when the tool has none.</summary>
+    public string? Class { get; set; }
+}
+
+/// <summary>
 /// <c>tool.called</c> — the model called one of the plugin's tools. The plugin runs it as the person
 /// who opened the turn and answers with <see cref="ToolResultPost"/>.
 /// </summary>
@@ -497,6 +522,9 @@ public sealed record ToolSuccessFrame : HarnessFrame
     public string Text { get; set; } = "";
     public JsonElement? Card { get; set; }
     public long DurationMs { get; set; }
+
+    /// <summary>One line for a surface on what came of the call; absent when the tool wrote none.</summary>
+    public string? Outcome { get; set; }
 }
 
 /// <summary>
@@ -511,6 +539,9 @@ public sealed record ToolFailedFrame : HarnessFrame
     public string Text { get; set; } = "";
     public JsonElement? Card { get; set; }
     public long DurationMs { get; set; }
+
+    /// <summary>One line for a surface on what came of the call; absent when the tool wrote none.</summary>
+    public string? Outcome { get; set; }
 
     /// <summary>
     /// Whether the call was turned away by the profile's per-message limits before it ran, rather than
@@ -572,6 +603,9 @@ public sealed record ToolResultPost
 
     /// <summary>A structured result for the surface; opaque JSON, never shown to the model.</summary>
     public JsonElement? Card { get; set; }
+
+    /// <summary>One line for the person's surface on what came of the call ("3 matches"), never shown to the model.</summary>
+    public string? Outcome { get; set; }
 
     /// <summary>Whether the call failed. The model reads <see cref="Text"/> either way.</summary>
     public bool IsError { get; set; }

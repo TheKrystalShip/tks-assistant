@@ -41,6 +41,8 @@ internal static class Emitter
         code.AppendLine("        Name = " + Literal(tool.Name) + ",");
         code.AppendLine("        Description = " + Literal((tool.Description ?? "").Trim()) + ",");
         code.AppendLine("        Class = " + Literal(tool.ClassName) + ",");
+        if (!string.IsNullOrWhiteSpace(tool.Title))
+            code.AppendLine("        Title = " + Literal(tool.Title!.Trim()) + ",");
         code.AppendLine("        Deferred = " + (tool.Loading == 1 ? "true" : "false") + ",");
         code.AppendLine("        Parallel = " + (tool.Parallel ? "true" : "false") + ",");
         code.AppendLine("        Replay = " + (tool.Replay ? "true" : "false") + ",");

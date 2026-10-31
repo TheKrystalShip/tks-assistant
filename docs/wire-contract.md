@@ -99,9 +99,9 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 | `audio.delta` | `{ mime, data }` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order written; the last precedes `done` (§10) |
 | `thinking.delta` | `{ text }` | one slice of the model's reasoning; sent only when the conversation's thinking switch is on |
 | `context.compacting` | `{ stage }` | the context is being reduced to fit the model's window; `stage` is `clearing` or `summarizing`, the latter sent before a model call that can take seconds. A client shows it as a wait and treats it as optional |
-| `tool.start` | `{ id, tool, arguments }` | one of the plugin's tools is about to run |
+| `tool.start` | `{ id, tool, arguments, title?, class? }` | a tool is about to run: one of the plugin's or one of the assistant's own |
 | `progress` | `{ id, tool, label, status }` | a step inside a still-running tool; `status` is always `active` |
-| `tool.result` | `{ id, tool, summary, result?, durationMs, isError, refused? }` | a tool finished |
+| `tool.result` | `{ id, tool, summary, outcome?, result?, durationMs, isError, refused? }` | a tool finished |
 | `proposal` | `{ id, tool, handle, verb, subject, target, summary, expiresAt }` | a tool proposed an action and left it waiting on the person (§7); follows that call's `tool.result` |
 | `question` | `{ id, questions }` | the assistant asked the person one to four questions with options (§2.1); `id` is the `ask_question` call, which also appears as a `tool.result`. The turn ends after it with `done` |
 | `log.gap` | `{ firstSeq }` | a reattach asked for frames that are no longer held (§3); it has no `seq` and no `id` |
@@ -115,17 +115,21 @@ A client that leaves a stream ends nothing: the turn runs on and can be reattach
 
 ### `tool.start` / `tool.result`
 
-`id` pairs the two. `arguments` is the JSON object the model sent, untouched. `tool.start` carries no
-display label: a client derives a name from `tool`, or from the description it has from `GET /tools`
-(§6).
+`id` pairs the two. `arguments` is the JSON object the model sent, untouched. Every call has both: the
+assistant's own tools (`remember`, `forget`, `recall`, `fetch_url`, `web_search`, `ask_question`,
+`use_skill`, `tool_search`, `tool_describe`) and a call turned away before it ran (`refused: true` when
+the product's per-message limits did it, `isError` in both cases) start like any other.
 
-**A `tool.result` can arrive with no `tool.start`.** The assistant's own tools (`remember`, `recall`,
-`fetch_url`, `web_search`, `ask_question`, `use_skill`) finish with a result and never start one the plugin runs, and a call turned
-away before it ran (`refused: true` when the product's per-message limits did it, `isError` in both
-cases) has no start either. A client renders a result from the frame alone.
+`title` is the call as a person reads it: the tool's own title pattern filled from `arguments`
+(`Console of DeepCave, run 0`, `Web search "core keeper datapath"`, `Skill troubleshoot`). It is absent
+when the tool declares no title, or when an argument the title needs is missing; a client then names the
+call from `tool`, or from the description it has from `GET /tools` (§6). `class` is the tool's class,
+`read`, `search`, `fetch`, `write` or `staged`, which a client counts calls by.
 
 `summary` is always present: the text the model was given. `isError` is true when the call failed, was
-refused, or was not answered in time; `summary` then says why.
+refused, or was not answered in time; `summary` then says why. `outcome`, when present, is one line the
+tool wrote for a person on what came of the call (`212 lines`, `stopped since 14:02`, `5 results`); the
+model never read it, and a client shows it beside the title, with `summary` behind it.
 
 `result` is present **only when the tool has a structured source**, and is omitted otherwise. This is
 the never-fabricate rule at the wire: a tool whose output is plain text is summary-only, and a tool
@@ -360,7 +364,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, turn?, checkpointSu
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `done` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, summary, card?, isError, durationMs, confirmation? }], usage?, outcome }`.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation? }], usage?, outcome }`.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the product's `result` as `card`. A tool that
