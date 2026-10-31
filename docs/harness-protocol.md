@@ -758,8 +758,10 @@ empty.
 
 An attachment is read back by `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}`, as
 its bytes with their type, for the person whose upload it was, in the conversation a turn of which named
-it; the review route of the same shape (§9.3) reads it in any conversation under review. Anything else
-is `404 not-found`. An attachment lasts as long as the turn that carried it: a hidden conversation keeps
+it and in any branch made from that conversation (§9.5); the review route of the same shape (§9.3) reads
+it in any conversation under review. Anything else is `404 not-found`. A turn of a branch may name an
+attachment of a conversation it is made from, the way an edited or retried message names the original's;
+the attachment stays tied to that conversation. An attachment lasts as long as the turn that carried it: a hidden conversation keeps
 its turns, and so its attachments. An upload no turn named is removed after
 `Harness:Attachments:UnusedRetention` (an hour). They are kept in the conversation database.
 

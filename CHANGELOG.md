@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.22.1
+
+- **A branch uses and reads the attachments of the conversations it is made from.** A turn of a branch may
+  name an attachment tied to an ancestor, which stays tied to its home, and the person's and the review's
+  attachment routes read it in the branch. The owner check stays; a conversation that is not a branch of the
+  attachment's home is refused (`400` on a turn, `404` on a read).
+- On `TheKrystalShip.Llm` 4.23.0.
+
+## TheKrystalShip.Llm 4.23.0
+
+- `IConversationStore.ListAncestorsAsync`; `IAttachmentStore.ClaimAsync` takes the conversations the
+  claimant is made from and answers an attachment tied to one of them as it is.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.31
 
 - **The relay passes `POST /conversations/{id}/branches` through**, and the browser stream's

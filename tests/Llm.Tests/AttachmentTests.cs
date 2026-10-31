@@ -55,7 +55,7 @@ public sealed class AttachmentTests : IDisposable
         await store.SaveAsync(TestTurns.Plugin, Owner, Image("a"), [1, 2, 3]);
         await store.SaveAsync(TestTurns.Plugin, Owner, Text("b"), Encoding.UTF8.GetBytes("port=1"));
 
-        var claimed = await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["b", "a"]);
+        var claimed = await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["b", "a"], []);
 
         claimed!.Select(a => a.Attachment.Id).Should().Equal("b", "a");
         claimed!.Should().OnlyContain(a => a.ConversationId == Conversation);
@@ -68,9 +68,9 @@ public sealed class AttachmentTests : IDisposable
     {
         var store = Open();
         await store.SaveAsync(TestTurns.Plugin, Owner, Image("a"), [1]);
-        await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a"]);
+        await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a"], []);
 
-        var again = await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a"]);
+        var again = await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a"], []);
 
         again!.Single().Attachment.Id.Should().Be("a");
     }
@@ -81,12 +81,27 @@ public sealed class AttachmentTests : IDisposable
         var store = Open();
         await store.SaveAsync(TestTurns.Plugin, Owner, Image("a"), [1]);
         await store.SaveAsync(TestTurns.Plugin, Owner, Image("b"), [2]);
-        await store.ClaimAsync(TestTurns.Plugin, Owner, "alice:other", ["b"]);
+        await store.ClaimAsync(TestTurns.Plugin, Owner, "alice:other", ["b"], []);
 
-        (await store.ClaimAsync(TestTurns.Plugin, "bob", "bob:c1", ["a"])).Should().BeNull();
-        (await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a", "b"])).Should().BeNull();
-        (await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a", "nope"])).Should().BeNull();
+        (await store.ClaimAsync(TestTurns.Plugin, "bob", "bob:c1", ["a"], [])).Should().BeNull();
+        (await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a", "b"], [])).Should().BeNull();
+        (await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a", "nope"], [])).Should().BeNull();
         (await store.GetAsync(TestTurns.Plugin, "a"))!.ConversationId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AClaim_OfWhatAConversationItIsMadeFromCarries_AnswersItStillTiedToItsHome()
+    {
+        var store = Open();
+        await store.SaveAsync(TestTurns.Plugin, Owner, Image("a"), [1]);
+        await store.ClaimAsync(TestTurns.Plugin, Owner, "alice:parent", ["a"], []);
+
+        (await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a"], [])).Should().BeNull();
+        var claimed = await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["a"], ["alice:parent"]);
+
+        claimed!.Single().ConversationId.Should().Be("alice:parent");
+        (await store.GetAsync(TestTurns.Plugin, "a"))!.ConversationId.Should().Be("alice:parent");
+        (await store.ClaimAsync(TestTurns.Plugin, "bob", "bob:c1", ["a"], ["alice:parent"])).Should().BeNull("the owner check stays");
     }
 
     [Fact]
@@ -104,7 +119,7 @@ public sealed class AttachmentTests : IDisposable
         var store = Open();
         await store.SaveAsync(TestTurns.Plugin, Owner, Image("unused"), [1]);
         await store.SaveAsync(TestTurns.Plugin, Owner, Image("used"), [2]);
-        await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["used"]);
+        await store.ClaimAsync(TestTurns.Plugin, Owner, Conversation, ["used"], []);
 
         (await store.RemoveUnusedAsync(DateTimeOffset.UtcNow.AddHours(-1))).Should().Be(0);
         (await store.RemoveUnusedAsync(DateTimeOffset.UtcNow.AddMinutes(1))).Should().Be(1);

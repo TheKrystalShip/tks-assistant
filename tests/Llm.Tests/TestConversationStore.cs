@@ -242,6 +242,10 @@ internal sealed class TestConversationStore : IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Task.FromResult<BranchSource?>(null);
 
+    public Task<IReadOnlyList<string>> ListAncestorsAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
+
     public Task<IReadOnlyList<BranchListing>> ListBranchesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<BranchListing>>([]);

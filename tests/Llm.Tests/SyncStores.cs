@@ -49,6 +49,9 @@ internal sealed class SyncConversationStore(IConversationStore store, string plu
     public BranchSource? GetBranchSource(string conversationId) =>
         store.GetBranchSourceAsync(plugin, conversationId).GetAwaiter().GetResult();
 
+    public IReadOnlyList<string> ListAncestors(string conversationId) =>
+        store.ListAncestorsAsync(plugin, conversationId).GetAwaiter().GetResult();
+
     public IReadOnlyList<BranchListing> ListBranches(string conversationId) =>
         store.ListBranchesAsync(plugin, conversationId).GetAwaiter().GetResult();
 

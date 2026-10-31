@@ -150,6 +150,7 @@ internal static class HarnessEndpoints
         [FromServices] ProfileRegistry registry,
         [FromServices] TurnManager turns,
         [FromServices] IAttachmentStore attachments,
+        [FromServices] IConversationStore conversations,
         [FromServices] ILlmImageInput images,
         [FromServices] TokenCalibration calibration,
         [FromServices] IOptions<HarnessOptions> options)
@@ -171,7 +172,7 @@ internal static class HarnessEndpoints
                 return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
 
             var (attached, refusal) = await AttachmentAdmission.ClaimAsync(
-                plugin, request, attachments, images, calibration, options.Value.Attachments, http.RequestAborted);
+                plugin, request, attachments, conversations, images, calibration, options.Value.Attachments, http.RequestAborted);
             if (refusal is not null)
                 return refusal;
 

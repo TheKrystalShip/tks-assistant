@@ -239,6 +239,13 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The conversations <paramref name="conversationId"/> is made from, nearest first: its parent, the
+    /// parent's parent, and so on. Empty when it is not a branch.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListAncestorsAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// The branches made from <paramref name="conversationId"/> that hold a turn of their own and are not
     /// deleted, oldest first.
     /// </summary>

@@ -26,11 +26,13 @@ public interface IAttachmentStore
     /// Ties the attachments <paramref name="ids"/> to <paramref name="conversationId"/> and answers them in
     /// that order. Null when any of them is not <paramref name="owner"/>'s or is tied to another
     /// conversation, in which case none is tied. One already tied to this conversation is answered again,
-    /// so a turn sent once more names what it named before.
+    /// so a turn sent once more names what it named before. One tied to a conversation in
+    /// <paramref name="inherited"/> (the ones a branch is made from) is answered as it is, still tied to its
+    /// home.
     /// </summary>
     Task<IReadOnlyList<StoredAttachment>?> ClaimAsync(
         string plugin, string owner, string conversationId, IReadOnlyList<string> ids,
-        CancellationToken cancellationToken = default);
+        IReadOnlyCollection<string> inherited, CancellationToken cancellationToken = default);
 
     /// <summary>Removes every upload uploaded before <paramref name="before"/> that no turn named; answers how many.</summary>
     Task<int> RemoveUnusedAsync(DateTimeOffset before, CancellationToken cancellationToken = default);

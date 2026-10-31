@@ -237,6 +237,87 @@ public sealed class AttachmentRouteTests
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    private static async Task<long> BranchFromAsync(HarnessFixture fx, string from, string id, string subject = Subject)
+    {
+        var history = JsonDocument.Parse(await fx.Client().GetStringAsync($"/people/{subject}/conversations/{from}")).RootElement;
+        var cut = history.GetProperty("entries")[0].GetProperty("recordId").GetInt64();
+        using var response = await fx.Client().PostAsJsonAsync(
+            HarnessRoutes.Branches(subject, from),
+            new BranchConversationRequest { ConversationId = id, ThroughRecordId = cut },
+            AgentContractsJsonContext.Default.BranchConversationRequest);
+        response.EnsureSuccessStatusCode();
+        return cut;
+    }
+
+    [Fact]
+    public async Task A_branch_turn_may_name_an_attachment_of_the_conversation_it_is_made_from_and_the_model_reads_it()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var picture = await UploadedAsync(fx, Png(), "console.png");
+        fx.Scheduler.Enqueue(Steps.Say("ok"));
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
+            await first.ReadToEndAsync();
+        await BranchFromAsync(fx, "c1", "b1");
+        fx.Scheduler.Enqueue(Steps.Say("still a console."));
+
+        await using var again = await fx.OpenTurnAsync(
+            hash, messageId: "m2", prompt: "look again", conversation: "b1", shape: r => r.Attachments = [picture.Id]);
+        await again.ReadToEndAsync();
+
+        again.Status.Should().Be(HttpStatusCode.OK);
+        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images
+            .Should().ContainSingle().Which.Name.Should().Be("console.png");
+        var kept = JsonDocument.Parse(await fx.Client().GetStringAsync($"/people/{Subject}/conversations/b1")).RootElement
+            .GetProperty("entries")[1].GetProperty("turn").GetProperty("attachments");
+        kept[0].GetProperty("id").GetString().Should().Be(picture.Id);
+        (await fx.Client().GetAsync($"/people/{Subject}/conversations/c1/attachments/{picture.Id}")).StatusCode
+            .Should().Be(HttpStatusCode.OK, "it stays tied to its home");
+    }
+
+    [Fact]
+    public async Task A_branch_reads_an_inherited_attachment_and_a_stranger_conversation_does_not()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var picture = await UploadedAsync(fx, Png(), "console.png");
+        fx.Scheduler.Enqueue(Steps.Say("ok"), Steps.Say("ok"), Steps.Say("ok"));
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
+            await first.ReadToEndAsync();
+        await BranchFromAsync(fx, "c1", "b1");
+        await BranchFromAsync(fx, "b1", "bb1");
+        await using (var other = await fx.OpenTurnAsync(hash, messageId: "m9", prompt: "unrelated", conversation: "c9"))
+            await other.ReadToEndAsync();
+
+        foreach (var route in new[] { "people", "review/people" })
+        {
+            foreach (var id in new[] { "c1", "b1", "bb1" })
+                (await fx.Client().GetAsync($"/{route}/{Subject}/conversations/{id}/attachments/{picture.Id}")).StatusCode
+                    .Should().Be(HttpStatusCode.OK, $"{route} {id}");
+            (await fx.Client().GetAsync($"/{route}/{Subject}/conversations/c9/attachments/{picture.Id}")).StatusCode
+                .Should().Be(HttpStatusCode.NotFound, $"{route} c9");
+        }
+
+        (await fx.Client().GetAsync($"/people/user-2/conversations/b1/attachments/{picture.Id}")).StatusCode
+            .Should().Be(HttpStatusCode.NotFound, "the owner check stays");
+    }
+
+    [Fact]
+    public async Task A_conversation_that_is_not_a_branch_of_the_attachments_home_cannot_name_it()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var picture = await UploadedAsync(fx, Png(), "console.png");
+        fx.Scheduler.Enqueue(Steps.Say("ok"));
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
+            await first.ReadToEndAsync();
+
+        await using var stranger = await fx.OpenTurnAsync(
+            hash, messageId: "m2", conversation: "c2", shape: r => r.Attachments = [picture.Id]);
+
+        stranger.Status.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task A_turn_naming_another_persons_upload_is_refused()
     {

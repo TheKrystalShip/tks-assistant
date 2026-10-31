@@ -267,6 +267,10 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => OriginOf(Required(plugin), conversationId));
 
+    public Task<IReadOnlyList<string>> ListAncestorsAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListAncestors(Required(plugin), conversationId));
+
     public Task<IReadOnlyList<BranchListing>> ListBranchesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => ListBranches(Required(plugin), conversationId));
@@ -950,7 +954,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
 
     public Task<IReadOnlyList<StoredAttachment>?> ClaimAsync(
         string plugin, string owner, string conversationId, IReadOnlyList<string> ids,
-        CancellationToken cancellationToken = default) =>
+        IReadOnlyCollection<string> inherited, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () =>
         {
             Required(plugin);
@@ -961,7 +965,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 {
                     if (ReadAttachment(plugin, id) is not { } stored
                         || stored.Owner != owner
-                        || (stored.ConversationId is { } tied && tied != conversationId))
+                        || (stored.ConversationId is { } tied && tied != conversationId && !inherited.Contains(tied)))
                         return (IReadOnlyList<StoredAttachment>?)null;
                     found.Add(stored);
                 }
@@ -981,7 +985,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 }
 
                 transaction.Commit();
-                return found.Select(a => a with { ConversationId = conversationId }).ToList();
+                return found.Select(a => a.ConversationId is null ? a with { ConversationId = conversationId } : a).ToList();
             }
         });
 
@@ -1251,6 +1255,19 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         cmd.Parameters.AddWithValue("$upTo", upTo is { } cut ? cut : DBNull.Value);
         cmd.Parameters.AddWithValue("$handle", handle);
         return cmd.ExecuteScalar() is not null;
+    }
+
+    private IReadOnlyList<string> ListAncestors(string plugin, string conversationId)
+    {
+        using var connection = Open();
+        var ancestors = new List<string>();
+        for (var next = ReadBranch(connection, plugin, conversationId); next is not null && !ancestors.Contains(next.Parent);)
+        {
+            ancestors.Add(next.Parent);
+            next = ReadBranch(connection, plugin, next.Parent);
+        }
+
+        return ancestors;
     }
 
     private BranchOutcome CreateBranch(string plugin, string parentId, string branchId, long? throughRecordId)

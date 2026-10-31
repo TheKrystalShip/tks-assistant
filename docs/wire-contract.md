@@ -214,8 +214,9 @@ upload is `413 attachment-refused`. `name` is the file's name as the person's de
 what the model and the transcript call it.
 
 **A turn names its uploads.** An upload is the caller's alone, and once a turn names it, it belongs to
-that turn's conversation. A turn that names an id that is not the caller's upload, one of another
-conversation, or one twice is `400 bad-request`; one whose files together are more than a message
+that turn's conversation. A turn of a branch (§4.1) may name an upload of a conversation it is made from,
+which stays tied to that conversation. A turn that names an id that is not the caller's upload, one of
+another conversation, or one twice is `400 bad-request`; one whose files together are more than a message
 carries is `400 attachment-refused`. Nothing is taken from a refused turn, so its uploads can be sent
 again. A message may be its attachments alone. An upload no turn names is removed after an hour.
 
@@ -224,7 +225,8 @@ turn stays in view while the conversation's context holds it; past that, the mod
 attached and is no longer shown, so it asks for it again rather than describing it.
 
 **Reading one back.** The history lists each turn's attachments (§4), and the route above reads one for
-the caller in the conversation a turn of which carried it; anything else is `404 not-found`. The answer
+the caller in the conversation a turn of which carried it, or in a branch made from that conversation;
+anything else is `404 not-found`. The answer
 never changes under its address and is cached as `private, immutable`; a text file is
 `text/plain; charset=utf-8`. The route takes the caller's credential like any other, so a browser
 fetches it and shows the result, rather than pointing an `<img>` at it.

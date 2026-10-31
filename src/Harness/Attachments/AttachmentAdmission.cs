@@ -22,6 +22,7 @@ internal static class AttachmentAdmission
         string plugin,
         TurnRequest request,
         IAttachmentStore store,
+        IConversationStore conversations,
         ILlmImageInput images,
         TokenCalibration calibration,
         AttachmentOptions limits,
@@ -36,11 +37,13 @@ internal static class AttachmentAdmission
 
         var owner = ConversationKeys.ScopeOf(request.Person.Subject);
         var conversation = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
+        // A branch may use what the conversations it is made from carry.
+        var inherited = await conversations.ListAncestorsAsync(plugin, conversation, cancellationToken);
         var found = new List<StoredAttachment>(ids.Count);
         foreach (var id in ids)
         {
             var stored = await store.GetAsync(plugin, id, cancellationToken);
-            if (stored is null || stored.Owner != owner || (stored.ConversationId is { } tied && tied != conversation))
+            if (stored is null || stored.Owner != owner || (stored.ConversationId is { } tied && tied != conversation && !inherited.Contains(tied)))
                 return ([], HarnessEndpoints.Refusal(
                     StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                     $"attachment {id} is not an upload of this person's, or belongs to another conversation"));
@@ -59,7 +62,7 @@ internal static class AttachmentAdmission
         if (textTokens > limits.MaxTextTokens)
             return ([], Refused(AttachmentIntake.TooLong("The files of this message", textTokens, limits.MaxTextTokens)));
 
-        var claimed = await store.ClaimAsync(plugin, owner, conversation, ids, cancellationToken);
+        var claimed = await store.ClaimAsync(plugin, owner, conversation, ids, inherited, cancellationToken);
         return claimed is null
             ? ([], HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "an attachment was claimed by another conversation meanwhile"))

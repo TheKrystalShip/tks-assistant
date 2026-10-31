@@ -269,6 +269,18 @@ public sealed class BranchStoreTests : IDisposable
     }
 
     [Fact]
+    public void The_ancestors_of_a_branch_are_its_parent_then_the_parents_parent()
+    {
+        var one = Say("a", "one");
+        _store.CreateBranch("a", "b", one);
+        var two = Say("b", "two");
+        _store.CreateBranch("b", "c", two);
+
+        _store.ListAncestors("c").Should().Equal("b", "a");
+        _store.ListAncestors("a").Should().BeEmpty();
+    }
+
+    [Fact]
     public void The_branches_of_a_conversation_come_oldest_first_with_their_cuts()
     {
         var one = Say("a", "one");
