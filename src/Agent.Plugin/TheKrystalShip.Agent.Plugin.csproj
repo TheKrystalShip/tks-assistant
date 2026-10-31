@@ -14,7 +14,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Plugin</PackageId>
-    <Version>1.0.0-dev.29</Version>
+    <Version>1.0.0-dev.30</Version>
     <Authors>Heisenberg</Authors>
     <Description>The framework a product is a plugin of the assistant harness with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the build), guards and speech declared on the builder, the host (settings, logging, options, health, relayed routes), the profile registered and kept registered, tuning mode, and the routes a plugin's people call, relayed to the harness.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

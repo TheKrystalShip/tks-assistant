@@ -21,6 +21,18 @@ public sealed class StagedRun
     }
 
     /// <summary>
+    /// A run for a plugin's own tests: what a tool's <see cref="IChangeTool.WriteAsync"/> or
+    /// <see cref="IChangeTool.ReverseAsync"/> receives when <paramref name="person"/> decides, so a test can
+    /// write an edit or reverse a change from its stored payload alone, as a plugin that restarted does.
+    /// Progress reports go to <paramref name="onProgress"/>, and are dropped when it is absent.
+    /// </summary>
+    public static StagedRun ForTesting(
+        PluginPerson person, string conversationId = "test-conversation", string handle = "test-handle",
+        Func<string, Task>? onProgress = null, CancellationToken cancellationToken = default) =>
+        new(person, person, conversationId, handle, fromNotification: false,
+            text => onProgress?.Invoke(text) ?? Task.CompletedTask, cancellationToken);
+
+    /// <summary>
     /// The person who confirmed, as the plugin resolved them at that moment, so a grant removed since
     /// the action was staged is gone here. When <see cref="FromNotification"/> is set no session was
     /// presented and this is the person as they were when the action was staged.

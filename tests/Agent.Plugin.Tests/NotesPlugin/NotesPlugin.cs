@@ -52,7 +52,7 @@ public sealed record NoteEdit(int Index, string Before, string After);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(NoteCard))]
 [JsonSerializable(typeof(NoteEdit))]
-internal sealed partial class NotesJson : JsonSerializerContext;
+public sealed partial class NotesJson : JsonSerializerContext;
 
 /// <summary>The plugin's own sign-in: a test header stands where a real plugin checks its session.</summary>
 public sealed class HeaderPeople : IPluginPeople

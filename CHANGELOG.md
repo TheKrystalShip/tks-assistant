@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.30
+
+- **`StagedRun.ForTesting(person)`**: a plugin's test writes an edit or reverses a change from its stored
+  payload alone, through the tool's `IChangeTool`, as a plugin that restarted does.
+
 ## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.14
 
 - An edit counts as a change: `expect.changed` matches a tool that prepared an edit or made a change, and

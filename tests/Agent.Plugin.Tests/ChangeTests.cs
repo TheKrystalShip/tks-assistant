@@ -219,3 +219,21 @@ public class ChangeTests
 
 [System.Text.Json.Serialization.JsonSerializable(typeof(string))]
 internal sealed partial class NotesStringJson : System.Text.Json.Serialization.JsonSerializerContext;
+
+/// <summary>A plugin's test writes an edit from its stored payload alone, with no instance that made it.</summary>
+public class ChangeTestingTests
+{
+    [Fact]
+    public async Task A_fresh_tool_writes_an_edit_from_its_payload_alone()
+    {
+        var book = new Notes.NoteBook();
+        book.Add("u1", "call mum");
+        IChangeTool tool = new Notes.EditNote(book);
+        var payload = JsonSerializer.SerializeToElement(new Notes.NoteEdit(0, "call mum", "call dad"), Notes.NotesJson.Default.NoteEdit);
+
+        var result = await tool.WriteAsync(payload, StagedRun.ForTesting(new PluginPerson("u1", "Una", new Notes.NotesPrincipal(true))));
+
+        result.Success.Should().BeTrue();
+        book.Of("u1").Should().Equal("call dad");
+    }
+}

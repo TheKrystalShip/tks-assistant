@@ -107,6 +107,8 @@ A tool that takes nothing uses `NoArguments`.
     the plugin restarted. Each `ChangeEdit { Path, Before, After }` is the whole text before and after,
     `Path` being what the person knows it as (for a game server, the file relative to the server's
     directory); the person is shown the diff.
+  - A test writes or reverses from a payload alone, as a restarted plugin does, through the tool's
+    `IChangeTool` with `StagedRun.ForTesting(person)`.
   - `call.HeldEditsAsync()` lists the conversation's undecided edits and changes, oldest first, with their
     payloads; a tool that reads what an edit touches applies them, so the model sees its edits in place.
   - Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
