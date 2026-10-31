@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.14
+
+- An edit counts as a change: `expect.changed` matches a tool that prepared an edit or made a change, and
+  `staged` and `noProposal` count neither.
+
 ## TheKrystalShip.Harness 1.21.0
 
 - **An edit, beside a change and a proposal**: a `reversible` tool's result may carry an edit (`kind:

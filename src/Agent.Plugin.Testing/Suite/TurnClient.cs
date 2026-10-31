@@ -30,8 +30,8 @@ public sealed class ToolCallRecord
 
 public sealed record ProposalRecord(string Tool, string Handle, string Verb, string Subject, string Summary, string Kind = "proposal")
 {
-    /// <summary>Whether a tool made this change, rather than proposing an action.</summary>
-    public bool IsChange => Kind == "change";
+    /// <summary>Whether a tool made this change or edit, which the person keeps or undoes, rather than proposing an action.</summary>
+    public bool IsChange => Kind is "change" or "edit";
 }
 
 /// <summary>Everything one turn of a case produced.</summary>
