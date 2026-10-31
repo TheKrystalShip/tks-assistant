@@ -33,7 +33,7 @@ public sealed class DeferredOffer
     private DeferredOffer(string verbs)
     {
         // "Would you like me to do that?" offers whatever the reply named before it.
-        var verb = "(?:" + string.Join('|', Forms(verbs + "|propose")) + @"|do[ ](?:that|it|this|so)|go[ ]ahead)\b";
+        var verb = "(?:" + string.Join('|', Forms(verbs + "|propose")) + @"|do[ ](?:that|it|this|so)|go[ ]ahead|proceed)\b";
         _offer = new Regex(
             @"\b(?:would you like me to|do you want me to|want me to|shall I|should I)\s+" + Between + verb
             + @"|\bif you(?:'d|\s+would)?\s+(?:like|want)(?:\s+me\s+to)?[^.?!\n]*?\bI(?:'ll|\s+will|\s+can|\s+could)\s+" + Between + verb

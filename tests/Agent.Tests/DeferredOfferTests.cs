@@ -24,6 +24,7 @@ public sealed class DeferredOfferTests
     [InlineData("Do you want me to try stopping it first?")]
     [InlineData("I can change this to a higher value in the configuration; would you like me to do that?")]
     [InlineData("Shall I go ahead?")]
+    [InlineData("I propose adding -datapath to the executable_arguments setting. Shall I proceed with this change?")]
     public void An_offer_to_act_is_found(string reply) =>
         Offer.In(reply).Should().NotBeNull();
 

@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.18.0
+
+- On `TheKrystalShip.Agent` 4.6.0.
+
+## TheKrystalShip.Agent 4.6.0
+
+- **"Shall I proceed?" is an offer.** `DeferredOffer` counts "proceed" beside "go ahead" and "do that",
+  as a verb that offers whatever the reply described before it.
+
 ## TheKrystalShip.Harness 1.17.0
 
 - On `TheKrystalShip.Llm` 4.18.0: a generation whose reasoning repeats one short piece is stopped within a
