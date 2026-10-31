@@ -114,9 +114,11 @@ public class HostTests
     [Fact]
     public void The_listen_address_is_the_address_the_host_serves()
     {
-        var builder = AssistantPlugin.CreateBuilder(["--Assistant:Listen=http://127.0.0.1:8191"], "bare");
+        var builder = AssistantPlugin.CreateBuilder(["--Assistant:Listen=http://127.0.0.1:8191", "--Assistant:PluginKey=k"], "bare");
 
-        builder.Configuration["Kestrel:Endpoints:Http:Url"].Should().Be("http://127.0.0.1:8191");
+        using var app = builder.Build();
+
+        app.Configuration["Kestrel:Endpoints:Http:Url"].Should().Be("http://127.0.0.1:8191");
     }
 
     [Fact]

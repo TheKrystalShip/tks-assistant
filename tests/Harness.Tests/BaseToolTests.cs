@@ -124,6 +124,19 @@ public class BaseToolTests
             BaseTools.ReservedNames.Should().Contain(name);
     }
 
+    [Fact]
+    public void The_reserved_names_are_every_tool_the_harness_runs_itself_and_no_other()
+    {
+        string[] runs =
+        [
+            BaseTools.Remember, BaseTools.Recall, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
+            BaseTools.AskQuestion, BaseTools.ToolSearch, BaseTools.ToolDescribe, TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",
+        ];
+
+        ReservedToolNames.All.Should().BeEquivalentTo(runs);
+        BaseTools.ReservedNames.Should().BeEquivalentTo(runs);
+    }
+
     // ---- the lookup ---------------------------------------------------------------------------
 
     [Fact]

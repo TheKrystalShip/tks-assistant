@@ -79,6 +79,8 @@ internal sealed class PluginFixture : IAsyncDisposable
 
     private readonly bool _extraTools;
 
+    private readonly Action<WebApplication>? _pluginRoutes;
+
     private readonly WebApplication _harness;
 
     public PluginFixture(
@@ -86,8 +88,10 @@ internal sealed class PluginFixture : IAsyncDisposable
         Action<IServiceCollection>? services = null,
         IReadOnlyDictionary<string, string?>? harnessSettings = null,
         FakeSpeechBackend? speech = null,
-        Action<WebApplication>? harnessRoutes = null)
+        Action<WebApplication>? harnessRoutes = null,
+        Action<WebApplication>? pluginRoutes = null)
     {
+        _pluginRoutes = pluginRoutes;
         Speech = speech;
         Root = Path.Combine(Path.GetTempPath(), "plugin-" + Guid.NewGuid().ToString("N"));
         var prompts = Path.Combine(Root, "prompts");
@@ -163,7 +167,7 @@ internal sealed class PluginFixture : IAsyncDisposable
 
     private WebApplication BuildPlugin(Action<IServiceCollection>? services)
     {
-        return NotesPlugin.Build([], builder =>
+        var app = NotesPlugin.Build([], builder =>
         {
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
@@ -196,6 +200,8 @@ internal sealed class PluginFixture : IAsyncDisposable
                 declarations.Tools.AddRange(ExtraTools);
             }
         });
+        _pluginRoutes?.Invoke(app);
+        return app;
     }
 
     public string Root { get; }

@@ -32,6 +32,14 @@ public interface IAssistantPluginBuilder
     IAssistantPluginBuilder AddPeople<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPeople>()
         where TPeople : class, IPluginPeople;
 
+    /// <summary>
+    /// Registers the person's name and, when their time zone's clock is not the host's, the time it is for them
+    /// as the context blocks sent with each turn (<see cref="PersonTurnContext"/>). A plugin with more to say
+    /// about the person writes its own <see cref="IPluginTurnContext"/> and starts from
+    /// <see cref="PersonTurnContext.Blocks"/>.
+    /// </summary>
+    IAssistantPluginBuilder AddPersonContext();
+
     /// <summary>Registers the live context blocks sent with each turn.</summary>
     IAssistantPluginBuilder AddTurnContext<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TContext>()
         where TContext : class, IPluginTurnContext;
@@ -46,6 +54,12 @@ public interface IAssistantPluginBuilder
     /// </summary>
     IAssistantPluginBuilder AddReviewAccess<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TAccess>()
         where TAccess : class, IPluginReviewAccess;
+
+    /// <summary>
+    /// Registers who may review conversations across people as whoever holds <paramref name="action"/>: a
+    /// person signed in by <c>AddTksAuthPeople</c> whose token lists it.
+    /// </summary>
+    IAssistantPluginBuilder AddReviewAccess(string action);
 
     /// <summary>
     /// Registers a tool handler together with its catalog entry. Written by the generator's
@@ -245,6 +259,18 @@ public static class PluginServiceCollectionExtensions
         public IAssistantPluginBuilder AddTool(string name, Func<JsonElement, PluginToolContext, ValueTask<PluginToolResult>> run)
         {
             services.AddSingleton<IPluginTool>(new DelegatePluginTool(name, run));
+            return this;
+        }
+
+        public IAssistantPluginBuilder AddPersonContext()
+        {
+            services.AddSingleton<IPluginTurnContext, PersonTurnContext>();
+            return this;
+        }
+
+        public IAssistantPluginBuilder AddReviewAccess(string action)
+        {
+            services.AddSingleton<IPluginReviewAccess>(new ActionReviewAccess(action));
             return this;
         }
 

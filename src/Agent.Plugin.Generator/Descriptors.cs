@@ -51,4 +51,9 @@ internal static class Descriptors
         "TKSAT009", "A tool's title names an argument the tool does not take",
         "The title of the tool {0} names '{1}', which is not an argument the model writes for it",
         Category, DiagnosticSeverity.Error, true);
+
+    public static readonly DiagnosticDescriptor ReservedName = new DiagnosticDescriptor(
+        "TKSAT010", "A tool takes a name the harness keeps for itself",
+        "The tool {0} is named '{1}', which the harness reserves; the harness would refuse the profile",
+        Category, DiagnosticSeverity.Error, true);
 }

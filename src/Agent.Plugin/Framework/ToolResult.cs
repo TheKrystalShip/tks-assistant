@@ -45,6 +45,12 @@ public sealed record ToolResult
     /// <summary>This result, with <paramref name="outcome"/> as the line the person's surface shows beside the call.</summary>
     public ToolResult Showing(string? outcome) => this with { Outcome = outcome };
 
+    /// <summary>
+    /// This result, showing a count as <see cref="Outcomes.Count"/> words it: <c>no films</c>, <c>1 film</c>,
+    /// <c>3 films</c>.
+    /// </summary>
+    public ToolResult Showing(int count, string one, string? many = null) => Showing(Outcomes.Count(count, one, many));
+
     internal PluginToolResult ToWire(CardSerializer? cards) => new()
     {
         Text = Text,
@@ -61,4 +67,23 @@ public sealed record ToolResult
                 .Serialize(card),
         },
     };
+}
+
+/// <summary>The words of the one line a surface shows beside a call, for what a call counted.</summary>
+public static class Outcomes
+{
+    /// <summary>
+    /// <c>no films</c>, <c>1 film</c>, <c>3 films</c>. <paramref name="many"/> is the plural when it is not
+    /// <paramref name="one"/> and an <c>s</c>.
+    /// </summary>
+    public static string Count(int count, string one, string? many = null) => count switch
+    {
+        0 => "no " + (many ?? one + "s"),
+        1 => "1 " + one,
+        _ => $"{count} {many ?? one + "s"}",
+    };
+
+    /// <summary>A count that is shown even when it is zero: <c>0 minutes</c>, <c>1 minute</c>, <c>3 minutes</c>.</summary>
+    public static string Number(int count, string one, string? many = null) =>
+        count == 1 ? "1 " + one : $"{count} {many ?? one + "s"}";
 }

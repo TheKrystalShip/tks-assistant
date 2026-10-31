@@ -160,12 +160,26 @@ o.Specialise = (read, http) => new Caller(read, http.Request.Headers["X-Time-Zon
 
 A product that admits people some other way implements `IPluginPeople` and registers it with `AddPeople<T>()`.
 
+- **The person's time zone.** The browser names it on every call as `X-Time-Zone`. `TksPrincipal.TimeZone`
+  holds it when this host knows the zone (`ReadTimeZone`, on by default), and `ZoneOr(fallback)` is the
+  `TimeZoneInfo`. `builder.Plugin.AddPersonContext()` sends the person's name with every turn and, when
+  their zone's clock is not the host's, the time it is for them (`PersonTurnContext`); a plugin with more to
+  say writes its own `IPluginTurnContext` and starts from `PersonTurnContext.Blocks(person, clock)`.
+- **Who reviews.** Review across people answers `403` to everybody until the plugin says who may:
+  `builder.Plugin.AddReviewAccess("galley:conversations.review")` admits whoever's token lists the action.
+  A plugin with a rule of its own implements `IPluginReviewAccess`.
+- **Routes of the plugin's own.** `app.MapGet(...).RequireSignedIn()` answers `401`, `403` and `502` as the
+  relayed routes do and gives the handler `http.SignedInPerson()`; `RequireSignedIn("notes:admin")` also
+  requires the action and carries `RequiredActionMetadata`, which a manifest of the plugin's gated routes
+  is read from. `principal.ActionsIn("assistant:")` lists the token's actions in a namespace.
+
 ### Results and cards
 
 - `ToolResult.Ok(text, card)` and `ToolResult.Error(text)`; `.Ending()` ends the turn after the round.
 - `.Showing(outcome)` gives the call one line the person's surface shows beside its title for what came
   of it (`"3 matches"`, `"stopped since 14:02"`). The model never reads it, so it says nothing the text
-  does not.
+  does not. `.Showing(count, "film")` words a count (`no films`, `1 film`, `3 films`; a third argument gives
+  an irregular plural), and `Outcomes.Number(n, "minute")` shows the zero (`0 minutes`).
 - `Facts` writes the facts of a result one per line, with a value that was not measured written as
   `unknown`, never as zero or blank: `new Facts().Line("CPU", reading.Cpu, "%").Line("Players", count)`.
   `ToolResult.Ok(facts)` takes it.
@@ -215,6 +229,13 @@ app.Run();
 `Listen` (the address the host serves) and the `Push` subsection. `PublicBaseUrl` is the address a browser
 reaches the plugin's routes at, prefix included; the notification buttons post to it, and blank sends none.
 
+A plugin that keeps no state and tells nobody anything says so once: `builder.KeepsNoState()` blanks
+`DataDirectory` and turns `Push.Enabled` off whatever the configuration says. A notification needs a
+`DataDirectory` and `Push.Enabled`, so a plugin that sets neither keeps and pushes nothing.
+
+`Assistant:Listen` is read when `builder.Build()` runs, after every configuration source the plugin added,
+and becomes the address the host serves; a plugin copies nothing of it.
+
 `MapAssistantPlugin(prefix)` maps the relayed routes and `GET /health`: `{ "status": "ok", "registered": true, "profile": "<hash>" }`, where
 `registered` is whether the harness holds the plugin's profile. A plugin that puts its own middleware in
 front (sign-in, CORS) adds it before this call.
@@ -236,6 +257,8 @@ beside the binary, where the plugin reads it from, and hands the skills to the g
 | `TKSAT006` | an argument has a type that cannot be read from JSON |
 | `TKSAT007` | a skill's `allowed-tools` names a tool the project does not declare |
 | `TKSAT008` | two arguments of a tool are written the same way by the model |
+| `TKSAT009` | a tool's title names an argument the tool does not take |
+| `TKSAT010` | a tool takes a name the harness keeps for itself (`ReservedToolNames.All` in the contract package) |
 
 `AddGeneratedTools()` registers every tool declared in the project's assembly.
 
@@ -257,6 +280,14 @@ description, a guard) is a build. `TuneFrom` is unset in production.
 - **Upstream HTTP recorded and replayed.** `client.RecordTo(path)` (in the plugin package) appends every
   answer an `HttpClient` receives to a recording; `ReplayHandler` answers from it, or from answers written
   down, and answers `404` to a question it was not given.
+- **The profile stays what was signed off.** `ProfileConformance.Assert(profile, "baseline/profile.json")`
+  compares the composed profile with the committed baseline part by part (id, prompt, each skill, each tool,
+  guards, speech, order) and names what changed, and holds every tool to the shape a model needs: a name in
+  the catalog's form, a description, an object schema whose required parameters are declared and whose
+  parameters are typed and described, a known class, no reserved name (`RequireTitles` asks for titles). The
+  profile comes from `SuiteProfile.Compose(Program.Build)`, which builds the host and never starts it.
+  `TKS_UPDATE_PROFILE_BASELINE=1` writes the baseline for the run that signs a change off.
+- **What a write sent.** `ReplayHandler.Sent` holds every request with its method, target, bearer and body.
 - **The suite.** Cases are data: a file holds one case or `{ "cases": [...] }`, with comments and
   trailing commas allowed and an unknown key failing the load.
 
@@ -274,7 +305,11 @@ description, a guard) is a build. `TuneFrom` is unset in production.
   `person`, `world` and a turn's `before` are the plugin's own and reach its setup untouched.
 
   A plugin's suite program builds a `SuiteSetup` (how a case is opened against the plugin, the profile,
-  the checks that apply to every turn) and calls `SuiteCommand.RunAsync`. The run drives the plugin's own
+  the checks that apply to every turn) and calls `SuiteCommand.RunAsync`. `SuiteCaseHost.WithBearerFile(client,
+  "PLUGIN_TOKEN_FILE", "a Cinema access token")` signs every request in with the token in the file a variable
+  names. `FabricationCheck.Universal` is the check that every number in a reply appears in a tool result, the
+  person's words, the arguments the model sent or the turn's context (`FabricationCheck.Check(turn, context)`
+  takes the context blocks' text). The run drives the plugin's own
   turn route against a live harness and writes `report.md` (pass rate, tool-choice accuracy, median and p90
   turn time, prompt tokens), `summary.json` and a transcript per case.
 

@@ -55,6 +55,8 @@ public sealed class ToolGenerator : IIncrementalGenerator
         {
             if (!ToolName.IsMatch(tool.Name))
                 problems[tool].Add(Diagnostic.Create(Descriptors.BadName, tool.NameLocation, tool.Name));
+            if (TheKrystalShip.Agent.Contracts.ReservedToolNames.Contains(tool.Name))
+                problems[tool].Add(Diagnostic.Create(Descriptors.ReservedName, tool.NameLocation, tool.TypeName, tool.Name));
             if (string.IsNullOrWhiteSpace(tool.Description))
                 problems[tool].Add(Diagnostic.Create(Descriptors.MissingDescription, tool.Location, tool.Name.Length > 0 ? tool.Name : tool.TypeName));
         }

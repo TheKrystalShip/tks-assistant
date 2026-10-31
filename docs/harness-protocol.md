@@ -144,7 +144,7 @@ Schemas and their classes and limits, its skills, the data the reply guards need
 - A `speech.voice` the speech daemon does not list is refused while the daemon's list can be read; when
   it cannot be read, or the host has no daemon, the voice is accepted.
 - It is validated (`ProfileValidator`): tool names, schemas, classes, timeouts, skill names and sizes,
-  guard data. A tool may not take the name of one of the harness's own tools. Every fault is returned
+  guard data. A tool may not take the name of one of the harness's own tools (`ReservedToolNames.All` in the contract package). Every fault is returned
   in one `profile-invalid` answer.
 - It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON, the same for the
   same profile whatever the property order or spacing. The answer is `{ "hash": "<hex>", "personRoutes": [..] }` (§2.1). Registering

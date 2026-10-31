@@ -20,8 +20,9 @@ public class TksPrincipal
     /// <summary>A principal for <paramref name="subject"/>; a plugin's test builds one the same way.</summary>
     public TksPrincipal(
         string subject, string displayName, string accessToken, IReadOnlySet<string> actions,
-        string? via = null, DateTimeOffset? expiresAt = null)
+        string? via = null, DateTimeOffset? expiresAt = null, string? timeZone = null)
     {
+        TimeZone = timeZone;
         Subject = subject;
         DisplayName = displayName;
         AccessToken = accessToken;
@@ -32,7 +33,7 @@ public class TksPrincipal
 
     /// <summary>A principal that is another's, which a derived type extends.</summary>
     protected TksPrincipal(TksPrincipal from)
-        : this(from.Subject, from.DisplayName, from.AccessToken, from.Actions, from.Via, from.ExpiresAt)
+        : this(from.Subject, from.DisplayName, from.AccessToken, from.Actions, from.Via, from.ExpiresAt, from.TimeZone)
     {
     }
 
@@ -57,14 +58,35 @@ public class TksPrincipal
     /// <summary>When the token stops being good.</summary>
     public DateTimeOffset ExpiresAt { get; }
 
+    /// <summary>The header a browser names the person's time zone in (<c>docs/wire-contract.md</c>).</summary>
+    public const string TimeZoneHeader = "X-Time-Zone";
+
+    /// <summary>
+    /// The person's time zone, an IANA id their browser names, when the plugin reads it
+    /// (<see cref="TksAuthPeopleOptions.ReadTimeZone"/>) and this host knows the zone; otherwise null.
+    /// </summary>
+    public string? TimeZone { get; }
+
+    /// <summary>The person's time zone, or <paramref name="fallback"/> when they name none.</summary>
+    public TimeZoneInfo ZoneOr(TimeZoneInfo fallback) =>
+        TimeZone is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : fallback;
+
+    /// <summary>The actions the token lists that begin with <paramref name="prefix"/>, in order.</summary>
+    public IReadOnlyList<string> ActionsIn(string prefix) =>
+        [.. Actions.Where(a => a.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+
+    /// <summary>The zone a browser named, or null when it named none or one this host does not know.</summary>
+    internal static string? ZoneNamed(string? header) =>
+        header?.Trim() is { Length: > 0 and <= 64 } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out _) ? id : null;
+
     /// <summary>Whether the token lists <paramref name="action"/>.</summary>
     public bool Holds(string action) => Actions.Contains(action);
 
     /// <summary>The subject and the name; the token stays out.</summary>
-    public override string ToString() => $"{GetType().Name} {{ Subject = {Subject}, DisplayName = {DisplayName}, Via = {Via} }}";
+    public override string ToString() => $"{GetType().Name} {{ Subject = {Subject}, DisplayName = {DisplayName}, Via = {Via}, TimeZone = {TimeZone} }}";
 
     /// <summary>Reads the principal off a token the JwtBearer handler validated; null when it names nobody.</summary>
-    internal static TksPrincipal? Read(ClaimsIdentity identity, string actionsClaim, string accessToken)
+    internal static TksPrincipal? Read(ClaimsIdentity identity, string actionsClaim, string accessToken, string? timeZone = null)
     {
         if (identity.FindFirst("sub")?.Value is not { Length: > 0 } sub
             || !long.TryParse(identity.FindFirst("exp")?.Value, out var exp))
@@ -74,7 +96,7 @@ public class TksPrincipal
             : identity.FindFirst("preferred_username")?.Value is { Length: > 0 } username ? username
             : sub;
         var actions = identity.FindAll(actionsClaim).Select(c => c.Value).ToHashSet(StringComparer.Ordinal);
-        return new TksPrincipal(sub, name, accessToken, actions, ActorOf(identity.FindFirst("act")?.Value), DateTimeOffset.FromUnixTimeSeconds(exp));
+        return new TksPrincipal(sub, name, accessToken, actions, ActorOf(identity.FindFirst("act")?.Value), DateTimeOffset.FromUnixTimeSeconds(exp), timeZone);
     }
 
     // The act claim is an object carried as JSON; the acting client is its sub.

@@ -3,6 +3,38 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Contracts 1.20.0
+
+- `ReservedToolNames`: the names a plugin's tool may not take, one list the harness refuses a profile by and the
+  plugin package's build checks.
+
+## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.16
+
+- `ProfileConformance.Assert(profile, baselinePath, options)`: the composed profile against its committed
+  baseline part by part, and the shape every profile has, with typed schema reading; `TKS_UPDATE_PROFILE_BASELINE=1`
+  writes the baseline. `SuiteProfile.Compose(build)` composes a plugin's profile without starting it.
+- `ReplayHandler.Sent`: every request with its method, target, bearer and body.
+- `SuiteCaseHost.WithBearer` / `WithBearerFile` / `ReadTokenFile`.
+- `FabricationCheck`: the stock universal check that every number in a reply has a source in the turn.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.33
+
+- **`builder.KeepsNoState()`** declares a plugin that keeps no state and pushes nothing: `DataDirectory` blank and
+  `Push.Enabled` false whatever the configuration says.
+- **`Assistant:Listen` is resolved when the app is built**, after every source the plugin added.
+- **Review access**: `AddReviewAccess(action)` admits whoever's token lists the action.
+- **Routes of the plugin's own**: `RequireSignedIn(action?)` answers `401`, `403` and `502` as the relayed
+  routes do, `HttpContext.SignedInPerson()`, `RequiredActionMetadata`; `TksPrincipal.ActionsIn(prefix)`.
+- **The person's time zone** rides on `TksPrincipal.TimeZone` (`ReadTimeZone`, default on) and
+  `AddPersonContext()` sends the person's name and the clock of their zone with every turn.
+- **Count wording** for `.Showing(...)`: `Showing(count, one, many)`, `Outcomes.Count`, `Outcomes.Number`.
+- **A tool named for a tool the harness keeps fails the build** (`TKSAT010`).
+
+## TheKrystalShip.Harness 1.23.1
+
+- The names a plugin's tool may not take are the contract package's `ReservedToolNames`, the one list the plugin
+  package's build checks too. On `TheKrystalShip.Agent.Contracts` 1.20.0.
+
 ## TheKrystalShip.Harness 1.23.0
 
 - **The harness marks the routes a person may reach through a plugin's site** (endpoint metadata) and publishes

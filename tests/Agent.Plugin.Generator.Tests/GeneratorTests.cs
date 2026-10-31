@@ -181,6 +181,26 @@ public class GeneratorTests
     }
 
     [Theory]
+    [InlineData("use_skill")]
+    [InlineData("remember")]
+    [InlineData("ask_question")]
+    [InlineData("question")]
+    [InlineData("tool_search")]
+    public void A_tool_named_for_a_tool_the_harness_keeps_fails_the_build(string name)
+    {
+        var outcome = Run($$"""
+            [AssistantTool("{{name}}", ToolClass.Read)]
+            [Description("One.")]
+            public sealed partial class First : AssistantTool<NoArguments, Who>
+            {
+                protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<Who> call) => ValueTask.FromResult(ToolResult.Ok("x"));
+            }
+            """);
+
+        outcome.Ids.Should().Contain("TKSAT010");
+    }
+
+    [Theory]
     [InlineData("DateTime When")]
     [InlineData("Dictionary<string, int> Pairs")]
     [InlineData("Dictionary<int, string> Pairs")]

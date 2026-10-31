@@ -25,6 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The reserved names are the contract package's one list, compiled in. -->
+    <Compile Include="..\Agent.Contracts\ReservedToolNames.cs" Link="ReservedToolNames.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="TheKrystalShip.Agent.Plugin.Tests" />
   </ItemGroup>
 

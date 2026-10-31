@@ -38,6 +38,21 @@ public sealed class ReplayHandler : HttpMessageHandler
     /// <summary>The bearer tokens the questions carried, in step with <see cref="Asked"/>.</summary>
     public List<string?> Tokens { get; } = [];
 
+    private readonly List<SentRequest> _sent = [];
+
+    /// <summary>
+    /// Every request made, in order, with the body it carried: what a write sent, which a test holds beside
+    /// what the person was shown. It holds whatever the plugin sent, so it is for a test and never logged.
+    /// </summary>
+    public IReadOnlyList<SentRequest> Sent
+    {
+        get
+        {
+            lock (_asked)
+                return [.. _sent];
+        }
+    }
+
     /// <summary>Answers the question the answer's method and target name.</summary>
     public ReplayHandler Add(RecordedAnswer answer)
     {
@@ -53,25 +68,34 @@ public sealed class ReplayHandler : HttpMessageHandler
     public ReplayHandler Answer<T>(string target, T body, JsonTypeInfo<T> type, int status = 200) =>
         Answer(target, JsonSerializer.Serialize(body, type), status);
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var key = HttpRecording.Key(request.Method.Method, new Uri(new Uri("http://replay"), request.RequestUri!));
+        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         lock (_asked)
         {
             _asked.Add(key);
             Tokens.Add(request.Headers.Authorization?.Parameter);
+            _sent.Add(new SentRequest(request.Method.Method, request.RequestUri!.PathAndQuery, request.Headers.Authorization?.Parameter, body));
         }
 
         if (!_answers.TryGetValue(key, out var answer))
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
+            return new HttpResponseMessage(HttpStatusCode.NotFound)
             {
                 Content = new StringContent(
                     $$"""{"error":"{{JsonEncodedText.Encode($"Nothing is recorded for {key}.")}}"}""", Encoding.UTF8, "application/json"),
-            });
+            };
 
-        return Task.FromResult(new HttpResponseMessage((HttpStatusCode)answer.Status)
+        return new HttpResponseMessage((HttpStatusCode)answer.Status)
         {
             Content = new StringContent(answer.Body, Encoding.UTF8, "application/json"),
-        });
+        };
     }
 }
+
+/// <summary>A request a <see cref="ReplayHandler"/> was given.</summary>
+/// <param name="Method">The HTTP method.</param>
+/// <param name="Target">The path and query.</param>
+/// <param name="Token">The bearer token it carried, when it carried one.</param>
+/// <param name="Body">The body it carried, as text; null when it had none.</param>
+public sealed record SentRequest(string Method, string Target, string? Token, string? Body);

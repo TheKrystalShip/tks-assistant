@@ -44,6 +44,32 @@ public class SuiteCaseHost(HttpClient client, Action<HttpRequestMessage>? authen
     public virtual IEnumerable<string> Audit(SuiteCase spec) => [];
 
     public virtual ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    /// <summary>A host that signs every request in with <paramref name="token"/> as a bearer.</summary>
+    public static SuiteCaseHost WithBearer(HttpClient client, string token) =>
+        new(client, request => request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token));
+
+    /// <summary>
+    /// A host that signs every request in with the access token in the file the environment variable
+    /// <paramref name="variable"/> names. The token is read once, here.
+    /// </summary>
+    /// <param name="client">A client of the plugin's routes.</param>
+    /// <param name="variable">The environment variable naming the file.</param>
+    /// <param name="what">What the file holds, as the error says it when the variable is not set: <c>a Cinema access token</c>.</param>
+    /// <exception cref="InvalidOperationException">The variable is not set, or the file is empty.</exception>
+    public static SuiteCaseHost WithBearerFile(HttpClient client, string variable, string what = "an access token") =>
+        WithBearer(client, ReadTokenFile(variable, what));
+
+    /// <summary>The token in the file the environment variable <paramref name="variable"/> names.</summary>
+    /// <exception cref="InvalidOperationException">The variable is not set, or the file is empty.</exception>
+    public static string ReadTokenFile(string variable, string what = "an access token")
+    {
+        if (Environment.GetEnvironmentVariable(variable) is not { Length: > 0 } path)
+            throw new InvalidOperationException($"{variable} names a file holding {what}; it is not set.");
+
+        var token = File.ReadAllText(path).Trim();
+        return token.Length > 0 ? token : throw new InvalidOperationException($"{variable} names {path}, which holds no token.");
+    }
 }
 
 /// <summary>What a plugin's suite brings to the runner.</summary>

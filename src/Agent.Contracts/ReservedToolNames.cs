@@ -1,0 +1,34 @@
+namespace TheKrystalShip.Agent.Contracts;
+
+/// <summary>
+/// The names a plugin's tool may not take: the tools the harness offers and the ones it keeps for itself,
+/// so adding a base tool never collides with a plugin already registered. The harness refuses a profile
+/// that uses one, and the plugin package's build fails on a tool declared with one.
+/// </summary>
+public static class ReservedToolNames
+{
+    /// <summary>Every reserved name.</summary>
+    public static readonly System.Collections.Generic.IReadOnlyList<string> All =
+    [
+        "use_skill",
+        "remember",
+        "recall",
+        "forget",
+        "fetch_url",
+        "web_search",
+        "ask_question",
+        "tool_search",
+        "tool_describe",
+        "question",
+    ];
+
+    /// <summary>Whether <paramref name="name"/> is reserved.</summary>
+    public static bool Contains(string name)
+    {
+        foreach (var reserved in All)
+            if (string.Equals(reserved, name, System.StringComparison.Ordinal))
+                return true;
+
+        return false;
+    }
+}

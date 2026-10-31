@@ -40,6 +40,12 @@ public sealed class TksAuthPeopleOptions
     public string UnavailableMessage { get; set; } = "Sign-in is unavailable right now. Try again in a moment.";
 
     /// <summary>
+    /// Whether the person's time zone is read off the <c>X-Time-Zone</c> header into
+    /// <see cref="TksPrincipal.TimeZone"/>. A zone this host does not know is no zone.
+    /// </summary>
+    public bool ReadTimeZone { get; set; } = true;
+
+    /// <summary>
     /// Whether a missing issuer stops the plugin from starting. A plugin that sets this false and has no
     /// issuer admits nobody, which it says in its own log.
     /// </summary>
@@ -159,7 +165,9 @@ internal sealed class TksAuthPeople(TksAuthPeopleOptions options) : IPluginPeopl
                 : new Outcome(null, null);
 
         var identity = result.Principal?.Identities.FirstOrDefault(i => i.IsAuthenticated);
-        if (identity is null || TksPrincipal.Read(identity, options.ActionsClaim, header[Bearer.Length..].Trim()) is not { } read)
+        if (identity is null || TksPrincipal.Read(
+                identity, options.ActionsClaim, header[Bearer.Length..].Trim(),
+                options.ReadTimeZone ? TksPrincipal.ZoneNamed(http.Request.Headers[TksPrincipal.TimeZoneHeader].ToString()) : null) is not { } read)
             return new Outcome(null, null);
 
         var principal = options.Specialise?.Invoke(read, http) ?? read;

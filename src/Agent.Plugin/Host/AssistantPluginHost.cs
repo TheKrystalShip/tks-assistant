@@ -82,9 +82,6 @@ public static class AssistantPlugin
         host.Logging.ClearProviders();
         host.Logging.AddSystemdConsole();
 
-        if (host.Configuration[$"{AssistantPluginOptionsSection}:Listen"] is { Length: > 0 } listen)
-            host.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Http:Url"] = listen });
-
         var plugin = host.Services.AddAssistantPlugin(host.Configuration);
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "";
         host.Services.Configure<AssistantPluginOptions>(options =>
@@ -160,8 +157,33 @@ public sealed class AssistantPluginApplicationBuilder
     /// <summary>The web host, for what the plugin configures that this builder does not wrap.</summary>
     public WebApplicationBuilder Host => _host;
 
-    /// <summary>Builds the application.</summary>
-    public WebApplication Build() => _host.Build();
+    /// <summary>
+    /// Builds the application. <c>Assistant:Listen</c> is read here, after every configuration source the
+    /// plugin added to <see cref="Configuration"/>, and becomes the address the host serves.
+    /// </summary>
+    public WebApplication Build()
+    {
+        if (_host.Configuration[$"{AssistantPlugin.AssistantPluginOptionsSection}:Listen"] is { Length: > 0 } listen)
+            _host.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Http:Url"] = listen });
+
+        return _host.Build();
+    }
+
+    /// <summary>
+    /// Declares a plugin that keeps no state and tells nobody anything: a proposal waits in memory for the
+    /// person in the chat that made it, and no notification history, subscription or key is kept. Whatever
+    /// the configuration says, <see cref="AssistantPluginOptions.DataDirectory"/> is blank and
+    /// <see cref="PluginPushOptions.Enabled"/> is false, so no notification route stores or pushes anything.
+    /// </summary>
+    public AssistantPluginApplicationBuilder KeepsNoState()
+    {
+        _host.Services.PostConfigure<AssistantPluginOptions>(options =>
+        {
+            options.DataDirectory = "";
+            options.Push.Enabled = false;
+        });
+        return this;
+    }
 }
 
 internal sealed record HealthBody(string Status, bool Registered, string? Profile);

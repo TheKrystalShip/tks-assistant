@@ -25,19 +25,7 @@ public static class BaseTools
     /// The names a plugin's tool may not take: the tools the harness offers and the ones it keeps for
     /// itself, so adding a base tool never collides with a plugin already registered.
     /// </summary>
-    public static IReadOnlySet<string> ReservedNames { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        SkillTools.Tool.Name,
-        Remember,
-        Recall,
-        Forget,
-        FetchUrl,
-        WebSearch,
-        AskQuestion,
-        ToolSearch,
-        ToolDescribe,
-        "question",
-    };
+    public static IReadOnlySet<string> ReservedNames { get; } = new HashSet<string>(ReservedToolNames.All, StringComparer.Ordinal);
 }
 
 /// <summary>
