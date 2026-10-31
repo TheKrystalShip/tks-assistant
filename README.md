@@ -465,8 +465,9 @@ analyzer warning.
 - **Its staged tools**: a tool whose catalog class is `staged` acts by proposing, with
   `return context.Stage(verb, subject, summary, run => ...)`. The closure is the action; it runs only
   if the person confirms, once, and gets a `StagedRun` carrying the person who confirmed (their
-  principal as the plugin resolved it at that moment, so a grant removed since is gone), `ReportProgressAsync`
-  and the staging person. It answers `StagedResult.Ok(text)` or `StagedResult.Fail(text)`. A tool that
+  principal as the plugin resolved it at that moment, so a grant removed since is gone; typed on a tool built
+  on `AssistantTool`), `ReportProgressAsync` and the staging person. It answers `StagedResult.Ok(text)` or
+  `StagedResult.Fail(text)`, or throws a `ToolRefusal`, which ends it as a failure with its message. A tool that
   cannot be run by a push notification's button, because it needs a credential only the person's session
   holds, says `runsFromNotification: false`.
 - **Its reversible tools**: a tool whose catalog class is `reversible` answers an edit
@@ -475,8 +476,10 @@ analyzer warning.
   payload the harness keeps with the conversation. The tool implements `IChangeTool`: `WriteAsync` writes a
   kept edit and `ReverseAsync` reverses an undone change, from that payload, after a restart too. Nothing
   expires.
-- **Its sign-in**: `IPluginPeople.ResolveAsync(HttpContext)`, its own session check, returning the
-  subject, display name and the principal, or null for `401`. The harness never sees what it checks.
+- **Its sign-in**: `AddTksAuthPeople(...)` for a product on the organization's identity provider (one
+  setup, one `TksPrincipal`, `401`, `403` and `502` fixed; `docs/writing-a-plugin.md`), or its own
+  `IPluginPeople.ResolveAsync(HttpContext)` returning the subject, display name and the principal, or null
+  for `401`. The harness never sees what it checks.
 - **Optionally its live context**: `IPluginTurnContext.BuildAsync`, the blocks the model reads after
   the conversation on each turn, built only from what that person may see.
 
@@ -547,7 +550,10 @@ app.Run();
 - **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to
   `MapAssistant`: the turn (streamed or buffered) and its attachments, cancel and reattach,
   conversations, memory, commands and the tool catalog, confirmation, push, events and speech. Each resolves its caller with `IPluginPeople`,
-  acts for that person's subject and answers a refusal as `{ error, code }`. A harness that cannot be
+  acts for that person's subject and answers a refusal as `{ error, code }`. Every route of the harness
+  that the harness marks for a person (it publishes them when the profile is registered) is relayed with
+  no code of the plugin's: the site's path is the harness's without `/people/{subject}`, the subject is the
+  verified one, and a route the harness does not mark is `404`. A harness that cannot be
   used is `503 assistant-unavailable`. `MapAssistant` returns the route group, so the plugin adds its
   own conventions to it.
 - **Offers the harness client** (`HarnessClient`, over the contract types, the key sent only as the

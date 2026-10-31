@@ -103,12 +103,12 @@ public sealed partial class EditNote(NoteBook book) : AssistantTool<EditNote.Arg
             edits: [new TheKrystalShip.Agent.Contracts.ChangeEdit { Path = "notebook", Before = string.Join('\n', notes), After = string.Join('\n', after) }]);
     }
 
-    protected override Task<StagedResult> WriteEditAsync(JsonElement payload, StagedRun run)
+    protected override Task<StagedResult> WriteEditAsync(ChangePayload payload, StagedRun<NotesPrincipal> run)
     {
-        if (run.PrincipalAs<NotesPrincipal>() is not { CanWrite: true })
+        if (!run.Principal.CanWrite)
             return Task.FromResult(StagedResult.Fail("This person may read notes but not write them."));
 
-        var edit = payload.Deserialize(NotesJson.Default.NoteEdit)!;
+        var edit = payload.Read<NoteEdit>();
         return Task.FromResult(book.Replace(run.Person.Subject, edit.Index, edit.Before, edit.After)
             ? StagedResult.Ok($"Note {edit.Index + 1} reads '{edit.After}'.")
             : StagedResult.Fail($"Note {edit.Index + 1} was changed since; nothing was written."));

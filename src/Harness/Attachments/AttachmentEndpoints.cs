@@ -26,17 +26,17 @@ internal static class AttachmentEndpoints
         const string Tag = "attachments";
 
         routes.MapGet("/attachments/limits", LimitsAsync)
-            .WithName("attachmentLimits").WithTags(Tag)
+            .WithName("attachmentLimits").PersonReachable().WithTags(Tag)
             .Produces<AttachmentLimits>();
 
         routes.MapPost("/people/{subject}/attachments", UploadAsync)
-            .WithName("uploadAttachment").WithTags(Tag)
+            .WithName("uploadAttachment").PersonReachable().WithTags(Tag)
             .Produces<AttachmentInfo>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status413PayloadTooLarge);
 
         routes.MapGet("/people/{subject}/conversations/{id}/attachments/{attachmentId}", ReadAsync)
-            .WithName("readAttachment").WithTags(Tag)
+            .WithName("readAttachment").PersonReachable(download: true).WithTags(Tag)
             .Produces(StatusCodes.Status200OK)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 

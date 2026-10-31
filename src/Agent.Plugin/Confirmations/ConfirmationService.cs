@@ -33,8 +33,11 @@ internal sealed class ConfirmationService(
     PluginEventHub hub,
     IHostApplicationLifetime lifetime,
     IOptions<AssistantPluginOptions> options,
-    ILogger<ConfirmationService> logger)
+    ILogger<ConfirmationService> logger,
+    IEnumerable<CardContext> cardContexts)
 {
+    private readonly CardSerializer _cards = new(cardContexts.Select(c => c.Context));
+
     /// <summary>
     /// Runs a claimed action as <paramref name="redeemer"/>: a proposal's action, or a change's undo.
     /// <paramref name="progress"/> receives each step it reports while the caller is watching.
@@ -51,7 +54,7 @@ internal sealed class ConfirmationService(
                 if (progress is not null)
                     await progress(text);
             },
-            lifetime.ApplicationStopping);
+            lifetime.ApplicationStopping, _cards);
 
         StagedResult result;
         try
@@ -62,6 +65,11 @@ internal sealed class ConfirmationService(
         {
             logger.LogWarning("Shutdown interrupted a {Verb} the person confirmed", action.Verb);
             result = StagedResult.Fail(options.Value.Push.InterruptedMessage);
+        }
+        catch (ToolRefusal refusal)
+        {
+            // A refusal is the product's answer to the person, worded for them, and not a fault.
+            result = StagedResult.Fail(refusal.Message);
         }
         catch (Exception ex)
         {

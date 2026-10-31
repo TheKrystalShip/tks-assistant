@@ -34,23 +34,23 @@ internal static class MemoryEndpoints
         const string Tag = "memory";
 
         routes.MapGet("/people/{subject}/memories", ListAsync)
-            .WithName("listMemories").WithTags(Tag)
+            .WithName("listMemories").PersonReachable().WithTags(Tag)
             .Produces<MemoryList>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapGet(HarnessRoutes.MemoryLimits, GetLimits)
-            .WithName("memoryLimits").WithTags(Tag)
+            .WithName("memoryLimits").PersonReachable().WithTags(Tag)
             .Produces<MemoryLimits>();
 
         routes.MapPut("/people/{subject}/memories/{key}", PutAsync)
-            .WithName("writeMemory").WithTags(Tag)
+            .WithName("writeMemory").PersonReachable().WithTags(Tag)
             .Accepts<MemoryWrite>("application/json")
             .Produces<MemoryEntry>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status409Conflict);
 
         routes.MapDelete("/people/{subject}/memories/{key}", DeleteAsync)
-            .WithName("forgetMemory").WithTags(Tag)
+            .WithName("forgetMemory").PersonReachable().WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
     }

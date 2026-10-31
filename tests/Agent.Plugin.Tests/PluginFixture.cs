@@ -85,7 +85,8 @@ internal sealed class PluginFixture : IAsyncDisposable
         bool extraTools = false,
         Action<IServiceCollection>? services = null,
         IReadOnlyDictionary<string, string?>? harnessSettings = null,
-        FakeSpeechBackend? speech = null)
+        FakeSpeechBackend? speech = null,
+        Action<WebApplication>? harnessRoutes = null)
     {
         Speech = speech;
         Root = Path.Combine(Path.GetTempPath(), "plugin-" + Guid.NewGuid().ToString("N"));
@@ -133,6 +134,7 @@ internal sealed class PluginFixture : IAsyncDisposable
                 builder.Services.AddSingleton<ISpeechBackend>(speech);
             }
         });
+        harnessRoutes?.Invoke(_harness);
         _harness.StartAsync().GetAwaiter().GetResult();
         Gate = new Gate(_harness.GetTestServer().CreateHandler());
 

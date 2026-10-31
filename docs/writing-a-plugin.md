@@ -92,7 +92,10 @@ A tool that takes nothing uses `NoArguments`.
   to the person. A turn with nobody signed in is refused before the handler runs.
 - `ToolRefusal` is what a domain throws for "you may not" or "it does not exist"; its message becomes the
   error result the model reads, and nothing is logged. Any other exception is logged and answered as
-  `<tool> could not finish.`; its message does not reach the model.
+  `<tool> could not finish.`; its message does not reach the model. A product's API that answers `403` or
+  `401` is worded once, by the SDK: `throw ToolRefusal.NotAllowed("restart a server", scope: "Ketchup")`
+  and `throw ToolRefusal.SignedOut()` carry the closing instruction that tells the model to say it once and
+  not retry; the plugin supplies only the phrase.
 - `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
   `CallId`, `Logger`, `ReportProgressAsync(text)` and `Stage(...)`.
 - A tool declared `Reversible` answers one of two ways, and the person keeps or undoes the result whenever
@@ -107,16 +110,55 @@ A tool that takes nothing uses `NoArguments`.
     the plugin restarted. Each `ChangeEdit { Path, Before, After }` is the whole text before and after,
     `Path` being what the person knows it as (for a game server, the file relative to the server's
     directory); the person is shown the diff.
+  - `payload` is a `ChangePayload` and `run` a `StagedRun<TPrincipal>`. `payload.Read<TUndo>()` reads the
+    record back through the registered card context; a payload that is missing or unreadable throws a
+    `ToolRefusal`, which ends the decision as a failure the person can read, leaving the target as it is.
+    `run.Principal` is the confirming person's principal, typed and never null: a decision with nobody
+    signed in ends as `StagedResult.SignedOut()` before the tool runs.
   - A test writes or reverses from a payload alone, as a restarted plugin does, through the tool's
-    `IChangeTool` with `StagedRun.ForTesting(person)`.
+    `IChangeTool` with `StagedRun.ForTesting(person, cards: new CardSerializer([CardJson.Default]))`.
   - `call.HeldEditsAsync()` lists the conversation's undecided edits and changes, oldest first, with their
     payloads; a tool that reads what an edit touches applies them, so the model sees its edits in place. In a
     branch of another conversation the list includes the original's edits that were undecided at the cut.
   - Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
     disrupts people or cannot be undone.
 - `call.Stage(verb, subject, summary, execute, ...)` proposes an action for a tool declared `Staged`: the
-  plugin holds `execute` for the person, who confirms or declines it, and it runs once after the plugin
-  checks again what that person may do.
+  plugin holds `execute` for the person, who confirms or declines it, and it runs once, as that person,
+  with `run.Principal` their principal. `execute` checks again what that person may do. A `ToolRefusal` any
+  decision throws (a confirmed action, a kept edit, an undone change) ends it as failed with the refusal's
+  message, and nothing is logged; any other exception ends it as `The <verb> failed unexpectedly.` and its
+  text never reaches the person.
+
+### Sign-in
+
+`builder.Plugin.AddTksAuthPeople(o => ...)` is the sign-in of a product that admits people on the
+organization's identity provider (tks-auth). It checks the access token of each request against the
+issuer's keys (ES256, typed `at+jwt`, 30 seconds of skew) and reads the person into a `TksPrincipal`:
+`Subject`, `DisplayName` (the token's `name`, else `preferred_username`, else the subject), `AccessToken`
+(never part of `ToString()`), `Actions`, `Via` (the subject of the token's `act`), `ExpiresAt` and
+`Holds(action)`. The result is kept for the request, so the relay and the plugin's own routes ask the
+provider once.
+
+```csharp
+builder.Plugin.AddTksAuthPeople(o =>
+{
+    o.Audience = "galley";                       // overridden by Oidc:Audience
+    o.RequiredAction = "galley:recipes.read";    // a person without it is 403
+    o.RefusedMessage = "This account may not use Galley, so the assistant is not available to it.";
+});
+```
+
+The provider's settings are the `Oidc` section (`Issuer`, `Audience`, `ActionsClaim`), or the section named
+as the second argument; the options validate at start. No token, or one that is not the provider's, is
+`401`; a valid token without `RequiredAction` is `403` with `RefusedMessage`; a provider whose keys cannot be
+fetched is `502` with `UnavailableMessage`, in that order and for every product. A product that needs more
+of a person than the token holds derives from `TksPrincipal` and sets `Specialise`:
+
+```csharp
+o.Specialise = (read, http) => new Caller(read, http.Request.Headers["X-Time-Zone"].ToString());
+```
+
+A product that admits people some other way implements `IPluginPeople` and registers it with `AddPeople<T>()`.
 
 ### Results and cards
 

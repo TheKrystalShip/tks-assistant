@@ -76,7 +76,7 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 |---|---|
 | `GET /health` | open; `200` while the harness is up |
 | `GET /status` | the backend, the scheduler, the registered profiles, per-plugin usage and the speech daemon (§13) |
-| `PUT /profiles/{plugin}` | register the plugin's profile; answers `{ hash }` |
+| `PUT /profiles/{plugin}` | register the plugin's profile; answers `{ hash, personRoutes }` |
 | `POST /turns` | open a turn; answers its event stream |
 | `GET /turns/{turnId}/events?after=<seq>` | reattach to a turn's stream and replay what was missed |
 | `DELETE /turns/{turnId}` | cancel a turn; `204` |
@@ -116,6 +116,21 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `POST /speech/scan` | a few seconds of a voice channel in, timed tokens out |
 | `POST /speech/say` | a line of text in, audio out |
 
+### 2.1 Routes a person may reach
+
+The harness marks each route a person may reach through a plugin's site, in the endpoint's metadata, and
+publishes them (`method`, `template`, and `download` for a route that answers a file) as `personRoutes` in
+the answer to every registration. A plugin relays a marked route for the person it signed in and for no
+other: the site's path is the template without its leading `/people/{subject}`, the harness is called with
+the verified subject in that place, and a route that is not marked is `404` at the plugin. A marked route
+reads the person from its path alone, so nothing a caller writes in a body or a query can name another
+one. The marked routes are the conversations (list, start, read, hide, branches, feedback, compact), the
+attachments (upload, read, limits), the memories (list, write, forget, limits) and `GET /commands`; the
+confirmation record, the held changes, the person's event stream and turns, review, the profile, turns and
+tool routes, speech and `POST /commands/{name}` are the plugin's and are not marked. A plugin that does
+real work on a route (the turn, confirmation, feedback, compaction, uploads, commands, speech, review)
+serves it itself, and the generic relay serves the rest.
+
 `HarnessRoutes` in the contract package builds these paths. `docs/harness-openapi.json` describes all of
 them (§14).
 
@@ -132,7 +147,7 @@ Schemas and their classes and limits, its skills, the data the reply guards need
   guard data. A tool may not take the name of one of the harness's own tools. Every fault is returned
   in one `profile-invalid` answer.
 - It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON, the same for the
-  same profile whatever the property order or spacing. The answer is `{ "hash": "<hex>" }`. Registering
+  same profile whatever the property order or spacing. The answer is `{ "hash": "<hex>", "personRoutes": [..] }` (§2.1). Registering
   a profile whose hash is already held changes nothing.
 - A plugin keeps its most recently used profiles (`Harness:MaxProfilesPerPlugin`).
 - A new profile has its prompt prefix computed by the backend in the background, so its first turn

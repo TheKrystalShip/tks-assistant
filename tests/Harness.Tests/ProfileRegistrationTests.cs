@@ -28,6 +28,29 @@ public class ProfileRegistrationTests
     }
 
     [Fact]
+    public async Task Registering_publishes_the_routes_a_person_may_reach_and_none_a_plugin_alone_may()
+    {
+        await using var fx = new HarnessFixture();
+
+        using var response = await PutAsync(fx, Profiles.Kgsm(Profiles.Tool("get_status")));
+        var routes = (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ProfileRegistered))!.PersonRoutes!;
+
+        routes.Select(r => $"{r.Method} {r.Template}").Should().Contain(
+        [
+            "POST /people/{subject}/conversations/{id}/branches",
+            "GET /people/{subject}/conversations",
+            "GET /people/{subject}/memories",
+            "GET /memories/limits",
+            "GET /commands",
+        ]);
+        routes.Select(r => r.Template).Should().NotContain(t =>
+            t.Contains("/confirmations/") || t.EndsWith("/changes", StringComparison.Ordinal) || t.StartsWith("/review", StringComparison.Ordinal)
+            || t.StartsWith("/turns", StringComparison.Ordinal) || t == "/people/{subject}/events" || t.StartsWith("/profiles", StringComparison.Ordinal));
+        routes.Single(r => r.Template == "/people/{subject}/conversations/{id}/attachments/{attachmentId}").Download.Should().BeTrue();
+        routes.Where(r => r.Template != "/people/{subject}/conversations/{id}/attachments/{attachmentId}").Should().OnlyContain(r => !r.Download);
+    }
+
+    [Fact]
     public async Task Registration_warms_the_profiles_prompt_family()
     {
         await using var fx = new HarnessFixture();

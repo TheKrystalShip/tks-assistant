@@ -108,6 +108,7 @@ internal static class HarnessEndpoints
         [FromServices] ProfileRegistry registry,
         [FromServices] ProfileWarmer warmer,
         [FromServices] SpeechService speech,
+        [FromServices] EndpointDataSource endpoints,
         [FromServices] ILogger<ProfileRegistry> logger)
     {
         if (!string.Equals(plugin, PluginAuthentication.PluginOf(http), StringComparison.Ordinal))
@@ -139,7 +140,7 @@ internal static class HarnessEndpoints
         }
 
         return Results.Json(
-            new ProfileRegistered { Hash = registration.Profile!.Hash },
+            new ProfileRegistered { Hash = registration.Profile!.Hash, PersonRoutes = PersonRoutes.Of(endpoints) },
             AgentContractsJsonContext.Default.ProfileRegistered);
     }
 

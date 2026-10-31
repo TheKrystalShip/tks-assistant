@@ -343,6 +343,10 @@ A person can have the assistant open in several places, and a turn opened in one
 A conversation belongs to the product and the person. An id in a path reaches only the caller's own; an
 id the caller has no history under reads as an empty one, never as somebody else's.
 
+The routes of §4 to §6 that the harness marks for a person (`harness-protocol.md` §2.1) are relayed as the
+harness serves them, for the signed-in person alone; a route the harness gains and marks is served by every
+product on the next registration. An address that is not one of them is `404 not-found`, whoever asks.
+
 | Route | Body → answer |
 |---|---|
 | `GET /conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
@@ -730,9 +734,9 @@ client shows as given, and `code` is what a client acts on.
 |---|---|---|
 | `unauthorized` | 401 | nobody is signed in |
 | `bad-request` | 400 | the body is missing a field or holds an unusable one; `error` names what |
-| `forbidden` | 403 | the caller is known and the product does not let them use the assistant, or the action is waiting on somebody else (§7) |
-| `upstream-unavailable` | 502 | the product's sign-in could not ask the service that vouches for callers |
-| `not-found` | 404 | the conversation, turn record or command does not exist for this caller |
+| `forbidden` | 403 | the caller is known and the product does not let them use the assistant (a token without the action the product asks), or the action is waiting on somebody else (§7) |
+| `upstream-unavailable` | 502 | the product's sign-in could not ask the service that vouches for callers (checked before a token is judged bad) |
+| `not-found` | 404 | the conversation, turn record or command does not exist for this caller, or the address is not a route of the assistant |
 | `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
 | `confirmation-unknown` | 404 | nothing is waiting under that handle (§7) |
 | `queue-full` | 409 | too many turns already wait on the conversation |

@@ -3595,6 +3595,24 @@
         },
         "description": "The answer to \u0060GET /turns/{turnId}/pending\u0060."
       },
+      "PersonRoute": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "The HTTP method."
+          },
+          "template": {
+            "type": "string",
+            "description": "The harness\u0027s route template, such as \u0060/people/{subject}/conversations/{id}/branches\u0060."
+          },
+          "download": {
+            "type": "boolean",
+            "description": "Whether the answer is a file (an attachment): it never changes under its address, and a browser takes it as the type it is named and nothing else."
+          }
+        },
+        "description": "A route of the harness that a person may reach through a plugin\u0027s site. A plugin relays it for the signed-in person alone: template names the person by \u0060{subject}\u0060 where the harness reads them from the path, and the plugin fills that with the subject it has verified and with nothing the caller wrote."
+      },
       "PluginProfile": {
         "type": "object",
         "properties": {
@@ -3680,6 +3698,14 @@
           "hash": {
             "type": "string",
             "description": "The profile\u0027s content hash: what a plugin names it by when it opens a turn."
+          },
+          "personRoutes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRoute"
+            },
+            "description": "The routes of the harness a person may reach through a plugin\u0027s site, each marked as such by the harness itself. Absent from a harness that does not publish them.",
+            "nullable": true
           }
         },
         "description": "The answer to registering a profile."

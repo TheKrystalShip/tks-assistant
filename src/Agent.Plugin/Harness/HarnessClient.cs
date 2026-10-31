@@ -25,14 +25,16 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
 
     private readonly string _key = options.Value.PluginKey;
 
-    /// <summary>Registers <paramref name="profile"/> and returns the hash the harness holds it under.</summary>
-    public async Task<string> RegisterProfileAsync(PluginProfile profile, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Registers <paramref name="profile"/> and returns what the harness answered: the hash it holds the
+    /// profile under and the routes a person may reach through the plugin's site.
+    /// </summary>
+    public async Task<ProfileRegistered> RegisterProfileAsync(PluginProfile profile, CancellationToken cancellationToken = default)
     {
         using var request = Request(
             HttpMethod.Put, HarnessRoutes.Profile(profile.Id), JsonContent.Create(profile, Contracts.PluginProfile));
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
-        var registered = await ReadAsync(response, Contracts.ProfileRegistered, cancellationToken);
-        return registered.Hash;
+        return await ReadAsync(response, Contracts.ProfileRegistered, cancellationToken);
     }
 
     /// <summary>

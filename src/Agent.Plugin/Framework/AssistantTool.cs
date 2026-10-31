@@ -36,24 +36,31 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
     protected abstract ValueTask<ToolResult> RunAsync(TArgs args, ToolCall<TPrincipal> call);
 
     /// <summary>
-    /// Writes an edit the person kept, for a tool that returns <see cref="ToolCall{TPrincipal}.Edited"/>, from the
-    /// payload it attached. It checks what the person may do and fails, writing nothing, when the target no
-    /// longer holds what the edit was made against.
+    /// Writes an edit the person kept, for a tool that returns <see cref="ToolCall{TPrincipal}.Edited"/>, from
+    /// the payload it attached. It checks what the person may do and fails, writing nothing, when the target no
+    /// longer holds what the edit was made against. It runs as the person who kept it, with their principal; a
+    /// <see cref="ToolRefusal"/> it throws, and a payload that cannot be read, end it as a failure with those words.
     /// </summary>
-    protected virtual Task<StagedResult> WriteEditAsync(JsonElement payload, StagedRun run) =>
+    protected virtual Task<StagedResult> WriteEditAsync(ChangePayload payload, StagedRun<TPrincipal> run) =>
         Task.FromResult(StagedResult.Fail($"The {Name} tool writes no edits."));
 
     /// <summary>
     /// Reverses a change the person undid, for a tool that returns <see cref="ToolCall{TPrincipal}.Changed"/>,
     /// from the payload it attached. It checks what the person may do and fails, leaving it as it is, when the
-    /// target was changed since.
+    /// target was changed since. It runs as the person who undid it, as <see cref="WriteEditAsync"/> does.
     /// </summary>
-    protected virtual Task<StagedResult> ReverseChangeAsync(JsonElement payload, StagedRun run) =>
+    protected virtual Task<StagedResult> ReverseChangeAsync(ChangePayload payload, StagedRun<TPrincipal> run) =>
         Task.FromResult(StagedResult.Fail($"The {Name} tool reverses no changes."));
 
-    Task<StagedResult> IChangeTool.WriteAsync(JsonElement payload, StagedRun run) => WriteEditAsync(payload, run);
+    Task<StagedResult> IChangeTool.WriteAsync(JsonElement payload, StagedRun run) =>
+        run.PrincipalAs<TPrincipal>() is { } principal
+            ? WriteEditAsync(new ChangePayload(payload, run.Cards, edit: true), new StagedRun<TPrincipal>(run, principal))
+            : Task.FromResult(StagedResult.SignedOut());
 
-    Task<StagedResult> IChangeTool.ReverseAsync(JsonElement payload, StagedRun run) => ReverseChangeAsync(payload, run);
+    Task<StagedResult> IChangeTool.ReverseAsync(JsonElement payload, StagedRun run) =>
+        run.PrincipalAs<TPrincipal>() is { } principal
+            ? ReverseChangeAsync(new ChangePayload(payload, run.Cards, edit: false), new StagedRun<TPrincipal>(run, principal))
+            : Task.FromResult(StagedResult.SignedOut());
 
     /// <summary>What a turn with nobody signed in is answered with.</summary>
     protected virtual string SignedOutMessage => "Nobody is signed in for this turn, so nothing was done.";

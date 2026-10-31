@@ -57,15 +57,24 @@ public sealed class ToolCall<TPrincipal> where TPrincipal : class
     /// <param name="verb">What the action does, as every surface names it: <c>restart</c>, <c>back up</c>.</param>
     /// <param name="subject">What the action is about; the question reads "Verb subject?".</param>
     /// <param name="summary">A sentence the person decides on.</param>
-    /// <param name="execute">Carries the action out when the person confirms. It must check what the confirming person may do.</param>
+    /// <param name="execute">
+    /// Carries the action out when the person confirms, as them, with their principal. It must check what the
+    /// confirming person may do. A <see cref="ToolRefusal"/> it throws ends it as a failure with that message.
+    /// </param>
     /// <param name="target">What the outcome names once the action has run; <paramref name="subject"/> when absent.</param>
     /// <param name="lifetime">How long the proposal waits; the plugin's confirmation lifetime when absent.</param>
     /// <param name="runsFromNotification">Whether a push notification's Confirm button may run it.</param>
     public ToolResult Stage(
-        string verb, string subject, string summary, Func<StagedRun, Task<StagedResult>> execute,
+        string verb, string subject, string summary, Func<StagedRun<TPrincipal>, Task<StagedResult>> execute,
         string? target = null, TimeSpan? lifetime = null, bool runsFromNotification = true)
     {
-        var staged = _context.Stage(verb, subject, summary, execute, target, lifetime, runsFromNotification);
+        // The action runs as the person who confirms, so it is handed their principal and never a null to check.
+        var staged = _context.Stage(
+            verb, subject, summary,
+            run => run.PrincipalAs<TPrincipal>() is { } principal
+                ? execute(new StagedRun<TPrincipal>(run, principal))
+                : Task.FromResult(StagedResult.SignedOut()),
+            target, lifetime, runsFromNotification);
         return new ToolResult { Text = staged.Text, Pending = staged.Pending };
     }
 

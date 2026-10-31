@@ -294,6 +294,30 @@ public class ConfirmationTests
     }
 
     [Fact]
+    public async Task An_action_that_throws_a_refusal_ends_as_failed_with_the_refusals_words_and_no_error_logged()
+    {
+        await using var fx = await new PluginFixture(services: services =>
+        {
+            services.RemoveAll<IPluginTool>();
+            services.AddSingleton<IPluginTool>(new TestTool("add_note", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            services.AddSingleton<IPluginTool>(new TestTool("list_notes", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            services.AddSingleton<IPluginTool>(new TestTool("edit_note", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            services.AddSingleton<IPluginTool>(new TestTool("clear_notes", (_, ctx) => ValueTask.FromResult(ctx.Stage(
+                "clear", "the notebook", "Delete everything.", _ => throw ToolRefusal.NotAllowed("clear a notebook")))));
+        }).StartAsync();
+        using var browser = fx.Browser();
+        var (handle, _) = await ProposeAsync(fx, browser);
+
+        using var response = await ConfirmAsync(browser, handle);
+
+        var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        result.GetProperty("success").GetBoolean().Should().BeFalse();
+        result.GetProperty("status").GetString().Should().Be("failed");
+        result.GetProperty("text").GetString().Should().StartWith("Refused: the person is not allowed to clear a notebook.")
+            .And.NotContain("unexpectedly");
+    }
+
+    [Fact]
     public async Task Confirming_needs_a_person_a_handle_and_a_decision_and_an_unknown_handle_is_not_found()
     {
         await using var fx = await new PluginFixture().StartAsync();

@@ -88,12 +88,16 @@ public sealed class PluginToolContext
         var action = Claim(handle, by ?? Person);
         var run = new StagedRun(
             by ?? Person, action.Stager, action.ConversationId, action.Handle, fromNotification,
-            text => onProgress?.Invoke(text) ?? Task.CompletedTask, CancellationToken);
+            text => onProgress?.Invoke(text) ?? Task.CompletedTask, CancellationToken, Cards);
 
         StagedResult result;
         try
         {
             result = await action.Execute(run);
+        }
+        catch (ToolRefusal refusal)
+        {
+            result = StagedResult.Fail(refusal.Message);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

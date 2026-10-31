@@ -13,6 +13,7 @@ namespace TheKrystalShip.Agent.Contracts;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(PluginProfile))]
 [JsonSerializable(typeof(ProfileRegistered))]
+[JsonSerializable(typeof(PersonRoute))]
 [JsonSerializable(typeof(HarnessError))]
 [JsonSerializable(typeof(TurnRequest))]
 [JsonSerializable(typeof(AttachmentInfo))]

@@ -20,6 +20,7 @@ public sealed class PluginRegistration
     private readonly AssistantPluginOptions _settings;
     private volatile string? _hash;
     private volatile PluginProfile _profile;
+    private volatile PersonRouteTable _personRoutes = PersonRouteTable.Empty;
 
     public PluginRegistration(
         IOptions<AssistantPluginOptions> options, IEnumerable<IPluginTool> tools, HarnessClient harness,
@@ -76,15 +77,30 @@ public sealed class PluginRegistration
         {
             var current = _profile;
             var next = current with { PromptAppendix = read.PromptAppendix, Skills = read.Skills };
-            var hash = await _harness.RegisterProfileAsync(next, cancellationToken);
+            var registered = await _harness.RegisterProfileAsync(next, cancellationToken);
+            var hash = registered.Hash;
             _profile = next;
             _hash = hash;
+            _personRoutes = PersonRouteTable.Of(registered.PersonRoutes);
             _logger.LogInformation("Tuning: registered the profile of {Plugin} as {Hash}", next.Id, hash);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// The routes of the harness a person may reach through this plugin's site, as the harness answered
+    /// the latest registration; registering first when none has happened. Empty for a harness that
+    /// publishes none.
+    /// </summary>
+    internal async Task<PersonRouteTable> PersonRoutesAsync(CancellationToken cancellationToken = default)
+    {
+        if (_hash is null)
+            await RegisterAsync(null, cancellationToken);
+
+        return _personRoutes;
     }
 
     /// <summary>The hash the harness holds the profile under, or null before the first registration.</summary>
@@ -134,8 +150,10 @@ public sealed class PluginRegistration
             if (_hash is { } current && current != stale)
                 return current;
 
-            var hash = await _harness.RegisterProfileAsync(Profile, cancellationToken);
+            var registered = await _harness.RegisterProfileAsync(Profile, cancellationToken);
+            var hash = registered.Hash;
             _hash = hash;
+            _personRoutes = PersonRouteTable.Of(registered.PersonRoutes);
             _logger.LogInformation("Registered the profile of {Plugin} as {Hash}", Profile.Id, hash);
             return hash;
         }

@@ -3,14 +3,15 @@ using System.Text.Json;
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>What an action a tool staged runs under when its person confirms it.</summary>
-public sealed class StagedRun
+public class StagedRun
 {
     private readonly Func<string, Task> _progress;
 
     internal StagedRun(
         PluginPerson person, PluginPerson stager, string conversationId, string handle, bool fromNotification,
-        Func<string, Task> progress, CancellationToken cancellationToken)
+        Func<string, Task> progress, CancellationToken cancellationToken, CardSerializer? cards = null)
     {
+        Cards = cards;
         Person = person;
         Stager = stager;
         ConversationId = conversationId;
@@ -20,6 +21,15 @@ public sealed class StagedRun
         CancellationToken = cancellationToken;
     }
 
+    /// <summary>A run that is another's, which <see cref="StagedRun{TPrincipal}"/> extends with the typed principal.</summary>
+    private protected StagedRun(StagedRun from)
+        : this(from.Person, from.Stager, from.ConversationId, from.Handle, from.FromNotification, from._progress, from.CancellationToken, from.Cards)
+    {
+    }
+
+    /// <summary>The cards the plugin registered, which a change's payload is read back through.</summary>
+    internal CardSerializer? Cards { get; }
+
     /// <summary>
     /// A run for a plugin's own tests: what a tool's <see cref="IChangeTool.WriteAsync"/> or
     /// <see cref="IChangeTool.ReverseAsync"/> receives when <paramref name="person"/> decides, so a test can
@@ -28,9 +38,9 @@ public sealed class StagedRun
     /// </summary>
     public static StagedRun ForTesting(
         PluginPerson person, string conversationId = "test-conversation", string handle = "test-handle",
-        Func<string, Task>? onProgress = null, CancellationToken cancellationToken = default) =>
+        Func<string, Task>? onProgress = null, CancellationToken cancellationToken = default, CardSerializer? cards = null) =>
         new(person, person, conversationId, handle, fromNotification: false,
-            text => onProgress?.Invoke(text) ?? Task.CompletedTask, cancellationToken);
+            text => onProgress?.Invoke(text) ?? Task.CompletedTask, cancellationToken, cards);
 
     /// <summary>
     /// The person who confirmed, as the plugin resolved them at that moment, so a grant removed since
@@ -67,6 +77,19 @@ public sealed class StagedRun
     public Task ReportProgressAsync(string text) => _progress(text);
 }
 
+/// <summary>
+/// A <see cref="StagedRun"/> whose confirming person is known to be a <typeparamref name="TPrincipal"/>:
+/// the run of a tool deriving from <see cref="AssistantTool{TArgs, TPrincipal}"/>. A person the plugin
+/// could not resolve to one never reaches the action; it ends as <see cref="StagedResult.SignedOut"/>.
+/// </summary>
+public sealed class StagedRun<TPrincipal> : StagedRun where TPrincipal : class
+{
+    internal StagedRun(StagedRun run, TPrincipal principal) : base(run) => Principal = principal;
+
+    /// <summary>The plugin's principal for the confirming person.</summary>
+    public new TPrincipal Principal { get; }
+}
+
 /// <summary>What running a staged action came to.</summary>
 public sealed record StagedResult
 {
@@ -87,4 +110,7 @@ public sealed record StagedResult
 
     /// <summary>The action did not do what it was asked to; <paramref name="text"/> says what went wrong.</summary>
     public static StagedResult Fail(string text) => new() { Text = text, Success = false };
+
+    /// <summary>What a confirmed, kept or undone action ends as when nobody is signed in to run it as.</summary>
+    public static StagedResult SignedOut() => Fail("Nobody is signed in, so nothing was changed.");
 }

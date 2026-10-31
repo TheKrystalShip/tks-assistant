@@ -3,6 +3,48 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.23.0
+
+- **The harness marks the routes a person may reach through a plugin's site** (endpoint metadata) and publishes
+  them as `personRoutes` (`method`, `template`, `download`) in the answer to every profile registration, so a
+  route the harness gains reaches every site on the plugin's next registration. Marked: the conversations
+  (list, start, read, hide, branches, feedback, compact), the attachments (upload, read, limits), the memories
+  (list, write, forget, limits) and `GET /commands`. The confirmation record, held changes, event stream,
+  review and the rest stay unmarked.
+- On `TheKrystalShip.Llm` 4.23.0 and `TheKrystalShip.Agent.Contracts` 1.19.0.
+
+## TheKrystalShip.Agent.Contracts 1.19.0
+
+- `ProfileRegistered.PersonRoutes` and `PersonRoute { Method, Template, Download }`.
+
+## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.15
+
+- On `TheKrystalShip.Agent.Plugin` 1.0.0-dev.32: a confirmation in a tool test ends a thrown `ToolRefusal` as a
+  failure with its message.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.32
+
+- **The relay passes the harness's person-facing routes through by construction.** It reads the routes the
+  harness marks at registration and relays any of them for the signed-in person's own subject (the site's path
+  is the harness's without `/people/{subject}`; the query and a bounded body ride along; a file route is
+  answered as an immutable file). An unmarked route is `404` before anything is asked of the caller. The relay
+  keeps handlers of its own only where it does work: turn, reattach, confirm, events, feedback, compact,
+  uploads, commands, tools, skills, review, speech. `HarnessClient.RegisterProfileAsync` returns the
+  `ProfileRegistered` answer.
+- **One sign-in for plugins**: `AddTksAuthPeople(o => { Audience; RequiredAction; RefusedMessage; ... })` checks
+  the identity provider's access tokens (ES256, `at+jwt`, 30 s skew), reads the person into a `TksPrincipal`
+  (subject, display name, access token kept out of `ToString()`, actions, `Via` from `act` through a registered
+  type, expiry, `Holds`), keeps the result for the request, and maps `401`, `403` and `502` the same way for
+  every product. `Specialise` extends the principal. Needs `Microsoft.AspNetCore.Authentication.JwtBearer`.
+- **Confirmed, kept and undone actions run as the person, typed.** `ToolCall<T>.Stage` hands the action a
+  `StagedRun<T>` with a non-null `Principal`; `WriteEditAsync` and `ReverseChangeAsync` take a `ChangePayload`
+  (`Read<T>()` through the registered cards, a refusal in words when missing or unreadable) and a
+  `StagedRun<T>`. A decision with nobody signed in ends as `StagedResult.SignedOut()`. Every decision path
+  treats a thrown `ToolRefusal` as a failure with its message and logs nothing; no exception text reaches the
+  person. `StagedRun.ForTesting` takes the cards a payload is read through.
+- **`ToolRefusal.NotAllowed(phrase, scope)` and `ToolRefusal.SignedOut()`** word a product API's `403` and
+  `401` once, with the instruction to say it once and not retry.
+
 ## TheKrystalShip.Harness 1.22.1
 
 - **A branch uses and reads the attachments of the conversations it is made from.** A turn of a branch may

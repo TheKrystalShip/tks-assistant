@@ -40,7 +40,7 @@ internal static class CommandEndpoints
 
         routes.MapGet(HarnessRoutes.Commands, () =>
                 Results.Json(new CommandList { Commands = Infos }, AgentContractsJsonContext.Default.CommandList))
-            .WithName("listCommands").WithTags(Tag)
+            .WithName("listCommands").PersonReachable().WithTags(Tag)
             .Produces<CommandList>();
 
         routes.MapPost("/commands/{name}", RunAsync)

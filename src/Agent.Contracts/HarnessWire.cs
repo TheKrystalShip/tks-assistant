@@ -226,6 +226,33 @@ public sealed record ProfileRegistered
 {
     /// <summary>The profile's content hash: what a plugin names it by when it opens a turn.</summary>
     public string Hash { get; set; } = "";
+
+    /// <summary>
+    /// The routes of the harness a person may reach through a plugin's site, each marked as such by the
+    /// harness itself. Absent from a harness that does not publish them.
+    /// </summary>
+    public IReadOnlyList<PersonRoute>? PersonRoutes { get; set; }
+}
+
+/// <summary>
+/// A route of the harness that a person may reach through a plugin's site. A plugin relays it for the
+/// signed-in person alone: <see cref="Template"/> names the person by <c>{subject}</c> where the
+/// harness reads them from the path, and the plugin fills that with the subject it has verified and with
+/// nothing the caller wrote.
+/// </summary>
+public sealed record PersonRoute
+{
+    /// <summary>The HTTP method.</summary>
+    public string Method { get; set; } = "";
+
+    /// <summary>The harness's route template, such as <c>/people/{subject}/conversations/{id}/branches</c>.</summary>
+    public string Template { get; set; } = "";
+
+    /// <summary>
+    /// Whether the answer is a file (an attachment): it never changes under its address, and a browser
+    /// takes it as the type it is named and nothing else.
+    /// </summary>
+    public bool Download { get; set; }
 }
 
 /// <summary>The person a turn is for, as the plugin has verified them.</summary>

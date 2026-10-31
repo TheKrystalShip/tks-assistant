@@ -29,19 +29,19 @@ internal static class ConversationEndpoints
         const string Tag = "conversations";
 
         routes.MapGet("/people/{subject}/conversations", ListAsync)
-            .WithName("listConversations").WithTags(Tag)
+            .WithName("listConversations").PersonReachable().WithTags(Tag)
             .Produces<ConversationList>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations", StartAsync)
-            .WithName("startConversation").WithTags(Tag)
+            .WithName("startConversation").PersonReachable().WithTags(Tag)
             .Accepts<StartConversationRequest>(Json)
             .Produces<ConversationInfo>()
             .Produces<ConversationInfo>(StatusCodes.Status201Created)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations/{id}/branches", BranchAsync)
-            .WithName("branchConversation").WithTags(Tag)
+            .WithName("branchConversation").PersonReachable().WithTags(Tag)
             .Accepts<BranchConversationRequest>(Json)
             .Produces<ConversationInfo>()
             .Produces<ConversationInfo>(StatusCodes.Status201Created)
@@ -49,17 +49,17 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapGet("/people/{subject}/conversations/{id}", ReadAsync)
-            .WithName("readConversation").WithTags(Tag)
+            .WithName("readConversation").PersonReachable().WithTags(Tag)
             .Produces<ConversationHistory>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapDelete("/people/{subject}/conversations/{id}", DeleteAsync)
-            .WithName("deleteConversation").WithTags(Tag)
+            .WithName("deleteConversation").PersonReachable().WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations/{id}/turns/{recordId:long}/feedback", FeedbackAsync)
-            .WithName("rateTurn").WithTags(Tag)
+            .WithName("rateTurn").PersonReachable().WithTags(Tag)
             .Accepts<FeedbackRequest>(Json)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
@@ -82,7 +82,7 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations/{id}/compact", CompactAsync)
-            .WithName("compactConversation").WithTags(Tag)
+            .WithName("compactConversation").PersonReachable().WithTags(Tag)
             .Accepts<CompactRequest>(Json)
             .Produces<CompactionResult>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)

@@ -58,26 +58,10 @@ internal sealed class AssistantRelay(
 
         MapNotificationRoutes(group);
 
-        Route(group, "GET", "/conversations", http => Pass(http, "GET", s => HarnessRoutes.Conversations(s)));
-        Route(group, "POST", "/conversations", http => Pass(http, "POST", s => HarnessRoutes.Conversations(s), body: true, emptyBody: "{}"u8.ToArray()));
-        Route(group, "GET", "/conversations/{id}", http => Pass(http, "GET", s => HarnessRoutes.Conversation(s, Value(http, "id"))));
-        Route(group, "DELETE", "/conversations/{id}", http => Pass(http, "DELETE", s => HarnessRoutes.Conversation(s, Value(http, "id"))));
-        Route(group, "POST", "/conversations/{id}/branches",
-            http => Pass(http, "POST", s => HarnessRoutes.Branches(s, Value(http, "id")), body: true, emptyBody: "{}"u8.ToArray()));
         Route(group, "POST", "/conversations/{id}/turns/{recordId}/feedback", FeedbackAsync);
         Route(group, "POST", "/conversations/{id}/compact", CompactAsync);
-        Route(group, "GET", "/conversations/{id}/attachments/{attachmentId}",
-            http => Pass(http, "GET", s => HarnessRoutes.Attachment(s, Value(http, "id"), Value(http, "attachmentId")), file: true));
-
-        Route(group, "GET", "/attachments/limits", http => Pass(http, "GET", _ => HarnessRoutes.AttachmentLimits));
         Route(group, "POST", "/attachments", UploadAsync);
 
-        Route(group, "GET", "/memories", http => Pass(http, "GET", s => HarnessRoutes.Memories(s)));
-        Route(group, "GET", "/memories/limits", http => Pass(http, "GET", _ => HarnessRoutes.MemoryLimits));
-        Route(group, "PUT", "/memories/{key}", http => Pass(http, "PUT", s => HarnessRoutes.Memory(s, Value(http, "key")), body: true));
-        Route(group, "DELETE", "/memories/{key}", http => Pass(http, "DELETE", s => HarnessRoutes.Memory(s, Value(http, "key"))));
-
-        Route(group, "GET", "/commands", http => Pass(http, "GET", _ => HarnessRoutes.Commands));
         Route(group, "POST", "/commands/{name}", CommandAsync);
         Route(group, "GET", "/tools", ToolsAsync);
         Route(group, "GET", "/skills", SkillsAsync);
@@ -96,11 +80,78 @@ internal sealed class AssistantRelay(
         Route(group, "POST", "/speech/transcribe", SpeechTranscribeAsync);
         Route(group, "POST", "/speech/scan", SpeechScanAsync);
         Route(group, "POST", "/speech/say", SpeechSayAsync);
+
+        // Every other route the harness marks for a person is relayed as it is published, so a route the
+        // harness gains reaches the site without a change here. An explicit route above wins where the
+        // relay does work of its own.
+        group.MapMethods("/{**path}", PassedMethods, PersonRouteAsync);
         return group;
     }
 
+    private static readonly string[] PassedMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+    /// <summary>The largest body a relayed route takes; the harness's own routes of this kind take small JSON.</summary>
+    private const int MaxPassedBodyBytes = 1024 * 1024;
+
     private static void Route(RouteGroupBuilder group, string method, string pattern, RequestDelegate handler) =>
         group.MapMethods(pattern, [method], handler);
+
+    // A route the harness marked for a person, relayed for the person signed in: the path the harness is
+    // called with names their verified subject and the caller's own values for everything else. A request
+    // matching no marked route is 404 before anything is asked of the caller.
+    private async Task PersonRouteAsync(HttpContext http)
+    {
+        PersonRouteTable table;
+        try
+        {
+            table = await registration.PersonRoutesAsync(http.RequestAborted);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+            return;
+        }
+        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var below = "/" + (http.Request.RouteValues["path"]?.ToString() ?? "");
+        if (table.Find(http.Request.Method, below) is not { } match)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status404NotFound, "There is no such route.", HarnessErrors.NotFound);
+            return;
+        }
+
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        if (match.PathFor(person.Subject) is not { } path)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "The address is not valid.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        byte[]? body = null;
+        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsDelete(http.Request.Method))
+        {
+            body = await ReadBoundedAsync(http, MaxPassedBodyBytes);
+            if (body is null)
+            {
+                await Refusals.WriteAsync(
+                    http.Response, StatusCodes.Status413PayloadTooLarge, "That request is too large.", HarnessErrors.BadRequest);
+                return;
+            }
+
+            if (body.Length == 0 && HttpMethods.IsPost(http.Request.Method))
+                body = "{}"u8.ToArray();
+        }
+
+        await ForwardAsync(
+            http, () => harness.ForwardAsync(
+                new HttpMethod(http.Request.Method), path + http.Request.QueryString.Value, body, http.RequestAborted),
+            match.Download);
+    }
 
     private static string Value(HttpContext http, string name) => http.Request.RouteValues[name]?.ToString() ?? "";
 

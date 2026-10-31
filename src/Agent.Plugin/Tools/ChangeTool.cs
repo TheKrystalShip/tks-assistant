@@ -35,3 +35,45 @@ public interface IChangeTool
 public sealed record HeldEdit(
     string Tool, string Handle, string Kind, string Summary,
     IReadOnlyList<Contracts.ChangeEdit> Edits, JsonElement? Payload);
+
+/// <summary>
+/// What a change or edit attached when it was made, read back when the person decides. It is read through
+/// the plugin's registered card context, and a payload that is missing or cannot be read ends the decision as
+/// a failure the person can read, leaving the target as it is.
+/// </summary>
+public readonly struct ChangePayload
+{
+    private readonly CardSerializer? _cards;
+    private readonly bool _edit;
+
+    internal ChangePayload(JsonElement? json, CardSerializer? cards, bool edit)
+    {
+        Json = json;
+        _cards = cards;
+        _edit = edit;
+    }
+
+    /// <summary>The payload as the harness kept it; null when none was kept.</summary>
+    public JsonElement? Json { get; }
+
+    /// <summary>The payload as a <typeparamref name="T"/> of the plugin's card context.</summary>
+    /// <exception cref="ToolRefusal">There is no payload, or it is not a <typeparamref name="T"/>; the decision fails with its words.</exception>
+    public T Read<T>() where T : class
+    {
+        T? read = null;
+        if (Json is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } json && _cards is not null)
+        {
+            try
+            {
+                read = _cards.Deserialize<T>(json);
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return read ?? throw new ToolRefusal(_edit
+            ? "What this edit was made against was not kept, so nothing was written."
+            : "What this change did was not kept, so it was left as it is.");
+    }
+}

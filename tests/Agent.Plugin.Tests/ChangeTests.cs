@@ -231,7 +231,8 @@ public class ChangeTestingTests
         IChangeTool tool = new Notes.EditNote(book);
         var payload = JsonSerializer.SerializeToElement(new Notes.NoteEdit(0, "call mum", "call dad"), Notes.NotesJson.Default.NoteEdit);
 
-        var result = await tool.WriteAsync(payload, StagedRun.ForTesting(new PluginPerson("u1", "Una", new Notes.NotesPrincipal(true))));
+        var result = await tool.WriteAsync(payload, StagedRun.ForTesting(
+            new PluginPerson("u1", "Una", new Notes.NotesPrincipal(true)), cards: new CardSerializer([Notes.NotesJson.Default])));
 
         result.Success.Should().BeTrue();
         book.Of("u1").Should().Equal("call dad");
