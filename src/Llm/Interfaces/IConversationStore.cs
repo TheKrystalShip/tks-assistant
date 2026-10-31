@@ -221,4 +221,27 @@ public interface IConversationStore
     /// </summary>
     Task<bool> CreateConversationAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Makes <paramref name="branchId"/> a branch of <paramref name="parentId"/>: a conversation that holds
+    /// the parent's turns through <paramref name="throughRecordId"/> (none when null) and continues from
+    /// there. Nothing is copied: the branch's history, replay and model context read the parent's entries
+    /// up to the cut, through the parent's own cut when it is a branch itself, and then the branch's own.
+    /// A parent's checkpoint at or before the cut applies to the branch; one after it does not. The branch
+    /// lists once it holds a turn of its own.
+    /// </summary>
+    Task<BranchOutcome> CreateBranchAsync(
+        string plugin, string parentId, string branchId, long? throughRecordId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Where the conversation was branched from; null when it is not a branch.</summary>
+    Task<BranchSource?> GetBranchSourceAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The branches made from <paramref name="conversationId"/> that hold a turn of their own and are not
+    /// deleted, oldest first.
+    /// </summary>
+    Task<IReadOnlyList<BranchListing>> ListBranchesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
 }

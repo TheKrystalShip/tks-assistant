@@ -345,12 +345,13 @@ id the caller has no history under reads as an empty one, never as somebody else
 |---|---|
 | `GET /conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
 | `POST /conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the caller already had it. Without an id one is minted |
-| `GET /conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first |
+| `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..] }`, oldest first |
+| `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `DELETE /conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
-| `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation |
+| `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
 | `POST /conversations/{id}/compact` | → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think }`. `think` is the
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom? }`. `think` is the
 switch the next turn would use, already resolved against the assistant's default, so what a client
 shows is what the next turn will run on. A surface displaying it states what it read, never what it
 last remembered, since any other surface may have moved it since.
@@ -360,7 +361,7 @@ conversation that holds no turn yet is called **`New chat`**. Naming is the assi
 because a null is a word each surface has to invent and they invent different ones. A client renders
 `title` as given and shortens nothing.
 
-A history entry is `{ kind, createdAt, startedAt?, recordId, turn?, checkpointSummary?, feedback? }`:
+A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, checkpointSummary?, feedback? }`:
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `done` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
@@ -372,6 +373,32 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, turn?, checkpointSu
   and, once it ended, `resolution: { status, result?, at }` (§7), so a transcript shows what became of
   every proposal. `outcome` is `ok`, `error`, `capHit`, `cancelled` or `empty`.
 - `feedback` is `{ rating, note?, at }`.
+- `conversationId` is present on an entry a branch inherits (§4.1): the conversation that holds it, which
+  feedback and a decision on the entry's changes are addressed to.
+
+### 4.1 Branches
+
+A branch is a conversation made from another, holding the original's turns through a **cut** and
+continuing from there. A person who edits a message and sends it again, or retries an answer, branches
+the conversation at the turn before the message and sends it to the branch as an ordinary turn
+(`POST /turn` with the branch's `conversationId`). The original stays exactly as it was.
+
+- `throughRecordId` is the `recordId` of the last turn the branch keeps, one the conversation holds, its
+  own or inherited. Absent keeps nothing.
+- `branchedFrom` is `{ conversationId, title, deleted, throughRecordId? }`: the conversation the branch came
+  from, what it is called and the cut. When that conversation is deleted `conversationId` and `title` are
+  empty and `deleted` is `true`. It is absent on a conversation that is not a branch.
+- `branches` on a conversation's history is `[{ conversationId, title, throughRecordId? }]`: its own
+  branches that are not deleted, oldest first. A surface places a branch's marker under the message that
+  follows its cut.
+- A branch's history is the original's entries through the cut, then its own. The assistant answers a
+  branch as if what came after the cut had never been said, but the world is not rewound: what the
+  original changed after the cut and that still holds (a change not undone, an edit kept, a proposal
+  confirmed) is told to the assistant on the branch's first turn. A surface that warns before it sends
+  computes the same from the history it holds.
+- A branch lists once it holds a turn of its own, under its own first prompt.
+- A verdict on an inherited answer and a decision on an inherited change are the original's: they read
+  the same from every conversation that holds them.
 
 ---
 
@@ -499,7 +526,8 @@ did. An edit or a change gets no such note.
 
 `POST /confirm` takes `{ handle, decision, conversationId }`: `confirm` or `decline` for a proposal, `keep`
 or `undo` for an edit or a change. `conversationId` is required for an edit or a change, whose entry the
-product may have to find again from the conversation (it restarted since). A decision of the other kind is
+product may have to find again from the conversation (it restarted since). For a change or edit a branch
+inherited it is the conversation that made it, the `conversationId` of the history entry that holds the call (§4.1). A decision of the other kind is
 `400` and consumes nothing. **Only the person it was made for can
 decide**, and the product checks what that person may do at the moment they decide, not at the moment it
 was made. Everything that can refuse is decided before anything runs, so a refusal is a plain 4xx:
@@ -643,7 +671,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 |---|---|---|
 | `turn.started` | `{ conversationId, turnId, prompt, startedBy, startedAt, queuedBehind? }` | a turn of the person's was opened, from this surface or another (§3.1). `prompt` is the message as the assistant read it, answers to questions included; `queuedBehind` is the turn ahead when this one waits. Not the frame of the same name on a turn's own stream (§2) |
 | `turn.ended` | `{ conversationId, turnId, outcome }` | that turn ended; `outcome` is `ok`, `error` or `cancelled`. It comes before the turn behind it begins |
-| `conversation.started` | `{ conversationId }` | a conversation exists and is listable |
+| `conversation.started` | `{ conversationId, branchedFrom? }` | a conversation exists and is listable; a branch carries `branchedFrom` (§4.1) |
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |

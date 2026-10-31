@@ -62,6 +62,8 @@ internal sealed class AssistantRelay(
         Route(group, "POST", "/conversations", http => Pass(http, "POST", s => HarnessRoutes.Conversations(s), body: true, emptyBody: "{}"u8.ToArray()));
         Route(group, "GET", "/conversations/{id}", http => Pass(http, "GET", s => HarnessRoutes.Conversation(s, Value(http, "id"))));
         Route(group, "DELETE", "/conversations/{id}", http => Pass(http, "DELETE", s => HarnessRoutes.Conversation(s, Value(http, "id"))));
+        Route(group, "POST", "/conversations/{id}/branches",
+            http => Pass(http, "POST", s => HarnessRoutes.Branches(s, Value(http, "id")), body: true, emptyBody: "{}"u8.ToArray()));
         Route(group, "POST", "/conversations/{id}/turns/{recordId}/feedback", FeedbackAsync);
         Route(group, "POST", "/conversations/{id}/compact", CompactAsync);
         Route(group, "GET", "/conversations/{id}/attachments/{attachmentId}",

@@ -145,6 +145,12 @@ public sealed record HeldChange
     /// <summary>The tool whose call made it, which writes or reverses it.</summary>
     public string Tool { get; set; } = "";
 
+    /// <summary>
+    /// The conversation that holds the call, which is the one a decision on it is addressed to: the
+    /// asked conversation's own id, or the id of the conversation a branch inherited it from.
+    /// </summary>
+    public string ConversationId { get; set; } = "";
+
     /// <summary>The descriptor, payload included.</summary>
     public PendingConfirmation Confirmation { get; set; } = new();
 }
@@ -187,6 +193,9 @@ public sealed record ConversationStartedEvent : HarnessFrame
     public override string Type => FrameTypes.ConversationStarted;
 
     public string ConversationId { get; set; } = "";
+
+    /// <summary>The conversation this one was branched from; absent when it is not a branch.</summary>
+    public BranchOrigin? BranchedFrom { get; set; }
 }
 
 /// <summary>What changed in a <see cref="ConversationUpdatedEvent"/>.</summary>

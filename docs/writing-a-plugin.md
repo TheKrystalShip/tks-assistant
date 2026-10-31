@@ -110,7 +110,8 @@ A tool that takes nothing uses `NoArguments`.
   - A test writes or reverses from a payload alone, as a restarted plugin does, through the tool's
     `IChangeTool` with `StagedRun.ForTesting(person)`.
   - `call.HeldEditsAsync()` lists the conversation's undecided edits and changes, oldest first, with their
-    payloads; a tool that reads what an edit touches applies them, so the model sees its edits in place.
+    payloads; a tool that reads what an edit touches applies them, so the model sees its edits in place. In a
+    branch of another conversation the list includes the original's edits that were undecided at the cut.
   - Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
     disrupts people or cannot be undone.
 - `call.Stage(verb, subject, summary, execute, ...)` proposes an action for a tool declared `Staged`: the

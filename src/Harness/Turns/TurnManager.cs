@@ -311,7 +311,18 @@ internal sealed class TurnManager : IDisposable
         var conversation = turn.ConversationKey;
         var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
-        if (DecisionsSince.Block(replayed) is { } decided)
+        // A branch is told what happened in the conversation it was made from after its cut, and still holds.
+        List<ConversationTurnRecord>? afterCut = null;
+        if (await _store.GetBranchSourceAsync(turn.Plugin, conversation, token) is { } origin)
+        {
+            var cut = origin.ThroughRecordId ?? 0;
+            afterCut = (await _store.GetHistoryAsync(turn.Plugin, origin.ParentConversationId, token))
+                .Where(e => e.Turn is not null && e.Id > cut)
+                .Select(e => e.Turn!)
+                .ToList();
+        }
+
+        if (DecisionsSince.Block(replayed, conversation, afterCut) is { } decided)
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
 

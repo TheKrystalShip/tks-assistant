@@ -422,7 +422,7 @@ Its routes, at a high level:
 | `POST /turns/{turnId}/tools/{callId}` and `.../progress` | answer a tool call, or report on it |
 | `GET /turns/{turnId}/pending` | the calls a turn waits on |
 | `POST /complete` | a completion with no tools |
-| `/people/{subject}/conversations[/{id}[/compact, /turns/{recordId}/feedback]]` | a person's conversations |
+| `/people/{subject}/conversations[/{id}[/branches, /compact, /turns/{recordId}/feedback]]` | a person's conversations |
 | `/people/{subject}/memories[/{key}]` and `GET /memories/limits` | a person's memories |
 | `POST /people/{subject}/attachments`, `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}` and `GET /attachments/limits` | the files a person attaches to a message |
 | `GET /commands` and `POST /commands/{name}` | the base commands |

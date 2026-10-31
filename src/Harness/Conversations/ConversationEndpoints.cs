@@ -40,6 +40,14 @@ internal static class ConversationEndpoints
             .Produces<ConversationInfo>(StatusCodes.Status201Created)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
+        routes.MapPost("/people/{subject}/conversations/{id}/branches", BranchAsync)
+            .WithName("branchConversation").WithTags(Tag)
+            .Accepts<BranchConversationRequest>(Json)
+            .Produces<ConversationInfo>()
+            .Produces<ConversationInfo>(StatusCodes.Status201Created)
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapGet("/people/{subject}/conversations/{id}", ReadAsync)
             .WithName("readConversation").WithTags(Tag)
             .Produces<ConversationHistory>()
@@ -141,6 +149,73 @@ internal static class ConversationEndpoints
             statusCode: created ? StatusCodes.Status201Created : StatusCodes.Status200OK);
     }
 
+    private static async Task<IResult> BranchAsync(
+        string subject,
+        string id,
+        HttpContext http,
+        [FromServices] IConversationStore store,
+        [FromServices] PersonEvents events,
+        [FromServices] IOptions<LlmBackendOptions> backend)
+    {
+        if (Blank(subject))
+            return NoSubject();
+
+        var request = await HarnessEndpoints.ReadOptionalAsync(http, AgentContractsJsonContext.Default.BranchConversationRequest);
+        if (request is null)
+            return HarnessEndpoints.Refusal(
+                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a branch request.");
+
+        var branchId = request.ConversationId?.Trim();
+        if (string.IsNullOrEmpty(branchId))
+            branchId = Guid.NewGuid().ToString("N");
+        if (branchId.Length > 200 || branchId.Contains('/'))
+            return HarnessEndpoints.Refusal(
+                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
+                "conversationId is at most 200 characters and holds no '/'.");
+
+        var plugin = PluginAuthentication.PluginOf(http);
+        var outcome = await store.CreateBranchAsync(
+            plugin, ConversationKeys.Of(subject, id), ConversationKeys.Of(subject, branchId), request.ThroughRecordId, http.RequestAborted);
+        switch (outcome)
+        {
+            case BranchOutcome.UnknownConversation:
+                return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such conversation.");
+            case BranchOutcome.NotATurn:
+                return HarnessEndpoints.Refusal(
+                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "throughRecordId is not a turn the conversation holds.");
+            case BranchOutcome.Conflict:
+                return HarnessEndpoints.Refusal(
+                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "conversationId already names a conversation that is not this branch.");
+        }
+
+        var branchKey = ConversationKeys.Of(subject, branchId);
+        var origin = await store.GetBranchSourceAsync(plugin, branchKey, http.RequestAborted);
+        var created = outcome == BranchOutcome.Created;
+        if (created)
+            events.Publish(plugin, subject, new ConversationStartedEvent
+            {
+                ConversationId = branchId,
+                BranchedFrom = origin is null ? null : OriginOf(origin, subject),
+            });
+
+        var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
+            .FirstOrDefault(r => r.ConversationId == branchKey);
+        var info = row is null
+            ? new ConversationInfo
+            {
+                Id = branchId,
+                Title = ConversationTitle.NewConversation,
+                Think = backend.Value.Think,
+                BranchedFrom = origin is null ? null : OriginOf(origin, subject),
+            }
+            : InfoOf(row, subject, backend.Value.Think);
+
+        return Results.Json(
+            info,
+            AgentContractsJsonContext.Default.ConversationInfo,
+            statusCode: created ? StatusCodes.Status201Created : StatusCodes.Status200OK);
+    }
+
     private static async Task<IResult> ReadAsync(
         string subject,
         string id,
@@ -156,14 +231,26 @@ internal static class ConversationEndpoints
         var key = ConversationKeys.Of(subject, id);
         var entries = await store.GetHistoryAsync(plugin, key, http.RequestAborted);
         var preferences = await store.GetPreferencesAsync(plugin, key, http.RequestAborted);
+        var origin = await store.GetBranchSourceAsync(plugin, key, http.RequestAborted);
+        var branches = await store.ListBranchesAsync(plugin, key, http.RequestAborted);
         var now = clock.GetUtcNow();
 
         return Results.Json(
             new ConversationHistory
             {
                 Id = id,
-                Entries = [.. entries.Select(e => EntryOf(e, now))],
+                Entries = [.. entries.Select(e => EntryOf(e, now, subject))],
                 Think = preferences.Think ?? backend.Value.Think,
+                BranchedFrom = origin is null ? null : OriginOf(origin, subject),
+                Branches =
+                [
+                    .. branches.Select(b => new BranchLink
+                    {
+                        ConversationId = ConversationKeys.IdOf(subject, b.ConversationId),
+                        Title = b.Title,
+                        ThroughRecordId = b.ThroughRecordId,
+                    }),
+                ],
             },
             AgentContractsJsonContext.Default.ConversationHistory);
     }
@@ -181,11 +268,18 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         var entries = await store.GetHistoryAsync(PluginAuthentication.PluginOf(http), ConversationKeys.Of(subject, id), http.RequestAborted);
+        // A change a branch inherits is addressed to the conversation that made it, where its decision is recorded.
+        var key = ConversationKeys.Of(subject, id);
         var held = entries
             .Where(e => e.Turn is not null)
-            .SelectMany(e => e.Turn!.Tools)
-            .Where(t => t.Pending is { IsChange: true, Resolution: null })
-            .Select(t => new HeldChange { Tool = t.Name.Name, Confirmation = ConfirmationOf(t.Pending, includePayload: true)! });
+            .SelectMany(e => e.Turn!.Tools.Select(t => (Entry: e, Call: t)))
+            .Where(p => p.Call.Pending is { IsChange: true, Resolution: null })
+            .Select(p => new HeldChange
+            {
+                Tool = p.Call.Name.Name,
+                ConversationId = ConversationKeys.IdOf(subject, p.Entry.HomeConversationId ?? key),
+                Confirmation = ConfirmationOf(p.Call.Pending, includePayload: true)!,
+            });
 
         return Results.Json(new HeldChanges { Changes = [.. held] }, AgentContractsJsonContext.Default.HeldChanges);
     }
@@ -344,14 +438,32 @@ internal static class ConversationEndpoints
         LastActivityAt = row.LastActivityAt,
         TurnCount = row.TurnCount,
         Think = row.Preferences.Think ?? thinkDefault,
+        BranchedFrom = row.BranchedFrom is { } origin ? OriginOf(origin, subject) : null,
     };
 
-    internal static HistoryEntry EntryOf(ConversationEntry entry, DateTimeOffset now) =>
+    // The parent of a branch as the wire gives it. A deleted parent is named by nothing: its id and title are
+    // empty, so a surface cannot link to it, and Deleted says why.
+    internal static Agent.Contracts.BranchOrigin OriginOf(Llm.Models.BranchSource origin, string subject) => new()
+    {
+        ConversationId = origin.ParentDeleted ? "" : ConversationKeys.IdOf(subject, origin.ParentConversationId),
+        Title = origin.ParentDeleted ? "" : origin.ParentTitle,
+        Deleted = origin.ParentDeleted,
+        ThroughRecordId = origin.ThroughRecordId,
+    };
+
+    internal static HistoryEntry EntryOf(ConversationEntry entry, DateTimeOffset now, string subject) =>
         entry.Kind == ConversationEntryKind.Checkpoint
-            ? new HistoryEntry { Kind = "checkpoint", CreatedAt = entry.CreatedAt, CheckpointSummary = entry.CheckpointSummary }
+            ? new HistoryEntry
+            {
+                Kind = "checkpoint",
+                CreatedAt = entry.CreatedAt,
+                CheckpointSummary = entry.CheckpointSummary,
+                ConversationId = entry.HomeConversationId is { } cp ? ConversationKeys.IdOf(subject, cp) : null,
+            }
             : new HistoryEntry
             {
                 Kind = "turn",
+                ConversationId = entry.HomeConversationId is { } home ? ConversationKeys.IdOf(subject, home) : null,
                 CreatedAt = entry.CreatedAt,
                 StartedAt = entry.Turn!.StartedAt,
                 RecordId = entry.Id,

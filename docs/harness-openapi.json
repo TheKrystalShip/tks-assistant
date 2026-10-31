@@ -688,6 +688,84 @@
         }
       }
     },
+    "/people/{subject}/conversations/{id}/branches": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "branchConversation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchConversationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationInfo"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/conversations/{id}": {
       "get": {
         "tags": [
@@ -2279,6 +2357,63 @@
         },
         "description": "\u0060audio.delta\u0060 \u2014 one spoken sentence of a turn that asked to be read aloud. The frames come in the order the sentences were written, their seq in the same log as every other frame, and the last one precedes \u0060turn.final\u0060."
       },
+      "BranchConversationRequest": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "description": "The id the plugin wants for the branch. Absent lets the harness mint one. An id that already is this branch, cut at the same turn, is answered with that conversation unchanged.",
+            "nullable": true
+          },
+          "throughRecordId": {
+            "type": "integer",
+            "description": "The \u0060recordId\u0060 of the last turn the branch keeps: one the conversation holds, its own or inherited. Absent keeps nothing.",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "description": "The body of the request that branches a conversation."
+      },
+      "BranchLink": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The branch\u0027s own title: its first message."
+          },
+          "throughRecordId": {
+            "type": "integer",
+            "description": "The \u0060recordId\u0060 of the last turn of this conversation the branch keeps; absent when it keeps none.",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "description": "One branch of a conversation, as the conversation lists its own."
+      },
+      "BranchOrigin": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "throughRecordId": {
+            "type": "integer",
+            "description": "The \u0060recordId\u0060 of the last turn the branch keeps; absent when it keeps none (a branch of the first message).",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "description": "The conversation a branch was made from and the last turn it keeps (its cut). The parent\u0027s conversationId and title are empty when the parent is deleted, and deleted says so."
+      },
       "ChangeEdit": {
         "type": "object",
         "properties": {
@@ -2820,6 +2955,22 @@
           "think": {
             "type": "boolean",
             "description": "Whether the next turn reasons first, unless the turn says otherwise."
+          },
+          "branchedFrom": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BranchOrigin"
+              }
+            ],
+            "nullable": true
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchLink"
+            },
+            "description": "This conversation\u0027s own branches that are not deleted and hold a turn of their own, oldest first."
           }
         },
         "description": "One conversation\u0027s history: every turn and compaction checkpoint, oldest first."
@@ -2851,6 +3002,15 @@
           "think": {
             "type": "boolean",
             "description": "Whether the conversation\u0027s next turn reasons first, unless the turn says otherwise."
+          },
+          "branchedFrom": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BranchOrigin"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "One conversation of a person under the calling plugin, as a history list shows it."
@@ -2878,6 +3038,27 @@
           },
           "conversationId": {
             "type": "string"
+          },
+          "branchedFrom": {
+            "type": "object",
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "deleted": {
+                "type": "boolean"
+              },
+              "throughRecordId": {
+                "type": "integer",
+                "description": "The \u0060recordId\u0060 of the last turn the branch keeps; absent when it keeps none (a branch of the first message).",
+                "format": "int64",
+                "nullable": true
+              }
+            },
+            "description": "The conversation a branch was made from and the last turn it keeps (its cut). The parent\u0027s conversationId and title are empty when the parent is deleted, and deleted says so."
           },
           "seq": {
             "type": "integer",
@@ -3026,6 +3207,10 @@
             "type": "string",
             "description": "The tool whose call made it, which writes or reverses it."
           },
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation that holds the call, which is the one a decision on it is addressed to: the asked conversation\u0027s own id, or the id of the conversation a branch inherited it from."
+          },
           "confirmation": {
             "$ref": "#/components/schemas/PendingConfirmation"
           }
@@ -3065,6 +3250,11 @@
             "type": "integer",
             "description": "The id the entry is recorded under: the \u0060recordId\u0060 of the turn\u0027s \u0060turn.final\u0060 frame, and what feedback names. 0 on a checkpoint.",
             "format": "int64"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation that holds the record, on an entry a branch inherits; absent on the conversation\u0027s own entries. Feedback and decisions on the entry are addressed to it.",
+            "nullable": true
           },
           "turn": {
             "type": "object",

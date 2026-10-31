@@ -43,6 +43,13 @@ public sealed record ConversationEntry
     /// </summary>
     public TurnFeedback? Feedback { get; init; }
 
+    /// <summary>
+    /// The stored key of the conversation that holds the entry, set only on an entry a branch inherits
+    /// from the conversation it was made from. Feedback and decisions on such an entry are recorded under
+    /// it. <c>null</c> on an entry of the conversation that was read.
+    /// </summary>
+    public string? HomeConversationId { get; init; }
+
     public static ConversationEntry ForTurn(ConversationTurnRecord turn) =>
         new() { Kind = ConversationEntryKind.Turn, CreatedAt = turn.CompletedAt, Turn = turn };
 

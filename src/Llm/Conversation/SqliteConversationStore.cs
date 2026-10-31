@@ -50,6 +50,10 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // something the leaf DID rather than an id a client is holding on to. Content, not bookkeeping: it
     // is what makes an empty conversation exist and list.
     private const string KindCreated = "created";
+    // A branch's first entry, carried as {parent, throughRecordId}: the conversation it was made from and
+    // the last turn it keeps. Bookkeeping about the conversation, not activity in it, so a branch lists
+    // only once it holds a turn of its own.
+    private const string KindBranched = "branched";
 
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -235,8 +239,10 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         CancellationToken cancellationToken = default) =>
         // Not checked against the recorded calls: the turn that proposed the action may still be running,
         // so its record does not exist yet. An entry no call matches is read by nothing.
+        // A decision on a call a branch inherits is recorded under the conversation that made the call.
         Complete(cancellationToken, () => Insert(
-            Required(plugin), conversationId, KindConfirmation, DateTimeOffset.UtcNow,
+            Required(plugin), HomeOfHandle(plugin, conversationId, handle, upTo: null) ?? conversationId,
+            KindConfirmation, DateTimeOffset.UtcNow,
             JsonSerializer.Serialize(new ConfirmationPayload(handle, status, result), StoreJsonContext.Default.ConfirmationPayload)));
 
     public Task<ConversationPreferences> GetPreferencesAsync(
@@ -251,6 +257,19 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     public Task<bool> CreateConversationAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => CreateConversation(Required(plugin), conversationId));
+
+    public Task<BranchOutcome> CreateBranchAsync(
+        string plugin, string parentId, string branchId, long? throughRecordId,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => CreateBranch(Required(plugin), parentId, branchId, throughRecordId));
+
+    public Task<BranchSource?> GetBranchSourceAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => OriginOf(Required(plugin), conversationId));
+
+    public Task<IReadOnlyList<BranchListing>> ListBranchesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListBranches(Required(plugin), conversationId));
 
     // The actor namespace of a conversation id: everything up to its SECOND ':' — {surface}:{user} —
     // or the whole id when it carries no chat segment (the bare per-user conversation). Derived from
@@ -271,7 +290,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or confirming a proposal — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -455,8 +474,33 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 (reader.GetString(1) == "down" ? negatives : positives)[reader.GetString(0)] = reader.GetInt32(2);
         }
 
+        // Where each branch in the listing came from.
+        var origins = new Dictionary<string, BranchSource>(StringComparer.Ordinal);
+        using (var branched = connection.CreateCommand())
+        {
+            branched.CommandText =
+                """
+                SELECT conversation_id, payload FROM conversation_entries
+                WHERE kind = 'branched' AND plugin = $plugin
+                  AND (conversation_id = $scope OR conversation_id LIKE $child);
+                """;
+            branched.Parameters.AddWithValue("$plugin", plugin);
+            branched.Parameters.AddWithValue("$scope", scopeKey);
+            branched.Parameters.AddWithValue("$child", childPattern);
+            var found = new List<(string Id, BranchPayload Payload)>();
+            using (var reader = branched.ExecuteReader())
+                while (reader.Read())
+                    if (JsonSerializer.Deserialize(reader.GetString(1), StoreJsonContext.Default.BranchPayload) is { } payload)
+                        found.Add((reader.GetString(0), payload));
+            foreach (var (id, payload) in found)
+                origins[id] = new BranchSource(
+                    payload.Parent, payload.ThroughRecordId,
+                    TitleOf(connection, plugin, payload.Parent), IsGone(connection, plugin, payload.Parent));
+        }
+
         return summaries.Select(s => new ConversationSummary
         {
+            BranchedFrom = origins.TryGetValue(s.Id, out var origin) ? origin : null,
             ConversationId = s.Id,
             Title = ConversationTitle.For(titles.TryGetValue(s.Id, out var t) ? t : null),
             CreatedAt = s.Created,
@@ -1027,26 +1071,17 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         // Confirm this id is a turn of THIS conversation of THIS plugin before recording anything
         // against it: without that, a caller correctly scoped to its own conversation could still rate
         // a stranger's turn by naming a neighbouring id.
-        using (var connection = Open())
-        using (var check = connection.CreateCommand())
-        {
-            check.CommandText =
-                "SELECT 1 FROM conversation_entries "
-                + "WHERE id = $id AND plugin = $plugin AND conversation_id = $cid AND kind = $turn;";
-            check.Parameters.AddWithValue("$id", turnId);
-            check.Parameters.AddWithValue("$plugin", plugin);
-            check.Parameters.AddWithValue("$cid", conversationId);
-            check.Parameters.AddWithValue("$turn", KindTurn);
-            if (check.ExecuteScalar() is null)
-                return false;
-        }
+        // A branch holds the turns it inherits too, and a verdict on one is recorded under the conversation
+        // that made it, so it reads the same from every branch that holds it.
+        if (HomeOfTurn(plugin, conversationId, turnId, upTo: null) is not { } home)
+            return false;
 
         // A cleared rating is stored as a record with a null rating rather than by removing the earlier
         // one — latest-wins resolution then reads it as "no verdict", and the log stays append-only.
         var payload = JsonSerializer.Serialize(
             new FeedbackPayload(turnId, rating, string.IsNullOrWhiteSpace(note) ? null : note.Trim()),
             StoreJsonContext.Default.FeedbackPayload);
-        Insert(plugin, conversationId, KindFeedback, DateTimeOffset.UtcNow, payload);
+        Insert(plugin, home, KindFeedback, DateTimeOffset.UtcNow, payload);
         return true;
     }
 
@@ -1127,6 +1162,222 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         }
     }
 
+    // ---- branches -----------------------------------------------------------------------------
+
+    private BranchPayload? ReadBranch(string plugin, string conversationId)
+    {
+        using var connection = Open();
+        return ReadBranch(connection, plugin, conversationId);
+    }
+
+    private static BranchPayload? ReadBranch(SqliteConnection connection, string plugin, string conversationId)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            "SELECT payload FROM conversation_entries "
+            + "WHERE plugin = $plugin AND conversation_id = $cid AND kind = 'branched' ORDER BY id LIMIT 1;";
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        return cmd.ExecuteScalar() is string payload
+            ? JsonSerializer.Deserialize(payload, StoreJsonContext.Default.BranchPayload)
+            : null;
+    }
+
+    // The highest turn a branch reads from its parent: its own cut, narrowed by the cut of whatever
+    // reads the branch in turn. No cut keeps nothing.
+    private static long CutOf(BranchPayload branch, long? upTo) =>
+        upTo is { } outer ? Math.Min(branch.ThroughRecordId ?? 0, outer) : branch.ThroughRecordId ?? 0;
+
+    // The conversation whose own entries hold the turn: the conversation itself, or the ancestor that
+    // made it. Null when the conversation neither made nor inherits it.
+    private string? HomeOfTurn(string plugin, string conversationId, long turnId, long? upTo)
+    {
+        if (upTo is { } cut && turnId > cut)
+            return null;
+
+        using var connection = Open();
+        using (var own = connection.CreateCommand())
+        {
+            own.CommandText =
+                "SELECT 1 FROM conversation_entries "
+                + "WHERE id = $id AND plugin = $plugin AND conversation_id = $cid AND kind = $turn;";
+            own.Parameters.AddWithValue("$id", turnId);
+            own.Parameters.AddWithValue("$plugin", plugin);
+            own.Parameters.AddWithValue("$cid", conversationId);
+            own.Parameters.AddWithValue("$turn", KindTurn);
+            if (own.ExecuteScalar() is not null)
+                return conversationId;
+        }
+
+        return ReadBranch(connection, plugin, conversationId) is { } branch
+            ? HomeOfTurn(plugin, branch.Parent, turnId, CutOf(branch, upTo))
+            : null;
+    }
+
+    // The conversation whose own turns hold the call that proposed the handle, looked for through a
+    // branch's ancestors; null when the conversation is not a branch or no turn it reads holds the call.
+    private string? HomeOfHandle(string plugin, string conversationId, string handle, long? upTo)
+    {
+        using var connection = Open();
+        if (ReadBranch(connection, plugin, conversationId) is null)
+            return null;
+
+        var current = conversationId;
+        while (true)
+        {
+            if (HoldsHandle(connection, plugin, current, handle, upTo))
+                return current;
+            if (ReadBranch(connection, plugin, current) is not { } branch)
+                return null;
+
+            upTo = CutOf(branch, upTo);
+            current = branch.Parent;
+        }
+    }
+
+    private static bool HoldsHandle(SqliteConnection connection, string plugin, string conversationId, string handle, long? upTo)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT 1 FROM conversation_entries e, json_each(e.payload, '$.tools') t
+            WHERE e.plugin = $plugin AND e.conversation_id = $cid AND e.kind = 'turn'
+              AND ($upTo IS NULL OR e.id <= $upTo)
+              AND json_extract(t.value, '$.pending.handle') = $handle
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$upTo", upTo is { } cut ? cut : DBNull.Value);
+        cmd.Parameters.AddWithValue("$handle", handle);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    private BranchOutcome CreateBranch(string plugin, string parentId, string branchId, long? throughRecordId)
+    {
+        lock (_writeGate)
+        {
+            using (var connection = Open())
+            using (var exists = connection.CreateCommand())
+            {
+                exists.CommandText =
+                    "SELECT 1 FROM conversation_entries WHERE plugin = $plugin AND conversation_id = $cid LIMIT 1;";
+                exists.Parameters.AddWithValue("$plugin", plugin);
+                exists.Parameters.AddWithValue("$cid", parentId);
+                if (exists.ExecuteScalar() is null)
+                    return BranchOutcome.UnknownConversation;
+
+                if (ReadBranch(connection, plugin, branchId) is { } standing)
+                    return standing.Parent == parentId && standing.ThroughRecordId == throughRecordId
+                        ? BranchOutcome.Exists
+                        : BranchOutcome.Conflict;
+
+                exists.Parameters["$cid"].Value = branchId;
+                if (exists.ExecuteScalar() is not null)
+                    return BranchOutcome.Conflict;
+            }
+
+            if (throughRecordId is { } through && HomeOfTurn(plugin, parentId, through, upTo: null) is null)
+                return BranchOutcome.NotATurn;
+
+            Insert(plugin, branchId, KindBranched, DateTimeOffset.UtcNow,
+                JsonSerializer.Serialize(new BranchPayload(parentId, throughRecordId), StoreJsonContext.Default.BranchPayload));
+            return BranchOutcome.Created;
+        }
+    }
+
+    private BranchSource? OriginOf(string plugin, string conversationId)
+    {
+        using var connection = Open();
+        return ReadBranch(connection, plugin, conversationId) is { } branch
+            ? new BranchSource(
+                branch.Parent, branch.ThroughRecordId,
+                TitleOf(connection, plugin, branch.Parent), IsGone(connection, plugin, branch.Parent))
+            : null;
+    }
+
+    private IReadOnlyList<BranchListing> ListBranches(string plugin, string parentId)
+    {
+        using var connection = Open();
+        var children = new List<(string Id, BranchPayload Payload)>();
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText =
+                """
+                SELECT conversation_id, payload FROM conversation_entries
+                WHERE kind = 'branched' AND plugin = $plugin AND json_extract(payload, '$.parent') = $parent
+                ORDER BY id;
+                """;
+            cmd.Parameters.AddWithValue("$plugin", plugin);
+            cmd.Parameters.AddWithValue("$parent", parentId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                if (JsonSerializer.Deserialize(reader.GetString(1), StoreJsonContext.Default.BranchPayload) is { } payload)
+                    children.Add((reader.GetString(0), payload));
+        }
+
+        var listed = new List<BranchListing>();
+        foreach (var (id, payload) in children)
+            if (OwnFirstPrompt(connection, plugin, id) is { } prompt && !IsGone(connection, plugin, id))
+                listed.Add(new BranchListing(id, ConversationTitle.For(prompt.Length == 0 ? null : prompt), payload.ThroughRecordId));
+        return listed;
+    }
+
+    // The conversation's first prompt with words in it among its own turns; the empty string when it holds
+    // turns but none of them has words; null when it holds no turn of its own.
+    private static string? OwnFirstPrompt(SqliteConnection connection, string plugin, string conversationId)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT json_extract(payload, '$.userPrompt') FROM conversation_entries
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind = 'turn' ORDER BY id;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        using var reader = cmd.ExecuteReader();
+        var any = false;
+        while (reader.Read())
+        {
+            any = true;
+            if (!reader.IsDBNull(0) && !string.IsNullOrWhiteSpace(reader.GetString(0)))
+                return reader.GetString(0);
+        }
+
+        return any ? string.Empty : null;
+    }
+
+    // A conversation's title: its own first prompt, or the one it inherits when it holds none of its own.
+    private static string TitleOf(SqliteConnection connection, string plugin, string conversationId)
+    {
+        for (var next = conversationId; next is not null;)
+        {
+            if (OwnFirstPrompt(connection, plugin, next) is { Length: > 0 } prompt)
+                return ConversationTitle.For(prompt);
+            next = ReadBranch(connection, plugin, next)?.Parent;
+        }
+
+        return ConversationTitle.NewConversation;
+    }
+
+    // Whether the conversation is soft-deleted, or holds nothing at all.
+    private static bool IsGone(SqliteConnection connection, string plugin, string conversationId)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            $"""
+            SELECT COUNT(*) = 0 OR
+                   MAX(CASE WHEN kind = 'deleted' THEN id ELSE 0 END)
+                       > MAX(CASE WHEN kind <> 'deleted' AND {NotBookkeepingSql} THEN id ELSE 0 END)
+            FROM conversation_entries WHERE plugin = $plugin AND conversation_id = $cid;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$feedback", KindFeedback);
+        cmd.Parameters.AddWithValue("$preference", KindPreference);
+        return Convert.ToInt64(cmd.ExecuteScalar()) != 0;
+    }
+
     private long Insert(
         string plugin, string conversationId, string kind, DateTimeOffset createdAt, string payload,
         long? replayFrom = null)
@@ -1169,6 +1420,45 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     /// </remarks>
     private List<ConversationEntry> LoadEntries(string plugin, string conversationId, bool fromLastCheckpoint = false)
     {
+        if (ReadBranch(plugin, conversationId) is null)
+            return LoadOwnEntries(plugin, conversationId, fromLastCheckpoint, upTo: null);
+
+        // A branch's replay window can begin in the conversation it was made from (a checkpoint of its own
+        // may keep an inherited tail), so it is cut from the whole chain.
+        var chain = LoadChain(plugin, conversationId, upTo: null);
+        if (!fromLastCheckpoint)
+            return chain;
+
+        var last = chain.FindLastIndex(e => e.Kind == ConversationEntryKind.Checkpoint);
+        if (last < 0)
+            return chain;
+
+        var from = chain[last].ReplayFromId ?? chain[last].Id;
+        return chain.Where(e => e.Id >= from).ToList();
+    }
+
+    // A branch's history: the entries of the conversation it was made from through the cut (through that
+    // conversation's own cut when it is a branch too), each marked with the conversation that holds it, and
+    // then the branch's own. Nothing is copied; every entry is read from where it is stored.
+    private List<ConversationEntry> LoadChain(string plugin, string conversationId, long? upTo)
+    {
+        var own = LoadOwnEntries(plugin, conversationId, fromLastCheckpoint: false, upTo);
+        if (ReadBranch(plugin, conversationId) is not { } branch)
+            return own;
+
+        List<ConversationEntry> entries =
+        [
+            .. LoadChain(plugin, branch.Parent, CutOf(branch, upTo))
+                .Select(e => e with { HomeConversationId = e.HomeConversationId ?? branch.Parent }),
+            .. own,
+        ];
+        return entries;
+    }
+
+    // The entries stored under one conversation id. Turns and checkpoints past <paramref name="upTo"/> are
+    // left out; a verdict or a decision is read wherever it was recorded, because it belongs to its record.
+    private List<ConversationEntry> LoadOwnEntries(string plugin, string conversationId, bool fromLastCheckpoint, long? upTo)
+    {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
         // The read starts at the latest checkpoint, or at the oldest turn it keeps when it keeps a tail.
@@ -1201,7 +1491,10 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             var createdAt = DateTimeOffset.Parse(reader.GetString(2));
             var payload = reader.GetString(3);
 
-            if (kind == KindDeleted)
+            if (upTo is { } cut && id > cut && kind is KindTurn or KindCheckpoint)
+                continue;
+
+            if (kind == KindDeleted || kind == KindBranched)
             {
                 // A soft-delete tombstone is bookkeeping, not content — never surfaced in the transcript
                 // (and its payload is empty, so it must not reach the turn deserializer below).

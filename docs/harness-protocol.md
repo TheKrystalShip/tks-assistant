@@ -86,6 +86,7 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `POST /complete` | a completion with no tools |
 | `GET /people/{subject}/conversations` | a person's conversations under the plugin (§9) |
 | `POST /people/{subject}/conversations` | start a conversation |
+| `POST /people/{subject}/conversations/{id}/branches` | branch a conversation (§9.5) |
 | `GET /people/{subject}/conversations/{id}` | one conversation's history |
 | `DELETE /people/{subject}/conversations/{id}` | hide a conversation; `204` |
 | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` | rate a turn; `204` |
@@ -289,6 +290,21 @@ The reply will be spoken aloud: answer in short, plain sentences, ...      (voic
 What the person decided since the model's last reply closes the reminder: the edits they kept or undid,
 the changes they undid, and the proposals they confirmed, declined or let lapse, one line each in a
 `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
+
+A branch (§9.5) is also told what still holds from the conversation it came from. Its first turn reads,
+as the block's last lines:
+
+```
+This conversation branched from another one before this message. These happened there afterwards and still hold:
+- Your change: <summary>. It was made and stands.
+- Your edit: <summary>. The person kept it; it is written.
+- The person confirmed: <summary>. It ran.<result>
+```
+
+one line for each call the original made after the cut and that stands: a change not undone, an edit
+kept, a proposal confirmed. An edit nobody decided was never written and is not listed. Later turns of
+the branch hear the endings the person records in the original, after the branch's last reply, on calls
+after the cut, in the ordinary lines.
 
 The harness's own contributions to the reminder are registered as `IReminderSource`s. The memory index
 is one: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
@@ -523,9 +539,10 @@ What the harness does with a descriptor:
 - Stores it with the turn's recorded call, so the transcript shows the proposal (`confirmation` on the
   history tool, §9). The history leaves `payload` out; it is the plugin's alone.
 - Serves a conversation's undecided edits and changes, payloads included, oldest first, at
-  `GET /people/{subject}/conversations/{id}/changes` (`{ changes: [{ tool, confirmation }] }`). A plugin
-  reads it to write or reverse one it no longer holds in memory, and to show the model its unkept edits in
-  place.
+  `GET /people/{subject}/conversations/{id}/changes` (`{ changes: [{ tool, conversationId, confirmation }] }`).
+  A plugin reads it to write or reverse one it no longer holds in memory, and to show the model its unkept
+  edits in place. A branch's list includes the undecided ones it inherits, and `conversationId` names the
+  conversation that holds each, which is the id a decision on it is addressed to (§9.5).
 - Sends `tool.confirmation` on the turn's stream right after the call's `tool.success`, and
   `confirmation.pending` on the person's event stream (§9.1), so surfaces that are not on the turn see it.
 - Counts a proposal. A reply that ends the turn without saying something is waiting on the person is
@@ -618,13 +635,16 @@ and person.
 | `POST /people/{subject}/conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the person already had it. Without an id the harness mints one |
 | `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
 | `DELETE /people/{subject}/conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
-| `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation |
+| `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
+| `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
 | `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think }`: `id` is the plugin's
+`GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches }`.
+
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom? }`: `id` is the plugin's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
-turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
+conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
 arguments, summary, card?, isError, durationMs, confirmation? }], usage?, outcome }`. `confirmation` is the descriptor of a proposal the call
 made, with its `resolution` once it ended (§6.1).
@@ -640,7 +660,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 |---|---|---|
 | `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait |
 | `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error` or `cancelled`. It is raised before the turn behind it begins |
-| `conversation.started` | `conversationId` | a conversation was created (the start route, the `new` command) |
+| `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
@@ -742,6 +762,38 @@ it; the review route of the same shape (§9.3) reads it in any conversation unde
 is `404 not-found`. An attachment lasts as long as the turn that carried it: a hidden conversation keeps
 its turns, and so its attachments. An upload no turn named is removed after
 `Harness:Attachments:UnusedRetention` (an hour). They are kept in the conversation database.
+
+### 9.5 Branches
+
+A branch is an ordinary conversation of the person with one more fact: the conversation it came from and
+the last turn it keeps (its **cut**). A person edits a message and sends it again, or retries an answer,
+by branching the conversation at the turn before it and sending the message to the branch as an
+ordinary turn; the original stays as it was.
+
+`POST /people/{subject}/conversations/{id}/branches` takes `{ conversationId?, throughRecordId? }`.
+`throughRecordId` is the `recordId` of the last turn the branch keeps, one the conversation holds, its own
+or inherited; absent keeps nothing. A branch id the harness mints when none is given. The answer is the
+branch as a `ConversationInfo`, and `conversation.started` carries its `branchedFrom`.
+
+`branchedFrom` is `{ conversationId, title, deleted, throughRecordId? }`: the parent, its title, and the
+cut. When the parent is deleted `conversationId` and `title` are empty and `deleted` is `true`. A
+conversation's history carries it as well, and carries `branches`, `[{ conversationId, title,
+throughRecordId? }]`: its own branches that are not deleted, oldest first, each with the turn of this
+conversation it keeps.
+
+- **Entries are read, never copied.** A branch's history is its parent's entries through the cut, read
+  through the parent's own cut when the parent is a branch, and then the branch's own. Each turn is
+  stored once, so the stats and the review count it once. An inherited entry carries `conversationId`,
+  the conversation that holds it; an entry of the branch's own carries none.
+- **A branch lists once it holds a turn of its own,** under its own first prompt as its title.
+- **What the model replays follows the cut.** A checkpoint of the parent at or before the cut applies to
+  the branch; one after it does not.
+- **An inherited record keeps its home.** Feedback on an inherited answer and a decision on an inherited
+  change are recorded under the conversation that made it, and read the same from every conversation that
+  holds it. The changes route gives each held change the `conversationId` of its home.
+- **Deleting is unchanged.** A hidden original keeps its turns, so its branches still read them, and
+  deleting a branch leaves its original as it is.
+- **Memory is not branched.** It is the person's, and a branch reads it as it stands.
 
 ## 10 · Memory
 

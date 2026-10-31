@@ -24,6 +24,54 @@ public sealed record ConversationInfo
 
     /// <summary>Whether the conversation's next turn reasons first, unless the turn says otherwise.</summary>
     public bool Think { get; set; }
+
+    /// <summary>The conversation this one was branched from; absent on a conversation that is not a branch.</summary>
+    public BranchOrigin? BranchedFrom { get; set; }
+}
+
+/// <summary>
+/// The conversation a branch was made from and the last turn it keeps (its cut). The parent's
+/// <see cref="ConversationId"/> and <see cref="Title"/> are empty when the parent is deleted, and
+/// <see cref="Deleted"/> says so.
+/// </summary>
+public sealed record BranchOrigin
+{
+    public string ConversationId { get; set; } = "";
+
+    public string Title { get; set; } = "";
+
+    public bool Deleted { get; set; }
+
+    /// <summary>The <c>recordId</c> of the last turn the branch keeps; absent when it keeps none (a branch of the first message).</summary>
+    public long? ThroughRecordId { get; set; }
+}
+
+/// <summary>One branch of a conversation, as the conversation lists its own.</summary>
+public sealed record BranchLink
+{
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>The branch's own title: its first message.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>The <c>recordId</c> of the last turn of this conversation the branch keeps; absent when it keeps none.</summary>
+    public long? ThroughRecordId { get; set; }
+}
+
+/// <summary>The body of the request that branches a conversation.</summary>
+public sealed record BranchConversationRequest
+{
+    /// <summary>
+    /// The id the plugin wants for the branch. Absent lets the harness mint one. An id that already is this
+    /// branch, cut at the same turn, is answered with that conversation unchanged.
+    /// </summary>
+    public string? ConversationId { get; set; }
+
+    /// <summary>
+    /// The <c>recordId</c> of the last turn the branch keeps: one the conversation holds, its own or
+    /// inherited. Absent keeps nothing.
+    /// </summary>
+    public long? ThroughRecordId { get; set; }
 }
 
 /// <summary>The answer to listing a person's conversations, most recently active first.</summary>
@@ -51,6 +99,12 @@ public sealed record ConversationHistory
 
     /// <summary>Whether the next turn reasons first, unless the turn says otherwise.</summary>
     public bool Think { get; set; }
+
+    /// <summary>The conversation this one was branched from; absent on a conversation that is not a branch.</summary>
+    public BranchOrigin? BranchedFrom { get; set; }
+
+    /// <summary>This conversation's own branches that are not deleted and hold a turn of their own, oldest first.</summary>
+    public IReadOnlyList<BranchLink> Branches { get; set; } = [];
 }
 
 /// <summary>An entry of a conversation's history: a turn, or a checkpoint a compaction wrote.</summary>
@@ -69,6 +123,12 @@ public sealed record HistoryEntry
     /// what feedback names. 0 on a checkpoint.
     /// </summary>
     public long RecordId { get; set; }
+
+    /// <summary>
+    /// The conversation that holds the record, on an entry a branch inherits; absent on the conversation's
+    /// own entries. Feedback and decisions on the entry are addressed to it.
+    /// </summary>
+    public string? ConversationId { get; set; }
 
     public HistoryTurn? Turn { get; set; }
 

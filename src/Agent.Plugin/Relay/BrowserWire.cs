@@ -180,6 +180,7 @@ internal sealed record ConversationStartedWire : BrowserFrame
 {
     public override string Type => "conversation.started";
     public string ConversationId { get; set; } = "";
+    public BranchOrigin? BranchedFrom { get; set; }
 }
 
 internal sealed record ConversationUpdatedWire : BrowserFrame

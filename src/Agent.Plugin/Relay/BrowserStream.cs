@@ -111,7 +111,7 @@ internal static class BrowserStream
                 QueuedBehind = e.QueuedBehind,
             },
             TurnEndedEvent e => new PersonTurnEndedWire { ConversationId = e.ConversationId, TurnId = e.TurnId, Outcome = e.Outcome },
-            ConversationStartedEvent e => new ConversationStartedWire { ConversationId = e.ConversationId },
+            ConversationStartedEvent e => new ConversationStartedWire { ConversationId = e.ConversationId, BranchedFrom = e.BranchedFrom },
             ConversationUpdatedEvent e => new ConversationUpdatedWire { ConversationId = e.ConversationId, Change = e.Change },
             ConversationDeletedEvent e => new ConversationDeletedWire { ConversationId = e.ConversationId },
             ConversationSwitchesEvent e => new ConversationSwitchesWire { ConversationId = e.ConversationId, Think = e.Think },

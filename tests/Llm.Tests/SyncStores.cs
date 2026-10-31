@@ -43,6 +43,15 @@ internal sealed class SyncConversationStore(IConversationStore store, string plu
     public void Reset(string conversationId) =>
         store.ResetAsync(plugin, conversationId).GetAwaiter().GetResult();
 
+    public BranchOutcome CreateBranch(string parentId, string branchId, long? throughRecordId) =>
+        store.CreateBranchAsync(plugin, parentId, branchId, throughRecordId).GetAwaiter().GetResult();
+
+    public BranchSource? GetBranchSource(string conversationId) =>
+        store.GetBranchSourceAsync(plugin, conversationId).GetAwaiter().GetResult();
+
+    public IReadOnlyList<BranchListing> ListBranches(string conversationId) =>
+        store.ListBranchesAsync(plugin, conversationId).GetAwaiter().GetResult();
+
     public void SoftDelete(string conversationId) =>
         store.SoftDeleteAsync(plugin, conversationId).GetAwaiter().GetResult();
 

@@ -233,6 +233,19 @@ internal sealed class TestConversationStore : IConversationStore
         return Task.FromResult(true);
     }
 
+    public Task<BranchOutcome> CreateBranchAsync(
+        string plugin, string parentId, string branchId, long? throughRecordId,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("TestConversationStore does not branch; use SqliteConversationStore.");
+
+    public Task<BranchSource?> GetBranchSourceAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<BranchSource?>(null);
+
+    public Task<IReadOnlyList<BranchListing>> ListBranchesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BranchListing>>([]);
+
     public Task AddCheckpointAsync(
         string plugin, string conversationId, string summary, CancellationToken cancellationToken = default) =>
         AddCheckpointAsync(plugin, conversationId, summary, null, cancellationToken);

@@ -30,6 +30,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(ConfirmationPayload))]
 [JsonSerializable(typeof(PreferencePayload))]
 [JsonSerializable(typeof(MemoryPayload))]
+[JsonSerializable(typeof(BranchPayload))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -54,3 +55,9 @@ internal sealed record PreferencePayload(bool? Think, bool? Autorun);
 /// <summary>The stored shape of a memory write. A tombstone carries an empty payload — its kind and
 /// position are all that matter.</summary>
 internal sealed record MemoryPayload(string Summary, string Body, string? Origin);
+
+/// <summary>
+/// The stored shape of a branch's first entry: the conversation it was made from and the last turn it
+/// keeps, absent when it keeps none.
+/// </summary>
+internal sealed record BranchPayload(string Parent, long? ThroughRecordId);

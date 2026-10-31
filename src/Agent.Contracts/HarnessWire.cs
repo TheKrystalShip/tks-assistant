@@ -79,6 +79,10 @@ public static class HarnessRoutes
     public static string Conversation(string subject, string conversationId) =>
         $"{Conversations(subject)}/{Uri.EscapeDataString(conversationId)}";
 
+    /// <summary><c>POST</c>: branches a conversation; the answer is the new conversation.</summary>
+    public static string Branches(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/branches";
+
     /// <summary><c>GET</c>: the people who have talked to the plugin's assistant.</summary>
     public const string ReviewPeople = "/review/people";
 

@@ -67,4 +67,7 @@ public sealed record ConversationSummary
     /// them for the chat it opens without a second read, and cannot show a value it cached earlier.
     /// </summary>
     public ConversationPreferences Preferences { get; init; } = ConversationPreferences.Unset;
+
+    /// <summary>Where the conversation was branched from; <c>null</c> when it is not a branch.</summary>
+    public BranchSource? BranchedFrom { get; init; }
 }

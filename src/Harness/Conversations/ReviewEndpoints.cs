@@ -135,7 +135,7 @@ internal static class ReviewEndpoints
                 Hidden = summary.Deleted,
                 CreatedAt = summary.CreatedAt,
                 LastActivityAt = summary.LastActivityAt,
-                Entries = [.. entries.Select(e => ConversationEndpoints.EntryOf(e, now))],
+                Entries = [.. entries.Select(e => ConversationEndpoints.EntryOf(e, now, subject))],
             },
             AgentContractsJsonContext.Default.ReviewConversation);
     }

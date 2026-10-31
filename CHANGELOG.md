@@ -3,6 +3,43 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.31
+
+- **The relay passes `POST /conversations/{id}/branches` through**, and the browser stream's
+  `conversation.started` carries `branchedFrom`.
+- `POST /confirm` takes the change's home conversation id for a change or edit a branch inherited, which the
+  surface reads from the history entry that holds it.
+
+## TheKrystalShip.Harness 1.22.0
+
+- **Branches**: `POST /people/{subject}/conversations/{id}/branches` makes a conversation that holds the
+  original's turns through a cut and continues from there. `201` with the new `ConversationInfo`, `400` when
+  `throughRecordId` is not a turn the conversation holds (its own or inherited) or the id names another
+  conversation, `404` for an unknown conversation; `conversation.started` carries `branchedFrom`.
+- A conversation's history carries `branchedFrom` and `branches`; an inherited entry carries its home
+  `conversationId`; `GET .../changes` lists a branch's inherited undecided changes with each one's home
+  `conversationId`.
+- **A branch's first turn is told what still holds from the original after the cut** (a change not undone, an
+  edit kept, a proposal confirmed), and later turns hear the decisions taken there since the branch's last
+  reply on calls after the cut.
+- On `TheKrystalShip.Llm` 4.22.0 and `TheKrystalShip.Agent.Contracts` 1.18.0.
+
+## TheKrystalShip.Llm 4.22.0
+
+- **A branch is read, never copied**: the `branched` entry kind, `CreateBranchAsync`, `GetBranchSourceAsync`
+  and `ListBranchesAsync`. `GetHistoryAsync`, `GetReplayAsync` and `GetModelContextAsync` follow the cut into
+  the parent (through the parent's own cut when it is a branch), and a parent's checkpoint at or before the cut
+  applies to the branch. A branch lists once it holds a turn of its own, under its own first prompt.
+- Feedback and decisions on an inherited record are written under the conversation that made it.
+  `ConversationEntry.HomeConversationId` names that conversation on an inherited entry, and
+  `ConversationSummary.BranchedFrom` the source of a branch.
+
+## TheKrystalShip.Agent.Contracts 1.18.0
+
+- `BranchConversationRequest`, `BranchOrigin`, `BranchLink` and `HarnessRoutes.Branches`;
+  `ConversationInfo.BranchedFrom`, `ConversationHistory.BranchedFrom` and `Branches`,
+  `HistoryEntry.ConversationId`, `HeldChange.ConversationId` and `ConversationStartedEvent.BranchedFrom`.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.30
 
 - **`StagedRun.ForTesting(person)`**: a plugin's test writes an edit or reverses a change from its stored
