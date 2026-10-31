@@ -281,7 +281,7 @@ public class BackendClientTests
         var clock = Stopwatch.StartNew();
         var run = async () =>
         {
-            await foreach (var chunk in LlamaClient(server).ChatStreamAsync(Hi))
+            await foreach (var chunk in LlamaClient(server, llamaCpp: new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 0 }).ChatStreamAsync(Hi))
                 seen.Add(chunk);
         };
 
@@ -289,6 +289,36 @@ public class BackendClientTests
         clock.Elapsed.Should().BeGreaterThanOrEqualTo(Idle - TimeSpan.FromMilliseconds(50)).And.BeLessThan(TimeSpan.FromSeconds(10));
         failure.Which.Message.Should().Contain("stopped responding");
         seen.Should().ContainSingle(c => c.ContentDelta == "a", "what arrived before the silence was delivered");
+    }
+
+    [Fact]
+    public async Task ALlamaCppStreamThatBeginsAndThenHoldsItsOutput_EndsAsAnEmptyGeneration_AfterTheHeldOutputTime()
+    {
+        // The server streams its opening frame once the prompt is read, then holds back what it generates.
+        var opening = """data: {"choices":[{"index":0,"delta":{"role":"assistant","content":null}}]}""" + "\n\n";
+        var server = new Server((_, _) => Task.FromResult(Streaming(
+            new PacedStream([(TimeSpan.Zero, opening)], silentAtEnd: true))));
+        var llamaCpp = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 1 };
+
+        var clock = Stopwatch.StartNew();
+        var chunks = await Drain(LlamaClient(server, new LlmBackendOptions { Model = "m", IdleTimeout = TimeSpan.FromMinutes(5) }, llamaCpp).ChatStreamAsync(Hi));
+
+        clock.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(950)).And.BeLessThan(TimeSpan.FromSeconds(10));
+        chunks.Should().NotContain(c => c.ContentDelta != null || c.ThinkingDelta != null || c.ToolCalls != null);
+        chunks[^1].Done.Should().BeTrue("the generation is closed out as finished, with nothing written");
+    }
+
+    [Fact]
+    public async Task ALlamaCppServerStillReadingThePrompt_IsGivenTheIdleTimeout_NotTheHeldOutputTime()
+    {
+        // Nothing at all for 1.5 s (the prompt being read), then the reply: within the idle timeout, so it stands.
+        var server = new Server((_, _) => Task.FromResult(Streaming(new PacedStream(
+            [(TimeSpan.FromMilliseconds(1500), LlamaFrame("late")), (TimeSpan.Zero, "data: [DONE]\n\n")], silentAtEnd: false))));
+        var llamaCpp = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 1 };
+
+        var chunks = await Drain(LlamaClient(server, new LlmBackendOptions { Model = "m", IdleTimeout = TimeSpan.FromMinutes(5) }, llamaCpp).ChatStreamAsync(Hi));
+
+        chunks.Should().Contain(c => c.ContentDelta == "late");
     }
 
     [Fact]
@@ -345,11 +375,23 @@ public class BackendClientTests
     public async Task A_stream_that_goes_silent_is_closed()
     {
         var body = new ClosingStream([(TimeSpan.Zero, LlamaFrame("a"))]);
+        var heldOff = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 0 };
 
-        var run = async () => await Drain(LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body)))).ChatStreamAsync(Hi));
+        var run = async () => await Drain(LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body))), llamaCpp: heldOff).ChatStreamAsync(Hi));
 
         await run.Should().ThrowAsync<Exception>();
         body.Closed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_stream_whose_output_is_held_back_is_closed_as_it_ends()
+    {
+        var body = new ClosingStream([(TimeSpan.Zero, LlamaFrame("a"))]);
+        var held = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 1 };
+
+        await Drain(LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body))), llamaCpp: held).ChatStreamAsync(Hi));
+
+        body.Closed.Should().BeTrue("closing the connection is what stops the server generating");
     }
 
     [Fact]

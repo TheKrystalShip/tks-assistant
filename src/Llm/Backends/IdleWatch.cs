@@ -24,6 +24,9 @@ internal sealed class IdleWatch : IDisposable
     /// <summary>Starts the idle period over.</summary>
     public void Arm() => _source.CancelAfter(_idle);
 
+    /// <summary>Starts an idle period of <paramref name="period"/> instead of the watch's own.</summary>
+    public void Arm(TimeSpan period) => _source.CancelAfter(period);
+
     /// <summary>
     /// Stops the clock, for the time the data received is being handled and nothing is awaited from the
     /// server.

@@ -236,13 +236,27 @@ public class LlamaCppLlmClient : ILlmClient
         // Server-Sent Events: one `data:` line per frame, blank lines between them. No try/catch
         // around the yield: a mid-stream read failure throws out of MoveNextAsync, which the agent
         // loop catches; disposing this iterator early aborts the HTTP read.
+        // Once the stream has begun, tokens come a few hundredths of a second apart; a long silence then is
+        // output the server is holding back, not a prompt still being read.
+        var held = _llamaCpp.HeldOutputSeconds > 0 ? TimeSpan.FromSeconds(_llamaCpp.HeldOutputSeconds) : (TimeSpan?)null;
+        var begun = false;
         while (true)
         {
             string? line;
-            idle.Arm();
+            if (begun && held is { } quiet)
+                idle.Arm(quiet);
+            else
+                idle.Arm();
             try
             {
                 line = await reader.ReadLineAsync(idle.Token);
+            }
+            catch (OperationCanceledException) when (idle.Stalled && begun && held is not null)
+            {
+                _logger.LogWarning(
+                    "llama-server sent nothing for {Held}s after its stream began; ended the generation as empty",
+                    _llamaCpp.HeldOutputSeconds);
+                break;
             }
             catch (OperationCanceledException) when (idle.Stalled)
             {
@@ -253,6 +267,8 @@ public class LlamaCppLlmClient : ILlmClient
 
             if (line is null)
                 break;
+            if (line.StartsWith("data:", StringComparison.Ordinal))
+                begun = true;
 
             var chunk = parser.ParseFrame(line);
             if (chunk is null)

@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.19.0
+
+- On `TheKrystalShip.Llm` 4.19.0: a generation that goes silent once its stream has begun is ended after
+  12 seconds as one that wrote nothing, and the turn is asked once more.
+
+## TheKrystalShip.Llm 4.19.0
+
+- **`LlamaCppOptions.HeldOutputSeconds`** (12; 0 turns it off): once a stream has begun, a silence that
+  long ends the generation as one that wrote nothing, and the connection is closed so the server stops.
+  The wait for the stream to begin is still `IdleTimeout`'s.
+
 ## TheKrystalShip.Harness 1.18.0
 
 - On `TheKrystalShip.Agent` 4.6.0.

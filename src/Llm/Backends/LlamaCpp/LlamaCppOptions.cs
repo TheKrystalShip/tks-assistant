@@ -69,6 +69,17 @@ public class LlamaCppOptions
     public string[] TokensBarredWithoutThinking { get; set; } = ["<|channel>"];
 
     /// <summary>
+    /// The most seconds a generation may stay silent once its stream has begun before it is ended as
+    /// one that wrote nothing. A healthy generation streams every token, reasoning and tool-call
+    /// arguments included, a few hundredths of a second apart. After a tool result Gemma 4 can instead
+    /// reopen its empty reasoning channel over and over, and the server's reasoning parser holds all of
+    /// it back: measured, 35 seconds of generation with nothing sent, then the loop in a burst. Ending
+    /// the generation there hands the turn back to the agent loop, which asks once more. The wait for
+    /// the stream to begin (the server reading the prompt) is not counted. 0 turns it off.
+    /// </summary>
+    public int HeldOutputSeconds { get; set; } = 12;
+
+    /// <summary>
     /// DRY ("don't repeat yourself") sampling strength — the backstop against a degenerate
     /// repetition loop, where the model emits one sentence over and over until it exhausts the
     /// context and the turn ends with an empty reply after minutes of generation. 0 disables it,
