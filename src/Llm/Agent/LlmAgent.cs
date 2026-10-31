@@ -121,6 +121,7 @@ public class LlmAgent : ILlmAgent
         // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
         var recorded = false;
         var replyRetries = 0;
+        var emptyAsked = false;
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
@@ -312,6 +313,20 @@ public class LlmAgent : ILlmAgent
                 // Final turn: review it, then persist the whole turn (the canonical record) and signal
                 // completion.
                 var text = content.ToString().Trim();
+
+                // Nothing written right after tool results is a model that lost the thread between reading
+                // and answering, and the results it needs are already in front of it: one more round is
+                // asked for. An empty reply to the person's own message has nothing new to answer from.
+                if (text.Length == 0 && !emptyAsked && working.Count > 0 && working[^1].Role == LlmRole.Tool)
+                {
+                    emptyAsked = true;
+                    _logger.LogWarning(
+                        "Model wrote nothing after its tool results; asking once more for conversation {Conversation}",
+                        turn.ConversationId);
+                    working.Add(LlmMessage.User(_options.EmptyAfterToolsNote));
+                    continue;
+                }
+
                 var review = turn.ReviewReply?.Invoke(text) ?? ReplyReview.Accept;
 
                 // Past the last re-prompt the reply stands as written: what a retry carries is a notice

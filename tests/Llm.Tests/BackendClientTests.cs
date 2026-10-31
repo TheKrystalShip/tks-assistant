@@ -70,6 +70,34 @@ public class BackendClientTests
         }
     }
 
+    /// <summary>A <see cref="PacedStream"/> that records being disposed, which is what closes the connection.</summary>
+    private sealed class ClosingStream(IEnumerable<(TimeSpan Delay, string Text)> pieces) : Stream
+    {
+        private readonly PacedStream _inner = new(pieces, silentAtEnd: true);
+
+        public bool Closed { get; private set; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _inner.ReadAsync(buffer, cancellationToken);
+
+        protected override void Dispose(bool disposing)
+        {
+            Closed = true;
+            base.Dispose(disposing);
+        }
+    }
+
     private static HttpResponseMessage Streaming(Stream body) => new(HttpStatusCode.OK) { Content = new StreamContent(body) };
 
     private static string LlamaFrame(string text) =>
@@ -291,6 +319,48 @@ public class BackendClientTests
         var run = async () => await Drain(LlamaClient(server).ChatStreamAsync(Hi));
 
         (await run.Should().ThrowAsync<LlamaCppBackendException>()).Which.Message.Should().Contain("too long");
+    }
+
+    /// <summary>
+    /// A stream the client gives up on is closed, whichever way it gives up: llama-server stops generating
+    /// for a connection that closes, and a slot left generating for nobody holds up the next person's turn.
+    /// </summary>
+    [Fact]
+    public async Task A_stream_the_caller_cancels_is_closed()
+    {
+        var body = new ClosingStream([(TimeSpan.Zero, LlamaFrame("a"))]);
+        using var cts = new CancellationTokenSource();
+
+        var run = async () =>
+        {
+            await foreach (var _ in LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body)))).ChatStreamAsync(Hi, cancellationToken: cts.Token))
+                cts.Cancel();
+        };
+
+        await run.Should().ThrowAsync<OperationCanceledException>();
+        body.Closed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_stream_that_goes_silent_is_closed()
+    {
+        var body = new ClosingStream([(TimeSpan.Zero, LlamaFrame("a"))]);
+
+        var run = async () => await Drain(LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body)))).ChatStreamAsync(Hi));
+
+        await run.Should().ThrowAsync<Exception>();
+        body.Closed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_stream_its_reader_stops_reading_is_closed()
+    {
+        var body = new ClosingStream([(TimeSpan.Zero, LlamaFrame("a")), (TimeSpan.Zero, LlamaFrame("b"))]);
+
+        await foreach (var _ in LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body)))).ChatStreamAsync(Hi))
+            break;
+
+        body.Closed.Should().BeTrue();
     }
 
     [Fact]

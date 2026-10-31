@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.15.0
+
+- On `TheKrystalShip.Llm` 4.16.0: a model that writes nothing right after its tool results is asked once
+  more before the turn ends on the canned reply.
+
+## TheKrystalShip.Llm 4.16.0
+
+- **Nothing written after tool results gets one more round** (`LlmAgentOptions.EmptyAfterToolsNote`, in
+  `<reply-review>`): answer from those results or make the call still needed. An empty reply to the
+  person's own message, or a second one, still ends on `EmptyReplyReply`.
+- Tests hold that a stream the client gives up on (cancelled, gone silent, or left by its reader) is
+  closed, which is what makes the model server stop generating for it.
+
 ## TheKrystalShip.Harness 1.14.0
 
 - **The assistant looks instead of offering to look, and proposes instead of offering to act**, for every

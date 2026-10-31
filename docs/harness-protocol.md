@@ -536,7 +536,9 @@ The turn's loop guards itself against a model that does not make progress. Each 
 reads or in a closing step; none is a failure of the turn.
 
 - **An identical call.** The third call in a row of one tool with the same arguments is not run; the model
-  is told to use the results it has, change the arguments or answer without it.
+  is told to use the results it has, change the arguments or answer without it. The same call made again
+  later in the turn, with other calls between, runs; when it answers as it did before, the model reads a
+  note saying so and to use it, make a different call or answer.
 - **A tool that keeps failing.** When the results of one tool fail or are refused three times in a row,
   whatever the arguments (`isError`, input the tool's schema rejects, a refusal by the profile's limits, the
   identical-call refusal above), the next step runs with no tools on offer and a note: the tool has failed
@@ -550,12 +552,19 @@ reads or in a closing step; none is a failure of the turn.
   answer) is the note, and `RepeatedFailureReply` (with `{tool}`) the reply used when the step says nothing.
 - **The iteration cap.** At `LlmAgent:MaxIterations` (25) the same closing step runs, with the cap's note.
 - **A step's length.** Each model step may write at most `Llm:Context:StepFraction` of the window (25 percent by default).
-- **A reply that fails review** is sent back once (§3.1, §3.3).
+- **A reply that fails review** is sent back, at most twice a turn (§3.1, §3.4).
+- **Nothing written after tool results.** A step that ends the turn with no text, right after tool
+  results, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
+  those results or make the call still needed. An empty reply to the person's own message, or a second one,
+  ends the turn on `LlmAgent:EmptyReplyReply`, recorded as `empty`.
 
 ## 7 · Cancellation and disconnects
 
 - `DELETE /turns/{turnId}` cancels the turn. The stream ends with `turn.error { code: "cancelled" }`,
   and any call the turn was waiting on is closed. Deleting a finished turn is `204`.
+- A model request the harness gives up on, cancelled, gone silent past `Llm:IdleTimeout` or past its
+  timeout, has its connection closed, and the model server stops generating for it, so a slot is never
+  kept busy for a turn nobody is waiting on.
 - A turn runs whether or not a stream is attached. When its last listener goes away, the turn is kept
   for `Harness:DisconnectGrace` (30 s by default); a reattach within it keeps the turn alive for as long
   as the new stream stays. With no listener when the grace passes, the turn is cancelled.

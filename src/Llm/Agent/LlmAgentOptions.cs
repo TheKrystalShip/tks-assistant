@@ -68,6 +68,14 @@ public class LlmAgentOptions
         "I wasn't able to finish that after a few steps — could you rephrase or break it down?";
 
     /// <summary>
+    /// What the model is told, once a turn, when it writes nothing right after tool results. It reads as
+    /// the harness's (<c>&lt;reply-review&gt;</c>), never as the person.
+    /// </summary>
+    public string EmptyAfterToolsNote { get; set; } =
+        "<reply-review>\nYou wrote nothing after your tool results, and the person has seen no answer. Answer "
+        + "them now from the results above, or make the call you still need.\n</reply-review>";
+
+    /// <summary>
     /// Reply returned when the model finishes a turn having produced no answer at all. A backend can
     /// end a generation with empty content — it exhausts the context mid-sentence, or spends the
     /// whole budget reasoning and never writes a reply — and an empty string is not something a
