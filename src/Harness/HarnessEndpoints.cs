@@ -251,7 +251,8 @@ internal static class HarnessEndpoints
         return OutcomeOf(turn.Answer(callId, post));
     }
 
-    // A proposal is the answer of a staged tool, and an answer that failed proposes nothing.
+    // A proposal is the answer of a staged tool and a change the answer of a reversible one; an answer
+    // that failed holds neither.
     private static List<string>? PendingProblems(HarnessTurn turn, string callId, ToolResultPost post)
     {
         if (post.Pending is not { } pending)
@@ -260,15 +261,34 @@ internal static class HarnessEndpoints
         var problems = new List<string>();
         if (post.IsError)
             problems.Add("pending: a result that failed proposes nothing");
+        if (pending.Kind is { } kind && kind != ConfirmationKinds.Proposal && kind != ConfirmationKinds.Change)
+            problems.Add($"pending.kind is '{ConfirmationKinds.Proposal}' or '{ConfirmationKinds.Change}'");
+        var wanted = pending.IsChange ? ToolClasses.Reversible : ToolClasses.Staged;
         if (turn.ToolOf(callId) is { } tool
-            && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != ToolClasses.Staged)
-            problems.Add($"pending: only a staged tool proposes an action, and {tool} is not one");
+            && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != wanted)
+            problems.Add(pending.IsChange
+                ? $"pending: only a reversible tool makes a change, and {tool} is not one"
+                : $"pending: only a staged tool proposes an action, and {tool} is not one");
         if (string.IsNullOrWhiteSpace(pending.Handle) || pending.Handle.Length > 200)
             problems.Add("pending.handle is required and at most 200 characters");
         if (string.IsNullOrWhiteSpace(pending.Verb))
             problems.Add("pending.verb is required");
         if (string.IsNullOrWhiteSpace(pending.Subject))
             problems.Add("pending.subject is required");
+        if (pending.Edits is { Count: > 0 } edits)
+        {
+            if (!pending.IsChange)
+                problems.Add("pending.edits: only a change carries edits");
+            foreach (var edit in edits)
+            {
+                if (string.IsNullOrWhiteSpace(edit.Path) || edit.Path.Length > 512)
+                    problems.Add("pending.edits[].path is required and at most 512 characters");
+                if ((edit.Before?.Length ?? 0) > Agent.Contracts.ChangeEdit.MaxText || (edit.After?.Length ?? 0) > Agent.Contracts.ChangeEdit.MaxText)
+                    problems.Add($"pending.edits[].before and .after are at most {Agent.Contracts.ChangeEdit.MaxText} characters");
+                if (edit.StartLine is < 1)
+                    problems.Add("pending.edits[].startLine is at least 1");
+            }
+        }
         return problems;
     }
 

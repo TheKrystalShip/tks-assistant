@@ -395,7 +395,7 @@ public class TurnTests
 
         var tools = JsonDocument.Parse(await browser.GetStringAsync("/assistant/tools")).RootElement.GetProperty("tools");
 
-        tools.GetArrayLength().Should().Be(3);
+        tools.GetArrayLength().Should().Be(4);
         var add = tools[0];
         add.GetProperty("name").GetString().Should().Be("add_note");
         add.GetProperty("class").GetString().Should().Be("write");
@@ -403,7 +403,7 @@ public class TurnTests
         text.GetProperty("name").GetString().Should().Be("text");
         text.GetProperty("required").GetBoolean().Should().BeTrue();
         text.GetProperty("type").GetString().Should().Be("string");
-        tools[1].GetProperty("parameters").GetArrayLength().Should().Be(0);
+        tools[2].GetProperty("parameters").GetArrayLength().Should().Be(0);
     }
 
     // The extra catalog (PluginFixture.ExtraTools) lists three tools; the ones a test does not exercise

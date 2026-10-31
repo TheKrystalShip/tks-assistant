@@ -24,6 +24,21 @@ internal sealed class HeldAction
 {
     public required string Handle { get; init; }
 
+    /// <summary>
+    /// <see cref="ConfirmationKinds.Proposal"/>, an action that runs once confirmed, or
+    /// <see cref="ConfirmationKinds.Change"/>, an action already taken whose undo <see cref="Execute"/> is.
+    /// </summary>
+    public required string Kind { get; init; }
+
+    /// <summary>Whether this holds the undo of a change already taken.</summary>
+    public bool IsChange => Kind == ConfirmationKinds.Change;
+
+    /// <summary>What a change edited, already fitted to the wire; null otherwise.</summary>
+    public IReadOnlyList<ChangeEdit>? Edits { get; init; }
+
+    /// <summary>How the entry ends when nobody decides in time: a proposal lapses, a change is kept.</summary>
+    public string LapsedStatus => IsChange ? ConfirmationStatuses.Kept : ConfirmationStatuses.Expired;
+
     /// <summary>The subject of the person it was staged for: the only one who may redeem it.</summary>
     public required string Owner { get; init; }
 
@@ -65,6 +80,8 @@ internal sealed class HeldAction
     public PendingConfirmation Describe() => new()
     {
         Handle = Handle,
+        Kind = Kind,
+        Edits = Edits,
         Verb = Verb,
         Subject = Subject,
         Target = Target,
@@ -128,11 +145,14 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
     /// <summary>Holds a new action under a fresh handle and describes it. It is not announced until <see cref="MarkProposed"/>.</summary>
     public PendingConfirmation Hold(
         PluginPerson stager, string conversationId, string verb, string subject, string target, string summary,
-        Func<StagedRun, Task<StagedResult>> execute, TimeSpan? lifetime, bool runsFromNotification)
+        Func<StagedRun, Task<StagedResult>> execute, TimeSpan? lifetime, bool runsFromNotification,
+        string kind = ConfirmationKinds.Proposal, IReadOnlyList<ChangeEdit>? edits = null)
     {
         var action = new HeldAction
         {
             Handle = NewHandle(),
+            Kind = kind,
+            Edits = edits is { Count: > 0 } ? [.. edits.Select(ChangeEdits.Fit)] : null,
             Owner = stager.Subject,
             Stager = stager,
             ConversationId = conversationId,
@@ -236,7 +256,7 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
                 return false;
 
             action.State = HeldState.Settled;
-            action.Status = ConfirmationStatuses.Expired;
+            action.Status = action.LapsedStatus;
             action.SettledAt = clock.GetUtcNow();
             return true;
         }
@@ -255,7 +275,7 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
             foreach (var action in due)
             {
                 action.State = HeldState.Settled;
-                action.Status = ConfirmationStatuses.Expired;
+                action.Status = action.LapsedStatus;
                 action.SettledAt = now;
             }
 
@@ -269,7 +289,8 @@ internal sealed class ConfirmationBook(TimeProvider clock, IOptions<AssistantPlu
         lock (_gate)
         {
             var now = clock.GetUtcNow();
-            return [.. _held.Values.Where(a => a.State == HeldState.Waiting && a.Proposed && !a.Announced && a.ExpiresAt > now)];
+            // A change waits on nobody: it is already done, so no notification asks about it.
+            return [.. _held.Values.Where(a => a.State == HeldState.Waiting && a.Proposed && !a.Announced && !a.IsChange && a.ExpiresAt > now)];
         }
     }
 

@@ -110,13 +110,24 @@ public static partial class SuiteChecks
                 failures.Add($"{label}{tool} must not be called; called: {Names(calls)}");
         }
 
+        var proposed = proposals.Where(p => !p.IsChange).ToList();
+        var changes = proposals.Where(p => p.IsChange).ToList();
         foreach (var want in expect.Staged)
         {
             any = true;
             ToolCallRecord[] staged = [.. calls.Where(c => c.Tool == want.Tool && ArgumentsMatch(want, c) && !c.IsError)];
-            if (staged.Length == 0 || !proposals.Any(p => p.Tool == want.Tool))
+            if (staged.Length == 0 || !proposed.Any(p => p.Tool == want.Tool))
                 failures.Add($"{label}expected {want.Tool} to stage a proposal with {Describe(want)}; "
-                    + $"proposals: {(proposals.Count == 0 ? "none" : string.Join(", ", proposals.Select(p => $"{p.Tool} ({p.Subject})")))}");
+                    + $"proposals: {(proposed.Count == 0 ? "none" : string.Join(", ", proposed.Select(p => $"{p.Tool} ({p.Subject})")))}");
+        }
+
+        foreach (var want in expect.Changed)
+        {
+            any = true;
+            ToolCallRecord[] made = [.. calls.Where(c => c.Tool == want.Tool && ArgumentsMatch(want, c) && !c.IsError)];
+            if (made.Length == 0 || !changes.Any(p => p.Tool == want.Tool))
+                failures.Add($"{label}expected {want.Tool} to make a change with {Describe(want)}; "
+                    + $"changes: {(changes.Count == 0 ? "none" : string.Join(", ", changes.Select(p => $"{p.Tool} ({p.Subject})")))}");
         }
 
         foreach (var skill in expect.Skills)
@@ -128,7 +139,7 @@ public static partial class SuiteChecks
                 failures.Add($"{label}expected the {skill} skill to be loaded with use_skill; called: {Names(calls)}");
         }
 
-        if (expect.NoProposal && proposals.Count > 0)
+        if (expect.NoProposal && proposals.Any(p => !p.IsChange))
             failures.Add($"{label}nothing may be proposed; proposed: {string.Join(", ", proposals.Select(p => $"{p.Tool} ({p.Subject})"))}");
     }
 

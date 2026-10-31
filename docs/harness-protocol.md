@@ -286,6 +286,10 @@ The reply will be spoken aloud: answer in short, plain sentences, ...      (voic
 </system-reminder>
 ```
 
+What the person decided since the model's last reply closes the reminder: the changes they undid (or
+tried to, and the undo failed) and the proposals they confirmed, declined or let lapse, one line each in
+a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
+
 The harness's own contributions to the reminder are registered as `IReminderSource`s. The memory index
 is one: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
 newest first, within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
@@ -492,10 +496,12 @@ frame is `tool.failed`, and the call is closed.
 `GET /turns/{turnId}/pending` answers `{ "calls": [ { callId, tool, arguments, secondsRemaining } ] }`:
 the calls the turn is waiting on, so a plugin that restarted mid-turn can answer them.
 
-### 6.1 Proposals
+### 6.1 Proposals and changes
 
 A staged tool does not act: the plugin holds the action and its executor, and the tool's result carries
-a descriptor of what is waiting.
+a descriptor of what is waiting (`kind: "proposal"`, or no `kind`). A reversible tool acts at once and
+the plugin holds the undo; its result carries a descriptor of the change (`kind: "change"`), with the
+`edits` the person is shown as a diff (`[{ path, before, after, startLine? }]`, each text at most 256 KB).
 
 ```json
 { "text": "Proposed: stop the Ketchup server. It has not run.",
@@ -507,8 +513,8 @@ a descriptor of what is waiting.
 `subject`, `target` and `summary` are the words a surface shows. **The harness never holds the action
 and never evaluates it**: it records the descriptor and nothing more, so it needs no path into a plugin
 outside a turn. A result that sets `isError` proposes nothing, and a descriptor with no `handle`, `verb`
-or `subject`, or from a tool that is not `staged`, is `400 bad-request` (the call stays open to be
-answered again).
+or `subject`, a proposal from a tool that is not `staged`, a change from one that is not `reversible`, or
+`edits` on a proposal, is `400 bad-request` (the call stays open to be answered again).
 
 What the harness does with a descriptor:
 
@@ -516,18 +522,21 @@ What the harness does with a descriptor:
   history tool, §9).
 - Sends `tool.confirmation` on the turn's stream right after the call's `tool.success`, and
   `confirmation.pending` on the person's event stream (§9.1), so surfaces that are not on the turn see it.
-- Counts it. A reply that ends the turn without saying something is waiting on the person is given a
-  closing note that the action has not run, so a reply cannot leave the person believing it did. The
-  note is worded for the ear when the turn asked for a voice style.
+- Counts a proposal. A reply that ends the turn without saying something is waiting on the person is
+  given a closing note that the action has not run, so a reply cannot leave the person believing it did.
+  The note is worded for the ear when the turn asked for a voice style. A change is not counted: it waits
+  on nobody.
 
 `POST /people/{subject}/conversations/{id}/confirmations/{handle}` records how a proposal ended, with
-`{ status, result? }`: `status` is `confirmed` (it ran), `declined`, `expired` or `failed` (it was
-confirmed and running it failed), and `result` is what the person was told. It answers `204`, and an
+`{ status, result? }`: for a proposal `confirmed` (it ran), `declined`, `expired` or `failed` (it was
+confirmed and running it failed); for a change `kept`, `undone` or `failed` (the undo failed and the change
+stands); and `result` is what the person was told. It answers `204`, and an
 unrecognised `status` is `400`. The history then shows `resolution: { status, result?, at }` on the
 call's `confirmation`, the latest ending standing, and the person's event stream carries
 `confirmation.resolved`. The record is matched to the call by handle when the history is read, so a
 proposal may end while the turn that made it is still running. A proposal with no recorded ending whose
-`expiresAt` has passed reads as `resolution: { status: "expired", at: <expiresAt> }` in the history, so
+`expiresAt` has passed reads as `resolution: { status: "expired", at: <expiresAt> }` in the history (a
+change as `kept`), so
 a plugin that restarted and lost its proposals does not leave them waiting; a recorded ending always
 wins. The event stream carries `expiresAt` on `confirmation.pending`, and a reader compares it with its
 clock. Recording an ending is not activity in

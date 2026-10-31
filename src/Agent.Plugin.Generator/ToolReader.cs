@@ -14,7 +14,7 @@ internal static class ToolReader
 {
     private const string PluginNamespace = "TheKrystalShip.Agent.Plugin";
 
-    private static readonly string[] ClassNames = { "read", "staged", "search", "fetch", "write" };
+    private static readonly string[] ClassNames = { "read", "staged", "search", "fetch", "write", "reversible" };
 
     private static readonly SymbolDisplayFormat Fq = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);

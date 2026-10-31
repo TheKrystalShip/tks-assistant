@@ -161,6 +161,7 @@ internal static class ToolClassNames
         ToolClass.Search => ToolClasses.Search,
         ToolClass.Fetch => ToolClasses.Fetch,
         ToolClass.Write => ToolClasses.Write,
+        ToolClass.Reversible => ToolClasses.Reversible,
         _ => throw new ArgumentOutOfRangeException(nameof(toolClass)),
     };
 }

@@ -12,12 +12,28 @@ public static class ConfirmationStatus
     /// <summary>It lapsed with nobody deciding.</summary>
     public const string Expired = "expired";
 
-    /// <summary>The person confirmed it and running it failed; <see cref="ConfirmationResolution.Result"/> says how.</summary>
+    /// <summary>
+    /// The person confirmed it and running it failed, or undid a change and the undo failed;
+    /// <see cref="ConfirmationResolution.Result"/> says how.
+    /// </summary>
     public const string Failed = "failed";
 
+    /// <summary>A change the person kept, or whose undo lapsed.</summary>
+    public const string Kept = "kept";
+
+    /// <summary>A change the person undid.</summary>
+    public const string Undone = "undone";
+
     /// <summary>Every status a resolution may carry.</summary>
-    public static IReadOnlyList<string> All { get; } = [Confirmed, Declined, Expired, Failed];
+    public static IReadOnlyList<string> All { get; } = [Confirmed, Declined, Expired, Failed, Kept, Undone];
 }
+
+/// <summary>One thing a change edited: the whole text before and after, for a surface's diff.</summary>
+/// <param name="Path">What was edited.</param>
+/// <param name="Before">The text before.</param>
+/// <param name="After">The text after.</param>
+/// <param name="StartLine">The line number of the first line of both texts; null for 1.</param>
+public sealed record ChangeEdit(string Path, string Before, string After, int? StartLine = null);
 
 /// <summary>How a proposal ended.</summary>
 /// <param name="Status">One of <see cref="ConfirmationStatus"/>.</param>
@@ -38,6 +54,11 @@ public sealed record ConfirmationResolution(string Status, string? Result, DateT
 /// <param name="Summary">A sentence a person decides on.</param>
 /// <param name="ExpiresAt">When the proposal lapses.</param>
 /// <param name="Resolution">How the proposal ended; null while it waits.</param>
+/// <param name="Kind">
+/// <c>proposal</c>, an action that runs once confirmed, or <c>change</c>, one already taken whose undo
+/// the host holds; null reads as a proposal.
+/// </param>
+/// <param name="Edits">What a change edited; null on a proposal and on a change that edited no text.</param>
 public sealed record PendingConfirmation(
     string Handle,
     string Verb,
@@ -45,4 +66,10 @@ public sealed record PendingConfirmation(
     string Target,
     string Summary,
     DateTimeOffset ExpiresAt,
-    ConfirmationResolution? Resolution = null);
+    ConfirmationResolution? Resolution = null,
+    string? Kind = null,
+    IReadOnlyList<ChangeEdit>? Edits = null)
+{
+    /// <summary>Whether this is a change already taken rather than a proposal.</summary>
+    public bool IsChange => Kind == "change";
+}

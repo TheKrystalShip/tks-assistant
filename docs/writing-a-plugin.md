@@ -51,7 +51,7 @@ published ahead-of-time.
 | Part | Values |
 |---|---|
 | `name` | lowercase letters, digits and underscores, starting with a letter, at most 64 characters |
-| `class` | `Read`, `Staged`, `Search`, `Fetch`, `Write` |
+| `class` | `Read`, `Staged`, `Search`, `Fetch`, `Write`, `Reversible` |
 | `loading` | `Core` (always offered; the default), `OnDemand` (found through `tool_search` or brought by a skill) |
 | `Title` | how the person's surface titles one call, filled from its arguments by their names on the wire: `"Console of {server}[, run {run}]"`. A part in square brackets is left out when an argument it names is absent; a title that names an argument the tool does not take fails the build (`TKSAT009`). Without one the call is named by the tool |
 | `ResultLimit`, `TimeoutSeconds` | the harness default applies when 0 |
@@ -95,6 +95,13 @@ A tool that takes nothing uses `NoArguments`.
   `<tool> could not finish.`; its message does not reach the model.
 - `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
   `CallId`, `Logger`, `ReportProgressAsync(text)` and `Stage(...)`.
+- `call.Changed(text, verb, subject, summary, undo, edits: ...)` reports a change a tool declared
+  `Reversible` has already made, and holds its `undo`. The person is shown the change, as a diff of each
+  `ChangeEdit { Path, Before, After }` (the whole text before and after, `Path` being what the person
+  knows it as: for a game server the file relative to the server's directory), and keeps it or undoes it.
+  `undo` runs once, checks what the person may do, and fails with the reason when the target changed since.
+  Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
+  disrupts people or cannot be undone.
 - `call.Stage(verb, subject, summary, execute, ...)` proposes an action for a tool declared `Staged`: the
   plugin holds `execute` for the person, who confirms or declines it, and it runs once after the plugin
   checks again what that person may do.

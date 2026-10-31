@@ -25,6 +25,20 @@ public sealed class NoteBook
     public IReadOnlyList<string> Of(string subject) => _notes.TryGetValue(subject, out var n) ? [.. n] : [];
 
     public int Clear(string subject) => _notes.TryRemove(subject, out var n) ? n.Count : 0;
+
+    /// <summary>Puts <paramref name="text"/> at <paramref name="index"/> when that note still reads <paramref name="expected"/>; false otherwise.</summary>
+    public bool Replace(string subject, int index, string expected, string text)
+    {
+        if (!_notes.TryGetValue(subject, out var notes))
+            return false;
+        lock (notes)
+        {
+            if (index < 0 || index >= notes.Count || notes[index] != expected)
+                return false;
+            notes[index] = text;
+            return true;
+        }
+    }
 }
 
 public sealed record NotesPrincipal(bool CanWrite);
@@ -57,6 +71,35 @@ public sealed partial class AddNote(NoteBook book) : AssistantTool<AddNote.Args,
 
         var count = book.Add(call.Person.Subject, args.Text);
         return ValueTask.FromResult(ToolResult.Ok($"Saved note {count}.", new NoteCard(count)).Showing($"note {count}"));
+    }
+}
+
+/// <summary>A reversible tool: it edits a note at once and holds the edit's undo.</summary>
+[AssistantTool("edit_note", ToolClass.Reversible, Title = "Edit note {number}")]
+[Description("Rewrites one note of the person's notebook.")]
+public sealed partial class EditNote(NoteBook book) : AssistantTool<EditNote.Args, NotesPrincipal>
+{
+    public sealed record Args([property: Description("The note's number, from 1.")] int Number, [property: Description("The new text.")] string Text);
+
+    protected override ValueTask<ToolResult> RunAsync(Args args, ToolCall<NotesPrincipal> call)
+    {
+        var subject = call.Person.Subject;
+        var notes = book.Of(subject);
+        if (args.Number < 1 || args.Number > notes.Count)
+            throw new ToolRefusal($"There is no note {args.Number}.");
+
+        var index = args.Number - 1;
+        var before = notes[index];
+        book.Replace(subject, index, before, args.Text);
+        var file = (IReadOnlyList<string> lines) => string.Join('\n', lines);
+        var after = book.Of(subject);
+        return ValueTask.FromResult(call.Changed(
+            $"Rewrote note {args.Number} from '{before}' to '{args.Text}'.",
+            "edit", $"note {args.Number}", $"Rewrote note {args.Number}.",
+            run => Task.FromResult(book.Replace(subject, index, args.Text, before)
+                ? StagedResult.Ok($"Note {args.Number} reads '{before}' again.")
+                : StagedResult.Fail($"Note {args.Number} was changed again since; it was left as it is.")),
+            edits: [new TheKrystalShip.Agent.Contracts.ChangeEdit { Path = "notebook", Before = file(notes), After = file(after) }]));
     }
 }
 

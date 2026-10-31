@@ -105,11 +105,12 @@ public class ProfileBuilderTests
 
         var profile = fx.Registration.Profile;
 
-        profile.Tools.Select(t => t.Name).Should().Equal("add_note", "list_notes", "clear_notes");
+        profile.Tools.Select(t => t.Name).Should().Equal("add_note", "edit_note", "list_notes", "clear_notes");
         profile.Tools[0].Class.Should().Be("write");
         profile.Tools[0].Parameters.GetProperty("required")[0].GetString().Should().Be("text");
-        profile.Tools[1].Parameters.GetProperty("type").GetString().Should().Be("object");
-        profile.Tools[2].Class.Should().Be("staged");
+        profile.Tools[2].Parameters.GetProperty("type").GetString().Should().Be("object");
+        profile.Tools[3].Class.Should().Be("staged");
+        profile.Tools[1].Class.Should().Be("reversible");
         profile.Speech.Should().BeEquivalentTo(new ProfileSpeech { Voice = "af_sky", Vocabulary = ["Notes"] });
         profile.PromptAppendix.Should().StartWith("You keep a person's notes.");
         profile.Skills.Should().ContainSingle().Which.Name.Should().Be("note-style");
@@ -144,7 +145,7 @@ public class ProfileBuilderTests
         await using var fx = await new PluginFixture(services: s => s.PostConfigure<AssistantPluginOptions>(o => o.Directory = "")).StartAsync();
         await fx.WaitForRegistrationAsync();
 
-        fx.Registration.Profile.Tools.Should().HaveCount(3);
+        fx.Registration.Profile.Tools.Should().HaveCount(4);
         fx.Registration.Profile.PromptAppendix.Should().BeEmpty();
         fx.Registration.Profile.Skills.Should().BeEmpty();
     }

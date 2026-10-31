@@ -311,6 +311,8 @@ internal sealed class TurnManager : IDisposable
         var conversation = turn.ConversationKey;
         var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
+        if (DecisionsSince.Block(replayed) is { } decided)
+            reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
 
         // A skill brings the deferred tools it names: their descriptions ride in its result.

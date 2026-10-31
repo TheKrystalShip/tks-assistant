@@ -2,7 +2,7 @@ namespace TheKrystalShip.Llm.Backends;
 
 /// <summary>
 /// Cancels an operation that has received nothing for a while. The token it hands out is cancelled
-/// when the caller's is, or when <see cref="Arm"/> was called and the idle period passed without
+/// when the caller's is, or when <see cref="Arm()"/> was called and the idle period passed without
 /// another call: a stream that keeps producing tokens re-arms on every line and so never times out,
 /// while one that stalls does after the period alone.
 /// </summary>

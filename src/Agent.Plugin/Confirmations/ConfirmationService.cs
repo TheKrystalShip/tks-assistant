@@ -36,8 +36,8 @@ internal sealed class ConfirmationService(
     ILogger<ConfirmationService> logger)
 {
     /// <summary>
-    /// Runs a claimed action as <paramref name="redeemer"/>. <paramref name="progress"/> receives each
-    /// step the action reports while the caller is watching.
+    /// Runs a claimed action as <paramref name="redeemer"/>: a proposal's action, or a change's undo.
+    /// <paramref name="progress"/> receives each step it reports while the caller is watching.
     /// </summary>
     public async Task<ConfirmedOutcome> ConfirmAsync(
         HeldAction action, PluginPerson redeemer, bool fromNotification, Func<string, Task>? progress)
@@ -70,19 +70,25 @@ internal sealed class ConfirmationService(
             result = StagedResult.Fail($"The {action.Verb} failed unexpectedly.");
         }
 
-        var status = result.Success ? ConfirmationStatuses.Confirmed : ConfirmationStatuses.Failed;
+        var status = !result.Success ? ConfirmationStatuses.Failed
+            : action.IsChange ? ConfirmationStatuses.Undone
+            : ConfirmationStatuses.Confirmed;
         book.Settle(action, status);
         await RecordAsync(action, status, result.Text);
         await notifier.SettledAsync(action, status, result.Text, fromNotification);
         return new ConfirmedOutcome(status, result);
     }
 
-    /// <summary>Discards a claimed action: it is consumed and can never run.</summary>
+    /// <summary>
+    /// Discards a claimed action: it is consumed and can never run. A proposal discarded is declined; a
+    /// change whose undo is discarded is kept.
+    /// </summary>
     public async Task DeclineAsync(HeldAction action)
     {
-        book.Settle(action, ConfirmationStatuses.Declined);
-        await RecordAsync(action, ConfirmationStatuses.Declined, null);
-        await notifier.SettledAsync(action, ConfirmationStatuses.Declined, null, fromNotification: false);
+        var status = action.IsChange ? ConfirmationStatuses.Kept : ConfirmationStatuses.Declined;
+        book.Settle(action, status);
+        await RecordAsync(action, status, null);
+        await notifier.SettledAsync(action, status, null, fromNotification: false);
     }
 
     /// <summary>Lapses an action found past its expiry; the call that lapses it records it.</summary>
@@ -91,8 +97,8 @@ internal sealed class ConfirmationService(
         if (!book.TryExpire(action))
             return;
 
-        await RecordAsync(action, ConfirmationStatuses.Expired, null);
-        await notifier.SettledAsync(action, ConfirmationStatuses.Expired, null, fromNotification: false);
+        await RecordAsync(action, action.LapsedStatus, null);
+        await notifier.SettledAsync(action, action.LapsedStatus, null, fromNotification: false);
     }
 
     /// <summary>Lapses every waiting action past its expiry. Public so a test can drive it against a clock.</summary>
@@ -100,8 +106,8 @@ internal sealed class ConfirmationService(
     {
         foreach (var action in book.ExpireDue())
         {
-                await RecordAsync(action, ConfirmationStatuses.Expired, null);
-        await notifier.SettledAsync(action, ConfirmationStatuses.Expired, null, fromNotification: false);
+            await RecordAsync(action, action.LapsedStatus, null);
+            await notifier.SettledAsync(action, action.LapsedStatus, null, fromNotification: false);
         }
     }
 

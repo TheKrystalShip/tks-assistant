@@ -28,7 +28,11 @@ public sealed class ToolCallRecord
     public int Order { get; set; }
 }
 
-public sealed record ProposalRecord(string Tool, string Handle, string Verb, string Subject, string Summary);
+public sealed record ProposalRecord(string Tool, string Handle, string Verb, string Subject, string Summary, string Kind = "proposal")
+{
+    /// <summary>Whether a tool made this change, rather than proposing an action.</summary>
+    public bool IsChange => Kind == "change";
+}
 
 /// <summary>Everything one turn of a case produced.</summary>
 public sealed class TurnResult
@@ -190,7 +194,8 @@ public static class TurnClient
             case "proposal":
                 result.Proposals.Add(new ProposalRecord(
                     d["tool"]?.GetValue<string>() ?? "", d["handle"]?.GetValue<string>() ?? "",
-                    d["verb"]?.GetValue<string>() ?? "", d["subject"]?.GetValue<string>() ?? "", d["summary"]?.GetValue<string>() ?? ""));
+                    d["verb"]?.GetValue<string>() ?? "", d["subject"]?.GetValue<string>() ?? "", d["summary"]?.GetValue<string>() ?? "",
+                    d["kind"]?.GetValue<string>() ?? "proposal"));
                 break;
             case "question":
                 result.Questions = d["questions"]?.DeepClone();

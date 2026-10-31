@@ -79,6 +79,9 @@ public sealed class Expect
     /// <summary>Tools that must have proposed an action, with a subset of the arguments each.</summary>
     public List<CallSpec> Staged { get; set; } = [];
 
+    /// <summary>Tools that must have made a change the person can keep or undo, with a subset of the arguments each.</summary>
+    public List<CallSpec> Changed { get; set; } = [];
+
     /// <summary>No tool proposed anything.</summary>
     public bool NoProposal { get; set; }
 

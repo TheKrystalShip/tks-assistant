@@ -124,7 +124,7 @@ the product's per-message limits did it, `isError` in both cases) start like any
 (`Console of DeepCave, run 0`, `Web search "core keeper datapath"`, `Skill troubleshoot`). It is absent
 when the tool declares no title, or when an argument the title needs is missing; a client then names the
 call from `tool`, or from the description it has from `GET /tools` (§6). `class` is the tool's class,
-`read`, `search`, `fetch`, `write` or `staged`, which a client counts calls by.
+`read`, `search`, `fetch`, `write`, `reversible` or `staged`, which a client counts calls by.
 
 `summary` is always present: the text the model was given. `isError` is true when the call failed, was
 refused, or was not answered in time; `summary` then says why. `outcome`, when present, is one line the
@@ -463,31 +463,38 @@ instructions are the model's and are not listed. Like the tool catalog it is the
 
 ---
 
-## 7 · Confirmation: `POST /confirm`
+## 7 · Proposals and changes: `POST /confirm`
 
-The assistant **proposes** every action that changes something outside the conversation and runs none
-of them inside a turn. A tool that proposes leaves the action waiting with the product; the model reads
-that it has not run, and the person is shown a `proposal` frame.
+What the assistant does outside the conversation takes one of two forms, and both reach the person as a
+`proposal` frame told apart by `kind`:
+
+- **A change** (`kind: "change"`) is done at once: a tool whose effect has a clean undo makes it, and the
+  product holds the undo. The person keeps the change or undoes it; left alone, it is kept when it
+  expires. The model reads that it is done and can be undone.
+- **A proposal** (`kind: "proposal"`) is an action that disrupts people or cannot be undone. It waits
+  with the product and runs only once the person confirms it; the model reads that it has not run.
 
 | Field | Meaning |
 |---|---|
+| `kind` | `change` or `proposal` |
 | `id` | the call that proposed it, as in `tool.start` |
 | `tool` | that tool's name |
 | `handle` | names the waiting action: 32 hex characters, minted from a cryptographic source, single-use. This is what `POST /confirm` takes, and it is the whole capability: what would be done never leaves the product |
 | `verb` | what the action does, in the product's vocabulary: `restart`, `back up` |
 | `subject` | what it is about; a surface asks "Verb subject?" |
 | `target` | what the outcome names once it has run |
-| `summary` | a sentence the person decides on |
-| `expiresAt` | when the proposal lapses, 10 minutes after it was made unless the product says otherwise |
+| `summary` | a sentence the person decides on; for a change, what was done |
+| `expiresAt` | when a proposal lapses, or a change's undo stops being offered: 10 minutes after it was made unless the product says otherwise |
+| `edits` | a change's edits, when it edited text: `[{ path, before, after, startLine? }]`. `path` names what was edited (for a game server, the file relative to the server's directory), `before` and `after` are the whole text, and `startLine`, when present, is the number of their first line in a longer text cut to its changed region. A client draws the diff, with line numbers, from them |
 
-A reply that ends the turn without saying something is waiting on the person is given a closing note
+A reply that ends the turn without saying a proposal is waiting on the person is given a closing note
 that the action has not run and will only if confirmed, so a reply cannot leave the person believing it
-did.
+did. A change waits on nobody and gets no such note.
 
-`POST /confirm` takes `{ handle, decision }`, `decision` being `confirm` or `decline`. **Only the person
-the action was staged for can redeem it**, and the product checks what that person may do at the
-moment they confirm, not at the moment it was proposed. Everything that can refuse is decided before
-anything runs, so a refusal is a plain 4xx:
+`POST /confirm` takes `{ handle, decision }`: `confirm` or `decline` for a proposal, `keep` or `undo` for a
+change. A decision of the other kind is `400` and consumes nothing. **Only the person it was made for can
+decide**, and the product checks what that person may do at the moment they decide, not at the moment it
+was made. Everything that can refuse is decided before anything runs, so a refusal is a plain 4xx:
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -497,19 +504,22 @@ anything runs, so a refusal is a plain 4xx:
 | 410 | `confirmation-expired` | the action lapsed with nobody deciding |
 
 `decline` answers `200` with `{ handle, decision: "decline", status: "declined", success: true, text }`,
-as the stream's one `result` frame when the caller asks for a stream, and the action can never run. `confirm` runs the action **once**, and answers its outcome:
+as the stream's one `result` frame when the caller asks for a stream, and the action can never run. `keep`
+answers the same way with `status: "kept"`, and the change stands. `confirm` runs a proposal's action
+**once**, and `undo` a change's undo once, and each answers its outcome:
 
 ```json
 { "handle": "…", "decision": "confirm", "status": "confirmed", "success": true, "text": "Cleared 2 notes.", "card": { } }
 ```
 
 - `text` is the outcome in words, and what the conversation records.
-- `status` is `confirmed` when the action did what it was asked to, `failed` when it did not.
+- `status` is `confirmed` (or `undone`) when it did what it was asked to, `failed` when it did not. An undo
+  fails when what the change touched was changed again since; the change then stands.
 - `success` is whether the action may be presented as having succeeded: true only when what it was
   meant to bring about was **observed**, or when it reported success and has nothing further to observe.
 - `card` is the product's structured result, when it has one.
 
-**Every confirmation streams when asked to** (`Accept: text/event-stream`), because an action can be
+**Every confirm and undo streams when asked to** (`Accept: text/event-stream`), because an action can be
 slow and silent, and buffered into one response that silence is what an idle-connection reaper drops.
 
 | Frame | Meaning |
@@ -519,9 +529,13 @@ slow and silent, and buffered into one response that silence is what an idle-con
 | `result` | terminal: the whole object above |
 
 **An action confirmed runs to its end.** A caller that goes away does not stop it, and its outcome is
-recorded and sent to the person's other surfaces (§9) all the same. A proposal waits in memory: one that
-outlived a restart would be a button carrying out a decision nobody remembers, so the proposals of a
-product that restarted are gone and their handles are `404`.
+recorded and sent to the person's other surfaces (§9) all the same. Proposals and undos wait in memory:
+one that outlived a restart would be a button carrying out a decision nobody remembers, so those of a
+product that restarted are gone and their handles are `404`; such a change simply stands.
+
+**The model hears what the person decided.** The next turn's reminder lists, under
+`<since_your_last_reply>`, the changes the person undid and the proposals they confirmed or declined since
+the model's last reply, so it never goes on believing an undone change holds.
 
 ---
 
@@ -622,7 +636,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
-| `proposal.staged` | `{ conversationId, handle, verb, subject, target, summary, expiresAt }` | an action is waiting on the person |
+| `proposal.staged` | `{ conversationId, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a proposal is waiting on the person, or a change was made (`kind`) |
 | `proposal.running` | `{ conversationId, handle }` | the person confirmed it and it has started; no `seq`, because only the product knows it |
 | `proposal.resolved` | `{ conversationId, handle, status, result?, at }` | it ended: `status` is `confirmed`, `declined`, `expired` or `failed` |
 | `log.gap` | `{ firstSeq }` | see above; no `seq` and no `id` |

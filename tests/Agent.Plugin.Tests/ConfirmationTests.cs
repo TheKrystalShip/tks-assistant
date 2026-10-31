@@ -279,6 +279,7 @@ public class ConfirmationTests
             services.RemoveAll<IPluginTool>();
             services.AddSingleton<IPluginTool>(new TestTool("add_note", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
             services.AddSingleton<IPluginTool>(new TestTool("list_notes", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            services.AddSingleton<IPluginTool>(new TestTool("edit_note", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
             services.AddSingleton<IPluginTool>(new TestTool("clear_notes", (_, ctx) => ValueTask.FromResult(ctx.Stage(
                 "clear", "the notebook", "Delete everything.", _ => throw new InvalidOperationException("secret detail")))));
         }).StartAsync();
@@ -321,6 +322,7 @@ public class ConfirmationTests
             services.AddSingleton<IPluginTool>(new TestTool("add_note", (_, ctx) => ValueTask.FromResult(ctx.Stage(
                 "add", "a note", "Add a note.", _ => Task.FromResult(StagedResult.Ok("added"))))));
             services.AddSingleton<IPluginTool>(new TestTool("list_notes", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
+            services.AddSingleton<IPluginTool>(new TestTool("edit_note", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
             services.AddSingleton<IPluginTool>(new TestTool("clear_notes", (_, _) => ValueTask.FromResult(PluginToolResult.Ok("x"))));
         }).StartAsync();
         using var browser = fx.Browser();

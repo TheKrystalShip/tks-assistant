@@ -17,6 +17,12 @@ public enum ToolClass
 
     /// <summary>Acts at once, without a confirmation step.</summary>
     Write,
+
+    /// <summary>
+    /// Makes a change at once that has a clean undo, and leaves the person the choice to keep or undo it
+    /// (<see cref="ToolCall{TPrincipal}.Changed"/>).
+    /// </summary>
+    Reversible,
 }
 
 /// <summary>How the model comes to know a tool exists.</summary>

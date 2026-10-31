@@ -377,15 +377,25 @@ internal static class ConversationEndpoints
             : new Agent.Contracts.PendingConfirmation
             {
                 Handle = pending.Handle,
+                Kind = pending.Kind,
+                Edits = pending.Edits is { Count: > 0 } edits
+                    ? [.. edits.Select(e => new Agent.Contracts.ChangeEdit { Path = e.Path, Before = e.Before, After = e.After, StartLine = e.StartLine })]
+                    : null,
                 Verb = pending.Verb,
                 Subject = pending.Subject,
                 Target = pending.Target,
                 Summary = pending.Summary,
                 ExpiresAt = pending.ExpiresAt,
+                // An entry nobody recorded an ending for, past its expiry, ended as an unattended one
+                // does: a proposal lapsed, a change was kept.
                 Resolution = pending.Resolution is { } r
                     ? new Agent.Contracts.ConfirmationResolution { Status = r.Status, Result = r.Result, At = r.At }
                     : now is { } at && pending.ExpiresAt <= at
-                        ? new Agent.Contracts.ConfirmationResolution { Status = ConfirmationStatuses.Expired, At = pending.ExpiresAt }
+                        ? new Agent.Contracts.ConfirmationResolution
+                        {
+                            Status = pending.Kind == ConfirmationKinds.Change ? ConfirmationStatuses.Kept : ConfirmationStatuses.Expired,
+                            At = pending.ExpiresAt,
+                        }
                         : null,
             };
 

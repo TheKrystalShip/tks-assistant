@@ -2231,6 +2231,30 @@
         },
         "description": "\u0060audio.delta\u0060 \u2014 one spoken sentence of a turn that asked to be read aloud. The frames come in the order the sentences were written, their seq in the same log as every other frame, and the last one precedes \u0060turn.final\u0060."
       },
+      "ChangeEdit": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "What was edited: for a game server, the file relative to the server\u0027s directory."
+          },
+          "before": {
+            "type": "string",
+            "description": "The text before the change."
+          },
+          "after": {
+            "type": "string",
+            "description": "The text after the change."
+          },
+          "startLine": {
+            "type": "integer",
+            "description": "The line number of the first line of before and of after, when they are a region cut from a longer text; absent means they start at line 1.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
+      },
       "ClaimPattern": {
         "type": "object",
         "properties": {
@@ -2547,6 +2571,40 @@
               "handle": {
                 "type": "string",
                 "description": "Names the held action at the plugin. Single-use and unguessable."
+              },
+              "kind": {
+                "type": "string",
+                "description": "proposal, an action waiting to run, or change, one already taken whose undo is held. Absent reads as a proposal.",
+                "nullable": true
+              },
+              "edits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "What was edited: for a game server, the file relative to the server\u0027s directory."
+                    },
+                    "before": {
+                      "type": "string",
+                      "description": "The text before the change."
+                    },
+                    "after": {
+                      "type": "string",
+                      "description": "The text after the change."
+                    },
+                    "startLine": {
+                      "type": "integer",
+                      "description": "The line number of the first line of before and of after, when they are a region cut from a longer text; absent means they start at line 1.",
+                      "format": "int32",
+                      "nullable": true
+                    }
+                  },
+                  "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
+                },
+                "description": "What a change edited, for a surface to show as a diff; absent on a proposal and on a change that edited no text.",
+                "nullable": true
               },
               "verb": {
                 "type": "string",
@@ -3186,6 +3244,19 @@
           "handle": {
             "type": "string",
             "description": "Names the held action at the plugin. Single-use and unguessable."
+          },
+          "kind": {
+            "type": "string",
+            "description": "proposal, an action waiting to run, or change, one already taken whose undo is held. Absent reads as a proposal.",
+            "nullable": true
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEdit"
+            },
+            "description": "What a change edited, for a surface to show as a diff; absent on a proposal and on a change that edited no text.",
+            "nullable": true
           },
           "verb": {
             "type": "string",
@@ -4455,6 +4526,40 @@
               "handle": {
                 "type": "string",
                 "description": "Names the held action at the plugin. Single-use and unguessable."
+              },
+              "kind": {
+                "type": "string",
+                "description": "proposal, an action waiting to run, or change, one already taken whose undo is held. Absent reads as a proposal.",
+                "nullable": true
+              },
+              "edits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "What was edited: for a game server, the file relative to the server\u0027s directory."
+                    },
+                    "before": {
+                      "type": "string",
+                      "description": "The text before the change."
+                    },
+                    "after": {
+                      "type": "string",
+                      "description": "The text after the change."
+                    },
+                    "startLine": {
+                      "type": "integer",
+                      "description": "The line number of the first line of before and of after, when they are a region cut from a longer text; absent means they start at line 1.",
+                      "format": "int32",
+                      "nullable": true
+                    }
+                  },
+                  "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
+                },
+                "description": "What a change edited, for a surface to show as a diff; absent on a proposal and on a change that edited no text.",
+                "nullable": true
               },
               "verb": {
                 "type": "string",

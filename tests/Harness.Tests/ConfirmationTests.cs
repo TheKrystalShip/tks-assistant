@@ -144,6 +144,29 @@ public class ConfirmationTests
     }
 
     [Fact]
+    public async Task Only_a_reversible_tool_may_make_a_change_and_only_a_change_carries_edits()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile);
+        fx.Scheduler.Enqueue(Steps.Call(("stop_server", """{"name":"Ketchup"}""")), Steps.Say("ok"));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        var turnId = before.First().Str("turnId")!;
+        var edits = new[] { new ChangeEdit { Path = "ketchup.config.ini", Before = "a", After = "b" } };
+
+        var change = await fx.PostResultAsync(turnId, called.Str("callId")!,
+            new ToolResultPost { Text = "Stopped.", Pending = Proposal() with { Kind = ConfirmationKinds.Change } });
+        var proposalWithEdits = await fx.PostResultAsync(turnId, called.Str("callId")!,
+            new ToolResultPost { Text = "Proposed.", Pending = Proposal() with { Edits = edits } });
+
+        change.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await change.Content.ReadAsStringAsync()).Should().Contain("only a reversible tool makes a change");
+        proposalWithEdits.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await proposalWithEdits.Content.ReadAsStringAsync()).Should().Contain("only a change carries edits");
+    }
+
+    [Fact]
     public async Task A_failed_result_or_an_incomplete_proposal_is_refused()
     {
         await using var fx = new HarnessFixture();

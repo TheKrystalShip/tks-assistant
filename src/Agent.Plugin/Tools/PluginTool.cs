@@ -180,6 +180,37 @@ public sealed class PluginToolContext
             Pending = pending,
         };
     }
+
+    /// <summary>
+    /// Reports a change the tool has already made, for a tool whose profile class is <c>reversible</c>,
+    /// and holds its undo. The person is shown what changed, with the choice to keep it or undo it;
+    /// <paramref name="undo"/> runs once if they undo it, and the change stands if they keep it or let the
+    /// choice lapse. Return what this gives back.
+    /// </summary>
+    /// <param name="text">What the model reads about what was done.</param>
+    /// <param name="verb">What the change did, as every surface names it: <c>set</c>, <c>edit</c>.</param>
+    /// <param name="subject">What it changed.</param>
+    /// <param name="summary">A sentence saying what was done, in the past tense.</param>
+    /// <param name="undo">Puts back what was there. It must check what the person may do, and fail when the target changed since.</param>
+    /// <param name="target">What the outcome names; <paramref name="subject"/> when absent.</param>
+    /// <param name="lifetime">How long the undo is offered; the plugin's confirmation lifetime when absent.</param>
+    /// <param name="edits">
+    /// What the change edited, each the whole text before and after under the name the person knows it
+    /// by (for a game server, the file relative to the server's directory). The person is shown the diff.
+    /// </param>
+    public PluginToolResult Changed(
+        string text, string verb, string subject, string summary, Func<StagedRun, Task<StagedResult>> undo,
+        string? target = null, TimeSpan? lifetime = null, IReadOnlyList<ChangeEdit>? edits = null)
+    {
+        var change = _confirmations.Hold(
+            Person, ConversationId, verb, subject, target ?? subject, summary, undo, lifetime,
+            runsFromNotification: false, kind: ConfirmationKinds.Change, edits: edits);
+        return new PluginToolResult
+        {
+            Text = $"{text.TrimEnd()} It is done; the person can undo it.",
+            Pending = change,
+        };
+    }
 }
 
 /// <summary>How a confirmed proposal ended in a test: <see cref="ConfirmationStatuses.Confirmed"/> or <see cref="ConfirmationStatuses.Failed"/>, and what the action answered.</summary>

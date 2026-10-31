@@ -91,8 +91,14 @@ public static class ToolClasses
     /// <summary>Acts at once, without a confirmation step.</summary>
     public const string Write = "write";
 
+    /// <summary>
+    /// Makes a change at once that has a clean undo, and leaves the person the choice to keep or undo it
+    /// (a change, <see cref="ConfirmationKinds.Change"/>).
+    /// </summary>
+    public const string Reversible = "reversible";
+
     /// <summary>Every class, in the order they are documented.</summary>
-    public static IReadOnlyList<string> All { get; } = [Read, Staged, Search, Fetch, Write];
+    public static IReadOnlyList<string> All { get; } = [Read, Staged, Search, Fetch, Write, Reversible];
 }
 
 /// <summary>One tool a plugin runs when the harness sends a call for it.</summary>

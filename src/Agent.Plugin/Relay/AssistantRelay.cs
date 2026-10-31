@@ -292,10 +292,22 @@ internal sealed class AssistantRelay(
 
         var body = await ReadAsync(http, BrowserWireJsonContext.Default.ConfirmBody);
         var decision = body?.Decision?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(body?.Handle) || decision is not ("confirm" or "decline"))
+        if (string.IsNullOrWhiteSpace(body?.Handle) || decision is not ("confirm" or "decline" or "keep" or "undo"))
         {
             await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest, "A handle and a decision of confirm or decline are required.", HarnessErrors.BadRequest);
+                http.Response, StatusCodes.Status400BadRequest,
+                "A handle and a decision are required: confirm or decline for a proposal, keep or undo for a change.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        // A proposal is confirmed or declined and a change kept or undone. A decision of the other kind is
+        // refused before anything is taken, so the entry is still there for the right one.
+        if (confirmationBook.Peek(body.Handle) is { } peeked && peeked.IsChange != (decision is "keep" or "undo"))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                peeked.IsChange ? "That is a change: keep it or undo it." : "That is a proposal: confirm it or decline it.",
+                HarnessErrors.BadRequest);
             return;
         }
 
@@ -319,16 +331,16 @@ internal sealed class AssistantRelay(
                 return;
         }
 
-        if (decision == "decline")
+        if (decision is "decline" or "keep")
         {
             await confirmations.DeclineAsync(action!);
             var declined = new ConfirmResultWire
             {
                 Handle = action!.Handle,
                 Decision = decision,
-                Status = ConfirmationStatuses.Declined,
+                Status = action.IsChange ? ConfirmationStatuses.Kept : ConfirmationStatuses.Declined,
                 Success = true,
-                Text = "Cancelled.",
+                Text = action.IsChange ? "Kept." : "Cancelled.",
             };
             if (WantsStream(http))
             {
@@ -393,7 +405,7 @@ internal sealed class AssistantRelay(
     private static ConfirmResultWire ResultOf(HeldAction action, ConfirmedOutcome outcome) => new()
     {
         Handle = action.Handle,
-        Decision = "confirm",
+        Decision = action.IsChange ? "undo" : "confirm",
         Status = outcome.Status,
         Success = outcome.Result.Success,
         Text = outcome.Result.Text,

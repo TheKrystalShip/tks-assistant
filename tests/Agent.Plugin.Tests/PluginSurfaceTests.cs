@@ -207,7 +207,7 @@ public class PluginSurfaceTests
                 var clash = new ProfileTool { Name = "remember", Description = "Remembers." };
                 o.Profile = loaded with
                 {
-                    Tools = [AddNote.GeneratedDefinition(), ListNotes.GeneratedDefinition(), ClearNotes.GeneratedDefinition(), clash],
+                    Tools = [AddNote.GeneratedDefinition(), EditNote.GeneratedDefinition(), ListNotes.GeneratedDefinition(), ClearNotes.GeneratedDefinition(), clash],
                 };
             });
         });

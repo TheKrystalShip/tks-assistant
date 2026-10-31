@@ -67,6 +67,8 @@ internal static class BrowserStream
                 Id = proposed.CallId,
                 Tool = proposed.Tool,
                 Handle = proposed.Confirmation.Handle,
+                Kind = proposed.Confirmation.Kind ?? ConfirmationKinds.Proposal,
+                Edits = proposed.Confirmation.Edits,
                 Verb = proposed.Confirmation.Verb,
                 Subject = proposed.Confirmation.Subject,
                 Target = proposed.Confirmation.Target,
@@ -117,6 +119,8 @@ internal static class BrowserStream
             {
                 ConversationId = e.ConversationId,
                 Handle = e.Confirmation.Handle,
+                Kind = e.Confirmation.Kind ?? ConfirmationKinds.Proposal,
+                Edits = e.Confirmation.Edits,
                 Verb = e.Confirmation.Verb,
                 Subject = e.Confirmation.Subject,
                 Target = e.Confirmation.Target,

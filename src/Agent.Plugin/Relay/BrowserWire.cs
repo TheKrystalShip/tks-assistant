@@ -149,6 +149,12 @@ internal sealed record ProposalWire : BrowserFrame
     public string Id { get; set; } = "";
     public string Tool { get; set; } = "";
     public string Handle { get; set; } = "";
+
+    /// <summary><c>proposal</c>, waiting to run, or <c>change</c>, already made and offered to keep or undo.</summary>
+    public string Kind { get; set; } = ConfirmationKinds.Proposal;
+
+    /// <summary>What a change edited, for the diff; absent otherwise.</summary>
+    public IReadOnlyList<ChangeEdit>? Edits { get; set; }
     public string Verb { get; set; } = "";
     public string Subject { get; set; } = "";
     public string Target { get; set; } = "";
@@ -201,6 +207,8 @@ internal sealed record ProposalStagedWire : BrowserFrame
     public override string Type => "proposal.staged";
     public string ConversationId { get; set; } = "";
     public string Handle { get; set; } = "";
+    public string Kind { get; set; } = ConfirmationKinds.Proposal;
+    public IReadOnlyList<ChangeEdit>? Edits { get; set; }
     public string Verb { get; set; } = "";
     public string Subject { get; set; } = "";
     public string Target { get; set; } = "";

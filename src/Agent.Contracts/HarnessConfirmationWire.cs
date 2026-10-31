@@ -1,8 +1,20 @@
 namespace TheKrystalShip.Agent.Contracts;
 
-// Proposals and the per-person event stream. A proposal is an action a plugin's tool staged and left
-// waiting on a person: the plugin holds the action, the harness records that it was proposed and how it
-// ended. They follow the compatibility rule of PluginProfile. docs/harness-protocol.md is the prose.
+// Proposals, changes and the per-person event stream. A proposal is an action a plugin's tool staged and
+// left waiting on a person: the plugin holds the action, the harness records that it was proposed and how
+// it ended. A change is an action a tool already took that has a clean undo: the plugin holds the undo,
+// and the person keeps the change or undoes it. They follow the compatibility rule of PluginProfile.
+// docs/harness-protocol.md is the prose.
+
+/// <summary>The kinds of held entry, as <see cref="PendingConfirmation.Kind"/> names them.</summary>
+public static class ConfirmationKinds
+{
+    /// <summary>An action that runs only once the person confirms it.</summary>
+    public const string Proposal = "proposal";
+
+    /// <summary>An action already taken, which the person keeps or undoes.</summary>
+    public const string Change = "change";
+}
 
 /// <summary>The ways a proposal ends, as <see cref="ConfirmationResolution.Status"/> names them.</summary>
 public static class ConfirmationStatuses
@@ -16,11 +28,45 @@ public static class ConfirmationStatuses
     /// <summary>It lapsed with nobody deciding.</summary>
     public const string Expired = "expired";
 
-    /// <summary>The person confirmed it and running it failed; the resolution's result says how.</summary>
+    /// <summary>
+    /// The person confirmed it and running it failed, or undid a change and the undo failed; the
+    /// resolution's result says how.
+    /// </summary>
     public const string Failed = "failed";
 
+    /// <summary>A change the person kept, or whose undo lapsed.</summary>
+    public const string Kept = "kept";
+
+    /// <summary>A change the person undid; the undo worked.</summary>
+    public const string Undone = "undone";
+
     /// <summary>Every status a resolution may carry.</summary>
-    public static IReadOnlyList<string> All { get; } = [Confirmed, Declined, Expired, Failed];
+    public static IReadOnlyList<string> All { get; } = [Confirmed, Declined, Expired, Failed, Kept, Undone];
+}
+
+/// <summary>
+/// One thing a change edited, as the person is shown it: the whole text before and after, from which a
+/// surface draws a diff with line numbers.
+/// </summary>
+public sealed record ChangeEdit
+{
+    /// <summary>The most characters <see cref="Before"/> or <see cref="After"/> may hold.</summary>
+    public const int MaxText = 256 * 1024;
+
+    /// <summary>What was edited: for a game server, the file relative to the server's directory.</summary>
+    public string Path { get; set; } = "";
+
+    /// <summary>The text before the change.</summary>
+    public string Before { get; set; } = "";
+
+    /// <summary>The text after the change.</summary>
+    public string After { get; set; } = "";
+
+    /// <summary>
+    /// The line number of the first line of <see cref="Before"/> and of <see cref="After"/>, when they
+    /// are a region cut from a longer text; absent means they start at line 1.
+    /// </summary>
+    public int? StartLine { get; set; }
 }
 
 /// <summary>How a proposal ended.</summary>
@@ -44,6 +90,20 @@ public sealed record PendingConfirmation
 {
     /// <summary>Names the held action at the plugin. Single-use and unguessable.</summary>
     public string Handle { get; set; } = "";
+
+    /// <summary>
+    /// <see cref="ConfirmationKinds.Proposal"/>, an action waiting to run, or
+    /// <see cref="ConfirmationKinds.Change"/>, one already taken whose undo is held. Absent reads as a
+    /// proposal.
+    /// </summary>
+    public string? Kind { get; set; }
+
+    /// <summary>Whether this is a change already taken rather than a proposal.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsChange => Kind == ConfirmationKinds.Change;
+
+    /// <summary>What a change edited, for a surface to show as a diff; absent on a proposal and on a change that edited no text.</summary>
+    public IReadOnlyList<ChangeEdit>? Edits { get; set; }
 
     /// <summary>What the action does, as every surface names it: <c>restart</c>, <c>back up</c>.</summary>
     public string Verb { get; set; } = "";

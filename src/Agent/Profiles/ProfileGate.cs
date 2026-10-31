@@ -90,7 +90,7 @@ public sealed partial class ProfileGate
             _counts[toolClass] = count + 1;
             if (signature is not null)
                 _made.Add(signature);
-            if (toolClass is ToolClasses.Staged or ToolClasses.Write)
+            if (toolClass is ToolClasses.Staged or ToolClasses.Write or ToolClasses.Reversible)
                 _acted = true;
 
             return ToolGate.Allow;
@@ -112,7 +112,7 @@ public sealed partial class ProfileGate
             "Answer from what you already found, or tell the user you couldn't find it."),
         ToolClasses.Fetch => ("page fetch", "page fetches",
             "Answer from what you already fetched, or tell the user you couldn't fetch it."),
-        ToolClasses.Write => ("change", "changes", "Ask the user to try the rest separately."),
+        ToolClasses.Write or ToolClasses.Reversible => ("change", "changes", "Ask the user to try the rest separately."),
         _ => ("lookup", "lookups", "Answer from what you already have."),
     };
 

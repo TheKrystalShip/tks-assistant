@@ -8,7 +8,7 @@
     <AssemblyName>TheKrystalShip.Agent</AssemblyName>
 
     <PackageId>TheKrystalShip.Agent</PackageId>
-    <Version>4.6.0</Version>
+    <Version>4.7.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>What an assistant built on TheKrystalShip.Llm needs around the loop: its prompts and tool catalog read from disk and held to what the code implements, the checks that hold a reply to what its turn actually did, the gate and reply review driven by a plugin's profile, skills loaded on demand, compaction of a conversation that fills its window, single-use handles for an action waiting on a person, the memory tools, and the command catalog every assistant offers.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

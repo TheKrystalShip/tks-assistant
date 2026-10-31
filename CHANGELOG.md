@@ -3,6 +3,53 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.20.0
+
+- **A change, beside a proposal.** A `reversible` tool's result may carry a change (`pending.kind:
+  "change"`, with optional `edits`); only a `reversible` tool may, only a `staged` tool may propose, and only
+  a change carries edits. A change is recorded, shown on the turn and the person's event stream like a
+  proposal, and ends `kept`, `undone` or `failed`; one past its expiry with no ending reads as kept.
+- **A change gets no "Awaiting your confirmation" note**: only proposals are counted as waiting.
+- **The model hears what the person decided**: the next turn's reminder lists, in
+  `<since_your_last_reply>`, the changes undone (or whose undo failed) and the proposals confirmed,
+  declined or lapsed since the last turn ended.
+- The base prompt asks for a needed change to be made with real values: the person can undo a change; a
+  proposal waits for their confirmation.
+- On `TheKrystalShip.Llm` 4.20.0, `TheKrystalShip.Agent` 4.7.0 and `TheKrystalShip.Agent.Contracts` 1.16.0.
+
+## TheKrystalShip.Llm 4.20.0
+
+- `PendingConfirmation.Kind` and `Edits` (`ChangeEdit`), recorded with the call; `ConfirmationStatus.Kept`
+  and `Undone`.
+
+## TheKrystalShip.Agent 4.7.0
+
+- The `reversible` class counts as acting and as a change in the per-message limits.
+
+## TheKrystalShip.Agent.Contracts 1.16.0
+
+- `ToolClasses.Reversible`; `ConfirmationKinds` (`proposal`, `change`); `PendingConfirmation.Kind` and
+  `Edits`; `ChangeEdit { Path, Before, After, StartLine }` (each text at most 256 KB);
+  `ConfirmationStatuses.Kept` and `Undone`.
+
+## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.13
+
+- **A suite case can expect a change**: `expect.changed` lists tools that must have made a change the person
+  can keep or undo. `staged` and `noProposal` count only proposals, and a turn's transcript names a change
+  as one.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.28
+
+- **`ToolClass.Reversible` and `ToolCall.Changed(text, verb, subject, summary, undo, edits: ...)`**: a
+  tool makes its change at once and holds its undo; the person is shown the change with its edits as a
+  diff and keeps it or undoes it. An edit over 256 KB goes as its changed region with three lines around it
+  and its first line's number.
+- **`POST /confirm` takes `keep` and `undo` for a change** (`confirm` and `decline` stay a proposal's); a
+  decision of the other kind is `400` and spends nothing. Keep records `kept`; Undo runs the undo once,
+  streaming like a confirmation, and records `undone` or `failed`. A change left alone is kept at expiry.
+- The browser's `proposal` and `proposal.staged` frames carry `kind` and `edits`. No push notification
+  asks about a change.
+
 ## TheKrystalShip.Harness 1.19.0
 
 - On `TheKrystalShip.Llm` 4.19.0: a generation that goes silent once its stream has begun is ended after

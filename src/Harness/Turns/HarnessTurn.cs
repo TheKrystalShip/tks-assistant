@@ -412,7 +412,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             if (call.State != CallState.Pending)
                 return CallOutcome.Closed;
             call.State = CallState.Answered;
-            if (post.Pending is not null)
+            // A change is already done and waits on nobody; only a proposal leaves the person something to confirm.
+            if (post.Pending is { IsChange: false })
                 _staged++;
         }
 
@@ -427,7 +428,11 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         pending is null
             ? null
             : new Llm.Models.PendingConfirmation(
-                pending.Handle, pending.Verb, pending.Subject, pending.Target ?? "", pending.Summary ?? "", pending.ExpiresAt);
+                pending.Handle, pending.Verb, pending.Subject, pending.Target ?? "", pending.Summary ?? "", pending.ExpiresAt,
+                Kind: pending.Kind,
+                Edits: pending.Edits is { Count: > 0 } edits
+                    ? [.. edits.Select(e => new Llm.Models.ChangeEdit(e.Path, e.Before ?? "", e.After ?? "", e.StartLine))]
+                    : null);
 
     /// <summary>Takes a progress report on a call, which restarts the call's idle clock.</summary>
     public CallOutcome Progress(string callId, string text)

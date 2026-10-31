@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>What one call of a tool runs under: the person, the plugin's principal for them, cancellation, progress and staging.</summary>
@@ -63,5 +65,30 @@ public sealed class ToolCall<TPrincipal> where TPrincipal : class
     {
         var staged = _context.Stage(verb, subject, summary, execute, target, lifetime, runsFromNotification);
         return new ToolResult { Text = staged.Text, Pending = staged.Pending };
+    }
+
+    /// <summary>
+    /// Reports a change this call has already made, for a tool declared <see cref="ToolClass.Reversible"/>,
+    /// and holds its undo. The person is shown what changed with Keep and Undo; <paramref name="undo"/>
+    /// runs once if they undo it, and the change stands otherwise. Return what this gives back.
+    /// </summary>
+    /// <param name="text">What the model reads about what was done.</param>
+    /// <param name="verb">What the change did, as every surface names it: <c>set</c>, <c>edit</c>.</param>
+    /// <param name="subject">What it changed.</param>
+    /// <param name="summary">A sentence saying what was done, in the past tense.</param>
+    /// <param name="undo">Puts back what was there. It must check what the person may do, and fail when the target changed since.</param>
+    /// <param name="target">What the outcome names; <paramref name="subject"/> when absent.</param>
+    /// <param name="lifetime">How long the undo is offered; the plugin's confirmation lifetime when absent.</param>
+    /// <param name="edits">
+    /// What the change edited, each the whole text before and after (<c>new ChangeEdit { Path, Before, After }</c>)
+    /// under the name the person knows it by: for a game server, the file relative to the server's
+    /// directory. The person is shown the diff with line numbers; a text over 256 KB is cut to its changed region.
+    /// </param>
+    public ToolResult Changed(
+        string text, string verb, string subject, string summary, Func<StagedRun, Task<StagedResult>> undo,
+        string? target = null, TimeSpan? lifetime = null, IReadOnlyList<ChangeEdit>? edits = null)
+    {
+        var changed = _context.Changed(text, verb, subject, summary, undo, target, lifetime, edits);
+        return new ToolResult { Text = changed.Text, Pending = changed.Pending };
     }
 }

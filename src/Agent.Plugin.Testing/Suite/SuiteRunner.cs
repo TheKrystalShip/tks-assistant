@@ -197,7 +197,7 @@ public sealed class SuiteRunner(SuiteSetup setup, string runId)
             }
 
             foreach (var proposal in turn.Proposals)
-                text.Append("  proposal ").Append(proposal.Tool).Append(": ").AppendLine(Clip(proposal.Summary, 200));
+                text.Append(proposal.IsChange ? "  change " : "  proposal ").Append(proposal.Tool).Append(": ").AppendLine(Clip(proposal.Summary, 200));
             if (turn.Questions is not null)
                 text.Append("  question: ").AppendLine(Clip(turn.Questions.ToJsonString(), 400));
             if (turn.Error is not null)
