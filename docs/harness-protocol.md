@@ -555,6 +555,10 @@ reads or in a closing step; none is a failure of the turn.
   answer) is the note, and `RepeatedFailureReply` (with `{tool}`) the reply used when the step says nothing.
 - **The iteration cap.** At `LlmAgent:MaxIterations` (25) the same closing step runs, with the cap's note.
 - **A step's length.** Each model step may write at most `Llm:Context:StepFraction` of the window (25 percent by default).
+- **Reasoning that repeats itself.** A step whose reasoning becomes one piece of at most 64 characters
+  repeated 12 times or more, over 320 characters or more (`RepetitionWatch`), is stopped there and reads as
+  a step that wrote nothing. It is how gemma4 fails after tool results, reopening an empty thought channel
+  until the step's cap.
 - **A reply that fails review** is sent back, at most twice a turn (§3.1, §3.4).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
   results, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from

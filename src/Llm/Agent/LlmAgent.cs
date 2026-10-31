@@ -572,6 +572,7 @@ public class LlmAgent : ILlmAgent
                 new LlmRequestOptions { Think = turn.Think, MaxTokens = stepTokens }, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
 
+        var looping = new RepetitionWatch();
         while (true)
         {
             LlmStreamChunk? chunk = null;
@@ -608,6 +609,16 @@ public class LlmAgent : ILlmAgent
             {
                 thinking.Append(chunk.ThinkingDelta);
                 yield return AgentEvent.Thinking(chunk.ThinkingDelta);
+
+                // Reasoning stuck repeating one piece never ends on its own before the token cap, minutes
+                // away; the generation is stopped here and reads as one that wrote nothing.
+                if (looping.Observe(chunk.ThinkingDelta))
+                {
+                    _logger.LogWarning(
+                        "Model repeated {Loop} in its reasoning; stopped the generation for conversation {Conversation}",
+                        looping.Loop, turn.ConversationId);
+                    break;
+                }
             }
 
             // Tool calls arrive complete in one frame — capture, don't accumulate.

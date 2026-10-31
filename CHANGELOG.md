@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.17.0
+
+- On `TheKrystalShip.Llm` 4.18.0: a generation whose reasoning repeats one short piece is stopped within a
+  few hundred characters instead of running for minutes, and the turn is asked once more.
+
+## TheKrystalShip.Llm 4.18.0
+
+- **`RepetitionWatch`**: a stream whose tail is one piece of at most 64 characters repeated at least 12
+  times over at least 320 characters is a loop. The agent loop watches each generation's reasoning with
+  it and stops the generation at the first loop, which then reads as one that wrote nothing (after tool
+  results, the turn is asked once more).
+
 ## TheKrystalShip.Harness 1.16.0
 
 - **Every call is shown before it runs, with a title.** `tool.started` carries each call's id, tool,
