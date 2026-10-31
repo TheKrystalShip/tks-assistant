@@ -91,7 +91,7 @@ public class RunawayStepTests
     }
 
     [Fact]
-    public async Task AReviewerThatAlwaysObjects_ReprompsOnce_ThenAmendsAndFinishes()
+    public async Task AReviewerThatAlwaysObjects_RePromptsTwice_ThenFinishes()
     {
         var client = new NeverStops();
         var reviews = 0;
@@ -102,10 +102,10 @@ public class RunawayStepTests
             return ReplyReview.Retry("Copy the figures exactly.", " [corrected]");
         })));
 
-        client.Caps.Should().HaveCount(2, "one re-prompt and no more");
-        reviews.Should().Be(2);
+        client.Caps.Should().HaveCount(3, "two re-prompts and no more");
+        reviews.Should().Be(3);
         events[^1].Kind.Should().Be(AgentEventKind.Final);
-        events[^1].Text.Should().EndWith("[corrected]");
+        events[^1].Text.Should().NotEndWith("[corrected]", "no attempt follows the last review");
         events.Count(e => e.Kind == AgentEventKind.Token && e.Text == " [corrected]").Should().Be(2);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
     }

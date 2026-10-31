@@ -209,7 +209,8 @@ public class LlmAgentTests
         _store.Messages.Last().Content.Should().Be("Stopping it now.");
         // The nudge and the reply it refers to are what the second round reads.
         _seen.Last().Should().Contain(m => m.Role == LlmRole.Assistant && m.Content == "I stopped it.");
-        _seen.Last().Last().Content.Should().Be("call the tool");
+        _seen.Last().Last().Content.Should().StartWith("<reply-review>\n").And.Contain("call the tool")
+            .And.Contain("the person has not seen it").And.EndWith("</reply-review>");
     }
 
     /// <summary>An amendment on an accepted reply is appended to the answer and to the record.</summary>

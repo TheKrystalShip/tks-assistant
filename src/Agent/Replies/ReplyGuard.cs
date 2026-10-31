@@ -12,7 +12,8 @@ public sealed record ReplyFault(string Nudge, string RetryNotice, string Correct
 /// <summary>One question asked of every reply a turn is about to end on.</summary>
 /// <param name="Name">A stable name for the host's log and record.</param>
 /// <param name="Inspect">The fault in the reply, or null when it is sound.</param>
-public sealed record ReplyCheck(string Name, Func<string, ReplyFault?> Inspect);
+/// <param name="Attempts">How many times the turn is sent back for this fault before the reply is corrected.</param>
+public sealed record ReplyCheck(string Name, Func<string, ReplyFault?> Inspect, int Attempts = 1);
 
 /// <summary>What was done about a fault.</summary>
 public enum ReplyResolution
@@ -29,7 +30,8 @@ public enum ReplyResolution
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Each check gets one second attempt, then a correction.</b> A re-prompt is worth taking because
+/// <b>Each check gets one second attempt, then a correction</b>, unless it asks for more
+/// (<see cref="ReplyCheck.Attempts"/>). A re-prompt is worth taking because
 /// the request usually was something the person wanted done, and the correction alone is honest but
 /// leaves them to ask again in a conversation that still holds the faulty reply. A second failure is
 /// not worth a third attempt: the reply is corrected and left standing, in the answer and in the record.
@@ -50,7 +52,7 @@ public static class ReplyGuard
     public static Func<string, ReplyReview> Review(
         IReadOnlyList<ReplyCheck> checks, Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null)
     {
-        var retried = new HashSet<string>(StringComparer.Ordinal);
+        var retried = new Dictionary<string, int>(StringComparer.Ordinal);
         return reply =>
         {
             foreach (var check in checks)
@@ -58,8 +60,10 @@ public static class ReplyGuard
                 if (check.Inspect(reply) is not { } fault)
                     continue;
 
-                if (retried.Add(check.Name))
+                var spent = retried.GetValueOrDefault(check.Name);
+                if (spent < check.Attempts)
                 {
+                    retried[check.Name] = spent + 1;
                     observed?.Invoke(check, fault, ReplyResolution.RePrompted);
                     return ReplyReview.Retry(fault.Nudge, fault.RetryNotice);
                 }
@@ -79,6 +83,33 @@ public static class ReplyChecks
     public const string FabricatedFigureName = "fabricated-figure";
 
     public const string UnbackedActionName = "unbacked-action";
+
+    public const string DeferredLookName = "deferred-look";
+
+    public const string DeferredOfferName = "deferred-offer";
+
+    /// <summary>
+    /// A reply that offers to propose an action instead of proposing it (<see cref="DeferredOffer"/>), on
+    /// a turn that has staged and run nothing. Once the turn has acted, an offer of the next step is left
+    /// alone. A second reply with the same fault stands as written.
+    /// </summary>
+    /// <param name="offer">The detector, built from the assistant's own offered verbs.</param>
+    /// <param name="turnActed">Whether the turn has staged or carried out anything yet, read when the reply is reviewed.</param>
+    public static ReplyCheck DeferredOffer(DeferredOffer offer, Func<bool> turnActed) => new(DeferredOfferName, reply =>
+        !turnActed() && offer.In(reply) is { } offered
+            ? new ReplyFault(Replies.DeferredOffer.NudgeFor(offered), Replies.DeferredOffer.RetryNotice, "", offered)
+            : null);
+
+    /// <summary>
+    /// A reply that stops on a promise or an offer to look something up (<see cref="DeferredLook"/>).
+    /// Asked of every reply of an assistant that has tools to look with, and sent back twice: a second
+    /// promise after the first round of looking is more of the same work left undone. A reply that
+    /// still promises stands as written: it has nothing false in it to correct.
+    /// </summary>
+    public static ReplyCheck DeferredLook() => new(DeferredLookName, reply =>
+        Replies.DeferredLook.In(reply) is { } promise
+            ? new ReplyFault(Replies.DeferredLook.NudgeFor(promise), Replies.DeferredLook.RetryNotice, "", promise)
+            : null, Attempts: 2);
 
     /// <summary>
     /// A figure no tool reported. Asked on any turn that called a tool, whether or not it also acted: a

@@ -76,10 +76,10 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>
     /// How many times one turn may be re-prompted after <see cref="AgentTurn.ReviewReply"/> rejects
-    /// a reply. One: a re-prompt is worth a round-trip, a model that repeats itself is not, and the
-    /// host's amendment says plainly what happened either way.
+    /// a reply. Two: a review asks several questions, and the second attempt at one fault can commit
+    /// another; a model that repeats itself past that is not talked round by more attempts.
     /// </summary>
-    private const int MaxReplyRetries = 1;
+    private const int MaxReplyRetries = 2;
 
     /// <summary>How much of the failing tool's last answer the closing step is shown.</summary>
     private const int MaxFailureShown = 600;
@@ -243,7 +243,10 @@ public class LlmAgent : ILlmAgent
                     for (int i = 0; i < calls.Count; i++)
                     {
                         var limit = prepared[i].Tool?.ResultLimit ?? _options.MaxToolOutputChars;
-                        working.Add(LlmMessage.Tool(calls[i].Name, ToolResultText.Truncate(outputs[i].Output, limit), calls[i].Id));
+                        var read = ToolResultText.Truncate(outputs[i].Output, limit);
+                        if (!outputs[i].IsError && prepared[i].Refusal is null && repeats.AnsweredBefore(calls[i], outputs[i].Output))
+                            read += RepeatedCallGuard.SameAnswerNote;
+                        working.Add(LlmMessage.Tool(calls[i].Name, read, calls[i].Id));
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
                         // re-scaffold the §5·a tool.result (summary + card) from history.
@@ -311,6 +314,11 @@ public class LlmAgent : ILlmAgent
                 var text = content.ToString().Trim();
                 var review = turn.ReviewReply?.Invoke(text) ?? ReplyReview.Accept;
 
+                // Past the last re-prompt the reply stands as written: what a retry carries is a notice
+                // of an attempt that will not come.
+                if (review.WantsRetry && replyRetries >= MaxReplyRetries)
+                    review = ReplyReview.Accept;
+
                 if (review.HasAmendment)
                 {
                     // The reply is already on the consumer's screen token by token, so the amendment is
@@ -325,15 +333,15 @@ public class LlmAgent : ILlmAgent
                 {
                     replyRetries++;
                     _logger.LogWarning(
-                        "Reply rejected by the turn's review; re-prompting once for conversation {Conversation}",
-                        turn.ConversationId);
+                        "Reply rejected by the turn's review; re-prompting ({Attempt} of {Max}) for conversation {Conversation}",
+                        replyRetries, MaxReplyRetries, turn.ConversationId);
                     // The rejected attempt is taken back: a surface that honours the reset clears it now,
                     // and the final text and the record hold only what the next attempt writes, so a
                     // claim the review found false is never the answer a person is left with.
                     streamed.Clear();
                     yield return AgentEvent.TextReset();
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
-                    working.Add(LlmMessage.User(review.Nudge!));
+                    working.Add(LlmMessage.User(review.FramedNudge));
                     continue;
                 }
 

@@ -213,7 +213,7 @@ Everything in `AgentTurn` is policy, and all of it is the host's (the harness, f
 | `Reminder` | The same kind of thing, appended to the latest user message instead, for a chat template that takes a system message only first. Never recorded. |
 | `Dispatcher` | Runs this turn's calls in place of the registered dispatcher, for a host whose tools are reached through the turn itself. |
 | `Gate` | Evaluated before each call is dispatched: allow it, or hand the model a refusal instead. |
-| `ReviewReply` | Evaluated on the finished reply: accept it, append to it, or re-prompt once. |
+| `ReviewReply` | Evaluated on the finished reply: accept it, append to it, or re-prompt it, at most twice a turn, with a note the model reads inside `<reply-review>`. |
 
 **Where live state goes decides what a turn costs.** A backend reuses the computed prefix of a
 request up to the first token that differs from the last one. The system prompt comes before the
@@ -276,13 +276,16 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
   The shapes a claim takes are the library's; the verbs are the host's (`ActionClaimWords`), because a
   game server is stopped and a film is paused, and one list covering both would flag honest replies
   in each.
+- **`DeferredLook`** — a reply that stops on a promise or an offer to look something up, when the
+  assistant has the tools to look. Sent back up to twice to make the calls; never corrected.
+- **`DeferredOffer`** — a reply that offers an action instead of proposing it, on a turn that acted on
+  nothing, in the host's own offered verbs. Sent back to propose it, drop the offer, or ask.
 - **`PendingConfirmationNote`** — the opposite error: an action is waiting on a person and the reply
   never says so.
 
 `ReplyGuard.Review` gives each check one second attempt, taking the rejected reply back, and then a
-correction appended to the reply,
-asking them in order so a check about whether the work was done precedes one about how it was
-described.
+correction appended to the reply (none for the two deferred checks, whose second reply stands), asking
+them in order so a check about whether the work was done precedes one about how it was described.
 
 ```csharp
 using var given = MeasuredValues.BeginTurn(prompt, systemPrompt, context);
@@ -291,6 +294,8 @@ var turn = new AgentTurn
     // ...
     ReviewReply = ReplyGuard.Review(
     [
+        ReplyChecks.DeferredLook(),
+        ReplyChecks.DeferredOffer(DeferredOffer.For("stop|restart"), () => dispatcher.Acted),
         ReplyChecks.FabricatedFigures(),
         ReplyChecks.UnbackedAction(myClaimWords, prompt, () => dispatcher.Acted),
     ]),

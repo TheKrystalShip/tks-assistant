@@ -143,7 +143,7 @@ public sealed class UnsupportedClaimTests
         var names = Profile(Titles(), other);
 
         ProfileReplyReview.Checks(names, "x", () => false).Select(c => c.Name)
-            .Should().Equal("claim:titles", "claim:servers");
+            .Should().Equal(ReplyChecks.DeferredLookName, "claim:titles", "claim:servers");
     }
 
     [Fact]
@@ -171,12 +171,12 @@ public sealed class UnsupportedClaimTests
     }
 
     [Fact]
-    public void AProfileWithNoClaims_AddsNoCheck_AndHashesAsBefore()
+    public void AProfileWithNoClaims_AddsNoClaimCheck_AndHashesAsBefore()
     {
         var plain = TestProfile.Sample(guards: new ProfileGuards { FabricatedFigures = false });
         var withNull = TestProfile.Sample(guards: new ProfileGuards { FabricatedFigures = false, Claims = null });
 
-        ProfileReplyReview.Checks(plain, "x", () => false).Should().BeEmpty();
+        ProfileReplyReview.Checks(plain, "x", () => false).Select(c => c.Name).Should().Equal(ReplyChecks.DeferredLookName);
         plain.ToJson().Should().NotContain("claims");
         plain.ContentHash().Should().Be(withNull.ContentHash());
     }

@@ -1,0 +1,70 @@
+using System.Text.RegularExpressions;
+
+namespace TheKrystalShip.Agent.Replies;
+
+/// <summary>
+/// Detects a reply that ends the turn on a promise or an offer to look something up: "I'll check the
+/// logs", "Would you like me to search for it?", "I am currently investigating".
+/// </summary>
+/// <remarks>
+/// <para>
+/// A reading costs the person nothing and needs nobody's permission, so a reply that stops to offer one
+/// hands the person a turn of "yes" for work the assistant could have done. The model was told to call
+/// the tool instead of writing that it will; this is the reply that did not.
+/// </para>
+/// <para>
+/// <b>Only looking is caught.</b> An offer to act ("Would you like me to change it?") is how an action is
+/// put to the person, and its verbs are not reading verbs. A statement of what the assistant can or
+/// cannot reach ("I can only read files inside the server's folder", "I can't check that path") promises
+/// nothing and is left alone.
+/// </para>
+/// </remarks>
+public static partial class DeferredLook
+{
+    /// <summary>Shown after the rejected reply, before it is taken back and written again.</summary>
+    public const string RetryNotice = "\n\n(Looking now instead of offering to.)\n\n";
+
+    // The verbs of looking something up. "see", "find" and "confirm" stay out: "I can see it is running"
+    // and "I could find no file" report what was read.
+    private const string Look =
+        @"check|look|search|read|investigate|inspect|examine|review|dig|explore|scan|query|browse|trace|pull[ ]up|go[ ]through";
+
+    // After "would you like me to" a verb of finding out is only ever an offer.
+    private const string Offered = Look + @"|find|see|verify|confirm|figure[ ]out";
+
+    private const string Looking =
+        @"checking|looking|searching|reading|investigating|inspecting|examining|reviewing|digging|exploring|scanning";
+
+    // Up to two words between the modal and the verb ("I will now check", "I'll also take a look"), none
+    // of which turns the sentence into a statement of a limit.
+    private const string Between = @"(?:(?!not\b|never\b|only\b|n't\b)[a-z]+\s+){0,2}?";
+
+    [GeneratedRegex(
+        @"\b(?:I|we)(?:'ll|'m going to|'re going to|\s+will|\s+shall|\s+am going to|\s+are going to|\s+can|\s+could|\s+need to)\s+"
+        + Between + "(?:" + Look + @")\b"
+        + @"|\blet(?:'s|\s+me|\s+us)\s+" + Between + "(?:" + Look + @")\b"
+        + @"|\b(?:would you like me to|do you want me to|want me to|shall I|should I)\s+" + Between + "(?:" + Offered + @")\b"
+        + @"|\b(?:I am|I'm|we are|we're)\s+(?:currently\s+|now\s+|still\s+)?(?:" + Looking + @")\b"
+        + @"|\bI(?:\s+would)?\s+recommend(?:\s+that)?(?:\s+we)?\s+(?:" + Look + "|" + Looking + @")\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Promise();
+
+    [GeneratedRegex(@"`[^`\n]*`")]
+    private static partial Regex CodeSpan();
+
+    /// <summary>The words of the first promise to look in <paramref name="reply"/>, or null when it makes none.</summary>
+    public static string? In(string reply)
+    {
+        var prose = CodeSpan().Replace(reply.Replace('’', '\''), "");
+        var match = Promise().Match(prose);
+        return match.Success ? match.Value : null;
+    }
+
+    /// <summary>What the model is told when its reply stopped on <paramref name="promise"/>.</summary>
+    public static string NudgeFor(string promise) =>
+        $"Your previous reply stopped on a "
+        + $"promise to look (\"{promise}\") instead of looking. Looking something up with a tool needs nobody's "
+        + "permission: make those calls now, follow what each result shows, then answer from what they "
+        + "returned. When the reply already answers the request, write it again without the offer. When "
+        + "nothing is left to read, say what the results showed and what is still unknown.";
+}

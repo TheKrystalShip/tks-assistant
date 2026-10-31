@@ -3,6 +3,35 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.14.0
+
+- **The assistant looks instead of offering to look, and proposes instead of offering to act**, for every
+  plugin: the reply review asks `ReplyChecks.DeferredLook` of every profile with tools and
+  `ReplyChecks.DeferredOffer` of every profile with a staged tool and offered verbs.
+- **The base prompt says looking needs no permission**, that a reply ends on an answer, a proposal or a
+  question only the person can answer, that a known action is proposed with real values, and that
+  `<reply-review>` is the harness and not the person.
+- On `TheKrystalShip.Llm` 4.15.0 and `TheKrystalShip.Agent` 4.4.0.
+
+## TheKrystalShip.Llm 4.15.0
+
+- **A review note reaches the model inside `<reply-review>`**, saying the rejected reply was taken back
+  and the person never saw it (`ReplyReview.FramedNudge`), so the model neither reads it as the person
+  nor apologises for a reply nobody read.
+- **Two re-prompts per turn**, and a review that asks for another past them leaves the reply as written
+  instead of appending a notice of an attempt that does not follow.
+- **A call made again later in the turn that answers as before carries a note saying so**
+  (`RepeatedCallGuard.SameAnswerNote`). It still runs, since what it reads may have changed.
+
+## TheKrystalShip.Agent 4.4.0
+
+- **`DeferredLook` and `ReplyChecks.DeferredLook`**: a reply that stops on a promise or an offer to look
+  something up. Sent back up to twice, never corrected.
+- **`DeferredOffer` and `ReplyChecks.DeferredOffer`**: a reply that offers an action in the assistant's
+  own offered verbs (and their -ing forms, "do that", "go ahead") instead of proposing it, on a turn that
+  acted on nothing. Sent back once, to propose it, drop the offer, or ask.
+- **`ReplyCheck.Attempts`**: how many times a check sends the turn back before the reply is corrected.
+
 ## TheKrystalShip.Harness 1.13.0
 
 - **A reply rejected on review is taken back.** After the retry notice the turn's stream carries

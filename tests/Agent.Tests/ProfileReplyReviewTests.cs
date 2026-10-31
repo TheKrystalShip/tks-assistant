@@ -107,9 +107,12 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Fact]
-    public void AnOffer_IsNotAClaim()
+    public void AnOffer_IsNotAClaim_ButIsSentBackToBeProposed()
     {
-        Review(Profile(claims: Claims))("I can stop it if you want. Should I stage that?").Should().Be(ReplyReview.Accept);
+        var review = Review(Profile(claims: Claims))("I can stop it if you want. Should I stage that?");
+
+        review.WantsRetry.Should().BeTrue();
+        review.Nudge.Should().StartWith("Your previous reply offered an action instead of proposing it");
     }
 
     [Fact]

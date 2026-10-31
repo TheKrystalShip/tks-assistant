@@ -109,7 +109,8 @@ public sealed class ClaimPhraseTests
             ActionClaims = new ActionClaimGuard { ClaimPhrases = ["in the queue"] },
         });
 
-        ProfileReplyReview.Checks(profile, "x", () => false).Should().ContainSingle().Which.Name.Should().Be(ReplyChecks.UnbackedActionName);
+        ProfileReplyReview.Checks(profile, "x", () => false).Select(c => c.Name)
+            .Should().Equal(ReplyChecks.DeferredLookName, ReplyChecks.UnbackedActionName);
     }
 
     // ---- registration -------------------------------------------------------------------------

@@ -14,7 +14,11 @@ namespace TheKrystalShip.Agent.Profiles;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The checks, in the order they are asked, are the figures check (a number of four digits or more in
+/// The checks, in the order they are asked, are the deferred-look check (a reply that stops on a
+/// promise or an offer to look something up, asked when the profile has tools;
+/// <see cref="DeferredLook"/>), the deferred-offer check (a reply that offers an action instead of
+/// proposing it, on a turn that staged nothing, in the profile's offered verbs, asked when the profile
+/// has a staged tool; <see cref="DeferredOffer"/>), the figures check (a number of four digits or more in
 /// the reply that no tool reported; <see cref="ProfileGuards.FabricatedFigures"/>) and the
 /// unbacked-action check (a first-person claim of having acted on a turn that staged and ran nothing,
 /// in the words of <see cref="ProfileGuards.ActionClaims"/>) and one check for each of the profile's
@@ -94,6 +98,14 @@ public static class ProfileReplyReview
     {
         var guards = profile.Guards ?? new ProfileGuards();
         var checks = new List<ReplyCheck>();
+
+        // Whether the work was done comes before how it was described.
+        if (profile.Tools.Count > 0)
+            checks.Add(ReplyChecks.DeferredLook());
+
+        if (guards.ActionClaims is { OfferedVerbs.Count: > 0 } offered
+            && profile.Tools.Any(t => string.Equals(t.Class, ToolClasses.Staged, StringComparison.Ordinal)))
+            checks.Add(ReplyChecks.DeferredOffer(DeferredOffer.For(Alternation(offered.OfferedVerbs)), turnActed));
 
         if (guards.FabricatedFigures)
             checks.Add(ReplyChecks.FabricatedFigures());

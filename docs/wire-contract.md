@@ -253,15 +253,16 @@ unrecognised code renders `message`.
 
 ### A reply that was reviewed
 
-The assistant checks its reply against what its tools returned before the turn ends: a figure no tool
-reported, a claim of having acted when nothing was done, and, for a product that declares them, a name
-(a film, a server) that no tool returned. A reply that fails is written again once:
+The assistant checks its reply before the turn ends: a promise or an offer to look something up instead
+of looking, an offer to act instead of a proposal, a figure no tool reported, a claim of having acted when
+nothing was done, and, for a product that declares them, a name (a film, a server) that no tool returned.
+A reply that fails is written again, at most twice a turn:
 
-- the first attempt's `text.delta` frames have been sent, followed by a line in italics that says it is
+- the rejected attempt's `text.delta` frames have been sent, followed by a line in italics that says it is
   being checked again (`*(Correction — that reply named something no tool returned. Checking again.)*`),
-  then a `text.reset` frame. A client clears the reply it has drawn, and the second attempt's text follows.
-  `done.text` and the conversation's record hold only the second attempt, so a client that does not know
-  `text.reset` still ends on it when it draws `done.text`;
+  then a `text.reset` frame. A client clears the reply it has drawn, and the next attempt's text follows,
+  often after tool frames of its own. `done.text` and the conversation's record hold only the last attempt,
+  so a client that does not know `text.reset` still ends on it when it draws `done.text`;
 - when the second attempt has the same fault the reply ends with a bold `**Correction — ...**` paragraph
   naming what was unsupported (`**Correction — not from any tool result in this turn: Glass Anthem (2024).**
   Treat those as unverified.`), drawn as ordinary text.

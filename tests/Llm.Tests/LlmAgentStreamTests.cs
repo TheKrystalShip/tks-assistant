@@ -153,14 +153,16 @@ public class LlmAgentStreamTests
     }
 
     /// <summary>
-    /// One re-prompt per turn. A model that makes the same reply twice is not talked round by a third
-    /// attempt, and a host that keeps asking must not be able to spin the loop.
+    /// Two re-prompts per turn. A model that keeps making a rejected reply is not talked round by more
+    /// attempts, a host that keeps asking must not be able to spin the loop, and the reply that ends the
+    /// turn carries no notice of an attempt that does not follow.
     /// </summary>
     [Fact]
-    public async Task ARejectedReply_IsRePromptedOnce_ThenTheAmendmentStands()
+    public async Task ARejectedReply_IsRePromptedTwice_ThenStandsWithoutTheRetryNotice()
     {
         var client = new ScriptedStreamClient(new[]
         {
+            new[] { Content("I stopped it."), DoneFrame() },
             new[] { Content("I stopped it."), DoneFrame() },
             new[] { Content("I stopped it."), DoneFrame() },
             new[] { Content("never reached"), DoneFrame() },
@@ -170,9 +172,9 @@ public class LlmAgentStreamTests
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
             Turn() with { ReviewReply = Reviewing(reviewed, once: false) }));
 
-        reviewed.Should().HaveCount(2);
-        events.Count(e => e.Kind == AgentEventKind.TextReset).Should().Be(1);
-        events.Single(e => e.Kind == AgentEventKind.Final).Text.Should().Be("I stopped it.[amended]");
+        reviewed.Should().HaveCount(3);
+        events.Count(e => e.Kind == AgentEventKind.TextReset).Should().Be(2);
+        events.Single(e => e.Kind == AgentEventKind.Final).Text.Should().Be("I stopped it.");
     }
 
     /// <summary>An accepted reply is untouched: no amendment, no extra round.</summary>

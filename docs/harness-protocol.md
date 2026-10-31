@@ -169,8 +169,11 @@ returned, or say you could not find it. Write the reply again.`). A second reply
 a correction appended (`Correction — not from any tool result in this turn: ...`), in the answer and in the
 record. A reply sent back is taken back with `text.reset`, and the answer and the record hold only the
 attempt that follows it. This is the reply review's rule for every check: one second attempt for each, in the order the
-checks are asked (figures, acted-on claims, then these), and the loop's own cap of one re-prompt per turn
-and its step cap still hold.
+checks are asked (deferred looks, deferred offers, figures, acted-on claims, then these), and the loop's own
+cap of two re-prompts per turn and its step cap still hold. A review that asks for another attempt past
+that cap leaves the reply as written, with no notice of an attempt that does not follow. The note reaches
+the model in the user role, the only one a chat template takes mid-conversation, inside
+`<reply-review>`…`</reply-review>`, which the base prompt names as the harness and not the person.
 
 Write a pattern so its capture is the claim alone. A pattern that captures the words before a title as
 part of it (`(?<title>[^\n]+?) \((?<year>\d{4})\)` on "Here are my picks: Heat (1995)") reads the whole
@@ -215,6 +218,26 @@ nothing is sent back once and then corrected (§3.1 describes the rule).
   offers, asks or conditions the act (I can, I'll, want me to, should I, would you like, if you, once you,
   when you, unless) is not read for phrases. A guard needs a completed verb or a claim phrase.
 
+
+### 3.4 The harness's own checks: looking and proposing
+
+Two checks need no guard data beyond what a profile already declares, and hold every plugin's replies to the
+base prompt's rule that work is done, not offered.
+
+- **A deferred look**, asked of every reply of a profile with tools: a promise or an offer to look something
+  up ("I'll check the logs", "Would you like me to search for it?", "I am currently investigating"). A
+  statement of a limit ("I can only read files inside the server's folder", "I can't check that") and a
+  report of what was read ("I could find no file") are not one. The reply is sent back with a note quoting
+  the promise: looking needs nobody's permission, so make the calls and answer from them.
+- **A deferred offer**, asked of a profile with a staged tool and `guards.actionClaims.offeredVerbs`, on a
+  turn that has staged and run nothing: an offer to act in those verbs ("Would you like me to change it?",
+  "I can restart it if you want", "If you'd like, I can update the proposal"). The reply is sent back to
+  propose the action when the person asked for it or it fixes what they asked about, to leave the offer out
+  when they did not ask for it, or to ask with `ask_question` when they must choose between alternatives.
+
+A deferred look is sent back up to twice, since a second promise after the first round of looking is more of
+the same work; a deferred offer once. Neither is corrected: a reply that keeps the fault past its attempts
+stands as written, since nothing in it is false, only work is left undone.
 ## 4 · What the model is given
 
 The **system prompt** is the same bytes every turn for a given profile and model:
