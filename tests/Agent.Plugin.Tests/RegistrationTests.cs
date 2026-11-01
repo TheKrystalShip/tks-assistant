@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
@@ -92,12 +93,9 @@ public class RegistrationTests
 
         fx.Gate.Open = true;
 
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!(await fx.Harness.StatusAsync()).Profiles.Any(p => p.Plugin == "notes" && p.Hash == hash))
-        {
-            DateTime.UtcNow.Should().BeBefore(deadline, "the plugin registers the profile again on its own");
-            await Task.Delay(20);
-        }
+        await Eventually.Holds(
+            async () => (await fx.Harness.StatusAsync()).Profiles.Any(p => p.Plugin == "notes" && p.Hash == hash),
+            "the plugin registers the profile again on its own");
 
         fx.Gate.Seen.Count(r => r == "POST /turns").Should().Be(0);
     }

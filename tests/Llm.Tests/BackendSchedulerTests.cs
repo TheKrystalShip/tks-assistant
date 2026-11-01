@@ -11,6 +11,7 @@ using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 using Xunit;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Llm.Tests;
 
@@ -127,17 +128,6 @@ public class BackendSchedulerTests
 
     private static IReadOnlyList<LlmMessage> Prompt(string text) => [LlmMessage.User(text)];
 
-    private static async Task Eventually(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException("The condition did not become true.");
-            await Task.Delay(5);
-        }
-    }
-
     // ---- slot affinity ----------------------------------------------------------------------
 
     [Fact]
@@ -167,14 +157,14 @@ public class BackendSchedulerTests
         scheduler.State.Slots[0].Active.Should().Be(1);
 
         var second = scheduler.ChatAsync("a", Prompt("2"));
-        await Eventually(() => scheduler.State.Slots[0].Queued == 1);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
 
         _client.Snapshot()[0].Finish.SetResult();
         (await stream.MoveNextAsync()).Should().BeTrue();
         (await stream.MoveNextAsync()).Should().BeFalse();
         await stream.DisposeAsync();
 
-        await Eventually(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
         _client.Snapshot()[1].Finish.SetResult();
         (await second).IsSuccess.Should().BeTrue();
         scheduler.State.Slots[0].Active.Should().Be(0);
@@ -222,15 +212,15 @@ public class BackendSchedulerTests
         using var scheduler = Scheduler();
 
         var a = scheduler.ChatAsync("a", Prompt("1"));
-        await Eventually(() => _client.Snapshot().Length == 1);
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
         var b = scheduler.ChatAsync("b", Prompt("2"));
-        await Eventually(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
         _client.Snapshot()[1].Finish.SetResult();
         await b;
 
         // a is the least recently used family but its slot is busy; c takes b's idle slot instead.
         var c = scheduler.ChatAsync("c", Prompt("3"));
-        await Eventually(() => _client.Snapshot().Length == 3);
+        await Eventually.Holds(() => _client.Snapshot().Length == 3);
         _client.Snapshot()[2].Slot.Should().Be(1);
         scheduler.State.FamilySlots.Keys.Should().BeEquivalentTo("a", "c");
 
@@ -250,21 +240,21 @@ public class BackendSchedulerTests
         using var scheduler = Scheduler(new SchedulerOptions { MaxQueuePerSlot = 4 });
 
         var first = scheduler.ChatAsync("a", Prompt("first"));
-        await Eventually(() => _client.Snapshot().Length == 1);
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
         var second = scheduler.ChatAsync("a", Prompt("second"));
-        await Eventually(() => scheduler.State.Slots[0].Queued == 1);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
         var third = scheduler.ChatAsync("a", Prompt("third"));
-        await Eventually(() => scheduler.State.Slots[0].Queued == 2);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 2);
 
         _client.Snapshot().Should().ContainSingle("the others wait for the slot");
 
         _client.Snapshot()[0].Finish.SetResult();
-        await Eventually(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
         _client.Snapshot()[1].Text.Should().Be("second");
         scheduler.State.Slots[0].Active.Should().Be(1);
 
         _client.Snapshot()[1].Finish.SetResult();
-        await Eventually(() => _client.Snapshot().Length == 3);
+        await Eventually.Holds(() => _client.Snapshot().Length == 3);
         _client.Snapshot()[2].Text.Should().Be("third");
 
         _client.Snapshot()[2].Finish.SetResult();
@@ -280,7 +270,7 @@ public class BackendSchedulerTests
 
         var a = scheduler.ChatAsync("a", Prompt("1"));
         var b = scheduler.ChatAsync("b", Prompt("2"));
-        await Eventually(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
 
         _client.Snapshot().Select(c => c.Slot).Should().BeEquivalentTo(new int?[] { 0, 1 });
         foreach (var call in _client.Snapshot())
@@ -296,9 +286,9 @@ public class BackendSchedulerTests
         using var scheduler = Scheduler(new SchedulerOptions { MaxQueuePerSlot = 1 });
 
         var running = scheduler.ChatAsync("a", Prompt("1"));
-        await Eventually(() => _client.Snapshot().Length == 1);
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
         var queued = scheduler.ChatAsync("a", Prompt("2"));
-        await Eventually(() => scheduler.State.Slots[0].Queued == 1);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
 
         var refused = await scheduler.ChatAsync("a", Prompt("3")).WaitAsync(TimeSpan.FromSeconds(5));
         refused.IsFailure.Should().BeTrue();
@@ -316,7 +306,7 @@ public class BackendSchedulerTests
         _client.Snapshot().Should().ContainSingle();
 
         _client.Snapshot()[0].Finish.SetResult();
-        await Eventually(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
         _client.Snapshot()[1].Finish.SetResult();
         await Task.WhenAll(running, queued);
     }
@@ -329,20 +319,20 @@ public class BackendSchedulerTests
         using var scheduler = Scheduler(new SchedulerOptions { MaxQueuePerSlot = 4 });
 
         var running = scheduler.ChatAsync("a", Prompt("running"));
-        await Eventually(() => _client.Snapshot().Length == 1);
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
 
         using var cts = new CancellationTokenSource();
         var cancelled = scheduler.ChatAsync("a", Prompt("cancelled"), cancellationToken: cts.Token);
-        await Eventually(() => scheduler.State.Slots[0].Queued == 1);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
         var survivor = scheduler.ChatAsync("a", Prompt("survivor"));
-        await Eventually(() => scheduler.State.Slots[0].Queued == 2);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 2);
 
         cts.Cancel();
         await ((Func<Task>)(async () => await cancelled)).Should().ThrowAsync<OperationCanceledException>();
         scheduler.State.Slots[0].Queued.Should().Be(1);
 
         _client.Snapshot()[0].Finish.SetResult();
-        await Eventually(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
         _client.Snapshot()[1].Text.Should().Be("survivor");
         _client.Snapshot()[1].Finish.SetResult();
         await Task.WhenAll(running, survivor);
@@ -379,8 +369,8 @@ public class BackendSchedulerTests
         var a = scheduler.ChatAsync("a", Prompt("1"));
         var b = scheduler.ChatAsync("b", Prompt("2"));
         var c = scheduler.ChatAsync("c", Prompt("3"));
-        await Eventually(() => _client.Snapshot().Length == 2);
-        await Eventually(() => scheduler.State.Slots[0].Queued == 1);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
 
         _client.Snapshot().Should().OnlyContain(call => call.Slot == null);
         scheduler.State.FamilySlots.Should().BeEmpty();
@@ -388,7 +378,7 @@ public class BackendSchedulerTests
         scheduler.State.Oversubscribed.Should().BeFalse();
 
         _client.Snapshot()[0].Finish.SetResult();
-        await Eventually(() => _client.Snapshot().Length == 3);
+        await Eventually.Holds(() => _client.Snapshot().Length == 3);
         _client.Snapshot()[1].Finish.SetResult();
         _client.Snapshot()[2].Finish.SetResult();
         await Task.WhenAll(a, b, c);
@@ -551,13 +541,13 @@ public class BackendSchedulerTests
 
         var one = scheduler.ChatAsync("a", Prompt("1"));
         var two = scheduler.ChatAsync("a", Prompt("2"));
-        await Eventually(() => scheduler.State.Slots[0].Queued == 1);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
 
         var state = scheduler.State;
         state.Slots.Should().Equal(new SlotStatus(0, "a", 1, 1), new SlotStatus(1, null, 0, 0));
 
         _client.Snapshot()[0].Finish.SetResult();
-        await Eventually(() => _client.Snapshot().Length == 2);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
         _client.Snapshot()[1].Finish.SetResult();
         await Task.WhenAll(one, two);
     }

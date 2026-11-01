@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
@@ -261,11 +262,8 @@ public class TurnTests
         await using var first = await fx.TurnAsync(fx.Browser(), "go", messageId: "m-r");
         var turnId = (await first.NextAsync())!.Str("turnId")!;
         await aStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        for (var waited = 0; (await fx.Harness.PendingAsync(turnId)).Calls.Count != 1; waited++)
-        {
-            waited.Should().BeLessThan(500, "the answered call should leave the pending list");
-            await Task.Delay(10);
-        }
+        await Eventually.Holds(
+            async () => (await fx.Harness.PendingAsync(turnId)).Calls.Count == 1, "the answered call leaves the pending list");
 
         fx.Notes.Of("u1").Should().Equal("once");
 

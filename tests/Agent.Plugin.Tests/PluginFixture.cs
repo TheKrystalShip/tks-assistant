@@ -15,6 +15,7 @@ using TheKrystalShip.Agent.Plugin.Tests.Notes;
 using TheKrystalShip.Harness;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
@@ -232,16 +233,8 @@ internal sealed class PluginFixture : IAsyncDisposable
     }
 
     /// <summary>Waits until the plugin's profile is registered at the harness.</summary>
-    public async Task WaitForRegistrationAsync()
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (Registration.Hash is null)
-        {
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException("The profile was never registered.");
-            await Task.Delay(10);
-        }
-    }
+    public Task WaitForRegistrationAsync() =>
+        Eventually.Holds(() => Registration.Hash is not null, "the profile is registered");
 
     /// <summary>A client of the plugin's own routes, signed in as <paramref name="subject"/>; null signs in as nobody.</summary>
     public HttpClient Browser(string? subject = "u1", string name = "Una", string role = "writer")

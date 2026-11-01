@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using TheKrystalShip.WebPush;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
@@ -34,32 +35,21 @@ public class NotificationTests
         return (await stream.ReadToEndAsync()).Single(f => f.Event == "proposal").Str("handle")!;
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException("The condition never held.");
-            await Task.Delay(10);
-        }
-    }
-
     private static async Task<JsonElement> RowAsync(HttpClient browser, string? detailStartsWith = null)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (true)
+        JsonElement row = default;
+        await Eventually.Holds(async () =>
         {
             var page = JsonDocument.Parse(await browser.GetStringAsync("/assistant/notifications")).RootElement;
             var items = page.GetProperty("items");
-            if (items.GetArrayLength() > 0
-                && (detailStartsWith is null
-                    || (items[0].TryGetProperty("detail", out var d) && d.GetString()!.StartsWith(detailStartsWith, StringComparison.Ordinal))))
-                return items[0].Clone();
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException("The row never reached that state.");
-            await Task.Delay(10);
-        }
+            if (items.GetArrayLength() == 0
+                || (detailStartsWith is not null
+                    && !(items[0].TryGetProperty("detail", out var d) && d.GetString()!.StartsWith(detailStartsWith, StringComparison.Ordinal))))
+                return false;
+            row = items[0].Clone();
+            return true;
+        }, "the notification row reaches that state");
+        return row;
     }
 
     private static string HandleOf(JsonElement push, string id) =>
@@ -113,7 +103,7 @@ public class NotificationTests
             .GetProperty("items").GetArrayLength().Should().Be(0);
 
         await watching.DisposeAsync();
-        await WaitUntilAsync(() => !presence.PresentWithin("u1", TimeSpan.Zero));
+        await Eventually.Holds(() => !presence.PresentWithin("u1", TimeSpan.Zero));
         await worker.SweepAsync(CancellationToken.None);
 
         JsonDocument.Parse(await browser.GetStringAsync("/assistant/notifications")).RootElement
@@ -132,7 +122,7 @@ public class NotificationTests
         await PostAsync(browser, "/assistant/push/subscribe", device.SubscribeBody());
         await ProposeAsync(fx, browser);
         await fx.PluginServices.GetRequiredService<ConfirmationPushWorker>().SweepAsync(CancellationToken.None);
-        await WaitUntilAsync(() => push.Sent.Count > 0);
+        await Eventually.Holds(() => push.Sent.Count > 0);
         var question = device.Read(push.Sent.ToArray()[0].Body);
         question.GetProperty("title").GetString().Should().Be("The assistant");
         question.GetProperty("body").GetString().Should().StartWith("Clear the notebook?");
@@ -143,7 +133,7 @@ public class NotificationTests
         answer.GetProperty("message").GetString().Should().Be("Confirmed — running the clear now. I'll let you know how it goes.");
         var row = await RowAsync(browser, "Confirmed from the notification");
         row.GetProperty("detail").GetString().Should().Be("Confirmed from the notification · Cleared 2 notes.");
-        await WaitUntilAsync(() => push.Sent.Count > 1);
+        await Eventually.Holds(() => push.Sent.Count > 1);
         device.Read(push.Sent.ToArray()[1].Body).GetProperty("tag").GetString()
             .Should().Be(question.GetProperty("tag").GetString(), "the outcome replaces the question on the shade");
         fx.Notes.Of("u1").Should().BeEmpty();
@@ -165,7 +155,7 @@ public class NotificationTests
         await PostAsync(browser, "/assistant/push/subscribe", device.SubscribeBody());
         await ProposeAsync(fx, browser);
         await fx.PluginServices.GetRequiredService<ConfirmationPushWorker>().SweepAsync(CancellationToken.None);
-        await WaitUntilAsync(() => push.Sent.Count > 0);
+        await Eventually.Holds(() => push.Sent.Count > 0);
         var question = device.Read(push.Sent.ToArray()[0].Body);
 
         var answer = await TapAsync(fx, HandleOf(question, "cancel"));
@@ -187,7 +177,7 @@ public class NotificationTests
         await PostAsync(browser, "/assistant/push/subscribe", device.SubscribeBody());
         var handle = await ProposeAsync(fx, browser);
         await fx.PluginServices.GetRequiredService<ConfirmationPushWorker>().SweepAsync(CancellationToken.None);
-        await WaitUntilAsync(() => push.Sent.Count > 0);
+        await Eventually.Holds(() => push.Sent.Count > 0);
         var question = device.Read(push.Sent.ToArray()[0].Body);
 
         (await ConfirmInChatAsync(browser, handle)).StatusCode.Should().Be(HttpStatusCode.OK);

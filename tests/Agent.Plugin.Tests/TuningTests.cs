@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
@@ -30,20 +31,11 @@ public class TuningTests : IDisposable
 
     private static async Task<string> WaitForNewHashAsync(PluginFixture fx, string old)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (fx.Registration.Hash is not { } hash || hash == old)
-        {
-            DateTime.UtcNow.Should().BeBefore(deadline, "the changed profile is registered on its own");
-            await Task.Delay(20);
-        }
-
-        var held = fx.Registration.Hash!;
-        while (!(await fx.Harness.StatusAsync()).Profiles.Any(p => p.Plugin == "notes" && p.Hash == held))
-        {
-            DateTime.UtcNow.Should().BeBefore(deadline, "the harness holds the new profile");
-            await Task.Delay(20);
-        }
-
+        var held = await Eventually.Yields(
+            () => fx.Registration.Hash is { } hash && hash != old ? hash : null, "the changed profile is registered on its own");
+        await Eventually.Holds(
+            async () => (await fx.Harness.StatusAsync()).Profiles.Any(p => p.Plugin == "notes" && p.Hash == held),
+            "the harness holds the new profile");
         return held;
     }
 

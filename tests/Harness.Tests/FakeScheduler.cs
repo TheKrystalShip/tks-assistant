@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -96,16 +97,8 @@ internal sealed class FakeScheduler : IBackendScheduler
     public Task WaitForWarmupAsync() => _warmed.WaitAsync(TimeSpan.FromSeconds(10));
 
     /// <summary>Waits until the model has been sent <paramref name="count"/> requests.</summary>
-    public async Task WaitForRequestsAsync(int count)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (Requests.Count < count)
-        {
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException($"The model was sent {Requests.Count} request(s), not {count}.");
-            await Task.Delay(10);
-        }
-    }
+    public Task WaitForRequestsAsync(int count) =>
+        Eventually.Holds(() => Requests.Count >= count, $"the model is sent {count} request(s)");
 
     public Task<Result<LlmResponse>> ChatAsync(
         string? family,

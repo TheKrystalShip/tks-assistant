@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Speech;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -255,7 +256,7 @@ public class SpeechTests
         (await ReattachStatusAsync(fx, first)).Should().Be(HttpStatusCode.OK, "one turn's audio fits the budget");
 
         var second = await SpokenTurnAsync(fx, hash, "m2", "b");
-        await EventuallyAsync(async () => await ReattachStatusAsync(fx, first) == HttpStatusCode.NotFound);
+        await Eventually.Holds(async () => await ReattachStatusAsync(fx, first) == HttpStatusCode.NotFound);
         (await ReattachStatusAsync(fx, second)).Should().Be(HttpStatusCode.OK);
 
         // A turn that is still running is never forgotten, however much audio the finished ones hold.
@@ -263,9 +264,9 @@ public class SpeechTests
         fx.Scheduler.Enqueue(Steps.Hang(), Steps.Say(TwoSentences));
         await using var running = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c", shape: r => r.Speak = true);
         var runningId = (await running.NextAsync())!.Str("turnId")!;
-        await EventuallyAsync(() => Task.FromResult(fx.Scheduler.Requests.Count > requests));
+        await Eventually.Holds(() => Task.FromResult(fx.Scheduler.Requests.Count > requests));
         var third = await SpokenTurnAsync(fx, hash, "m4", "d");
-        await EventuallyAsync(async () => await ReattachStatusAsync(fx, second) == HttpStatusCode.NotFound);
+        await Eventually.Holds(async () => await ReattachStatusAsync(fx, second) == HttpStatusCode.NotFound);
 
         (await ReattachStatusAsync(fx, third)).Should().Be(HttpStatusCode.OK);
         (await ReattachStatusAsync(fx, runningId)).Should().Be(HttpStatusCode.OK);
@@ -280,7 +281,7 @@ public class SpeechTests
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences), Steps.Say("Again."));
 
         var turnId = await SpokenTurnAsync(fx, hash, "m1", "a");
-        await EventuallyAsync(async () => await ReattachStatusAsync(fx, turnId) == HttpStatusCode.NotFound);
+        await Eventually.Holds(async () => await ReattachStatusAsync(fx, turnId) == HttpStatusCode.NotFound);
 
         await using var again = await fx.ReattachAsync(turnId);
         (await ErrorOf(again.Response))!.Error.Should().Be(HarnessErrors.TurnUnknown);
@@ -304,17 +305,6 @@ public class SpeechTests
         await Task.Delay(200);
 
         (await ReattachStatusAsync(fx, turnId)).Should().Be(HttpStatusCode.OK);
-    }
-
-    private static async Task EventuallyAsync(Func<Task<bool>> condition)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException("The condition never held.");
-            await Task.Delay(20);
-        }
     }
 
     // ---- capabilities -------------------------------------------------------------------------

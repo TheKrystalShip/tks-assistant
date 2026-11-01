@@ -1,10 +1,10 @@
 <Project>
 
-  <!-- Every test project runs inside a temp directory of its own, so a run takes back the databases
-       and state files its fixtures wrote. One source, compiled into each test assembly, because the
-       type is internal and does not cross an assembly boundary. -->
+  <!-- Every test project runs inside a temporary root of its own, which TheKrystalShip.Testing sets before
+       the first test loads and takes back when the run ends, so a run leaves none of the databases and
+       state files its fixtures wrote. -->
   <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
-    <Compile Include="$(MSBuildThisFileDirectory)TestTempRoot.cs" Link="TestTempRoot.cs" />
+    <PackageReference Include="TheKrystalShip.Testing" Version="1.0.0-dev.1" />
   </ItemGroup>
 
 </Project>
