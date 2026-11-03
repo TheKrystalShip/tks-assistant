@@ -3,7 +3,7 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
-## TheKrystalShip.Harness 1.26.0
+## TheKrystalShip.Harness 1.26.0, TheKrystalShip.Agent 4.9.0, TheKrystalShip.Llm 4.24.0
 
 - **A plugin's tool asks the person, and the answer goes back to the tool.** A tool result may be a question
   (`ask` in `ToolResultPost`) in place of a result. The harness checks the questions against the bounds of
@@ -17,6 +17,16 @@ a heading names the package it belongs to.
   model is told so, and every later replay of the asking call says so. The model no longer carries
   the tool's arguments across the turn boundary, where a 12B dropped flags and mistyped the long ids it copied back.
   `docs/harness-openapi.json` is regenerated with `TKS_UPDATE_OPENAPI=1`.
+- **A plugin tool's result opens with its outcome.** The text the model reads is led by `Failed: nothing was
+  done.` for an error, and for a held result by its kind: `Proposed: waiting for the person to confirm; nothing
+  has run yet.`, `Edit prepared: not written until the person keeps it.` or `Done: the person can undo it.`
+  A plain success has none. `Stage`, `Edited` and `Changed` write their own text without restating it.
+- **An argument error shows what was sent.** After the argument it names, the text carries `You sent:` and
+  the arguments, compact and cut at 300 characters.
+- **A third identical call after two failures is refused.** `ProfileGate.Observe` takes the call's arguments
+  and counts failures per call; the refusal says to change the arguments, ask the person or say it could not
+  be done. A tool-result event carries the call's arguments for it.
+- **The base prompts say an outcome is reported only when a tool result states it.**
 
 ## TheKrystalShip.Harness 1.25.0
 
@@ -69,6 +79,8 @@ a heading names the package it belongs to.
   registered in its card context, kept by the harness with the conversation.
 - `IPluginTool.AnswerAsync` and `PluginToolResult.Ask` for a tool written against the interface;
   `PluginToolContext.AnswerAsync` for a test.
+- `Stage`, `Edited` and `Changed` leave their outcome to the harness's headline and write the tool's own text;
+  an argument error ends with `You sent:` and the arguments, compact and clipped.
 
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.33
 

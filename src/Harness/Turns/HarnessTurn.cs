@@ -428,10 +428,12 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 _staged++;
         }
 
+        var pending = PendingOf(post.Pending);
         call.Result.TrySetResult(post.Ask is { } ask && !post.IsError
             ? Asked(callId, call.Tool, post, ask)
             : new ToolOutput(
-                post.Text ?? "", post.Card, post.IsError, post.Terminate, post.DurationMs, PendingOf(post.Pending),
+                ToolHeadline.Lead(post.Text ?? "", post.IsError, pending),
+                post.Card, post.IsError, post.Terminate, post.DurationMs, pending,
                 Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim()));
         return CallOutcome.Accepted;
     }

@@ -81,7 +81,9 @@ the model cases it (`goodOnly`, `GOOD_ONLY`), and an argument the tool does not 
 
 An argument the model got wrong is answered with an error result that names the argument and what it
 takes (`limit takes a whole number from 1 to 20; got 'many'.`, `kind is 'serial'; it has to be one of
-film, show.`, `query is required: The name, or words from it.`). The handler never sees a half-read call.
+film, show.`, `query is required: The name, or words from it.`), followed by `You sent:` and the arguments as
+the model wrote them, compact and cut at 300 characters, so the model sees what to change. The handler never
+sees a half-read call.
 A tool that takes nothing uses `NoArguments`.
 
 ### What a tool runs under
@@ -96,6 +98,11 @@ A tool that takes nothing uses `NoArguments`.
   `401` is worded once, by the SDK: `throw ToolRefusal.NotAllowed("restart a server", scope: "Ketchup")`
   and `throw ToolRefusal.SignedOut()` carry the closing instruction that tells the model to say it once and
   not retry; the plugin supplies only the phrase.
+- The harness opens the text the model reads with the outcome class, so a tool's text does not restate it: an
+  error result with `Failed: nothing was done.`, a `Stage` proposal with `Proposed: waiting for the person to
+  confirm; nothing has run yet.`, an `Edited` result with `Edit prepared: not written until the person keeps
+  it.`, a `Changed` result with `Done: the person can undo it.` A plain success has no line. A tool writes
+  what it found or did, not that it is waiting.
 - `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
   `CallId`, `Logger`, `ReportProgressAsync(text)`, `Stage(...)`, `Ask(...)`, `Edited(...)` and `Changed(...)`.
 - A tool declared `Reversible` answers one of two ways, and the person keeps or undoes the result whenever

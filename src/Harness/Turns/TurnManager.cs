@@ -430,7 +430,9 @@ internal sealed class TurnManager : IDisposable
 
             // Before the next event is pulled, so the reply that follows is reviewed against what this call came to.
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolName: { } called })
-                gate.Observe(called.Name, agentEvent.ToolIsError, agentEvent.ToolPending is not null);
+                gate.Observe(
+                    called.Name, agentEvent.ToolIsError, agentEvent.ToolPending is not null,
+                    agentEvent.ToolRefused ? null : agentEvent.ToolArguments);
 
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } proposed, ToolIsError: false })
                 Propose(turn, agentEvent, proposed);
