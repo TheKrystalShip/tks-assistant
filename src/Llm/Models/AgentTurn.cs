@@ -123,6 +123,14 @@ public sealed record AgentTurn
     public IToolDispatcher? Dispatcher { get; init; }
 
     /// <summary>
+    /// Calls the turn makes before the model is asked anything, as though the model had made them: they are
+    /// gated and dispatched like the model's, shown and recorded in the turn, and the model's first request
+    /// already holds their results. A host whose tool waits on the person's answer (the answer is the
+    /// turn's message) delivers it here. Empty runs none.
+    /// </summary>
+    public IReadOnlyList<LlmToolCall> OpeningCalls { get; init; } = [];
+
+    /// <summary>
     /// Tools the model may call this turn. This set IS the whitelist — the host
     /// decides what to offer (e.g. read-only vs. full) per caller.
     /// </summary>

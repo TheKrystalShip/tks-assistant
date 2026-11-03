@@ -303,11 +303,13 @@ internal sealed class PluginTurns
             return;
 
         // A call the harness no longer lists is not run. When the harness cannot say, a tool that may be
-        // replayed runs and one that may not (a staged tool) is refused: it never runs unconfirmed.
+        // replayed runs and one that may not (a staged tool, or the delivery of answers) is refused: it
+        // never runs unconfirmed.
         var pending = await IsPendingAsync(turn, call);
         if (pending == false)
             return;
-        if (pending is null && _registration.Profile.Tools.FirstOrDefault(t => t.Name == call.Tool) is { MayReplay: false })
+        if (pending is null && (call.Answers is not null
+            || _registration.Profile.Tools.FirstOrDefault(t => t.Name == call.Tool) is { MayReplay: false }))
         {
             await PostUnconfirmedAsync(turn, call);
             return;
@@ -328,7 +330,9 @@ internal sealed class PluginTurns
                     turn.Person, turn.ConversationId, turn.TurnId, call.CallId, call.Tool,
                     (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token, _logger, _cards,
                     ct => _harness.HeldChangesAsync(turn.Person.Subject, turn.ConversationId, ct));
-                var result = await tool.ExecuteAsync(call.Arguments, context);
+                var result = call.Answers is { } answers
+                    ? await tool.AnswerAsync(call.Resume, answers, context)
+                    : await tool.ExecuteAsync(call.Arguments, context);
 
                 // A result that failed proposes nothing, whatever the tool staged on the way.
                 if (result is { IsError: true, Pending: { } abandoned })
@@ -341,6 +345,7 @@ internal sealed class PluginTurns
                     IsError = result.IsError,
                     Terminate = result.Terminate,
                     Pending = result.IsError ? null : result.Pending,
+                    Ask = result.IsError ? null : result.Ask,
                 };
             }
         }

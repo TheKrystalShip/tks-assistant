@@ -20,7 +20,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// </para>
 /// </remarks>
 internal sealed class PluginToolDispatcher(
-    HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout) : IToolDispatcher
+    HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, ToolResume? resume = null) : IToolDispatcher
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
@@ -30,17 +30,33 @@ internal sealed class PluginToolDispatcher(
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds
             ? TimeSpan.FromSeconds(seconds)
             : defaultTimeout;
-        var pending = turn.OpenCall(call.Id ?? Guid.NewGuid().ToString("N"), call.Name.Name, call.Arguments, timeout);
+        var delivers = resume is not null && call.Id == resume.CallId ? resume : null;
+        var pending = turn.OpenCall(call.Id ?? Guid.NewGuid().ToString("N"), call.Name.Name, call.Arguments, timeout, delivers);
 
         try
         {
-            return await WaitAsync(pending, cancellationToken);
+            var output = await WaitAsync(pending, cancellationToken);
+            return delivers is null ? output : Delivered(call, delivers, output);
         }
         catch
         {
             turn.Abandon(pending);
             throw;
         }
+    }
+
+    // What the model reads of a call that delivered the person's answers: the answers, then what the tool
+    // returned. A tool that asks again keeps its new question as the result.
+    private static ToolOutput Delivered(LlmToolCall call, ToolResume resume, ToolOutput output)
+    {
+        if (output.Question is { Asks: true } asked)
+            return output with { Question = asked with { Answers = true } };
+
+        return output with
+        {
+            Summary = ToolQuestion.AnsweredText(call.Name.Name, AnswerText.Of("", resume.Answers), output.Summary),
+            Question = new ToolQuestion(Answers: true),
+        };
     }
 
     private async Task<ToolOutput> WaitAsync(ToolCall pending, CancellationToken cancellationToken)

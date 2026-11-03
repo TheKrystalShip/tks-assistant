@@ -2,6 +2,8 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>
@@ -34,6 +36,20 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
 
     /// <summary>Runs one call as the person in <paramref name="call"/>.</summary>
     protected abstract ValueTask<ToolResult> RunAsync(TArgs args, ToolCall<TPrincipal> call);
+
+    /// <summary>
+    /// Finishes a call that asked the person (<see cref="ToolCall{TPrincipal}.Ask"/>), from their
+    /// <paramref name="answers"/> and the payload it attached. It runs as the person who answered, with the
+    /// same refusal and exception handling as <see cref="RunAsync"/>, and its result is an ordinary result:
+    /// it may stage, edit, change, answer, fail or ask again. A payload that cannot be read ends it as a
+    /// failure, doing nothing.
+    /// </summary>
+    /// <param name="resume">What the call attached to its question.</param>
+    /// <param name="answers">What the person picked or wrote, one per question, named by the question's header else its text.</param>
+    /// <param name="call">The call, as the person who answered.</param>
+    protected virtual ValueTask<ToolResult> AnsweredAsync(
+        ResumePayload resume, IReadOnlyList<QuestionAnswer> answers, ToolCall<TPrincipal> call) =>
+        ValueTask.FromResult(ToolResult.Error($"The {Name} tool asks no questions."));
 
     /// <summary>
     /// Writes an edit the person kept, for a tool that returns <see cref="ToolCall{TPrincipal}.Edited"/>, from
@@ -74,9 +90,28 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
         if (!TryReadArguments(arguments, out var args, out var error))
             return PluginToolResult.Error(error ?? $"The arguments of {Name} could not be read.");
 
+        return await GuardedAsync(context, () => RunAsync(args!, new ToolCall<TPrincipal>(context, principal, this)));
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<PluginToolResult> AnswerAsync(
+        JsonElement? resume, IReadOnlyList<QuestionAnswer> answers, PluginToolContext context)
+    {
+        if (context.PrincipalAs<TPrincipal>() is not { } principal)
+            return PluginToolResult.Error(SignedOutMessage);
+
+        return await GuardedAsync(
+            context,
+            () => AnsweredAsync(new ResumePayload(resume, context.Cards), answers, new ToolCall<TPrincipal>(context, principal, this)));
+    }
+
+    // A refusal becomes its text, a cancellation of the turn propagates, and any other failure is logged
+    // and answered as a call that could not finish.
+    private async ValueTask<PluginToolResult> GuardedAsync(PluginToolContext context, Func<ValueTask<ToolResult>> run)
+    {
         try
         {
-            var result = await RunAsync(args!, new ToolCall<TPrincipal>(context, principal, this));
+            var result = await run();
             return result.ToWire(context.Cards);
         }
         catch (ToolRefusal refusal)

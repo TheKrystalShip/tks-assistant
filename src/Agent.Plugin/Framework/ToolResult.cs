@@ -30,6 +30,8 @@ public sealed record ToolResult
 
     internal PendingConfirmation? Pending { get; init; }
 
+    internal ToolAsk? Asking { get; init; }
+
     /// <summary>A result the model reads as <paramref name="text"/>, with an optional card.</summary>
     public static ToolResult Ok(string text, object? card = null) => new() { Text = text, Card = card };
 
@@ -58,6 +60,7 @@ public sealed record ToolResult
         IsError = IsError,
         Terminate = Terminate,
         Pending = Pending,
+        Ask = Asking,
         Card = Card switch
         {
             null => null,

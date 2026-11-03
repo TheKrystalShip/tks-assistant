@@ -332,8 +332,25 @@ internal sealed class TurnManager : IDisposable
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.DescribeForSkill(allowed) : null);
         var baseTools = new BaseToolHost(
             turn.Plugin, request.Person.Subject, request.ConversationId, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options, turn.Publish);
+        // A tool that asked the person last turn gets the answers this turn carries, before the model is
+        // asked anything; a message without them leaves the question lapsed, and the model is told.
+        ToolResume? resume = null;
+        IReadOnlyList<LlmToolCall> opening = [];
+        if (ToolResume.PendingIn(replayed) is { } asked)
+        {
+            if (request.Answers is { Count: > 0 } answers)
+            {
+                resume = new ToolResume("ans_" + Guid.NewGuid().ToString("N"), asked.Question!.Resume, answers);
+                opening = [new LlmToolCall(asked.Name, asked.Arguments, resume.CallId)];
+            }
+            else
+            {
+                reminder = reminder.Replace("</system-reminder>", ToolResume.LapsedNote(asked) + "\n</system-reminder>", StringComparison.Ordinal);
+            }
+        }
+
         var dispatcher = new MeasuringToolDispatcher(
-            new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout));
+            new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout, resume));
 
         // The conversation's own switch applies when the turn does not set one.
         var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);
@@ -374,6 +391,7 @@ internal sealed class TurnManager : IDisposable
             PromptFamily = registered.Family,
             Reminder = reminder,
             Dispatcher = dispatcher,
+            OpeningCalls = opening,
         };
 
         // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is

@@ -33,6 +33,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(ToolFailedFrame))]
 [JsonSerializable(typeof(ToolConfirmationFrame))]
 [JsonSerializable(typeof(QuestionFrame))]
+[JsonSerializable(typeof(ToolAsk))]
 [JsonSerializable(typeof(ConversationStartedEvent))]
 [JsonSerializable(typeof(ConversationUpdatedEvent))]
 [JsonSerializable(typeof(ConversationDeletedEvent))]
