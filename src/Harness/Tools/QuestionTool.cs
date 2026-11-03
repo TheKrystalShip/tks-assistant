@@ -159,14 +159,59 @@ internal static class QuestionTool
             ? value.GetBoolean()
             : fallback;
 
+    /// <summary>
+    /// The faults of a question set a plugin's tool put, in the bounds <c>ask_question</c> holds its own to;
+    /// empty when the set can be sent to the person.
+    /// </summary>
+    public static List<string> Check(IReadOnlyList<AskedQuestion> asked)
+    {
+        var problems = new List<string>();
+        if (asked.Count is < 1 or > MaxQuestions)
+            problems.Add($"there are {asked.Count} questions; ask 1 to {MaxQuestions}");
+
+        for (var i = 0; i < asked.Count; i++)
+        {
+            var index = i + 1;
+            var question = asked[i];
+            if (string.IsNullOrWhiteSpace(question.Question))
+                problems.Add($"question {index} has no question text");
+            if (question.Header is { Length: > MaxHeaderChars })
+                problems.Add($"question {index} has a header of {question.Header.Length} characters; at most {MaxHeaderChars}");
+
+            var options = question.Options ?? [];
+            if (options.Count is < MinOptions or > MaxOptions)
+                problems.Add($"question {index} has {options.Count} options; give {MinOptions} to {MaxOptions}");
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var position = 1; position <= options.Count; position++)
+            {
+                var label = options[position - 1].Label?.Trim() ?? "";
+                if (label.Length == 0)
+                    problems.Add($"option {position} of question {index} has no label");
+                else if (label.Length > MaxLabelChars)
+                    problems.Add($"option {position} of question {index} has a label of {label.Length} characters; at most {MaxLabelChars}");
+                else if (!seen.Add(label))
+                    problems.Add($"question {index} lists the option \"{label}\" twice");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// What the model reads of a question a plugin's tool put: that it was put and nothing has happened,
+    /// then the questions themselves.
+    /// </summary>
+    public static string AskedByTool(string tool, IReadOnlyList<AskedQuestion> asked) =>
+        ToolQuestion.AskedText(tool, Lines(asked));
+
     // What the model reads now and on every later turn that replays the call: the questions themselves,
     // so the person's answers in their next message have something to refer to.
-    private static string Summary(IReadOnlyList<AskedQuestion> asked)
-    {
-        var lines = asked.Select((q, i) =>
+    private static string Summary(IReadOnlyList<AskedQuestion> asked) =>
+        "Asked the person; the turn ends here and their answers arrive as their next message.\n" + Lines(asked);
+
+    private static string Lines(IReadOnlyList<AskedQuestion> asked) =>
+        string.Join('\n', asked.Select((q, i) =>
             $"{i + 1}. {q.Header ?? q.Question} ({(q.Multiple ? "any number" : "one")}): "
-            + string.Join(" | ", q.Options.Select(o => o.Label)));
-        return "Asked the person; the turn ends here and their answers arrive as their next message.\n"
-               + string.Join('\n', lines);
-    }
+            + string.Join(" | ", q.Options.Select(o => o.Label))));
 }

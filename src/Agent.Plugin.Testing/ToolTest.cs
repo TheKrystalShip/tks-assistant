@@ -10,9 +10,11 @@ namespace TheKrystalShip.Agent.Plugin.Testing;
 public sealed class ToolOutcome
 {
     private readonly PluginToolResult _result;
+    private readonly IPluginTool _tool;
 
-    internal ToolOutcome(PluginToolResult result, PluginToolContext context, IReadOnlyList<string> progress)
+    internal ToolOutcome(IPluginTool tool, PluginToolResult result, PluginToolContext context, IReadOnlyList<string> progress)
     {
+        _tool = tool;
         _result = result;
         Context = context;
         Progress = progress;
@@ -33,6 +35,9 @@ public sealed class ToolOutcome
     /// <summary>The proposal the call made (<see cref="ToolCall{TPrincipal}.Stage"/>); null when it made none.</summary>
     public PendingConfirmation? Proposal => _result.Pending;
 
+    /// <summary>The questions the call put to the person (<see cref="ToolCall{TPrincipal}.Ask"/>); null when it asked none.</summary>
+    public IReadOnlyList<AskedQuestion>? Questions => _result.Ask?.Questions;
+
     /// <summary>The steps the call reported while it ran.</summary>
     public IReadOnlyList<string> Progress { get; }
 
@@ -46,6 +51,27 @@ public sealed class ToolOutcome
     /// <exception cref="InvalidOperationException">The call proposed nothing.</exception>
     public Task<StagedConfirmation> ConfirmAsync(PluginPerson? by = null) =>
         Context.ConfirmAsync(Proposal?.Handle ?? throw new InvalidOperationException("The call proposed nothing."), by);
+
+    /// <summary>
+    /// Answers the question the call put, as the person who asked (or <paramref name="by"/>), and returns what
+    /// the tool's answer handler came to, as the next turn does: it runs with the payload the call attached and
+    /// the <paramref name="answers"/>. The outcome may itself propose, edit, change or ask again.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The call asked nothing.</exception>
+    public async Task<ToolOutcome> AnswerAsync(IReadOnlyList<QuestionAnswer> answers, PluginPerson? by = null)
+    {
+        var progress = new List<string>();
+        var result = await Context.AnswerAsync(
+            _tool, _result, answers, by,
+            text =>
+            {
+                lock (progress)
+                    progress.Add(text);
+                return Task.CompletedTask;
+            });
+        lock (progress)
+            return new ToolOutcome(_tool, result, Context, [.. progress]);
+    }
 
     /// <summary>Declines the proposal; its action never runs.</summary>
     public void Decline() =>
@@ -107,7 +133,7 @@ public static class ToolTest
 
         var result = await tool.ExecuteAsync(document.RootElement.Clone(), context);
         lock (progress)
-            return new ToolOutcome(result, context, [.. progress]);
+            return new ToolOutcome(tool, result, context, [.. progress]);
     }
 
     /// <summary>The same, finding the tool among those a plugin registered under <paramref name="name"/>.</summary>

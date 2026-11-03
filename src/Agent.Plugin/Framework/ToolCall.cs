@@ -124,6 +124,20 @@ public sealed class ToolCall<TPrincipal> where TPrincipal : class
     }
 
     /// <summary>
+    /// Puts a question to the person instead of a result, and ends the turn on it. The person's answers go
+    /// back to this tool, not through the model: the tool's <c>AnsweredAsync</c> runs with <paramref name="resume"/>,
+    /// which the harness keeps with the conversation so the question survives a restart of the plugin. Return
+    /// what this gives back.
+    /// </summary>
+    /// <param name="questions">One to four questions, each of two to six options (<see cref="AskedQuestion"/>); an answer names its question by header, else by text.</param>
+    /// <param name="resume">What the tool needs to finish once answered: a record of the plugin's own, registered in its card context.</param>
+    public ToolResult Ask(IReadOnlyList<AskedQuestion> questions, object resume)
+    {
+        var asked = _context.Ask(questions, resume);
+        return new ToolResult { Text = asked.Text, Asking = asked.Ask };
+    }
+
+    /// <summary>
     /// The changes and edits of this conversation the person has not decided, oldest first; a tool that reads
     /// what an edit touches shows the model its edits in place.
     /// </summary>

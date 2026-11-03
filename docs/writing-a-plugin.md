@@ -97,7 +97,7 @@ A tool that takes nothing uses `NoArguments`.
   and `throw ToolRefusal.SignedOut()` carry the closing instruction that tells the model to say it once and
   not retry; the plugin supplies only the phrase.
 - `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
-  `CallId`, `Logger`, `ReportProgressAsync(text)` and `Stage(...)`.
+  `CallId`, `Logger`, `ReportProgressAsync(text)`, `Stage(...)`, `Ask(...)`, `Edited(...)` and `Changed(...)`.
 - A tool declared `Reversible` answers one of two ways, and the person keeps or undoes the result whenever
   they come back to it (nothing expires):
   - `call.Edited(text, verb, subject, summary, write, edits: ...)` for a setting or file edit: nothing is
@@ -122,6 +122,32 @@ A tool that takes nothing uses `NoArguments`.
     branch of another conversation the list includes the original's edits that were undecided at the cut.
   - Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
     disrupts people or cannot be undone.
+- **A tool asks the person, and the answer goes back to the tool.** When a tool cannot act until the person
+  chooses (which of several ids, whether to add what a thing needs), it returns
+  `call.Ask(questions, resume)` instead of a result:
+  - `questions` are `AskedQuestion`s, the shape `ask_question` takes: one to four, each with a `Question`, an
+    optional `Header` of at most 30 characters, two to six `Options` (a `Label` and an optional
+    `Description`), `Multiple` and `Custom`. The harness sends them as a `question` frame and ends the turn; a
+    set outside those bounds is answered to the model as a failure naming each fault, and nothing reaches the
+    person.
+  - `resume` is a record of the plugin's own, registered in its card context, holding everything the tool needs
+    to finish: the arguments it was called with, what it found, the candidates it offered. The harness keeps it
+    with the conversation, so the question survives a restart of the plugin, and the model carries none of it
+    across the turn boundary.
+  - The person's answers (`IReadOnlyList<QuestionAnswer>`: `Header`, `Question`, `Labels`, `Text`) go to the
+    tool's `AnsweredAsync(ResumePayload resume, IReadOnlyList<QuestionAnswer> answers, ToolCall<TPrincipal> call)`,
+    in the turn that carries them, before the model is asked anything. It runs as the person who answered, with
+    the refusal and exception handling of `RunAsync`; `resume.Read<TResume>()` reads the record back (a payload
+    that is missing or unreadable throws a `ToolRefusal`, which ends the call as a failure, doing nothing).
+    Its result is an ordinary one: `Ok`, `Error`, `Stage`, `Edited`, `Changed`, or `Ask` again. The model then
+    writes its reply with that result in front of it.
+  - The model sees the question call as a result saying the question was put to the person and nothing has
+    happened, and the answered call as the person's answers followed by what the tool returned. A message that
+    carries no answers leaves the question lapsed; the model is told it went unanswered and nothing was done.
+  - One question set waits per conversation, the latest turn's. When a round holds several calls that ask, the
+    answers go to the first.
+  - A tool that asks is a tool like any other in its class: declare it `Staged` or `Reversible` when its
+    `AnsweredAsync` stages, edits or changes something.
 - `call.Stage(verb, subject, summary, execute, ...)` proposes an action for a tool declared `Staged`: the
   plugin holds `execute` for the person, who confirms or declines it, and it runs once, as that person,
   with `run.Principal` their principal. `execute` checks again what that person may do. A `ToolRefusal` any
@@ -281,7 +307,10 @@ description, a guard) is a build. `TuneFrom` is unset in production.
 
 - **A tool run as a model would.** `ToolTest.RunAsync(tool, """{"query":"heat"}""", principal)` runs the
   tool with arguments as the model writes them and a stand-in principal, with no harness behind it. The
-  outcome holds the text, the card, the progress, and the proposal, which `ConfirmAsync()` confirms.
+  outcome holds the text, the card, the progress, and the proposal, which `ConfirmAsync()` confirms. A tool that
+  asked holds its `Questions`, and `outcome.AnswerAsync(answers)` delivers answers to the tool's `AnsweredAsync`
+  with the payload the call attached, as the person who asked (or `by`), and returns the next outcome, which
+  may propose, edit, change or ask again.
 - **Upstream HTTP recorded and replayed.** `client.RecordTo(path)` (in the plugin package) appends every
   answer an `HttpClient` receives to a recording; `ReplayHandler` answers from it, or from answers written
   down, and answers `404` to a question it was not given.

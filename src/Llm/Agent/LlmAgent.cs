@@ -162,8 +162,11 @@ public class LlmAgent : ILlmAgent
                 // An overflow is answered once per request: the context is reduced as far as it will
                 // go and the same request goes again.
                 var overflowRetried = false;
-                StepState step;
-                while (true)
+                // The turn's opening calls stand where the first model response would: its first round is
+                // theirs, and the model is first asked after their results.
+                var opening = iteration == 0 && turn.OpeningCalls.Count > 0;
+                var step = new StepState { ToolCalls = opening ? [.. turn.OpeningCalls] : null };
+                while (!opening)
                 {
                     step = new StepState();
                     var requestChars = TokenCalibration.Characters(working, tools);
@@ -255,7 +258,8 @@ public class LlmAgent : ILlmAgent
                         // re-scaffold the §5·a tool.result (summary + card) from history.
                         trajectory.Add(new RecordedToolCall(
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
-                            outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome));
+                            outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
+                            outputs[i].Question));
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
@@ -666,7 +670,7 @@ public class LlmAgent : ILlmAgent
                 output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
-                Outcome: output.Outcome);
+                Outcome: output.Outcome, Question: output.Question);
         }));
     }
 
@@ -748,7 +752,8 @@ public class LlmAgent : ILlmAgent
     // input-order guarantee.
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
-        bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null);
+        bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
+        ToolQuestion? Question = null);
 
     /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
     private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)

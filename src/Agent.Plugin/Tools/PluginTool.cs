@@ -248,6 +248,39 @@ public sealed class PluginToolContext
     }
 
     /// <summary>
+    /// Puts a question to the person instead of a result. The turn ends on the questions; the person's answers
+    /// go to the tool's answer handler (<see cref="IPluginTool.AnswerAsync"/>) with <paramref name="resume"/>,
+    /// which the harness keeps with the conversation so the question survives a restart of the plugin. Return
+    /// what this gives back.
+    /// </summary>
+    /// <param name="questions">One to four questions, each of two to six options, as <c>ask_question</c> takes them.</param>
+    /// <param name="resume">What the tool needs once answered: a record of the plugin's own, written through its card context, or a <see cref="JsonElement"/>.</param>
+    public PluginToolResult Ask(IReadOnlyList<AskedQuestion> questions, object resume) =>
+        new()
+        {
+            Text = "The question is put to the person; the turn ends here and their answers go to this tool.",
+            Ask = new ToolAsk { Questions = questions, Resume = PayloadOf(resume) },
+        };
+
+    /// <summary>
+    /// Delivers the person's <paramref name="answers"/> to the question <paramref name="asked"/> put, as
+    /// <paramref name="by"/> (the person who asked when absent), and returns what the tool's answer handler
+    /// answered, as the harness's next turn does. Progress it reports goes to <paramref name="onProgress"/>. For a context made by <see cref="ForTesting"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException"><paramref name="asked"/> put no question.</exception>
+    public ValueTask<PluginToolResult> AnswerAsync(
+        IPluginTool tool, PluginToolResult asked, IReadOnlyList<QuestionAnswer> answers, PluginPerson? by = null,
+        Func<string, Task>? onProgress = null)
+    {
+        var ask = asked.Ask ?? throw new InvalidOperationException("The call put no question.");
+        var context = new PluginToolContext(
+            by ?? Person, ConversationId, TurnId, CallId, Tool,
+            onProgress is null ? _progress : (text, _) => onProgress(text), _confirmations, CancellationToken,
+            Logger, Cards, _heldChanges);
+        return tool.AnswerAsync(ask.Resume, answers, context);
+    }
+
+    /// <summary>
     /// The changes and edits of this conversation the person has not decided, oldest first: those of earlier
     /// turns, which the harness keeps, then this turn's. A tool that reads what an edit touches shows the
     /// model its edits in place by applying the <c>edit</c> ones' after texts.
@@ -309,6 +342,9 @@ public sealed record PluginToolResult
     /// <summary>The action the call proposed (<see cref="PluginToolContext.Stage"/>); the harness records it with the call.</summary>
     public PendingConfirmation? Pending { get; init; }
 
+    /// <summary>The question the call put to the person in place of a result (<see cref="PluginToolContext.Ask"/>); the harness sends it and keeps its resume payload with the call.</summary>
+    public ToolAsk? Ask { get; init; }
+
     /// <summary>A result the model reads as <paramref name="text"/>, with an optional card.</summary>
     public static PluginToolResult Ok(string text, JsonElement? card = null) => new() { Text = text, Card = card };
 
@@ -328,6 +364,15 @@ public interface IPluginTool
     /// naming what they lack.
     /// </summary>
     ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context);
+
+    /// <summary>
+    /// Finishes a call that asked the person (<see cref="PluginToolContext.Ask"/>), once they answered, as
+    /// the person who answered. <paramref name="resume"/> is what the call attached to its question. The
+    /// result is an ordinary result, and may ask again.
+    /// </summary>
+    ValueTask<PluginToolResult> AnswerAsync(
+        JsonElement? resume, IReadOnlyList<QuestionAnswer> answers, PluginToolContext context) =>
+        ValueTask.FromResult(PluginToolResult.Error($"The {Name} tool asks no questions."));
 }
 
 internal sealed class DelegatePluginTool(

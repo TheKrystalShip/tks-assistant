@@ -533,6 +533,16 @@ public sealed record ToolCalledFrame : HarnessFrame
 
     /// <summary>The arguments the model sent, as a JSON object that satisfies the tool's schema.</summary>
     public JsonElement Arguments { get; set; }
+
+    /// <summary>
+    /// The person's answers to a question this tool asked (<see cref="ToolAsk"/>); present only on the call
+    /// that delivers them. The plugin then runs the tool's answer handler, not the tool, with
+    /// <see cref="Resume"/>. <see cref="Arguments"/> are those of the call that asked.
+    /// </summary>
+    public IReadOnlyList<QuestionAnswer>? Answers { get; set; }
+
+    /// <summary>The <see cref="ToolAsk.Resume"/> the tool attached to the question that <see cref="Answers"/> answer.</summary>
+    public JsonElement? Resume { get; set; }
 }
 
 /// <summary><c>tool.progress</c> — a running tool reported a step.</summary>
@@ -660,6 +670,13 @@ public sealed record ToolResultPost
     /// The harness records it with the call and sends <c>tool.confirmation</c>.
     /// </summary>
     public PendingConfirmation? Pending { get; set; }
+
+    /// <summary>
+    /// A question the call puts to the person in place of a result, with what the tool needs once it is
+    /// answered. The harness sends the questions as a <c>question</c> frame, ends the turn, and keeps the
+    /// resume payload with the call in the conversation. Not on a result that sets <see cref="IsError"/>.
+    /// </summary>
+    public ToolAsk? Ask { get; set; }
 }
 
 /// <summary>The body of <c>POST /turns/{turnId}/tools/{callId}/progress</c>.</summary>

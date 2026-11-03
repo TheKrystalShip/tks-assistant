@@ -413,7 +413,7 @@ line and its in-band `type`, which are equal.
 | `context.compacting` | `stage` | the context is being reduced to fit the window: `clearing`, or `summarizing` (a model call, announced before it runs) |
 | `step.ended` | `usage` | one model request of the turn finished. `usage` is `{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`: `promptTokens` counts the cached ones, and `cachedTokens` is left out when the backend does not say. A turn has one per request, tool rounds included, and none for a request whose backend reported no usage |
 | `tool.started` | `callId`, `tool`, `arguments`, `title?`, `class?` | the model called a tool and the call is about to run. For every call, the harness's own tools and a call refused before it ran included; it is what a surface shows, and asks the plugin to run nothing. `title` is the tool's title pattern filled from `arguments` (§6), absent when the tool declares none or an argument it needs is missing; `class` is the tool's class |
-| `tool.called` | `callId`, `tool`, `arguments` | the plugin is to run one of its tools and post the result (§6). Follows the call's `tool.started`; only for a plugin's tools |
+| `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the plugin is to run one of its tools and post the result (§6). Follows the call's `tool.started`; only for a plugin's tools. With `answers` it delivers the person's answers to a question the tool asked (§5.5): the plugin runs the tool's answer handler with `resume` and `answers` instead of the tool |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it |
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
@@ -473,6 +473,29 @@ id: 5   event: turn.final    {"type":"turn.final","seq":5,"text":"","recordId":4
   replays it as it does a skill's instructions: the model that reads the answers also reads what they
   answer.
 
+**A plugin's tool asks.** A tool whose result is a question posts `ask` (§6) in place of a result:
+`{ "ask": { "questions": [...], "resume": { } } }`. The harness checks the questions against the same
+bounds as `ask_question`, writes the same `question` frame (its `callId` is the tool's call) and ends the
+turn. A set that breaks a bound is a `tool.failed` naming each fault, and nothing is sent to the person.
+The model reads, as the call's result, that the question was put to the person, that nothing has happened,
+that the answers go to the tool and not to it, and the questions; the recorded call carries `resume`, which
+is never shown to the model, so it survives a restart of the plugin.
+
+On the next turn of that conversation:
+
+- A request with `answers`, when the conversation's latest turn ended on a tool's question, opens the turn
+  with a call of that tool: the harness writes `tool.started` and a `tool.called` frame carrying the call's
+  original `arguments`, the person's `answers` and the question's `resume`, and the plugin runs the tool's
+  answer handler as the person who answered. Its answer is posted as for any call (§6) and may ask again.
+  The turn records a call of the tool whose result is the person's answers followed by what the tool
+  returned, and the model is asked with that in front of it, to report the outcome. The message holds the
+  `Answers: ...` line as for `ask_question`.
+- A request without `answers` leaves the question lapsed. The model is told in the turn's reminder that the
+  questions went unanswered and nothing was done, and every later replay of the asking call says so.
+- Only the conversation's latest turn can be answered; when it asked through several calls, the answers go
+  to the first plugin tool that asked. A `tool.called` that carries `answers` is never re-run on a replay
+  whose pending state cannot be confirmed.
+
 ### Reattaching and replay
 
 Every frame of a turn is kept in a bounded log (`Harness:MaxLogFrames`, 2,000 by default) and retained
@@ -513,6 +536,10 @@ answers with `POST /turns/{turnId}/tools/{callId}`:
   `turn.final` carrying whatever reply text was written, which may be empty.
 - **`pending`** is the action the call proposed and left waiting on the person (§6.1). Only a tool whose
   profile class is `staged` may send one.
+- **`ask`** is a question the call puts to the person in place of a result: `{ "questions": [...],
+  "resume": { } }`, the questions as `ask_question` takes them and `resume` any JSON the tool needs to
+  finish, which the harness records with the call and returns on the `tool.called` that delivers the answers
+  (§5.5). It is not sent with `isError`, and `pending` is ignored beside it.
 - A second answer to a call, or an answer to one that timed out or whose turn ended, is
   `409 call-closed`. An unknown call is `404 call-unknown`.
 

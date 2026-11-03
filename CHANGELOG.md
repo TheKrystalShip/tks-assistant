@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.26.0
+
+- **A plugin's tool asks the person, and the answer goes back to the tool.** A tool result may be a question
+  (`ask` in `ToolResultPost`) in place of a result. The harness checks the questions against the bounds of
+  `ask_question`, writes the same `question` frame and ends the turn; the model reads that the question was put
+  to the person, that nothing has happened and that the answers go to the tool. The tool's resume payload is
+  recorded with the call in the conversation (`RecordedToolCall.Question`), so it survives a restart of the
+  plugin. When the next request carries `answers` and the conversation's latest turn ended on a tool's
+  question, the turn opens with a call of that tool (`AgentTurn.OpeningCalls`): a `tool.called` frame carrying
+  the call's arguments, the `answers` and the `resume` payload, recorded in the turn with the person's answers
+  and the tool's result before the model is asked anything. A request without answers lapses the question; the
+  model is told so, and every later replay of the asking call says so. The model no longer carries
+  the tool's arguments across the turn boundary, where a 12B dropped flags and mistyped the long ids it copied back.
+  `docs/harness-openapi.json` is regenerated with `TKS_UPDATE_OPENAPI=1`.
+
 ## TheKrystalShip.Harness 1.25.0
 
 - **A tool result is the product speaking, and its quoted text is data.** The base prompts said all text in tool
@@ -21,10 +36,20 @@ a heading names the package it belongs to.
 - **`ask_question` refuses a field it does not take**, on a question or an option, naming the fields it does:
   a `multi` read as nothing sent a single choice where the model meant several.
 
+## TheKrystalShip.Agent.Contracts 1.21.0
+
+- `ToolAsk` (`questions`, `resume`) and `ToolResultPost.Ask`: a tool's question in place of a result.
+- `ToolCalledFrame.Answers` and `.Resume`: the call that delivers the person's answers to the tool that asked.
+
 ## TheKrystalShip.Agent.Contracts 1.20.0
 
 - `ReservedToolNames`: the names a plugin's tool may not take, one list the harness refuses a profile by and the
   plugin package's build checks.
+
+## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.17
+
+- `ToolOutcome.Questions` and `ToolOutcome.AnswerAsync(answers, by?)`: a test answers the question a tool asked
+  and gets the outcome of the tool's `AnsweredAsync`, which may propose, edit, change or ask again.
 
 ## TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.16
 
@@ -34,6 +59,16 @@ a heading names the package it belongs to.
 - `ReplayHandler.Sent`: every request with its method, target, bearer and body.
 - `SuiteCaseHost.WithBearer` / `WithBearerFile` / `ReadTokenFile`.
 - `FabricationCheck`: the stock universal check that every number in a reply has a source in the turn.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.34
+
+- **`call.Ask(questions, resume)`**: a tool returns a question to the person in place of a result. The person's
+  answers go to the tool's `AnsweredAsync(ResumePayload resume, IReadOnlyList<QuestionAnswer> answers,
+  ToolCall<TPrincipal> call)`, run as the person who answered with the refusal and exception handling of
+  `RunAsync`; its result is an ordinary result and may ask again. `resume` is a record of the plugin's own
+  registered in its card context, kept by the harness with the conversation.
+- `IPluginTool.AnswerAsync` and `PluginToolResult.Ask` for a tool written against the interface;
+  `PluginToolContext.AnswerAsync` for a test.
 
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.33
 

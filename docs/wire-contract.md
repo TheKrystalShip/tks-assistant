@@ -103,7 +103,7 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 | `progress` | `{ id, tool, label, status }` | a step inside a still-running tool; `status` is always `active` |
 | `tool.result` | `{ id, tool, summary, outcome?, result?, durationMs, isError, refused? }` | a tool finished |
 | `proposal` | `{ id, tool, handle, verb, subject, target, summary, expiresAt }` | a tool proposed an action and left it waiting on the person (§7); follows that call's `tool.result` |
-| `question` | `{ id, questions }` | the assistant asked the person one to four questions with options (§2.1); `id` is the `ask_question` call, which also appears as a `tool.result`. The turn ends after it with `done` |
+| `question` | `{ id, questions }` | the assistant, or one of the plugin's tools, asked the person one to four questions with options (§2.1); `id` is the `ask_question` call or the tool's call, which also appears as a `tool.result`. The person's answers to a tool's question go to that tool, not through the model. The turn ends after it with `done` |
 | `log.gap` | `{ firstSeq }` | a reattach asked for frames that are no longer held (§3); it has no `seq` and no `id` |
 | `error` | `{ code, message }` | terminal failure |
 | `done` | `{ text, completedAt, usage?, turnId }` | terminal success |

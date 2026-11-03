@@ -24,7 +24,9 @@ namespace TheKrystalShip.Llm.Conversation;
 /// and the questions put to the person are not readings of anything, and the model must still hold
 /// them on the turn after (the person's answers refer to them). Their results replay verbatim, every
 /// call of them replays whatever its position in the turn, and they stay in the history for as long
-/// as the turn does, which is until a compaction checkpoint folds it.
+/// as the turn does, which is until a compaction checkpoint folds it. A call that put a question to the
+/// person for its tool (<see cref="ToolQuestion.Asks"/>) is held the same way, and says so when the
+/// person's next message carried no answers to it.
 /// </para>
 /// </summary>
 public static class ModelContextProjection
@@ -50,6 +52,8 @@ public static class ModelContextProjection
     /// <summary>Whether a call of <paramref name="tool"/> replays with its result, and whatever its position in the turn.</summary>
     public static bool ReplaysResult(Tool tool) => tool == SkillTool || tool == QuestionTool;
 
+    private static bool ReplaysResult(RecordedToolCall call) => ReplaysResult(call.Name) || call.Question is { Asks: true };
+
     /// <summary>
     /// How many of a turn's calls replay. The point is the shape of the turn, which the first few
     /// calls carry; a long trajectory would otherwise spend context restating a single past turn.
@@ -70,8 +74,12 @@ public static class ModelContextProjection
         if (!string.IsNullOrWhiteSpace(replay.Summary))
             messages.Add(CheckpointRecap.Message(replay.Summary));
 
-        foreach (var entry in replay.Turns)
-            AppendTurn(messages, entry.Turn!, attributeSpeakers, attachment);
+        for (var i = 0; i < replay.Turns.Count; i++)
+        {
+            // A question put for a tool is unanswered when the turn after it did not deliver the answers.
+            var unanswered = i + 1 < replay.Turns.Count && !replay.Turns[i + 1].Turn!.Tools.Any(t => t.Question is { Answers: true });
+            AppendTurn(messages, replay.Turns[i].Turn!, attributeSpeakers, attachment, unanswered);
+        }
 
         return messages;
     }
@@ -82,10 +90,12 @@ public static class ModelContextProjection
     /// <paramref name="attributeSpeakers"/> labels the prompt with the display name recorded on the
     /// turn, for a conversation several people share. <paramref name="attachment"/> reads an attachment's
     /// bytes; one it cannot read, or every one when it is null, stands as a line naming the file.
+    /// <paramref name="unanswered"/> marks a turn followed by one that did not answer the question the turn
+    /// put for a tool.
     /// </summary>
     public static void AppendTurn(
         List<LlmMessage> messages, ConversationTurnRecord turn, bool attributeSpeakers,
-        Func<string, StoredAttachment?>? attachment = null)
+        Func<string, StoredAttachment?>? attachment = null, bool unanswered = false)
     {
         var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, turn.UserPrompt) : turn.UserPrompt;
         if (turn.Attachments is not { Count: > 0 } attached)
@@ -111,7 +121,7 @@ public static class ModelContextProjection
         if (turn.Tools.Count > 0)
         {
             var replayed = turn.Tools
-                .Where((t, index) => index < MaxReplayedCallsPerTurn || ReplaysResult(t.Name))
+                .Where((t, index) => index < MaxReplayedCallsPerTurn || ReplaysResult(t))
                 .ToList();
             var calls = replayed.Select(t => new LlmToolCall(t.Name, t.Arguments)).ToList();
 
@@ -120,7 +130,11 @@ public static class ModelContextProjection
             // that used tools rather than one that guessed.
             messages.Add(LlmMessage.AssistantToolCalls(calls));
             foreach (var call in replayed)
-                messages.Add(LlmMessage.Tool(call.Name, ReplaysResult(call.Name) ? call.Summary : ReplayedToolResult));
+                messages.Add(LlmMessage.Tool(
+                    call.Name,
+                    call.Question is { Asks: true } && unanswered ? call.Summary + ToolQuestion.Unanswered
+                    : ReplaysResult(call) ? call.Summary
+                    : ReplayedToolResult));
         }
 
         if (!string.IsNullOrWhiteSpace(turn.Final))

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Turns;
@@ -380,14 +381,24 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
     // ---- tool calls ---------------------------------------------------------------------------
 
-    /// <summary>Registers a call to a plugin's tool and sends it to the plugin as a <c>tool.called</c> frame.</summary>
-    public ToolCall OpenCall(string callId, string tool, JsonElement arguments, TimeSpan timeout)
+    /// <summary>
+    /// Registers a call to a plugin's tool and sends it to the plugin as a <c>tool.called</c> frame. A call
+    /// that delivers <paramref name="resume"/> carries the person's answers and what the tool kept when it asked.
+    /// </summary>
+    public ToolCall OpenCall(string callId, string tool, JsonElement arguments, TimeSpan timeout, ToolResume? resume = null)
     {
         var call = new ToolCall(callId, tool, arguments, timeout);
         lock (_gate)
             _calls[callId] = call;
 
-        Publish(new ToolCalledFrame { CallId = callId, Tool = tool, Arguments = arguments });
+        Publish(new ToolCalledFrame
+        {
+            CallId = callId,
+            Tool = tool,
+            Arguments = arguments,
+            Answers = resume?.Answers,
+            Resume = resume?.Payload,
+        });
         return call;
     }
 
@@ -413,14 +424,36 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 return CallOutcome.Closed;
             call.State = CallState.Answered;
             // A change is already done and waits on nobody; only a proposal leaves the person something to confirm.
-            if (post.Pending is { IsChange: false })
+            if (post.Pending is { IsChange: false } && post.Ask is null)
                 _staged++;
         }
 
-        call.Result.TrySetResult(new ToolOutput(
-            post.Text ?? "", post.Card, post.IsError, post.Terminate, post.DurationMs, PendingOf(post.Pending),
-            Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim()));
+        call.Result.TrySetResult(post.Ask is { } ask && !post.IsError
+            ? Asked(callId, call.Tool, post, ask)
+            : new ToolOutput(
+                post.Text ?? "", post.Card, post.IsError, post.Terminate, post.DurationMs, PendingOf(post.Pending),
+                Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim()));
         return CallOutcome.Accepted;
+    }
+
+    // A tool's question is sent to the person as the question frame ask_question sends, within the same
+    // bounds, and ends the turn; the model reads that the question was put. What the tool needs to finish
+    // is recorded with the call, to go back to the tool with the answers.
+    private ToolOutput Asked(string callId, string tool, ToolResultPost post, ToolAsk ask)
+    {
+        var questions = ask.Questions ?? [];
+        var problems = QuestionTool.Check(questions);
+        if (problems.Count > 0)
+            return ToolOutput.Failure(
+                $"The {tool} tool's question was not sent: {string.Join("; ", problems)}.");
+
+        if (Publish(new QuestionFrame { CallId = callId, Questions = questions }) == 0)
+            return ToolOutput.Failure($"The {tool} tool's question could not reach the person; the turn has ended.");
+
+        return new ToolOutput(
+            QuestionTool.AskedByTool(tool, questions), post.Card, Terminate: true, DurationMs: post.DurationMs,
+            EndsTurn: true, Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim(),
+            Question: new ToolQuestion(ask.Resume, Asks: true));
     }
 
     /// <summary>The loop's form of a descriptor a plugin posted.</summary>
