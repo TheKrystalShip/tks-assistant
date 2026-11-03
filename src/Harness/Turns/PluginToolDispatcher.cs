@@ -65,8 +65,9 @@ internal sealed class PluginToolDispatcher(
         if (!turn.TryTimeout(pending))
             return await pending.Result.Task;
 
-        return ToolOutput.Failure(
-            $"The {pending.Tool} tool did not answer within {Math.Max(1, (int)pending.Timeout.TotalSeconds)} seconds, "
-            + "so the call was abandoned. Tell the user it did not respond, or try something else.");
+        return new ToolOutput(ToolHeadline.Lead(
+            $"Error: The {pending.Tool} tool did not answer within {Math.Max(1, (int)pending.Timeout.TotalSeconds)} seconds, "
+            + "so the call was abandoned. Tell the user it did not respond, or try something else.",
+            isError: true, pending: null), IsError: true);
     }
 }

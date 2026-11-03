@@ -182,7 +182,7 @@ public sealed class PluginToolContext
             Person, ConversationId, verb, subject, target ?? subject, summary, execute, lifetime, runsFromNotification);
         return new PluginToolResult
         {
-            Text = $"Proposed: {summary} It has not run, and runs only if the person confirms it.",
+            Text = summary,
             Pending = pending,
         };
     }
@@ -211,7 +211,7 @@ public sealed class PluginToolContext
             lifetime: null, runsFromNotification: false, kind: ConfirmationKinds.Change, edits: edits, tool: tool.Name, payload: payload);
         return new PluginToolResult
         {
-            Text = $"{text.TrimEnd()} It is done; the person can undo it.",
+            Text = text.TrimEnd(),
             Pending = change,
         };
     }
@@ -241,8 +241,7 @@ public sealed class PluginToolContext
             lifetime: null, runsFromNotification: false, kind: ConfirmationKinds.Edit, edits: edits, tool: tool.Name, payload: payload);
         return new PluginToolResult
         {
-            Text = $"{text.TrimEnd()} It is not written yet: it is written when the person keeps it, and nothing "
-                + "changes until then. Your reads in this conversation show it in place.",
+            Text = $"{text.TrimEnd()} Your reads in this conversation show it in place.",
             Pending = edit,
         };
     }

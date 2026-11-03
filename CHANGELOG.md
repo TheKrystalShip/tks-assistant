@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.26.0, TheKrystalShip.Agent 4.9.0, TheKrystalShip.Llm 4.24.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.34
+
+A model reading a tool result can tell what became of the call.
+
+- **A plugin tool's result opens with its outcome.** The text the model reads is led by `Failed: nothing was
+  done.` for an error, and for a held result by its kind: `Proposed: waiting for the person to confirm; nothing
+  has run yet.`, `Edit prepared: not written until the person keeps it.` or `Done: the person can undo it.`
+  A plain success has none. `Stage`, `Edited` and `Changed` write their own text without restating it.
+- **An argument error shows what was sent.** After the argument it names, the text carries `You sent:` and
+  the arguments, compact and cut at 300 characters.
+- **A third identical call after two failures is refused.** `ProfileGate.Observe` takes the call's arguments
+  and counts failures per call; the refusal says to change the arguments, ask the person or say it could not
+  be done. A tool-result event carries the call's arguments for it.
+- **The base prompts say an outcome is reported only when a tool result states it.**
+
 ## TheKrystalShip.Harness 1.25.0
 
 - **A tool result is the product speaking, and its quoted text is data.** The base prompts said all text in tool

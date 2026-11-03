@@ -503,7 +503,12 @@ answers with `POST /turns/{turnId}/tools/{callId}`:
 { "text": "what the model reads", "card": { }, "outcome": "3 matches", "isError": false, "terminate": false, "durationMs": 41 }
 ```
 
-- `text` is what the model reads. `card` is opaque JSON for the surface, passed through untouched on
+- `text` is what the model reads, led by one line for the outcome class when the result is not a plain
+  success: `Failed: nothing was done.` for `isError`, and for a `pending` descriptor by its kind,
+  `Proposed: waiting for the person to confirm; nothing has run yet.` (a proposal), `Edit prepared: not
+  written until the person keeps it.` (`edit`) or `Done: the person can undo it.` (`change`). The harness
+  writes the line, so a plugin's text does not repeat it; the `tool.success` and `tool.failed` frames carry
+  the text with it. A call the harness closes for want of an answer is led the same way. `card` is opaque JSON for the surface, passed through untouched on
   the `tool.success` frame and never shown to the model. `outcome` is one line a surface shows beside
   the call for what came of it; the model never reads it either. `isError` marks a failure, which becomes
   `tool.failed`. `durationMs`, when sent, is the time the tool ran as the plugin measured it; the
@@ -537,7 +542,7 @@ startLine? }]`, each text at most 256 KB) and a `payload`: the plugin's own reco
 or reverse the change, opaque JSON the harness stores with the call. An edit or a change never expires.
 
 ```json
-{ "text": "Proposed: stop the Ketchup server. It has not run.",
+{ "text": "Stop the Ketchup server.",
   "pending": { "handle": "<32 hex>", "verb": "stop", "subject": "Ketchup", "target": "Ketchup",
                "summary": "Stop the Ketchup server.", "expiresAt": "2026-10-09T14:13:00Z" } }
 ```
@@ -585,6 +590,10 @@ the conversation: it does not move the conversation up the list.
 The turn's loop guards itself against a model that does not make progress. Each ends in a result the model
 reads or in a closing step; none is a failure of the turn.
 
+- **An identical failing call.** The profile's gate refuses a third call of a tool with the same arguments
+  when the two before it failed, and says to stop retrying it unchanged: change the arguments, ask the
+  person, or say it could not be done. A success, or a call that leaves something waiting, starts the count
+  again. Arguments compare as the repeated-search refusal compares them.
 - **An identical call.** The third call in a row of one tool with the same arguments is not run; the model
   is told to use the results it has, change the arguments or answer without it. The same call made again
   later in the turn, with other calls between, runs; when it answers as it did before, the model reads a

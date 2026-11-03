@@ -96,11 +96,13 @@ public sealed record AgentEvent(
     // dispatch took; 0 for a call that was refused without running. `refused` marks a call the turn's gate
     // turned away: the model reads the refusal as the result, and it is not an error of the tool. `pending`
     // is the action the call proposed and left waiting on a person (ToolOutput.Pending). `outcome` is the
-    // line a surface shows beside the call (ToolOutput.Outcome).
+    // line a surface shows beside the call (ToolOutput.Outcome). `arguments` are the arguments the call was
+    // made with.
     public static AgentEvent ToolResult(
         Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false,
-        long durationMs = 0, bool refused = false, PendingConfirmation? pending = null, string? outcome = null) =>
-        new(AgentEventKind.ToolResult, ToolName: tool, ToolSummary: summary, ToolCallId: id, ToolData: data,
+        long durationMs = 0, bool refused = false, PendingConfirmation? pending = null, string? outcome = null,
+        JsonElement? arguments = null) =>
+        new(AgentEventKind.ToolResult, ToolName: tool, ToolArguments: arguments, ToolSummary: summary, ToolCallId: id, ToolData: data,
             ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused, ToolPending: pending,
             ToolOutcome: outcome);
 

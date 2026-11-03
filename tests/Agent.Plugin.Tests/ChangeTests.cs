@@ -55,7 +55,7 @@ public class ChangeTests
         DateTimeOffset.Parse(edit.Str("expiresAt")!).Should().Be(DateTimeOffset.MaxValue);
         frames.Single(f => f.Event == "done").Str("text").Should().NotContain("Awaiting your confirmation");
         fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool).Content
-            .Should().Contain("It is not written yet");
+            .Should().StartWith("Edit prepared: not written until the person keeps it.\n");
         (await RecordedAsync(browser)).TryGetProperty("payload", out _).Should().BeFalse();
     }
 

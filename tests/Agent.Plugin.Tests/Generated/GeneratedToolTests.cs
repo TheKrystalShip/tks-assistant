@@ -81,10 +81,10 @@ public class GeneratedToolTests
         read.IsError.Should().BeFalse();
         read.Text.Should().Be("offset=3;run=0;below=-;rate=-;sources=max_players=8|ports=https://x.test");
 
-        (await RunAsync(new BoundThing(), """{"offset":0}""", Writer)).Text.Should().Be("offset takes a whole number of at least 1; got '0'.");
-        (await RunAsync(new BoundThing(), """{"below":11}""", Writer)).Text.Should().Be("below takes a whole number of at most 10; got '11'.");
-        (await RunAsync(new BoundThing(), """{"sources":"none"}""", Writer)).Text.Should().Be("sources takes an object of text values; got \"none\".");
-        (await RunAsync(new BoundThing(), """{"sources":{"ports":["a"]}}""", Writer)).Text.Should().Be("sources takes an object of text values; 'ports' is a list.");
+        (await RunAsync(new BoundThing(), """{"offset":0}""", Writer)).Text.Should().Be("""offset takes a whole number of at least 1; got '0'. You sent: {"offset":0}""");
+        (await RunAsync(new BoundThing(), """{"below":11}""", Writer)).Text.Should().StartWith("below takes a whole number of at most 10; got '11'. You sent: ");
+        (await RunAsync(new BoundThing(), """{"sources":"none"}""", Writer)).Text.Should().StartWith("sources takes an object of text values; got \"none\". You sent: ");
+        (await RunAsync(new BoundThing(), """{"sources":{"ports":["a"]}}""", Writer)).Text.Should().StartWith("sources takes an object of text values; 'ports' is a list. You sent: ");
     }
 
     [Fact]
@@ -154,7 +154,17 @@ public class GeneratedToolTests
         var result = await RunAsync(new SearchThings(), "{}", Writer);
 
         result.IsError.Should().BeTrue();
-        result.Text.Should().Be("query is required: The name.");
+        result.Text.Should().Be("query is required: The name. You sent: {}");
+    }
+
+    [Fact]
+    public async Task A_wrong_argument_shows_the_arguments_that_were_sent_compact_and_clipped()
+    {
+        var spaced = await RunAsync(new SearchThings(), """{ "query": "x",  "limit": "many" }""", Writer);
+        spaced.Text.Should().EndWith("""You sent: {"limit":"many","query":"x"}""");
+
+        var clipped = await RunAsync(new SearchThings(), $$"""{"query":"{{new string('a', 900)}}","limit":"many"}""", Writer);
+        clipped.Text.Should().EndWith("…").And.HaveLength(clipped.Text.IndexOf("You sent: ", StringComparison.Ordinal) + "You sent: ".Length + 301);
     }
 
     [Theory]
@@ -171,7 +181,7 @@ public class GeneratedToolTests
         var result = await RunAsync(new SearchThings(), arguments, Writer);
 
         result.IsError.Should().BeTrue();
-        result.Text.Should().Be(expected);
+        result.Text.Should().StartWith(expected + " You sent: ");
     }
 
     [Fact]

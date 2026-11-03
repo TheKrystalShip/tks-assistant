@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -98,7 +99,39 @@ public class ToolCallTests
 
         var rest = await stream.ReadToEndAsync();
         rest.Select(f => f.Type).Should().Contain("tool.failed").And.NotContain("tool.success");
-        rest.Single(f => f.Type == "tool.failed").Str("text").Should().Be("Error: no such server");
+        rest.Single(f => f.Type == "tool.failed").Str("text").Should().Be("Failed: nothing was done.\nError: no such server");
+        fx.Scheduler.Requests.Last().Messages.Should().Contain(
+            m => m.Role == LlmRole.Tool && m.Content == "Failed: nothing was done.\nError: no such server");
+    }
+
+    [Fact]
+    public async Task A_plain_success_is_given_to_the_model_as_the_tool_wrote_it()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"x"}""")), Steps.Say("ok"));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var (turnId, called) = await OpenAtCallAsync(stream);
+        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "running" });
+        await stream.ReadToEndAsync();
+
+        fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == LlmRole.Tool && m.Content == "running");
+    }
+
+    [Fact]
+    public void A_result_leads_with_the_line_of_its_outcome_class()
+    {
+        var proposal = new TheKrystalShip.Llm.Models.PendingConfirmation("h", "stop", "Ketchup", "Ketchup", "Stop it.", DateTimeOffset.MaxValue);
+
+        ToolHeadline.Lead("running", false, null).Should().Be("running");
+        ToolHeadline.Lead("no such server", true, null).Should().Be("Failed: nothing was done.\nno such server");
+        ToolHeadline.Lead("Stop it.", false, proposal)
+            .Should().Be("Proposed: waiting for the person to confirm; nothing has run yet.\nStop it.");
+        ToolHeadline.Lead("Set it.", false, proposal with { Kind = ConfirmationKinds.Edit })
+            .Should().Be("Edit prepared: not written until the person keeps it.\nSet it.");
+        ToolHeadline.Lead("Started it.", false, proposal with { Kind = ConfirmationKinds.Change })
+            .Should().Be("Done: the person can undo it.\nStarted it.");
     }
 
     [Fact]

@@ -259,7 +259,7 @@ public class LlmAgent : ILlmAgent
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
-                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome);
+                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments);
                     }
 
                     // A round whose every result says the turn is over, or one that holds a result that

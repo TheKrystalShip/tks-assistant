@@ -65,6 +65,15 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
     /// <summary>What a turn with nobody signed in is answered with.</summary>
     protected virtual string SignedOutMessage => "Nobody is signed in for this turn, so nothing was done.";
 
+    private const int SentLimit = 300;
+
+    // The arguments as the model wrote them, compact and clipped, so an error shows what it answers.
+    private static string Sent(JsonElement arguments)
+    {
+        var json = arguments.ValueKind == JsonValueKind.Undefined ? "{}" : Contracts.CanonicalJson.Write(arguments);
+        return json.Length <= SentLimit ? json : json[..SentLimit] + "…";
+    }
+
     /// <inheritdoc />
     public async ValueTask<PluginToolResult> ExecuteAsync(JsonElement arguments, PluginToolContext context)
     {
@@ -72,7 +81,7 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
             return PluginToolResult.Error(SignedOutMessage);
 
         if (!TryReadArguments(arguments, out var args, out var error))
-            return PluginToolResult.Error(error ?? $"The arguments of {Name} could not be read.");
+            return PluginToolResult.Error($"{error ?? $"The arguments of {Name} could not be read."} You sent: {Sent(arguments)}");
 
         try
         {

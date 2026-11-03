@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
@@ -23,6 +24,12 @@ namespace TheKrystalShip.Agent.Profiles;
 /// words asked of two different search tools are two different questions.
 /// </para>
 /// <para>
+/// <b>A third call of a tool with the same arguments is refused when the two before it failed.</b> A
+/// failure repeated unchanged is no information either, and a small model retries it until the limit.
+/// <see cref="Observe"/> records how each call ended; an identical call that succeeded, or left a
+/// proposal waiting, clears the count. The comparison is the one above.
+/// </para>
+/// <para>
 /// A call to a tool the profile does not declare, one of the harness's own, passes. Build one gate per
 /// turn: it holds the counts.
 /// </para>
@@ -34,7 +41,10 @@ public sealed partial class ProfileGate
     private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _made = new(StringComparer.Ordinal);
     private readonly object _lock = new();
+    private readonly Dictionary<string, int> _failures = new(StringComparer.Ordinal);
     private bool _acted;
+
+    private const int RepeatedFailures = 2;
 
     public ProfileGate(PluginProfile profile)
     {
@@ -74,10 +84,16 @@ public sealed partial class ProfileGate
 
         lock (_lock)
         {
+            if (_failures.GetValueOrDefault(Signature(call.Name.Name, call.Arguments)) >= RepeatedFailures)
+                return ToolGate.Refuse(
+                    $"Refused: you already made this exact {call.Name.Name} call {RepeatedFailures} times this message "
+                    + "and it failed each time. Do not retry it unchanged. Change the arguments, ask the "
+                    + "user, or say it could not be done.");
+
             string? signature = null;
             if (toolClass is ToolClasses.Search or ToolClasses.Fetch)
             {
-                signature = $"{call.Name.Name}\n{CanonicalJson.Write(call.Arguments, Fold)}";
+                signature = Signature(call.Name.Name, call.Arguments);
                 if (_made.Contains(signature))
                     return ToolGate.Refuse(
                         $"Refused: you already made this exact {Noun(toolClass).Singular} this message. "
@@ -98,10 +114,24 @@ public sealed partial class ProfileGate
 
     /// <summary>
     /// Records what a call came to, as its result is read: whether it failed, and whether it left a
-    /// proposal, an edit or a change waiting on the person.
+    /// proposal, an edit or a change waiting on the person. <paramref name="arguments"/>, when given, are the
+    /// ones the call was made with: a failure counts against the same call made again, and an answer that
+    /// succeeded, or left something waiting, clears that count.
     /// </summary>
-    public void Observe(string tool, bool isError, bool pending)
+    public void Observe(string tool, bool isError, bool pending, JsonElement? arguments = null)
     {
+        if (arguments is { } sent)
+        {
+            var signature = Signature(tool, sent);
+            lock (_lock)
+            {
+                if (isError && !pending)
+                    _failures[signature] = _failures.GetValueOrDefault(signature) + 1;
+                else
+                    _failures.Remove(signature);
+            }
+        }
+
         if (isError || !_classOf.TryGetValue(tool, out var toolClass))
             return;
 
@@ -115,6 +145,9 @@ public sealed partial class ProfileGate
             lock (_lock)
                 _acted = true;
     }
+
+    private static string Signature(string tool, JsonElement arguments) =>
+        $"{tool}\n{CanonicalJson.Write(arguments, Fold)}";
 
     private static string Over(string toolClass, int limit)
     {
