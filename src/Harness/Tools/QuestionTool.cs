@@ -51,6 +51,18 @@ internal static class QuestionTool
         return new ToolOutput(Summary(asked), Terminate: true, EndsTurn: true);
     }
 
+    private static readonly string[] QuestionFields = ["question", "header", "options", "multiple", "custom"];
+    private static readonly string[] OptionFields = ["label", "description"];
+
+    // A field the schema does not name is refused rather than ignored: "multi" read as nothing would send a
+    // single choice where the model meant several, and nobody would be told.
+    private static void Unknown(JsonElement item, string[] fields, string where, List<string> problems)
+    {
+        foreach (var property in item.EnumerateObject())
+            if (!fields.Contains(property.Name, StringComparer.Ordinal))
+                problems.Add($"{where} has a field \"{property.Name}\" ask_question does not take; its fields are {string.Join(", ", fields)}");
+    }
+
     private static List<AskedQuestion> Read(JsonElement arguments, List<string> problems)
     {
         var asked = new List<AskedQuestion>();
@@ -75,6 +87,7 @@ internal static class QuestionTool
                 continue;
             }
 
+            Unknown(item, QuestionFields, $"question {index}", problems);
             var text = Text(item, "question");
             var header = Text(item, "header");
             if (text.Length == 0)
@@ -126,6 +139,8 @@ internal static class QuestionTool
             if (!seen.Add(label))
                 problems.Add($"question {index} lists the option \"{label}\" twice");
 
+            if (entry.ValueKind == JsonValueKind.Object)
+                Unknown(entry, OptionFields, $"option {position} of question {index}", problems);
             var description = entry.ValueKind == JsonValueKind.Object ? Text(entry, "description") : null;
             options.Add(new QuestionOption { Label = label, Description = string.IsNullOrEmpty(description) ? null : description });
         }

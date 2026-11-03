@@ -117,4 +117,61 @@ public class ClaimGuardTests
             error.Problems.Should().ContainSingle().Which.Should().Contain("'bad'").And.Contain(reason);
         }
     }
+
+    // ---- a claim of acting, on a turn whose call failed ----------------------------------------
+
+    private static PluginProfile Acting() =>
+        Profiles.Kgsm(Profiles.Tool("add_mod", ToolClasses.Reversible)) with
+        {
+            Guards = new ProfileGuards
+            {
+                FabricatedFigures = false,
+                ActionClaims = new ActionClaimGuard
+                {
+                    CompletedVerbs = ["added"],
+                    OfferedVerbs = ["add"],
+                    Correction = "\n\nCorrection: nothing was changed.",
+                    RetryNotice = "\n\n(Correction: doing it properly now.)\n\n",
+                },
+            },
+        };
+
+    [Fact]
+    public async Task A_claim_after_a_call_that_failed_is_sent_back_as_on_a_turn_that_called_nothing()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Acting());
+        fx.Scheduler.Enqueue(
+            Steps.Call(("add_mod", """{"name":"guns"}""")),
+            Steps.Say("I've added the mod."),
+            Steps.Say("I've added the mod."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "add the guns mod");
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!,
+            new ToolResultPost { Text = "Nothing was changed: no such mod.", IsError = true });
+        var frames = await stream.ReadToEndAsync();
+
+        fx.Scheduler.Requests.Should().HaveCount(3, "the claim is sent back once");
+        frames.Last().Str("text").Should().EndWith("Correction: nothing was changed.");
+    }
+
+    [Fact]
+    public async Task A_claim_after_a_call_that_proposed_nothing_is_sent_back()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Acting());
+        fx.Scheduler.Enqueue(
+            Steps.Call(("add_mod", """{"name":"guns"}""")),
+            Steps.Say("I've added the mod."),
+            Steps.Say("I've added the mod."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "add the guns mod");
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!,
+            new ToolResultPost { Text = "Nothing was changed yet. Ask the person which Mod IDs." });
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Last().Str("text").Should().EndWith("Correction: nothing was changed.");
+    }
 }

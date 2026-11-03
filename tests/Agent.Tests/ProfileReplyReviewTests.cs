@@ -159,6 +159,10 @@ public sealed class ProfileReplyReviewTests
         review("I've stopped it.").WantsRetry.Should().BeTrue();
 
         gate.Evaluate(LlmToolCall.Create(new Tool("stop_server")));
+        gate.Observe("stop_server", isError: true, pending: false);
+        ProfileReplyReview.Create(profile, "stop it", gate)("I've stopped it.").WantsRetry.Should().BeTrue("a call that failed backs no claim");
+
+        gate.Observe("stop_server", isError: false, pending: true);
         ProfileReplyReview.Create(profile, "stop it", gate)("I've stopped it.").Should().Be(ReplyReview.Accept);
     }
 

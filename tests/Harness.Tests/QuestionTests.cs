@@ -212,6 +212,10 @@ public class QuestionTests
     [InlineData("""{"questions":[Q,Q,Q,Q,Q]}""", "there are 5 questions; ask 1 to 4")]
     [InlineData("""{"questions":[O1]}""", "question 1 has 1 options; give 2 to 6")]
     [InlineData("""{"questions":[O7]}""", "question 1 has 7 options; give 2 to 6")]
+    [InlineData("""{"questions":[{"question":"Which?","multi":true,"options":[{"label":"a"},{"label":"b"}]}]}""",
+        "question 1 has a field \"multi\" ask_question does not take; its fields are question, header, options, multiple, custom")]
+    [InlineData("""{"questions":[{"question":"Which?","options":[{"label":"a","hint":"x"},{"label":"b"}]}]}""",
+        "option 1 of question 1 has a field \"hint\" ask_question does not take; its fields are label, description")]
     public async Task A_set_out_of_bounds_is_refused_with_a_message_the_model_can_act_on(string template, string expected)
     {
         var arguments = template

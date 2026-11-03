@@ -113,20 +113,24 @@ public sealed class ProfileGateTests
     }
 
     [Fact]
-    public void Acted_IsTrueOnceAStagedOrWriteCallIsLetThrough()
+    public void Acted_IsTrueOnlyOnceACallSucceedsAndLeavesSomethingWaiting()
     {
-        var gate = Gate((ToolClasses.Staged, 0));
+        var gate = new ProfileGate(TestProfile.Sample());
 
-        gate.Evaluate(Call("get_status")).Allowed.Should().BeTrue();
-        gate.Evaluate(Call("search_docs", "x")).Allowed.Should().BeTrue();
-        gate.Acted.Should().BeFalse();
+        gate.Evaluate(Call("stop_server", "x")).Allowed.Should().BeTrue();
+        gate.Acted.Should().BeFalse("a call let through has not acted until its result says so");
 
-        gate.Evaluate(Call("stop_server", "x")).Allowed.Should().BeFalse();
-        gate.Acted.Should().BeFalse("a refused call acted on nothing");
+        gate.Observe("stop_server", isError: true, pending: false);
+        gate.Acted.Should().BeFalse("a call that failed acted on nothing");
 
-        var open = new ProfileGate(TestProfile.Sample());
-        open.Evaluate(Call("stop_server", "x"));
-        open.Acted.Should().BeTrue();
+        gate.Observe("stop_server", isError: false, pending: false);
+        gate.Acted.Should().BeFalse("a call that proposed nothing acted on nothing");
+
+        gate.Observe("get_status", isError: false, pending: true);
+        gate.Acted.Should().BeFalse("a read never acts");
+
+        gate.Observe("stop_server", isError: false, pending: true);
+        gate.Acted.Should().BeTrue();
     }
 
     [Fact]

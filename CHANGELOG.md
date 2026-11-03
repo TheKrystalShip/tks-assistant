@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.24.0
+
+- **A claim of acting is checked against what the turn's calls came to**, not against which calls were let
+  through. A turn acted only when a staged, reversible or write call succeeded and left a proposal, an edit or
+  a change waiting (a write call, by succeeding): a call that failed, or that answered without proposing or
+  changing anything, backs no "I've added it". `ProfileGate.Observe(tool, isError, pending)` records each result,
+  in `TheKrystalShip.Agent` 4.8.0.
+- **`ask_question` refuses a field it does not take**, on a question or an option, naming the fields it does:
+  a `multi` read as nothing sent a single choice where the model meant several.
+
 ## TheKrystalShip.Agent.Contracts 1.20.0
 
 - `ReservedToolNames`: the names a plugin's tool may not take, one list the harness refuses a profile by and the

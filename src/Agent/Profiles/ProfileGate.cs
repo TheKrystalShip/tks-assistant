@@ -48,9 +48,11 @@ public sealed partial class ProfileGate
     public Func<LlmToolCall, ToolGate> Gate => Evaluate;
 
     /// <summary>
-    /// Whether the turn has had a call of a staged or write tool let through. Read by the unbacked-action
-    /// check, which speaks only on a turn that acted on nothing; a call let through that then failed
-    /// still counts, which can only make that check quieter.
+    /// Whether a call of the turn acted: a staged, reversible or write tool that succeeded and left a
+    /// proposal, an edit or a change waiting on the person, or a write tool that succeeded. Read by the
+    /// unbacked-action check, which speaks only on a turn that acted on nothing. A call that failed, or that
+    /// answered without proposing or changing anything, acted on nothing, and a reply claiming it did is
+    /// the false claim the check exists for.
     /// </summary>
     public bool Acted
     {
@@ -90,11 +92,28 @@ public sealed partial class ProfileGate
             _counts[toolClass] = count + 1;
             if (signature is not null)
                 _made.Add(signature);
-            if (toolClass is ToolClasses.Staged or ToolClasses.Write or ToolClasses.Reversible)
-                _acted = true;
-
             return ToolGate.Allow;
         }
+    }
+
+    /// <summary>
+    /// Records what a call came to, as its result is read: whether it failed, and whether it left a
+    /// proposal, an edit or a change waiting on the person.
+    /// </summary>
+    public void Observe(string tool, bool isError, bool pending)
+    {
+        if (isError || !_classOf.TryGetValue(tool, out var toolClass))
+            return;
+
+        bool acted = toolClass switch
+        {
+            ToolClasses.Staged or ToolClasses.Reversible => pending,
+            ToolClasses.Write => true,
+            _ => false,
+        };
+        if (acted)
+            lock (_lock)
+                _acted = true;
     }
 
     private static string Over(string toolClass, int limit)
