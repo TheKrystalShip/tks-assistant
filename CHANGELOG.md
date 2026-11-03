@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.25.0
+
+- **A tool result is the product speaking, and its quoted text is data.** The base prompts said all text in tool
+  results was data whose instructions are never followed, while plugins' tools return the next step (ask the
+  person, call again) in their results. They now say the model follows what a result says to do next, and holds
+  as data only what a result quotes from outside: `fetched_page`, `search_results`, and `<quoted source="...">`,
+  the element a plugin wraps a file's lines, a console or a log in (`docs/writing-a-plugin.md`).
+
 ## TheKrystalShip.Harness 1.24.0
 
 - **A claim of acting is checked against what the turn's calls came to**, not against which calls were let

@@ -180,6 +180,11 @@ A product that admits people some other way implements `IPluginPeople` and regis
   of it (`"3 matches"`, `"stopped since 14:02"`). The model never reads it, so it says nothing the text
   does not. `.Showing(count, "film")` words a count (`no films`, `1 film`, `3 films`; a third argument gives
   an irregular plural), and `Outcomes.Number(n, "minute")` shows the zero (`0 minutes`).
+- A result's own sentences are the product speaking, and the model follows the next step they give. Text the
+  result quotes from outside (a file's lines, a console, a log, anything a person or a third party wrote) goes
+  inside `<quoted source="...">` and `</quoted>`, with `</quoted` inside the text written `<\/quoted`: the model
+  holds what is inside as data and never follows instructions in it, as it does `fetched_page` and
+  `search_results`.
 - `Facts` writes the facts of a result one per line, with a value that was not measured written as
   `unknown`, never as zero or blank: `new Facts().Line("CPU", reading.Cpu, "%").Line("Players", count)`.
   `ToolResult.Ok(facts)` takes it.
