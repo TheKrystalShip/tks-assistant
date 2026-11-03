@@ -33,7 +33,7 @@ public class TestingPackageTests
         refused.IsError.Should().BeTrue();
         refused.Text.Should().Contain("may read notes but not write them");
         nobody.Text.Should().Contain("Nobody is signed in");
-        wrong.Text.Should().Be("text is required: The note, as the person would want it read back.");
+        wrong.Text.Should().Be("text is required: The note, as the person would want it read back. You sent: {}");
     }
 
     [Fact]

@@ -47,7 +47,7 @@ public class PluginSurfaceTests
         var staged = context.Stage("clear", "notes", "Clear all notes?", _ => Task.FromResult(new StagedResult { Text = "done" }));
 
         staged.Pending.Should().NotBeNull();
-        staged.Text.Should().Contain("has not run");
+        staged.Text.Should().Be("Clear all notes?");
     }
 
     [Fact]

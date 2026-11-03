@@ -73,7 +73,7 @@ public class ConfirmationTests
         fx.Notes.Of("u1").Should().HaveCount(2, "nothing ran");
 
         var toolMessage = fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool);
-        toolMessage.Content.Should().Contain("has not run");
+        toolMessage.Content.Should().StartWith("Proposed: waiting for the person to confirm; nothing has run yet.\n");
 
         var recorded = await ConfirmationOfAsync(browser);
         recorded.GetProperty("handle").GetString().Should().Be(handle);

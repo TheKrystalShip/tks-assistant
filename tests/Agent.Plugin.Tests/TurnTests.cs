@@ -130,7 +130,7 @@ public class TurnTests
 
         var result = frames.Single(f => f.Event == "tool.result");
         result.Data.GetProperty("isError").GetBoolean().Should().BeTrue();
-        result.Str("summary").Should().Be("The explode tool failed unexpectedly.");
+        result.Str("summary").Should().Be("Failed: nothing was done.\nThe explode tool failed unexpectedly.");
         frames.Last().Event.Should().Be("done");
         fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == LlmRole.Tool).Content
             .Should().Contain("explode").And.NotContain("secret detail");

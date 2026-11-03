@@ -42,7 +42,7 @@ public class ToolQuestionTests
     {
         var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("install_mod", ToolClasses.Staged)));
-        fx.Scheduler.Enqueue(Steps.Call(("install_mod", Arguments)), Steps.Say("This must never be written."));
+        fx.Scheduler.Enqueue(Steps.Call(("install_mod", Arguments)));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
@@ -83,7 +83,7 @@ public class ToolQuestionTests
         called.Str("tool").Should().Be("install_mod");
         called.Data.GetProperty("arguments").GetRawText().Should().Be(Arguments);
         called.Data.GetProperty("answers")[0].GetProperty("labels")[0].GetString().Should().Be("Mod 2");
-        called.Data.GetProperty("resume").GetProperty("mod").GetString().Should().Be("Mod 1");
+        called.Data.GetProperty("resume").GetProperty("Mod").GetString().Should().Be("Mod 1");
         before.Select(f => f.Type).Should().Contain("tool.started");
         fx.Scheduler.Requests.Should().HaveCount(1, "the model is asked only after the tool answered");
 
@@ -95,7 +95,7 @@ public class ToolQuestionTests
         frames.Select(f => f.Type).Should().ContainInOrder("tool.success", "text.delta", "turn.final");
         frames.Last().Str("text").Should().Be("Installed Mod 2.");
         var messages = fx.Scheduler.Requests.Last().Messages;
-        messages.Single(m => m.ToolCalls is { Count: > 0 } && m.ToolCalls[0].Name.Name == "install_mod")
+        messages.Last(m => m.ToolCalls is { Count: > 0 } && m.ToolCalls[0].Name.Name == "install_mod")
             .ToolCalls![0].Arguments.GetRawText().Should().Be(Arguments);
         messages.Last(m => m.Role == LlmRole.Tool).Content
             .Should().StartWith("Answers: Mod: Mod 2\nThe install_mod tool took these answers and returned:\nQueued Mod 2.");

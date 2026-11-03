@@ -2258,6 +2258,36 @@
         },
         "description": "The domain words of the unbacked-action check: a reply that says the assistant did something, on a turn that staged and ran nothing, is sent back once and then corrected. The shapes of a claim are the harness\u0027s; the verbs are the plugin\u0027s, because a game server is stopped and a film is paused."
       },
+      "AskedQuestion": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "The question, complete and specific."
+          },
+          "header": {
+            "type": "string",
+            "description": "A short label for the question, for a tab or a chip and for the rendered answer; absent when the question is short enough to stand in for it.",
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionOption"
+            },
+            "description": "The choices, two to six, the recommended one first."
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "Whether the person may pick more than one option."
+          },
+          "custom": {
+            "type": "boolean",
+            "description": "Whether the person may answer in their own words instead of, or as well as, picking."
+          }
+        },
+        "description": "One question the model put to the person."
+      },
       "AttachmentInfo": {
         "type": "object",
         "properties": {
@@ -3849,7 +3879,7 @@
           },
           "callId": {
             "type": "string",
-            "description": "The \u0060ask_question\u0060 call that asked them."
+            "description": "The \u0060ask_question\u0060 call, or the plugin tool\u0027s call, that asked them."
           },
           "questions": {
             "type": "array",
@@ -3902,7 +3932,22 @@
             "format": "int64"
           }
         },
-        "description": "\u0060question\u0060 \u2014 the model asked the person one to four questions. The turn ends after the call\u0027s \u0060tool.success\u0060 with its normal \u0060turn.final\u0060, which holds no reply text; the answer is the person\u0027s next message."
+        "description": "\u0060question\u0060 \u2014 the model, or one of the plugin\u0027s tools, asked the person one to four questions. The turn ends after the call\u0027s \u0060tool.success\u0060 with its normal \u0060turn.final\u0060, which holds no reply text; the answer is the person\u0027s next message. Answers to a tool\u0027s question go to that tool (IReadOnlyList\u0026lt;QuestionAnswer\u0026gt;? ToolCalledFrame.Answers), not through the model."
+      },
+      "QuestionOption": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "The choice, a few words. It is also what the answer names it by."
+          },
+          "description": {
+            "type": "string",
+            "description": "What picking it means; absent when the label says it.",
+            "nullable": true
+          }
+        },
+        "description": "One choice of a question."
       },
       "ReviewConversation": {
         "type": "object",
@@ -4777,6 +4822,27 @@
         },
         "description": "\u0060thinking.delta\u0060 \u2014 one slice of the model\u0027s reasoning."
       },
+      "ToolAsk": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskedQuestion"
+            },
+            "description": "The questions, within the bounds of \u0060ask_question\u0060: one to four, each with two to six options."
+          },
+          "resume": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "A question a plugin\u0027s tool puts to the person instead of a result, sent in ToolAsk? ToolResultPost.Ask. The harness sends IReadOnlyList\u0026lt;AskedQuestion\u0026gt; ToolAsk.Questions as a \u0060question\u0060 frame, ends the turn, and keeps JsonElement? ToolAsk.Resume with the call in the conversation. The person\u0027s answers reach the tool in the next turn as a \u0060tool.called\u0060 frame carrying both."
+      },
       "ToolCalledFrame": {
         "type": "object",
         "properties": {
@@ -4794,6 +4860,39 @@
             "type": "string"
           },
           "arguments": {},
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "header": {
+                  "type": "string",
+                  "description": "The question\u0027s header; absent when it had none.",
+                  "nullable": true
+                },
+                "question": {
+                  "type": "string",
+                  "description": "The question\u0027s text. The answer is named by string? QuestionAnswer.Header when there is one, else by this."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The labels of the options they picked, in the order the options were shown."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "What they wrote in their own words; absent when they wrote nothing.",
+                  "nullable": true
+                }
+              },
+              "description": "The person\u0027s answer to one question, in the next turn\u0027s request."
+            },
+            "description": "The person\u0027s answers to a question this tool asked (ToolAsk); present only on the call that delivers them. The plugin then runs the tool\u0027s answer handler, not the tool, with JsonElement? ToolCalledFrame.Resume. arguments are those of the call that asked.",
+            "nullable": true
+          },
+          "resume": {},
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -5027,6 +5126,15 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PendingConfirmation"
+              }
+            ],
+            "nullable": true
+          },
+          "ask": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ToolAsk"
               }
             ],
             "nullable": true
