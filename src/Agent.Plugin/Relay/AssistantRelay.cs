@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
 using TheKrystalShip.Agent.Contracts;
@@ -33,6 +34,7 @@ internal sealed class AssistantRelay(
     IEnumerable<IPluginReviewAccess> reviewAccess,
     IEnumerable<IPluginTool> tools,
     TimeProvider clock,
+    IOptions<AssistantPluginOptions> pluginOptions,
     ILogger<AssistantRelay> logger)
 {
     private const string DefaultConversation = "default";
@@ -125,6 +127,13 @@ internal sealed class AssistantRelay(
 
         if (await SignedInAsync(http) is not { } person)
             return;
+
+        if (match.Capability is { } capability && !PluginCapabilities.Allows(pluginOptions.Value, person, capability))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status403Forbidden, "You may not do that here.", HarnessErrors.Forbidden);
+            return;
+        }
 
         if (match.PathFor(person.Subject) is not { } path)
         {

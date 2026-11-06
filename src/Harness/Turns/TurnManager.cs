@@ -10,6 +10,7 @@ using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
+using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
@@ -61,6 +62,9 @@ internal sealed class TurnManager : IDisposable
     private readonly UsageLedger _usage;
     private readonly PersonEvents _events;
     private readonly SpeechService _speech;
+    private readonly ImageService _images;
+    private readonly IImageStore _imageStore;
+    private readonly ILlmImageInput _imageInput;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
 
@@ -83,10 +87,16 @@ internal sealed class TurnManager : IDisposable
         UsageLedger usage,
         PersonEvents events,
         SpeechService speech,
+        ImageService images,
+        IImageStore imageStore,
+        ILlmImageInput imageInput,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger)
     {
         _speech = speech;
+        _images = images;
+        _imageStore = imageStore;
+        _imageInput = imageInput;
         _events = events;
         _options = options.Value;
         _agent = agent;
@@ -331,7 +341,11 @@ internal sealed class TurnManager : IDisposable
             registered.Profile.Skills, SkillTools.LoadedIn(replayed),
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.DescribeForSkill(allowed) : null);
         var baseTools = new BaseToolHost(
-            turn.Plugin, request.Person.Subject, request.ConversationId, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options, turn.Publish);
+            turn.Plugin, request.Person.Subject, request.ConversationId, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options,
+            _images, _imageStore, _imageInput,
+            new ImageContext(turn.Plugin, request.Person.Subject, request.ConversationId, request.Person.DisplayName),
+            request.Capabilities?.Contains(HarnessCapabilities.Images, StringComparer.Ordinal) == true,
+            turn.Publish);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;

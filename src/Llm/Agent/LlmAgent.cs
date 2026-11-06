@@ -266,6 +266,11 @@ public class LlmAgent : ILlmAgent
                             outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments);
                     }
 
+                    // Pictures a tool hands the model stand in one message after the round's results.
+                    var shown = outputs.Where(o => o.Images is { Count: > 0 }).SelectMany(o => o.Images!).ToList();
+                    if (shown.Count > 0)
+                        working.Add(LlmMessage.User(ToolImagesNote, shown));
+
                     // A round whose every result says the turn is over, or one that holds a result that
                     // hands the turn to the person, ends it here: the tools' results
                     // are the answer, and the reply is whatever was written beside them.
@@ -670,7 +675,7 @@ public class LlmAgent : ILlmAgent
                 output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
-                Outcome: output.Outcome, Question: output.Question);
+                Outcome: output.Outcome, Question: output.Question, Images: output.Images);
         }));
     }
 
@@ -746,6 +751,9 @@ public class LlmAgent : ILlmAgent
         }
     }
 
+    /// <summary>The words that open the message carrying the pictures a tool handed the model.</summary>
+    internal const string ToolImagesNote = "[The tool attached the pictures it described. They are shown to you here, for this turn only.]";
+
     /// <summary>One tool call's raw output and how long the dispatch took.</summary>
     // Output = the model-facing summary; Data = the dispatcher's optional surface card
     // (ToolOutput.Data) and Outcome its line for a surface, index-aligned to its call by Task.WhenAll's
@@ -753,7 +761,7 @@ public class LlmAgent : ILlmAgent
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
-        ToolQuestion? Question = null);
+        ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null);
 
     /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
     private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)

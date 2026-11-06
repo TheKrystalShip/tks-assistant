@@ -64,11 +64,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     {
         var value = options.Value;
 
-        // A configured path wins; otherwise default beside the host binary so the store always has a
-        // home (the deployed Service points this at its state dir via Conversation:DatabasePath).
-        _databasePath = string.IsNullOrWhiteSpace(value.DatabasePath)
-            ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
-            : value.DatabasePath;
+        _databasePath = DatabasePathOf(value);
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(_databasePath));
         if (!string.IsNullOrEmpty(directory))
@@ -83,6 +79,16 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
 
         Initialize();
     }
+
+    /// <summary>
+    /// The file the stores share. A configured path wins; otherwise it is beside the host binary so the
+    /// stores always have a home (the deployed service points this at its state directory via
+    /// <c>Conversation:DatabasePath</c>).
+    /// </summary>
+    internal static string DatabasePathOf(ConversationOptions options) =>
+        string.IsNullOrWhiteSpace(options.DatabasePath)
+            ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
+            : options.DatabasePath;
 
     private void Initialize()
     {

@@ -46,8 +46,13 @@ public class ProfileRegistrationTests
         routes.Select(r => r.Template).Should().NotContain(t =>
             t.Contains("/confirmations/") || t.EndsWith("/changes", StringComparison.Ordinal) || t.StartsWith("/review", StringComparison.Ordinal)
             || t.StartsWith("/turns", StringComparison.Ordinal) || t == "/people/{subject}/events" || t.StartsWith("/profiles", StringComparison.Ordinal));
-        routes.Single(r => r.Template == "/people/{subject}/conversations/{id}/attachments/{attachmentId}").Download.Should().BeTrue();
-        routes.Where(r => r.Template != "/people/{subject}/conversations/{id}/attachments/{attachmentId}").Should().OnlyContain(r => !r.Download);
+        string[] files =
+        [
+            "/people/{subject}/conversations/{id}/attachments/{attachmentId}",
+            "/people/{subject}/conversations/{id}/images/{imageId}",
+        ];
+        routes.Where(r => files.Contains(r.Template)).Should().HaveCount(2).And.OnlyContain(r => r.Download);
+        routes.Where(r => !files.Contains(r.Template)).Should().OnlyContain(r => !r.Download);
     }
 
     [Fact]

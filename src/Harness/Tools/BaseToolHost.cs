@@ -4,6 +4,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Fetch;
+using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Llm.Conversation;
@@ -29,7 +30,14 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly DeferredTools _deferred;
     private readonly HarnessOptions _options;
     private readonly Func<HarnessFrame, long> _publish;
+    private readonly ImageService _images;
+    private readonly IImageStore _imageStore;
+    private readonly ILlmImageInput _imageInput;
+    private readonly ImageContext _imageContext;
+    private readonly bool _mayDraw;
 
+    /// <param name="imageContext">Whose pictures the turn's image tools draw and show, and for which conversation.</param>
+    /// <param name="mayDraw">Whether the plugin vouched that this person may draw pictures.</param>
     /// <param name="publish">Writes a frame to the turn's stream and returns its number, or 0 when the stream accepts no more.</param>
     /// <param name="plugin">The plugin the turn belongs to; recorded on every memory the turn writes.</param>
     /// <param name="subject">The person the turn is for; the owner of the memory the tools touch.</param>
@@ -45,8 +53,18 @@ internal sealed class BaseToolHost : IToolDispatcher
         SkillTools skills,
         DeferredTools deferred,
         HarnessOptions options,
+        ImageService images,
+        IImageStore imageStore,
+        ILlmImageInput imageInput,
+        ImageContext imageContext,
+        bool mayDraw,
         Func<HarnessFrame, long> publish)
     {
+        _images = images;
+        _imageStore = imageStore;
+        _imageInput = imageInput;
+        _imageContext = imageContext;
+        _mayDraw = mayDraw;
         _publish = publish;
         _search = search;
         _subject = subject;
@@ -62,6 +80,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     public static bool Handles(Tool tool) =>
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.FetchUrl
             or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
+            or BaseTools.GenerateImage or BaseTools.ViewImage
         || tool == SkillTools.Tool;
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -87,6 +106,13 @@ internal sealed class BaseToolHost : IToolDispatcher
             case BaseTools.AskQuestion:
                 return QuestionTool.Ask(
                     call, asked => _publish(new QuestionFrame { CallId = call.Id ?? "", Questions = asked }) > 0);
+
+            case BaseTools.GenerateImage:
+                return await ImageTools.GenerateAsync(
+                    call, _images, _imageContext, _mayDraw, frame => _publish(frame), cancellationToken);
+
+            case BaseTools.ViewImage:
+                return await ImageTools.ViewAsync(call, _imageStore, _imageInput, _imageContext, cancellationToken);
 
             case BaseTools.ToolSearch:
                 return _deferred.Search(call.GetString("query"), _options.ToolSearchResults);

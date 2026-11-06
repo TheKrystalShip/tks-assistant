@@ -61,6 +61,19 @@ public sealed class ModelContextProjectionTests
         messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).Should().Contain("ASKED");
     }
 
+    [Theory]
+    [InlineData("generate_image")]
+    [InlineData("view_image")]
+    public void APictureToolsResult_ReplaysVerbatimEvenPastTheReplayCap(string tool)
+    {
+        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call(tool, "Generated: image img_1; seed: 42")).ToArray();
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(messages, Turn(calls), attributeSpeakers: false);
+
+        messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).Should().Contain("Generated: image img_1; seed: 42");
+    }
+
     [Fact]
     public void ASkillCall_PastTheReplayCap_StillReplays()
     {

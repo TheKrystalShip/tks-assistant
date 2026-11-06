@@ -217,6 +217,60 @@ internal sealed record ProposalStagedWire : BrowserFrame
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
+/// <summary><c>image.queued</c>: a picture job waits; <see cref="Place"/> 1 is the next to run.</summary>
+internal sealed record ImageQueuedWire : BrowserFrame
+{
+    public override string Type => FrameTypes.ImageQueued;
+    public string ImageId { get; set; } = "";
+    public string ConversationId { get; set; } = "";
+    public int Place { get; set; }
+}
+
+/// <summary><c>image.progress</c>: a picture job has the card; step 0 is the models loading.</summary>
+internal sealed record ImageProgressWire : BrowserFrame
+{
+    public override string Type => FrameTypes.ImageProgress;
+    public string ImageId { get; set; } = "";
+    public string ConversationId { get; set; } = "";
+    public int Step { get; set; }
+    public int Of { get; set; }
+}
+
+/// <summary><c>image.ready</c>: the picture is drawn; its bytes are at the conversation's image route.</summary>
+internal sealed record ImageReadyWire : BrowserFrame
+{
+    public override string Type => FrameTypes.ImageReady;
+    public string ImageId { get; set; } = "";
+    public string ConversationId { get; set; } = "";
+    public ConversationImage Image { get; set; } = new();
+}
+
+/// <summary><c>image.failed</c>: a picture job produced no picture.</summary>
+internal sealed record ImageFailedWire : BrowserFrame
+{
+    public override string Type => FrameTypes.ImageFailed;
+    public string ImageId { get; set; } = "";
+    public string ConversationId { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public string Message { get; set; } = "";
+}
+
+/// <summary><c>image.kept</c>: a picture was kept, on this surface or another.</summary>
+internal sealed record ImageKeptWire : BrowserFrame
+{
+    public override string Type => FrameTypes.ImageKept;
+    public string ImageId { get; set; } = "";
+    public string ConversationId { get; set; } = "";
+}
+
+/// <summary><c>image.discarded</c>: a picture was deleted, by the person or when its time ran out.</summary>
+internal sealed record ImageDiscardedWire : BrowserFrame
+{
+    public override string Type => FrameTypes.ImageDiscarded;
+    public string ImageId { get; set; } = "";
+    public string ConversationId { get; set; } = "";
+}
+
 internal sealed record ProposalRunningWire : BrowserFrame
 {
     public override string Type => "proposal.running";
@@ -368,6 +422,12 @@ internal sealed record SkillList
 [JsonSerializable(typeof(ConversationUpdatedWire))]
 [JsonSerializable(typeof(ConversationDeletedWire))]
 [JsonSerializable(typeof(ConversationSwitchesWire))]
+[JsonSerializable(typeof(ImageQueuedWire))]
+[JsonSerializable(typeof(ImageProgressWire))]
+[JsonSerializable(typeof(ImageReadyWire))]
+[JsonSerializable(typeof(ImageFailedWire))]
+[JsonSerializable(typeof(ImageKeptWire))]
+[JsonSerializable(typeof(ImageDiscardedWire))]
 [JsonSerializable(typeof(ProposalStagedWire))]
 [JsonSerializable(typeof(ProposalRunningWire))]
 [JsonSerializable(typeof(ProposalResolvedWire))]

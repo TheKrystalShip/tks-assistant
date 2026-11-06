@@ -3,6 +3,35 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.27.0, TheKrystalShip.Llm 4.25.0, TheKrystalShip.Agent.Contracts 1.22.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.35
+
+- **The assistant draws.** `generate_image` is a base tool of every plugin's assistant, offered when `Images:SocketPath`
+  names the image daemon's socket (the service unit sets it). The model gives a prompt and may give a preset, an
+  aspect and a seed; one validator (`ImageJobRules` in `TheKrystalShip.Vision`) holds the model's job and the
+  form's to the preset the daemon lists. The result opens `Generated:` or `Failed:`, states the job as it ran
+  (prompt, preset, seed, size, steps, cfg) and names the picture, and replays verbatim with its call, so a
+  follow-up works from those figures. `view_image` shows the model a picture it drew, for that turn only, through
+  a new `ToolOutput.Images`, which the loop puts in a message of its own after the round's results.
+- **A picture is kept with the conversation.** The `images` table of the conversation database (`IImageStore`,
+  `SqliteImageStore`) holds the bytes, the job and the person's choice: undecided until `POST .../keep` or
+  `.../discard`; a discard deletes at once, and an undecided picture is removed after `Images:UndecidedRetention`
+  (30 days) by a sweep that reads the harness's clock. Routes list, read (`private, immutable`), keep and discard a
+  picture, and a branch holds its source's pictures.
+- **The person's form.** `POST /people/{subject}/images` runs a job in the background (`202`, `409` when the person's
+  share of jobs is running, `503` with no daemon), `DELETE .../images/{imageId}` withdraws it, and
+  `GET .../images/presets` carries what a form is built from. A finished job is recorded as a turn whose one call is
+  `generate_image`, so the thread and the model's replay see it as the call it is.
+- **Frames** `image.queued`, `image.progress`, `image.ready`, `image.failed` (on the turn's stream when the model
+  drew, on the person's event stream when the form did) and `image.kept`, `image.discarded` (the person's event
+  stream), relayed to the browser by `TheKrystalShip.Agent.Plugin`.
+- **Who may draw is the plugin's sign-in.** A turn request carries `capabilities`, and a harness route marks the
+  capability a plugin must hold for a person before it relays the route (`PersonRoute.Capability`). The plugin takes
+  it from `AssistantPluginOptions.ImagesAction`: blank is every signed-in person, an action id is the people whose
+  token lists it. The harness refuses `generate_image` to a turn without the capability, naming the permission in
+  words. The reserved tool names gain `generate_image` and `view_image`.
+- `docs/harness-protocol.md` §13 and `docs/wire-contract.md` §2.3 describe the pictures;
+  `docs/harness-openapi.json` is regenerated.
+
 ## TheKrystalShip.Harness 1.26.0, TheKrystalShip.Agent 4.9.0, TheKrystalShip.Llm 4.24.0
 
 - **A plugin's tool asks the person, and the answer goes back to the tool.** A tool result may be a question

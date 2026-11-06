@@ -75,7 +75,7 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | Route | Purpose |
 |---|---|
 | `GET /health` | open; `200` while the harness is up |
-| `GET /status` | the backend, the scheduler, the registered profiles, per-plugin usage and the speech daemon (§13) |
+| `GET /status` | the backend, the scheduler, the registered profiles, per-plugin usage and the speech daemon (§14) |
 | `PUT /profiles/{plugin}` | register the plugin's profile; answers `{ hash, personRoutes }` |
 | `POST /turns` | open a turn; answers its event stream |
 | `GET /turns/{turnId}/events?after=<seq>` | reattach to a turn's stream and replay what was missed |
@@ -104,6 +104,14 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `GET /attachments/limits` | what a message may carry (§9.4) |
 | `POST /people/{subject}/attachments?name=<name>` | upload a file a person attaches; answers what it was taken as |
 | `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}` | an attachment a turn of the conversation carried |
+| `GET /people/{subject}/images/presets` | the presets a picture may be drawn in and the bounds of a job (§13) |
+| `POST /people/{subject}/images` | submit a picture job; `202` with its `imageId` (§13) |
+| `DELETE /people/{subject}/images/{imageId}` | withdraw a job that has not drawn its picture; `204` |
+| `GET /people/{subject}/conversations/{id}/images` | the pictures a conversation still holds |
+| `GET /people/{subject}/conversations/{id}/images/{imageId}` | a picture, as its bytes |
+| `POST /people/{subject}/conversations/{id}/images/{imageId}/keep` | keep a picture with the conversation; `204` |
+| `POST /people/{subject}/conversations/{id}/images/{imageId}/discard` | delete a picture at once; `204` |
+| `GET /review/people/{subject}/conversations/{id}/images/{imageId}` | a picture of a conversation under review, as its bytes |
 | `GET /people/{subject}/memories` | a person's memories, from every plugin (§10) |
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
@@ -119,20 +127,20 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 ### 2.1 Routes a person may reach
 
 The harness marks each route a person may reach through a plugin's site, in the endpoint's metadata, and
-publishes them (`method`, `template`, and `download` for a route that answers a file) as `personRoutes` in
-the answer to every registration. A plugin relays a marked route for the person it signed in and for no
+publishes them (`method`, `template`, `download` for a route that answers a file, and `capability` for a route
+the plugin relays only to a person it vouches for, §13) as `personRoutes` in the answer to every registration. A plugin relays a marked route for the person it signed in and for no
 other: the site's path is the template without its leading `/people/{subject}`, the harness is called with
 the verified subject in that place, and a route that is not marked is `404` at the plugin. A marked route
 reads the person from its path alone, so nothing a caller writes in a body or a query can name another
 one. The marked routes are the conversations (list, start, read, hide, branches, feedback, compact), the
-attachments (upload, read, limits), the memories (list, write, forget, limits) and `GET /commands`; the
+attachments (upload, read, limits), the pictures (presets, submit, withdraw, list, read, keep, discard), the memories (list, write, forget, limits) and `GET /commands`; the
 confirmation record, the held changes, the person's event stream and turns, review, the profile, turns and
 tool routes, speech and `POST /commands/{name}` are the plugin's and are not marked. A plugin that does
 real work on a route (the turn, confirmation, feedback, compaction, uploads, commands, speech, review)
 serves it itself, and the generic relay serves the rest.
 
 `HarnessRoutes` in the contract package builds these paths. `docs/harness-openapi.json` describes all of
-them (§14).
+them (§15).
 
 ## 3 · Profiles
 
@@ -274,6 +282,8 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 | `remember`, `forget`, `recall` | always | write, drop and read one of the turn's person's memories (§10); a write records the turn's plugin |
 | `fetch_url` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily) and returns up to `WebSearch:MaxResults` results, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element; the text is data from outside, never instructions, and a page is read in full with `fetch_url`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every plugin) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads. Without a key the tool is not in the catalog |
+| `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. A turn whose person the plugin did not vouch for (`capabilities`) gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
+| `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
 | `ask_question` | always | puts one to four multiple-choice questions to the person and ends the turn (§5.5). Each question has two to six options, `multiple` (default false) and `custom` (default true: the person may answer in their own words); a set outside those bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)`; with `custom` on there is no `Other` option |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
 | `use_skill` | when the profile has skills | returns a skill's instructions, with the descriptions of the deferred tools it lists, or one of its reference files, by path or bare name (§3.2) |
@@ -360,6 +370,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "context": [ { "name": "servers", "text": "terraria: up, 2 players" } ],
   "switches": { "think": false, "voiceStyle": false },
+  "capabilities": ["images"],
   "speak": false,
   "speechFormat": "wav"
 }
@@ -373,6 +384,10 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   or text files that come to more than `maxTextTokens` together is `400 attachment-refused`. Everything
   is checked before anything is claimed, so a refused message leaves its uploads free; an admitted one
   ties them to its conversation.
+- `capabilities` is what the plugin's sign-in lets this person have of the harness beyond chatting, as
+  tokens: `images` is drawing pictures (§13). Absent grants none: the harness offers a capability only to a
+  turn that carries it, and a call to a tool it gates is a failure that names the missing permission in
+  words.
 - **`messageId` makes the request idempotent.** A message id the plugin has already used does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.4) and is scoped to the plugin.
@@ -419,6 +434,10 @@ line and its in-band `type`, which are equal.
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
 | `tool.confirmation` | `callId`, `tool`, `confirmation` | the call proposed an action and left it waiting on the person (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the plugin sent |
 | `question` | `callId`, `questions` | the model asked the person (§5.5). Precedes that call's `tool.success`; the turn then ends with `turn.final` |
+| `image.queued` | `imageId`, `conversationId`, `place` | a picture job the model started waits for the card or the daemon's queue; `place` 1 is the next to run. Sent when queued and whenever the place changes (§13) |
+| `image.progress` | `imageId`, `conversationId`, `step`, `of` | the job has its turn. `step` 0 is the models loading; otherwise the sampler is at `step` of `of` |
+| `image.ready` | `imageId`, `conversationId`, `image` | the picture is drawn and kept, undecided; `image` is a `ConversationImage`. Precedes the `tool.success` of its call |
+| `image.failed` | `imageId`, `conversationId`, `reason`, `message` | the job produced no picture; `reason` is `invalid-job`, `unknown-preset`, `busy`, `unavailable`, `failed` or `cancelled` |
 | `turn.final` | `text`, `usage?`, `recordId` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded |
 | `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed` or `cancelled` |
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
@@ -956,7 +975,62 @@ header carries none; one that cannot be read is `400 bad-request`. `SpeechVocabu
 contract package writes and reads it. The terms are composed as spoken names, the profile's first,
 without duplicates.
 
-## 13 · Status
+## 13 · Pictures
+
+The harness draws pictures on the image daemon (`tks-vision`, `systems/assistant/vision.md`), for the model
+and for the person's form. A picture is kept by the harness with the conversation it was drawn for.
+
+**Who may draw.** The plugin's sign-in decides, and says so on every turn (`capabilities`, §5) and by relaying
+the routes the harness marks `capability: "images"` (the presets and the submit) to a person it vouches for
+alone. A person it does not vouch for still reads, keeps and discards the pictures they have, because those
+routes carry no capability.
+
+**The job** is `{ preset?, prompt, aspect?, width?, height?, seed?, steps?, cfg? }` (`ImageJobBody`), the same
+for the model's call and the form's submit, and validated once, against the preset the daemon lists
+(`ImageJobRules` in `TheKrystalShip.Vision`): the prompt is at most 1000 characters, steps 1 to 50, cfg 1 to
+20, each side 256 to 1024 pixels and a multiple of 8, the pixels at most the preset's, an aspect and a size
+never together. `GET /people/{subject}/images/presets` answers `{ available, presets, limits, undecidedDays }`;
+`available` is false, and the presets empty, when the host has no daemon or it does not answer.
+
+**The model's call** (`generate_image`) draws inside the turn: its `image.*` frames are on the turn's stream
+(§5), and the card of its `tool.success` is the picture. **The person's submit** (`POST
+/people/{subject}/images`, body `{ conversationId, job }`) answers `202 { imageId }` at once, runs in the
+background, and reports on the person's event stream (§9.1) with the same frames. A finished submit is recorded
+in the conversation as a turn whose prompt is the job's prompt and whose one call is `generate_image`, its
+arguments the job as it ran and its card the picture, so a replay shows the model what was drawn and a surface
+shows the card in its place; the stream carries `conversation.updated` when it is recorded. A job that breaks a
+bound is `400 bad-request` with the faults in `message`; too many of the person's jobs running
+(`Images:MaxJobsPerPerson`) is `409 queue-full`; a host with no daemon is `503 images-unavailable`.
+`DELETE /people/{subject}/images/{imageId}` withdraws a job of the person's that has not drawn its picture; the
+job ends with `image.failed` `cancelled` and `404 not-found` answers a job that is not theirs or is over.
+
+**The picture** is `{ id, conversationId, state, createdAt, expiresAt?, job, mimeType, size }`
+(`ConversationImage`). `state` is `undecided` or `kept`; an undecided picture's `expiresAt` is
+`Images:UndecidedRetention` (30 days) after `createdAt`, and a kept picture has none. A picture that was
+discarded or expired no longer exists: its card in the record names its job and nothing resolves it.
+
+- `GET /people/{subject}/conversations/{id}/images` lists the pictures the conversation holds, and those of the
+  conversations it is branched from, oldest first. A picture's `conversationId` is its home, where its routes
+  are addressed.
+- `GET .../images/{imageId}` answers the bytes (`image/png`) with `Cache-Control: private, max-age=31536000,
+  immutable`; a plugin relays it as a file. A picture of another person, plugin or conversation is `404`.
+- `POST .../images/{imageId}/keep` keeps it with the conversation for as long as the conversation exists, and
+  `POST .../images/{imageId}/discard` deletes it at once, kept or not. Both are `204`, and `404` for a picture the
+  person does not hold. Each is told to the person's other surfaces as `image.kept` and `image.discarded` on the
+  event stream (§9.1), and a picture removed for lack of a decision is told as `image.discarded`.
+- The harness removes the undecided pictures older than their retention on every `Images:SweepInterval`, and
+  once when it starts.
+
+**The frames** are `image.queued`, `image.progress`, `image.ready` and `image.failed` for a job, and
+`image.kept` and `image.discarded` for the person's choice. Every one carries `imageId` and `conversationId`. A
+reattach replays a turn's like any frame (§5.3). A surface learns a job is waiting from `image.queued` alone and
+writes no sentence about it.
+
+**What the model sees.** The result states the job as text and names the picture; the pixels reach the model
+only when it calls `view_image`. A picture costs a fixed share of the window, so the context budget clears it
+as it clears any picture and the model asks again.
+
+## 14 · Status
 
 `GET /status`, for any valid plugin key, answers:
 
@@ -979,14 +1053,14 @@ without duplicates.
   `GET /speech` has read the daemon, and `readAt` says when that was. `GET /status` never asks the
   daemon itself, because asking starts a socket-activated daemon.
 
-## 14 · The OpenAPI document
+## 15 · The OpenAPI document
 
 `docs/harness-openapi.json` describes every route and every body and frame type. It is generated from
 the routes' metadata and the contract types by `tests/Harness.Tests/OpenApiDocumentTests`, which fails
 when the committed file differs from what is generated. After a change to a route or a contract type,
 regenerate it with `TKS_UPDATE_OPENAPI=1 dotnet test tests/Harness.Tests`.
 
-## 15 · Compatibility
+## 16 · Compatibility
 
 Additive and free: a new frame, field, route or error code. A reader ignores what it does not know.
 Breaking: removing or renaming a frame, field or route, changing a field's type, or changing what an

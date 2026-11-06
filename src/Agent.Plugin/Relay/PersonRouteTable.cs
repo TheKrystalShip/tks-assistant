@@ -60,10 +60,11 @@ internal sealed class PersonRouteTable
 
     internal sealed class Entry
     {
-        private Entry(string method, bool download, TemplateMatcher browser, RouteTemplate harness)
+        private Entry(string method, bool download, string? capability, TemplateMatcher browser, RouteTemplate harness)
         {
             Method = method;
             Download = download;
+            Capability = capability;
             Browser = browser;
             Harness = harness;
         }
@@ -71,6 +72,9 @@ internal sealed class PersonRouteTable
         public string Method { get; }
 
         public bool Download { get; }
+
+        /// <summary>The capability a person must hold for the route, or null.</summary>
+        public string? Capability { get; }
 
         /// <summary>Sorts a route with text in a place before one with a parameter there.</summary>
         public string Specificity => string.Join('/', Browser.Template.Segments.Select(
@@ -109,7 +113,7 @@ internal sealed class PersonRouteTable
                 return null;
 
             return new Entry(
-                route.Method.ToUpperInvariant(), route.Download, new TemplateMatcher(browser, new RouteValueDictionary()), harness);
+                route.Method.ToUpperInvariant(), route.Download, string.IsNullOrWhiteSpace(route.Capability) ? null : route.Capability, new TemplateMatcher(browser, new RouteValueDictionary()), harness);
         }
     }
 }
@@ -119,6 +123,9 @@ internal sealed class PersonMatch(PersonRouteTable.Entry entry, RouteValueDictio
 {
     /// <summary>Whether the answer is a file.</summary>
     public bool Download => entry.Download;
+
+    /// <summary>The capability a person must hold for the route; null when any signed-in person may reach it.</summary>
+    public string? Capability => entry.Capability;
 
     /// <summary>
     /// The harness path for this request as <paramref name="subject"/>, the person the plugin verified;

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Conversation;
@@ -37,7 +38,7 @@ public class BaseToolTests
         memory?.Invoke(limits);
         var web = new WebSearchOptions();
         search?.Invoke(web);
-        return new BaseToolCatalog(Options.Create(options), Options.Create(limits), Options.Create(web));
+        return new BaseToolCatalog(Options.Create(options), Options.Create(limits), Options.Create(web), Options.Create(new ImageOptions()));
     }
 
     [Fact]
@@ -130,7 +131,8 @@ public class BaseToolTests
         string[] runs =
         [
             BaseTools.Remember, BaseTools.Recall, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
-            BaseTools.AskQuestion, BaseTools.ToolSearch, BaseTools.ToolDescribe, TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",
+            BaseTools.AskQuestion, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
+            TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",
         ];
 
         ReservedToolNames.All.Should().BeEquivalentTo(runs);

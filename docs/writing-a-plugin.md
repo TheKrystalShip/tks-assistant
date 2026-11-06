@@ -193,6 +193,13 @@ o.Specialise = (read, http) => new Caller(read, http.Request.Headers["X-Time-Zon
 
 A product that admits people some other way implements `IPluginPeople` and registers it with `AddPeople<T>()`.
 
+- **Pictures.** When the host has an image daemon, the harness draws for every plugin's assistant, and the plugin
+  decides who may. With `Assistant:ImagesAction` (`AssistantPluginOptions.ImagesAction`) blank every signed-in
+  person may; with an action id, only a person whose `TksPrincipal` lists it (any other principal is refused). The
+  plugin vouches for a person on every turn it opens and relays the picture routes that draw (`GET /images/presets`,
+  `POST /images`) to that person alone; reading, keeping and discarding the pictures they have stays open to every
+  signed-in person. The routes, frames and cards are `wire-contract.md` §2.3 and need no code in a plugin.
+
 - **The person's time zone.** The browser names it on every call as `X-Time-Zone`. `TksPrincipal.TimeZone`
   holds it when this host knows the zone (`ReadTimeZone`, on by default), and `ZoneOr(fallback)` is the
   `TimeZoneInfo`. `builder.Plugin.AddPersonContext()` sends the person's name with every turn and, when

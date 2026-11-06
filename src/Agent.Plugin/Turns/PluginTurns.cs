@@ -128,6 +128,7 @@ internal sealed class PluginTurns
             Prompt = start.Prompt,
             Answers = start.Answers,
             Attachments = start.Attachments,
+            Capabilities = PluginCapabilities.Of(_options, start.Person),
             Context = start.Context,
             Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null },
             Speak = start.Speak,

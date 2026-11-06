@@ -395,7 +395,7 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
   the memory tools, `fetch_url` (http and https text only, never a private or loopback address, with
   byte and time caps and a head-and-tail window on a long page), `web_search` (Tavily, offered only
   with `WebSearch:ApiKey`, under one daily budget `WebSearch:MaxCallsPerDay` that survives a restart),
-  `tool_search` and `tool_describe` for
+  `generate_image` and `view_image` (offered with `Images:SocketPath`), `tool_search` and `tool_describe` for
   a profile's deferred tools, and `use_skill`.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) a plugin relays; its own
   commands are its own.
@@ -405,6 +405,13 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
   `/speech/transcribe`, `/speech/scan`, `/speech/say`) hear and say for a plugin, primed with its
   profile's vocabulary and voiced in its profile's voice. Every path answers with an absence, never an
   exception, on a host without a daemon, a model or a card.
+- **Pictures**, as the image daemon's one client over its unix socket (`Images:SocketPath`, set by the
+  service unit; `Images:Enabled`). The `generate_image` tool draws one picture from a prompt, a preset, an
+  aspect and a seed, the `view_image` tool shows the model a picture it drew, and the person's form submits the
+  same job on `POST /people/{subject}/images`. A picture is kept with its conversation, undecided until the
+  person keeps or discards it, and an undecided one is removed after `Images:UndecidedRetention`. A turn carries
+  the `images` capability only for a person the plugin vouches for, and the harness refuses the tool without it.
+  Progress is `image.*` frames. `docs/harness-protocol.md` §13.
 - **Metering.** A `step.ended` frame closes every model request with its prompt, cached and
   completion tokens, accumulated per plugin; `GET /status` reports the backend, the slots, each
   profile's warmth and the prefix reuse ratio of each plugin.
@@ -425,6 +432,7 @@ Its routes, at a high level:
 | `/people/{subject}/conversations[/{id}[/branches, /compact, /turns/{recordId}/feedback]]` | a person's conversations |
 | `/people/{subject}/memories[/{key}]` and `GET /memories/limits` | a person's memories |
 | `POST /people/{subject}/attachments`, `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}` and `GET /attachments/limits` | the files a person attaches to a message |
+| `/people/{subject}/images[/presets]`, `/people/{subject}/conversations/{id}/images[/{imageId}[/keep, /discard]]` | the pictures a person draws, keeps and discards |
 | `GET /commands` and `POST /commands/{name}` | the base commands |
 | `GET /speech`, `POST /speech/wake`, `/speech/transcribe`, `/speech/scan`, `/speech/say` | speech |
 

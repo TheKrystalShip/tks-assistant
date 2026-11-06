@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
+using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
@@ -57,6 +58,17 @@ public static class HarnessHost
                 : new NoSpeechBackend();
         });
         services.AddSingleton<SpeechService>();
+
+        services.Configure<ImageOptions>(builder.Configuration.GetSection(ImageOptions.Section));
+        services.AddSingleton<IImageBackend>(provider =>
+        {
+            var images = provider.GetRequiredService<IOptions<ImageOptions>>().Value;
+            return images.Enabled && !string.IsNullOrWhiteSpace(images.SocketPath)
+                ? new DaemonImageBackend(images.SocketPath, provider.GetRequiredService<ILoggerFactory>())
+                : new NoImageBackend();
+        });
+        services.AddSingleton<ImageService>();
+        services.AddHostedService<ImageSweep>();
 
         // The model stack: the scheduler, the conversation and memory stores, the loop. The loop wants a
         // dispatcher registered; every turn brings its own, so this one only refuses.

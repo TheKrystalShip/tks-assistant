@@ -19,6 +19,8 @@ public static class ReservedToolNames
         "ask_question",
         "tool_search",
         "tool_describe",
+        "generate_image",
+        "view_image",
         "question",
     ];
 

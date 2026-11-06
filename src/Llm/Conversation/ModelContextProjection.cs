@@ -20,9 +20,10 @@ namespace TheKrystalShip.Llm.Conversation;
 /// re-queries live data.
 /// </para>
 /// <para>
-/// The exceptions are <see cref="SkillTool"/> and <see cref="QuestionTool"/>: a skill's instructions
-/// and the questions put to the person are not readings of anything, and the model must still hold
-/// them on the turn after (the person's answers refer to them). Their results replay verbatim, every
+/// The exceptions are <see cref="SkillTool"/>, <see cref="QuestionTool"/>, <see cref="GenerateImageTool"/> and
+/// <see cref="ViewImageTool"/>: a skill's instructions, the questions put to the person and the account of a
+/// picture drawn are not readings of anything, and the model must still hold them on the turn after (the
+/// person's answers refer to the questions, and a follow-up on the picture to its job). Their results replay verbatim, every
 /// call of them replays whatever its position in the turn, and they stay in the history for as long
 /// as the turn does, which is until a compaction checkpoint folds it. A call that put a question to the
 /// person for its tool (<see cref="ToolQuestion.Asks"/>) is held the same way, and says so when the
@@ -49,8 +50,19 @@ public static class ModelContextProjection
     /// </summary>
     public static readonly Tool QuestionTool = new("ask_question");
 
+    /// <summary>
+    /// The tool that draws a picture. Its result states the job as text (the prompt, the seed, the size)
+    /// and names the picture: a record of what was made, not a reading of anything that changes, and what
+    /// the model works a follow-up from.
+    /// </summary>
+    public static readonly Tool GenerateImageTool = new("generate_image");
+
+    /// <summary>The tool that shows the model a picture it drew. Its result replays verbatim with the call that drew it.</summary>
+    public static readonly Tool ViewImageTool = new("view_image");
+
     /// <summary>Whether a call of <paramref name="tool"/> replays with its result, and whatever its position in the turn.</summary>
-    public static bool ReplaysResult(Tool tool) => tool == SkillTool || tool == QuestionTool;
+    public static bool ReplaysResult(Tool tool) =>
+        tool == SkillTool || tool == QuestionTool || tool == GenerateImageTool || tool == ViewImageTool;
 
     private static bool ReplaysResult(RecordedToolCall call) => ReplaysResult(call.Name) || call.Question is { Asks: true };
 

@@ -48,6 +48,10 @@ namespace TheKrystalShip.Llm.Models;
 /// One line a surface shows beside the call for what came of it ("3 matches", "stopped since 14:02"),
 /// never shown to the model. Null shows none.
 /// </param>
+/// <param name="Images">
+/// Pictures the model is shown for the rest of the turn: the loop puts them in a message of their own after
+/// the round's results, so the context budget clears them as it clears any picture. Never recorded.
+/// </param>
 /// <param name="Question">
 /// Set when the call put a question to the person for the tool to finish with their answers, or delivered
 /// those answers to it. The loop carries it into the recorded call and never acts on it.
@@ -61,7 +65,8 @@ public sealed record ToolOutput(
     PendingConfirmation? Pending = null,
     bool EndsTurn = false,
     string? Outcome = null,
-    ToolQuestion? Question = null)
+    ToolQuestion? Question = null,
+    IReadOnlyList<LlmImage>? Images = null)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

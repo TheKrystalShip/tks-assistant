@@ -344,7 +344,7 @@ public sealed class ContextFitter
         if (messages[i].Images is not { Count: > 0 } images)
             return 0;
 
-        var lines = string.Join("\n\n", images.Select(image => AttachmentMessage.Hidden(image.Name ?? "image")));
+        var lines = string.Join("\n\n", images.Select(image => image.HiddenAs ?? AttachmentMessage.Hidden(image.Name ?? "image")));
         var content = string.IsNullOrEmpty(messages[i].Content) ? lines : lines + "\n\n" + messages[i].Content;
         chars += content.Length - messages[i].Content.Length;
         messages[i] = messages[i] with { Content = content, Images = null };

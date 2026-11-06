@@ -32,6 +32,12 @@ namespace TheKrystalShip.Llm.Models;
 /// <param name="Size">The size of the encoded image in bytes, known without reading it.</param>
 public sealed record LlmImage(string MimeType, Func<byte[]> Read, string? Name = null, long Size = 0)
 {
+    /// <summary>
+    /// The line that stands for the image once it is no longer shown, when it is not the one for a picture
+    /// the person attached (<see cref="AttachmentMessage.Hidden"/>): a picture a tool showed names how to see it again.
+    /// </summary>
+    public string? HiddenAs { get; init; }
+
     /// <summary>An image whose bytes are already in hand.</summary>
     public LlmImage(string mimeType, byte[] bytes, string? name = null)
         : this(mimeType, () => bytes, name, bytes.Length)

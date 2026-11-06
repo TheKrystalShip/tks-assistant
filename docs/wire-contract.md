@@ -104,6 +104,10 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 | `tool.result` | `{ id, tool, summary, outcome?, result?, durationMs, isError, refused? }` | a tool finished |
 | `proposal` | `{ id, tool, handle, verb, subject, target, summary, expiresAt }` | a tool proposed an action and left it waiting on the person (§7); follows that call's `tool.result` |
 | `question` | `{ id, questions }` | the assistant, or one of the plugin's tools, asked the person one to four questions with options (§2.1); `id` is the `ask_question` call or the tool's call, which also appears as a `tool.result`. The person's answers to a tool's question go to that tool, not through the model. The turn ends after it with `done` |
+| `image.queued` | `{ imageId, conversationId, place }` | a picture the assistant is drawing waits for the card; `place` 1 is the next to run. Sent when queued and whenever the place changes (§2.3). A client shows the place as status and writes no sentence about it |
+| `image.progress` | `{ imageId, conversationId, step, of }` | the job has its turn: `step` 0 is the models loading, otherwise the sampler is at `step` of `of` |
+| `image.ready` | `{ imageId, conversationId, image }` | the picture is drawn and kept, undecided; `image` is the picture as `GET /conversations/{id}/images` lists it. Precedes the `tool.result` of its call, whose `result` is the same picture |
+| `image.failed` | `{ imageId, conversationId, reason, message }` | the job produced no picture; `reason` is `invalid-job`, `unknown-preset`, `busy`, `unavailable`, `failed` or `cancelled`, `message` a sentence for the person |
 | `log.gap` | `{ firstSeq }` | a reattach asked for frames that are no longer held (§3); it has no `seq` and no `id` |
 | `error` | `{ code, message }` | terminal failure |
 | `done` | `{ text, completedAt, usage?, turnId }` | terminal success |
@@ -230,6 +234,47 @@ anything else is `404 not-found`. The answer
 never changes under its address and is cached as `private, immutable`; a text file is
 `text/plain; charset=utf-8`. The route takes the caller's credential like any other, so a browser
 fetches it and shows the result, rather than pointing an `<img>` at it.
+
+### 2.3 Pictures
+
+The assistant draws, when the host has an image daemon and the plugin's sign-in lets the person
+draw. A picture belongs to the conversation it was drawn for, as an attachment does, and is the person's
+to keep or discard.
+
+| Route | Takes → answers |
+|---|---|
+| `GET /images/presets` | → `{ available, presets, limits, undecidedDays }` |
+| `POST /images` | `{ conversationId, job }` → `202 { imageId }` |
+| `DELETE /images/{imageId}` | → `204`; withdraws a job that has not drawn its picture |
+| `GET /conversations/{id}/images` | → `{ images }`, the pictures the conversation holds and those of the conversations it is branched from, oldest first |
+| `GET /conversations/{id}/images/{imageId}` | → the picture's bytes, `image/png` |
+| `POST /conversations/{id}/images/{imageId}/keep` | → `204` |
+| `POST /conversations/{id}/images/{imageId}/discard` | → `204` |
+
+**A job** is `{ preset?, prompt, aspect?, width?, height?, seed?, steps?, cfg? }`: the form's fields, and what the
+model's call carries too. `presets` is `[{ id, label, square, landscape, portrait, maxPixels, defaultSteps,
+defaultCfg }]` with each size as `{ width, height }`, the first the default; `limits` is `{ maxPromptLength, minSteps,
+maxSteps, minCfg, maxCfg, minSide, maxSide, sideMultiple, maxSeed }`. `available` is false, and `presets` empty, when
+the host draws no pictures now. A client builds its form from these and sends nothing the limits refuse; the assistant
+checks again, and its check is the rule: a job that breaks a bound is `400 bad-request` whose `error` names each field.
+
+**The person is `403 forbidden` on `GET /images/presets` and `POST /images` when the product does not let them
+draw**, and the client then offers no form. Reading, keeping and discarding the pictures they have is open to every
+signed-in person. A host without a daemon answers `503 images-unavailable`, and too many of the person's jobs at once is
+`409 queue-full`.
+
+**A picture** is `{ id, conversationId, state, createdAt, expiresAt?, job, mimeType, size }`, where `job` is the job as it
+ran (`{ preset, prompt, width, height, seed, steps, cfg }`, the seed included) and `state` is `undecided` or `kept`. An
+undecided picture has an `expiresAt` and is removed then; a kept one lasts as long as the conversation. Discarding
+deletes it at once. `conversationId` is the picture's home conversation, which a branch's picture routes are
+addressed to. The bytes never change under their address and are cached `private, immutable`; a client fetches them
+with the caller's credential, as it does an attachment.
+
+**In the thread**, a call of the assistant's `generate_image` tool carries the picture as its `result` (on the live
+`tool.result` and in the history), and so does a job the person submitted, which is recorded as a turn whose one call is
+`generate_image`. The card names the job; whether its picture still exists is what `GET /conversations/{id}/images`
+answers, and a picture that is not there is shown as the job with a placeholder. `image.kept` and `image.discarded` on
+the event stream (§9) keep every surface of the person in step.
 
 ### `progress`
 
@@ -684,6 +729,9 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `proposal.staged` | `{ conversationId, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a proposal is waiting on the person, or an edit or a change was made (`kind`) |
 | `proposal.running` | `{ conversationId, handle }` | the person confirmed it and it has started; no `seq`, because only the product knows it |
 | `proposal.resolved` | `{ conversationId, handle, status, result?, at }` | it ended: `status` is `confirmed`, `declined`, `expired` or `failed` |
+| `image.queued`, `image.progress`, `image.ready`, `image.failed` | as on a turn's stream (§2) | a picture job the person submitted with the form (§2.3) is waiting, drawing, drawn or failed. A job the assistant started in a turn reports on that turn's stream instead |
+| `image.kept` | `{ imageId, conversationId }` | the person kept a picture, here or on another surface |
+| `image.discarded` | `{ imageId, conversationId }` | a picture was deleted: the person discarded it, or its days ran out |
 | `log.gap` | `{ firstSeq }` | see above; no `seq` and no `id` |
 
 A comment line (`: keepalive`) arrives while the stream is quiet. Only the switches and the proposals

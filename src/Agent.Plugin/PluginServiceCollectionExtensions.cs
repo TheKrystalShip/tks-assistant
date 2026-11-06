@@ -140,7 +140,7 @@ public static class PluginServiceCollectionExtensions
     /// <summary>
     /// Adds the plugin package with its options read from <paramref name="section"/>: <c>PluginId</c>,
     /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c>, <c>Directory</c>, <c>TuneFrom</c>,
-    /// <c>DataDirectory</c>, <c>PublicBaseUrl</c>, <c>ConfirmationLifetime</c> and the <c>Push</c>
+    /// <c>DataDirectory</c>, <c>PublicBaseUrl</c>, <c>ImagesAction</c>, <c>ConfirmationLifetime</c> and the <c>Push</c>
     /// subsection (<see cref="PluginPushOptions"/>).
     /// </summary>
     public static IAssistantPluginBuilder AddAssistantPlugin(
@@ -155,6 +155,7 @@ public static class PluginServiceCollectionExtensions
             options.DataDirectory = settings["DataDirectory"] ?? options.DataDirectory;
             options.PublicBaseUrl = settings["PublicBaseUrl"] ?? options.PublicBaseUrl;
             options.TuneFrom = settings["TuneFrom"] ?? options.TuneFrom;
+            options.ImagesAction = settings["ImagesAction"] ?? options.ImagesAction;
             if (settings["HarnessAddress"] is { Length: > 0 } address)
                 options.HarnessAddress = new Uri(address);
             if (TimeSpan.TryParse(settings["ConfirmationLifetime"], out var lifetime))

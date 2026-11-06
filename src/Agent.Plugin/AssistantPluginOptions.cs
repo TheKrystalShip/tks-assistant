@@ -93,6 +93,13 @@ public sealed class AssistantPluginOptions
     /// <summary>How often waiting proposals are examined for having lapsed.</summary>
     public TimeSpan ConfirmationSweepInterval { get; set; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// The action a person's token must list for the plugin to let the harness draw pictures for them: for the
+    /// <c>generate_image</c> tool of their turns, and for the routes that submit a job. Blank lets every
+    /// signed-in person draw. A person without it still reads the pictures already in their conversations.
+    /// </summary>
+    public string ImagesAction { get; set; } = "";
+
     /// <summary>Notifications for proposals waiting on a person who has walked away.</summary>
     public PluginPushOptions Push { get; set; } = new();
 }

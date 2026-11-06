@@ -138,6 +138,24 @@
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/ImageDiscardedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageFailedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageKeptFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageQueuedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageReadyFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
@@ -265,6 +283,24 @@
                     },
                     {
                       "$ref": "#/components/schemas/HeartbeatFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageDiscardedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageFailedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageKeptFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageQueuedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageReadyFrame"
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
@@ -1081,6 +1117,24 @@
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/ImageDiscardedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageFailedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageKeptFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageQueuedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageReadyFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
@@ -1324,6 +1378,24 @@
                     },
                     {
                       "$ref": "#/components/schemas/HeartbeatFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageDiscardedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageFailedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageKeptFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageProgressFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageQueuedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageReadyFrame"
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
@@ -2218,6 +2290,371 @@
           }
         }
       }
+    },
+    "/people/{subject}/images/presets": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "imagePresets",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagePresets"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/images": {
+      "post": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "submitImage",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/images/{imageId}": {
+      "delete": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "cancelImage",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/images": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "listImages",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/images/{imageId}": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "readImage",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/images/{imageId}/keep": {
+      "post": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "keepImage",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/images/{imageId}/discard": {
+      "post": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "discardImage",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review/people/{subject}/conversations/{id}/images/{imageId}": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "reviewImage",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3005,6 +3442,47 @@
         },
         "description": "One conversation\u0027s history: every turn and compaction checkpoint, oldest first."
       },
+      "ConversationImage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The picture\u0027s id, and the id of the job that drew it."
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The plugin\u0027s id for the conversation it belongs to."
+          },
+          "state": {
+            "type": "string",
+            "description": "One of ImageStates."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was drawn.",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When an undecided picture is removed; absent once it is kept.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "job": {
+            "$ref": "#/components/schemas/ImageJobInfo"
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "The bytes\u0027 media type."
+          },
+          "size": {
+            "type": "integer",
+            "description": "The size of the bytes.",
+            "format": "int64"
+          }
+        },
+        "description": "A picture the harness holds for a conversation, without its bytes (\u0060GET\u0060 the image route for those)."
+      },
       "ConversationInfo": {
         "type": "object",
         "properties": {
@@ -3432,6 +3910,469 @@
         },
         "description": "One completed turn as recorded."
       },
+      "ImageAccepted": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "string",
+            "description": "The picture\u0027s id: what its frames and its other routes name."
+          }
+        },
+        "description": "The answer to a submitted job: it is accepted and runs. The picture arrives as an \u0060image.ready\u0060 frame."
+      },
+      "ImageDiscardedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "image.discarded"
+            ],
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060image.discarded\u0060 \u2014 a picture was deleted: the person discarded it, or its time ran out."
+      },
+      "ImageFailedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "image.failed"
+            ],
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "One of ImageFailures."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words for the person."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060image.failed\u0060 \u2014 the job produced no picture."
+      },
+      "ImageJobBody": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "description": "The preset\u0027s id, or absent for the host\u0027s first.",
+            "nullable": true
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to draw."
+          },
+          "aspect": {
+            "type": "string",
+            "description": "One of ImageAspects; absent for the preset\u0027s square. Not given with a size.",
+            "nullable": true
+          },
+          "width": {
+            "type": "integer",
+            "description": "The width in pixels, given together with int? ImageJobBody.Height.",
+            "format": "int32",
+            "nullable": true
+          },
+          "height": {
+            "type": "integer",
+            "description": "The height in pixels, given together with int? ImageJobBody.Width.",
+            "format": "int32",
+            "nullable": true
+          },
+          "seed": {
+            "type": "integer",
+            "description": "The seed, or absent to draw one. The same seed with the same job draws the same picture.",
+            "format": "int64",
+            "nullable": true
+          },
+          "steps": {
+            "type": "integer",
+            "description": "Sampling steps, or absent for the preset\u0027s.",
+            "format": "int32",
+            "nullable": true
+          },
+          "cfg": {
+            "type": "number",
+            "description": "How closely the sampler follows the prompt, or absent for the preset\u0027s.",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "description": "A picture asked for: the model\u0027s call and the form\u0027s submit are the same shape."
+      },
+      "ImageJobInfo": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "steps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cfg": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "description": "A job with every choice made: what was drawn."
+      },
+      "ImageKeptFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "image.kept"
+            ],
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060image.kept\u0060 \u2014 the person kept a picture, on this surface or another."
+      },
+      "ImageLimits": {
+        "type": "object",
+        "properties": {
+          "maxPromptLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minSteps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxSteps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minCfg": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxCfg": {
+            "type": "number",
+            "format": "double"
+          },
+          "minSide": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxSide": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sideMultiple": {
+            "type": "integer",
+            "description": "Every side is a multiple of this.",
+            "format": "int32"
+          },
+          "maxSeed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "The bounds every job is held to, whatever its preset."
+      },
+      "ImageList": {
+        "type": "object",
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationImage"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /people/{subject}/conversations/{id}/images\u0060: the pictures the conversation still holds, oldest first."
+      },
+      "ImagePreset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "What to call it to a person."
+          },
+          "square": {
+            "$ref": "#/components/schemas/ImageSize"
+          },
+          "landscape": {
+            "$ref": "#/components/schemas/ImageSize"
+          },
+          "portrait": {
+            "$ref": "#/components/schemas/ImageSize"
+          },
+          "maxPixels": {
+            "type": "integer",
+            "description": "The most pixels a picture of this preset may have.",
+            "format": "int32"
+          },
+          "defaultSteps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "defaultCfg": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "description": "A style a job may name, with what a form needs to offer it."
+      },
+      "ImagePresets": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this host draws pictures now: false when it has no daemon, or the daemon did not answer."
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImagePreset"
+            },
+            "description": "The presets a job may name, the first being the default; empty when not available."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ImageLimits"
+          },
+          "undecidedDays": {
+            "type": "integer",
+            "description": "How many days an undecided picture lasts.",
+            "format": "int32"
+          }
+        },
+        "description": "The answer to \u0060GET /people/{subject}/images/presets\u0060."
+      },
+      "ImageProgressFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "image.progress"
+            ],
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "of": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060image.progress\u0060 \u2014 a job has its turn. step 0 means the models are loading; otherwise the sampler is at this step of of."
+      },
+      "ImageQueuedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "image.queued"
+            ],
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "place": {
+            "type": "integer",
+            "description": "1 for the next to run.",
+            "format": "int32"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060image.queued\u0060 \u2014 a job waits for the card, or for the daemon\u0027s queue. Sent when it is queued and whenever its place changes."
+      },
+      "ImageReadyFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "image.ready"
+            ],
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "image": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The picture\u0027s id, and the id of the job that drew it."
+              },
+              "conversationId": {
+                "type": "string",
+                "description": "The plugin\u0027s id for the conversation it belongs to."
+              },
+              "state": {
+                "type": "string",
+                "description": "One of ImageStates."
+              },
+              "createdAt": {
+                "type": "string",
+                "description": "When it was drawn.",
+                "format": "date-time"
+              },
+              "expiresAt": {
+                "type": "string",
+                "description": "When an undecided picture is removed; absent once it is kept.",
+                "format": "date-time",
+                "nullable": true
+              },
+              "job": {
+                "type": "object",
+                "properties": {
+                  "preset": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "format": "int32"
+                  },
+                  "height": {
+                    "type": "integer",
+                    "format": "int32"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "steps": {
+                    "type": "integer",
+                    "format": "int32"
+                  },
+                  "cfg": {
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "description": "A job with every choice made: what was drawn."
+              },
+              "mimeType": {
+                "type": "string",
+                "description": "The bytes\u0027 media type."
+              },
+              "size": {
+                "type": "integer",
+                "description": "The size of the bytes.",
+                "format": "int64"
+              }
+            },
+            "description": "A picture the harness holds for a conversation, without its bytes (\u0060GET\u0060 the image route for those)."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060image.ready\u0060 \u2014 the picture is drawn and kept, undecided."
+      },
+      "ImageRequest": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "description": "The plugin\u0027s id for the conversation the picture belongs to."
+          },
+          "job": {
+            "$ref": "#/components/schemas/ImageJobBody"
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/images\u0060: a job the person submitted, for a conversation."
+      },
+      "ImageSize": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "A width and a height in pixels."
+      },
       "JsonElement": {},
       "LogGapFrame": {
         "type": "object",
@@ -3639,6 +4580,11 @@
           "download": {
             "type": "boolean",
             "description": "Whether the answer is a file (an attachment): it never changes under its address, and a browser takes it as the type it is named and nothing else."
+          },
+          "capability": {
+            "type": "string",
+            "description": "The HarnessCapabilities token a person must hold for the plugin to relay the route, or absent when any signed-in person may reach it. The plugin answers a person without it \u0060403\u0060.",
+            "nullable": true
           }
         },
         "description": "A route of the harness that a person may reach through a plugin\u0027s site. A plugin relays it for the signed-in person alone: template names the person by \u0060{subject}\u0060 where the harness reads them from the path, and the plugin fills that with the subject it has verified and with nothing the caller wrote."
@@ -5424,6 +6370,14 @@
             "type": "boolean",
             "description": "Whether the reply is read aloud as it is written: the harness wakes the speech daemon when the turn starts and sends an \u0060audio.delta\u0060 frame for each sentence. On a host without speech the turn runs as an unspoken one."
           },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the plugin\u0027s sign-in lets this person have beyond chatting, as HarnessCapabilities tokens. Absent grants none: a harness never offers what the plugin did not vouch for.",
+            "nullable": true
+          },
           "speechFormat": {
             "type": "string",
             "description": "The format spoken audio is sent in, one of SpeechFormats; \u0060wav\u0060 for a browser, \u0060pcm\u0060 for a voice channel."
@@ -5574,6 +6528,9 @@
     },
     {
       "name": "attachments"
+    },
+    {
+      "name": "images"
     }
   ]
 }

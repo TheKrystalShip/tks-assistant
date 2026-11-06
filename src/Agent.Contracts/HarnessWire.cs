@@ -131,6 +131,35 @@ public static class HarnessRoutes
     public static string PersonEvents(string subject, long after = 0) =>
         $"/people/{Uri.EscapeDataString(subject)}/events?after={after}";
 
+    /// <summary><c>GET</c>: the presets a picture may be drawn in and the bounds of a job.</summary>
+    public static string ImagePresets(string subject) => $"/people/{Uri.EscapeDataString(subject)}/images/presets";
+
+    /// <summary><c>POST</c>: submits a picture job; <c>DELETE</c> on <see cref="Image"/> withdraws it.</summary>
+    public static string Images(string subject) => $"/people/{Uri.EscapeDataString(subject)}/images";
+
+    /// <summary><c>DELETE</c>: withdraws a job that has not drawn its picture.</summary>
+    public static string Image(string subject, string imageId) => $"{Images(subject)}/{Uri.EscapeDataString(imageId)}";
+
+    /// <summary><c>GET</c>: the pictures a conversation still holds.</summary>
+    public static string ConversationImages(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/images";
+
+    /// <summary><c>GET</c>: a picture's bytes.</summary>
+    public static string ConversationImage(string subject, string conversationId, string imageId) =>
+        $"{ConversationImages(subject, conversationId)}/{Uri.EscapeDataString(imageId)}";
+
+    /// <summary><c>POST</c>: keeps a picture with the conversation.</summary>
+    public static string KeepImage(string subject, string conversationId, string imageId) =>
+        ConversationImage(subject, conversationId, imageId) + "/keep";
+
+    /// <summary><c>POST</c>: deletes a picture at once.</summary>
+    public static string DiscardImage(string subject, string conversationId, string imageId) =>
+        ConversationImage(subject, conversationId, imageId) + "/discard";
+
+    /// <summary><c>GET</c>: a picture of a conversation under review, as its bytes.</summary>
+    public static string ReviewImage(string subject, string conversationId, string imageId) =>
+        $"{ReviewConversation(subject, conversationId)}/images/{Uri.EscapeDataString(imageId)}";
+
     /// <summary><c>GET</c>: what a message may carry.</summary>
     public const string AttachmentLimits = "/attachments/limits";
 
@@ -201,6 +230,9 @@ public static class HarnessErrors
     /// <summary>The person already holds the most memories allowed and the key is a new one.</summary>
     public const string MemoryFull = "memory-full";
 
+    /// <summary>The host draws no pictures, or the person's plugin did not vouch for them.</summary>
+    public const string ImagesUnavailable = "images-unavailable";
+
     /// <summary>
     /// The upload, or a message's files together, cannot be taken; <see cref="HarnessError.Message"/> says why
     /// in words for the person, and how to make it fit where it can.
@@ -253,6 +285,12 @@ public sealed record PersonRoute
     /// takes it as the type it is named and nothing else.
     /// </summary>
     public bool Download { get; set; }
+
+    /// <summary>
+    /// The <see cref="HarnessCapabilities"/> token a person must hold for the plugin to relay the route, or
+    /// absent when any signed-in person may reach it. The plugin answers a person without it <c>403</c>.
+    /// </summary>
+    public string? Capability { get; set; }
 }
 
 /// <summary>The person a turn is for, as the plugin has verified them.</summary>
@@ -336,6 +374,12 @@ public sealed record TurnRequest
     /// </summary>
     public bool Speak { get; set; }
 
+    /// <summary>
+    /// What the plugin's sign-in lets this person have beyond chatting, as <see cref="HarnessCapabilities"/>
+    /// tokens. Absent grants none: a harness never offers what the plugin did not vouch for.
+    /// </summary>
+    public IReadOnlyList<string>? Capabilities { get; set; }
+
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; <c>wav</c> for a browser, <c>pcm</c> for a voice channel.</summary>
     public string SpeechFormat { get; set; } = SpeechFormats.Wav;
 }
@@ -392,6 +436,15 @@ public static class FrameTypes
     public const string ConversationSwitches = "conversation.switches";
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";
+
+    // The frames of a picture's job, on a turn's stream when the model asked for it and on the person's event
+    // stream when the person did; kept and discarded are always on the person's.
+    public const string ImageQueued = "image.queued";
+    public const string ImageProgress = "image.progress";
+    public const string ImageReady = "image.ready";
+    public const string ImageFailed = "image.failed";
+    public const string ImageKept = "image.kept";
+    public const string ImageDiscarded = "image.discarded";
 }
 
 /// <summary>

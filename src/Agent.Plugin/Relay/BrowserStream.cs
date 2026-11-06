@@ -76,6 +76,15 @@ internal static class BrowserStream
                 ExpiresAt = proposed.Confirmation.ExpiresAt,
             },
             QuestionFrame asked => new QuestionWire { Id = asked.CallId, Questions = asked.Questions },
+            ImageQueuedFrame e => new ImageQueuedWire { ImageId = e.ImageId, ConversationId = e.ConversationId, Place = e.Place },
+            ImageProgressFrame e => new ImageProgressWire { ImageId = e.ImageId, ConversationId = e.ConversationId, Step = e.Step, Of = e.Of },
+            ImageReadyFrame e => new ImageReadyWire { ImageId = e.ImageId, ConversationId = e.ConversationId, Image = e.Image },
+            ImageFailedFrame e => new ImageFailedWire
+            {
+                ImageId = e.ImageId, ConversationId = e.ConversationId, Reason = e.Reason, Message = e.Message,
+            },
+            ImageKeptFrame e => new ImageKeptWire { ImageId = e.ImageId, ConversationId = e.ConversationId },
+            ImageDiscardedFrame e => new ImageDiscardedWire { ImageId = e.ImageId, ConversationId = e.ConversationId },
             TurnFinalFrame final => new DoneWire
             {
                 Text = final.Text,
@@ -111,6 +120,15 @@ internal static class BrowserStream
                 QueuedBehind = e.QueuedBehind,
             },
             TurnEndedEvent e => new PersonTurnEndedWire { ConversationId = e.ConversationId, TurnId = e.TurnId, Outcome = e.Outcome },
+            ImageQueuedFrame e => new ImageQueuedWire { ImageId = e.ImageId, ConversationId = e.ConversationId, Place = e.Place },
+            ImageProgressFrame e => new ImageProgressWire { ImageId = e.ImageId, ConversationId = e.ConversationId, Step = e.Step, Of = e.Of },
+            ImageReadyFrame e => new ImageReadyWire { ImageId = e.ImageId, ConversationId = e.ConversationId, Image = e.Image },
+            ImageFailedFrame e => new ImageFailedWire
+            {
+                ImageId = e.ImageId, ConversationId = e.ConversationId, Reason = e.Reason, Message = e.Message,
+            },
+            ImageKeptFrame e => new ImageKeptWire { ImageId = e.ImageId, ConversationId = e.ConversationId },
+            ImageDiscardedFrame e => new ImageDiscardedWire { ImageId = e.ImageId, ConversationId = e.ConversationId },
             ConversationStartedEvent e => new ConversationStartedWire { ConversationId = e.ConversationId, BranchedFrom = e.BranchedFrom },
             ConversationUpdatedEvent e => new ConversationUpdatedWire { ConversationId = e.ConversationId, Change = e.Change },
             ConversationDeletedEvent e => new ConversationDeletedWire { ConversationId = e.ConversationId },

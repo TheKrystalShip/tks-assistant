@@ -90,7 +90,8 @@ internal sealed class PluginFixture : IAsyncDisposable
         IReadOnlyDictionary<string, string?>? harnessSettings = null,
         FakeSpeechBackend? speech = null,
         Action<WebApplication>? harnessRoutes = null,
-        Action<WebApplication>? pluginRoutes = null)
+        Action<WebApplication>? pluginRoutes = null,
+        Action<IServiceCollection>? harnessServices = null)
     {
         _pluginRoutes = pluginRoutes;
         Speech = speech;
@@ -138,6 +139,8 @@ internal sealed class PluginFixture : IAsyncDisposable
                 builder.Services.RemoveAll<ISpeechBackend>();
                 builder.Services.AddSingleton<ISpeechBackend>(speech);
             }
+
+            harnessServices?.Invoke(builder.Services);
         });
         harnessRoutes?.Invoke(_harness);
         _harness.StartAsync().GetAwaiter().GetResult();

@@ -85,6 +85,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<SqliteConversationStore>();
         services.AddSingleton<IConversationStore>(sp => sp.GetRequiredService<SqliteConversationStore>());
         services.AddSingleton<IAttachmentStore>(sp => sp.GetRequiredService<SqliteConversationStore>());
+        services.AddSingleton<IImageStore, SqliteImageStore>();
 
         // Durable memory: what was written down in one conversation and is read back in later ones.
         // Separate from the conversation store because it is keyed to a PERSON rather than to a

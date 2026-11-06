@@ -8,9 +8,9 @@ Documentation=https://github.com/TheKrystalShip/tks-assistant
 # Soft ordering: the harness starts and answers /health without a model server, and reports the
 # backend as unreachable until one is there. The speech socket is wanted so it exists when the harness
 # looks for it; the daemon itself starts on the first connection, and a host without one is served
-# without speech.
-Wants=tks-speech.socket
-After=network.target tks-model-server.service tks-speech.socket
+# without speech. The image daemon (tks-vision) is wanted the same way.
+Wants=tks-speech.socket tks-vision.socket
+After=network.target tks-model-server.service tks-speech.socket tks-vision.socket
 
 [Service]
 Type=simple
@@ -26,6 +26,10 @@ ExecStart=/opt/tks-assistant/tks-assistant
 # Loopback by default. Listening on the LAN is the env file's choice (Harness__Listen), together with
 # TKS_ASSISTANT_ALLOW_FROM for the firewall.
 Environment=Harness__Listen=http://127.0.0.1:8082
+
+# The image daemon's socket: with it the assistant draws pictures. A host without the daemon sets
+# Images__Enabled=false in the env file and the tool is not offered.
+Environment=Images__SocketPath=/run/tks-vision/vision.sock
 
 # Conversations, memories and usage: one SQLite file in the state directory systemd creates owned by
 # the account above. 0700 because SQLite writes -wal and -shm beside its database.

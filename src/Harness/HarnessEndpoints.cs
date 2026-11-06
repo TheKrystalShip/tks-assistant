@@ -13,6 +13,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Attachments;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
@@ -98,6 +99,7 @@ internal static class HarnessEndpoints
         routes.MapStatus();
         routes.MapSpeech();
         routes.MapAttachments();
+        routes.MapImages();
     }
 
     // ---- profiles -----------------------------------------------------------------------------

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Skills;
+using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Conversation;
@@ -20,6 +21,11 @@ public static class BaseTools
     public const string AskQuestion = "ask_question";
     public const string ToolSearch = "tool_search";
     public const string ToolDescribe = "tool_describe";
+    public const string GenerateImage = "generate_image";
+    public const string ViewImage = "view_image";
+
+    /// <summary>The title a surface shows for a call of <see cref="GenerateImage"/>, filled from its arguments.</summary>
+    public const string GenerateImageTitle = "Draw \"{prompt}\"";
 
     /// <summary>
     /// The names a plugin's tool may not take: the tools the harness offers and the ones it keeps for
@@ -36,7 +42,7 @@ public static class BaseTools
 /// <para>
 /// A description is terse on purpose: the first sentence says when the call fails, then one fact to a
 /// line, with every default and limit stated. The tools are offered in a fixed order: the memory
-/// tools, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
+/// tools, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
 /// deferred tools, then <c>use_skill</c> when it has skills.
 /// </para>
 /// <para>
@@ -51,10 +57,13 @@ public sealed class BaseToolCatalog
     private readonly LlmToolDefinition _fetchUrl;
     private readonly LlmToolDefinition? _webSearch;
     private readonly LlmToolDefinition _askQuestion;
+    private readonly LlmToolDefinition? _generateImage;
+    private readonly LlmToolDefinition? _viewImage;
     private readonly LlmToolDefinition _toolSearch;
     private readonly LlmToolDefinition _toolDescribe;
 
-    public BaseToolCatalog(IOptions<HarnessOptions> harness, IOptions<MemoryOptions> memory, IOptions<WebSearchOptions> search)
+    public BaseToolCatalog(
+        IOptions<HarnessOptions> harness, IOptions<MemoryOptions> memory, IOptions<WebSearchOptions> search, IOptions<ImageOptions> images)
     {
         var limits = memory.Value;
         var web = search.Value;
@@ -142,6 +151,43 @@ public sealed class BaseToolCatalog
             + "custom (default true) lets them write their own answer, so add no \"Other\" option.",
             QuestionTool.Schema);
 
+        // Like search, a tool with nothing behind it is left out.
+        if (images.Value.Enabled && !string.IsNullOrWhiteSpace(images.Value.SocketPath))
+        {
+            _generateImage = new LlmToolDefinition(
+                new Tool(BaseTools.GenerateImage),
+                "Fails, and says why, when the person may not draw pictures, the host has none to draw with, too many pictures are waiting, or an argument is out of bounds.\n"
+                + "Draws one picture from words and puts it in the chat for the person to keep or discard. It takes seconds, and longer when the card is busy.\n"
+                + $"prompt: what to draw, in plain descriptive words, at most {TheKrystalShip.Vision.ImageJobRules.MaxPromptLength} characters: the subject, the setting, the light. "
+                + "Never ask for nudity or sexual content.\n"
+                + "preset: the style; leave it out for the default. aspect: square, landscape or portrait; square when left out. "
+                + "seed: a whole number, to repeat a picture or vary it; leave it out for a new one.\n"
+                + "The result states the job as it ran. For a follow-up (\"redder\", \"the same, wider\") call again with the same seed and a changed prompt or aspect.\n"
+                + $"The person sees the picture; you do not, and need not. Call {BaseTools.ViewImage} only when they ask about what it shows.",
+                [
+                    new LlmToolParameter("prompt", "What to draw."),
+                    new LlmToolParameter("preset", "The style, or leave it out for the default.", Required: false),
+                    new LlmToolParameter("aspect", "The shape.", Required: false, AllowedValues: ["square", "landscape", "portrait"]),
+                    new LlmToolParameter("seed", "A whole number that repeats or varies a picture.", Required: false, Type: "integer"),
+                ])
+            {
+                Title = BaseTools.GenerateImageTitle,
+                Kind = ToolClasses.Write,
+            };
+
+            _viewImage = new LlmToolDefinition(
+                new Tool(BaseTools.ViewImage),
+                "Fails when the conversation holds no picture with this id, or you cannot read pictures.\n"
+                + "Shows you one picture the conversation holds, drawn by generate_image, for this turn only.\n"
+                + "Only when the person asks about the picture itself: whether it is right, what is in it, how to improve it. "
+                + "Never right after drawing it, and not to learn the job, which the result already states.",
+                [new LlmToolParameter("id", "The picture's id, from generate_image's result.")])
+            {
+                Title = "Look at {id}",
+                Kind = ToolClasses.Read,
+            };
+        }
+
         _toolSearch = new LlmToolDefinition(
             new Tool(BaseTools.ToolSearch),
             "Fails and lists every name when nothing matches.\n"
@@ -174,6 +220,12 @@ public sealed class BaseToolCatalog
             tools.Add(_webSearch);
 
         tools.Add(_askQuestion);
+
+        if (_generateImage is not null && _viewImage is not null)
+        {
+            tools.Add(_generateImage);
+            tools.Add(_viewImage);
+        }
 
         if (profile.Tools.Any(t => t.Deferred))
         {

@@ -142,6 +142,39 @@ public class LlmAgentToolCallTests
         call.Arguments.GetProperty("port").ValueKind.Should().Be(JsonValueKind.Number);
     }
 
+    // ── pictures a tool shows ───────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task APictureAToolHandsTheModel_ArrivesInAMessageAfterTheResults_AndIsNeverRecorded()
+    {
+        var client = new ScriptedClient(CallRound("list_servers", "{}"), TextRound("It is a kettle."));
+        var agent = CreateAgent(client);
+        var picture = new LlmImage("image/png", [1, 2, 3], "image img_1") { HiddenAs = "[hidden]" };
+        _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>())
+            .Returns(new ToolOutput("Shown: image img_1.", Images: [picture]));
+
+        await DrainAsync(agent.RunStreamAsync(Turn()));
+
+        var second = client.Sent[1];
+        var tool = second.FindIndex(m => m.Role == LlmRole.Tool);
+        var shown = second[tool + 1];
+        shown.Role.Should().Be(LlmRole.User);
+        shown.Images.Should().ContainSingle().Which.Should().Be(picture);
+        shown.Content.Should().Contain("for this turn only");
+        _store.Turns.Single().Tools.Single().Summary.Should().Be("Shown: image img_1.");
+        _store.Turns.Single().UserPrompt.Should().Be("do the thing");
+    }
+
+    [Fact]
+    public async Task ARoundWithNoPictures_AddsNoMessage()
+    {
+        var client = new ScriptedClient(CallRound("list_servers", "{}"), TextRound("ok"));
+
+        await DrainAsync(CreateAgent(client).RunStreamAsync(Turn()));
+
+        client.Sent[1].Where(m => m.Role == LlmRole.User).Should().ContainSingle("only the person's own message");
+    }
+
     // ── refusals the model reads ────────────────────────────────────────────────────────────────
 
     [Fact]
