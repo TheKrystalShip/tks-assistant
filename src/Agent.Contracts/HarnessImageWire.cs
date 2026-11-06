@@ -181,6 +181,9 @@ public sealed record ImageLimits
     public int SideMultiple { get; set; }
 
     public long MaxSeed { get; set; }
+
+    /// <summary>How many jobs one person may have waiting or drawing at once; a form holds its submit off at that count.</summary>
+    public int MaxJobs { get; set; }
 }
 
 /// <summary>The answer to <c>GET /people/{subject}/images/presets</c>.</summary>

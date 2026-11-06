@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.28.0, TheKrystalShip.Agent.Contracts 1.23.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.36
+
+- **The presets answer states the person's share of jobs.** `limits.maxJobs` is `Images:MaxJobsPerPerson`, the
+  jobs one person may have waiting or drawing at once, so a form holds its submit off at that count instead of
+  being refused `409 queue-full`.
+
 ## TheKrystalShip.Harness 1.27.0, TheKrystalShip.Llm 4.25.0, TheKrystalShip.Agent.Contracts 1.22.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.35
 
 - **The assistant draws.** `generate_image` is a base tool of every plugin's assistant, offered when `Images:SocketPath`

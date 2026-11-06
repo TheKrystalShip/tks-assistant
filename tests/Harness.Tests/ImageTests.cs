@@ -311,7 +311,7 @@ public sealed class ImageTests
         presets.Limits.Should().BeEquivalentTo(new ImageLimits
         {
             MaxPromptLength = 1000, MinSteps = 1, MaxSteps = 50, MinCfg = 1, MaxCfg = 20, MinSide = 256, MaxSide = 1024,
-            SideMultiple = 8, MaxSeed = uint.MaxValue,
+            SideMultiple = 8, MaxSeed = uint.MaxValue, MaxJobs = 2,
         });
         presets.UndecidedDays.Should().Be(30);
     }

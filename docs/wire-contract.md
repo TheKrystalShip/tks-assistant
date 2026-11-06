@@ -254,7 +254,7 @@ to keep or discard.
 **A job** is `{ preset?, prompt, aspect?, width?, height?, seed?, steps?, cfg? }`: the form's fields, and what the
 model's call carries too. `presets` is `[{ id, label, square, landscape, portrait, maxPixels, defaultSteps,
 defaultCfg }]` with each size as `{ width, height }`, the first the default; `limits` is `{ maxPromptLength, minSteps,
-maxSteps, minCfg, maxCfg, minSide, maxSide, sideMultiple, maxSeed }`. `available` is false, and `presets` empty, when
+maxSteps, minCfg, maxCfg, minSide, maxSide, sideMultiple, maxSeed, maxJobs }`. `available` is false, and `presets` empty, when
 the host draws no pictures now. A client builds its form from these and sends nothing the limits refuse; the assistant
 checks again, and its check is the rule: a job that breaks a bound is `400 bad-request` whose `error` names each field.
 

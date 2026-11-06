@@ -122,6 +122,7 @@ internal sealed class ImageService(
                 MaxSide = ImageJobRules.MaxSide,
                 SideMultiple = ImageJobRules.SideMultiple,
                 MaxSeed = ImageJobRules.MaxSeed,
+                MaxJobs = options.Value.MaxJobsPerPerson,
             },
         };
     }

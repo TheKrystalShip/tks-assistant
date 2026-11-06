@@ -4118,6 +4118,11 @@
           "maxSeed": {
             "type": "integer",
             "format": "int64"
+          },
+          "maxJobs": {
+            "type": "integer",
+            "description": "How many jobs one person may have waiting or drawing at once; a form holds its submit off at that count.",
+            "format": "int32"
           }
         },
         "description": "The bounds every job is held to, whatever its preset."
