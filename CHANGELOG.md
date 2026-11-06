@@ -619,6 +619,16 @@ A person attaches pictures and text files to a message, and the model reads them
 - A conversation is titled by its first prompt with words in it, so one opened with only a picture is
   named by what the person says next.
 
+## tks-model-server 1.3.0
+
+The total context leaves room for a picture job beside the model.
+
+- **`LLAMA_ARG_CTX_SIZE=69632`**, from 86016: two slots of 34,816 tokens, from two of 43,008. At 86016 the
+  server settled at 9,808 MiB after a request, leaving 2,153 MiB free where tks-vision's job needs 2,114 MiB plus
+  the broker's 128 MiB headroom, so every picture job queued behind the model. At 69632 it settles at
+  9,481 MiB, and a 512x512 job drew at once (wait 0.0 s, 8.8 s) with the card at 11,031 MiB.
+- A host's own env file takes the change by hand, or from the package's `.pacnew`.
+
 ## tks-model-server 1.2.0
 
 An image takes 1800 tokens.

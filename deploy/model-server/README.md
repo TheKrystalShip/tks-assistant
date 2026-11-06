@@ -92,8 +92,9 @@ identical; only the speed changes, in proportion to how predictable the text is.
 
 The context is cheap on the card: the model's sliding-window layers hold a fixed window, and only the
 rest grow with it, about 213 MiB per 16,384 tokens of total context, all of it reserved at launch. With
-two slots of 43,008 tokens, the draft head and the 1800-token image budget, the server holds 9,812 MiB
-of an RTX 3060's 12,288 once it has read an image. Whisper and Kokoro, when the speech service shares the card, take about
+two slots of 34,816 tokens, the draft head and the 1800-token image budget, the server holds about 9,500 MiB
+of an RTX 3060's 12,288 once it has read an image, which leaves room for an image-generation job beside it
+(tks-gpu admits one only when its budget and the broker's headroom are free). Whisper and Kokoro, when the speech service shares the card, take about
 1,150 MiB idle and 1,670 MiB transcribing and speaking at once. Measured with all of it at once (a
 screenshot read at a 13,500-token prompt while speech transcribed and spoke; with the 1800-token
 budget, a five-image message in one slot and a screenshot in the other while speech ran, the card
@@ -102,9 +103,12 @@ peaks at 11,873 MiB):
 | Total context | Peak with speech | |
 |---|---|---|
 | 65,536 | 11,559 MiB | fits |
-| 86,016 | 11,833 MiB | fits; the template's setting |
+| 86,016 | 11,833 MiB | fits; leaves no room for an image job |
 | 98,304 | 11,955 MiB | whisper runs out of memory |
 | 131,072 | over 12,288 MiB | whisper and the server run out of memory |
+
+At 69,632 (the template's setting) the server settles at 9,481 MiB after requests, and a 512x512 picture job drawing
+beside it takes the card to 11,031 MiB.
 
 Whichever of the two loads last is the one that fails, which is usually speech: it starts on demand
 and unloads when idle. A third slot does not fit beside speech.
