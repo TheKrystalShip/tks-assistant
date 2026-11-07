@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 using Xunit;
 

@@ -9,8 +9,8 @@ Documentation=https://github.com/TheKrystalShip/tks-assistant
 # backend as unreachable until one is there. The speech socket is wanted so it exists when the harness
 # looks for it; the daemon itself starts on the first connection, and a host without one is served
 # without speech. The image daemon (tks-vision) is wanted the same way.
-Wants=tks-speech.socket tks-vision.socket
-After=network.target tks-model-server.service tks-speech.socket tks-vision.socket
+Wants=tks-voice.socket tks-vision.socket
+After=network.target tks-model-server.service tks-voice.socket tks-vision.socket
 
 [Service]
 Type=simple

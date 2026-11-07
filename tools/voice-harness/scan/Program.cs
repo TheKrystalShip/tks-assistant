@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using TheKrystalShip.Discord.Voice;
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 // Measures whisper read cost for sliding-window trigger scanning. Args: <live socket> <scan socket>.
 // live is read only when idle, so a room using it is never delayed; scan is a second daemon started
@@ -9,7 +9,7 @@ using TheKrystalShip.Speech;
 string live = args[0], scan = args[1];
 var detector = new WakeWordDetector(["hey moviebot", "hey movie bot"]);
 
-using var voice = new SpeechClient("/run/tks-speech/speech.sock");
+using var voice = new SpeechClient("/run/tks-voice/voice.sock");
 async Task<byte[]> Say(string text)
 {
     byte[] mono24k = await voice.SynthesizeAsync(text) ?? throw new("synth " + text);

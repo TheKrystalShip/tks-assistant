@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 namespace TheKrystalShip.Harness.Speech;
 

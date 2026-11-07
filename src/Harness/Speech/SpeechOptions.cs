@@ -9,5 +9,5 @@ public sealed class SpeechOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>The unix socket of the speech daemon. The harness is its one client.</summary>
-    public string SocketPath { get; set; } = "/run/tks-speech/speech.sock";
+    public string SocketPath { get; set; } = "/run/tks-voice/voice.sock";
 }

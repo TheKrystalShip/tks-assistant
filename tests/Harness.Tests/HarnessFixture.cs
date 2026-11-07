@@ -101,7 +101,7 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
             // Speech is off unless a test brings a daemon of its own: the real socket is never opened.
             ["Speech:Enabled"] = speech is null ? "false" : "true",
-            ["Speech:SocketPath"] = Path.Combine(Root, "no-speech.sock"),
+            ["Speech:SocketPath"] = Path.Combine(Root, "no-voice.sock"),
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
             configuration[key] = value;

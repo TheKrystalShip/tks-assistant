@@ -8,7 +8,7 @@
     <AssemblyName>TheKrystalShip.Discord.Voice</AssemblyName>
 
     <PackageId>TheKrystalShip.Discord.Voice</PackageId>
-    <Version>3.0.0</Version>
+    <Version>4.0.0</Version>
     <Authors>TheKrystalShip</Authors>
     <Description>
       Listening and speaking in a Discord voice channel: per-speaker scanning for the trigger while
@@ -28,7 +28,7 @@
 
     <!-- The speech daemon's contract, for what a scan answers with: the words and when each was said.
          No models and no natives. -->
-    <PackageReference Include="TheKrystalShip.Speech" Version="1.2.0" />
+    <PackageReference Include="TheKrystalShip.Voice" Version="2.0.0" />
   </ItemGroup>
 
   <ItemGroup>

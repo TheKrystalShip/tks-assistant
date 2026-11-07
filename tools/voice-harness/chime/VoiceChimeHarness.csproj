@@ -12,7 +12,7 @@
   <ItemGroup>
     <PackageReference Include="Discord.Net" Version="3.20.1" />
     <PackageReference Include="Discord.Net.Dave" Version="3.20.2-tks.1" />
-    <PackageReference Include="TheKrystalShip.Speech" Version="1.2.0" />
+    <PackageReference Include="TheKrystalShip.Voice" Version="2.0.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
     <ProjectReference Include="../../../src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
   </ItemGroup>

@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.29.0, TheKrystalShip.Discord.Voice 4.0.0
+
+- **The voice daemon is `tks-voice`.** The harness and `TheKrystalShip.Discord.Voice` take
+  `TheKrystalShip.Voice` 2.0.0 in place of `TheKrystalShip.Speech`, so the types `Discord.Voice` exposes from it
+  (`SpeechScan` among them) are in the `TheKrystalShip.Voice` namespace. `Speech:SocketPath` defaults to
+  `/run/tks-voice/voice.sock`, and the service unit wants and follows `tks-voice.socket`.
+
 ## TheKrystalShip.Harness 1.28.0, TheKrystalShip.Agent.Contracts 1.23.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.36
 
 - **The presets answer states the person's share of jobs.** `limits.maxJobs` is `Images:MaxJobsPerPerson`, the

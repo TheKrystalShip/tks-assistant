@@ -1,7 +1,7 @@
 using System.Text;
 
 using TheKrystalShip.Harness.Speech;
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 namespace TheKrystalShip.Harness.Tests;
 

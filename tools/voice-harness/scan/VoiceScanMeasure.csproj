@@ -9,7 +9,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="TheKrystalShip.Speech" Version="1.1.0" />
+    <PackageReference Include="TheKrystalShip.Voice" Version="2.0.0" />
     <ProjectReference Include="../../../src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
   </ItemGroup>
 </Project>

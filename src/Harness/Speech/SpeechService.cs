@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 namespace TheKrystalShip.Harness.Speech;
 

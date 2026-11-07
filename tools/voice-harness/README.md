@@ -32,7 +32,7 @@ dotnet bin/Debug/net10.0/VoiceChimeHarness.dll run 1183502651950891128 3 busy # 
 ```
 
 - The channel must be empty; the harness refuses one with people in it. dev-talk is the usual choice.
-- Synthesis always uses hotrod's `/run/tks-speech/speech.sock`. Recognition uses `SPEECH_SOCKET`,
+- Synthesis always uses hotrod's `/run/tks-voice/voice.sock`. Recognition uses `SPEECH_SOCKET`,
   defaulting to the same socket. The daemon must answer scans; to measure against hotbox's card, start
   a second daemon there (below) and forward its socket.
 - The tokens are the running bots' own. **Joining a voice channel with one moves that bot**: if the live
@@ -58,28 +58,28 @@ Times repeated reads of synthesised clips (3 s windows with the trigger at eithe
 waits, and a second daemon started with a different `AudioContextFrames`. It also runs both at once to
 show contention.
 
-Starting a second speech daemon on hotrod without touching the live `tks-speech` one. A daemon started
+Starting a second speech daemon on hotrod without touching the live `tks-voice` one. A daemon started
 by hand binds the socket it is given; once loaded it holds its own copy of the models, so stop it as
 soon as the measurement is done:
 
 ```bash
 mkdir -p /tmp/scan-speech
-(cd /opt/tks-speech && Speech__SocketPath=/tmp/scan-speech/speech.sock Speech__AudioContextFrames=200 \
+(cd /opt/tks-voice && Speech__SocketPath=/tmp/scan-speech/voice.sock Speech__AudioContextFrames=200 \
   Speech__IdleMinutes=0 DOTNET_EnableDiagnostics=0 \
-  setsid nohup ./tks-speech > /tmp/scan-speech/daemon.log 2>&1 < /dev/null &)
+  setsid nohup ./tks-voice > /tmp/scan-speech/daemon.log 2>&1 < /dev/null &)
 cd tools/voice-harness/scan && dotnet build && \
-  dotnet bin/Debug/net10.0/VoiceScanMeasure.dll /run/tks-speech/speech.sock /tmp/scan-speech/speech.sock
+  dotnet bin/Debug/net10.0/VoiceScanMeasure.dll /run/tks-voice/voice.sock /tmp/scan-speech/voice.sock
 ```
 
 Stop the second daemon by the PID whose environment names `scan-speech`, never with `pkill -f` on a
 pattern: the shell running `pkill` matches its own pattern and dies, and a looser pattern would match
-the live `tks-speech`.
+the live `tks-voice`.
 
 ## `whisper/` — scan-processor settings and the scan lane
 
 Three commands:
 
-- `clips <dir>` synthesises three-second windows through hotrod's tks-speech: the trigger starting
+- `clips <dir>` synthesises three-second windows through hotrod's tks-voice: the trigger starting
   at 300, 800, 1300 and 1800 ms after chat, plain chat, silence and hiss. The trigger's position is in
   each file name.
 - `probe <dir> <model> <libwhisper.so> [config]` drives Whisper.net directly, with no daemon, under
@@ -95,7 +95,7 @@ cd tools/voice-harness/whisper && dotnet build
 dotnet bin/Debug/net10.0/VoiceWhisperProbe.dll clips /tmp/clips
 rsync -a bin/Debug/net10.0/ hotbox:/tmp/whisper-probe/app/ && rsync -a /tmp/clips/ hotbox:/tmp/whisper-probe/clips/
 ssh hotbox 'cd /tmp/whisper-probe && __GL_SHADER_DISK_CACHE_PATH=/tmp/whisper-probe/glcache dotnet app/VoiceWhisperProbe.dll probe clips /opt/moviebot/whisper/models/ggml-small.en.bin /opt/moviebot/whisper/lib/libwhisper.so'
-dotnet bin/Debug/net10.0/VoiceWhisperProbe.dll lane /tmp/clips /run/tks-speech/speech.sock
+dotnet bin/Debug/net10.0/VoiceWhisperProbe.dll lane /tmp/clips /run/tks-voice/voice.sock
 ```
 
 `lane` against the live daemon competes with whoever is using it for the length of the run. On hotbox,

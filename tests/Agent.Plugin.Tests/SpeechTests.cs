@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 namespace TheKrystalShip.Agent.Plugin.Tests;
 

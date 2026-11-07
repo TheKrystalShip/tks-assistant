@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Turns;
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;

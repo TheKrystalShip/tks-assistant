@@ -1,4 +1,4 @@
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 namespace TheKrystalShip.Discord.Voice;
 

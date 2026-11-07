@@ -911,7 +911,7 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 Speech is the harness's, like the model. A plugin never meets a speech engine: it asks the harness to
 read a turn aloud, to transcribe a recording, to scan a window for a trigger word or to say a line, and
 gets text or audio back. The harness is the speech daemon's one client, over the daemon's unix socket
-(`Speech:SocketPath`, `/run/tks-speech/speech.sock` by default; `Speech:Enabled`, on by default). The
+(`Speech:SocketPath`, `/run/tks-voice/voice.sock` by default; `Speech:Enabled`, on by default). The
 daemon loads its models on demand and unloads them when idle.
 
 **Speech is an enhancement.** A host with speech turned off, no daemon socket, no model or no card

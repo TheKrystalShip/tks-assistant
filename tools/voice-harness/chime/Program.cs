@@ -7,14 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TheKrystalShip.Discord.Voice;
-using TheKrystalShip.Speech;
+using TheKrystalShip.Voice;
 
 // Two-bot voice test. DEVICE (kgsm-bot account) runs the Discord.Voice pipeline against a speech
 // socket. PERSON (moviebot account) talks into the channel without pausing, as an open microphone does,
 // and records what DEVICE sends back exactly as Discord delivers it. Usage and gotchas: ../README.md.
 
 const ulong GuildId = 385730677141929985;
-string SpeechSocket = Environment.GetEnvironmentVariable("SPEECH_SOCKET") ?? "/run/tks-speech/speech.sock";
+string SpeechSocket = Environment.GetEnvironmentVariable("SPEECH_SOCKET") ?? "/run/tks-voice/voice.sock";
 
 var clock = Stopwatch.StartNew();
 double Now() => clock.Elapsed.TotalMilliseconds;
@@ -104,7 +104,7 @@ byte[] Down(byte[] mono24k) => PcmDownsampler.ToMono16k(PcmUpsampler.ToStereo48k
 
 async Task<byte[]> Say(string text)
 {
-    using var voice = new SpeechClient("/run/tks-speech/speech.sock");
+    using var voice = new SpeechClient("/run/tks-voice/voice.sock");
     byte[]? a = await voice.SynthesizeAsync(text);
     if (a is null) throw new("synthesis failed: " + text);
     return Trim(a);
