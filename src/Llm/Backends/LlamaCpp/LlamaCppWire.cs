@@ -56,26 +56,6 @@ public sealed record LlamaCppChatRequest
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, double>? LogitBias { get; init; }
 
-    [JsonPropertyName("dry_multiplier")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public double? DryMultiplier { get; init; }
-
-    [JsonPropertyName("dry_base")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public double? DryBase { get; init; }
-
-    [JsonPropertyName("dry_allowed_length")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? DryAllowedLength { get; init; }
-
-    [JsonPropertyName("dry_penalty_last_n")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? DryPenaltyLastN { get; init; }
-
-    [JsonPropertyName("dry_sequence_breakers")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<string>? DrySequenceBreakers { get; init; }
-
     [JsonPropertyName("top_p")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? TopP { get; init; }

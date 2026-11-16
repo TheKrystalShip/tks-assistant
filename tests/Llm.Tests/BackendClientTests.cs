@@ -106,13 +106,13 @@ public class BackendClientTests
     private static string OllamaFrame(string text) =>
         $$$"""{"message":{"role":"assistant","content":"{{{text}}}"},"done":false}""" + "\n";
 
-    private static readonly LlamaCppOptions NoDry = new() { TokensBarredWithoutThinking = [] };
+    private static readonly LlamaCppOptions NoBarredTokens = new() { TokensBarredWithoutThinking = [] };
 
     private static LlamaCppLlmClient LlamaClient(Server server, LlmBackendOptions? options = null, LlamaCppOptions? llamaCpp = null)
     {
         options ??= new LlmBackendOptions { Model = "m", IdleTimeout = Idle };
         return new LlamaCppLlmClient(
-            Options.Create(options), Options.Create(llamaCpp ?? NoDry), NullLogger<LlamaCppLlmClient>.Instance,
+            Options.Create(options), Options.Create(llamaCpp ?? NoBarredTokens), NullLogger<LlamaCppLlmClient>.Instance,
             new ConfiguredContextWindow(Options.Create(options)), sanitizer: null, server);
     }
 

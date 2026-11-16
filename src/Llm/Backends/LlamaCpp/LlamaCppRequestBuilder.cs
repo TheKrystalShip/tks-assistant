@@ -93,32 +93,13 @@ public static class LlamaCppRequestBuilder
                 : new Dictionary<string, bool> { [llamaCpp.ThinkingTemplateKwarg] = think },
 
             // With reasoning off, a prompt that ends on the person's message ends on an empty reasoning
-            // channel the template wrote, and a model that opens another one starts a cycle DRY cannot
-            // see (the line break inside it is a breaker), which runs to the generation cap. Barring the
-            // opening token leaves the answer as the only way to continue. A prompt that ends on a tool
+            // channel the template wrote, and a model that opens another one starts a cycle of a few
+            // tokens, which runs to the generation cap. Barring the opening token leaves the answer as the
+            // only way to continue. A prompt that ends on a tool
             // result carries no such channel, and the model opens one there itself before it answers, so
             // nothing is barred. -100 is the strongest bias the OpenAI-shaped field is meant to carry.
             LogitBias = !think && messages is [.., { Role: LlmRole.User }] && tokensBarredWithoutThinking is { Count: > 0 }
                 ? tokensBarredWithoutThinking.ToDictionary(id => id.ToString(CultureInfo.InvariantCulture), _ => -100.0)
-                : null,
-
-            // DRY penalises only VERBATIM repetition of a sequence already generated, which is what a
-            // degenerate loop is made of; llama-server disables it by default and leaves no other
-            // repetition control on either, so nothing bounds a loop but the context window. A run that
-            // fills the window produces an empty reply after minutes of generation, which reaches a
-            // person as silence.
-            //
-            // It is safe on structured output because the sequence breakers reset matching at every line
-            // and key, and at every digit, bracket and separator, so a list of dates, versions, ports,
-            // ids or paths copied from a tool result is not mistaken for a loop. This is why DRY is the
-            // backstop rather than repeat_penalty, which cannot tell a loop from a config file's
-            // legitimately repeated punctuation.
-            DryMultiplier = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryMultiplier : null,
-            DryBase = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryBase : null,
-            DryAllowedLength = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryAllowedLength : null,
-            DryPenaltyLastN = llamaCpp.DryMultiplier > 0 ? llamaCpp.DryPenaltyLastN : null,
-            DrySequenceBreakers = llamaCpp.DryMultiplier > 0
-                ? llamaCpp.DrySequenceBreakers ?? LlamaCppOptions.DefaultDrySequenceBreakers
                 : null,
         };
     }

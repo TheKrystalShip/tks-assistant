@@ -5,8 +5,8 @@ namespace TheKrystalShip.Llm.Agent;
 /// <summary>
 /// Watches a stream for a generation stuck repeating one short piece of text, the way gemma4 reopens an
 /// empty thought channel (<c>&lt;|channel&gt;thought\n</c>) over and over after a tool result until its
-/// token cap. Such a loop is a few tokens long with a line break inside, which DRY sampling never
-/// penalises, so it runs for minutes; the watch names it within a few hundred characters.
+/// token cap. Such a loop is a few tokens long with a line break inside and runs for minutes; the watch
+/// names it within a few hundred characters.
 /// <para>
 /// A loop is the stream's tail being one piece of at most <see cref="MaxUnit"/> characters repeated at
 /// least <see cref="MinRepeats"/> times back to back, over at least <see cref="MinSpan"/> characters.

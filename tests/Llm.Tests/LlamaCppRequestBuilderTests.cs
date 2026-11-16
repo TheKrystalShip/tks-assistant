@@ -277,47 +277,4 @@ public class LlamaCppRequestBuilderTests
         WithBarred(think: false, LlmMessage.User("hi"), LlmMessage.Assistant("ok"), LlmMessage.Tool(new Tool("t"), "x"))
             .TryGetProperty("logit_bias", out _).Should().BeFalse();
     }
-
-    [Fact]
-    public void Dry_IsSentByDefault_SoARepetitionLoopIsBounded()
-    {
-        var body = Build([LlmMessage.User("hi")]);
-
-        body.GetProperty("dry_multiplier").GetDouble().Should().Be(0.8);
-        body.GetProperty("dry_base").GetDouble().Should().Be(1.75);
-        body.GetProperty("dry_allowed_length").GetInt32().Should().Be(4);
-        body.GetProperty("dry_penalty_last_n").GetInt32().Should().Be(1024);
-    }
-
-    [Fact]
-    public void Dry_IsOmittedEntirely_WhenTurnedOff()
-    {
-        var body = Build([LlmMessage.User("hi")], llamaCpp: new LlamaCppOptions { DryMultiplier = 0 });
-
-        body.TryGetProperty("dry_multiplier", out _).Should().BeFalse();
-        body.TryGetProperty("dry_base", out _).Should().BeFalse();
-        body.TryGetProperty("dry_allowed_length", out _).Should().BeFalse();
-        body.TryGetProperty("dry_penalty_last_n", out _).Should().BeFalse();
-        body.TryGetProperty("dry_sequence_breakers", out _).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Dry_BreaksAtDigitsAndSeparators_SoCopiedDatesAndIdsAreNotLoops()
-    {
-        var breakers = Build([LlmMessage.User("hi")])
-            .GetProperty("dry_sequence_breakers").EnumerateArray().Select(b => b.GetString()).ToList();
-
-        breakers.Should().Contain(["\n", ":", "\"", "*"]);
-        breakers.Should().Contain(Enumerable.Range(0, 10).Select(d => d.ToString()));
-        breakers.Should().Contain(["(", ")", "-", "_", "/"]);
-    }
-
-    [Fact]
-    public void Dry_SendsTheConfiguredBreakers_WhenSet()
-    {
-        var body = Build([LlmMessage.User("hi")], llamaCpp: new LlamaCppOptions { DrySequenceBreakers = ["\n", "|"] });
-
-        body.GetProperty("dry_sequence_breakers").EnumerateArray().Select(b => b.GetString())
-            .Should().Equal("\n", "|");
-    }
 }

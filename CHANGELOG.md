@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.33.0, TheKrystalShip.Llm 7.0.0
+
+- **No DRY sampling.** The harness no longer sends llama-server a DRY penalty, and `LlamaCppOptions.DryMultiplier`,
+  `DryBase`, `DryAllowedLength`, `DryPenaltyLastN`, `DrySequenceBreakers` and `DefaultDrySequenceBreakers` go. A
+  penalty on verbatim repetition cannot tell a loop from text the model must copy: `todowrite` sends the whole
+  list on every call, and with DRY on the model rewrote item text as it copied it. A loop stays bounded by the
+  step's share of the window and, in reasoning, by `RepetitionWatch`.
+
 ## TheKrystalShip.Harness 1.32.0, TheKrystalShip.Llm 6.1.0, TheKrystalShip.Agent.Contracts 1.25.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.39
 
 - **`todowrite`, OpenCode's todo list**, is a base tool offered on every turn, described in OpenCode's words:

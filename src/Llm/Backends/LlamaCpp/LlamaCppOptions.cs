@@ -53,7 +53,7 @@ public class LlamaCppOptions
     /// person's message. A Gemma 4 template then ends the prompt on an empty reasoning channel
     /// (<c>&lt;|channel&gt;thought\n&lt;channel|&gt;</c>), and the model sometimes answers by opening
     /// another, then another, until the generation cap: a cycle of four tokens, one of them a line
-    /// break, so DRY never sees a repeat long enough to penalise. Measured against a recorded request,
+    /// break. Measured against a recorded request,
     /// 9 of 40 closing messages ran to the cap; with the opening token barred, 0 of 40.
     /// <para>
     /// A request that ends on a tool result is not barred: its prompt carries no empty channel, and the
@@ -78,58 +78,4 @@ public class LlamaCppOptions
     /// the stream to begin (the server reading the prompt) is not counted. 0 turns it off.
     /// </summary>
     public int HeldOutputSeconds { get; set; } = 12;
-
-    /// <summary>
-    /// DRY ("don't repeat yourself") sampling strength — the backstop against a degenerate
-    /// repetition loop, where the model emits one sentence over and over until it exhausts the
-    /// context and the turn ends with an empty reply after minutes of generation. 0 disables it,
-    /// which is llama-server's own default; with no repetition control on either, nothing bounds
-    /// such a loop but the context window.
-    /// <para>
-    /// It lives here rather than beside the temperature because Ollama's option set has no DRY —
-    /// only the coarser <c>repeat_penalty</c>, which cannot tell a loop from the legitimately
-    /// repeated punctuation a config file is full of.
-    /// </para>
-    /// </summary>
-    public double DryMultiplier { get; set; } = 0.8;
-
-    /// <summary>Growth base for the DRY penalty as a repeated sequence gets longer.</summary>
-    public double DryBase { get; set; } = 1.75;
-
-    /// <summary>
-    /// How long a verbatim repeat may run before DRY penalises extending it. Four tokens clears the
-    /// short repeats structured output is legitimately full of.
-    /// </summary>
-    public int DryAllowedLength { get; set; } = 4;
-
-    /// <summary>
-    /// How far back DRY looks for a repeat. A loop's period can be long, so this is wider than the
-    /// 64-token window llama-server defaults its penalties to; -1 scans the whole context.
-    /// </summary>
-    public int DryPenaltyLastN { get; set; } = 1024;
-
-    /// <summary>
-    /// The strings that end a DRY run, so nothing after one counts as continuing a repeat. Null sends
-    /// <see cref="DefaultDrySequenceBreakers"/>.
-    /// </summary>
-    /// <remarks>
-    /// The model writes a number one digit-token at a time, so a list of five films from 2026 or five
-    /// backups from one day repeats the same digit run, and without a digit among the breakers DRY reads
-    /// that as a loop and pushes the copy off its digits: measured through the harness, five titles and
-    /// five backup ids came back right 6 times in 30. Ids and paths repeat the same way around
-    /// hyphens, underscores and slashes. A real loop repeats a sentence's words, which run longer than
-    /// <see cref="DryAllowedLength"/> between any of these.
-    /// </remarks>
-    public string[]? DrySequenceBreakers { get; set; }
-
-    /// <summary>
-    /// llama-server's own breakers (line, colon, quote, asterisk), the ten digits, brackets, and the
-    /// separators ids and paths are built from.
-    /// </summary>
-    public static IReadOnlyList<string> DefaultDrySequenceBreakers { get; } =
-    [
-        "\n", ":", "\"", "*",
-        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-        "(", ")", "[", "]", "-", "_", "/",
-    ];
 }

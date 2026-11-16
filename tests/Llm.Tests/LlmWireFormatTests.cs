@@ -84,7 +84,7 @@ public class LlmWireFormatTests
         var json = JsonSerializer.Serialize(
             LlamaCppRequestBuilder.Build(
                 new LlmBackendOptions { Model = "m" },
-                new LlamaCppOptions { DryMultiplier = 0, ThinkingTemplateKwarg = "" },
+                new LlamaCppOptions { ThinkingTemplateKwarg = "" },
                 [LlmMessage.User("hi")], null, stream: false, request: new LlmRequestOptions { Think = false }),
             LlmWireJsonContext.Default.LlamaCppChatRequest);
 
