@@ -28,6 +28,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(ChangeEdit))]
 [JsonSerializable(typeof(HeldChanges))]
 [JsonSerializable(typeof(ToolCalledFrame))]
+[JsonSerializable(typeof(VerifyCalledFrame))]
 [JsonSerializable(typeof(ToolProgressFrame))]
 [JsonSerializable(typeof(ToolSuccessFrame))]
 [JsonSerializable(typeof(ToolFailedFrame))]

@@ -363,8 +363,8 @@ internal sealed class TurnManager : IDisposable
             }
         }
 
-        var dispatcher = new MeasuringToolDispatcher(
-            new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout, resume));
+        var plugin = new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout, resume);
+        var dispatcher = new MeasuringToolDispatcher(plugin);
 
         // The conversation's own switch applies when the turn does not set one.
         var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);
@@ -408,6 +408,7 @@ internal sealed class TurnManager : IDisposable
             OpeningCalls = opening,
             Steps = registered.Profile.Steps,
             BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
+            Verify = registered.Profile.Verifies == true ? plugin.VerifyAsync : null,
         };
 
         // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is

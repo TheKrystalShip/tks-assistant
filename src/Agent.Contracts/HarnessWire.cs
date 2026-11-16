@@ -415,6 +415,7 @@ public static class FrameTypes
     public const string StepEnded = "step.ended";
     public const string ToolStarted = "tool.started";
     public const string ToolCalled = "tool.called";
+    public const string VerifyCalled = "verify.called";
     public const string ToolProgress = "tool.progress";
     public const string ToolSuccess = "tool.success";
     public const string ToolFailed = "tool.failed";
@@ -569,6 +570,44 @@ public sealed record ToolStartedFrame : HarnessFrame
 
     /// <summary>The tool's class (<see cref="ToolClasses"/>); absent when the tool has none.</summary>
     public string? Class { get; set; }
+}
+
+/// <summary>
+/// <c>verify.called</c> — the model stopped on a turn that changed something, and the plugin, whose profile
+/// <see cref="PluginProfile.Verifies"/>, is asked whether the work needs verifying first: Hermes Agent's
+/// <c>pre_verify</c> hook. The plugin answers on the call's route with <see cref="ToolResultPost.Text"/>, the note
+/// the model is sent back to the work with, or with no text to let the turn end. An answer that fails, or none
+/// within the default tool timeout, lets the turn end.
+/// </summary>
+public sealed record VerifyCalledFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.VerifyCalled;
+
+    /// <summary>Names the ask: its answer is posted to it.</summary>
+    public string CallId { get; set; } = "";
+
+    /// <summary>The turn's calls so far, in the order they ran.</summary>
+    public IReadOnlyList<VerifiedCall> Calls { get; set; } = [];
+
+    /// <summary>The reply the model stopped on.</summary>
+    public string Reply { get; set; } = "";
+
+    /// <summary>How many times the plugin has sent this turn back already, from 0.</summary>
+    public int Attempt { get; set; }
+}
+
+/// <summary>One call of the turn, as <see cref="VerifyCalledFrame"/> carries it.</summary>
+public sealed record VerifiedCall
+{
+    public string CallId { get; set; } = "";
+
+    public string Tool { get; set; } = "";
+
+    /// <summary>The arguments the call ran with.</summary>
+    public JsonElement Arguments { get; set; }
+
+    /// <summary>Whether the call failed or was refused.</summary>
+    public bool IsError { get; set; }
 }
 
 /// <summary>

@@ -68,6 +68,25 @@ public class LlmAgentOptions
     public int OutputLimitContinuations { get; set; } = 2;
 
     /// <summary>
+    /// What the model is told when it stops while its todo list still has items pending or in progress, after
+    /// Hermes's kanban stop guard. <c>{items}</c> is the unfinished items, one to a line.
+    /// </summary>
+    public string TodoStopNote { get; set; } =
+        "[System: Your todo list still has unfinished items. A plain-text reply does not finish them.\n\n"
+        + "{items}\n\n"
+        + "Do this immediately in your next response — do not narrate intent:\n"
+        + "1. Finish each remaining item, marking it with todowrite as you go.\n"
+        + "2. For an item you cannot or should not do, mark it `cancelled` with todowrite and say why in your reply.\n"
+        + "3. If you need the person's answer to go on, ask it with ask_question.\n\n"
+        + "Never end a turn with only a promise of future action.]";
+
+    /// <summary>How many times a turn is sent back over its todo list; Hermes's kanban guard allows two.</summary>
+    public int TodoStopNudges { get; set; } = 2;
+
+    /// <summary>How many times a turn is sent back by the plugin's verification hook; Hermes allows three.</summary>
+    public int VerifyStopNudges { get; set; } = 3;
+
+    /// <summary>
     /// What the model is told, once a turn, when it writes nothing right after tool results. It reads as
     /// the harness's (<c>&lt;reply-review&gt;</c>), never as the person.
     /// </summary>

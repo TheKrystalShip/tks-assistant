@@ -78,12 +78,14 @@ internal sealed class PluginTurns
     private readonly ConcurrentDictionary<string, ActiveTurn> _byId = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string, string), ActiveTurn> _byMessage = new();
     private readonly ConcurrentDictionary<(string TurnId, string CallId), byte> _started = new();
+    private readonly ITurnVerifier? _verifier;
 
     public PluginTurns(
         HarnessClient harness, PluginRegistration registration, IEnumerable<IPluginTool> tools,
         IOptions<AssistantPluginOptions> options, ConfirmationBook confirmations, TimeProvider clock,
-        ILogger<PluginTurns> logger, IEnumerable<CardContext> cardContexts)
+        ILogger<PluginTurns> logger, IEnumerable<CardContext> cardContexts, IEnumerable<ITurnVerifier> verifiers)
     {
+        _verifier = verifiers.LastOrDefault();
         _confirmations = confirmations;
         _cards = new CardSerializer(cardContexts.Select(c => c.Context));
         _harness = harness;
@@ -206,6 +208,10 @@ internal sealed class PluginTurns
                             case ToolCalledFrame call:
                                 lock (running)
                                     running.Add(Task.Run(() => RunToolAsync(turn, call), CancellationToken.None));
+                                break;
+                            case VerifyCalledFrame verify:
+                                lock (running)
+                                    running.Add(Task.Run(() => VerifyAsync(turn, verify), CancellationToken.None));
                                 break;
                             case TurnFinalFrame final:
                                 turn.Final = final;
@@ -385,6 +391,42 @@ internal sealed class PluginTurns
             // A call the harness already closed (timed out, or its turn ended) has no one left to answer to.
             _logger.LogWarning("The {Tool} result of turn {Turn} was not taken: {Error}", call.Tool, turn.TurnId, ex.Error);
             Discard(post);
+        }
+    }
+
+    /// <summary>
+    /// Answers a <c>verify.called</c> with the verifier's note, or with no text when it has none, fails or the
+    /// plugin registered none. A replayed ask the harness already closed is refused there, and nothing follows.
+    /// </summary>
+    private async Task VerifyAsync(ActiveTurn turn, VerifyCalledFrame verify)
+    {
+        if (!TryBegin(turn.TurnId, verify.CallId))
+            return;
+
+        var token = turn.Lifetime.Token;
+        string? note = null;
+        try
+        {
+            if (_verifier is not null)
+                note = await _verifier.VerifyAsync(
+                    new TurnVerificationRequest(turn.Person, turn.ConversationId, verify.Calls, verify.Reply, verify.Attempt), token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "The verifier failed on turn {Turn}", turn.TurnId);
+        }
+
+        try
+        {
+            await _harness.PostToolResultAsync(turn.TurnId, verify.CallId, new ToolResultPost { Text = note ?? "" }, token);
+        }
+        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        {
+            _logger.LogDebug("The verification answer of turn {Turn} was not taken", turn.TurnId);
         }
     }
 

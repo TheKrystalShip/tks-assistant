@@ -115,14 +115,14 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "tool_search", "tool_describe", "use_skill", "zeta", "alpha");
+            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill", "zeta", "alpha");
     }
 
     [Fact]
     public void A_profile_without_skills_is_not_offered_use_skill()
     {
         Composer().Compose(Profile()).Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "get_status", "stop_server");
+            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite", "get_status", "stop_server");
     }
 
     [Fact]

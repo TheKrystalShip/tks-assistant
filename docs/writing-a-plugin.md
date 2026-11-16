@@ -263,6 +263,28 @@ strictly between 0 and 1, has the model told once how many it has used when it r
 builder.Plugin.AddGeneratedTools().Steps(40, warnAt: 0.75);
 ```
 
+## Verification
+
+When the model stops on a turn that changed something, the harness can ask the plugin whether the work needs
+verifying first, as Hermes Agent's `pre_verify` hook does. `.AddVerifier<T>()` registers an `ITurnVerifier` and
+marks the profile as verifying. It is given the person, the conversation, the turn's calls with their arguments
+and whether each failed, the reply the model stopped on and how many times it has sent the turn back already. A
+note it returns is sent to the model as a user message and the turn goes on; null lets the turn end. It is asked
+at most three times a turn, and one that throws lets the turn end.
+
+```csharp
+internal sealed class StartedIsRead : ITurnVerifier
+{
+    public ValueTask<string?> VerifyAsync(TurnVerificationRequest request, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(request.Calls.Any(c => c.Tool == "start_server" && !c.IsError)
+                             && !request.Calls.Any(c => c.Tool == "server_status")
+            ? "Read the server's status before you say it is up."
+            : null);
+}
+
+builder.Plugin.AddGeneratedTools().AddVerifier<StartedIsRead>();
+```
+
 ## The host
 
 ```csharp

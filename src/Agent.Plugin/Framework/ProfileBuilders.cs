@@ -21,6 +21,9 @@ public sealed class ProfileDeclarations
     public int? Steps { get; set; }
 
     public double? BudgetWarningRatio { get; set; }
+
+    /// <summary>Whether the plugin registered a <see cref="ITurnVerifier"/>.</summary>
+    public bool Verifies { get; set; }
 }
 
 /// <summary>Declares the reply-guard data of the profile: the claims a reply must back and the words an act is claimed in.</summary>

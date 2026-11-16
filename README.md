@@ -80,9 +80,19 @@ owns that loop and nothing about what the tools do:
 - **Results fit the context.** A tool result is cut after the last whole line within
   `LlmToolDefinition.ResultLimit` (`LlmAgentOptions.MaxToolOutputChars` when unset) and ends with
   OpenCode's marker: `[showing lines 1-N of M; read on with read_result, call_id "tc_0", offset N+1]`.
-  `read_result` (`ReadResultTool`) pages through any result of the running turn from a line, and the loop
-  answers it from the results it holds whole. Every call the model makes is named `tc_N` by the loop, an
-  id the model copies right. The stream and the record carry the result whole.
+  `read_result` (`ReadResultTool`) pages through any result from a line, and the loop answers it from the
+  results of the running turn it holds whole and then the conversation's recorded ones. Every call the model
+  makes is named `tc_N` by the loop, an id the model copies right. The stream and the record carry the result
+  whole.
+- **A todo list, OpenCode's.** `todowrite` (`TodoWriteTool`) takes the whole list on every call, each item
+  `pending`, `in_progress`, `completed` or `cancelled`; the loop answers it with OpenCode's summary and the list
+  as the call's card, and the conversation's list is the one its newest successful call sent. When a summary
+  has folded that call, the unfinished items are shown beside the next message under Hermes's header.
+- **Stop gates, Hermes's.** When the model stops calling tools, a todo list with items unfinished sends it back
+  (`LlmAgentOptions.TodoStopNote`, at most `TodoStopNudges` times), then the host's verification hook
+  (`AgentTurn.Verify`, Hermes's `pre_verify`, asked when the turn changed something, at most
+  `VerifyStopNudges` times), then the reply review. A gate that fires keeps the reply the model stopped on as
+  the turn's reply should the turn reach its step limit or write nothing more.
 - **Two backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server` or Ollama,
   and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
   states, because a template left to its default reasons, and reasoning on a tool call costs three

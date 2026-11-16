@@ -60,6 +60,7 @@ public sealed class PluginRegistration
         profile.Speech = declarations.Speech;
         profile.Steps = declarations.Steps;
         profile.BudgetWarningRatio = declarations.BudgetWarningRatio;
+        profile.Verifies = declarations.Verifies ? true : null;
 
         return profile with { Id = settings.PluginId };
     }

@@ -64,6 +64,13 @@ public sealed record PluginProfile
     public double? BudgetWarningRatio { get; set; }
 
     /// <summary>
+    /// Whether the plugin answers <c>verify.called</c>, Hermes Agent's <c>pre_verify</c> hook: when the model stops
+    /// on a turn that changed something, the harness asks the plugin whether the work needs verifying first.
+    /// Absent or false asks nothing.
+    /// </summary>
+    public bool? Verifies { get; set; }
+
+    /// <summary>
     /// A SHA-256, in lowercase hex, of the profile's canonical form: the profile serialized with this
     /// contract, then written compact with every object's properties in ordinal order at every depth
     /// (<see cref="CanonicalJson"/>). The same profile hashes the same whatever order its properties

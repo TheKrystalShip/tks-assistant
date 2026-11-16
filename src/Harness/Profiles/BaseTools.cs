@@ -25,6 +25,7 @@ public static class BaseTools
     public const string GenerateImage = "generate_image";
     public const string ViewImage = "view_image";
     public const string ReadResult = ReadResultTool.Name;
+    public const string TodoWrite = TodoWriteTool.Name;
 
     /// <summary>The title a surface shows for a call of <see cref="GenerateImage"/>, filled from its arguments.</summary>
     public const string GenerateImageTitle = "Draw \"{prompt}\"";
@@ -44,7 +45,7 @@ public static class BaseTools
 /// <para>
 /// A description is terse on purpose: the first sentence says when the call fails, then one fact to a
 /// line, with every default and limit stated. The tools are offered in a fixed order: the memory
-/// tools, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
+/// tools, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>todowrite</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
 /// deferred tools, then <c>use_skill</c> when it has skills.
 /// </para>
 /// <para>
@@ -223,6 +224,7 @@ public sealed class BaseToolCatalog
 
         tools.Add(_askQuestion);
         tools.Add(ReadResultTool.Definition);
+        tools.Add(TodoWriteTool.Definition);
 
         if (_generateImage is not null && _viewImage is not null)
         {

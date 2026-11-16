@@ -73,9 +73,12 @@ internal interface IFrameLog
 }
 
 /// <summary>A call the model made to one of the plugin's tools, waiting for the plugin's answer.</summary>
-internal sealed class ToolCall(string id, string tool, JsonElement arguments, TimeSpan timeout)
+internal sealed class ToolCall(string id, string tool, JsonElement arguments, TimeSpan timeout, bool verifies = false)
 {
     public string Id { get; } = id;
+
+    /// <summary>Whether the call is a <c>verify.called</c> ask rather than a call of one of the plugin's tools.</summary>
+    public bool Verifies { get; } = verifies;
     public string Tool { get; } = tool;
     public JsonElement Arguments { get; } = arguments;
 
@@ -402,6 +405,39 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         return call;
     }
 
+    /// <summary>
+    /// Registers an ask of the plugin's verification hook and sends it as a <c>verify.called</c> frame. Its
+    /// answer comes on the route a tool's does.
+    /// </summary>
+    public ToolCall OpenVerify(TurnVerification asked, TimeSpan timeout)
+    {
+        var callId = "verify_" + Guid.NewGuid().ToString("N");
+        var call = new ToolCall(callId, ReservedVerify, default, timeout, verifies: true);
+        lock (_gate)
+            _calls[callId] = call;
+
+        Publish(new VerifyCalledFrame
+        {
+            CallId = callId,
+            Calls =
+            [
+                .. asked.Calls.Select(c => new VerifiedCall
+                {
+                    CallId = c.CallId ?? "",
+                    Tool = c.Name.Name,
+                    Arguments = c.Arguments,
+                    IsError = c.IsError,
+                }),
+            ],
+            Reply = asked.Reply,
+            Attempt = asked.Attempt,
+        });
+        return call;
+    }
+
+    /// <summary>The name a verification ask goes by where a tool's name would stand.</summary>
+    internal const string ReservedVerify = "pre_verify";
+
     /// <summary>The tool the call named, or null when the turn has no such call.</summary>
     public string? ToolOf(string callId)
     {
@@ -424,8 +460,15 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 return CallOutcome.Closed;
             call.State = CallState.Answered;
             // A change is already done and waits on nobody; only a proposal leaves the person something to confirm.
-            if (post.Pending is { IsChange: false } && post.Ask is null)
+            if (post.Pending is { IsChange: false } && post.Ask is null && !call.Verifies)
                 _staged++;
+        }
+
+        // A verification answer is a note for the model and nothing more.
+        if (call.Verifies)
+        {
+            call.Result.TrySetResult(new ToolOutput(post.Text ?? "", IsError: post.IsError));
+            return CallOutcome.Accepted;
         }
 
         var pending = PendingOf(post.Pending);
@@ -519,7 +562,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 Calls =
                 [
                     .. _calls.Values
-                        .Where(c => c.State == CallState.Pending)
+                        .Where(c => c.State == CallState.Pending && !c.Verifies)
                         .Select(c => new PendingToolCall
                         {
                             CallId = c.Id,

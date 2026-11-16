@@ -121,7 +121,7 @@ A client that leaves a stream ends nothing: the turn runs on and can be reattach
 
 `id` pairs the two. `arguments` is the JSON object the model sent, untouched. Every call has both: the
 assistant's own tools (`remember`, `forget`, `recall`, `fetch_url`, `web_search`, `ask_question`,
-`use_skill`, `tool_search`, `tool_describe`) and a call turned away before it ran (`refused: true` when
+`read_result`, `todowrite`, `use_skill`, `tool_search`, `tool_describe`) and a call turned away before it ran (`refused: true` when
 the product's per-message limits did it, `isError` in both cases) start like any other.
 
 `title` is the call as a person reads it: the tool's own title pattern filled from `arguments`

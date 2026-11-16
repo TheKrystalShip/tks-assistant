@@ -163,6 +163,13 @@ public sealed record AgentTurn
     public Func<string, ReplyReview>? ReviewReply { get; init; }
 
     /// <summary>
+    /// Hermes's <c>pre_verify</c> hook: asked when the model stops on a turn that changed something, with the
+    /// turn's calls and the reply it wrote, whether the work needs verifying. A note sends the model back to
+    /// the work with the note as a user message; null lets the turn end. Null asks nothing.
+    /// </summary>
+    public Func<TurnVerification, CancellationToken, Task<string?>>? Verify { get; init; }
+
+    /// <summary>
     /// When true, enables the model's thinking/reasoning mode for this turn. The model
     /// generates an internal chain-of-thought before producing its final answer.
     /// Defaults to false (no thinking); the host resolves this from the client's request
@@ -201,3 +208,9 @@ public sealed record AgentTurn
     /// </summary>
     public string? UserDisplay { get; init; }
 }
+
+/// <summary>What <see cref="AgentTurn.Verify"/> is asked with.</summary>
+/// <param name="Calls">The turn's calls so far, in the order they ran.</param>
+/// <param name="Reply">The reply the model stopped on.</param>
+/// <param name="Attempt">How many times the hook has sent the turn back already, from 0.</param>
+public sealed record TurnVerification(IReadOnlyList<RecordedToolCall> Calls, string Reply, int Attempt);

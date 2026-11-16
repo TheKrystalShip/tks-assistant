@@ -177,7 +177,7 @@ public class OpenApiDocumentTests
 
         schemas.Should().Contain(
         [
-            "TurnAdmittedFrame", "TextDeltaFrame", "StepEndedFrame", "ToolCalledFrame", "ToolSuccessFrame",
+            "TurnAdmittedFrame", "TextDeltaFrame", "StepEndedFrame", "ToolCalledFrame", "VerifyCalledFrame", "ToolSuccessFrame",
             "ToolFailedFrame", "TurnFinalFrame", "TurnErrorFrame", "LogGapFrame", "HeartbeatFrame",
             "TurnRequest", "PluginProfile", "ToolResultPost", "HarnessStatus", "MemoryEntry", "ConversationHistory",
             "AudioDeltaFrame", "SpeechCapabilities", "SpeechTranscript", "SpeechScanResult", "SpeechSayRequest",

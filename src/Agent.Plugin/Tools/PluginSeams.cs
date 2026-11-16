@@ -31,6 +31,29 @@ public interface IPluginReviewAccess
     ValueTask<bool> MayReviewAsync(PluginPerson person, HttpContext http);
 }
 
+/// <summary>
+/// Hermes Agent's <c>pre_verify</c> hook: asked when the model stops on a turn that changed something, whether
+/// the work needs verifying before the turn ends. Optional; a plugin without one is never asked.
+/// </summary>
+public interface ITurnVerifier
+{
+    /// <summary>
+    /// The note that sends the model back to the work, naming what is still unverified and how to verify it;
+    /// null lets the turn end. Called at most a bounded number of times a turn, with
+    /// <see cref="TurnVerificationRequest.Attempt"/> counting how often it already sent the turn back.
+    /// </summary>
+    ValueTask<string?> VerifyAsync(TurnVerificationRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>What <see cref="ITurnVerifier"/> is asked with.</summary>
+/// <param name="Person">Who the turn is for.</param>
+/// <param name="ConversationId">The plugin's id for the conversation.</param>
+/// <param name="Calls">The turn's calls so far, in the order they ran.</param>
+/// <param name="Reply">The reply the model stopped on.</param>
+/// <param name="Attempt">How many times the verifier has sent this turn back already, from 0.</param>
+public sealed record TurnVerificationRequest(
+    PluginPerson Person, string ConversationId, IReadOnlyList<VerifiedCall> Calls, string Reply, int Attempt);
+
 /// <summary>The live state a plugin sends with each turn: blocks the model reads after the conversation.</summary>
 public interface IPluginTurnContext
 {

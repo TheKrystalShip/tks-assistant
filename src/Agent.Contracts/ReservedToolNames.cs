@@ -22,6 +22,8 @@ public static class ReservedToolNames
         "generate_image",
         "view_image",
         "read_result",
+        "todowrite",
+        "pre_verify",
         "question",
     ];
 

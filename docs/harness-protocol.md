@@ -285,7 +285,8 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. A turn whose person the plugin did not vouch for (`capabilities`) gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
 | `ask_question` | always | puts one to four multiple-choice questions to the person and ends the turn (§5.5). Each question has two to six options, `multiple` (default false) and `custom` (default true: the person may answer in their own words); a set outside those bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)`; with `custom` on there is no `Other` option |
-| `read_result` | always | reads on in a result of the running turn that was cut to its limit: `call_id` names the call, as the cut result's closing marker does, `offset` the first line (from 1) and `limit` how many lines; the page is cut to the limit of the tool whose result it is and carries the marker again when more follows. The loop answers it from the turn's results, so no plugin sees the call |
+| `read_result` | always | reads on in a result that was cut to its limit or cleared from the context: `call_id` names the call, as the cut result's closing marker and a cleared result's account do, `offset` the first line (from 1) and `limit` how many lines; the page is cut to the limit of the tool whose result it is and carries the marker again when more follows. The loop answers it from the turn's results and then the conversation's recorded ones, newest first, so no plugin sees the call; a miss names the calls that can be read |
+| `todowrite` | always | OpenCode's todo list, described in OpenCode's words: `todos`, the whole list, each item `{ content, status }` with `status` one of `pending`, `in_progress`, `completed`, `cancelled`; it replaces the list before. The loop answers it with OpenCode's summary (`Todos updated: 1/3 completed, 1 in progress, 1 pending. In progress: "…"`, or `Todos cleared`), and its card is the list, `{ todos }`. The conversation's list is the one its latest successful call sent. When a summary has folded that call, the unfinished items are shown beside the next message under Hermes's header `[Your active task list was preserved across context compression]` |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
 | `use_skill` | when the profile has skills | returns a skill's instructions, with the descriptions of the deferred tools it lists, or one of its reference files, by path or bare name (§3.2) |
 
@@ -430,6 +431,7 @@ line and its in-band `type`, which are equal.
 | `step.ended` | `usage` | one model request of the turn finished. `usage` is `{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`: `promptTokens` counts the cached ones, and `cachedTokens` is left out when the backend does not say. A turn has one per request, tool rounds included, and none for a request whose backend reported no usage |
 | `tool.started` | `callId`, `tool`, `arguments`, `title?`, `class?` | the model called a tool and the call is about to run. For every call, the harness's own tools and a call refused before it ran included; it is what a surface shows, and asks the plugin to run nothing. `title` is the tool's title pattern filled from `arguments` (§6), absent when the tool declares none or an argument it needs is missing; `class` is the tool's class |
 | `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the plugin is to run one of its tools and post the result (§6). Follows the call's `tool.started`; only for a plugin's tools. With `answers` it delivers the person's answers to a question the tool asked (§5.5): the plugin runs the tool's answer handler with `resume` and `answers` instead of the tool |
+| `verify.called` | `callId`, `calls`, `reply`, `attempt` | the plugin's verification hook is asked whether the turn's work needs verifying (§6.3); only for a profile with `verifies` |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it |
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
@@ -668,11 +670,30 @@ the turn.
   its stream has begun is ended there. A step whose streamed reasoning becomes one piece of at most 64
   characters repeated 12 times or more, over 320 characters or more (`RepetitionWatch`), is stopped too.
   Either reads as a step that wrote nothing, so after tool results the turn is asked once more.
+- **The stop gates**, Hermes Agent's, run when the model stops calling tools and writes a reply, in this order.
+  A gate that fires keeps the reply in what the model reads, sends its note as a user message and the turn goes
+  on; the reply it stopped on is the turn's reply should the turn then reach its step limit (recorded as
+  `capHit`, with no closing request) or write nothing more.
+  1. **The todo list**: an item `pending` or `in_progress` sends the model back with `LlmAgent:TodoStopNote`,
+     listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn.
+  2. **Verification**: the plugin's hook (§6.3), at most `LlmAgent:VerifyStopNudges` (3) times a turn.
+  3. **The reply review** below.
 - **A reply that fails review** is sent back, at most twice a turn (§3.1, §3.4).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
   results, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
   those results or make the call still needed. An empty reply to the person's own message, or a second one,
   ends the turn on `LlmAgent:EmptyReplyReply`, recorded as `empty`.
+
+### 6.3 Verification
+
+A profile that sets `verifies` has its plugin asked, Hermes Agent's `pre_verify` hook, when the model stops on
+a turn that ran a `write`, `reversible` or `staged` call successfully. The frame is
+`verify.called { callId, calls: [{ callId, tool, arguments, isError }], reply, attempt }`: the turn's calls in
+the order they ran, the reply the model stopped on, and how many times the hook has sent the turn back already.
+The plugin answers on `POST /turns/{turnId}/tools/{callId}` with `{ "text": "..." }`: a note sends the model
+back to the work with the note as a user message, and no text lets the turn end. A failed answer, or none within
+`Harness:DefaultToolTimeout`, lets the turn end. The ask is no tool call: it has no `tool.started`, a surface is
+never shown it, and `GET /turns/{turnId}/pending` does not list it.
 
 ## 7 · Cancellation and disconnects
 

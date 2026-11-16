@@ -40,6 +40,13 @@ public interface IAssistantPluginBuilder
     /// </summary>
     IAssistantPluginBuilder AddPersonContext();
 
+    /// <summary>
+    /// Registers the hook asked, when the model stops on a turn that changed something, whether the work needs
+    /// verifying first (Hermes Agent's <c>pre_verify</c>). The profile then says the plugin verifies.
+    /// </summary>
+    IAssistantPluginBuilder AddVerifier<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TVerifier>()
+        where TVerifier : class, ITurnVerifier;
+
     /// <summary>Registers the live context blocks sent with each turn.</summary>
     IAssistantPluginBuilder AddTurnContext<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TContext>()
         where TContext : class, IPluginTurnContext;
@@ -294,6 +301,14 @@ public static class PluginServiceCollectionExtensions
             where TPeople : class, IPluginPeople
         {
             services.AddSingleton<IPluginPeople, TPeople>();
+            return this;
+        }
+
+        public IAssistantPluginBuilder AddVerifier<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TVerifier>()
+            where TVerifier : class, ITurnVerifier
+        {
+            services.Replace(ServiceDescriptor.Singleton<ITurnVerifier, TVerifier>());
+            declarations.Verifies = true;
             return this;
         }
 

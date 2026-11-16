@@ -47,9 +47,14 @@ namespace TheKrystalShip.Llm.Agent;
 /// full tool trajectory, the final reply, token usage and outcome. That single append-only log is BOTH
 /// the model's continuity memory and the durable record mined for self-improvement. The model only
 /// replays a projection of it (<see cref="IConversationStore.GetModelContextAsync"/>): the prompt, the tool
-/// calls and the final reply of prior turns, plus the latest checkpoint summary. A past call's OUTPUT
-/// is not replayed — the projection stands a placeholder in its place, so follow-ups re-query live
-/// data fresh (<see cref="Conversation.ModelContextProjection"/>).
+/// calls with the results the model read, and the final reply of prior turns, after the latest
+/// checkpoint summary (<see cref="Conversation.ModelContextProjection"/>).
+///
+/// When the model stops calling tools, Hermes's stop gates run before the turn may end: a todo list with
+/// items unfinished (<see cref="TodoWriteTool"/>), then the plugin's verification hook
+/// (<see cref="AgentTurn.Verify"/>), each a bounded number of times, then the reply review. A gate that
+/// fires sends its note as a user message and the turn goes on; the reply it stopped on is kept as the
+/// reply should the turn reach its step limit or write nothing more.
 /// </summary>
 public class LlmAgent : ILlmAgent
 {
@@ -135,10 +140,19 @@ public class LlmAgent : ILlmAgent
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
-
-        var (working, turnStart) = await OpeningAsync(turn, cancellationToken);
+        // The stop gates: how often each has sent the turn back, and the reply the model stopped on when one
+        // did, kept as the reply should the turn run out of steps before it writes another.
+        var todoNudges = 0;
+        var verifyNudges = 0;
+        string? draft = null;
 
         var tools = OfferedTools(turn);
+        // The conversation's todo list and the call that wrote it, when the turn may write one.
+        var todos = tools.Any(t => t.Name == TodoWriteTool.Name)
+            ? TodoWriteTool.Latest(await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken))
+            : null;
+
+        var (working, turnStart) = await OpeningAsync(turn, todos, cancellationToken);
         var gate = turn.Gate;
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
         // stable one that pairs its tool.start with its tool.result.
@@ -187,6 +201,9 @@ public class LlmAgent : ILlmAgent
                 var fit = fitted.Fit;
                 turnStart = fit.TurnStart;
                 summaryFailed |= fit.SummaryFailed;
+                // A summary that folded the call that wrote the todo list leaves the model the list itself.
+                if (TodoSnapshotDue(working, todos) is { } snapshot)
+                    working.Add(LlmMessage.User(snapshot));
 
                 // An overflow is answered once per request: the context is reduced as far as it will
                 // go and the same request goes again.
@@ -287,6 +304,9 @@ public class LlmAgent : ILlmAgent
                         var output = outputs[i].Output;
                         var read = ToolResultText.Truncate(output, limit, id);
                         held[id] = new HeldResult(output, limit);
+                        if (calls[i].Name.Name == TodoWriteTool.Name && !outputs[i].IsError
+                            && TodoWriteTool.Read(calls[i].Arguments) is { } written)
+                            todos = (written, id);
 
                         // A call refused before it ran is reported as failed and judged no further.
                         var failed = outputs[i].IsError || outputs[i].Refused;
@@ -403,6 +423,41 @@ public class LlmAgent : ILlmAgent
                     continue;
                 }
 
+                // The stop gates, Hermes's, in their order: the todo list, then the plugin's verification hook.
+                // One that fires keeps the reply as the fallback, sends its note and continues the turn.
+                if (text.Length > 0)
+                {
+                    string? note = null;
+                    if (TodoWriteTool.Active(todos?.Todos) is { Count: > 0 } unfinished && todoNudges < _options.TodoStopNudges)
+                    {
+                        todoNudges++;
+                        note = _options.TodoStopNote.Replace(
+                            "{items}", string.Join("\n", unfinished.Select(t => $"- {t.Content} ({t.Status})")), StringComparison.Ordinal);
+                        _logger.LogInformation(
+                            "Conversation {Conversation} stopped with {Count} todo item(s) unfinished; sending it back ({Attempt} of {Max})",
+                            turn.ConversationId, unfinished.Count, todoNudges, _options.TodoStopNudges);
+                    }
+                    else if (turn.Verify is { } verify && verifyNudges < _options.VerifyStopNudges
+                             && trajectory.Any(c => !c.IsError && ToolTraits.Of(tools.FirstOrDefault(t => t.Name == c.Name.Name)).Mutating)
+                             && await VerifiedAsync(verify, new TurnVerification([.. trajectory], text, verifyNudges), turn, cancellationToken) is { } verifyNote)
+                    {
+                        verifyNudges++;
+                        note = verifyNote;
+                        _logger.LogInformation(
+                            "The plugin's verification sent conversation {Conversation} back ({Attempt} of {Max})",
+                            turn.ConversationId, verifyNudges, _options.VerifyStopNudges);
+                    }
+
+                    if (note is not null)
+                    {
+                        draft = text;
+                        continued.Clear();
+                        working.Add(LlmMessage.Assistant(content.ToString().Trim()));
+                        working.Add(LlmMessage.User(note));
+                        continue;
+                    }
+                }
+
                 var review = turn.ReviewReply?.Invoke(text) ?? ReplyReview.Accept;
 
                 // Past the last re-prompt the reply stands as written: what a retry carries is a notice
@@ -443,6 +498,10 @@ public class LlmAgent : ILlmAgent
                 // a token as well as carried in the Final, because no token has been emitted at all
                 // here and a client that renders the live stream and never re-reads the final text
                 // would otherwise show an empty answer.
+                // A turn sent back by a gate that then wrote nothing ends on the reply it stopped on.
+                if (string.IsNullOrWhiteSpace(text) && draft is not null)
+                    text = draft;
+
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     _logger.LogWarning(
@@ -461,6 +520,16 @@ public class LlmAgent : ILlmAgent
                 // A conversation near its budget has its next summary written while it is idle.
                 _ = _fitter.PrepareAheadAsync(turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage);
                 yield return AgentEvent.Final(text, usage, turnId);
+                yield break;
+            }
+
+            // The step limit is reached after a gate sent the turn back: the reply the model stopped on stands,
+            // as Hermes keeps it, rather than another request.
+            if (draft is not null)
+            {
+                var keptTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, draft, null, null, thinking.ToString());
+                recorded = true;
+                yield return AgentEvent.Final(draft, null, keptTurnId);
                 yield break;
             }
 
@@ -758,6 +827,13 @@ public class LlmAgent : ILlmAgent
             if (prepared.Refusal is not null)
                 return new ToolExecution(prepared.Refusal, 0, IsError: true);
 
+            // The loop keeps the todo list, so it answers todowrite itself.
+            if (call.Name.Name == TodoWriteTool.Name)
+            {
+                var answer = TodoWriteTool.Write(call, out _);
+                return new ToolExecution(answer.Summary, 0, answer.Data, answer.IsError, Outcome: answer.Outcome);
+            }
+
             // The loop holds the turn's results whole, so it answers read_result itself.
             if (call.Name.Name == ReadResultTool.Name)
             {
@@ -793,7 +869,7 @@ public class LlmAgent : ILlmAgent
     /// completion.
     /// </summary>
     private async Task<(List<LlmMessage> Working, int TurnStart)> OpeningAsync(
-        AgentTurn turn, CancellationToken cancellationToken)
+        AgentTurn turn, (IReadOnlyList<TodoItem> Todos, string? CallId)? todos, CancellationToken cancellationToken)
     {
         var working = new List<LlmMessage> { LlmMessage.System(turn.SystemPrompt) };
 
@@ -810,10 +886,53 @@ public class LlmAgent : ILlmAgent
         if (!string.IsNullOrWhiteSpace(turn.Context))
             working.Add(LlmMessage.System(turn.Context));
 
+        // The todo list of a conversation whose summary folded the call that wrote it is shown beside the
+        // message, as Hermes shows it after compression.
+        var reminder = string.Join("\n\n", new[] { turn.Reminder, TodoSnapshotDue(working, todos) }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
         var message = SpeakerAttribution.Compose(turn.Speaker, turn.UserPrompt);
         working.Add(AttachmentMessage.User(
-            string.IsNullOrWhiteSpace(turn.Reminder) ? message : $"{message}\n\n{turn.Reminder}", turn.Attachments));
+            reminder.Length == 0 ? message : $"{message}\n\n{reminder}", turn.Attachments));
         return (working, turnStart);
+    }
+
+    /// <summary>
+    /// The snapshot of the todo list to show the model, when the list has unfinished items and neither the call
+    /// that wrote it nor a snapshot is in <paramref name="working"/>; null otherwise.
+    /// </summary>
+    private static string? TodoSnapshotDue(IReadOnlyList<LlmMessage> working, (IReadOnlyList<TodoItem> Todos, string? CallId)? todos)
+    {
+        if (todos is not { } list || TodoWriteTool.Snapshot(list.Todos) is not { } snapshot)
+            return null;
+        if (list.CallId is { } callId && working.Any(m => m.ToolCalls?.Any(c => c.Id == callId) == true))
+            return null;
+        return working.Any(m => m.Role == LlmRole.User && m.Content.Contains(TodoWriteTool.SnapshotHeader, StringComparison.Ordinal))
+            ? null
+            : snapshot;
+    }
+
+    /// <summary>
+    /// The note the plugin's verification hook answers with; null when it has none, or fails, which lets the
+    /// turn end as Hermes's does.
+    /// </summary>
+    private async Task<string?> VerifiedAsync(
+        Func<TurnVerification, CancellationToken, Task<string?>> verify, TurnVerification asked, AgentTurn turn,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var note = await verify(asked, cancellationToken);
+            return string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The verification hook of conversation {Conversation} failed; the turn ends", turn.ConversationId);
+            return null;
+        }
     }
 
     /// <summary>

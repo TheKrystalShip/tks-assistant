@@ -3,6 +3,26 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.32.0, TheKrystalShip.Llm 6.1.0, TheKrystalShip.Agent.Contracts 1.25.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.39
+
+- **`todowrite`, OpenCode's todo list**, is a base tool offered on every turn, described in OpenCode's words:
+  the whole list on every call, each item `pending`, `in_progress`, `completed` or `cancelled`. The loop answers
+  it (`TodoWriteTool`) with OpenCode's summary and the list as the call's card, `{ todos }`; the conversation's
+  list is the one its newest successful call sent. When a summary has folded that call, the unfinished items are
+  shown beside the next message under Hermes Agent's header, as Hermes re-injects its list after compression.
+- **Hermes Agent's stop gates.** When the model stops calling tools, a todo list with items pending or in
+  progress sends it back with `LlmAgentOptions.TodoStopNote` (after Hermes's kanban stop guard, twice at most),
+  then the host's verification hook (`AgentTurn.Verify`, Hermes's `pre_verify`, asked only on a turn that ran a
+  mutating call successfully, three times at most), then the reply review. A gate that fires keeps the reply in
+  what the model reads and as the fallback: a turn that then reaches its step limit ends on it, as `CapHit` and
+  with no closing request, and one that writes nothing more ends on it too.
+- **`verify.called`**: a profile with `verifies` has its plugin asked over the turn's stream with the turn's
+  calls, the reply and the attempt; the plugin answers on the tool-answer route, a note or no text. The ask is
+  not listed among a turn's pending calls. `todowrite` and `pre_verify` are reserved tool names.
+- **`ITurnVerifier`** and `AddVerifier<T>()` in the plugin library answer `verify.called` and mark the profile as
+  verifying; a person's stream never shows the ask.
+- The loop's documentation states that past results replay as read.
+
 ## TheKrystalShip.Harness 1.31.0, TheKrystalShip.Llm 6.0.0, TheKrystalShip.Agent.Contracts 1.24.1, TheKrystalShip.Agent.Plugin 1.0.0-dev.38
 
 - **Past tool results replay** (kgsm-docs decision 0111). Every call of a past turn replays with its result as

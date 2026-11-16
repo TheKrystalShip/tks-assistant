@@ -205,6 +205,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -352,6 +355,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -1184,6 +1190,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -1447,6 +1456,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -4646,6 +4658,11 @@
             "description": "The share of int? PluginProfile.Steps at which the turn\u0027s latest tool result tells the model how many it has used, once per turn, strictly between 0 and 1; absent, or with no int? PluginProfile.Steps, no notice is given. Hermes Agent\u0027s \u0060budget_warning_ratio\u0060.",
             "format": "double",
             "nullable": true
+          },
+          "verifies": {
+            "type": "boolean",
+            "description": "Whether the plugin answers \u0060verify.called\u0060, Hermes Agent\u0027s \u0060pre_verify\u0060 hook: when the model stops on a turn that changed something, the harness asks the plugin whether the work needs verifying first. Absent or false asks nothing.",
+            "nullable": true
           }
         },
         "description": "What a plugin registers with the harness: the prompt text it adds to the base assistant, the tools it runs, the skills it offers and the data the harness\u0027s reply guards need. A profile is static between turns; the harness keys it by plugin id and contentHash()."
@@ -6502,6 +6519,57 @@
           }
         },
         "description": "Token accounting for a model call, in tokens."
+      },
+      "VerifyCalledFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "verify.called"
+            ],
+            "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "Names the ask: its answer is posted to it."
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "callId": {
+                  "type": "string"
+                },
+                "tool": {
+                  "type": "string"
+                },
+                "arguments": {},
+                "isError": {
+                  "type": "boolean",
+                  "description": "Whether the call failed or was refused."
+                }
+              },
+              "description": "One call of the turn, as VerifyCalledFrame carries it."
+            },
+            "description": "The turn\u0027s calls so far, in the order they ran."
+          },
+          "reply": {
+            "type": "string",
+            "description": "The reply the model stopped on."
+          },
+          "attempt": {
+            "type": "integer",
+            "description": "How many times the plugin has sent this turn back already, from 0.",
+            "format": "int32"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060verify.called\u0060 \u2014 the model stopped on a turn that changed something, and the plugin, whose profile bool? PluginProfile.Verifies, is asked whether the work needs verifying first: Hermes Agent\u0027s \u0060pre_verify\u0060 hook. The plugin answers on the call\u0027s route with text, the note the model is sent back to the work with, or with no text to let the turn end. An answer that fails, or none within the default tool timeout, lets the turn end."
       }
     },
     "securitySchemes": {

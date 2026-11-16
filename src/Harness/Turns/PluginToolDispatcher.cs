@@ -59,6 +59,25 @@ internal sealed class PluginToolDispatcher(
         };
     }
 
+    /// <summary>
+    /// Asks the plugin whether the turn's work needs verifying (<c>verify.called</c>) and waits for its answer
+    /// within the default tool timeout: the note it sends, or null for none, a failed answer or none in time.
+    /// </summary>
+    public async Task<string?> VerifyAsync(TurnVerification asked, CancellationToken cancellationToken)
+    {
+        var pending = turn.OpenVerify(asked, defaultTimeout);
+        try
+        {
+            var output = await WaitAsync(pending, cancellationToken);
+            return output.IsError || string.IsNullOrWhiteSpace(output.Summary) ? null : output.Summary.Trim();
+        }
+        catch
+        {
+            turn.Abandon(pending);
+            throw;
+        }
+    }
+
     private async Task<ToolOutput> WaitAsync(ToolCall pending, CancellationToken cancellationToken)
     {
         while (true)
