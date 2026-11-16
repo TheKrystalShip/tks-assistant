@@ -125,7 +125,7 @@ public sealed class ConversationCompactorTests : IDisposable
         _llm.ChatAsync(
                 Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>?>(),
                 Arg.Do<LlmRequestOptions?>(o => slots.Add(o?.Slot)), Arg.Any<CancellationToken>())
-            .Returns(Result.Success(LlmResponse.Text("A summary.")));
+            .Returns(Result.Success(LlmResponse.Text("## Objective\nA summary.")));
 
         using var scheduler = new BackendScheduler(
             _llm, new FixedSlots(2), Options.Create(new SchedulerOptions()), NullLogger<BackendScheduler>.Instance);
@@ -146,7 +146,7 @@ public sealed class ConversationCompactorTests : IDisposable
     {
         SeedTurn("is terraria up?", "Yes, terraria-1 is running.");
         SeedTurn("how much RAM is it using?", "About 1.2 GB.");
-        ScriptModel(Result.Success(LlmResponse.Text("User asked about terraria-1: it is up, ~1.2 GB RAM.")));
+        ScriptModel(Result.Success(LlmResponse.Text("## Objective\nUser asked about terraria-1: it is up, ~1.2 GB RAM.")));
 
         var result = await Create().CompactAsync(Plugin, Conversation, Family);
 
@@ -179,7 +179,7 @@ public sealed class ConversationCompactorTests : IDisposable
     {
         SeedTurn("is terraria up?", "Yes, terraria-1 is running.");
         SeedTurn("how much RAM is it using?", "About 1.2 GB.");
-        ScriptModel(Result.Success(LlmResponse.Text("A summary.")));
+        ScriptModel(Result.Success(LlmResponse.Text("## Objective\nA summary.")));
 
         // The same conversation id under another plugin is another conversation, with nothing in it.
         var result = await Create().CompactAsync("someone-else", Conversation, Family);

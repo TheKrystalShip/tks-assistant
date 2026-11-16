@@ -3,8 +3,9 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Llm.Agent;
 
 /// <summary>
-/// <c>read_result</c>: reads on in a tool result of the running turn that was cut to fit the context. The loop
-/// answers it from the results it holds whole, so no dispatcher sees the call.
+/// <c>read_result</c>: reads on in a tool result that was cut to fit the context, or cleared from it. The loop
+/// answers it from the results it holds whole, the running turn's and the conversation's recorded ones, so no
+/// dispatcher sees the call.
 /// </summary>
 public static class ReadResultTool
 {
@@ -13,9 +14,9 @@ public static class ReadResultTool
     /// <summary>The tool as the model is offered it.</summary>
     public static LlmToolDefinition Definition { get; } = new(
         new Tool(Name),
-        "Fails when no result of this turn has the call_id.\n"
-        + "Reads on in a tool result that was cut short: a cut result ends with a note naming its call_id and the "
-        + "line to read from.\n"
+        "Fails when no result has the call_id.\n"
+        + "Reads on in a tool result that was cut short or cleared: a cut result ends with a note naming its call_id "
+        + "and the line to read from, and a cleared one names its call_id.\n"
         + "offset: the first line to read, from 1. limit: how many lines; as many as fit when left out.",
         [
             new LlmToolParameter("call_id", "The call_id the note names."),
@@ -27,15 +28,23 @@ public static class ReadResultTool
         Kind = ToolKinds.Read,
     };
 
-    /// <summary>The answer to <paramref name="call"/> from <paramref name="results"/>, the turn's results by call id.</summary>
-    internal static ToolOutput Read(LlmToolCall call, IReadOnlyDictionary<string, HeldResult> results)
+    /// <summary>The call id <paramref name="call"/> names.</summary>
+    internal static string CallId(LlmToolCall call) => call.GetString("call_id")?.Trim() ?? "";
+
+    /// <summary>
+    /// The answer to <paramref name="call"/>: a page of <paramref name="found"/>, the result its call id names, or
+    /// a failure naming the calls the conversation holds (<paramref name="known"/>, by id with their tool) when
+    /// there is none.
+    /// </summary>
+    internal static ToolOutput Read(
+        LlmToolCall call, HeldResult? found, IReadOnlyCollection<(string Id, string Tool)> known)
     {
-        var id = call.GetString("call_id")?.Trim() ?? "";
-        if (!results.TryGetValue(id, out var held))
-            return ToolOutput.Failure(results.Count == 0
-                ? $"No result of this turn has call_id \"{id}\"; this turn has no results to read yet."
-                : $"No result of this turn has call_id \"{id}\". The results of this turn are: "
-                  + string.Join(", ", results.Keys.Select(k => $"\"{k}\"")) + ".");
+        var id = CallId(call);
+        if (found is not { } held)
+            return ToolOutput.Failure(known.Count == 0
+                ? $"No result has call_id \"{id}\"; the conversation has no results to read yet."
+                : $"No result has call_id \"{id}\". The results that can be read are: "
+                  + string.Join(", ", known.Select(k => $"\"{k.Id}\" ({k.Tool})")) + ".");
 
         var offset = call.GetInt("offset") ?? 1;
         var lines = call.GetInt("limit");

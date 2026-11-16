@@ -144,8 +144,8 @@ public sealed record ProfileTool
     public bool Parallel { get; set; } = true;
 
     /// <summary>
-    /// Whether a past call of this tool may be shown to the model again in a later turn. A staged
-    /// tool is never replayed, whatever this says (<see cref="MayReplay"/>).
+    /// Whether a call of this tool may run when the harness cannot say whether it is still pending, as
+    /// after the plugin reconnects. A staged tool never does, whatever this says (<see cref="MayReplay"/>).
     /// </summary>
     public bool Replay { get; set; } = true;
 
@@ -170,7 +170,7 @@ public sealed record ProfileTool
     /// </summary>
     public bool FailureTolerant { get; set; }
 
-    /// <summary>Whether a past call of this tool is shown to the model again: <see cref="Replay"/> and not staged.</summary>
+    /// <summary>Whether a call of this tool may run unconfirmed as pending: <see cref="Replay"/> and not staged.</summary>
     [JsonIgnore]
     public bool MayReplay => Replay && Class != ToolClasses.Staged;
 }

@@ -107,12 +107,14 @@ owns that loop and nothing about what the tools do:
 - **Tools are JSON.** A tool's parameters are a JSON Schema (`LlmToolDefinition.ParametersSchema`)
   both backends send verbatim; a flat list of `LlmToolParameter` builds one (`ToolSchema`). A call's
   `Arguments` are the JSON object the model sent, read through `GetString`, `GetInt` and `GetBool`,
-  and carry the backend's call id when it gives one, which pairs a result with its call. A tool's card
+  and carry an id, which pairs a result with its call: the loop names every call the model makes
+  `tc_N`, counting on from the calls the conversation replays. A tool's card
   (`ToolOutput.Data`) is raw JSON, passed to the surface and into the record untouched.
 - **The conversation, kept.** `SqliteConversationStore` appends every finished turn — prompt, tool
   trajectory, reply, usage, outcome — and is both what the model replays and the record. A replayed
-  turn keeps its shape (the prompt, the calls, the reply) and never a past call's output, which
-  belongs to the moment it was read. `ConversationCompactor` folds the front of a long
+  turn keeps its shape (the prompt, the calls, the reply), and every call replays with its result as
+  the model read it, under the id it read it by (`RecordedToolCall.CallId`, `Read`); a call recorded
+  without them replays against a placeholder. `ConversationCompactor` folds the front of a long
   conversation into a checkpoint summary, keeping a verbatim tail, without deleting anything.
 - **Conversations belong to a plugin.** A conversation is the pair (plugin, conversation id):
   every store call names the plugin it acts for, and the same id under two plugins is two
@@ -184,22 +186,33 @@ each request whether the request fits and, when it does not, what to drop.
   `ContextExceededException`): the context is reduced as far as the stages allow and that request is
   sent once more; a second refusal ends the turn with an error. The refusal's own `n_prompt_tokens`
   calibrates the estimate.
-- **Stage 1, no model call.** The replayed history's images give way first, oldest first, each
-  standing as a line that names it and says it is no longer shown; then tool outputs earlier than the
-  latest round are replaced with a short placeholder, oldest first, until the request fits. The
-  running turn's images stay, the latest round's outputs stay whole, and a skill's body (`use_skill`)
-  is never cleared. A model that reads no images is sent none.
+- **Stage 1, no model call: Hermes Agent's prune.** A tool result of `DuplicateMinChars` (200) or
+  more that a newer result repeats byte for byte stands as `[Duplicate tool output — same content as a
+  more recent call]`. Then results older than the newest `ProtectLastMessages` (20) messages are
+  replaced, oldest first, with Hermes's one-line account of the call, `[tool] k=v k=v (N chars
+  result; read it again with read_result, call_id "tc_3")`, until the request fits; `read_result`
+  reads a recorded call of the conversation from the store. Then the replayed history's images give
+  way, oldest first, each standing as a line that names it. The running turn's images stay, and a
+  skill's body, a question and the account of a picture are never cleared. A model that reads no
+  images is sent none.
 - **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
   summary by a request of its own: a short system prompt that forbids continuing the conversation, no
   tools, the previous summary alongside the turns to fold in (so a checkpoint updates the last one),
   on the conversation's own family and slot. A verbatim tail of whole turns, at most `TailFraction` of
   the window (a fifth), stays behind the summary, so a tool call is never parted from its result. The
   turn in progress is never summarized.
-- **The summary.** Markdown with the sections Objective, Important details, Completed, Active,
-  Blocked, Next move and Relevant records, then a `User messages` section the harness writes itself:
-  the person's messages word for word, the newest kept when they do not all fit
-  (`UserMessagesFraction` of the window). It replays behind a lead-in saying it is background, the
-  latest user message is what to answer, and the tools are still available.
+- **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
+  Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
+  prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and
+  its nudge, sent once, when a reply leaves the template out. Relevant Records stands where OpenCode
+  lists files. It replays behind a lead-in saying it is background, the latest user message is what to
+  answer, and the tools are still available.
+- **Prepared ahead.** A turn that ends within `PrepareLeadFraction` (a fifth) of the window of its
+  budget has the conversation's next summary written in the background
+  (`IConversationCompactor.PrepareAsync`), and the compaction that comes due swaps it in with every turn
+  after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window
+  and the conversation still replays the checkpoint the summary was written from; otherwise the summary
+  is written afresh. OpenCode's background summary.
 - **Visible.** The loop emits `AgentEventKind.Compacting` (`clearing`, `summarizing`) before a
   stage that costs time, so a surface shows the wait instead of stalling; the harness carries it as
   the `context.compacting` frame.

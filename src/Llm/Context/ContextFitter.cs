@@ -81,10 +81,12 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// window less a reserve for the reply. Over budget, it works in two stages and stops at the first that
 /// is enough:
 /// <list type="number">
-/// <item>Hide the replayed history's images, oldest first, each standing as a line that names it
-/// (<see cref="AttachmentMessage.Hidden"/>); then clear old tool outputs to a placeholder, oldest first.
-/// Neither takes a model call. The running turn's images stay, the most recent round's outputs stay
-/// whole, and a skill's body is never cleared.</item>
+/// <item>Hermes Agent's prune, with no model call: a tool result repeated byte for byte is kept once, its
+/// older copies replaced with a reference to the newer; then results older than the protected tail of
+/// newest messages are replaced with Hermes's one-line account of the call, oldest first, each naming the
+/// call it was so <c>read_result</c> reads it again; then the replayed history's images, oldest first,
+/// each standing as a line that names it (<see cref="AttachmentMessage.Hidden"/>). The running turn's
+/// images stay, and a skill's body, a question and the account of a picture are never cleared.</item>
 /// <item>Fold the replayed history into a checkpoint summary (<see cref="IConversationCompactor"/>),
 /// keeping a verbatim tail of whole turns, and rebuild the request over it.</item>
 /// </list>
@@ -129,6 +131,49 @@ public sealed class ContextFitter
     {
         var window = await _window.GetAsync(cancellationToken);
         return Math.Max(64, (int)(window * _options.StepFraction));
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Plugin, string Conversation), byte> _preparing = new();
+
+    /// <summary>
+    /// Writes the conversation's next summary ahead, in the background, when the turn that just finished left it
+    /// within <see cref="ContextOptions.PrepareLeadFraction"/> of the window of its budget: OpenCode's background
+    /// summary, swapped in when compaction is due (<see cref="IConversationCompactor.PrepareAsync"/>). One at a
+    /// time per conversation; the task returned is the one started, or a finished one when none was.
+    /// </summary>
+    public Task PrepareAheadAsync(string plugin, string conversationId, string family, LlmUsage? usage)
+    {
+        if (!_options.Enabled || usage is not { ContextWindow: > 0 } used)
+            return Task.CompletedTask;
+
+        var window = used.ContextWindow;
+        var budget = window - (int)(window * _options.ReserveFraction);
+        if (used.UsedTokens < budget - (int)(window * _options.PrepareLeadFraction))
+            return Task.CompletedTask;
+
+        var key = (plugin, conversationId);
+        if (!_preparing.TryAdd(key, 0))
+            return Task.CompletedTask;
+
+        return Task.Run(async () =>
+        {
+            try
+            {
+                var prepared = await _compactor.PrepareAsync(
+                    plugin, conversationId, family, (int)(window * _options.TailFraction), CancellationToken.None);
+                if (prepared.IsFailure)
+                    _logger.LogWarning(
+                        "Could not prepare a summary of {Conversation}: {Reason}", conversationId, prepared.Error);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not prepare a summary of {Conversation}", conversationId);
+            }
+            finally
+            {
+                _preparing.TryRemove(key, out _);
+            }
+        });
     }
 
     /// <summary>Fits <paramref name="request"/>, rewriting its messages when it was over budget.</summary>
@@ -184,20 +229,22 @@ public sealed class ContextFitter
             return new ContextClearing(window, budget, estimate, 0, false, perImage);
 
         var target = request.Overflowed ? 0 : budget;
-        var hidden = HideImages(messages, request.TurnStart, request.Family, perImage, target, ref chars);
-        if (hidden > 0)
-        {
-            _logger.LogInformation(
-                "Hid {Count} earlier image(s) of {Conversation} to fit the window", hidden, request.ConversationId);
-        }
-
-        var cleared = ClearOutputs(messages, request.Family, ref chars, target, Images(messages, perImage));
+        var cleared = Deduplicate(messages, ref chars);
+        cleared += ClearOutputs(messages, request.Family, ref chars, target, Images(messages, perImage));
         estimate = Estimate(request.Family, chars, messages, perImage);
         if (cleared > 0)
         {
             _logger.LogInformation(
                 "Cleared {Count} tool output(s) of {Conversation} to fit the window; request now about {Tokens} of {Budget} tokens",
                 cleared, request.ConversationId, estimate, budget);
+        }
+
+        var hidden = HideImages(messages, request.TurnStart, request.Family, perImage, target, ref chars);
+        if (hidden > 0)
+        {
+            estimate = Estimate(request.Family, chars, messages, perImage);
+            _logger.LogInformation(
+                "Hid {Count} earlier image(s) of {Conversation} to fit the window", hidden, request.ConversationId);
         }
 
         var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > 1;
@@ -256,43 +303,104 @@ public sealed class ContextFitter
         return new ContextFit(turnStart, estimate, budget, cleared, summarized, failed);
     }
 
+    /// <summary>The reference a tool result repeated byte for byte stands as, Hermes Agent's words.</summary>
+    internal const string DuplicateOutput = "[Duplicate tool output — same content as a more recent call]";
+
     /// <summary>
-    /// Stage 1. Replaces tool outputs with the placeholder, oldest first, until the request is at or
-    /// under <paramref name="targetTokens"/> (zero clears every output that may be cleared). The last
-    /// contiguous run of tool results, the most recent round's, is left whole; a skill's results and
-    /// outputs already no longer than the placeholder are left alone.
+    /// Stage 1, first pass: Hermes's duplicate pass. Walking from the newest message back, a tool result of
+    /// <see cref="ContextOptions.DuplicateMinChars"/> or more whose text a newer result already holds is
+    /// replaced with <see cref="DuplicateOutput"/>. Nothing is lost, so the protected tail is not spared.
+    /// </summary>
+    private int Deduplicate(List<LlmMessage> messages, ref int chars)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var replaced = 0;
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            var message = messages[i];
+            if (message.Role != LlmRole.Tool || message.Content.Length < _options.DuplicateMinChars || Kept(message))
+                continue;
+
+            if (seen.Add(message.Content))
+                continue;
+
+            chars -= message.Content.Length - DuplicateOutput.Length;
+            messages[i] = message with { Content = DuplicateOutput };
+            replaced++;
+        }
+
+        return replaced;
+    }
+
+    /// <summary>
+    /// Stage 1, second pass: replaces tool results older than the newest
+    /// <see cref="ContextOptions.ProtectLastMessages"/> messages with Hermes's one-line account of the call,
+    /// oldest first, until the request is at or under <paramref name="targetTokens"/> (zero clears every one
+    /// that may be cleared). An account names the call's id, so <c>read_result</c> reads the result again.
     /// </summary>
     private int ClearOutputs(List<LlmMessage> messages, string family, ref int chars, int targetTokens, int imageTokens)
     {
-        var latestEnd = messages.FindLastIndex(m => m.Role == LlmRole.Tool);
-        if (latestEnd < 0)
-            return 0;
-
-        var latestStart = latestEnd;
-        while (latestStart > 0 && messages[latestStart - 1].Role == LlmRole.Tool)
-            latestStart--;
-
-        var placeholder = _options.ClearedOutput;
+        var protectedFrom = Math.Max(0, messages.Count - _options.ProtectLastMessages);
         var cleared = 0;
-        for (var i = 0; i < latestStart; i++)
+        for (var i = 0; i < protectedFrom; i++)
         {
             if (targetTokens > 0 && _calibration.Tokens(family, chars) + imageTokens <= targetTokens)
                 break;
 
             var message = messages[i];
-            if (message.Role != LlmRole.Tool
-                || (message.ToolName is { } named && ModelContextProjection.ReplaysResult(named))
-                || message.Content.Length <= placeholder.Length
-                || message.Content == ModelContextProjection.ReplayedToolResult)
+            if (message.Role != LlmRole.Tool || Kept(message) || message.Content == DuplicateOutput
+                || message.Content == ModelContextProjection.ReplayedToolResult || IsAccount(message.Content))
                 continue;
 
-            chars -= message.Content.Length - placeholder.Length;
-            messages[i] = message with { Content = placeholder };
+            var account = Account(messages, i);
+            if (account.Length >= message.Content.Length)
+                continue;
+
+            chars -= message.Content.Length - account.Length;
+            messages[i] = message with { Content = account };
             cleared++;
         }
 
         return cleared;
     }
+
+    /// <summary>Whether a tool message holds what is not a reading of anything, and stays whole.</summary>
+    private static bool Kept(LlmMessage message) =>
+        message.ToolName is { } named && ModelContextProjection.ReplaysResult(named);
+
+    private const string AccountWords = " chars result";
+
+    private static bool IsAccount(string content) =>
+        content.StartsWith('[') && content.Contains(AccountWords, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Hermes Agent's one-line account of a cleared result, <c>[tool] k=v k=v (N chars result)</c> with its first
+    /// two arguments, and the way back to it: <c>read_result</c> with the call's id.
+    /// </summary>
+    private static string Account(List<LlmMessage> messages, int index)
+    {
+        var message = messages[index];
+        var tool = message.ToolName?.Name ?? "tool";
+        var arguments = "";
+        for (var i = index - 1; i >= 0 && message.ToolCallId is { } id; i--)
+        {
+            if (messages[i].ToolCalls?.FirstOrDefault(c => c.Id == id) is not { } call)
+                continue;
+            arguments = string.Concat(ToolArguments.Pairs(call.Arguments).Take(2)
+                .Select(p => $" {p.Key}={Clip(p.Value ?? "", 40)}"));
+            break;
+        }
+
+        var failed = message.Content.StartsWith("Failed:", StringComparison.Ordinal)
+                     || message.Content.StartsWith("Error:", StringComparison.Ordinal)
+            ? " [error]"
+            : "";
+        var back = message.ToolCallId is { } callId ? $"; read it again with read_result, call_id \"{callId}\"" : "";
+        return $"[{tool}]{arguments} ({message.Content.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)}"
+               + $"{AccountWords}{back}){failed}";
+    }
+
+    private static string Clip(string value, int chars) => value.Length <= chars ? value : value[..chars];
 
     /// <summary>The estimated tokens of a request of <paramref name="chars"/> characters and its images.</summary>
     private int Estimate(string family, int chars, IReadOnlyList<LlmMessage> messages, int perImage) =>

@@ -30,7 +30,34 @@ public sealed class ModelContextProjectionTests
         new(new Tool(name), NoArguments, summary, 1);
 
     [Fact]
-    public void OrdinaryResults_ReplayAsAPlaceholder()
+    public void AResult_ReplaysAsTheModelReadIt_UnderTheIdItReadItBy()
+    {
+        var messages = new List<LlmMessage>();
+        var call = Call("get_status", "running 27015 and a great deal more") with
+        {
+            CallId = "tc_4", Read = "running 27015\n[showing lines 1-1 of 2; read on with read_result, call_id \"tc_4\", offset 2]",
+        };
+
+        ModelContextProjection.AppendTurn(messages, Turn(call), attributeSpeakers: false);
+
+        var result = messages.Single(m => m.Role == LlmRole.Tool);
+        result.Content.Should().Be(call.Read);
+        result.ToolCallId.Should().Be("tc_4");
+        messages.Single(m => m.ToolCalls is { Count: > 0 }).ToolCalls!.Single().Id.Should().Be("tc_4");
+    }
+
+    [Fact]
+    public void AResultReadWhole_ReplaysWhole()
+    {
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(messages, Turn(Call("get_status", "running 27015") with { CallId = "tc_0" }), attributeSpeakers: false);
+
+        messages.Single(m => m.Role == LlmRole.Tool).Content.Should().Be("running 27015");
+    }
+
+    [Fact]
+    public void ACallRecordedWithoutTheTextTheModelRead_ReplaysAsThePlaceholder()
     {
         var messages = new List<LlmMessage>();
 
@@ -51,7 +78,7 @@ public sealed class ModelContextProjectionTests
     }
 
     [Fact]
-    public void AQuestionResult_ReplaysVerbatimEvenPastTheReplayCap()
+    public void AQuestionResult_RecordedWithoutAnId_ReplaysVerbatim()
     {
         var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call("ask_question", "ASKED")).ToArray();
         var messages = new List<LlmMessage>();
@@ -64,7 +91,7 @@ public sealed class ModelContextProjectionTests
     [Theory]
     [InlineData("generate_image")]
     [InlineData("view_image")]
-    public void APictureToolsResult_ReplaysVerbatimEvenPastTheReplayCap(string tool)
+    public void APictureToolsResult_RecordedWithoutAnId_ReplaysVerbatim(string tool)
     {
         var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call(tool, "Generated: image img_1; seed: 42")).ToArray();
         var messages = new List<LlmMessage>();
@@ -75,17 +102,18 @@ public sealed class ModelContextProjectionTests
     }
 
     [Fact]
-    public void ASkillCall_PastTheReplayCap_StillReplays()
+    public void EveryCallOfATurn_Replays()
     {
-        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call("use_skill", "BODY")).ToArray();
+        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}") with { CallId = $"tc_{i}" })
+            .Append(Call("use_skill", "BODY") with { CallId = "tc_10" }).ToArray();
         var messages = new List<LlmMessage>();
 
         ModelContextProjection.AppendTurn(messages, Turn(calls), attributeSpeakers: false);
 
         var results = messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
-        results.Should().HaveCount(9);
-        results.Last().Should().Be("BODY");
-        messages.Single(m => m.ToolCalls is { Count: > 0 }).ToolCalls!.Should().HaveCount(9);
+        results.Should().HaveCount(11);
+        results.Should().StartWith("r0").And.EndWith("BODY");
+        messages.Single(m => m.ToolCalls is { Count: > 0 }).ToolCalls!.Should().HaveCount(11);
     }
 
     [Fact]

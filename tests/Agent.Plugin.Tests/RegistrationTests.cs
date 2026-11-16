@@ -52,6 +52,8 @@ public class RegistrationTests
             services: s => s.Configure<AssistantPluginOptions>(o => o.RegistrationWatchInterval = TimeSpan.FromHours(1))).StartAsync();
         await fx.WaitForRegistrationAsync();
         var hash = fx.Registration.Hash;
+        // The watch checks once as it starts; once the harness has answered that check, the watch sleeps.
+        await Eventually.Holds(() => fx.Gate.Answered.Contains("GET /status"), "the watch's first check is answered");
 
         // Another profile of the same plugin takes the harness's only place, which is what a restart does to this one.
         using (var direct = fx.HarnessClientDirect())

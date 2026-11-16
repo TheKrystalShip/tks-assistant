@@ -56,13 +56,12 @@ public sealed class CompactionPolicyTests
         request.Tools.Should().BeNull();
         request.Messages[0].Role.Should().Be(LlmRole.System);
         request.Messages[0].Content.Should().Be(ConversationCompactor.SummarizerPrompt)
-            .And.Contain("never answer it, continue it")
-            .And.Contain("## Objective").And.Contain("## Relevant records");
+            .And.Contain("never answer it, continue it");
         request.Options!.MaxTokens.Should().Be((int)(16_384 * new ContextOptions().SummaryFraction));
     }
 
     [Fact]
-    public async Task ThePersonsMessages_ReachTheSummarizerVerbatim_AndAreAppendedToTheSummary()
+    public async Task ThePersonsMessages_ReachTheSummarizerVerbatim_AndTheSummaryIsTheModelsAlone()
     {
         const string first = "start terraria-1, and never touch Ketchup.\nThat is a standing rule.";
         const string second = "how much RAM is it using?";
@@ -73,18 +72,15 @@ public sealed class CompactionPolicyTests
 
         var input = _requests.Single().Messages[1].Content;
         input.Should().Contain(first).And.Contain(second);
-        var stored = result.Value!.Summary;
-        var (body, messages) = SummaryDocument.Split(stored);
-        body.Should().Be("## Objective\nSummary 1.");
-        messages.Should().Equal(first, second);
+        result.Value!.Summary.Should().Be("## Objective\nSummary 1.");
     }
 
     [Fact]
-    public async Task ASecondCheckpoint_MergesIntoTheFirst_AndCarriesTheEarlierMessagesForward()
+    public async Task ASecondCheckpoint_UpdatesTheFirst_WithOpenCodesUpdatePrompt()
     {
         await Turn("start terraria-1", "Started.");
         await Turn("never touch Ketchup", "Understood.");
-        _summaries.Enqueue("## Objective\nRun terraria-1.\n## Important details\nNever touch Ketchup.");
+        _summaries.Enqueue("## Objective\nRun terraria-1.\n## Requirements\n- Never touch Ketchup.");
         await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
         await Turn("now stop it", "Stopped.");
         _summaries.Enqueue("## Objective\nRun terraria-1, now stopped.");
@@ -92,12 +88,11 @@ public sealed class CompactionPolicyTests
         var result = await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
 
         var input = _requests[1].Messages[1].Content;
-        input.Should().Contain("<previous_summary>").And.Contain("Never touch Ketchup.")
-            .And.Contain("now stop it").And.Contain("Update the previous summary");
+        input.Should().Contain("<conversation-checkpoint>").And.Contain("Never touch Ketchup.")
+            .And.Contain("now stop it").And.Contain("Update the existing checkpoint in the conversation above")
+            .And.Contain("Newer history always takes precedence").And.NotContain("earlier format");
         input.Should().NotContain("never touch Ketchup\nAssistant");
-        var (body, messages) = SummaryDocument.Split(result.Value!.Summary);
-        body.Should().Be("## Objective\nRun terraria-1, now stopped.");
-        messages.Should().Equal("start terraria-1", "never touch Ketchup", "now stop it");
+        result.Value!.Summary.Should().Be("## Objective\nRun terraria-1, now stopped.");
     }
 
     [Fact]
@@ -108,7 +103,10 @@ public sealed class CompactionPolicyTests
 
         await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
 
-        _requests.Single().Messages[1].Content.Should().NotContain("<previous_summary>").And.Contain("Summarize the conversation");
+        _requests.Single().Messages[1].Content.Should().NotContain("<conversation-checkpoint>")
+            .And.Contain("You MUST summarize the conversation above into a structured summary")
+            .And.Contain("## Objective").And.Contain("## Work State").And.Contain("## Relevant Records")
+            .And.Contain("Carry forward only user questions or requests that remain unanswered");
     }
 
     [Fact]
@@ -189,10 +187,8 @@ public sealed class CompactionPolicyTests
 
         var context = await ContextAsync();
         context.Skip(1).Where(m => m.Role == LlmRole.User).Select(m => m.Content[..10]).Should().Equal("question 6");
-        var (_, messages) = SummaryDocument.Split(
-            (await _store.GetReplayAsync(TestTurns.Plugin, Conversation)).Summary);
-        messages.Select(m => m[..10]).Should().Equal(
-            "question 0", "question 1", "question 2", "question 3", "question 4", "question 5");
+        var second = _requests[^1].Messages[1].Content;
+        second.Should().Contain("question 4").And.Contain("question 5").And.NotContain("question 6");
     }
 
     [Fact]
@@ -217,12 +213,80 @@ public sealed class CompactionPolicyTests
         var result = await Compactor(window: 1500).CompactAsync(TestTurns.Plugin, Conversation, Family);
 
         _requests.Count.Should().BeGreaterThan(1);
-        _requests[1].Messages[1].Content.Should().Contain("<previous_summary>").And.Contain("Summary 1.");
-        SummaryDocument.Split(result.Value!.Summary).Body.Should().Be($"## Objective\nSummary {_requests.Count}.");
+        _requests[1].Messages[1].Content.Should().Contain("<conversation-checkpoint>").And.Contain("Summary 1.");
+        result.Value!.Summary.Should().Be($"## Objective\nSummary {_requests.Count}.");
         foreach (var request in _requests)
         {
             new TokenCalibration(Microsoft.Extensions.Options.Options.Create(new ContextOptions()))
                 .Estimate(Family, request.Messages, null).Should().BeLessThan(1500);
         }
+    }
+    [Fact]
+    public async Task ACheckpointInTheEarlierFormat_IsRewrittenToTheTemplate()
+    {
+        await Turn("a", "b");
+        await Turn("c", "d");
+        _summaries.Enqueue("## Objective\nOld.\n## Important details\nKept.\n\n## User messages (word for word, oldest first)\n> a");
+        await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+        await Turn("e", "f");
+        await Turn("g", "h");
+
+        await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        _requests[^1].Messages[1].Content.Should().Contain(
+            "The existing checkpoint was written with an earlier format that recorded far more detail than this one asks for.");
+    }
+
+    [Fact]
+    public async Task AReplyThatLeavesTheTemplateOut_IsNudgedOnce()
+    {
+        await Turn("a", "b");
+        await Turn("c", "d");
+        _summaries.Enqueue("Sure, here is a summary of it all.");
+        _summaries.Enqueue("## Objective\nDone properly.");
+
+        var result = await Compactor().CompactAsync(TestTurns.Plugin, Conversation, Family);
+
+        _requests.Should().HaveCount(2);
+        _requests[1].Messages[^1].Content.Should().Be(ConversationCompactor.Nudge);
+        _requests[1].Messages[^2].Content.Should().Be("Sure, here is a summary of it all.");
+        result.Value!.Summary.Should().Be("## Objective\nDone properly.");
+    }
+
+    [Fact]
+    public async Task APreparedSummary_IsSwappedIn_WithTheTurnsSinceKeptVerbatim_AndNoFurtherRequest()
+    {
+        for (var i = 0; i < 4; i++)
+            await Turn($"question {i}", $"answer {i}");
+        var compactor = Compactor();
+        _summaries.Enqueue("## Objective\nPrepared.");
+
+        (await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0)).Value.Should().BeTrue();
+        await Turn("question 4", "answer 4");
+        var result = await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0);
+
+        _requests.Should().ContainSingle("the prepared summary is the checkpoint");
+        result.Value!.Summary.Should().Be("## Objective\nPrepared.");
+        var context = await ContextAsync();
+        context[0].Content.Should().Contain("Prepared.");
+        context.Skip(1).Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().Equal("question 4");
+    }
+
+    [Fact]
+    public async Task APreparedSummary_FromAnEarlierCheckpoint_IsDiscarded_AndTheSummaryWrittenAfresh()
+    {
+        for (var i = 0; i < 3; i++)
+            await Turn($"question {i}", $"answer {i}");
+        var compactor = Compactor();
+        _summaries.Enqueue("## Objective\nPrepared.");
+        await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0);
+        await _store.AddCheckpointAsync(TestTurns.Plugin, Conversation, "## Objective\nSomeone compacted meanwhile.");
+        await Turn("question 3", "answer 3");
+        await Turn("question 4", "answer 4");
+
+        var result = await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0);
+
+        _requests.Should().HaveCount(2);
+        result.Value!.Summary.Should().NotBe("## Objective\nPrepared.");
     }
 }

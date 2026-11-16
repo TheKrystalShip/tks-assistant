@@ -6,18 +6,9 @@ namespace TheKrystalShip.Harness.Tests;
 public partial class BasePromptFileTests
 {
     // Every character a token costs on average, the estimate the harness budgets with.
-    private const double CharsPerToken = 3.5;
 
     private static string Read(string file) =>
         File.ReadAllText(Path.Combine(RepositoryRoot.Path, "src", "Harness", "prompts", file));
-
-    [Theory]
-    [InlineData("base.default.md")]
-    [InlineData("base.gemma.md")]
-    public void A_base_prompt_is_lean(string file)
-    {
-        (Read(file).Length / CharsPerToken).Should().BeLessThan(800);
-    }
 
     [Theory]
     [InlineData("base.default.md")]

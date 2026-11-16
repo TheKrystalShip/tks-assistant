@@ -166,23 +166,36 @@ public class LlmAgentTests
     }
 
     /// <summary>
-    /// The call replays; its OUTPUT does not. Each result is a reading of a world that has moved on,
-    /// and a stale reading offered as current is a fabricated status — so the placeholder says the
-    /// result is absent and asks for a fresh call.
+    /// A call replays with its result as the model read it, under the id it read it by (decision 0111), so a
+    /// follow-up works from what was read and the next request shares the prefix of this one.
     /// </summary>
     [Fact]
-    public async Task AReplayedCall_CarriesNoStaleOutput()
+    public async Task AReplayedCall_CarriesItsResultAsRead_UnderItsId()
     {
         ScriptLlm(Tools(Call(ToolA)), Text("Finished."));
 
         await CreateAgent().RunAsync(Turn());
 
         var toolMessage = _store.Messages.Single(m => m.Role == LlmRole.Tool);
-        toolMessage.Content.Should().NotContain("Done.");
-        toolMessage.Content.Should().Contain("not replayed");
-        // The record keeps the real output — the projection is what withholds it.
-        _store.Turns.Should().ContainSingle()
-            .Which.Tools.Should().ContainSingle().Which.Summary.Should().Be("Done.");
+        toolMessage.Content.Should().Be("Done.");
+        toolMessage.ToolCallId.Should().Be("tc_0");
+        var recorded = _store.Turns.Should().ContainSingle().Which.Tools.Should().ContainSingle().Subject;
+        recorded.Summary.Should().Be("Done.");
+        recorded.CallId.Should().Be("tc_0");
+        recorded.Read.Should().BeNull("what the model read is the result itself");
+    }
+
+    [Fact]
+    public async Task ANewTurnsCalls_AreNumberedOnFromTheCallsTheConversationReplays()
+    {
+        ScriptLlm(Tools(Call(ToolA)), Text("Finished."));
+        await CreateAgent().RunAsync(Turn());
+        _seen.Clear();
+        ScriptLlm(Tools(Call(ToolB)), Text("Again."));
+
+        await CreateAgent().RunAsync(Turn());
+
+        _seen.Last().Where(m => m.Role == LlmRole.Tool).Select(m => m.ToolCallId).Should().Equal("tc_0", "tc_1");
     }
 
     /// <summary>

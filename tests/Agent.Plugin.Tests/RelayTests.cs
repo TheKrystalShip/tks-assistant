@@ -71,6 +71,7 @@ public class RelayTests
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
         await RecordAsync(fx, browser);
+        fx.Scheduler.CompletionText = "## Objective\nTalk.";
 
         var compacted = await browser.PostAsync("/assistant/conversations/c1/compact", Json("{}"));
 

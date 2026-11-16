@@ -4783,7 +4783,7 @@
           },
           "replay": {
             "type": "boolean",
-            "description": "Whether a past call of this tool may be shown to the model again in a later turn. A staged tool is never replayed, whatever this says (mayReplay)."
+            "description": "Whether a call of this tool may run when the harness cannot say whether it is still pending, as after the plugin reconnects. A staged tool never does, whatever this says (mayReplay)."
           },
           "resultLimit": {
             "type": "integer",

@@ -46,6 +46,10 @@ public enum TurnOutcome
 /// <see cref="ToolOutput.Outcome"/>); null when the tool gave none.
 /// <see cref="Question"/> marks a call that asked the person on behalf of its tool, or delivered their
 /// answers to it.
+/// <see cref="CallId"/> is the id the model read the call under, unique in its conversation, and what
+/// <c>read_result</c> names it by. <see cref="Read"/> is the text the model read of the result, when it differs
+/// from <see cref="Summary"/> (cut to <see cref="ResultLimit"/>, or carrying the loop guard's notes); a later turn
+/// replays it as read.
 /// </summary>
 public sealed record RecordedToolCall(
     Tool Name,
@@ -58,7 +62,10 @@ public sealed record RecordedToolCall(
     string? Title = null,
     string? Kind = null,
     string? Outcome = null,
-    ToolQuestion? Question = null);
+    ToolQuestion? Question = null,
+    string? CallId = null,
+    string? Read = null,
+    int? ResultLimit = null);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

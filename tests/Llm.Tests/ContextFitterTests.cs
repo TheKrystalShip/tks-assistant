@@ -22,7 +22,10 @@ public sealed class ContextFitterTests
 
     private readonly TestConversationStore _store = new();
     private readonly IConversationCompactor _compactor = Substitute.For<IConversationCompactor>();
-    private readonly ContextOptions _options = new();
+    // A short protected tail: these cases watch the clearing order, and Hermes's twenty messages would spare them all.
+    private readonly ContextOptions _options = new() { ProtectLastMessages = 2 };
+
+    private static bool Cleared(string output) => output.StartsWith('[') && output.Contains(" chars result", StringComparison.Ordinal);
 
     public static TheoryData<int> Windows => new() { 8_192, 16_384, 65_536 };
 
@@ -86,7 +89,7 @@ public sealed class ContextFitterTests
         var fit = await Create(window).FitAsync(Request(messages));
 
         var outputs = Outputs(messages);
-        outputs[0].Should().Be(_options.ClearedOutput);
+        outputs[0].Should().Match(o => Cleared(o));
         outputs[1].Should().Be(Share(window, 0.4, 'b'));
         outputs[2].Should().Be(Share(window, 0.4, 'c'));
         fit.ClearedOutputs.Should().Be(1);
@@ -104,7 +107,7 @@ public sealed class ContextFitterTests
         var fit = await Create(window).FitAsync(Request(messages));
 
         var outputs = Outputs(messages);
-        outputs[0].Should().Be(_options.ClearedOutput);
+        outputs[0].Should().Match(o => Cleared(o));
         outputs[1].Should().Be(Share(window, 1.5, 'b'));
         fit.Fits.Should().BeFalse();
     }
@@ -122,11 +125,12 @@ public sealed class ContextFitterTests
         ]));
         messages.Add(LlmMessage.Tool(new Tool("get_status"), Share(window, 0.3, 'b'), "call_1"));
         messages.Add(LlmMessage.Tool(new Tool("get_status"), Share(window, 0.3, 'c'), "call_2"));
+        _options.ProtectLastMessages = 3;
 
         await Create(window).FitAsync(Request(messages));
 
         var outputs = Outputs(messages);
-        outputs[0].Should().Be(_options.ClearedOutput);
+        outputs[0].Should().Match(o => Cleared(o));
         outputs[1].Should().Be(Share(window, 0.3, 'b'));
         outputs[2].Should().Be(Share(window, 0.3, 'c'));
     }
@@ -144,7 +148,7 @@ public sealed class ContextFitterTests
 
         var outputs = Outputs(messages);
         outputs[0].Should().Be(Share(window, 0.5, 's'));
-        outputs[1].Should().Be(_options.ClearedOutput);
+        outputs[1].Should().Match(o => Cleared(o));
         outputs[2].Should().Be(Share(window, 0.5, 'b'));
     }
 
@@ -267,7 +271,8 @@ public sealed class ContextFitterTests
 
         fit.ClearedOutputs.Should().Be(1);
         await _compactor.ReceivedWithAnyArgs(1).CompactAsync(default!, default!, default!, default, default);
-        Outputs(messages).Should().Equal(_options.ClearedOutput, Share(window, 0.05, 'b'));
+        Outputs(messages)[0].Should().Match(o => Cleared(o));
+        Outputs(messages)[1].Should().Be(Share(window, 0.05, 'b'));
     }
 
     [Theory]
@@ -281,5 +286,49 @@ public sealed class ContextFitterTests
 
         fit.Changed.Should().BeFalse();
         Outputs(messages)[0].Should().Be(Share(window, 1.0, 'a'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task TheDuplicatePass_KeepsTheNewestCopy_AndRefersTheOlderOnesToIt(int window)
+    {
+        var same = Share(window, 0.5, 'd');
+        var messages = Rounds(("get_status", same), ("get_status", same), ("get_status", Share(window, 0.1, 'e')));
+
+        await Create(window).FitAsync(Request(messages));
+
+        Outputs(messages).Should().Equal(ContextFitter.DuplicateOutput, same, Share(window, 0.1, 'e'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task AClearedResult_IsHermessAccount_WithTheWayBackToIt(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System("system"), LlmMessage.User("go") };
+        messages.Add(LlmMessage.AssistantToolCalls(
+            [new LlmToolCall(new Tool("read_file"), ToolArguments.Of(("server", "valheim"), ("path", "a.log"), ("offset", "3")), "tc_7")]));
+        messages.Add(LlmMessage.Tool(new Tool("read_file"), Share(window, 0.7, 'a'), "tc_7"));
+        messages.AddRange(TestTurns.Round("get_status", Share(window, 0.7, 'b'), "tc_8"));
+
+        await Create(window).FitAsync(Request(messages));
+
+        var length = Share(window, 0.7, 'a').Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        Outputs(messages)[0].Should().Be(
+            $"[read_file] server=valheim path=a.log ({length} chars result; read it again with read_result, call_id \"tc_7\")");
+    }
+
+    [Fact]
+    public async Task ASummaryIsPreparedAhead_OnlyWhenATurnLeavesTheConversationNearItsBudget()
+    {
+        const int window = 10_000;
+        var fitter = Create(window);
+        _compactor.PrepareAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(Result.Success(true));
+
+        await fitter.PrepareAheadAsync(TestTurns.Plugin, Conversation, Family, new LlmUsage(4_000, 100, window));
+        await _compactor.DidNotReceiveWithAnyArgs().PrepareAsync(default!, default!, default!, default, default);
+
+        // The budget is 8,500 of 10,000 and the lead a fifth of the window: 6,500 tokens in is near enough.
+        await fitter.PrepareAheadAsync(TestTurns.Plugin, Conversation, Family, new LlmUsage(6_500, 100, window));
+        await _compactor.Received(1).PrepareAsync(TestTurns.Plugin, Conversation, Family, (int)(window * _options.TailFraction), Arg.Any<CancellationToken>());
     }
 }

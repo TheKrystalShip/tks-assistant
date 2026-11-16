@@ -3,6 +3,34 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.31.0, TheKrystalShip.Llm 6.0.0, TheKrystalShip.Agent.Contracts 1.24.1, TheKrystalShip.Agent.Plugin 1.0.0-dev.38
+
+- **Past tool results replay** (kgsm-docs decision 0111). Every call of a past turn replays with its result as
+  the model read it, under the id it read it by: `RecordedToolCall` records `CallId`, `Read` (when what the
+  model read differs from the result) and `ResultLimit`. The cap of eight replayed calls per turn and the
+  placeholder in place of every past result go; a call recorded without an id replays against the
+  placeholder. Call ids count on from the calls the conversation replays, so one id names one call.
+- **`read_result` reaches recorded calls**: a call id the running turn does not hold is looked up in the
+  conversation's history, newest first, and a miss names every call the conversation replays with its tool.
+- **Hermes Agent's prune** is the first stage of fitting: a tool result of 200 characters or more repeated
+  byte for byte stands as `[Duplicate tool output — same content as a more recent call]`; results older than
+  the newest 20 messages (`ProtectLastMessages`) become Hermes's one-line account of the call with the way
+  back through `read_result`; pictures give way after them. `ContextOptions.ClearedOutput` goes.
+- **OpenCode's summary**: its template, rules, update prompt (with the rewrite of a checkpoint written to the
+  earlier template) and its nudge when a reply leaves the template out. The harness no longer appends the
+  person's messages word for word (`SummaryDocument`, `ContextOptions.UserMessagesFraction` go); the template
+  carries forward the requests still open, as OpenCode's does.
+- **OpenCode's background summary**: a turn that ends within `PrepareLeadFraction` of the window of its budget
+  has the next summary written in the background (`IConversationCompactor.PrepareAsync`), swapped in by the
+  compaction that comes due when the conversation still replays the checkpoint it was written from and the
+  turns after the fold fit `PreparedTailFraction` of the window.
+- The base prompt for other models has the model read again what can change before stating it as current, as
+  the Gemma prompt has. The base prompts are no longer held to a token bound.
+- `ProfileTool.Replay` and `[AssistantTool(Replay = ...)]` are documented as what they decide: whether a call
+  runs when the harness cannot say whether it is still pending.
+- A registration test waits for the watch's first status check to be answered before it takes the harness's
+  place from the profile, where it raced the check.
+
 ## TheKrystalShip.Harness 1.30.0, TheKrystalShip.Llm 5.0.0, TheKrystalShip.Agent 5.0.0, TheKrystalShip.Agent.Contracts 1.24.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.37
 
 - **A turn runs until the model answers.** The harness-wide iteration cap and its closing step with no tools are

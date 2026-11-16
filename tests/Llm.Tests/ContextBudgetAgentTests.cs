@@ -151,7 +151,8 @@ public sealed class ContextBudgetAgentTests
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>())
             .Returns(call => new ToolOutput(new string(call.Arg<LlmToolCall>().Arg("instance_name")![0], 2500)));
-        var agent = Agent(window: 1500, out _);
+        // A tail of one round: the case watches older rounds give way as the request grows.
+        var agent = Agent(window: 1500, out _, new ContextOptions { ProtectLastMessages = 2 });
         ScriptStreams(index => index switch
         {
             0 => Reply(Calls("tool_a", "a")),
@@ -164,11 +165,13 @@ public sealed class ContextBudgetAgentTests
 
         events[^1].Kind.Should().Be(AgentEventKind.Final);
         string[] OutputsOf(int request) => _seen[request].Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToArray();
-        var cleared = new ContextOptions().ClearedOutput;
 
         OutputsOf(1).Should().Equal(new string('a', 2500));
-        OutputsOf(2).Should().Equal(cleared, new string('b', 2500));
-        OutputsOf(3).Should().Equal(cleared, cleared, new string('c', 2500));
+        OutputsOf(2).Should().HaveCount(2);
+        OutputsOf(2)[0].Should().StartWith("[tool_a]").And.Contain(" chars result");
+        OutputsOf(2)[1].Should().Be(new string('b', 2500));
+        OutputsOf(3).Take(2).Should().OnlyContain(o => o.StartsWith("[tool_a]") && o.Contains(" chars result"));
+        OutputsOf(3)[2].Should().Be(new string('c', 2500));
         _summaries.Should().Be(0, "there is no history to fold; clearing outputs was enough");
         events.Where(e => e.Kind == AgentEventKind.Compacting).Select(e => e.Text)
             .Should().NotBeEmpty().And.OnlyContain(stage => stage == CompactionStage.Clearing);

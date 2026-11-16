@@ -42,4 +42,17 @@ public interface IConversationCompactor
         string family,
         int keepTailTokens,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes the summary <see cref="CompactAsync(string, string, string, int, CancellationToken)"/> would write
+    /// now and holds it, writing no checkpoint. A later compaction of the conversation, from the same checkpoint,
+    /// swaps the held summary in with the turns after it kept verbatim instead of writing one, when that tail fits.
+    /// OpenCode's background summary. True when a summary is held.
+    /// </summary>
+    Task<Result<bool>> PrepareAsync(
+        string plugin,
+        string conversationId,
+        string family,
+        int keepTailTokens,
+        CancellationToken cancellationToken = default);
 }

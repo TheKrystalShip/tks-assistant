@@ -61,11 +61,28 @@ public sealed class ContextOptions
     public double SummaryFraction { get; set; } = 0.06;
 
     /// <summary>
-    /// The share of the window the person's own messages may take inside a summary, verbatim. Older
-    /// messages are dropped first when they do not fit.
+    /// How many of the request's newest messages keep their tool results whole when results are cleared to
+    /// fit. Hermes Agent's <c>protect_last_n</c>.
     /// </summary>
-    public double UserMessagesFraction { get; set; } = 0.08;
+    public int ProtectLastMessages { get; set; } = 20;
 
-    /// <summary>What a cleared tool output reads as.</summary>
-    public string ClearedOutput { get; set; } = "(output cleared to save context)";
+    /// <summary>
+    /// The shortest tool result the duplicate pass replaces with a reference to its newer copy. Hermes Agent's
+    /// <c>_PRUNE_MIN_CHARS</c>.
+    /// </summary>
+    public int DuplicateMinChars { get; set; } = 200;
+
+    /// <summary>
+    /// How far ahead of the budget a summary is prepared in the background, as a share of the window: when a
+    /// finished turn leaves the conversation within this of the budget, the summary is written while the
+    /// conversation is idle and swapped in when it is needed. OpenCode's <c>PRECOMPUTE_LEAD</c>, a share here
+    /// because windows differ by slot.
+    /// </summary>
+    public double PrepareLeadFraction { get; set; } = 0.2;
+
+    /// <summary>
+    /// The most of the window a prepared summary keeps verbatim behind it when it is swapped in; a longer tail
+    /// has the summary written afresh. OpenCode's <c>PRECOMPUTED_TAIL_SHARE</c>.
+    /// </summary>
+    public double PreparedTailFraction { get; set; } = 0.4;
 }

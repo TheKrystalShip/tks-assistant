@@ -14,28 +14,25 @@ namespace TheKrystalShip.Llm.Conversation;
 /// it, and the next reply narrates a staging that never happened.
 /// </para>
 /// <para>
-/// Tool RESULTS are not replayed: each carries a reading of a world that has moved on, and a stale
-/// reading presented as current is a fabricated status. Every call replays against
-/// <see cref="ReplayedToolResult"/>, which says so and asks for a fresh call, so a follow-up
-/// re-queries live data.
+/// Every call replays with its result as the model read it, under the id it read it by
+/// (<c>decisions/0111-past-tool-results-are-replayed.md</c>): a follow-up works from what was read, and the
+/// request of a new turn shares the prefix of the turn before it. Whether a value still holds is the
+/// model's to judge; the base prompt has it read again what can change. Room is made by the context
+/// fitter, never here. A call recorded without the text the model read replays against
+/// <see cref="ReplayedToolResult"/>.
 /// </para>
 /// <para>
-/// The exceptions are <see cref="SkillTool"/>, <see cref="QuestionTool"/>, <see cref="GenerateImageTool"/> and
-/// <see cref="ViewImageTool"/>: a skill's instructions, the questions put to the person and the account of a
-/// picture drawn are not readings of anything, and the model must still hold them on the turn after (the
-/// person's answers refer to the questions, and a follow-up on the picture to its job). Their results replay verbatim, every
-/// call of them replays whatever its position in the turn, and they stay in the history for as long
-/// as the turn does, which is until a compaction checkpoint folds it. A call that put a question to the
-/// person for its tool (<see cref="ToolQuestion.Asks"/>) is held the same way, and says so when the
-/// person's next message carried no answers to it.
+/// <see cref="SkillTool"/>, <see cref="QuestionTool"/>, <see cref="GenerateImageTool"/> and
+/// <see cref="ViewImageTool"/> hold what is not a reading of anything (a skill's instructions, the questions
+/// put to the person, the account of a picture drawn), so the fitter never clears them, and a call of them
+/// recorded without an id replays its result too. A call that put a question to the person for its tool
+/// (<see cref="ToolQuestion.Asks"/>) is held the same way, and says so when the person's next message carried
+/// no answers to it.
 /// </para>
 /// </summary>
 public static class ModelContextProjection
 {
-    /// <summary>
-    /// Stands in for a past call's output. The call is what the transcript needs; its result belongs
-    /// to the moment it was read.
-    /// </summary>
+    /// <summary>Stands in for the output of a past call recorded without the text the model read.</summary>
     internal const string ReplayedToolResult =
         "(from an earlier turn — the result is not replayed. Call the tool again for current data.)";
 
@@ -60,17 +57,11 @@ public static class ModelContextProjection
     /// <summary>The tool that shows the model a picture it drew. Its result replays verbatim with the call that drew it.</summary>
     public static readonly Tool ViewImageTool = new("view_image");
 
-    /// <summary>Whether a call of <paramref name="tool"/> replays with its result, and whatever its position in the turn.</summary>
+    /// <summary>Whether a call of <paramref name="tool"/> holds what is not a reading, and is never cleared.</summary>
     public static bool ReplaysResult(Tool tool) =>
         tool == SkillTool || tool == QuestionTool || tool == GenerateImageTool || tool == ViewImageTool;
 
     private static bool ReplaysResult(RecordedToolCall call) => ReplaysResult(call.Name) || call.Question is { Asks: true };
-
-    /// <summary>
-    /// How many of a turn's calls replay. The point is the shape of the turn, which the first few
-    /// calls carry; a long trajectory would otherwise spend context restating a single past turn.
-    /// </summary>
-    private const int MaxReplayedCallsPerTurn = 8;
 
     /// <summary>
     /// The messages a conversation replays: the checkpoint summary behind its lead-in, when there is
@@ -98,7 +89,7 @@ public static class ModelContextProjection
 
     /// <summary>
     /// Appends <paramref name="turn"/>'s messages to <paramref name="messages"/>: the user prompt with
-    /// its attachments, this turn's tool calls (each against a placeholder result), then the final reply.
+    /// its attachments, this turn's tool calls with their results as the model read them, then the final reply.
     /// <paramref name="attributeSpeakers"/> labels the prompt with the display name recorded on the
     /// turn, for a conversation several people share. <paramref name="attachment"/> reads an attachment's
     /// bytes; one it cannot read, or every one when it is null, stands as a line naming the file.
@@ -132,21 +123,21 @@ public static class ModelContextProjection
 
         if (turn.Tools.Count > 0)
         {
-            var replayed = turn.Tools
-                .Where((t, index) => index < MaxReplayedCallsPerTurn || ReplaysResult(t))
-                .ToList();
-            var calls = replayed.Select(t => new LlmToolCall(t.Name, t.Arguments)).ToList();
+            var calls = turn.Tools.Select(t => new LlmToolCall(t.Name, t.Arguments, t.CallId)).ToList();
 
             // One assistant turn requesting the calls, then one result message per call — the same
             // pairing the live loop feeds back, which is what makes a replayed turn read as a turn
             // that used tools rather than one that guessed.
             messages.Add(LlmMessage.AssistantToolCalls(calls));
-            foreach (var call in replayed)
-                messages.Add(LlmMessage.Tool(
-                    call.Name,
-                    call.Question is { Asks: true } && unanswered ? call.Summary + ToolQuestion.Unanswered
+            foreach (var call in turn.Tools)
+            {
+                var read = call.CallId is not null ? call.Read ?? call.Summary
                     : ReplaysResult(call) ? call.Summary
-                    : ReplayedToolResult));
+                    : ReplayedToolResult;
+                if (call.Question is { Asks: true } && unanswered)
+                    read += ToolQuestion.Unanswered;
+                messages.Add(LlmMessage.Tool(call.Name, read, call.CallId));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(turn.Final))

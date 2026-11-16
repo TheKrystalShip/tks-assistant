@@ -414,9 +414,29 @@ public class LlmAgentToolCallTests
 
         ToolMessages(client.Sent[2]).Last().Content.Should().Be(
             "line 07\nline 08\nline 09\n[showing lines 7-9 of 40; read on with read_result, call_id \"tc_0\", offset 10]");
-        ToolMessages(client.Sent[3]).Last().Content.Should().Contain("No result of this turn has call_id \"nope\"")
-            .And.Contain("\"tc_0\"");
+        ToolMessages(client.Sent[3]).Last().Content.Should().Contain("No result has call_id \"nope\"")
+            .And.Contain("The results that can be read are: \"tc_0\" (list_servers).");
         await _dispatcher.Received(1).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ReadResult_ReachesACallRecordedInAnEarlierTurn()
+    {
+        var output = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"line {i:00}"));
+        var reading = Listing with { ResultLimit = 50 };
+        var first = CreateAgent(new ScriptedClient(CallRound("list_servers", "{}"), TextRound("first")));
+        _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
+        await DrainAsync(first.RunStreamAsync(Turn(reading, ReadResultTool.Definition)));
+
+        var client = new ScriptedClient(
+            CallRound(ReadResultTool.Name, """{"call_id":"tc_0","offset":38}"""),
+            TextRound("second"));
+        var second = CreateAgent(client);
+        _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
+        await DrainAsync(second.RunStreamAsync(Turn(reading, ReadResultTool.Definition)));
+
+        ToolMessages(client.Sent[1]).Last().Content.Should().Be("line 38\nline 39\nline 40");
+        ToolMessages(client.Sent[1]).Last().ToolCallId.Should().Be("tc_1", "the new turn's ids count on from the replayed ones");
     }
 
     // ── the error flag ──────────────────────────────────────────────────────────────────────────

@@ -117,11 +117,11 @@ public class LlmAgentStreamTests
         await _dispatcher.Received(1).ExecuteAsync(
             Arg.Is<LlmToolCall>(c => c.Name == new Tool("tool_a")), Arg.Any<CancellationToken>());
 
-        // The call comes back on replay, its output does not.
+        // The call comes back on replay with its result as the model read it.
         _store.Messages.Select(m => m.Role).Should().Equal(
             LlmRole.User, LlmRole.Assistant, LlmRole.Tool, LlmRole.Assistant);
         _store.Messages[1].ToolCalls.Should().ContainSingle().Which.Name.Should().Be(new Tool("tool_a"));
-        _store.Messages.Single(m => m.Role == LlmRole.Tool).Content.Should().NotContain("Done.");
+        _store.Messages.Single(m => m.Role == LlmRole.Tool).Content.Should().Be("Done.");
     }
 
     /// <summary>

@@ -24,7 +24,8 @@ public sealed class ContextScalingTests
     private readonly ILlmClient _llm = Substitute.For<ILlmClient>();
     private readonly TestConversationStore _store = new();
     private int _summaries;
-    private readonly ContextOptions _options = new();
+    // A tail of one round: the cases watch older rounds give way.
+    private readonly ContextOptions _options = new() { ProtectLastMessages = 2 };
 
     public static TheoryData<int> Windows => new() { 8_192, 16_384, 65_536 };
 
@@ -76,8 +77,8 @@ public sealed class ContextScalingTests
 
         var outputs = messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
         fit.ClearedOutputs.Should().BeGreaterThan(0);
-        outputs.Take(fit.ClearedOutputs).Should().OnlyContain(o => o == _options.ClearedOutput);
-        outputs.Skip(fit.ClearedOutputs).Should().OnlyContain(o => o != _options.ClearedOutput);
+        outputs.Take(fit.ClearedOutputs).Should().OnlyContain(o => o.StartsWith("[get_status]") && o.Contains(" chars result"));
+        outputs.Skip(fit.ClearedOutputs).Should().OnlyContain(o => !o.Contains(" chars result"));
         outputs[^1].Should().Be(output + 3, "the latest round stays whole");
         fit.Fits.Should().BeTrue();
         _summaries.Should().Be(0);

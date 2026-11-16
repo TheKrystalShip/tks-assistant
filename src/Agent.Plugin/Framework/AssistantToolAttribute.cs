@@ -71,7 +71,7 @@ public sealed class AssistantToolAttribute(string name, ToolClass toolClass, Too
     /// <summary>Whether a call may run alongside other calls of the same round.</summary>
     public bool Parallel { get; set; } = true;
 
-    /// <summary>Whether a past call of this tool may be shown to the model again in a later turn.</summary>
+    /// <summary>Whether a call may run when the harness cannot say whether it is still pending, as after a reconnect.</summary>
     public bool Replay { get; set; } = true;
 
     /// <summary>

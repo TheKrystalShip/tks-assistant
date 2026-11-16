@@ -343,9 +343,9 @@ nothing.
 an image part beside the text, in the order the person attached them. A replayed turn shows them again,
 read from the attachment store. An image counts against the window at what the model server says one
 costs (measured once each time it restarts: the same one-word request alone and with a one-pixel image,
-the difference in the prompt tokens it counted); over budget, the replayed history's images give way
-first, oldest first, each standing as a line that names it and says it is no longer shown, before any
-tool output is cleared. The running turn's images always stay. A backend whose model reads no images,
+the difference in the prompt tokens it counted); over budget, once repeated tool results and older ones
+have been cleared, the replayed history's images give way, oldest first, each standing as a line that
+names it and says it is no longer shown. The running turn's images always stay. A backend whose model reads no images,
 or whose image cost cannot be measured, is sent none.
 
 The conversation history is the harness's: it is filed under the plugin, the person and the

@@ -45,12 +45,21 @@ internal sealed class Gate(HttpMessageHandler inner) : DelegatingHandler(inner)
     /// <summary>Every request the plugin made, as <c>METHOD /path</c>, whether or not it got through.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Seen { get; } = new();
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>Every request the harness answered, as <c>METHOD /path</c>, once its answer came back.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Answered { get; } = new();
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        Seen.Enqueue($"{request.Method} {request.RequestUri!.AbsolutePath}");
+        var seen = $"{request.Method} {request.RequestUri!.AbsolutePath}";
+        Seen.Enqueue(seen);
         if (FailPending && request.RequestUri.AbsolutePath.EndsWith("/pending", StringComparison.Ordinal))
             throw new HttpRequestException("connection refused");
-        return Open ? base.SendAsync(request, cancellationToken) : throw new HttpRequestException("connection refused");
+        if (!Open)
+            throw new HttpRequestException("connection refused");
+
+        var response = await base.SendAsync(request, cancellationToken);
+        Answered.Enqueue(seen);
+        return response;
     }
 }
 

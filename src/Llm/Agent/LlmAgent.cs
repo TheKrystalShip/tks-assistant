@@ -158,6 +158,14 @@ public class LlmAgent : ILlmAgent
                 NoProgressBlockAfter = loopOptions.NoProgressBlockAfter,
             };
         var guard = new ToolLoopGuard(loopOptions, name => ToolTraits.Of(tools.FirstOrDefault(t => t.Name == name)));
+        // A call is named tc_N, N counting on from the calls the conversation already replays, so one id names
+        // one call in what the model reads.
+        foreach (var message in working)
+        {
+            foreach (var replayedCall in message.ToolCalls ?? [])
+                if (replayedCall.Id is { } replayedId && usedCallIds.Add(replayedId))
+                    toolCallSeq = Math.Max(toolCallSeq, MintedSequence(replayedId) + 1);
+        }
         // Every result of the turn, whole, for read_result to page through.
         var held = new Dictionary<string, HeldResult>(StringComparer.Ordinal);
 
@@ -264,7 +272,9 @@ public class LlmAgent : ILlmAgent
                     for (int i = 0; i < calls.Count; i++)
                         yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
 
-                    var outputs = await DispatchRoundAsync(prepared, gate, turn.Dispatcher ?? _dispatcher, held, cancellationToken);
+                    var outputs = await DispatchRoundAsync(
+                        prepared, gate, turn.Dispatcher ?? _dispatcher, held,
+                        (id, ct) => RecalledAsync(turn, id, ct), () => KnownCalls(working), cancellationToken);
 
                     // Hermes's checkpoint: once per turn, at the configured share of the step limit, on the
                     // round's newest result.
@@ -304,7 +314,7 @@ public class LlmAgent : ILlmAgent
                         trajectory.Add(new RecordedToolCall(
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
                             outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
-                            outputs[i].Question));
+                            outputs[i].Question, id, read == output ? null : read, limit));
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
@@ -448,6 +458,8 @@ public class LlmAgent : ILlmAgent
                 // Usage of the producing (final) call — the turn's context occupancy.
                 var turnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Ok, text, usage, null, thinking.ToString());
                 recorded = true;
+                // A conversation near its budget has its next summary written while it is idle.
+                _ = _fitter.PrepareAheadAsync(turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage);
                 yield return AgentEvent.Final(text, usage, turnId);
                 yield break;
             }
@@ -515,6 +527,40 @@ public class LlmAgent : ILlmAgent
                     cancellationToken.IsCancellationRequested ? TurnOutcome.Cancelled : TurnOutcome.Error,
                     streamed.Length == 0 ? null : streamed.ToString(), null, null, thinking.ToString());
         }
+    }
+
+    /// <summary>The calls in what the model reads, by id with their tool, oldest first; read_result names them on a miss.</summary>
+    private static IReadOnlyCollection<(string Id, string Tool)> KnownCalls(IReadOnlyList<LlmMessage> working) =>
+        [.. working.SelectMany(m => m.ToolCalls ?? [])
+            .Where(c => c.Id is not null && c.Name.Name != ReadResultTool.Name)
+            .Select(c => (c.Id!, c.Name.Name))
+            .DistinctBy(c => c.Item1)];
+
+    /// <summary>The N of an id of the form <c>tc_N</c>, or -1 for any other id.</summary>
+    private static int MintedSequence(string id) =>
+        id.StartsWith("tc_", StringComparison.Ordinal)
+        && int.TryParse(id.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
+
+    /// <summary>
+    /// The recorded result <paramref name="callId"/> names in the turn's conversation, newest first, whole and
+    /// with the limit it was read at; null when the conversation recorded none under that id.
+    /// </summary>
+    private async Task<HeldResult?> RecalledAsync(AgentTurn turn, string callId, CancellationToken cancellationToken)
+    {
+        if (callId.Length == 0)
+            return null;
+
+        var history = await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken);
+        for (var i = history.Count - 1; i >= 0; i--)
+        {
+            if (history[i].Turn?.Tools is not { } calls)
+                continue;
+            foreach (var call in calls)
+                if (call.CallId == callId)
+                    return new HeldResult(call.Summary, call.ResultLimit ?? _options.MaxToolOutputChars);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -702,6 +748,8 @@ public class LlmAgent : ILlmAgent
         Func<LlmToolCall, ToolGate>? gate,
         IToolDispatcher dispatcher,
         IReadOnlyDictionary<string, HeldResult> held,
+        Func<string, CancellationToken, Task<HeldResult?>> recall,
+        Func<IReadOnlyCollection<(string Id, string Tool)>> known,
         CancellationToken cancellationToken)
     {
         return await Task.WhenAll(toolCalls.Select(async prepared =>
@@ -713,7 +761,9 @@ public class LlmAgent : ILlmAgent
             // The loop holds the turn's results whole, so it answers read_result itself.
             if (call.Name.Name == ReadResultTool.Name)
             {
-                var read = ReadResultTool.Read(call, held);
+                var id = ReadResultTool.CallId(call);
+                var found = held.TryGetValue(id, out var inTurn) ? inTurn : await recall(id, cancellationToken);
+                var read = ReadResultTool.Read(call, found, known());
                 return new ToolExecution(read.Summary, 0, IsError: read.IsError);
             }
 
