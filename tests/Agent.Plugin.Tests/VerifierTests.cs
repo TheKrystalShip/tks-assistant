@@ -41,7 +41,7 @@ public class VerifierTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Event).Should().NotContain("verify.called");
-        frames.Last().Str("text").Should().Be("Saved it, and it reads back as buy milk.");
+        frames.Last().Str("text").Should().Be("Saved it.\n\nSaved it, and it reads back as buy milk.");
         verifier.Asked.Should().HaveCount(2);
         var first = verifier.Asked[0];
         first.Person.Subject.Should().Be("u1");

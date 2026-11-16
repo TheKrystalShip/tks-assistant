@@ -139,8 +139,10 @@ public class StopGateTests
         nudge.Should().Contain("- Start Ketchup (in_progress)\n- Read its status (pending)");
         client.Sent[2][^2].Role.Should().Be(LlmRole.Assistant);
         client.Sent[2][^2].Content.Should().Be("I will start it now.", "the reply it stopped on stays in what the model reads");
-        events.Last().Text.Should().Be("Ketchup is up.");
-        _store.Turns.Single().Final.Should().Be("Ketchup is up.");
+        events.Last().Text.Should().Be("I will start it now.\n\nKetchup is up.", "the reply a gate sent back stays the start of the reply");
+        _store.Turns.Single().Final.Should().Be("I will start it now.\n\nKetchup is up.");
+        string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text))
+            .Should().Be("I will start it now.\n\nKetchup is up.", "the stream shows what the record holds");
     }
 
     [Fact]
@@ -155,7 +157,7 @@ public class StopGateTests
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn()));
 
         client.Sent.Should().HaveCount(4);
-        events.Last().Text.Should().Be("third");
+        events.Last().Text.Should().Be("first\n\nsecond\n\nthird");
     }
 
     [Fact]
@@ -168,7 +170,7 @@ public class StopGateTests
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn(prompt: "anything else?")));
 
         LastUser(client.Sent[1]).Should().Contain("- Read its status (pending)");
-        events.Last().Text.Should().Be("Cancelled it.");
+        events.Last().Text.Should().Be("hello\n\nCancelled it.");
     }
 
     [Fact]
@@ -208,7 +210,7 @@ public class StopGateTests
         asked[0].Calls.Select(c => c.Name.Name).Should().Equal("start_server");
         asked[1].Attempt.Should().Be(1);
         LastUser(client.Sent[2]).Should().Be("Read ketchup's status before saying it is up.");
-        events.Last().Text.Should().Be("Ketchup is up and reports healthy.");
+        events.Last().Text.Should().Be("Ketchup is up.\n\nKetchup is up and reports healthy.");
     }
 
     [Fact]
@@ -245,7 +247,7 @@ public class StopGateTests
             Turn((_, _) => Task.FromResult<string?>("Verify it."))));
 
         client.Sent.Should().HaveCount(5);
-        events.Last().Text.Should().Be("four");
+        events.Last().Text.Should().Be("one\n\ntwo\n\nthree\n\nfour");
     }
 
     // ── the fallback ────────────────────────────────────────────────────────────────────────────

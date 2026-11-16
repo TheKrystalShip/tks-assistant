@@ -672,8 +672,9 @@ the turn.
   Either reads as a step that wrote nothing, so after tool results the turn is asked once more.
 - **The stop gates**, Hermes Agent's, run when the model stops calling tools and writes a reply, in this order.
   A gate that fires keeps the reply in what the model reads, sends its note as a user message and the turn goes
-  on; the reply it stopped on is the turn's reply should the turn then reach its step limit (recorded as
-  `capHit`, with no closing request) or write nothing more.
+  on. The reply it stopped on stays on screen and in the record as the start of the turn's reply, followed by a
+  blank line (streamed as a `text.delta`) and what the model writes next; it is the whole reply should the turn
+  then reach its step limit (recorded as `capHit`, with no closing request).
   1. **The todo list**: an item `pending` or `in_progress` sends the model back with `LlmAgent:TodoStopNote`,
      listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn.
   2. **Verification**: the plugin's hook (§6.3), at most `LlmAgent:VerifyStopNudges` (3) times a turn.

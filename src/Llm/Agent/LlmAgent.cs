@@ -53,8 +53,9 @@ namespace TheKrystalShip.Llm.Agent;
 /// When the model stops calling tools, Hermes's stop gates run before the turn may end: a todo list with
 /// items unfinished (<see cref="TodoWriteTool"/>), then the plugin's verification hook
 /// (<see cref="AgentTurn.Verify"/>), each a bounded number of times, then the reply review. A gate that
-/// fires sends its note as a user message and the turn goes on; the reply it stopped on is kept as the
-/// reply should the turn reach its step limit or write nothing more.
+/// fires sends its note as a user message and the turn goes on; the reply it stopped on stays the start of
+/// the turn's reply, a paragraph before what the model writes next, and is the whole reply should the turn
+/// reach its step limit.
 /// </summary>
 public class LlmAgent : ILlmAgent
 {
@@ -140,11 +141,12 @@ public class LlmAgent : ILlmAgent
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
-        // The stop gates: how often each has sent the turn back, and the reply the model stopped on when one
-        // did, kept as the reply should the turn run out of steps before it writes another.
+        // The stop gates: how often each has sent the turn back, and the replies the model stopped on when one
+        // did. They stay the start of the reply, as Hermes keeps each as a message the person sees, and what
+        // the model writes after a gate follows them.
         var todoNudges = 0;
         var verifyNudges = 0;
-        string? draft = null;
+        var gated = new StringBuilder();
 
         var tools = OfferedTools(turn);
         // The conversation's todo list and the call that wrote it, when the turn may write one.
@@ -408,7 +410,7 @@ public class LlmAgent : ILlmAgent
 
                 // Final turn: review it, then persist the whole turn (the canonical record) and signal
                 // completion.
-                var text = (continued.ToString() + content).Trim();
+                var text = (gated.ToString() + continued + content).Trim();
 
                 // Nothing written right after tool results is a model that lost the thread between reading
                 // and answering, and the results it needs are already in front of it: one more round is
@@ -450,8 +452,10 @@ public class LlmAgent : ILlmAgent
 
                     if (note is not null)
                     {
-                        draft = text;
+                        gated.Clear().Append(text).Append(GatedBreak);
                         continued.Clear();
+                        streamed.Append(GatedBreak);
+                        yield return AgentEvent.Token(GatedBreak);
                         working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                         working.Add(LlmMessage.User(note));
                         continue;
@@ -486,6 +490,7 @@ public class LlmAgent : ILlmAgent
                     // claim the review found false is never the answer a person is left with.
                     streamed.Clear();
                     continued.Clear();
+                    gated.Clear();
                     yield return AgentEvent.TextReset();
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                     working.Add(LlmMessage.User(review.FramedNudge));
@@ -498,10 +503,6 @@ public class LlmAgent : ILlmAgent
                 // a token as well as carried in the Final, because no token has been emitted at all
                 // here and a client that renders the live stream and never re-reads the final text
                 // would otherwise show an empty answer.
-                // A turn sent back by a gate that then wrote nothing ends on the reply it stopped on.
-                if (string.IsNullOrWhiteSpace(text) && draft is not null)
-                    text = draft;
-
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     _logger.LogWarning(
@@ -525,11 +526,11 @@ public class LlmAgent : ILlmAgent
 
             // The step limit is reached after a gate sent the turn back: the reply the model stopped on stands,
             // as Hermes keeps it, rather than another request.
-            if (draft is not null)
+            if (gated.ToString().Trim() is { Length: > 0 } kept)
             {
-                var keptTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, draft, null, null, thinking.ToString());
+                var keptTurnId = await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, kept, null, null, thinking.ToString());
                 recorded = true;
-                yield return AgentEvent.Final(draft, null, keptTurnId);
+                yield return AgentEvent.Final(kept, null, keptTurnId);
                 yield break;
             }
 
@@ -977,6 +978,9 @@ public class LlmAgent : ILlmAgent
             return 0;
         }
     }
+
+    /// <summary>What separates a reply a stop gate sent back from what the model writes after it.</summary>
+    private const string GatedBreak = "\n\n";
 
     /// <summary>The words that open the message carrying the pictures a tool handed the model.</summary>
     internal const string ToolImagesNote = "[The tool attached the pictures it described. They are shown to you here, for this turn only.]";

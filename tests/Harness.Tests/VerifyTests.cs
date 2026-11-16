@@ -45,7 +45,7 @@ public class VerifyTests
         await fx.PostResultAsync(turnId, again.Str("callId")!, new ToolResultPost { Text = "" });
 
         var rest = await stream.ReadToEndAsync();
-        rest.Last().Str("text").Should().Be("Ketchup is up and healthy.");
+        rest.Last().Str("text").Should().Be("Ketchup is up.\n\nKetchup is up and healthy.");
         fx.Scheduler.Requests.ToArray()[2].Messages.Last(m => m.Role == LlmRole.User).Content
             .Should().Be("Read ketchup's status first.");
     }

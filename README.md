@@ -92,7 +92,8 @@ owns that loop and nothing about what the tools do:
   (`LlmAgentOptions.TodoStopNote`, at most `TodoStopNudges` times), then the host's verification hook
   (`AgentTurn.Verify`, Hermes's `pre_verify`, asked when the turn changed something, at most
   `VerifyStopNudges` times), then the reply review. A gate that fires keeps the reply the model stopped on as
-  the turn's reply should the turn reach its step limit or write nothing more.
+  the start of the turn's reply, a paragraph before what the model writes next, and as the whole reply should
+  the turn reach its step limit.
 - **Two backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server` or Ollama,
   and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
   states, because a template left to its default reasons, and reasoning on a tool call costs three

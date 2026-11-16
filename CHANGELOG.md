@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.34.0, TheKrystalShip.Llm 7.1.0
+
+- **A reply a stop gate sent back stays in the reply.** It is the start of the turn's reply, a blank line (streamed)
+  before what the model writes next, as Hermes keeps it as a message the person sees; it is the whole reply when
+  the turn reaches its step limit. A review that takes a reply back takes the gated part back with it.
+
 ## TheKrystalShip.Harness 1.33.0, TheKrystalShip.Llm 7.0.0
 
 - **No DRY sampling.** The harness no longer sends llama-server a DRY penalty, and `LlamaCppOptions.DryMultiplier`,
