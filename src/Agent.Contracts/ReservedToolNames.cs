@@ -21,6 +21,7 @@ public static class ReservedToolNames
         "tool_describe",
         "generate_image",
         "view_image",
+        "read_result",
         "question",
     ];
 

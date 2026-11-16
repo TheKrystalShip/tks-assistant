@@ -54,6 +54,8 @@ internal static class ToolReader
                 case "TimeoutSeconds": info.TimeoutSeconds = named.Value.Value is int t ? t : 0; break;
                 case "Parallel": info.Parallel = !(named.Value.Value is bool p) || p; break;
                 case "Replay": info.Replay = !(named.Value.Value is bool y) || y; break;
+                case "Repeatable": info.Repeatable = named.Value.Value is true; break;
+                case "FailureTolerant": info.FailureTolerant = named.Value.Value is true; break;
                 case "Order": info.Order = named.Value.Value is int o ? o : 0; break;
                 case "Title": info.Title = named.Value.Value as string; break;
             }

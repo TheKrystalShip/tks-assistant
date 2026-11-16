@@ -69,6 +69,12 @@ public sealed record LlmToolDefinition(Tool Tool, string Description, JsonElemen
     /// </summary>
     public string? Kind { get; init; }
 
+    /// <summary>Whether the tool is a poller: an unchanged answer to the same call is not a loop.</summary>
+    public bool Repeatable { get; init; }
+
+    /// <summary>Whether a failure of the tool is a finding, never a reason to stop the turn.</summary>
+    public bool FailureTolerant { get; init; }
+
     /// <summary>
     /// The schema's top-level properties as a flat list, for a surface that lists a tool's parameters.
     /// A parameter whose schema has no <c>type</c> reads as a string.

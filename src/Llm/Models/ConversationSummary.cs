@@ -44,7 +44,7 @@ public sealed record ConversationSummary
     /// <summary>Turns that failed in the backend (<see cref="TurnOutcome.Error"/>).</summary>
     public int ErrorTurns { get; init; }
 
-    /// <summary>Turns that exhausted the iteration cap without a final answer (<see cref="TurnOutcome.CapHit"/>).</summary>
+    /// <summary>Turns a guard ended rather than the model (<see cref="TurnOutcome.CapHit"/>).</summary>
     public int CapHitTurns { get; init; }
 
     /// <summary>Turns that ran to completion and produced no answer at all (<see cref="TurnOutcome.Empty"/>).</summary>

@@ -71,7 +71,12 @@ public static class OllamaStreamParser
             }
 
             // Token counts ride the terminal `done` frame; earlier frames carry none.
-            return new LlmStreamChunk(contentDelta, toolCalls, done, ParseUsage(root, contextWindow), thinkingDelta);
+            var finishReason = done && root.TryGetProperty("done_reason", out var reasonElement)
+                               && reasonElement.ValueKind == JsonValueKind.String
+                ? reasonElement.GetString()
+                : null;
+            return new LlmStreamChunk(
+                contentDelta, toolCalls, done, ParseUsage(root, contextWindow), thinkingDelta, finishReason);
         }
     }
 

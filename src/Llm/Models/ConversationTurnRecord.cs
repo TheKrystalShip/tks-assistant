@@ -6,7 +6,7 @@ namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
 /// How a recorded turn ended. <see cref="Ok"/> reached a final reply; <see cref="Error"/> failed in
-/// the backend; <see cref="CapHit"/> exhausted the iteration cap without a final answer;
+/// the backend; <see cref="CapHit"/> was ended by a guard rather than the model (the step limit or the loop guard);
 /// <see cref="Cancelled"/> was abandoned mid-turn (e.g. Ctrl-C / client disconnect);
 /// <see cref="Empty"/> ran to completion but produced no answer.
 /// <para>

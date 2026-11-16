@@ -43,7 +43,7 @@ public sealed class ContextBudgetAgentTests
             });
         return context.Agent(
             scheduler, _dispatcher, _store,
-            Options.Create(new LlmAgentOptions { MaxIterations = 8, MaxToolOutputChars = 10_000 }));
+            Options.Create(new LlmAgentOptions { MaxToolOutputChars = 10_000 }));
     }
 
     private void ScriptStreams(Func<int, IAsyncEnumerable<LlmStreamChunk>> script) =>

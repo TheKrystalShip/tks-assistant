@@ -29,10 +29,10 @@ public class LlmAgentRecordingTests
     private readonly IToolDispatcher _dispatcher = Substitute.For<IToolDispatcher>();
     private readonly TestConversationStore _store = new();
 
-    private LlmAgent CreateAgent(ILlmClient client, int maxIterations = 8)
+    private LlmAgent CreateAgent(ILlmClient client)
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns("Done.");
-        var options = Options.Create(new LlmAgentOptions { MaxIterations = maxIterations });
+        var options = Options.Create(new LlmAgentOptions());
         return TestContext.RoomyAgent(TestScheduler.Over(client), _dispatcher, _store, options);
     }
 
@@ -172,18 +172,18 @@ public class LlmAgentRecordingTests
     }
 
     [Fact]
-    public async Task BufferedTurn_IterationCap_RecordsCapHit_WithTrajectory()
+    public async Task BufferedTurn_AtTheStepLimit_RecordsCapHit_WithTrajectory()
     {
         var llm = Substitute.For<ILlmClient>();
         llm.ChatStreamAsync(Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(), Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
             .Returns(_ => ResponseStream.Of(Result.Success(
                 new LlmResponse(null, new[] { new LlmToolCall(new Tool("tool_a"), ToolArguments.Empty) }))));
 
-        await CreateAgent(llm, maxIterations: 3).RunAsync(Turn());
+        await CreateAgent(llm).RunAsync(Turn() with { Steps = 4 });
 
         var rec = _store.Turns.Should().ContainSingle().Subject;
         rec.Outcome.Should().Be(TurnOutcome.CapHit);
-        rec.Iterations.Should().Be(3);
+        rec.Iterations.Should().Be(4);     // three tool rounds and the closing step
         rec.Tools.Should().HaveCount(3);   // one tool dispatched per round, three rounds
     }
 

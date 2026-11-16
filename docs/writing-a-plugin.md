@@ -56,6 +56,8 @@ published ahead-of-time.
 | `Title` | how the person's surface titles one call, filled from its arguments by their names on the wire: `"Console of {server}[, run {run}]"`. A part in square brackets is left out when an argument it names is absent; a title that names an argument the tool does not take fails the build (`TKSAT009`). Without one the call is named by the tool |
 | `ResultLimit`, `TimeoutSeconds` | the harness default applies when 0 |
 | `Parallel`, `Replay` | true unless set |
+| `Repeatable` | false unless set: a poller, called again with the same arguments to watch something change; the loop guard does not count an unchanged answer to it as a loop |
+| `FailureTolerant` | false unless set: a tool whose failure is a finding (a check that reports problems); its failures never end a turn |
 | `Order` | where the tool stands in the catalog; equal orders stand in declaration order (file path, then position) |
 
 ### Arguments
@@ -249,6 +251,17 @@ builder.Plugin
 
 The profile directory holds `prompt.md` and `skills/` and nothing else; the tools, guards and speech are
 the ones declared in code.
+
+## Steps
+
+A turn runs until the model answers, and the harness's loop guard ends one that makes no progress.
+`.Steps(limit, warnAt)` caps a turn at `limit` model requests, as an OpenCode agent's `steps`: the last of
+them is sent with tools disabled and the model writes what it did and what is left. `warnAt`, a share
+strictly between 0 and 1, has the model told once how many it has used when it reaches that share.
+
+```csharp
+builder.Plugin.AddGeneratedTools().Steps(40, warnAt: 0.75);
+```
 
 ## The host
 

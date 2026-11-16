@@ -1,0 +1,379 @@
+using System.Runtime.CompilerServices;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Llm.Tests;
+
+/// <summary>
+/// Hermes Agent's tool-call loop guard as the loop applies it: guidance on results, references for repeats,
+/// and, with hard stops on, refused calls and an ended turn. With it, the budget notice and the continuation
+/// of a step cut off at its token limit.
+/// </summary>
+public class LoopGuardTests
+{
+    private static readonly string Schema =
+        """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}""";
+
+    private static readonly LlmToolDefinition Lookup =
+        LlmToolDefinition.FromSchema(new Tool("lookup"), "Looks something up.", Schema) with { Kind = "read" };
+
+    private static readonly LlmToolDefinition Other =
+        LlmToolDefinition.FromSchema(new Tool("other"), "Reads something else.", Schema) with { Kind = "read" };
+
+    private static readonly LlmToolDefinition Change =
+        LlmToolDefinition.FromSchema(new Tool("change"), "Changes something.", Schema) with { Kind = "write" };
+
+    private static readonly LlmToolDefinition Poll =
+        LlmToolDefinition.FromSchema(new Tool("poll"), "Watches something.", Schema) with { Kind = "read", Repeatable = true };
+
+    private static readonly LlmToolDefinition Check =
+        LlmToolDefinition.FromSchema(new Tool("check"), "Checks something.", Schema) with { Kind = "read", FailureTolerant = true };
+
+    private readonly IToolDispatcher _tools = Substitute.For<IToolDispatcher>();
+    private readonly TestConversationStore _store = new();
+
+    /// <summary>Answers each request with the next scripted round and keeps every request it was sent.</summary>
+    private sealed class Script(params LlmStreamChunk[][] rounds) : ILlmClient
+    {
+        private readonly Queue<LlmStreamChunk[]> _rounds = new(rounds);
+
+        public List<List<LlmMessage>> Sent { get; } = [];
+
+        public Task<Result<LlmResponse>> ChatAsync(
+            IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
+            LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
+            IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
+            LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            Sent.Add([.. messages]);
+            await Task.Yield();
+            foreach (var chunk in _rounds.Count > 0 ? _rounds.Dequeue() : Text("(nothing scripted)"))
+                yield return chunk;
+        }
+
+        /// <summary>The content of the newest tool message of each request after the first.</summary>
+        public List<string> Results => Sent.Skip(1).Select(m => m.LastOrDefault(x => x.Role == LlmRole.Tool)?.Content ?? "").ToList();
+    }
+
+    private static LlmStreamChunk[] Call(string tool, string name) =>
+    [
+        new(null, [new LlmToolCall(new Tool(tool), ToolArguments.Parse($$"""{"name":"{{name}}"}"""))], false),
+        new(null, null, true),
+    ];
+
+    private static LlmStreamChunk[] Text(string text, string? finish = null) =>
+        [new(text, null, false), new(null, null, true, FinishReason: finish)];
+
+    private LlmAgent Agent(Script script) =>
+        TestContext.RoomyAgent(TestScheduler.Over(script), _tools, _store, Options.Create(new LlmAgentOptions()));
+
+    private static AgentTurn Turn(bool hardStop = false, params LlmToolDefinition[] tools) => new()
+    {
+        Plugin = "tests",
+        ConversationId = "c1",
+        UserPrompt = "look it up",
+        SystemPrompt = "system",
+        Tools = tools.Length == 0 ? [Lookup, Other, Change, Poll, Check] : tools,
+        HardStop = hardStop,
+    };
+
+    private static async Task<List<AgentEvent>> DrainAsync(IAsyncEnumerable<AgentEvent> events)
+    {
+        var collected = new List<AgentEvent>();
+        await foreach (var ev in events)
+            collected.Add(ev);
+        return collected;
+    }
+
+    private void Answers(string tool, ToolOutput output) =>
+        _tools.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == tool), Arg.Any<CancellationToken>()).Returns(output);
+
+    [Fact]
+    public async Task ACallFailingTwiceWithTheSameArguments_CarriesHermessWarning_AndTheTurnGoesOn()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "a"), Text("It kept breaking."));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results[0].Should().NotContain("Tool loop warning");
+        script.Results[1].Should().Contain(
+            "[Tool loop warning: repeated_exact_failure_warning; count=2; lookup has failed 2 times with identical arguments.");
+        events[^1].Text.Should().Be("It kept breaking.");
+        _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
+    }
+
+    [Fact]
+    public async Task OneToolFailingThreeTimes_WithDifferentArguments_CarriesTheRecoveryHint()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "b"), Call("lookup", "c"), Text("No."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results[2].Should().Contain("same_tool_failure_warning; count=3; lookup has failed 3 times this turn.")
+            .And.Contain("diagnose before retrying");
+    }
+
+    [Fact]
+    public async Task WithoutHardStops_NothingEndsTheTurn_HoweverOftenAToolFails()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var rounds = Enumerable.Range(0, 12).Select(i => Call("lookup", $"n{i}")).Append(Text("Gave up.")).ToArray();
+        var script = new Script(rounds);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        events[^1].Text.Should().Be("Gave up.");
+        await _tools.Received(12).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WithHardStops_OneToolFailingEightTimes_EndsTheTurnWithHermessReply()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var rounds = Enumerable.Range(0, 12).Select(i => Call("lookup", $"n{i}")).ToArray();
+        var script = new Script(rounds);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn(hardStop: true)));
+
+        await _tools.Received(8).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        script.Sent.Should().HaveCount(8, "no request follows the round that ended the turn");
+        events[^1].Text.Should().Be(
+            "I stopped retrying because I kept running lookup 8 times without making progress. The last result above "
+            + "shows what blocked it. Tell me how you'd like to proceed, or send `continue` and I'll try a different approach.");
+        var reply = events[^1].Text;
+        events[^2].Should().Match<AgentEvent>(e => e.Kind == AgentEventKind.Token && e.Text == reply);
+        _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
+    }
+
+    [Fact]
+    public async Task AFailureTolerantTool_IsNeverHaltedForFailingWithDifferentArguments()
+    {
+        Answers("check", ToolOutput.Failure("3 problems found"));
+        var rounds = Enumerable.Range(0, 10).Select(i => Call("check", $"n{i}")).Append(Text("Found problems.")).ToArray();
+        var script = new Script(rounds);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn(hardStop: true)));
+
+        events[^1].Text.Should().Be("Found problems.");
+        await _tools.Received(10).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WithHardStops_FiveIdenticalFailuresInARow_EndTheTurnAsAStreak()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var script = new Script(Enumerable.Range(0, 7).Select(_ => Call("lookup", "a")).ToArray());
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn(hardStop: true)));
+
+        await _tools.Received(5).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        events[^1].Text.Should().StartWith("I stopped retrying because I kept running lookup 5 times");
+    }
+
+    [Fact]
+    public async Task WithHardStops_ACallThatFailedFiveTimes_IsRefusedTheSixth_AndEndsTheTurn()
+    {
+        // Other calls between the failures keep them from being a streak or a cycle.
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        _tools.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == "other"), Arg.Any<CancellationToken>())
+            .Returns(call => new ToolOutput("found " + call.Arg<LlmToolCall>().GetString("name")));
+        var rounds = Enumerable.Range(0, 6).SelectMany(i => new[] { Call("lookup", "a"), Call("other", $"n{i}") }).ToArray();
+        var script = new Script(rounds);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn(hardStop: true)));
+
+        await _tools.Received(5).ExecuteAsync(
+            Arg.Is<LlmToolCall>(c => c.Name.Name == "lookup"), Arg.Any<CancellationToken>());
+        _store.Turns.Single().Tools[^1].Summary.Should().StartWith(
+            "Blocked lookup: the same tool call failed 5 times with identical arguments.");
+        events[^1].Text.Should().StartWith("I stopped retrying because I kept running lookup 5 times");
+    }
+
+    [Fact]
+    public async Task ACallWhoseAnswerChanged_IsReadAsItIs()
+    {
+        var answers = new Queue<string>(["copying 10%", "copying 40%", "copying 90%"]);
+        _tools.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == "lookup"), Arg.Any<CancellationToken>())
+            .Returns(_ => new ToolOutput(answers.Dequeue()));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "a"), Call("lookup", "a"), Text("Nearly done."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results.Take(3).Should().Equal("copying 10%", "copying 40%", "copying 90%");
+    }
+
+    [Fact]
+    public async Task AChangeThatLands_MakesTheNextRetryANewExperiment()
+    {
+        var results = new Queue<ToolOutput>(Enumerable.Repeat(ToolOutput.Failure("no"), 4)
+            .Append(ToolOutput.Failure("no")));
+        _tools.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == "lookup"), Arg.Any<CancellationToken>())
+            .Returns(_ => results.Dequeue());
+        Answers("change", new ToolOutput("changed"));
+        var script = new Script(
+            Call("lookup", "a"), Call("lookup", "a"), Call("lookup", "a"), Call("lookup", "a"),
+            Call("change", "a"), Call("lookup", "a"), Text("Still no."));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn(hardStop: true)));
+
+        events[^1].Text.Should().Be("Still no.");
+        script.Results[^1].Should().NotContain("repeated_exact_failure", "the change restarted the count");
+    }
+
+    [Fact]
+    public async Task TheThirdIdenticalCall_WithTheSameResult_CarriesTheNote()
+    {
+        Answers("lookup", new ToolOutput("ketchup is running"));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "a"), Call("lookup", "a"), Text("Running."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results[1].Should().NotContain("[note:");
+        script.Results[2].Should().Contain(
+            "[note: this is the 3rd consecutive identical call to lookup with identical arguments returning the same "
+            + "result. Do not repeat it — change arguments, use a different tool, or proceed with what you have.]");
+        await _tools.Received(3).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task APoller_RepeatingItsCall_DrawsNoNote()
+    {
+        Answers("poll", new ToolOutput("still copying"));
+        var script = new Script(Call("poll", "a"), Call("poll", "a"), Call("poll", "a"), Call("poll", "a"), Text("Done."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results.Should().OnlyContain(r => !r.Contains("[note:"));
+    }
+
+    [Fact]
+    public async Task WithHardStops_AStreakOfFiveIdenticalCalls_EndsTheTurn()
+    {
+        Answers("change", new ToolOutput("ok"));
+        var script = new Script(Enumerable.Range(0, 7).Select(_ => Call("change", "a")).ToArray());
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn(hardStop: true)));
+
+        await _tools.Received(5).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        events[^1].Text.Should().StartWith("I stopped retrying because I kept running change 5 times");
+    }
+
+    [Fact]
+    public async Task ACycleOfTwoCalls_RepeatedThreeTimes_CarriesTheCycleNote()
+    {
+        Answers("lookup", new ToolOutput("a says x"));
+        Answers("other", new ToolOutput("b says y"));
+        var script = new Script(
+            Call("lookup", "a"), Call("other", "b"), Call("lookup", "a"), Call("other", "b"),
+            Call("lookup", "a"), Call("other", "b"), Text("Same as before."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results[4].Should().NotContain("cycle");
+        script.Results[5].Should().Contain(
+            "[note: the last 3 rounds repeated the same cycle of 2 tool calls (ending with other) with identical "
+            + "arguments and identical results.");
+    }
+
+    [Fact]
+    public async Task ALongResultRepeatedUnchanged_IsReadAsAReferenceToTheFirst()
+    {
+        var page = new string('x', ToolLoopGuard.StubMinChars);
+        Answers("lookup", new ToolOutput(page));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "a"), Text("Same."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results[0].Should().Be(page);
+        script.Results[1].Should().Be(
+            "[note: this result is byte-identical to the lookup result earlier this turn (call_id tc_0). Refer to that "
+            + "result; it has not changed. Args: {\"name\":\"a\"}]"
+            + "\n\n[Tool loop warning: idempotent_no_progress_warning; count=2; lookup returned the same result 2 times. "
+            + "Use the result already provided or change the query instead of repeating it unchanged.]");
+        _store.Turns.Single().Tools[1].Summary.Should().Be(page, "the record keeps the result whole");
+    }
+
+    [Fact]
+    public async Task ACallTheSchemaRejects_CountsAsAFailure()
+    {
+        var script = new Script(
+            [new(null, [new LlmToolCall(new Tool("lookup"), ToolArguments.Parse("{}"))], false), new(null, null, true)],
+            [new(null, [new LlmToolCall(new Tool("lookup"), ToolArguments.Parse("{}"))], false), new(null, null, true)],
+            Text("I could not make that request."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        await _tools.DidNotReceive().ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        script.Results[1].Should().Contain("missing required property 'name'");
+    }
+
+    // ── the budget notice ───────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task TheBudgetNotice_IsGivenOnce_OnTheNewestResult_AtItsShareOfTheSteps()
+    {
+        Answers("lookup", new ToolOutput("found"));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "b"), Call("lookup", "c"), Text("Done."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn() with { Steps = 6, BudgetWarningRatio = 0.5 }));
+
+        script.Results[0].Should().NotContain("SYSTEM NOTICE");
+        script.Results[1].Should().NotContain("SYSTEM NOTICE");
+        script.Results[2].Should().EndWith(
+            "[SYSTEM NOTICE — iteration budget checkpoint] You have used 3 of 6 iterations. Checkpoint durable "
+            + "progress now, then continue the task; do not stop solely because of this warning.");
+        script.Sent.Skip(4).SelectMany(m => m).Count(m => m.Content.Contains("SYSTEM NOTICE")).Should().BeLessThanOrEqualTo(1);
+    }
+
+    [Fact]
+    public async Task WithoutAStepLimit_ThereIsNoBudgetNotice()
+    {
+        Answers("lookup", new ToolOutput("found"));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "b"), Text("Done."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn() with { BudgetWarningRatio = 0.1 }));
+
+        script.Results.Should().OnlyContain(r => !r.Contains("SYSTEM NOTICE"));
+    }
+
+    // ── the output limit ────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task AStepCutOffAtItsTokenLimit_IsContinued_AndTheReplyIsBothParts()
+    {
+        var script = new Script(Text("The first half, ", FinishReasons.Length), Text("and the second half."));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Sent[1][^2].Should().Match<LlmMessage>(m => m.Role == LlmRole.Assistant && m.Content == "The first half, ");
+        script.Sent[1][^1].Should().Match<LlmMessage>(m => m.Role == LlmRole.User && m.Content == new LlmAgentOptions().OutputLimitNote);
+        events[^1].Text.Should().Be("The first half, and the second half.");
+        _store.Turns.Single().Final.Should().Be("The first half, and the second half.");
+    }
+
+    [Fact]
+    public async Task AThirdStepCutOffInARow_FailsTheTurn()
+    {
+        var script = new Script(
+            Text("one ", FinishReasons.Length), Text("two ", FinishReasons.Length), Text("three", FinishReasons.Length));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        events[^1].Kind.Should().Be(AgentEventKind.Error);
+        events[^1].ErrorMessage.Should().Be("Response still truncated after 2 output token limit continuations");
+        _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Error);
+    }
+}

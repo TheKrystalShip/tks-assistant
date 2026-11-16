@@ -406,6 +406,8 @@ internal sealed class TurnManager : IDisposable
             Reminder = reminder,
             Dispatcher = dispatcher,
             OpeningCalls = opening,
+            Steps = registered.Profile.Steps,
+            BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
         };
 
         // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is
@@ -444,9 +446,7 @@ internal sealed class TurnManager : IDisposable
 
             // Before the next event is pulled, so the reply that follows is reviewed against what this call came to.
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolName: { } called })
-                gate.Observe(
-                    called.Name, agentEvent.ToolIsError, agentEvent.ToolPending is not null,
-                    agentEvent.ToolRefused ? null : agentEvent.ToolArguments);
+                gate.Observe(called.Name, agentEvent.ToolIsError, agentEvent.ToolPending is not null);
 
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } proposed, ToolIsError: false })
                 Propose(turn, agentEvent, proposed);

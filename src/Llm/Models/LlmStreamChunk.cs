@@ -10,10 +10,22 @@ namespace TheKrystalShip.Llm.Models;
 /// <see cref="ContentDelta"/> token-by-token ending in an empty <see cref="Done"/> frame. The
 /// agent loop accumulates content deltas and captures tool calls until it sees <see cref="Done"/>.
 /// </para>
+/// <para>
+/// <see cref="FinishReason"/> rides the <see cref="Done"/> frame: why the generation stopped, as the backend
+/// named it (<see cref="FinishReasons.Length"/> when it reached its token limit), or null when it named none.
+/// </para>
 /// </summary>
 public sealed record LlmStreamChunk(
     string? ContentDelta,
     IReadOnlyList<LlmToolCall>? ToolCalls,
     bool Done,
     LlmUsage? Usage = null,
-    string? ThinkingDelta = null);
+    string? ThinkingDelta = null,
+    string? FinishReason = null);
+
+/// <summary>The finish reasons the agent loop acts on.</summary>
+public static class FinishReasons
+{
+    /// <summary>The generation reached its token limit and the reply is cut off.</summary>
+    public const string Length = "length";
+}

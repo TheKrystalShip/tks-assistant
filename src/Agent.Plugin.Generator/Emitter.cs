@@ -46,6 +46,10 @@ internal static class Emitter
         code.AppendLine("        Deferred = " + (tool.Loading == 1 ? "true" : "false") + ",");
         code.AppendLine("        Parallel = " + (tool.Parallel ? "true" : "false") + ",");
         code.AppendLine("        Replay = " + (tool.Replay ? "true" : "false") + ",");
+        if (tool.Repeatable)
+            code.AppendLine("        Repeatable = true,");
+        if (tool.FailureTolerant)
+            code.AppendLine("        FailureTolerant = true,");
         if (tool.ResultLimit > 0)
             code.AppendLine("        ResultLimit = " + tool.ResultLimit.ToString(CultureInfo.InvariantCulture) + ",");
         if (tool.TimeoutSeconds > 0)

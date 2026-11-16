@@ -102,6 +102,8 @@ public sealed class PromptComposer
                 ResultLimit = tool.ResultLimit,
                 Title = tool.Title,
                 Kind = tool.Class,
+                Repeatable = tool.Repeatable,
+                FailureTolerant = tool.FailureTolerant,
             });
 
         return new ComposedPrompt(prompt.ToString(), tools, file);

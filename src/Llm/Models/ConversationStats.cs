@@ -126,7 +126,7 @@ public sealed record ConversationStats
     /// <summary>Turns that failed in the backend.</summary>
     public required int ErrorTurns { get; init; }
 
-    /// <summary>Turns that exhausted the iteration cap without a final answer.</summary>
+    /// <summary>Turns a guard ended rather than the model: the step limit or the loop guard.</summary>
     public required int CapHitTurns { get; init; }
 
     /// <summary>Turns abandoned mid-flight.</summary>

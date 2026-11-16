@@ -60,41 +60,14 @@ public sealed class ProfileGateTests
     }
 
     [Fact]
-    public void ARepeatedSearch_IsRefused_WithoutBeingCounted()
+    public void ARepeatedSearch_IsCounted_AndLeftToTheLoopGuard()
     {
         var gate = Gate((ToolClasses.Search, 2));
 
         gate.Evaluate(Call("search_docs", "port forwarding")).Allowed.Should().BeTrue();
-        var repeat = gate.Evaluate(Call("search_docs", "  Port   FORWARDING "));
-        repeat.Allowed.Should().BeFalse();
-        repeat.RefusalMessage.Should().Contain("already made this exact search");
-
-        // The refused repeat spent nothing: a different query is still within the limit.
-        gate.Count(ToolClasses.Search).Should().Be(1);
-        gate.Evaluate(Call("search_docs", "firewall")).Allowed.Should().BeTrue();
-        gate.Evaluate(Call("search_docs", "third")).Allowed.Should().BeFalse();
-    }
-
-    [Fact]
-    public void ARepeatedFetch_IsRefused()
-    {
-        var gate = Gate();
-
-        gate.Evaluate(Call("fetch_url", "https://example.org/a")).Allowed.Should().BeTrue();
-        gate.Evaluate(Call("fetch_url", "https://example.org/a")).Allowed.Should().BeFalse();
-        gate.Evaluate(Call("fetch_url", "https://example.org/b")).Allowed.Should().BeTrue();
-    }
-
-    [Fact]
-    public void TheSameWords_AskedWithADifferentScope_AreADifferentQuestion()
-    {
-        var gate = Gate();
-        LlmToolCall Scoped(string scope) => LlmToolCall.Create(
-            new Tool("search_docs"), new Dictionary<string, string?> { ["query"] = "ports", ["scope"] = scope });
-
-        gate.Evaluate(Scoped("docs")).Allowed.Should().BeTrue();
-        gate.Evaluate(Scoped("web")).Allowed.Should().BeTrue();
-        gate.Evaluate(Scoped("web")).Allowed.Should().BeFalse();
+        gate.Evaluate(Call("search_docs", "port forwarding")).Allowed.Should().BeTrue();
+        gate.Count(ToolClasses.Search).Should().Be(2);
+        gate.Evaluate(Call("search_docs", "firewall")).Allowed.Should().BeFalse();
     }
 
     [Fact]
@@ -140,79 +113,5 @@ public sealed class ProfileGateTests
 
         new ProfileGate(profile).Evaluate(Call("stop_server")).Allowed.Should().BeTrue();
         new ProfileGate(profile).Evaluate(Call("stop_server")).Allowed.Should().BeTrue();
-    }
-
-    private static void Finish(ProfileGate gate, LlmToolCall call, bool isError, bool pending = false) =>
-        gate.Observe(call.Name.Name, isError, pending, call.Arguments);
-
-    [Fact]
-    public void AThirdCallWithTheSameArguments_AfterTwoFailures_IsRefused()
-    {
-        var gate = Gate();
-        var call = Call("get_status", "ketchup");
-
-        for (var i = 0; i < 2; i++)
-        {
-            gate.Evaluate(call).Allowed.Should().BeTrue();
-            Finish(gate, call, isError: true);
-        }
-
-        var refused = gate.Evaluate(call);
-        refused.Allowed.Should().BeFalse();
-        refused.RefusalMessage.Should().Contain("failed each time").And.Contain("Do not retry it unchanged")
-            .And.Contain("Change the arguments").And.Contain("ask the user").And.Contain("could not be done");
-    }
-
-    [Fact]
-    public void ARefusedRetry_IsNotCounted_AndOtherArgumentsAndToolsStillPass()
-    {
-        var gate = Gate((ToolClasses.Read, 3));
-        var call = Call("get_status", "ketchup");
-        for (var i = 0; i < 2; i++)
-        {
-            gate.Evaluate(call);
-            Finish(gate, call, isError: true);
-        }
-
-        gate.Evaluate(call).Allowed.Should().BeFalse();
-        gate.Evaluate(call).Allowed.Should().BeFalse();
-        gate.Count(ToolClasses.Read).Should().Be(2);
-        gate.Evaluate(Call("get_status", "terraria")).Allowed.Should().BeTrue();
-        gate.Evaluate(Call("stop_server", "ketchup")).Allowed.Should().BeTrue();
-    }
-
-    [Fact]
-    public void ASuccess_OrAProposal_ClearsTheFailuresOfThatCall()
-    {
-        var gate = Gate();
-        var call = Call("get_status", "ketchup");
-
-        gate.Evaluate(call);
-        Finish(gate, call, isError: true);
-        gate.Evaluate(call);
-        Finish(gate, call, isError: false);
-        gate.Evaluate(call);
-        Finish(gate, call, isError: true);
-
-        gate.Evaluate(call).Allowed.Should().BeTrue("one failure since the success");
-
-        Finish(gate, call, isError: true);
-        gate.Evaluate(call).Allowed.Should().BeFalse();
-        Finish(gate, call, isError: false, pending: true);
-        gate.Evaluate(call).Allowed.Should().BeTrue();
-    }
-
-    [Fact]
-    public void TheFailureCount_ComparesArgumentsAsTheRepeatedSearchGuardDoes()
-    {
-        var gate = Gate();
-        var first = Call("get_status", "Ketchup");
-        var second = Call("get_status", "  ketchup ");
-        gate.Evaluate(first);
-        Finish(gate, first, isError: true);
-        gate.Evaluate(second);
-        Finish(gate, second, isError: true);
-
-        gate.Evaluate(Call("get_status", "KETCHUP")).Allowed.Should().BeFalse();
     }
 }

@@ -51,23 +51,38 @@ A turn is the model and a set of tools taking turns until the model answers in w
 owns that loop and nothing about what the tools do:
 
 - **The loop.** Call the model, repair each tool call it asks for, gate it, dispatch the ones allowed,
-  feed the results back, repeat. `LlmAgentOptions.MaxIterations` stops a runaway loop rather than
-  rationing work: at the cap the model is told so and takes one last step with no tools, and that
-  step's text is the reply. The same last step ends a turn in which one tool's results fail or are
-  refused `LlmAgentOptions.RepeatedFailureLimit` times in a row (3), whatever the arguments, and one
-  in which a call the schema rejected is sent again unchanged.
+  feed the results back, repeat until the model answers in words. A turn has no step limit unless its
+  `AgentTurn.Steps` sets one, as an OpenCode agent's `steps`: the last of those requests keeps its tools,
+  is sent with `tool_choice: none` and carries OpenCode's maximum-steps note
+  (`LlmAgentOptions.MaxStepsNote`), and its text is the reply. With `AgentTurn.BudgetWarningRatio`, the
+  newest tool result at that share of the steps carries Hermes Agent's budget checkpoint, once. A step
+  that stops at its token limit (`finish_reason: length`) is continued with OpenCode's note, twice at
+  most; a third fails the turn.
+- **The loop guard** is Hermes Agent's (`ToolLoopGuard`, thresholds in `LlmAgentOptions.LoopGuard`). It
+  counts a call failing again with the same arguments, one tool failing whatever its arguments, and an
+  idempotent call answering the same again, and appends its warning to the result that crosses a
+  threshold. Three identical calls with identical results in a row, or a cycle of two to four such calls
+  run three times, draw a note; a repeated result of 512 characters or more is read as a reference to the
+  first. A tool's class says whether it is idempotent (`read`, `search`, `fetch`) or mutating; a mutating
+  success makes the next retry a new experiment. `Repeatable` exempts a poller from the notes and
+  `FailureTolerant` keeps a tool whose failure is a finding from ending a turn. With hard stops on
+  (`ToolLoopOptions.HardStop`, or `AgentTurn.HardStop`), the guard refuses a call that failed five times
+  unchanged or answered the same five times, and ends the turn with Hermes's fixed reply when a streak or
+  cycle reaches five laps or a tool fails eight times; they are off for a turn a person attends.
 - **A bad call is a result, not a failure.** A tool name differing from an offered tool's only in case
   is mapped to it, and the arguments are coerced against the tool's schema (`"42"` to 42, `"true"` to
   true, a JSON-encoded string to its array or object, a scalar into a one-element array), keeping what
-  was sent when unsure. A call to a tool that is not offered, input the schema still rejects, and the
-  third identical call in a row are not dispatched: the model is handed a result saying what was wrong
-  and to rewrite the call. A required property missing beside one the schema does not declare names the
+  was sent when unsure. A call to a tool that is not offered and input the schema still rejects are not
+  dispatched: the model is handed a result saying what was wrong and to rewrite the call, and the loop
+  guard counts it as a failure. A required property missing beside one the schema does not declare names the
   undeclared one and the properties the tool takes, since that is usually the same property misspelt. Those results, and a dispatcher's failures (`ToolOutput.Failure`), carry
   `IsError` on the tool-result event and the recorded call.
 - **Results fit the context.** A tool result is cut after the last whole line within
-  `LlmToolDefinition.ResultLimit` (`LlmAgentOptions.MaxToolOutputChars` when unset), with a footer
-  saying how many characters were left out and that the tool can be called again for the rest. The
-  stream and the record carry the result whole.
+  `LlmToolDefinition.ResultLimit` (`LlmAgentOptions.MaxToolOutputChars` when unset) and ends with
+  OpenCode's marker: `[showing lines 1-N of M; read on with read_result, call_id "tc_0", offset N+1]`.
+  `read_result` (`ReadResultTool`) pages through any result of the running turn from a line, and the loop
+  answers it from the results it holds whole. Every call the model makes is named `tc_N` by the loop, an
+  id the model copies right. The stream and the record carry the result whole.
 - **Two backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server` or Ollama,
   and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
   states, because a template left to its default reasons, and reasoning on a tool call costs three
@@ -323,9 +338,13 @@ field optional but the names:
       "parallel": false,
       "replay": false,
       "resultLimit": 4000,
-      "timeoutSeconds": 30
+      "timeoutSeconds": 30,
+      "repeatable": false,
+      "failureTolerant": false
     }
   ],
+  "steps": 40,
+  "budgetWarningRatio": 0.75,
   "skills": [
     { "name": "backups", "description": "How backups are taken and restored.", "body": "...", "references": { "restore.md": "..." } }
   ],

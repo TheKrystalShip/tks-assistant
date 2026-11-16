@@ -107,6 +107,8 @@ internal sealed class DeferredTools
                         ResultLimit = t.ResultLimit,
                         Title = t.Title,
                         Kind = t.Class,
+                        Repeatable = t.Repeatable,
+                        FailureTolerant = t.FailureTolerant,
                     }),
             ];
     }

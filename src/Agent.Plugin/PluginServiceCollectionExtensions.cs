@@ -82,6 +82,14 @@ public interface IAssistantPluginBuilder
     IAssistantPluginBuilder Speech(Action<SpeechBuilder> configure);
 
     /// <summary>
+    /// Limits a turn to <paramref name="limit"/> model requests, the last of them with tools disabled, as an
+    /// OpenCode agent's <c>steps</c>. With <paramref name="warnAt"/>, a share strictly between 0 and 1, the
+    /// model is told once per turn how many it has used when it reaches that share. Without this a turn is
+    /// unlimited and the loop guard ends a turn that makes no progress.
+    /// </summary>
+    IAssistantPluginBuilder Steps(int limit, double? warnAt = null);
+
+    /// <summary>
     /// Registers the source-generated JSON context that writes the plugin's typed cards
     /// (<see cref="ToolResult.Card"/>). A plugin may register several.
     /// </summary>
@@ -241,6 +249,13 @@ public static class PluginServiceCollectionExtensions
             var builder = new SpeechBuilder();
             configure(builder);
             declarations.Speech = builder.Build();
+            return this;
+        }
+
+        public IAssistantPluginBuilder Steps(int limit, double? warnAt = null)
+        {
+            declarations.Steps = limit;
+            declarations.BudgetWarningRatio = warnAt;
             return this;
         }
 

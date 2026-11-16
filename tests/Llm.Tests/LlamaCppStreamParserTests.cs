@@ -35,6 +35,19 @@ public class LlamaCppStreamParserTests
     }
 
     [Fact]
+    public void TheFinishReason_RidesTheDoneFrame()
+    {
+        var parser = Parser();
+
+        parser.ParseFrame("""data: {"choices":[{"delta":{"content":"cut"},"finish_reason":"length"}]}""");
+        var done = parser.ParseFrame("data: [DONE]");
+
+        done.Should().NotBeNull();
+        done!.Done.Should().BeTrue();
+        done.FinishReason.Should().Be(FinishReasons.Length);
+    }
+
+    [Fact]
     public void NonDataLines_AreIgnored()
     {
         var parser = Parser();

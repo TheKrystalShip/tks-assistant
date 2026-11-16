@@ -52,6 +52,13 @@ public static partial class ProfileValidator
         ValidateTools(profile.Tools ?? [], baseToolNames, errors);
         ValidateSkills(profile.Skills ?? [], profile.Tools ?? [], options, errors);
         ValidateGuards(profile.Guards ?? new ProfileGuards(), errors);
+
+        if (profile.Steps is <= 0)
+            errors.Add("profile: steps must be positive");
+        if (profile.BudgetWarningRatio is { } ratio && !(ratio > 0 && ratio < 1))
+            errors.Add("profile: budgetWarningRatio must be strictly between 0 and 1");
+        else if (profile.BudgetWarningRatio is not null && profile.Steps is null)
+            errors.Add("profile: budgetWarningRatio needs steps, the limit it is a share of");
         return errors;
     }
 

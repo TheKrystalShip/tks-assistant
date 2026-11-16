@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -24,10 +25,17 @@ namespace TheKrystalShip.Llm.Agent;
 ///
 /// A tool call is repaired before it is gated or dispatched: a name differing from an offered tool's
 /// only in case is mapped to it, and the arguments are coerced and validated against the tool's JSON
-/// Schema. A call to an unknown tool, one whose input still fails the schema, and the third identical
-/// call in a row are answered with an error result the model reads and can correct, never dispatched
-/// and never a failed turn. When <see cref="LlmAgentOptions.MaxIterations"/> is reached the model is
-/// told so and takes one last step with no tools, and that step's text is the reply.
+/// Schema. A call to an unknown tool and one whose input still fails the schema are answered with an
+/// error result the model reads and can correct, never dispatched and never a failed turn.
+///
+/// The turn runs until the model answers. Hermes Agent's loop guard (<see cref="ToolLoopGuard"/>) watches
+/// every call: it appends guidance to the result of a call that looks like a loop, replaces a repeated
+/// result with a reference, and, with hard stops on, refuses a call or ends the turn with a fixed reply. A
+/// turn with a step limit (<see cref="AgentTurn.Steps"/>) ends as OpenCode's agents do: its last request keeps
+/// its tools, is sent with tools disabled and carries the maximum-steps note, and its text is the reply. A
+/// step that stops at its token limit is continued twice at most. A result cut to its limit ends with a
+/// marker the model follows with <see cref="ReadResultTool"/>, which the loop answers from the results it
+/// holds whole.
 ///
 /// Each request is fitted to its slot's window before it is sent (<see cref="ContextFitter"/>): before
 /// the turn's first request and before every round after a tool round, old tool outputs are cleared
@@ -81,9 +89,6 @@ public class LlmAgent : ILlmAgent
     /// </summary>
     private const int MaxReplyRetries = 2;
 
-    /// <summary>How much of the failing tool's last answer the closing step is shown.</summary>
-    private const int MaxFailureShown = 600;
-
     public async Task<Result<AgentRunResult>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default)
     {
         await foreach (var agentEvent in RunStreamAsync(turn, cancellationToken))
@@ -117,11 +122,16 @@ public class LlmAgent : ILlmAgent
         // shown, and a record that omits it makes the surfaces reading that record disagree with the one
         // that watched it arrive.
         var streamed = new StringBuilder();
+        // The reply text of steps that stopped at their token limit and were continued: the reply is that
+        // text and the text of the step that finished.
+        var continued = new StringBuilder();
+        var lengthStops = 0;
         // A terminal record was emitted (Ok/Error/CapHit). The finally then captures only the case
         // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
         var recorded = false;
         var replyRetries = 0;
         var emptyAsked = false;
+        var budgetWarned = false;
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
@@ -134,17 +144,28 @@ public class LlmAgent : ILlmAgent
         // stable one that pairs its tool.start with its tool.result.
         var toolCallSeq = 0;
         var usedCallIds = new HashSet<string>(StringComparer.Ordinal);
-        var repeats = new RepeatedCallGuard();
-        // The tool whose results have failed or been refused this many times in a row, and the run so far.
-        string? failingTool = null;
-        var failureRun = 0;
-        string? stuckTool = null;
-        // What the failing tool last answered, for the closing step to tell the person.
-        string? lastFailure = null;
+        var loopOptions = _options.LoopGuard;
+        if (turn.HardStop is { } hardStop && hardStop != loopOptions.HardStop)
+            loopOptions = new ToolLoopOptions
+            {
+                WarningsEnabled = loopOptions.WarningsEnabled,
+                HardStop = hardStop,
+                ExactFailureWarnAfter = loopOptions.ExactFailureWarnAfter,
+                ExactFailureBlockAfter = loopOptions.ExactFailureBlockAfter,
+                SameToolFailureWarnAfter = loopOptions.SameToolFailureWarnAfter,
+                SameToolFailureHaltAfter = loopOptions.SameToolFailureHaltAfter,
+                NoProgressWarnAfter = loopOptions.NoProgressWarnAfter,
+                NoProgressBlockAfter = loopOptions.NoProgressBlockAfter,
+            };
+        var guard = new ToolLoopGuard(loopOptions, name => ToolTraits.Of(tools.FirstOrDefault(t => t.Name == name)));
+        // Every result of the turn, whole, for read_result to page through.
+        var held = new Dictionary<string, HeldResult>(StringComparer.Ordinal);
 
         try
         {
-            for (var iteration = 0; iteration < _options.MaxIterations; iteration++)
+            // With a step limit, the requests before the last may call tools; the last is the closing step
+            // below. Without one, the turn runs until the model answers or the loop guard ends it.
+            for (var iteration = 0; turn.Steps is not { } stepLimit || iteration < stepLimit - 1; iteration++)
             {
                 iterationsRun = iteration + 1;
                 tools = OfferedTools(turn);
@@ -172,7 +193,7 @@ public class LlmAgent : ILlmAgent
                     var requestChars = TokenCalibration.Characters(working, tools);
                     var imageTokens = TokenCalibration.Images(working) * _images.Current.TokensPerImage;
                     await foreach (var streamEvent in StreamStepAsync(
-                        working, tools, turn, step, streamed, thinking, cancellationToken))
+                        working, tools, turn, step, streamed, thinking, toolChoice: null, cancellationToken))
                         yield return streamEvent;
 
                     Calibrate(turn, requestChars, imageTokens, step);
@@ -211,6 +232,7 @@ public class LlmAgent : ILlmAgent
 
                 if (toolCalls is { Count: > 0 })
                 {
+                    lengthStops = 0;
                     // A tool round emits no user-facing prose; intermediate content is NOT replayed.
                     // Surface per-tool events: all tool.start (input order) BEFORE dispatch, then all
                     // tool.result (input order) after — a deterministic, batched order that matches the
@@ -220,20 +242,18 @@ public class LlmAgent : ILlmAgent
                     // Each is then repaired against the offered tools: the call the model sees, the
                     // events carry and the dispatcher receives is the repaired one.
                     var prepared = new List<PreparedCall>(toolCalls.Count);
-                    // A call refused for its input and then sent again unchanged will be refused the same
-                    // way every time, so the second one ends the tool rounds.
-                    string? refusedAgain = null;
                     foreach (var call in toolCalls)
                     {
-                        var id = !string.IsNullOrEmpty(call.Id) && usedCallIds.Add(call.Id)
+                        // A call the model made is named by the harness: the model copies a call's id into
+                        // read_result, and a short id is one it copies right. A turn's opening calls keep the
+                        // ids they were recorded under.
+                        var id = opening && !string.IsNullOrEmpty(call.Id) && usedCallIds.Add(call.Id)
                             ? call.Id
                             : MintCallId(ref toolCallSeq, usedCallIds);
                         var candidate = ToolCallRepair.Prepare(call with { Id = id }, tools);
-                        // Every call is counted, so a loop is seen whether or not its calls were valid.
-                        if (repeats.IsRepeat(candidate.Call) && candidate.Refusal is null)
-                            candidate = candidate with { Refusal = RepeatedCallGuard.Refusal(candidate.Call.Name) };
-                        else if (candidate.Refusal is not null && candidate.Tool is not null && repeats.Run >= 2)
-                            refusedAgain ??= candidate.Call.Name.Name;
+                        // The guard may refuse a call it has seen fail or answer the same too often.
+                        if (candidate.Refusal is null && guard.BeforeCall(candidate.Call) is { Stops: true } blocked)
+                            candidate = candidate with { Refusal = blocked.Message };
                         prepared.Add(candidate);
                     }
 
@@ -244,14 +264,39 @@ public class LlmAgent : ILlmAgent
                     for (int i = 0; i < calls.Count; i++)
                         yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
 
-                    var outputs = await DispatchRoundAsync(prepared, gate, turn.Dispatcher ?? _dispatcher, cancellationToken);
+                    var outputs = await DispatchRoundAsync(prepared, gate, turn.Dispatcher ?? _dispatcher, held, cancellationToken);
 
+                    // Hermes's checkpoint: once per turn, at the configured share of the step limit, on the
+                    // round's newest result.
+                    var warnBudget = !budgetWarned && turn.Steps is { } steps && turn.BudgetWarningRatio is { } ratio
+                        && iterationsRun >= Math.Ceiling(ratio * steps);
                     for (int i = 0; i < calls.Count; i++)
                     {
                         var limit = prepared[i].Tool?.ResultLimit ?? _options.MaxToolOutputChars;
-                        var read = ToolResultText.Truncate(outputs[i].Output, limit);
-                        if (!outputs[i].IsError && prepared[i].Refusal is null && repeats.AnsweredBefore(calls[i], outputs[i].Output))
-                            read += RepeatedCallGuard.SameAnswerNote;
+                        var id = calls[i].Id!;
+                        var output = outputs[i].Output;
+                        var read = ToolResultText.Truncate(output, limit, id);
+                        held[id] = new HeldResult(output, limit);
+
+                        // A call refused before it ran is reported as failed and judged no further.
+                        var failed = outputs[i].IsError || outputs[i].Refused;
+                        if (prepared[i].Refusal is null)
+                        {
+                            var decision = guard.AfterCall(calls[i], output, failed);
+                            var observed = guard.ObserveCall(calls[i], output, failed);
+                            read = (observed.Stub ?? read)
+                                   + (observed.Notice is { } notice ? "\n\n" + notice : "")
+                                   + ToolLoopGuard.Guidance(decision);
+                        }
+
+                        if (warnBudget && i == calls.Count - 1)
+                        {
+                            budgetWarned = true;
+                            read += "\n\n" + _options.BudgetWarningNote
+                                .Replace("{used}", iterationsRun.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                                .Replace("{maximum}", turn.Steps!.Value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                        }
+
                         working.Add(LlmMessage.Tool(calls[i].Name, read, calls[i].Id));
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
@@ -285,45 +330,55 @@ public class LlmAgent : ILlmAgent
                         yield break;
                     }
 
-                    // The same tool failing again and again, whatever it is asked, is not progress: the
-                    // turn goes to its closing step, which tells the person what went wrong.
-                    for (var i = 0; i < outputs.Length; i++)
+                    // The guard ended the turn: the person reads why, and no further request is made.
+                    if (guard.Halt is { } halt)
                     {
-                        if (!outputs[i].IsError && !outputs[i].Refused)
-                        {
-                            failingTool = null;
-                            failureRun = 0;
-                            continue;
-                        }
-
-                        lastFailure = outputs[i].Output;
-                        if (string.Equals(failingTool, calls[i].Name.Name, StringComparison.Ordinal))
-                        {
-                            failureRun++;
-                        }
-                        else
-                        {
-                            failingTool = calls[i].Name.Name;
-                            failureRun = 1;
-                        }
-
-                        if (_options.RepeatedFailureLimit > 0
-                            && (failureRun >= _options.RepeatedFailureLimit
-                                || string.Equals(refusedAgain, failingTool, StringComparison.Ordinal)))
-                        {
-                            stuckTool = failingTool;
-                            break;
-                        }
+                        _logger.LogWarning(
+                            "The loop guard stopped {Tool} ({Code}, {Count}) for conversation {Conversation}",
+                            halt.Tool, halt.Code, halt.Count, turn.ConversationId);
+                        var haltReply = ToolLoopGuard.HaltReply(halt);
+                        streamed.Append(haltReply);
+                        yield return AgentEvent.Token(haltReply);
+                        var haltTurnId = await PersistTurnAsync(
+                            turn, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, haltReply, usage, null, thinking.ToString());
+                        recorded = true;
+                        yield return AgentEvent.Final(haltReply, usage, haltTurnId);
+                        yield break;
                     }
 
-                    if (stuckTool is not null)
-                        break;
                     continue;
                 }
 
+                // A step that stopped at its token limit is continued: what it wrote stands, and the model
+                // is told to go on in smaller pieces. Past the allowed continuations the turn fails.
+                if (step.FinishReason == FinishReasons.Length)
+                {
+                    lengthStops++;
+                    if (lengthStops > _options.OutputLimitContinuations)
+                    {
+                        var truncated = $"Response still truncated after {_options.OutputLimitContinuations} output token limit continuations";
+                        await PersistTurnAsync(turn, startedAt, trajectory, iterationsRun, TurnOutcome.Error,
+                            streamed.Length == 0 ? null : streamed.ToString(), usage, truncated, thinking.ToString());
+                        recorded = true;
+                        yield return AgentEvent.Error(truncated);
+                        yield break;
+                    }
+
+                    _logger.LogWarning(
+                        "A step of conversation {Conversation} stopped at its token limit; continuing ({Count} of {Max})",
+                        turn.ConversationId, lengthStops, _options.OutputLimitContinuations);
+                    continued.Append(content);
+                    if (content.Length > 0)
+                        working.Add(LlmMessage.Assistant(content.ToString()));
+                    working.Add(LlmMessage.User(_options.OutputLimitNote));
+                    continue;
+                }
+
+                lengthStops = 0;
+
                 // Final turn: review it, then persist the whole turn (the canonical record) and signal
                 // completion.
-                var text = content.ToString().Trim();
+                var text = (continued.ToString() + content).Trim();
 
                 // Nothing written right after tool results is a model that lost the thread between reading
                 // and answering, and the results it needs are already in front of it: one more round is
@@ -365,6 +420,7 @@ public class LlmAgent : ILlmAgent
                     // and the final text and the record hold only what the next attempt writes, so a
                     // claim the review found false is never the answer a person is left with.
                     streamed.Clear();
+                    continued.Clear();
                     yield return AgentEvent.TextReset();
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                     working.Add(LlmMessage.User(review.FramedNudge));
@@ -396,30 +452,20 @@ public class LlmAgent : ILlmAgent
                 yield break;
             }
 
-            if (stuckTool is null)
-                _logger.LogWarning(
-                    "Agent hit the {Max}-iteration cap for conversation {Conversation}",
-                    _options.MaxIterations, turn.ConversationId);
-            else
-                _logger.LogWarning(
-                    "The {Tool} tool failed {Count} times in a row for conversation {Conversation}; closing the turn without tools",
-                    stuckTool, failureRun, turn.ConversationId);
-
-            // The cap, and a tool failing again and again, end in a reply: the model is told why no tools
-            // are left and takes one more step with none on offer, so what it has found is said rather than
-            // thrown away.
-            working.Add(LlmMessage.User(stuckTool is null
-                ? _options.IterationLimitNote
-                : _options.RepeatedFailureNote
-                    .Replace("{tool}", stuckTool, StringComparison.Ordinal)
-                    .Replace("{error}", ToolResultText.Truncate(lastFailure ?? "", MaxFailureShown), StringComparison.Ordinal)));
+            // The step limit is reached. OpenCode's last step: the request keeps its tools, so the backend
+            // reuses the prefix it computed, and is sent with tools disabled and the maximum-steps note.
+            iterationsRun++;
+            _logger.LogWarning(
+                "Conversation {Conversation} reached its {Max}-step limit; closing with tools disabled",
+                turn.ConversationId, turn.Steps);
+            working.Add(LlmMessage.User(_options.MaxStepsNote));
             await foreach (var fitEvent in FitAsync(
-                turn, working, Array.Empty<LlmToolDefinition>(), turnStart, overflowed: false,
+                turn, working, tools, turnStart, overflowed: false,
                 allowSummary: !summaryFailed, new FitResult(), cancellationToken))
                 yield return fitEvent;
             var closing = new StepState();
             await foreach (var streamEvent in StreamStepAsync(
-                working, Array.Empty<LlmToolDefinition>(), turn, closing, streamed, thinking, cancellationToken))
+                working, tools, turn, closing, streamed, thinking, toolChoice: "none", cancellationToken))
                 yield return streamEvent;
 
             if (closing.Usage is not null)
@@ -427,10 +473,10 @@ public class LlmAgent : ILlmAgent
 
             if (closing.Error is not null)
                 _logger.LogWarning(
-                    "The closing step after the iteration cap failed for conversation {Conversation}: {Error}",
+                    "The closing step at the step limit failed for conversation {Conversation}: {Error}",
                     turn.ConversationId, closing.Error);
 
-            var cappedText = closing.Content.ToString().Trim();
+            var cappedText = (continued.ToString() + closing.Content).Trim();
             if (cappedText.Length > 0)
             {
                 var closingReview = turn.ReviewReply?.Invoke(cappedText) ?? ReplyReview.Accept;
@@ -445,9 +491,7 @@ public class LlmAgent : ILlmAgent
             {
                 // Nothing came of the closing step either. No token has reached a surface for it, so
                 // the canned reply is streamed as well as carried in the Final.
-                cappedText = stuckTool is null
-                    ? _options.IterationLimitReply
-                    : _options.RepeatedFailureReply.Replace("{tool}", stuckTool, StringComparison.Ordinal);
+                cappedText = _options.MaxStepsReply;
                 yield return AgentEvent.Token(cappedText);
             }
 
@@ -474,8 +518,7 @@ public class LlmAgent : ILlmAgent
     }
 
     /// <summary>
-    /// The next unused call id of the form <c>tc_N</c>. A backend that names its calls keeps its names;
-    /// one that does not (Ollama) gets these.
+    /// The next unused call id of the form <c>tc_N</c>, the name of every call the model makes in the turn.
     /// </summary>
     private static string MintCallId(ref int sequence, HashSet<string> used)
     {
@@ -495,6 +538,9 @@ public class LlmAgent : ILlmAgent
         public List<LlmToolCall>? ToolCalls { get; set; }
         public string? Error { get; set; }
         public LlmUsage? Usage { get; set; }
+
+        /// <summary>Why the generation stopped, as the backend named it.</summary>
+        public string? FinishReason { get; set; }
 
         /// <summary>Set when the backend refused the request as larger than the slot's window.</summary>
         public ContextExceededException? Overflow { get; set; }
@@ -570,6 +616,7 @@ public class LlmAgent : ILlmAgent
         StepState step,
         StringBuilder streamed,
         StringBuilder thinking,
+        string? toolChoice,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
@@ -578,7 +625,7 @@ public class LlmAgent : ILlmAgent
         await using var chunks = _scheduler
             .ChatStreamAsync(
                 turn.PromptFamily, working, tools,
-                new LlmRequestOptions { Think = turn.Think, MaxTokens = stepTokens }, cancellationToken)
+                new LlmRequestOptions { Think = turn.Think, MaxTokens = stepTokens, ToolChoice = toolChoice }, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
 
         var looping = new RepetitionWatch();
@@ -639,7 +686,10 @@ public class LlmAgent : ILlmAgent
                 step.Usage = chunk.Usage;
 
             if (chunk.Done)
+            {
+                step.FinishReason = chunk.FinishReason;
                 break;
+            }
         }
     }
 
@@ -651,6 +701,7 @@ public class LlmAgent : ILlmAgent
         IReadOnlyList<PreparedCall> toolCalls,
         Func<LlmToolCall, ToolGate>? gate,
         IToolDispatcher dispatcher,
+        IReadOnlyDictionary<string, HeldResult> held,
         CancellationToken cancellationToken)
     {
         return await Task.WhenAll(toolCalls.Select(async prepared =>
@@ -658,6 +709,13 @@ public class LlmAgent : ILlmAgent
             var call = prepared.Call;
             if (prepared.Refusal is not null)
                 return new ToolExecution(prepared.Refusal, 0, IsError: true);
+
+            // The loop holds the turn's results whole, so it answers read_result itself.
+            if (call.Name.Name == ReadResultTool.Name)
+            {
+                var read = ReadResultTool.Read(call, held);
+                return new ToolExecution(read.Summary, 0, IsError: read.IsError);
+            }
 
             var decision = gate?.Invoke(call) ?? ToolGate.Allow;
             if (!decision.Allowed)

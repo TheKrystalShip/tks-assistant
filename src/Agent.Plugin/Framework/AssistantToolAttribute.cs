@@ -75,6 +75,18 @@ public sealed class AssistantToolAttribute(string name, ToolClass toolClass, Too
     public bool Replay { get; set; } = true;
 
     /// <summary>
+    /// Whether the tool is a poller, called again with the same arguments to watch something change: the
+    /// loop guard does not count an unchanged answer to it as a loop.
+    /// </summary>
+    public bool Repeatable { get; set; }
+
+    /// <summary>
+    /// Whether a failure of the tool is a finding rather than a fault (a check that reports a problem): failures
+    /// of it with different arguments never make the loop guard stop the turn.
+    /// </summary>
+    public bool FailureTolerant { get; set; }
+
+    /// <summary>
     /// Where the tool stands in the catalog the model is offered. Tools with the same order stand in the
     /// order their types are declared (file path, then position).
     /// </summary>

@@ -26,6 +26,17 @@ public sealed class ProfileValidatorTests
     }
 
     [Fact]
+    public void AStepLimit_AndItsWarningShare_AreChecked()
+    {
+        Validate(TestProfile.Sample() with { Steps = 20, BudgetWarningRatio = 0.75 }).Should().BeEmpty();
+        Validate(TestProfile.Sample() with { Steps = 0 }).Should().ContainSingle(e => e.Contains("steps must be positive"));
+        Validate(TestProfile.Sample() with { Steps = 20, BudgetWarningRatio = 1 })
+            .Should().ContainSingle(e => e.Contains("strictly between 0 and 1"));
+        Validate(TestProfile.Sample() with { BudgetWarningRatio = 0.5 })
+            .Should().ContainSingle(e => e.Contains("needs steps"));
+    }
+
+    [Fact]
     public void EveryProblem_IsReported_NamingTheToolAtFault()
     {
         var profile = TestProfile.Sample(tools:

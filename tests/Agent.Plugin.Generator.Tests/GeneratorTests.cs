@@ -387,6 +387,35 @@ public class GeneratorTests
     }
 
     [Fact]
+    public void The_loop_guards_classes_are_emitted_only_when_set()
+    {
+        var outcome = Run("""
+            namespace Plugin.Tools
+            {
+                [AssistantTool("watch", ToolClass.Read, Repeatable = true, FailureTolerant = true)]
+                [Description("Watches.")]
+                internal sealed partial class Watch : AssistantTool<NoArguments, Who>
+                {
+                    protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<Who> call) => ValueTask.FromResult(ToolResult.Ok("x"));
+                }
+
+                [AssistantTool("plain", ToolClass.Read)]
+                [Description("Plain.")]
+                internal sealed partial class Plain : AssistantTool<NoArguments, Who>
+                {
+                    protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<Who> call) => ValueTask.FromResult(ToolResult.Ok("x"));
+                }
+            }
+            """);
+
+        outcome.Generator.Should().BeEmpty();
+        outcome.Compilation.Should().BeEmpty();
+        var definitions = outcome.Sources.Where(s => s.Contains("ProfileTool GeneratedDefinition")).ToList();
+        definitions.Single(s => s.Contains("\"watch\"")).Should().Contain("Repeatable = true").And.Contain("FailureTolerant = true");
+        definitions.Single(s => s.Contains("\"plain\"")).Should().NotContain("Repeatable").And.NotContain("FailureTolerant");
+    }
+
+    [Fact]
     public void Every_kind_of_argument_generates_code_that_compiles()
     {
         var outcome = Run("""

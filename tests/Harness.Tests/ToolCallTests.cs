@@ -48,7 +48,7 @@ public class ToolCallTests
     }
 
     [Fact]
-    public async Task A_tool_that_fails_three_times_in_a_row_ends_the_turn_in_a_step_with_no_tools()
+    public async Task A_tool_that_keeps_failing_draws_the_loop_guards_warning_and_the_turn_goes_on()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
@@ -64,9 +64,31 @@ public class ToolCallTests
         frames.Count(f => f.Type == "tool.failed").Should().Be(3);
         var requests = fx.Scheduler.Requests.ToArray();
         requests.Should().HaveCount(4);
-        requests[3].Tools.Should().BeNullOrEmpty("the closing step has no tools");
-        requests[3].Messages.Last(m => m.Role == LlmRole.User).Content.Should().Contain("The fetch_url tool has failed several times");
+        requests[3].Tools.Should().NotBeNullOrEmpty("a turn without a step limit keeps its tools");
+        requests[3].Messages.Last(m => m.Role == LlmRole.Tool).Content.Should()
+            .Contain("same_tool_failure_warning; count=3; fetch_url has failed 3 times this turn.");
         frames.Last().Str("text").Should().Be("I could not read that page; it is on a private address.");
+    }
+
+    [Fact]
+    public async Task A_profiles_step_limit_ends_the_turn_with_a_step_that_keeps_its_tools_with_tools_disabled()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm() with { Steps = 2 });
+        fx.Scheduler.Enqueue(
+            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/a"}""")),
+            Steps.Say("I stopped at the limit."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        var requests = fx.Scheduler.Requests.ToArray();
+        requests.Should().HaveCount(2);
+        requests[0].Options?.ToolChoice.Should().BeNull();
+        requests[1].Tools.Should().NotBeNullOrEmpty();
+        requests[1].Options!.ToolChoice.Should().Be("none");
+        requests[1].Messages.Last(m => m.Role == LlmRole.User).Content.Should().StartWith("CRITICAL - MAXIMUM STEPS REACHED");
+        frames.Last().Str("text").Should().Be("I stopped at the limit.");
     }
 
     [Fact]

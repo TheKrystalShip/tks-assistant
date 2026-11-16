@@ -58,6 +58,8 @@ public sealed class PluginRegistration
         profile.Tools = [.. declarations.Tools];
         profile.Guards = declarations.Guards ?? new ProfileGuards();
         profile.Speech = declarations.Speech;
+        profile.Steps = declarations.Steps;
+        profile.BudgetWarningRatio = declarations.BudgetWarningRatio;
 
         return profile with { Id = settings.PluginId };
     }

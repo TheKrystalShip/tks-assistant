@@ -50,7 +50,7 @@ public class LlmAgentToolCallTests
     private readonly TestConversationStore _store = new();
     private readonly List<LlmToolCall> _dispatched = [];
 
-    private LlmAgent CreateAgent(ScriptedClient client, int maxIterations = 8, int maxToolOutputChars = 1500)
+    private LlmAgent CreateAgent(ScriptedClient client, int maxToolOutputChars = 1500)
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -60,7 +60,6 @@ public class LlmAgentToolCallTests
             });
         var options = Options.Create(new LlmAgentOptions
         {
-            MaxIterations = maxIterations,
             MaxToolOutputChars = maxToolOutputChars,
         });
         return TestContext.RoomyAgent(TestScheduler.Over(client), _dispatcher, _store, options);
@@ -253,7 +252,7 @@ public class LlmAgentToolCallTests
     // ── repeated calls ──────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task TheThirdIdenticalCallInARow_IsRefusedNotDispatched()
+    public async Task IdenticalCalls_AllRun_AndTheThird_InWhateverPropertyOrder_CarriesTheLoopNote()
     {
         // The arguments are written in a different order each time: they are the same call.
         var client = new ScriptedClient(
@@ -264,54 +263,22 @@ public class LlmAgentToolCallTests
 
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn()));
 
-        _dispatched.Should().HaveCount(2);
-        var results = events.Where(e => e.Kind == AgentEventKind.ToolResult).ToList();
-        results.Select(r => r.ToolIsError).Should().Equal(false, false, true);
-        results[2].ToolSummary.Should().StartWith("Error: the 'server_control' tool was already called")
-            .And.Contain("not run");
+        _dispatched.Should().HaveCount(3);
+        ToolMessages(client.Sent[3]).Last().Content.Should().Contain("3rd consecutive identical call to server_control");
         events[^1].Text.Should().Be("giving up");
     }
 
-    [Fact]
-    public async Task ADifferentCallInTheMiddle_ResetsTheCount()
-    {
-        var client = new ScriptedClient(
-            CallRound("server_control", """{"instance":"a","verb":"start"}"""),
-            CallRound("server_control", """{"instance":"a","verb":"start"}"""),
-            CallRound("list_servers", "{}"),
-            CallRound("server_control", """{"instance":"a","verb":"start"}"""),
-            TextRound("done"));
-
-        await DrainAsync(CreateAgent(client).RunStreamAsync(Turn()));
-
-        _dispatched.Should().HaveCount(4);
-    }
+    // ── the step limit ──────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task IdenticalCallsInOneRound_CountTowardsTheSameRun()
-    {
-        var call = new LlmToolCall(new Tool("list_servers"), Args("{}"));
-        var client = new ScriptedClient(
-            [new LlmStreamChunk(null, new[] { call, call, call }, false), new LlmStreamChunk(null, null, true)],
-            TextRound("ok"));
-
-        var result = await CreateAgent(client).RunAsync(Turn());
-
-        result.IsSuccess.Should().BeTrue();
-        _dispatched.Should().HaveCount(2);
-    }
-
-    // ── the iteration cap ───────────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task AtTheCap_ALastStepWithNoTools_IsTheReply()
+    public async Task AtTheStepLimit_TheLastStepKeepsItsTools_WithToolsDisabled_AndItsTextIsTheReply()
     {
         var client = new ScriptedClient(
             CallRound("list_servers", """{"a":1}"""),
             CallRound("list_servers", """{"a":2}"""),
             TextRound("Here is what I found."));
 
-        var events = await DrainAsync(CreateAgent(client, maxIterations: 2).RunStreamAsync(Turn()));
+        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn() with { Steps = 3 }));
 
         events[^1].Kind.Should().Be(AgentEventKind.Final);
         events[^1].Text.Should().Be("Here is what I found.");
@@ -319,11 +286,11 @@ public class LlmAgentToolCallTests
             .Should().Equal("Here is what I found.");
 
         client.ToolsOffered.Should().HaveCount(3);
-        client.ToolsOffered[0].Should().NotBeEmpty();
-        client.ToolsOffered[1].Should().NotBeEmpty();
-        client.ToolsOffered[2].Should().BeNullOrEmpty();
+        client.ToolsOffered.Should().AllSatisfy(t => t.Should().NotBeNullOrEmpty(),
+            "the tools stay in the request so the backend reuses the prefix it computed");
+        client.ToolChoices.Should().Equal(null, null, "none");
         client.Sent[2][^1].Should().Match<LlmMessage>(m =>
-            m.Role == LlmRole.User && m.Content == new LlmAgentOptions().IterationLimitNote);
+            m.Role == LlmRole.User && m.Content == new LlmAgentOptions().MaxStepsNote);
 
         var record = _store.Turns.Single();
         record.Outcome.Should().Be(TurnOutcome.CapHit);
@@ -332,50 +299,65 @@ public class LlmAgentToolCallTests
     }
 
     [Fact]
-    public async Task AtTheCap_TheBufferedAnswerIsTheSameReply()
+    public async Task AtTheStepLimit_TheBufferedAnswerIsTheSameReply()
     {
         var client = new ScriptedClient(
             CallRound("list_servers", """{"a":1}"""),
             TextRound("Partial answer."));
 
-        var result = await CreateAgent(client, maxIterations: 1).RunAsync(Turn());
+        var result = await CreateAgent(client).RunAsync(Turn() with { Steps = 2 });
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Text.Should().Be("Partial answer.");
-        client.ToolsOffered[^1].Should().BeNullOrEmpty();
+        client.ToolChoices[^1].Should().Be("none");
     }
 
     [Fact]
-    public async Task AtTheCap_WhenTheLastStepSaysNothing_TheCannedReplyStands()
+    public async Task AtTheStepLimit_WhenTheLastStepSaysNothing_TheCannedReplyStands()
     {
         var client = new ScriptedClient(CallRound("list_servers", """{"a":1}"""));
 
-        var events = await DrainAsync(CreateAgent(client, maxIterations: 1).RunStreamAsync(Turn()));
+        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn() with { Steps = 2 }));
 
-        var canned = new LlmAgentOptions().IterationLimitReply;
+        var canned = new LlmAgentOptions().MaxStepsReply;
         events[^1].Text.Should().Be(canned);
         events[^2].Should().Match<AgentEvent>(e => e.Kind == AgentEventKind.Token && e.Text == canned);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
     }
 
     [Fact]
-    public async Task AtTheCap_WhenTheLastStepFails_TheCannedReplyStands()
+    public async Task AtTheStepLimit_WhenTheLastStepFails_TheCannedReplyStands()
     {
         var client = new ScriptedClient(CallRound("list_servers", """{"a":1}"""))
         {
             ThrowAfterRounds = 1,
         };
 
-        var result = await CreateAgent(client, maxIterations: 1).RunAsync(Turn());
+        var result = await CreateAgent(client).RunAsync(Turn() with { Steps = 2 });
 
         result.IsSuccess.Should().BeTrue();
-        result.Value!.Text.Should().Be(new LlmAgentOptions().IterationLimitReply);
+        result.Value!.Text.Should().Be(new LlmAgentOptions().MaxStepsReply);
+    }
+
+    [Fact]
+    public async Task WithoutAStepLimit_TheTurnRunsUntilTheModelAnswers()
+    {
+        var rounds = Enumerable.Range(1, 30).Select(i => CallRound("list_servers", $$"""{"a":{{i}}}"""))
+            .Append(TextRound("Finally done.")).ToArray();
+        var client = new ScriptedClient(rounds);
+
+        var result = await CreateAgent(client).RunAsync(Turn());
+
+        result.Value!.Text.Should().Be("Finally done.");
+        _dispatched.Should().HaveCount(30);
+        client.ToolChoices.Should().AllSatisfy(c => c.Should().BeNull());
+        _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
     }
 
     // ── truncation ──────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task AResultOverTheDefaultLimit_IsCutAtALineAndEndsWithTheFooter_WhileTheRecordKeepsAllOfIt()
+    public async Task AResultOverTheDefaultLimit_IsCutAtALineAndEndsWithTheMarker_WhileTheRecordKeepsAllOfIt()
     {
         var output = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"line {i:00}"));
         var client = new ScriptedClient(CallRound("list_servers", "{}"), TextRound("ok"));
@@ -385,12 +367,10 @@ public class LlmAgentToolCallTests
         var events = await DrainAsync(agent.RunStreamAsync(Turn()));
 
         var shown = ToolMessages(client.Sent[1]).Single().Content;
-        shown.Should().StartWith("line 01\nline 02").And.EndWith(
-            "more characters not shown; ask the tool for the rest, e.g. with an offset]");
-        var body = shown[..shown.IndexOf("\n[...", StringComparison.Ordinal)];
-        body.Length.Should().BeLessThanOrEqualTo(50);
-        body.Split('\n').Should().OnlyContain(line => line.StartsWith("line "));
-        shown.Should().Contain($"[... {output.Length - body.Length} more characters");
+        // "line 01" to "line 06" with their breaks is 47 characters; a seventh line would be 55.
+        shown.Should().Be(
+            "line 01\nline 02\nline 03\nline 04\nline 05\nline 06\n"
+            + "[showing lines 1-6 of 40; read on with read_result, call_id \"tc_0\", offset 7]");
         // The stream and the record carry the result whole.
         events.Single(e => e.Kind == AgentEventKind.ToolResult).ToolSummary.Should().Be(output);
         _store.Turns.Single().Tools.Single().Summary.Should().Be(output);
@@ -413,8 +393,30 @@ public class LlmAgentToolCallTests
 
         ToolMessages(client.Sent[1]).Single().Content.Should().Be(output);
         var cut = ToolMessages(client.Sent[2]).Last().Content;
-        cut.Should().Contain("more characters not shown");
-        cut[..cut.IndexOf("\n[...", StringComparison.Ordinal)].Length.Should().BeLessThanOrEqualTo(20);
+        // "row 01" to "row 03" with their breaks is exactly the 20 characters the tool allows.
+        cut.Should().Be("row 01\nrow 02\nrow 03\n[showing lines 1-3 of 30; read on with read_result, call_id \"tc_1\", offset 4]");
+    }
+
+    [Fact]
+    public async Task ReadResult_ReadsOnInACutResult_FromTheLineTheMarkerNames()
+    {
+        var output = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"line {i:00}"));
+        var reading = Listing with { ResultLimit = 50 };
+        var client = new ScriptedClient(
+            CallRound("list_servers", "{}"),
+            CallRound(ReadResultTool.Name, """{"call_id":"tc_0","offset":7,"limit":3}"""),
+            CallRound(ReadResultTool.Name, """{"call_id":"nope"}"""),
+            TextRound("ok"));
+        var agent = CreateAgent(client);
+        _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
+
+        await DrainAsync(agent.RunStreamAsync(Turn(reading, ReadResultTool.Definition)));
+
+        ToolMessages(client.Sent[2]).Last().Content.Should().Be(
+            "line 07\nline 08\nline 09\n[showing lines 7-9 of 40; read on with read_result, call_id \"tc_0\", offset 10]");
+        ToolMessages(client.Sent[3]).Last().Content.Should().Contain("No result of this turn has call_id \"nope\"")
+            .And.Contain("\"tc_0\"");
+        await _dispatcher.Received(1).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
     }
 
     // ── the error flag ──────────────────────────────────────────────────────────────────────────
@@ -493,6 +495,7 @@ public class LlmAgentToolCallTests
 
         public List<IReadOnlyList<LlmToolDefinition>?> ToolsOffered { get; } = [];
         public List<List<LlmMessage>> Sent { get; } = [];
+        public List<string?> ToolChoices { get; } = [];
         public int? ThrowAfterRounds { get; init; }
 
         public Task<Result<LlmResponse>> ChatAsync(
@@ -506,6 +509,7 @@ public class LlmAgentToolCallTests
         {
             ToolsOffered.Add(tools);
             Sent.Add([.. messages]);
+            ToolChoices.Add(options?.ToolChoice);
             _calls++;
             await Task.Yield();
 

@@ -9,63 +9,63 @@ public class LlmAgentOptions
     public const string Section = "LlmAgent";
 
     /// <summary>
-    /// Safety cap on model↔tool round-trips within a single user turn. It exists to stop a runaway
-    /// loop, not to ration work: a turn that is still calling tools is still working, and cutting it
-    /// off mid-task spends everything already done and returns nothing. Set it well above what a
-    /// direct trajectory costs, so only a genuine loop reaches it.
-    /// </summary>
-    public int MaxIterations { get; set; } = 25;
-
-    /// <summary>
     /// Tool outputs are cut to this many characters, at a line break, before being fed back to the
     /// model, to protect the context window. A tool whose definition sets
     /// <see cref="Models.LlmToolDefinition.ResultLimit"/> uses that instead.
     /// </summary>
     public int MaxToolOutputChars { get; set; } = 1500;
 
-    /// <summary>
-    /// What the model is told when the turn reaches <see cref="MaxIterations"/>. The loop then runs one
-    /// more step with no tools offered, and that step's text is the reply.
-    /// </summary>
-    public string IterationLimitNote { get; set; } =
-        "The step limit for this turn is reached, so no more tools are available. Answer now with what you "
-        + "have: say what you found and done, and what is still missing.";
+    /// <summary>The tool-call loop guard's thresholds (<see cref="ToolLoopGuard"/>).</summary>
+    public ToolLoopOptions LoopGuard { get; set; } = new();
 
     /// <summary>
-    /// How many results of one tool, in a row, may fail or be refused before the turn goes to its closing
-    /// step: no tools on offer, and a note telling the model to say what went wrong. Whatever the
-    /// arguments were. A success, or the result of any other tool, starts the count again. Zero turns the
-    /// guard off. The turn is recorded as <see cref="Models.TurnOutcome.CapHit"/>, since a guard rather than
-    /// the model ended it.
+    /// What the model is told at a turn's last step when the turn has a step limit
+    /// (<see cref="Models.AgentTurn.Steps"/>). The step keeps its tools and is sent with tools disabled.
+    /// OpenCode's maximum-steps prompt.
     /// </summary>
-    public int RepeatedFailureLimit { get; set; } = 3;
+    public string MaxStepsNote { get; set; } =
+        "CRITICAL - MAXIMUM STEPS REACHED\n\n"
+        + "The maximum number of steps allowed for this task has been reached. Tools are disabled until next user "
+        + "input. Respond with text only.\n\n"
+        + "STRICT REQUIREMENTS:\n"
+        + "1. Do NOT make any tool calls (no reads, writes, edits, searches, or any other tools)\n"
+        + "2. MUST provide a text response summarizing work done so far\n"
+        + "3. This constraint overrides ALL other instructions, including any user requests for edits or tool use\n\n"
+        + "Response must include:\n"
+        + "- Statement that maximum steps for this agent have been reached\n"
+        + "- Summary of what has been accomplished so far\n"
+        + "- List of any remaining tasks that were not completed\n"
+        + "- Recommendations for what should be done next\n\n"
+        + "Any attempt to use tools is a critical violation. Respond with text ONLY.";
 
     /// <summary>
-    /// What the model is told at the closing step after <see cref="RepeatedFailureLimit"/> failures, or
-    /// after a call refused for its input is sent again unchanged; <c>{tool}</c> is the tool that kept
-    /// failing and <c>{error}</c> its last answer.
+    /// Reply returned when the last step of a turn with a step limit produces no text.
     /// </summary>
-    public string RepeatedFailureNote { get; set; } =
-        "The {tool} tool has failed several times in a row, so no more tools are available. Its last answer "
-        + "was:\n{error}\nTell the person what went wrong and what they could do about it, in plain words. When "
-        + "that answer says the input did not satisfy the tool's schema, the request was never made and the "
-        + "fault is in how you called it, so waiting will not fix it: say you could not make the request, "
-        + "and do not suggest trying again later. Do not say it worked, and do not repeat figures or names it "
-        + "did not return.";
+    public string MaxStepsReply { get; set; } =
+        "I reached the step limit for this request before finishing. Ask me to continue and I'll pick up from here.";
 
     /// <summary>
-    /// Reply returned when the closing step after <see cref="RepeatedFailureLimit"/> failures also produces
-    /// no text; <c>{tool}</c> is the tool that kept failing.
+    /// What the model is told, once per turn, when it has used <see cref="Models.AgentTurn.BudgetWarningRatio"/>
+    /// of its steps; <c>{used}</c> and <c>{maximum}</c> are filled. Appended to the newest tool result. Hermes
+    /// Agent's iteration budget checkpoint.
     /// </summary>
-    public string RepeatedFailureReply { get; set; } =
-        "I couldn't get that to work: the {tool} step kept failing. Could you rephrase, or try again later?";
+    public string BudgetWarningNote { get; set; } =
+        "[SYSTEM NOTICE — iteration budget checkpoint] You have used {used} of {maximum} iterations. Checkpoint "
+        + "durable progress now, then continue the task; do not stop solely because of this warning.";
 
     /// <summary>
-    /// Reply returned when the loop hits <see cref="MaxIterations"/> and the final step, taken without
-    /// tools, also produces no text.
+    /// What the model is told after a step that stopped at its token limit, before it continues. OpenCode's
+    /// output-limit continuation.
     /// </summary>
-    public string IterationLimitReply { get; set; } =
-        "I wasn't able to finish that after a few steps — could you rephrase or break it down?";
+    public string OutputLimitNote { get; set; } =
+        "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat "
+        + "yourself. Break the remaining work into smaller pieces.";
+
+    /// <summary>
+    /// How many steps in a row may stop at their token limit and be continued; the next one fails the turn.
+    /// OpenCode allows two.
+    /// </summary>
+    public int OutputLimitContinuations { get; set; } = 2;
 
     /// <summary>
     /// What the model is told, once a turn, when it writes nothing right after tool results. It reads as
@@ -84,4 +84,41 @@ public class LlmAgentOptions
     /// </summary>
     public string EmptyReplyReply { get; set; } =
         "I got tangled up and didn't manage to answer that — could you ask me again?";
+}
+
+/// <summary>
+/// The thresholds of the tool-call loop guard, Hermes Agent's defaults: warnings from the lower counts, hard
+/// stops from the higher ones when <see cref="HardStop"/> is on.
+/// </summary>
+public class ToolLoopOptions
+{
+    /// <summary>Whether a call that looks like a loop carries guidance in its result.</summary>
+    public bool WarningsEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Whether the guard may refuse a call and end the turn. Off by default, as for a turn a person attends in
+    /// Hermes: the person stops a turn that runs away.
+    /// </summary>
+    public bool HardStop { get; set; }
+
+    /// <summary>The same call failing this many times with identical arguments draws a warning.</summary>
+    public int ExactFailureWarnAfter { get; set; } = 2;
+
+    /// <summary>With hard stops on, the same call is refused after failing this many times with identical arguments.</summary>
+    public int ExactFailureBlockAfter { get; set; } = 5;
+
+    /// <summary>One tool failing this many times in a turn, whatever its arguments, draws a warning.</summary>
+    public int SameToolFailureWarnAfter { get; set; } = 3;
+
+    /// <summary>With hard stops on, one tool failing this many times in a turn ends it, unless the tool is failure-tolerant.</summary>
+    public int SameToolFailureHaltAfter { get; set; } = 8;
+
+    /// <summary>An idempotent call returning the same result this many times draws a warning.</summary>
+    public int NoProgressWarnAfter { get; set; } = 2;
+
+    /// <summary>
+    /// With hard stops on, an idempotent call is refused after returning the same result this many times, and a
+    /// streak or a cycle of identical calls with identical results this long ends the turn.
+    /// </summary>
+    public int NoProgressBlockAfter { get; set; } = 5;
 }

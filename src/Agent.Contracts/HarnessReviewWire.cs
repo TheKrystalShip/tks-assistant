@@ -71,7 +71,7 @@ public sealed record ReviewConversationInfo
     /// <summary>Turns that failed.</summary>
     public int ErrorTurns { get; set; }
 
-    /// <summary>Turns that stopped at the iteration cap with no answer.</summary>
+    /// <summary>Turns a guard ended rather than the model: the step limit or the loop guard.</summary>
     public int CapHitTurns { get; set; }
 
     /// <summary>Turns that ended with no reply.</summary>

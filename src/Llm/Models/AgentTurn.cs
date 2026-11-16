@@ -171,6 +171,21 @@ public sealed record AgentTurn
     public bool Think { get; init; }
 
     /// <summary>
+    /// The most model requests the turn makes, the last of them sent with its tools and tools disabled; null
+    /// leaves the turn unlimited, ended by the model or by the loop guard.
+    /// </summary>
+    public int? Steps { get; init; }
+
+    /// <summary>
+    /// The share of <see cref="Steps"/> at which the newest tool result tells the model how many steps it has
+    /// used, once; null gives no notice.
+    /// </summary>
+    public double? BudgetWarningRatio { get; init; }
+
+    /// <summary>Whether the loop guard may refuse calls and end the turn; null takes the configured default.</summary>
+    public bool? HardStop { get; init; }
+
+    /// <summary>
     /// Names the prompt this turn runs: every turn with the same system prompt and tool catalog passes
     /// the same key, and the scheduler sends them to the slot that holds that prompt's cached prefix.
     /// The key is opaque to the library; a harness passes the profile's content hash. Null runs under

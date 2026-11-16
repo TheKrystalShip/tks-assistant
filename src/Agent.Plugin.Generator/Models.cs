@@ -68,6 +68,8 @@ internal sealed class ToolInfo
     public int TimeoutSeconds;
     public bool Parallel = true;
     public bool Replay = true;
+    public bool Repeatable;
+    public bool FailureTolerant;
 
     public string TypeDisplay = "";
     public string ArgsDisplay = "";

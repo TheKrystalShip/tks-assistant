@@ -17,6 +17,10 @@ public sealed class ProfileDeclarations
     public ProfileGuards? Guards { get; set; }
 
     public ProfileSpeech? Speech { get; set; }
+
+    public int? Steps { get; set; }
+
+    public double? BudgetWarningRatio { get; set; }
 }
 
 /// <summary>Declares the reply-guard data of the profile: the claims a reply must back and the words an act is claimed in.</summary>

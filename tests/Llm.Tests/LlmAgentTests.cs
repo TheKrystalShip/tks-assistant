@@ -25,10 +25,10 @@ public class LlmAgentTests
     private readonly TestConversationStore _store = new();
     private readonly List<List<LlmMessage>> _seen = new();
 
-    private LlmAgent CreateAgent(int maxIterations = 8)
+    private LlmAgent CreateAgent()
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns("Done.");
-        var options = Options.Create(new LlmAgentOptions { MaxIterations = maxIterations });
+        var options = Options.Create(new LlmAgentOptions());
         return TestContext.RoomyAgent(TestScheduler.Over(_llm), _dispatcher, _store, options);
     }
 
@@ -285,15 +285,15 @@ public class LlmAgentTests
     }
 
     [Fact]
-    public async Task IterationCap_ReturnsConfiguredReply_WhenModelNeverStops()
+    public async Task AtTheStepLimit_TheConfiguredReplyStands_WhenTheModelNeverStops()
     {
-        // Model keeps requesting tools forever; loop must bail at MaxIterations.
+        // The model keeps requesting tools, even at the last step where tools are disabled.
         ScriptLlmAlways(() => Tools(Call(ToolA)));
 
-        var result = await CreateAgent(maxIterations: 3).RunAsync(Turn());
+        var result = await CreateAgent().RunAsync(Turn() with { Steps = 4 });
 
         result.IsSuccess.Should().BeTrue();
-        result.Value!.Text.Should().Be(new LlmAgentOptions().IterationLimitReply);
+        result.Value!.Text.Should().Be(new LlmAgentOptions().MaxStepsReply);
     }
 
     [Theory]
@@ -389,9 +389,9 @@ public class LlmAgentTests
     }
 
     [Fact]
-    public async Task ABackendsCallIds_TravelWithTheCallsAndTheirResults()
+    public async Task EveryCall_IsNamedByTheHarness_AndItsResultNamesTheCallItAnswers()
     {
-        // A call the backend named keeps its name; one it did not is given one. Either way the result
+        // A backend's own id is replaced with a short one the model can copy into read_result; the result
         // message the model reads next names the call it answers, so a backend that pairs by id can.
         ScriptLlm(
             Tools(Call(ToolA) with { Id = "backend-id" }, Call(ToolB)),
@@ -401,8 +401,7 @@ public class LlmAgentTests
 
         var results = _seen.Last().Where(m => m.Role == LlmRole.Tool).ToList();
         results.Select(m => m.ToolName).Should().Equal(new Tool(ToolA), new Tool(ToolB));
-        results[0].ToolCallId.Should().Be("backend-id");
-        results[1].ToolCallId.Should().NotBeNullOrEmpty().And.NotBe("backend-id");
+        results.Select(m => m.ToolCallId).Should().Equal("tc_0", "tc_1");
         var calls = _seen.Last().Single(m => m.ToolCalls is not null).ToolCalls!;
         calls.Select(c => c.Id).Should().Equal(results.Select(m => m.ToolCallId));
     }

@@ -157,6 +157,6 @@ public class ToolSchemaValidatorTests
 
     [Fact]
     public void ACanonicalForm_IgnoresPropertyOrder() =>
-        RepeatedCallGuard.Canonical(Json("""{"b":1,"a":{"d":[1,2],"c":null}}"""))
-            .Should().Be(RepeatedCallGuard.Canonical(Json("""{"a":{"c":null,"d":[1,2]},"b":1}""")));
+        ToolLoopGuard.Canonical(Json("""{"b":1,"a":{"d":[1,2],"c":null}}"""))
+            .Should().Be(ToolLoopGuard.Canonical(Json("""{"a":{"c":null,"d":[1,2]},"b":1}""")));
 }

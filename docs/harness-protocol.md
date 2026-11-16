@@ -285,6 +285,7 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. A turn whose person the plugin did not vouch for (`capabilities`) gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
 | `ask_question` | always | puts one to four multiple-choice questions to the person and ends the turn (§5.5). Each question has two to six options, `multiple` (default false) and `custom` (default true: the person may answer in their own words); a set outside those bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)`; with `custom` on there is no `Other` option |
+| `read_result` | always | reads on in a result of the running turn that was cut to its limit: `call_id` names the call, as the cut result's closing marker does, `offset` the first line (from 1) and `limit` how many lines; the page is cut to the limit of the tool whose result it is and carries the marker again when more follows. The loop answers it from the turn's results, so no plugin sees the call |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
 | `use_skill` | when the profile has skills | returns a skill's instructions, with the descriptions of the deferred tools it lists, or one of its reference files, by path or bare name (§3.2) |
 
@@ -633,29 +634,33 @@ the conversation: it does not move the conversation up the list.
 
 ### 6.2 Loop guards
 
-The turn's loop guards itself against a model that does not make progress. Each ends in a result the model
-reads or in a closing step; none is a failure of the turn.
+A turn runs until the model answers. What watches it is Hermes Agent's tool-call loop guard and, when the
+profile sets one, a step limit; each ends in a result the model reads or in a reply, and none is a failure of
+the turn.
 
-- **An identical failing call.** The profile's gate refuses a third call of a tool with the same arguments
-  when the two before it failed, and says to stop retrying it unchanged: change the arguments, ask the
-  person, or say it could not be done. A success, or a call that leaves something waiting, starts the count
-  again. Arguments compare as the repeated-search refusal compares them.
-- **An identical call.** The third call in a row of one tool with the same arguments is not run; the model
-  is told to use the results it has, change the arguments or answer without it. The same call made again
-  later in the turn, with other calls between, runs; when it answers as it did before, the model reads a
-  note saying so and to use it, make a different call or answer.
-- **A tool that keeps failing.** When the results of one tool fail or are refused three times in a row,
-  whatever the arguments (`isError`, input the tool's schema rejects, a refusal by the profile's limits, the
-  identical-call refusal above), the next step runs with no tools on offer and a note: the tool has failed
-  several times, its last answer, tell the person what went wrong and what they could do, that input the
-  schema rejected is not fixed by waiting, and do not say it worked. A call the schema rejected that is
-  sent again unchanged ends the tool rounds the same way at once, since it will be rejected every time. A
-  success, or the result of any other tool, starts the count again, so a model changing one character of
-  its arguments, or alternating between two calls of the tool, reaches the same end. The turn is recorded
-  as `capHit`. The count is `LlmAgent:RepeatedFailureLimit` (env `LlmAgent__RepeatedFailureLimit`), 3 by
-  default, and 0 turns the guard off; `LlmAgent:RepeatedFailureNote` (with `{tool}` and `{error}`, the tool's last
-  answer) is the note, and `RepeatedFailureReply` (with `{tool}`) the reply used when the step says nothing.
-- **The iteration cap.** At `LlmAgent:MaxIterations` (25) the same closing step runs, with the cap's note.
+- **The loop guard** (`LlmAgent:LoopGuard`). It counts, per turn, a call that fails again with the same
+  arguments, one tool that fails whatever its arguments, and an idempotent call (a tool of class `read`,
+  `search` or `fetch`) that answers the same again. A result that crosses a warning threshold ends with
+  `[Tool loop warning: <code>; count=<n>; <guidance>]`: `ExactFailureWarnAfter` (2),
+  `SameToolFailureWarnAfter` (3) and `NoProgressWarnAfter` (2). Three identical calls in a row with
+  identical results, and a cycle of two to four such calls run three times, add a note to the result; a
+  tool the profile declares `repeatable` is exempt. From the second identical result on, a result of 512
+  characters or more is replaced in what the model reads by a reference to the first. A call the schema
+  rejects, or the profile's limits refuse, counts as a failure; a successful call of a `write`,
+  `reversible` or `staged` tool makes the next retry of every failed call a new experiment.
+- **Hard stops** (`LlmAgent:LoopGuard:HardStop`, off): the guard refuses a call that failed
+  `ExactFailureBlockAfter` (5) times unchanged or answered the same `NoProgressBlockAfter` (5) times, and
+  ends the turn after a round in which it refused one, in which a streak or cycle of identical calls reached
+  five, or in which one tool failed `SameToolFailureHaltAfter` (8) times, unless the profile declares it
+  `failureTolerant`. The turn then ends with no further request on the fixed reply "I stopped retrying
+  because I kept running <tool> <count> times without making progress…", recorded as `capHit`.
+- **The step limit.** A profile's `steps` caps the requests of a turn. The last one keeps the tools, is sent
+  with `tool_choice: none` and ends on `LlmAgent:MaxStepsNote`; its text is the reply, or
+  `LlmAgent:MaxStepsReply` when it writes none, recorded as `capHit`. With `budgetWarningRatio`, the newest
+  tool result at that share of the steps ends with `LlmAgent:BudgetWarningNote`, once a turn.
+- **A step cut off at its token limit.** A step that stops on `finish_reason: length` stands as written and
+  is followed by `LlmAgent:OutputLimitNote`; the reply is the text of every such step and the one that
+  finished. A third in a row fails the turn (`LlmAgent:OutputLimitContinuations`, 2).
 - **A step's length.** Each model step may write at most `Llm:Context:StepFraction` of the window (25 percent by default).
 - **A step that loops instead of answering.** gemma4 can fail after tool results by reopening an empty
   thought channel until the step's cap. llama-server's reasoning parser holds that output back, so the

@@ -28,6 +28,7 @@ public sealed class LlamaCppStreamParser
     private LlmUsage? _usage;
     private bool _toolCallsEmitted;
     private bool _doneEmitted;
+    private string? _finishReason;
 
     public LlamaCppStreamParser(int contextWindow) => _contextWindow = contextWindow;
 
@@ -197,6 +198,8 @@ public sealed class LlamaCppStreamParser
 
         var finished = choice.TryGetProperty("finish_reason", out var finishElement) &&
                        finishElement.ValueKind == JsonValueKind.String;
+        if (finished)
+            _finishReason = finishElement.GetString();
 
         // A finished choice is where the assembled tool calls become complete and safe to emit.
         // They ride a non-final frame, exactly as Ollama delivers them, so the agent loop sees one
@@ -285,7 +288,7 @@ public sealed class LlamaCppStreamParser
         }
 
         _doneEmitted = true;
-        return new LlmStreamChunk(null, toolCalls, Done: true, Usage: _usage);
+        return new LlmStreamChunk(null, toolCalls, Done: true, Usage: _usage, FinishReason: _finishReason);
     }
 
     private static string? ReadNonEmptyString(JsonElement parent, string property)

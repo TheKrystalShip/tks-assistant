@@ -3,6 +3,43 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 1.30.0, TheKrystalShip.Llm 5.0.0, TheKrystalShip.Agent 5.0.0, TheKrystalShip.Agent.Contracts 1.24.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.37
+
+- **A turn runs until the model answers.** The harness-wide iteration cap and its closing step with no tools are
+  gone (`LlmAgentOptions.MaxIterations`, `IterationLimitNote`, `IterationLimitReply`, `RepeatedFailureLimit`,
+  `RepeatedFailureNote`, `RepeatedFailureReply`). A profile may set `steps`, an OpenCode agent's step limit:
+  the last request keeps its tools, is sent with `tool_choice: none` and carries OpenCode's maximum-steps
+  note, and its text is the reply, recorded as `CapHit`. `budgetWarningRatio` adds Hermes Agent's budget
+  checkpoint to the newest tool result at that share of the steps, once.
+- **Hermes Agent's loop guard** (`ToolLoopGuard`, `LlmAgentOptions.LoopGuard`) takes the place of the
+  repeated-call refusal and the repeated-failure closing step: warnings appended to the result for a call
+  failing again unchanged (2), one tool failing (3) and an idempotent call answering the same (2); a note
+  for three identical calls with identical results in a row and for a repeating cycle of two to four
+  calls; a reference in place of a repeated result of 512 characters or more. With hard stops on
+  (`ToolLoopOptions.HardStop`, `AgentTurn.HardStop`; off by default, as for a turn a person attends) it
+  refuses a call that failed five times unchanged or answered the same five times, and ends the turn with
+  Hermes's fixed reply at five laps of a streak or cycle or eight failures of one tool. Identical calls
+  run; the third is no longer refused.
+- **`ProfileGate` only counts.** Its refusal of a repeated search or fetch and of a third identical call
+  after two failures are gone, the loop guard judging both; `Observe` takes no arguments any more.
+- **Tool classes for the guard.** `ProfileTool.Repeatable` (a poller, exempt from the notes) and
+  `ProfileTool.FailureTolerant` (its failures never end a turn), declared as `[AssistantTool(...,
+  Repeatable = true, FailureTolerant = true)]` and carried on `LlmToolDefinition`. A plugin declares a step
+  limit with `.Steps(limit, warnAt)`; the profile validator checks both.
+- **A cut result says where the rest is.** OpenCode's marker, `[showing lines 1-N of M; read on with
+  read_result, call_id "tc_0", offset N+1]`, ends a result cut to its limit, and the new base tool
+  `read_result` reads any result of the running turn from a line, answered by the loop from the results it
+  holds whole. `read_result` is a reserved name. Every call the model makes is named `tc_N` by the loop:
+  measured on the deployed model, a backend's 32-character call ids came back mistyped on half the reads.
+- **A step cut off at its token limit is continued.** `LlmStreamChunk.FinishReason` carries the backend's
+  finish reason (`finish_reason` from llama-server, `done_reason` from Ollama); a step that stops on
+  `length` is continued with OpenCode's note, twice at most, and a third fails the turn.
+- Measured on the deployed model server before choosing the closing step's shape: the same request with
+  `tool_choice: none` reused all of its cached prefix, and one with the tools dropped re-read it from the
+  first token, since the chat template renders the tool definitions at the start of the prompt.
+- `docs/harness-protocol.md` §4 lists `read_result`; `docs/writing-a-plugin.md` the new attribute parts and
+  `.Steps`; `docs/harness-openapi.json` is regenerated.
+
 ## TheKrystalShip.Harness 1.29.0, TheKrystalShip.Discord.Voice 4.0.0
 
 - **The voice daemon is `tks-voice`.** The harness and `TheKrystalShip.Discord.Voice` take

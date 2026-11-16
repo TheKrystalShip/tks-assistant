@@ -51,6 +51,19 @@ public sealed record PluginProfile
     public ProfileSpeech? Speech { get; set; }
 
     /// <summary>
+    /// The most model requests one turn makes, the last of them with tools disabled; absent leaves a turn
+    /// unlimited, ended by the model or by the loop guard. An agent's <c>steps</c> in OpenCode.
+    /// </summary>
+    public int? Steps { get; set; }
+
+    /// <summary>
+    /// The share of <see cref="Steps"/> at which the turn's latest tool result tells the model how many it has
+    /// used, once per turn, strictly between 0 and 1; absent, or with no <see cref="Steps"/>, no notice is given.
+    /// Hermes Agent's <c>budget_warning_ratio</c>.
+    /// </summary>
+    public double? BudgetWarningRatio { get; set; }
+
+    /// <summary>
     /// A SHA-256, in lowercase hex, of the profile's canonical form: the profile serialized with this
     /// contract, then written compact with every object's properties in ordinal order at every depth
     /// (<see cref="CanonicalJson"/>). The same profile hashes the same whatever order its properties
@@ -144,6 +157,18 @@ public sealed record ProfileTool
 
     /// <summary>Whether the tool is kept out of the catalog and reached through tool search.</summary>
     public bool Deferred { get; set; }
+
+    /// <summary>
+    /// Whether the tool is a poller, called again with the same arguments to watch something change: the
+    /// loop guard does not count an unchanged answer to it as a loop.
+    /// </summary>
+    public bool Repeatable { get; set; }
+
+    /// <summary>
+    /// Whether the tool's failure is a finding rather than a fault (a check that reports a problem, a test that
+    /// fails): failures of it with different arguments are never a reason for the loop guard to stop the turn.
+    /// </summary>
+    public bool FailureTolerant { get; set; }
 
     /// <summary>Whether a past call of this tool is shown to the model again: <see cref="Replay"/> and not staged.</summary>
     [JsonIgnore]

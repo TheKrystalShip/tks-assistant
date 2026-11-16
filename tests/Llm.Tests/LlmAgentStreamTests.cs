@@ -27,10 +27,10 @@ public class LlmAgentStreamTests
     private readonly IToolDispatcher _dispatcher = Substitute.For<IToolDispatcher>();
     private readonly TestConversationStore _store = new();
 
-    private LlmAgent CreateAgent(ILlmClient client, int maxIterations = 8)
+    private LlmAgent CreateAgent(ILlmClient client)
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns("Done.");
-        var options = Options.Create(new LlmAgentOptions { MaxIterations = maxIterations });
+        var options = Options.Create(new LlmAgentOptions());
         return TestContext.RoomyAgent(TestScheduler.Over(client), _dispatcher, _store, options);
     }
 
@@ -297,9 +297,9 @@ public class LlmAgentStreamTests
     }
 
     [Fact]
-    public async Task IterationCap_YieldsConfiguredReplyAsFinal()
+    public async Task AtTheStepLimit_TheConfiguredReplyIsTheFinal()
     {
-        // Model keeps requesting tools; loop must bail at MaxIterations with the configured reply.
+        // The model keeps requesting tools; the last of four steps has them disabled and says nothing.
         var client = new ScriptedStreamClient(new[]
         {
             new[] { ToolFrame("tool_a"), DoneFrame() },
@@ -307,10 +307,10 @@ public class LlmAgentStreamTests
             new[] { ToolFrame("tool_a"), DoneFrame() },
         });
 
-        var events = await DrainAsync(CreateAgent(client, maxIterations: 3).RunStreamAsync(Turn()));
+        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn() with { Steps = 4 }));
 
         events[^1].Kind.Should().Be(AgentEventKind.Final);
-        events[^1].Text.Should().Be(new LlmAgentOptions().IterationLimitReply);
+        events[^1].Text.Should().Be(new LlmAgentOptions().MaxStepsReply);
         // 3 rounds, one tool each → a start+result pair per round.
         events.Count(e => e.Kind == AgentEventKind.ToolStart).Should().Be(3);
         events.Count(e => e.Kind == AgentEventKind.ToolResult).Should().Be(3);
