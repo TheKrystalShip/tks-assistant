@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -154,6 +155,41 @@ public class ClaimGuardTests
 
         fx.Scheduler.Requests.Should().HaveCount(3, "the claim is sent back once");
         frames.Last().Str("text").Should().EndWith("Correction: nothing was changed.");
+    }
+
+    [Fact]
+    public async Task A_claim_after_the_person_rejected_the_call_is_sent_back_to_say_so_and_not_to_call_again()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Acting() with
+        {
+            Tools = [Profiles.Tool("add_mod", ToolClasses.Write)],
+            Permissions = [new PermissionRule { Permission = "add_mod", Pattern = "*", Action = PermissionActions.Ask }],
+        });
+        fx.Scheduler.Enqueue(
+            Steps.Call(("add_mod", """{"name":"guns"}""")),
+            Steps.Say("I've added the mod."),
+            Steps.Say("I did not add it: you asked me to wait."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "add the guns mod");
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        var turnId = before.First().Str("turnId")!;
+        var callId = called.Str("callId")!;
+        using (var client = fx.Client())
+        {
+            var asked = await client.PostAsync(HarnessRoutes.PermissionAsk(turnId, callId),
+                JsonContent.Create(new PermissionAskPost { Title = "Add guns" }, AgentContractsJsonContext.Default.PermissionAskPost));
+            var decision = (await asked.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.PermissionDecision))!;
+            (await client.PostAsync(HarnessRoutes.PermissionReply("user-1", turnId, decision.RequestId),
+                JsonContent.Create(new PermissionReplyPost { Reply = PermissionReplies.Reject, Message = "wait until tonight" },
+                    AgentContractsJsonContext.Default.PermissionReplyPost))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+        await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "Added guns." });
+        var frames = await stream.ReadToEndAsync();
+
+        fx.Scheduler.Requests.Should().HaveCount(3, "the claim is sent back once");
+        fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Content.Contains(UnbackedActionClaim.RefusedNudge));
+        frames.Last().Str("text").Should().Be("I did not add it: you asked me to wait.");
     }
 
     [Fact]

@@ -593,6 +593,19 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         return (CallOutcome.Accepted, decision, request);
     }
 
+    /// <summary>
+    /// Whether a call of the turn was refused by a rule or by the person: what the reply review reads, so a claim
+    /// of having done it is answered with what happened instead of a nudge to make the call.
+    /// </summary>
+    public bool Refused
+    {
+        get
+        {
+            lock (_gate)
+                return _calls.Values.Any(c => c.Refusal is not null);
+        }
+    }
+
     /// <summary>Whether the turn put the ask <paramref name="requestId"/>, answered or not.</summary>
     public bool HasAsk(string requestId)
     {

@@ -15,8 +15,8 @@ Three rules shape everything below.
 
 - **The plugin fronts every route.** A browser, the bot or any other surface talks to the plugin, which
   verifies its own sign-in and then calls the harness with its plugin key and the person's tks-auth
-  subject. The harness never sees a person's token and never evaluates a permission. A plugin refuses at
-  execution a call its person may not make.
+  subject. The harness never sees a person's token. It evaluates the permission rules a running call asks
+  against (§6.2); a plugin refuses at execution a call its person may not make.
 - **Tool calls travel as frames on the turn's own stream.** There is no inbound path to a plugin. The
   plugin that opens a turn holds its stream, receives `tool.called` on it, and posts the result back.
 - **The harness sees one catalog per plugin.** The tools a profile lists are offered on every turn,
@@ -244,6 +244,9 @@ then corrected (§3.1 describes the rule).
 
 - `completedVerbs` are first-person past-tense verbs ("I've stopped"); `offeredVerbs` are the bare verbs an
   offer is made with ("I can stop that"), which never count as a claim.
+- On a turn whose call a rule or the person refused (§6.2), the note sent back says the action was not done, to
+  say why and follow the person's feedback, and not to call it again in the turn; on any other turn it asks for
+  the call or for a reply that claims nothing.
 - **`claimPhrases`** are phrases that assert an action happened or is waiting whoever the subject is and
   whatever the voice: `waiting for your approval`, `in the queue`. A phrase is
   matched anywhere in the reply, with a space matching any run of spaces and hyphens. A sentence that
@@ -393,7 +396,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   ties them to its conversation.
 - `rules` are what this person may do, as the plugin's authorization writes them (§6.2): permission rules
   evaluated with the profile's rules and the person's saved approvals whenever a tool of the turn asks.
-  `generate_image` is offered only to a turn whose rules allow it outright (§13). Absent adds none.
+  `generate_image` runs only on a turn whose rules allow it outright, and is refused otherwise (§13). Absent adds none.
 - **`messageId` makes the request idempotent.** A message id the plugin has already used does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.4) and is scoped to the plugin.

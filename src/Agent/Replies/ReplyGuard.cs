@@ -161,9 +161,16 @@ public static class ReplyChecks
     /// Whether the turn has carried out anything yet, read at the moment the reply is reviewed.
     /// While it is true this check never speaks, so it can never contradict a real act.
     /// </param>
-    public static ReplyCheck UnbackedAction(UnbackedActionClaim claim, string userPrompt, Func<bool> turnActed) =>
+    /// <param name="turnRefused">
+    /// Whether a call of the turn was refused by a rule or by the person. The model is then told to say what
+    /// happened and not to try again, since the nudge to make the call would retry what the person turned down.
+    /// </param>
+    public static ReplyCheck UnbackedAction(
+        UnbackedActionClaim claim, string userPrompt, Func<bool> turnActed, Func<bool>? turnRefused = null) =>
         new(UnbackedActionName, reply =>
             turnActed() || !claim.IsPresentIn(reply)
                 ? null
-                : new ReplyFault(UnbackedActionClaim.NudgeFor(userPrompt), claim.RetryNotice, claim.Correction));
+                : new ReplyFault(
+                    turnRefused?.Invoke() == true ? UnbackedActionClaim.RefusedNudge : UnbackedActionClaim.NudgeFor(userPrompt),
+                    claim.RetryNotice, claim.Correction));
 }

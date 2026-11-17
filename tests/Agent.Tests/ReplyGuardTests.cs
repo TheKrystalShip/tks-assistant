@@ -33,6 +33,19 @@ public sealed class ReplyGuardTests
     }
 
     [Fact]
+    public void A_claim_on_a_turn_whose_call_was_refused_is_sent_back_to_say_so_and_not_to_call_again()
+    {
+        var review = ReplyGuard.Review([ReplyChecks.UnbackedAction(Claim, "pause it", () => false, () => true)]);
+
+        var first = review("I've paused it.");
+
+        first.WantsRetry.Should().BeTrue();
+        first.Nudge.Should().Be(UnbackedActionClaim.RefusedNudge);
+        first.Nudge.Should().Contain("Do not call it again");
+        first.Nudge.Should().NotContain("reply with the tool call");
+    }
+
+    [Fact]
     public void A_sound_reply_is_accepted() =>
         ReplyGuard.Review([ReplyChecks.UnbackedAction(Claim, "pause it", () => false)])("I can pause it.")
             .Should().Be(ReplyReview.Accept);

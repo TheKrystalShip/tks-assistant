@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.0.1, TheKrystalShip.Agent 6.0.1
+
+- **A claim of acting after a refused call is sent back to say so.** On a turn whose call a rule or the person
+  refused, a reply that claims the action is sent back with a note that it was not done, to say why and not to
+  call it again; the note for a turn that called nothing still asks for the call. The model retried a rejected
+  action when it was told it had called no tool.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.41, TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.19
 
 - **A test answers an ask while the call waits on it.** `PluginToolContext.ForTesting` takes an `onAskAsync` that

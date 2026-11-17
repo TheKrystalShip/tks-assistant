@@ -458,7 +458,8 @@ internal sealed class TurnManager : IDisposable
             registered.Profile, userText, gate,
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
-                turn.Id, turn.Plugin, check, fault, resolution));
+                turn.Id, turn.Plugin, check, fault, resolution),
+            () => turn.Refused);
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, registered.Prompt.SystemPrompt);

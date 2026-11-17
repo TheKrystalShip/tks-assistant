@@ -122,6 +122,16 @@ public sealed class UnbackedActionClaim
     public string RetryNotice => Words.RetryNotice;
 
     /// <summary>
+    /// The nudge for a turn whose call a rule or the person refused: the result the model read says so, and the
+    /// reply claimed it was done anyway. It is told to say what happened, and never to call it again, which would
+    /// put back what the person turned down.
+    /// </summary>
+    public const string RefusedNudge =
+        "Your last reply described a completed action, but nothing was done: the call was refused, as its result "
+        + "says. Reply again saying plainly that it was not done and why, following any feedback the person gave. "
+        + "Do not call it again in this turn, and claim no action.";
+
+    /// <summary>
     /// What the loop feeds back so the next round acts instead of narrating. It states what is measured —
     /// no tool was called, so nothing was done — then puts <paramref name="userPrompt"/> back in front of
     /// the model with both answers open.

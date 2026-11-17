@@ -51,23 +51,27 @@ public static class ProfileReplyReview
     /// <param name="userPrompt">The request, restated to the model when it is sent back.</param>
     /// <param name="turnActed">Whether the turn has acted on anything yet, read when a reply is reviewed.</param>
     /// <param name="observed">Told of every fault and what was done about it, for the host's log and record.</param>
+    /// <param name="turnRefused">Whether a call of the turn was refused by a rule or the person, read when a reply is reviewed.</param>
     public static Func<string, ReplyReview> Create(
         PluginProfile profile,
         string userPrompt,
         Func<bool> turnActed,
-        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
-        ReplyGuard.Review(Checks(profile, userPrompt, turnActed), observed);
+        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null,
+        Func<bool>? turnRefused = null) =>
+        ReplyGuard.Review(Checks(profile, userPrompt, turnActed, turnRefused), observed);
 
     /// <summary>The review for a turn gated by <paramref name="gate"/>, which knows whether the turn acted.</summary>
     public static Func<string, ReplyReview> Create(
         PluginProfile profile,
         string userPrompt,
         ProfileGate gate,
-        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
-        Create(profile, userPrompt, () => gate.Acted, observed);
+        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null,
+        Func<bool>? turnRefused = null) =>
+        Create(profile, userPrompt, () => gate.Acted, observed, turnRefused);
 
     /// <summary>The checks the profile asks for, in the order they are asked.</summary>
-    public static IReadOnlyList<ReplyCheck> Checks(PluginProfile profile, string userPrompt, Func<bool> turnActed)
+    public static IReadOnlyList<ReplyCheck> Checks(
+        PluginProfile profile, string userPrompt, Func<bool> turnActed, Func<bool>? turnRefused = null)
     {
         var guards = profile.Guards ?? new ProfileGuards();
         var checks = new List<ReplyCheck>();
@@ -84,7 +88,7 @@ public static class ProfileReplyReview
             checks.Add(ReplyChecks.FabricatedFigures());
 
         if (guards.ActionClaims is { } claims && (claims.CompletedVerbs.Count > 0 || claims.ClaimPhrases is { Count: > 0 }))
-            checks.Add(ReplyChecks.UnbackedAction(ClaimFor(claims), userPrompt, turnActed));
+            checks.Add(ReplyChecks.UnbackedAction(ClaimFor(claims), userPrompt, turnActed, turnRefused));
 
         foreach (var pattern in guards.Claims ?? [])
             checks.Add(ReplyChecks.UnsupportedClaims(new UnsupportedClaim(pattern), userPrompt));
