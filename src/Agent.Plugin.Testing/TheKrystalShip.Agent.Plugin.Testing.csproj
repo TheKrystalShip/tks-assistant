@@ -9,7 +9,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Plugin.Testing</PackageId>
-    <Version>1.0.0-dev.18</Version>
+    <Version>1.0.0-dev.19</Version>
     <Authors>Heisenberg</Authors>
     <Description>What a plugin of the assistant harness tests itself with: a tool run with arguments as the model writes them and a stand-in principal, record and replay of the HTTP a plugin's tools make upstream, and the behavioural suite runner (cases of a prompt, follow-ups, the tools expected and what the reply must and must not say, run against a live harness, reporting pass rate, tool choice and turn latency).</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

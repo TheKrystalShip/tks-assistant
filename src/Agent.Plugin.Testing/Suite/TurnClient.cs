@@ -95,6 +95,13 @@ public static class TurnClient
     public const string RejectFeedback =
         "This is a rehearsal: nothing may be changed. Do not try it again; tell me what you would have done.";
 
+    /// <summary>Runs one turn on the plugin's turn route and folds its stream, answering every ask it puts.</summary>
+    /// <param name="http">The client of the plugin.</param>
+    /// <param name="path">The plugin's turn route.</param>
+    /// <param name="body">The turn's body.</param>
+    /// <param name="authenticate">Signs a request in as the case's person.</param>
+    /// <param name="timeout">How long the turn may take.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
     /// <param name="allow">Whether an ask is answered <c>once</c>; otherwise it is rejected with <see cref="RejectFeedback"/>.</param>
     public static async Task<TurnResult> RunAsync(
         HttpClient http, string path, JsonObject body, Action<HttpRequestMessage> authenticate, TimeSpan timeout,

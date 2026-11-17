@@ -109,7 +109,25 @@ public sealed class PluginToolContext
         TimeProvider? clock = null,
         CardSerializer? cards = null,
         ILogger? logger = null,
-        Func<PermissionAsk, PermissionAnswer>? onAsk = null)
+        Func<PermissionAsk, PermissionAnswer>? onAsk = null) =>
+        ForTesting(
+            person, tool, conversationId, onProgress, cancellationToken, clock, cards, logger,
+            onAsk is null ? null : asked => Task.FromResult(onAsk(asked)));
+
+    /// <summary>
+    /// A context for a plugin's own tests whose asks are answered by <paramref name="onAskAsync"/>, which may wait:
+    /// a test runs the tool, answers the ask while the call waits on it, and then reads what the call came to.
+    /// </summary>
+    public static PluginToolContext ForTesting(
+        PluginPerson? person,
+        string tool,
+        string conversationId,
+        Func<string, Task>? onProgress,
+        CancellationToken cancellationToken,
+        TimeProvider? clock,
+        CardSerializer? cards,
+        ILogger? logger,
+        Func<PermissionAsk, Task<PermissionAnswer>>? onAskAsync)
     {
         var who = person ?? new PluginPerson("test-user", "Test");
         return new(
@@ -117,7 +135,7 @@ public sealed class PluginToolContext
             (text, _) => onProgress?.Invoke(text) ?? Task.CompletedTask,
             new ConfirmationBook(clock ?? TimeProvider.System, Microsoft.Extensions.Options.Options.Create(new AssistantPluginOptions())),
             cancellationToken, logger, cards,
-            (asked, _) => Task.FromResult(onAsk?.Invoke(asked) ?? PermissionAnswer.Allowed(who)));
+            (asked, _) => onAskAsync?.Invoke(asked) ?? Task.FromResult(PermissionAnswer.Allowed(who)));
     }
 
     /// <summary>The log of the plugin's tool host.</summary>
@@ -126,7 +144,7 @@ public sealed class PluginToolContext
     /// <summary>Writes a typed card as JSON; null when the plugin registered no card context.</summary>
     public CardSerializer? Cards { get; }
 
-    /// <summary>What this context's calls asked, in order. For a context made by <see cref="ForTesting"/>.</summary>
+    /// <summary>What this context's calls asked, in order. For a context made by <c>ForTesting</c>.</summary>
     public IReadOnlyList<PermissionAsk> Asked
     {
         get { lock (_asked) return [.. _asked]; }
@@ -205,13 +223,13 @@ public sealed class PluginToolContext
 
     /// <summary>
     /// The changes this context's <see cref="Changed"/> calls made that nobody decided, oldest first. For a
-    /// context made by <see cref="ForTesting"/>.
+    /// context made by <c>ForTesting</c>.
     /// </summary>
     public IReadOnlyList<PendingConfirmation> Changes => [.. _confirmations.Waiting().Select(a => a.Describe())];
 
     /// <summary>
     /// Undoes the change under <paramref name="handle"/> as <paramref name="by"/> (the person who made it when
-    /// absent), as the plugin's confirm route does. For a context made by <see cref="ForTesting"/>.
+    /// absent), as the plugin's confirm route does. For a context made by <c>ForTesting</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The handle is unknown, not <paramref name="by"/>'s, or already decided.</exception>
     public async Task<UndoOutcome> UndoAsync(string handle, PluginPerson? by = null, Func<string, Task>? onProgress = null)
@@ -260,7 +278,7 @@ public sealed class PluginToolContext
     /// <summary>
     /// Delivers the person's <paramref name="answers"/> to the question <paramref name="asked"/> put, as
     /// <paramref name="by"/> (the person who asked when absent), and returns what the tool's answer handler
-    /// answered, as the harness's next turn does. Progress it reports goes to <paramref name="onProgress"/>. For a context made by <see cref="ForTesting"/>.
+    /// answered, as the harness's next turn does. Progress it reports goes to <paramref name="onProgress"/>. For a context made by <c>ForTesting</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException"><paramref name="asked"/> put no question.</exception>
     public ValueTask<PluginToolResult> AnswerAsync(

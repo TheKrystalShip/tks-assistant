@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.41, TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.19
+
+- **A test answers an ask while the call waits on it.** `PluginToolContext.ForTesting` takes an `onAskAsync` that
+  may wait, so a test runs the tool, answers its ask, and then reads what the call came to.
+- `TurnClient.RunAsync` documents every parameter.
+
 ## TheKrystalShip.Harness 2.0.0, TheKrystalShip.Llm 8.0.0, TheKrystalShip.Agent 6.0.0, TheKrystalShip.Agent.Contracts 2.0.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.40, TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.18
 
 - **Permission, after OpenCode** (kgsm-docs decisions 0110 and 0114). A rule is `{ permission, pattern, action }`
