@@ -79,12 +79,19 @@ internal sealed class PluginTurns
     private readonly ConcurrentDictionary<(string, string), ActiveTurn> _byMessage = new();
     private readonly ConcurrentDictionary<(string TurnId, string CallId), byte> _started = new();
     private readonly ITurnVerifier? _verifier;
+    private readonly PluginAsks _asks;
+    private readonly AskNotifier _askNotifier;
+    private readonly ITurnRules _rules;
 
     public PluginTurns(
         HarnessClient harness, PluginRegistration registration, IEnumerable<IPluginTool> tools,
         IOptions<AssistantPluginOptions> options, ConfirmationBook confirmations, TimeProvider clock,
-        ILogger<PluginTurns> logger, IEnumerable<CardContext> cardContexts, IEnumerable<ITurnVerifier> verifiers)
+        ILogger<PluginTurns> logger, IEnumerable<CardContext> cardContexts, IEnumerable<ITurnVerifier> verifiers,
+        PluginAsks asks, AskNotifier askNotifier, ITurnRules rules)
     {
+        _asks = asks;
+        _askNotifier = askNotifier;
+        _rules = rules;
         _verifier = verifiers.LastOrDefault();
         _confirmations = confirmations;
         _cards = new CardSerializer(cardContexts.Select(c => c.Context));
@@ -130,7 +137,7 @@ internal sealed class PluginTurns
             Prompt = start.Prompt,
             Answers = start.Answers,
             Attachments = start.Attachments,
-            Capabilities = PluginCapabilities.Of(_options, start.Person),
+            Rules = await RulesAsync(start.Person, cancellationToken),
             Context = start.Context,
             Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null },
             Speak = start.Speak,
@@ -213,6 +220,13 @@ internal sealed class PluginTurns
                                 lock (running)
                                     running.Add(Task.Run(() => VerifyAsync(turn, verify), CancellationToken.None));
                                 break;
+                            case PermissionAskedFrame asked:
+                                _asks.Asked(turn.Person, turn.TurnId, turn.ConversationId, asked.Request);
+                                break;
+                            case PermissionRepliedFrame replied:
+                                if (_asks.Replied(turn.TurnId, replied) is { } settled)
+                                    _ = _askNotifier.SettledAsync(settled);
+                                break;
                             case TurnFinalFrame final:
                                 turn.Final = final;
                                 break;
@@ -261,6 +275,8 @@ internal sealed class PluginTurns
         finally
         {
             turn.Admitted.TrySetException(new HarnessException(0, HarnessException.Unreachable, "the turn ended before it was admitted"));
+            foreach (var lapsed in _asks.Ended(turn.TurnId))
+                _ = _askNotifier.SettledAsync(lapsed);
             await turn.Lifetime.CancelAsync();
             Task[] pending;
             lock (running)
@@ -310,8 +326,8 @@ internal sealed class PluginTurns
             return;
 
         // A call the harness no longer lists is not run. When the harness cannot say, a tool that may be
-        // replayed runs and one that may not (a staged tool, or the delivery of answers) is refused: it
-        // never runs unconfirmed.
+        // replayed runs and one that may not (a tool that acts, or the delivery of answers) is refused: it
+        // never runs twice.
         var pending = await IsPendingAsync(turn, call);
         if (pending == false)
             return;
@@ -336,12 +352,12 @@ internal sealed class PluginTurns
                 var context = new PluginToolContext(
                     turn.Person, turn.ConversationId, turn.TurnId, call.CallId, call.Tool,
                     (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token, _logger, _cards,
-                    ct => _harness.HeldChangesAsync(turn.Person.Subject, turn.ConversationId, ct));
+                    (ask, ct) => AskAsync(turn, call, ask, ct));
                 var result = call.Answers is { } answers
                     ? await tool.AnswerAsync(call.Resume, answers, context)
                     : await tool.ExecuteAsync(call.Arguments, context);
 
-                // A result that failed proposes nothing, whatever the tool staged on the way.
+                // A result that failed made no change, whatever the tool held on the way.
                 if (result is { IsError: true, Pending: { } abandoned })
                     _confirmations.Discard(abandoned.Handle);
                 post = new ToolResultPost
@@ -360,6 +376,10 @@ internal sealed class PluginTurns
         {
             return;
         }
+        catch (PermissionRefusal refused)
+        {
+            post = new ToolResultPost { Text = $"The {call.Tool} call was not allowed ({refused.Reply}).", IsError = true };
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "The {Tool} tool failed on turn {Turn}", call.Tool, turn.TurnId);
@@ -370,8 +390,6 @@ internal sealed class PluginTurns
         try
         {
             await _harness.PostToolResultAsync(turn.TurnId, call.CallId, post, token);
-            if (post.Pending is not null)
-                _confirmations.MarkProposed(post.Pending.Handle);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -379,12 +397,12 @@ internal sealed class PluginTurns
         }
         catch (HarnessException ex) when (post.Pending is not null && ex.Error == HarnessErrors.BadRequest)
         {
-            // The harness refused the proposal itself (a tool whose profile class is not staged, say). The
+            // The harness refused the change itself (a tool whose profile class is not reversible, say). The
             // call is still waiting, so it is answered with a failure the model can read rather than left
             // to time out.
-            _logger.LogError("The proposal of the {Tool} tool on turn {Turn} was refused: {Error}", call.Tool, turn.TurnId, ex.Message);
+            _logger.LogError("The change of the {Tool} tool on turn {Turn} was refused: {Error}", call.Tool, turn.TurnId, ex.Message);
             Discard(post);
-            await PostRefusedProposalAsync(turn, call, token);
+            await PostRefusedChangeAsync(turn, call, token);
         }
         catch (HarnessException ex)
         {
@@ -430,22 +448,22 @@ internal sealed class PluginTurns
         }
     }
 
-    private async Task PostRefusedProposalAsync(ActiveTurn turn, ToolCalledFrame call, CancellationToken token)
+    private async Task PostRefusedChangeAsync(ActiveTurn turn, ToolCalledFrame call, CancellationToken token)
     {
         try
         {
             await _harness.PostToolResultAsync(
                 turn.TurnId, call.CallId,
-                new ToolResultPost { Text = $"The {call.Tool} tool could not propose that action.", IsError = true },
+                new ToolResultPost { Text = $"The {call.Tool} tool could not record that change.", IsError = true },
                 token);
         }
         catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
         {
-            _logger.LogWarning("The refusal of the {Tool} proposal on turn {Turn} was dropped", call.Tool, turn.TurnId);
+            _logger.LogWarning("The refusal of the {Tool} change on turn {Turn} was dropped", call.Tool, turn.TurnId);
         }
     }
 
-    // A proposal the harness did not take was shown to nobody, so nothing is left to redeem.
+    // A change the harness did not take was shown to nobody, so nothing is left to undo.
     private void Discard(ToolResultPost post)
     {
         if (post.Pending is not null)
@@ -456,7 +474,7 @@ internal sealed class PluginTurns
     {
         var refusal = new ToolResultPost
         {
-            Text = $"The {call.Tool} call could not be confirmed as still waiting, so it was not run.",
+            Text = $"The {call.Tool} call could not be checked as still waiting, so it was not run.",
             IsError = true,
         };
         try
@@ -467,6 +485,54 @@ internal sealed class PluginTurns
         {
             // The answer cannot be posted either; the harness answers the call itself when it times out.
             _logger.LogWarning("The unconfirmed {Tool} call of turn {Turn} was dropped", call.Tool, turn.TurnId);
+        }
+    }
+
+    // The rules a person's turn is sent with: whether the harness may draw for them, and the plugin's own.
+    private async Task<IReadOnlyList<PermissionRule>> RulesAsync(PluginPerson person, CancellationToken cancellationToken)
+    {
+        var drawing = PluginCapabilities.Allows(_options, person, HarnessCapabilities.Images)
+            ? PermissionActions.Allow
+            : PermissionActions.Deny;
+        return
+        [
+            new PermissionRule { Permission = "generate_image", Pattern = "*", Action = drawing },
+            .. await _rules.RulesAsync(person, cancellationToken),
+        ];
+    }
+
+    // A running call's ask: the harness's decision, and for one put to the person, the reply on the turn's
+    // stream, with the person who answered.
+    private async Task<PermissionAnswer> AskAsync(ActiveTurn turn, ToolCalledFrame call, PermissionAsk ask, CancellationToken cancellationToken)
+    {
+        var replied = _asks.WaitFor(turn.TurnId, call.CallId);
+        try
+        {
+            var decision = await _harness.AskPermissionAsync(
+                turn.TurnId, call.CallId,
+                new PermissionAskPost
+                {
+                    Permission = ask.Permission,
+                    Patterns = ask.Patterns,
+                    Always = ask.Always,
+                    Title = ask.Title,
+                    Summary = ask.Summary,
+                    Edits = ask.Edits,
+                    Notification = ask.Notification,
+                },
+                cancellationToken);
+            if (decision.Effect == PermissionActions.Allow)
+                return new PermissionAnswer(true, PermissionActions.Allow, turn.Person);
+            if (decision.Effect != PermissionActions.Ask)
+                return new PermissionAnswer(false, PermissionActions.Deny, turn.Person);
+
+            var reply = await replied.WaitAsync(cancellationToken);
+            var granted = reply.Reply is PermissionReplies.Once or PermissionReplies.Always;
+            return new PermissionAnswer(granted, reply.Reply, _asks.AnswererOf(decision.RequestId) ?? turn.Person);
+        }
+        finally
+        {
+            _asks.StopWaiting(turn.TurnId, call.CallId);
         }
     }
 

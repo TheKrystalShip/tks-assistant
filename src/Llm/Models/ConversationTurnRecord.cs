@@ -39,8 +39,8 @@ public enum TurnOutcome
 /// refusal string as its <see cref="Summary"/> with a zero duration (it never reached the dispatcher).
 /// <see cref="IsError"/> is set when the call failed or the loop declined to run it (an unknown tool,
 /// input the schema rejects, a call repeated too often).
-/// <see cref="Pending"/> is the action the call proposed and left waiting on a person; it carries how the
-/// proposal ended once the host that held it said so.
+/// <see cref="Pending"/> is the change the call made that the person may undo; it carries how the change
+/// ended once the host said so. <see cref="Permission"/> is what the call asked the person and how they answered.
 /// <see cref="Title"/>, <see cref="Kind"/> and <see cref="Outcome"/> are what a surface shows of the call
 /// (<see cref="LlmToolDefinition.Title"/> filled from the arguments, the tool's class, and
 /// <see cref="ToolOutput.Outcome"/>); null when the tool gave none.
@@ -65,7 +65,8 @@ public sealed record RecordedToolCall(
     ToolQuestion? Question = null,
     string? CallId = null,
     string? Read = null,
-    int? ResultLimit = null);
+    int? ResultLimit = null,
+    ToolPermission? Permission = null);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

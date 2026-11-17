@@ -89,12 +89,12 @@ public static class ReplyChecks
     public const string DeferredOfferName = "deferred-offer";
 
     /// <summary>
-    /// A reply that offers to propose an action instead of proposing it (<see cref="DeferredOffer"/>), on
-    /// a turn that has staged and run nothing. Once the turn has acted, an offer of the next step is left
+    /// A reply that offers an action instead of calling the tool for it (<see cref="DeferredOffer"/>), on
+    /// a turn that has run nothing. Once the turn has acted, an offer of the next step is left
     /// alone. A second reply with the same fault stands as written.
     /// </summary>
     /// <param name="offer">The detector, built from the assistant's own offered verbs.</param>
-    /// <param name="turnActed">Whether the turn has staged or carried out anything yet, read when the reply is reviewed.</param>
+    /// <param name="turnActed">Whether the turn has carried out anything yet, read when the reply is reviewed.</param>
     public static ReplyCheck DeferredOffer(DeferredOffer offer, Func<bool> turnActed) => new(DeferredOfferName, reply =>
         !turnActed() && offer.In(reply) is { } offered
             ? new ReplyFault(Replies.DeferredOffer.NudgeFor(offered), Replies.DeferredOffer.RetryNotice, "", offered)
@@ -158,7 +158,7 @@ public static class ReplyChecks
     /// <param name="claim">The assistant's own words for acting.</param>
     /// <param name="userPrompt">The request, restated to the model in the nudge.</param>
     /// <param name="turnActed">
-    /// Whether the turn has staged or carried out anything yet, read at the moment the reply is reviewed.
+    /// Whether the turn has carried out anything yet, read at the moment the reply is reviewed.
     /// While it is true this check never speaks, so it can never contradict a real act.
     /// </param>
     public static ReplyCheck UnbackedAction(UnbackedActionClaim claim, string userPrompt, Func<bool> turnActed) =>

@@ -6,23 +6,36 @@ public enum ToolClass
     /// <summary>Reads state and changes nothing.</summary>
     Read,
 
-    /// <summary>Proposes an action that runs only once a person confirms it (<see cref="ToolCall{TPrincipal}.Stage"/>).</summary>
-    Staged,
-
     /// <summary>Looks something up in a corpus or on the web; a query repeated within a message is refused.</summary>
     Search,
 
     /// <summary>Fetches a document by address; an address repeated within a message is refused.</summary>
     Fetch,
 
-    /// <summary>Acts at once, without a confirmation step.</summary>
+    /// <summary>Changes something with no undo; an action that disturbs people asks first (<see cref="ToolCall{TPrincipal}.AskAsync"/>).</summary>
     Write,
 
     /// <summary>
-    /// Makes a change at once that has a clean undo, and leaves the person the choice to keep or undo it
+    /// Makes a change that has a clean undo, and leaves the person the choice to undo it later
     /// (<see cref="ToolCall{TPrincipal}.Changed"/>).
     /// </summary>
     Reversible,
+}
+
+/// <summary>What a tool's ask comes to by default, the profile's rule for its permission (<c>0110</c>).</summary>
+public enum ToolPermission
+{
+    /// <summary>The profile declares no rule; an ask with no other rule asks the person.</summary>
+    None,
+
+    /// <summary>The call goes on without asking, unless the plugin's rules for the person or a deny say otherwise.</summary>
+    Allow,
+
+    /// <summary>The person is asked, unless the plugin's rules or their saved approvals allow it.</summary>
+    Ask,
+
+    /// <summary>The call is refused without asking.</summary>
+    Deny,
 }
 
 /// <summary>How the model comes to know a tool exists.</summary>
@@ -85,6 +98,12 @@ public sealed class AssistantToolAttribute(string name, ToolClass toolClass, Too
     /// of it with different arguments never make the loop guard stop the turn.
     /// </summary>
     public bool FailureTolerant { get; set; }
+
+    /// <summary>
+    /// The profile's default rule for the tool's permission (its own name): what <see cref="ToolCall{TPrincipal}.AskAsync"/>
+    /// comes to when the plugin's rules for the person and their saved approvals say nothing.
+    /// </summary>
+    public ToolPermission Permission { get; set; }
 
     /// <summary>
     /// Where the tool stands in the catalog the model is offered. Tools with the same order stand in the

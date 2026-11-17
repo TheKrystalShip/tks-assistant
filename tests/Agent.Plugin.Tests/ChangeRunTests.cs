@@ -5,8 +5,9 @@ using TheKrystalShip.Agent.Plugin.Tests.Notes;
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
 /// <summary>
-/// What a staged, kept or undone action runs with: the confirming person's principal, typed; the payload it
-/// attached, read through the plugin's registered cards; and one set of words when either is missing.
+/// What a call goes on as after it asks, and what undoing a change runs with: the deciding person's principal,
+/// typed; the payload it attached, read through the plugin's registered cards; and one set of words when either
+/// is missing.
 /// </summary>
 public class ChangeRunTests
 {
@@ -17,46 +18,33 @@ public class ChangeRunTests
     private static ToolCall<NotesPrincipal> CallOf(PluginToolContext context) => new(context, Writer);
 
     [Fact]
-    public async Task A_staged_action_is_handed_the_principal_of_the_person_who_confirms_and_never_a_null_to_check()
+    public async Task An_ask_answers_the_principal_of_the_person_who_answered_and_never_a_null_to_check()
     {
-        var context = PluginToolContext.ForTesting(Una);
-        var staged = CallOf(context).Stage("clear", "notes", "Clear them.", run => Task.FromResult(
-            StagedResult.Ok($"{run.Person.Subject} may write: {run.Principal.CanWrite}")));
+        var other = new NotesPrincipal(false);
+        var context = PluginToolContext.ForTesting(Una, onAsk: _ => new PermissionAnswer(true, "once", Una with { Principal = other }));
 
-        var done = await context.ConfirmAsync(context.Proposals.Single().Handle);
+        var principal = await CallOf(context).AskAsync(new PermissionAsk { Title = "Clear the notebook" });
 
-        done.Result.Text.Should().Be("u1 may write: True");
-        staged.Pending.Should().NotBeNull();
+        principal.Should().BeSameAs(other);
     }
 
     [Fact]
-    public async Task A_person_who_confirms_with_no_principal_of_the_plugins_ends_signed_out_and_the_action_never_runs()
+    public async Task An_answer_with_no_principal_of_the_plugins_goes_on_as_the_calls_own()
     {
-        var context = PluginToolContext.ForTesting(Una);
-        var ran = false;
-        CallOf(context).Stage("clear", "notes", "Clear them.", _ =>
-        {
-            ran = true;
-            return Task.FromResult(StagedResult.Ok("done"));
-        });
+        var context = PluginToolContext.ForTesting(Una, onAsk: _ => new PermissionAnswer(true, "once", new PluginPerson("u1", "Una")));
 
-        var done = await context.ConfirmAsync(context.Proposals.Single().Handle, by: new PluginPerson("u1", "Una"));
-
-        ran.Should().BeFalse();
-        done.Status.Should().Be("failed");
-        done.Result.Text.Should().Be("Nobody is signed in, so nothing was changed.");
+        (await CallOf(context).AskAsync(new PermissionAsk { Title = "Clear the notebook" })).Should().BeSameAs(Writer);
     }
 
     [Fact]
-    public async Task A_refusal_thrown_by_a_staged_action_is_its_failure_in_its_words()
+    public async Task An_ask_not_granted_throws_the_refusal_the_package_answers_the_call_with()
     {
-        var context = PluginToolContext.ForTesting(Una);
-        CallOf(context).Stage("clear", "notes", "Clear them.", _ => throw ToolRefusal.SignedOut());
+        var context = PluginToolContext.ForTesting(Una, onAsk: _ => new PermissionAnswer(false, "reject", Una));
 
-        var done = await context.ConfirmAsync(context.Proposals.Single().Handle);
+        var thrown = await Record.ExceptionAsync(() => CallOf(context).AskAsync(new PermissionAsk { Title = "Clear the notebook" }));
 
-        done.Status.Should().Be("failed");
-        done.Result.Text.Should().Contain("sign-in has ended").And.Contain("do not retry");
+        thrown.Should().BeOfType<PermissionRefusal>().Which.Reply.Should().Be("reject");
+        context.Asked.Should().ContainSingle(a => a.Title == "Clear the notebook");
     }
 
     private static IChangeTool Tool(NoteBook book) => new EditNote(book);
@@ -67,27 +55,27 @@ public class ChangeRunTests
         var book = new NoteBook();
         book.Add("u1", "call mum");
         var tool = Tool(book);
-        var payload = JsonSerializer.SerializeToElement(new NoteEdit(0, "call mum", "call dad"), NotesJson.Default.NoteEdit);
+        var payload = JsonSerializer.SerializeToElement(new NoteEdit(0, "call dad", "call mum"), NotesJson.Default.NoteEdit);
 
-        var written = await tool.WriteAsync(payload, StagedRun.ForTesting(Una, cards: Cards));
+        var undone = await tool.ReverseAsync(payload, ChangeRun.ForTesting(Una, cards: Cards));
 
-        written.Success.Should().BeTrue();
+        undone.Success.Should().BeTrue();
         book.Of("u1").Should().Equal("call dad");
     }
 
     [Fact]
-    public async Task A_payload_that_is_missing_or_unreadable_throws_a_refusal_in_the_wording_of_its_kind()
+    public async Task A_payload_that_is_missing_or_unreadable_throws_a_refusal_in_its_words()
     {
         var book = new NoteBook();
         var tool = Tool(book);
         var missing = JsonSerializer.SerializeToElement<string?>(null, NotesStringJson.Default.String);
 
-        var edit = await Record.ExceptionAsync(() => tool.WriteAsync(missing, StagedRun.ForTesting(Una, cards: Cards)));
+        var change = await Record.ExceptionAsync(() => tool.ReverseAsync(missing, ChangeRun.ForTesting(Una, cards: Cards)));
         var unreadable = await Record.ExceptionAsync(
-            () => tool.WriteAsync(JsonSerializer.SerializeToElement("x", NotesStringJson.Default.String), StagedRun.ForTesting(Una, cards: Cards)));
-        var noCards = await Record.ExceptionAsync(() => tool.WriteAsync(missing, StagedRun.ForTesting(Una)));
+            () => tool.ReverseAsync(JsonSerializer.SerializeToElement("x", NotesStringJson.Default.String), ChangeRun.ForTesting(Una, cards: Cards)));
+        var noCards = await Record.ExceptionAsync(() => tool.ReverseAsync(missing, ChangeRun.ForTesting(Una)));
 
-        edit.Should().BeOfType<ToolRefusal>().Which.Message.Should().Be("What this edit was made against was not kept, so nothing was written.");
+        change.Should().BeOfType<ToolRefusal>().Which.Message.Should().Be("What this change did was not kept, so it was left as it is.");
         unreadable.Should().BeOfType<ToolRefusal>();
         noCards.Should().BeOfType<ToolRefusal>();
     }
@@ -98,7 +86,7 @@ public class ChangeRunTests
         var tool = Tool(new NoteBook());
         var payload = JsonSerializer.SerializeToElement(new NoteEdit(0, "a", "b"), NotesJson.Default.NoteEdit);
 
-        var result = await tool.WriteAsync(payload, StagedRun.ForTesting(new PluginPerson("u1", "Una"), cards: Cards));
+        var result = await tool.ReverseAsync(payload, ChangeRun.ForTesting(new PluginPerson("u1", "Una"), cards: Cards));
 
         result.Success.Should().BeFalse();
         result.Text.Should().Be("Nobody is signed in, so nothing was changed.");

@@ -7,8 +7,8 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Agent.Plugin.Tests;
 
 /// <summary>
-/// A conversation branched from another reads the original's turns through the cut. What an inherited
-/// edit still waits on is read and decided against the conversation that made it.
+/// A conversation branched from another reads the original's turns through the cut. An inherited change the
+/// person may still undo is read and decided against the conversation that made it.
 /// </summary>
 public class BranchTests
 {
@@ -18,12 +18,12 @@ public class BranchTests
     private static async Task<JsonElement> ReadAsync(HttpClient browser, string id) =>
         JsonDocument.Parse(await browser.GetStringAsync($"/assistant/conversations/{id}")).RootElement.Clone();
 
-    // Turn one of "c1" prepares an edit of note 2; the recordId of that turn is where the branch is cut.
+    // Turn one of "c1" rewrites note 2; the recordId of that turn is where the branch is cut.
     private static async Task<(string Handle, long RecordId)> EditInC1Async(PluginFixture fx, HttpClient browser)
     {
         fx.Notes.Add("u1", "buy milk");
         fx.Notes.Add("u1", "call mum");
-        fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":2,"text":"call dad"}""")), Steps.Say("Note 2 will read call dad once you keep it."));
+        fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":2,"text":"call dad"}""")), Steps.Say("Note 2 reads call dad."));
         await using var stream = await fx.TurnAsync(browser, "change note 2 to call dad");
         var frames = await stream.ReadToEndAsync();
         var recordId = (await ReadAsync(browser, "c1")).GetProperty("entries")[0].GetProperty("recordId").GetInt64();
@@ -37,35 +37,8 @@ public class BranchTests
             ["throughRecordId"] = through,
         }));
 
-    private static async Task<string> NotesSeenAsync(PluginFixture fx, HttpClient browser, string conversation)
-    {
-        fx.Scheduler.Enqueue(Steps.Call(("list_notes", "{}")), Steps.Say("Here they are."));
-        await using (var next = await fx.TurnAsync(browser, "what are my notes?", conversation))
-            await next.ReadToEndAsync();
-        return fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool).Content;
-    }
-
     [Fact]
-    public async Task A_branch_shows_the_edit_the_original_had_not_decided_and_not_one_made_after_the_cut()
-    {
-        await using var fx = await new PluginFixture().StartAsync();
-        using var browser = fx.Browser();
-        var (_, recordId) = await EditInC1Async(fx, browser);
-
-        // A second edit of the original, after the cut.
-        fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":1,"text":"buy bread"}""")), Steps.Say("Note 1 will read buy bread."));
-        await using (var later = await fx.TurnAsync(browser, "change note 1 to buy bread"))
-            await later.ReadToEndAsync();
-
-        using var made = await BranchAsync(browser, "c1", "b1", recordId);
-        made.StatusCode.Should().Be(HttpStatusCode.Created);
-
-        (await NotesSeenAsync(fx, browser, "b1")).Should().Be("1. buy milk\n2. call dad");
-        (await NotesSeenAsync(fx, browser, "c1")).Should().Be("1. buy bread\n2. call dad");
-    }
-
-    [Fact]
-    public async Task An_inherited_edit_is_kept_against_the_conversation_that_made_it_and_reads_kept_from_both()
+    public async Task An_inherited_change_is_kept_against_the_conversation_that_made_it_and_reads_kept_from_both()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
@@ -75,7 +48,7 @@ public class BranchTests
 
         var changes = await fx.Harness.HeldChangesAsync("u1", "b1");
         var held = changes.Changes.Should().ContainSingle().Subject;
-        held.ConversationId.Should().Be("c1", "the dock decides an inherited edit against the conversation that holds it");
+        held.ConversationId.Should().Be("c1", "the dock decides an inherited change against the conversation that holds it");
 
         using var decided = await browser.PostAsync("/assistant/confirm", Json(new { handle, decision = "keep", conversationId = held.ConversationId }));
         decided.EnsureSuccessStatusCode();

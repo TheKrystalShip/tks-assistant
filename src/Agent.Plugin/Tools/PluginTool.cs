@@ -17,20 +17,73 @@ namespace TheKrystalShip.Agent.Plugin;
 /// </param>
 public sealed record PluginPerson(string Subject, string DisplayName, object? Principal = null);
 
+/// <summary>What a tool asks the person before it goes on, as an OpenCode tool calls <c>ctx.ask</c>.</summary>
+public sealed record PermissionAsk
+{
+    /// <summary>The action as a person reads it, a short line: <c>Stop Valheim</c>.</summary>
+    public required string Title { get; init; }
+
+    /// <summary>A sentence the person decides on.</summary>
+    public string? Summary { get; init; }
+
+    /// <summary>What the call acts on, as the rules name it: a server, a file. Empty asks about the tool as a whole.</summary>
+    public IReadOnlyList<string> Patterns { get; init; } = [];
+
+    /// <summary>What an <c>always</c> answer saves an allow rule for; <see cref="Patterns"/> when absent.</summary>
+    public IReadOnlyList<string>? Always { get; init; }
+
+    /// <summary>What the call would edit, each text whole before and after, which the person sees as a diff.</summary>
+    public IReadOnlyList<ChangeEdit>? Edits { get; init; }
+
+    /// <summary>The permission asked for; the tool's own name when absent.</summary>
+    public string? Permission { get; init; }
+
+    /// <summary>
+    /// Whether a push notification's Allow button may answer it. A button presents no session, so a tool whose
+    /// action runs only with a credential the answering person presents sets false; its push then carries no buttons.
+    /// </summary>
+    public bool Notification { get; init; } = true;
+}
+
+/// <summary>What an ask came to.</summary>
+/// <param name="Granted">Whether the call may go on.</param>
+/// <param name="Reply">
+/// <c>allow</c> or <c>deny</c> when the rules decided without asking; <c>once</c>, <c>always</c> or <c>reject</c>
+/// when the person answered.
+/// </param>
+/// <param name="Person">Who the call goes on as: the person who answered, as the plugin resolved them from the session the answer carried, or the turn's person.</param>
+public sealed record PermissionAnswer(bool Granted, string Reply, PluginPerson Person)
+{
+    /// <summary>What a test's ask comes to when it supplies no answer: allowed by the rules, as the turn's person.</summary>
+    public static PermissionAnswer Allowed(PluginPerson person) => new(true, PermissionActions.Allow, person);
+}
+
+/// <summary>
+/// Thrown by an ask the rules denied or the person rejected. The package answers the call with it, and the
+/// harness tells the model what happened in OpenCode's words; a tool lets it pass.
+/// </summary>
+public sealed class PermissionRefusal(string reply) : Exception($"The call was not allowed ({reply}).")
+{
+    /// <summary><c>deny</c> or <c>reject</c>.</summary>
+    public string Reply { get; } = reply;
+}
+
 /// <summary>What a tool call runs under.</summary>
 public sealed class PluginToolContext
 {
     private readonly Func<string, CancellationToken, Task> _progress;
     private readonly ConfirmationBook _confirmations;
-    private readonly Func<CancellationToken, Task<HeldChanges>>? _heldChanges;
+    private readonly Func<PermissionAsk, CancellationToken, Task<PermissionAnswer>> _ask;
+    private readonly List<PermissionAsk> _asked = [];
 
     internal PluginToolContext(
         PluginPerson person, string conversationId, string turnId, string callId, string tool,
         Func<string, CancellationToken, Task> progress, ConfirmationBook confirmations, CancellationToken cancellationToken,
-        ILogger? logger = null, CardSerializer? cards = null, Func<CancellationToken, Task<HeldChanges>>? heldChanges = null)
+        ILogger? logger = null, CardSerializer? cards = null,
+        Func<PermissionAsk, CancellationToken, Task<PermissionAnswer>>? ask = null)
     {
         _confirmations = confirmations;
-        _heldChanges = heldChanges;
+        _ask = ask ?? ((_, _) => Task.FromResult(PermissionAnswer.Allowed(person)));
         Logger = logger ?? NullLogger.Instance;
         Cards = cards;
         Person = person;
@@ -44,8 +97,8 @@ public sealed class PluginToolContext
 
     /// <summary>
     /// A context for a plugin's own tests of a tool, with no harness behind it. Progress reports go to
-    /// <paramref name="onProgress"/> (and are dropped when it is absent); a proposal made with
-    /// <see cref="Stage"/> is held in a book of its own that nothing confirms.
+    /// <paramref name="onProgress"/> (and are dropped when it is absent); an ask is answered by
+    /// <paramref name="onAsk"/>, and allowed as the turn's person when it is absent.
     /// </summary>
     public static PluginToolContext ForTesting(
         PluginPerson? person = null,
@@ -55,13 +108,17 @@ public sealed class PluginToolContext
         CancellationToken cancellationToken = default,
         TimeProvider? clock = null,
         CardSerializer? cards = null,
-        ILogger? logger = null) =>
-        new(
-            person ?? new PluginPerson("test-user", "Test"),
-            conversationId, "test-turn", "test-call", tool,
+        ILogger? logger = null,
+        Func<PermissionAsk, PermissionAnswer>? onAsk = null)
+    {
+        var who = person ?? new PluginPerson("test-user", "Test");
+        return new(
+            who, conversationId, "test-turn", "test-call", tool,
             (text, _) => onProgress?.Invoke(text) ?? Task.CompletedTask,
             new ConfirmationBook(clock ?? TimeProvider.System, Microsoft.Extensions.Options.Options.Create(new AssistantPluginOptions())),
-            cancellationToken, logger, cards);
+            cancellationToken, logger, cards,
+            (asked, _) => Task.FromResult(onAsk?.Invoke(asked) ?? PermissionAnswer.Allowed(who)));
+    }
 
     /// <summary>The log of the plugin's tool host.</summary>
     public ILogger Logger { get; }
@@ -69,60 +126,10 @@ public sealed class PluginToolContext
     /// <summary>Writes a typed card as JSON; null when the plugin registered no card context.</summary>
     public CardSerializer? Cards { get; }
 
-    /// <summary>
-    /// The proposals this context's <see cref="Stage"/> calls left waiting, oldest first. For a context
-    /// made by <see cref="ForTesting"/>.
-    /// </summary>
-    public IReadOnlyList<PendingConfirmation> Proposals => [.. _confirmations.Waiting().Select(a => a.Describe())];
-
-    /// <summary>
-    /// Confirms the proposal under <paramref name="handle"/> as <paramref name="by"/> (the person who
-    /// staged it when absent) and runs its staged action, as the plugin's confirm route does: only the
-    /// stager may redeem it, once, before it expires. An action that throws ends as <c>failed</c>.
-    /// For a context made by <see cref="ForTesting"/>.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The handle is unknown, not <paramref name="by"/>'s, already handled or expired.</exception>
-    public async Task<StagedConfirmation> ConfirmAsync(
-        string handle, PluginPerson? by = null, Func<string, Task>? onProgress = null, bool fromNotification = false)
+    /// <summary>What this context's calls asked, in order. For a context made by <see cref="ForTesting"/>.</summary>
+    public IReadOnlyList<PermissionAsk> Asked
     {
-        var action = Claim(handle, by ?? Person);
-        var run = new StagedRun(
-            by ?? Person, action.Stager, action.ConversationId, action.Handle, fromNotification,
-            text => onProgress?.Invoke(text) ?? Task.CompletedTask, CancellationToken, Cards);
-
-        StagedResult result;
-        try
-        {
-            result = await action.Execute(run);
-        }
-        catch (ToolRefusal refusal)
-        {
-            result = StagedResult.Fail(refusal.Message);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            result = StagedResult.Fail($"The {action.Verb} failed unexpectedly.");
-        }
-
-        var status = result.Success ? ConfirmationStatuses.Confirmed : ConfirmationStatuses.Failed;
-        _confirmations.Settle(action, status);
-        return new StagedConfirmation(status, result);
-    }
-
-    /// <summary>
-    /// Declines the proposal under <paramref name="handle"/> as <paramref name="by"/> (the stager when
-    /// absent); its action never runs. For a context made by <see cref="ForTesting"/>.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">As <see cref="ConfirmAsync"/>.</exception>
-    public void Decline(string handle, PluginPerson? by = null) =>
-        _confirmations.Settle(Claim(handle, by ?? Person), ConfirmationStatuses.Declined);
-
-    private HeldAction Claim(string handle, PluginPerson by)
-    {
-        var outcome = _confirmations.Claim(handle, by.Subject, out var action);
-        return outcome == ClaimOutcome.Claimed
-            ? action!
-            : throw new InvalidOperationException($"The proposal '{handle}' cannot be taken: {outcome}.");
+        get { lock (_asked) return [.. _asked]; }
     }
 
     /// <summary>The person who opened the turn, as the plugin resolved them then.</summary>
@@ -157,40 +164,20 @@ public sealed class PluginToolContext
     public Task ReportProgressAsync(string text) => _progress(text, CancellationToken);
 
     /// <summary>
-    /// Proposes an action instead of taking it, for a tool whose profile class is <c>staged</c>. The
-    /// plugin holds <paramref name="execute"/> for the person who opened the turn; it runs only if that
-    /// person confirms, once, with the progress it reports reaching them as it happens. Return what this
-    /// gives back: the model reads that the action is waiting, the person is shown the proposal, and a
-    /// push notification goes out if they are not at a surface.
+    /// Asks whether the call may go on (decisions 0110 and 0114): the harness evaluates the rules and answers at
+    /// once, or asks the person and answers when they have. The call does not time out while it waits.
     /// </summary>
-    /// <param name="verb">What the action does, as every surface names it: <c>restart</c>, <c>back up</c>.</param>
-    /// <param name="subject">What the action is about; the question reads "Verb subject?".</param>
-    /// <param name="summary">A sentence the person decides on.</param>
-    /// <param name="execute">Carries the action out when the person confirms. It must check what the confirming person may do.</param>
-    /// <param name="target">What the outcome names once the action has run; <paramref name="subject"/> when absent.</param>
-    /// <param name="lifetime">How long the proposal waits; <see cref="AssistantPluginOptions.ConfirmationLifetime"/> when absent.</param>
-    /// <param name="runsFromNotification">
-    /// Whether a push notification's Confirm button may run it. A button presents no session, so an
-    /// action that runs only with a credential the confirming person presents sets this false; its
-    /// button then explains and takes nothing, and Cancel still works.
-    /// </param>
-    public PluginToolResult Stage(
-        string verb, string subject, string summary, Func<StagedRun, Task<StagedResult>> execute,
-        string? target = null, TimeSpan? lifetime = null, bool runsFromNotification = true)
+    public Task<PermissionAnswer> AskAsync(PermissionAsk ask)
     {
-        var pending = _confirmations.Hold(
-            Person, ConversationId, verb, subject, target ?? subject, summary, execute, lifetime, runsFromNotification);
-        return new PluginToolResult
-        {
-            Text = summary,
-            Pending = pending,
-        };
+        lock (_asked)
+            _asked.Add(ask);
+        return _ask(ask with { Edits = ask.Edits is { Count: > 0 } edits ? [.. edits.Select(ChangeEdits.Fit)] : null }, CancellationToken);
     }
 
     /// <summary>
     /// Reports a change <paramref name="tool"/> has already made, for a tool whose profile class is
-    /// <c>reversible</c>. The person is shown what changed and keeps it or undoes it, whenever they come back
-    /// to it; undoing it runs <see cref="IChangeTool.ReverseAsync"/> with <paramref name="undo"/>. Return what
+    /// <c>reversible</c>. The person is shown what changed and may undo it whenever they come back to it;
+    /// undoing it runs <see cref="IChangeTool.ReverseAsync"/> with <paramref name="undo"/>. Return what
     /// this gives back.
     /// </summary>
     /// <param name="text">What the model reads about what was done.</param>
@@ -208,7 +195,7 @@ public sealed class PluginToolContext
         var payload = PayloadOf(undo);
         var change = _confirmations.Hold(
             Person, ConversationId, verb, subject, target ?? subject, summary, run => tool.ReverseAsync(payload, run),
-            lifetime: null, runsFromNotification: false, kind: ConfirmationKinds.Change, edits: edits, tool: tool.Name, payload: payload);
+            edits, tool.Name, payload);
         return new PluginToolResult
         {
             Text = text.TrimEnd(),
@@ -217,33 +204,42 @@ public sealed class PluginToolContext
     }
 
     /// <summary>
-    /// Reports an edit <paramref name="tool"/> has prepared and not written, for a tool whose profile class is
-    /// <c>reversible</c>. Nothing changes until the person keeps it, whenever they come back to it; keeping it
-    /// runs <see cref="IChangeTool.WriteAsync"/> with <paramref name="write"/>, and undoing it discards it.
-    /// The tool's later reads in this conversation see it in place (<see cref="HeldEditsAsync"/>). Return what
-    /// this gives back.
+    /// The changes this context's <see cref="Changed"/> calls made that nobody decided, oldest first. For a
+    /// context made by <see cref="ForTesting"/>.
     /// </summary>
-    /// <param name="text">What the model reads about the edit.</param>
-    /// <param name="verb">What the edit does, as every surface names it: <c>set</c>, <c>edit</c>.</param>
-    /// <param name="subject">What it edits.</param>
-    /// <param name="summary">A sentence saying what the edit does, in the past tense, as done once kept.</param>
-    /// <param name="tool">The tool, which writes it.</param>
-    /// <param name="write">What writing it needs: a record of the plugin's own, written through its card context, or a <see cref="JsonElement"/>.</param>
-    /// <param name="edits">What it edits, each the whole text before and after under the name the person knows it by.</param>
-    /// <param name="target">What the outcome names; <paramref name="subject"/> when absent.</param>
-    public PluginToolResult Edited(
-        string text, string verb, string subject, string summary, IChangeTool tool, object write,
-        IReadOnlyList<ChangeEdit>? edits = null, string? target = null)
+    public IReadOnlyList<PendingConfirmation> Changes => [.. _confirmations.Waiting().Select(a => a.Describe())];
+
+    /// <summary>
+    /// Undoes the change under <paramref name="handle"/> as <paramref name="by"/> (the person who made it when
+    /// absent), as the plugin's confirm route does. For a context made by <see cref="ForTesting"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The handle is unknown, not <paramref name="by"/>'s, or already decided.</exception>
+    public async Task<UndoOutcome> UndoAsync(string handle, PluginPerson? by = null, Func<string, Task>? onProgress = null)
     {
-        var payload = PayloadOf(write);
-        var edit = _confirmations.Hold(
-            Person, ConversationId, verb, subject, target ?? subject, summary, run => tool.WriteAsync(payload, run),
-            lifetime: null, runsFromNotification: false, kind: ConfirmationKinds.Edit, edits: edits, tool: tool.Name, payload: payload);
-        return new PluginToolResult
+        var outcome = _confirmations.Claim(handle, (by ?? Person).Subject, out var action);
+        if (outcome != ClaimOutcome.Claimed)
+            throw new InvalidOperationException($"The change '{handle}' cannot be taken: {outcome}.");
+
+        var run = new ChangeRun(
+            by ?? Person, action!.Stager, action.ConversationId, action.Handle, fromNotification: false,
+            text => onProgress?.Invoke(text) ?? Task.CompletedTask, CancellationToken, Cards);
+        ChangeResult result;
+        try
         {
-            Text = $"{text.TrimEnd()} Your reads in this conversation show it in place.",
-            Pending = edit,
-        };
+            result = await action.Execute(run);
+        }
+        catch (ToolRefusal refusal)
+        {
+            result = ChangeResult.Fail(refusal.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            result = ChangeResult.Fail($"Undoing the {action.Verb} failed unexpectedly.");
+        }
+
+        var status = result.Success ? ConfirmationStatuses.Undone : ConfirmationStatuses.Failed;
+        _confirmations.Settle(action, status);
+        return new UndoOutcome(status, result);
     }
 
     /// <summary>
@@ -275,37 +271,8 @@ public sealed class PluginToolContext
         var context = new PluginToolContext(
             by ?? Person, ConversationId, TurnId, CallId, Tool,
             onProgress is null ? _progress : (text, _) => onProgress(text), _confirmations, CancellationToken,
-            Logger, Cards, _heldChanges);
+            Logger, Cards, _ask);
         return tool.AnswerAsync(ask.Resume, answers, context);
-    }
-
-    /// <summary>
-    /// The changes and edits of this conversation the person has not decided, oldest first: those of earlier
-    /// turns, which the harness keeps, then this turn's. A tool that reads what an edit touches shows the
-    /// model its edits in place by applying the <c>edit</c> ones' after texts.
-    /// </summary>
-    public async Task<IReadOnlyList<HeldEdit>> HeldEditsAsync()
-    {
-        var held = new List<HeldEdit>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        if (_heldChanges is not null)
-        {
-            var earlier = await _heldChanges(CancellationToken);
-            foreach (var change in earlier.Changes)
-            {
-                var c = change.Confirmation;
-                if (seen.Add(c.Handle))
-                    held.Add(new HeldEdit(change.Tool, c.Handle, c.Kind ?? ConfirmationKinds.Change, c.Summary, c.Edits ?? [], c.Payload));
-            }
-        }
-
-        foreach (var action in _confirmations.Undecided(Person.Subject, ConversationId))
-        {
-            if (seen.Add(action.Handle))
-                held.Add(new HeldEdit(action.Tool ?? "", action.Handle, action.Kind, action.Summary, action.Edits ?? [], action.Payload));
-        }
-
-        return held;
     }
 
     private JsonElement PayloadOf(object payload) => payload switch
@@ -317,8 +284,8 @@ public sealed class PluginToolContext
     };
 }
 
-/// <summary>How a confirmed proposal ended in a test: <see cref="ConfirmationStatuses.Confirmed"/> or <see cref="ConfirmationStatuses.Failed"/>, and what the action answered.</summary>
-public sealed record StagedConfirmation(string Status, StagedResult Result);
+/// <summary>How an undone change ended in a test: <see cref="ConfirmationStatuses.Undone"/> or <see cref="ConfirmationStatuses.Failed"/>, and what the undo answered.</summary>
+public sealed record UndoOutcome(string Status, ChangeResult Result);
 
 /// <summary>What a tool answers.</summary>
 public sealed record PluginToolResult
@@ -338,7 +305,7 @@ public sealed record PluginToolResult
     /// <summary>Whether the turn ends after the round this call belongs to (the harness ends it once every result of the round says so).</summary>
     public bool Terminate { get; init; }
 
-    /// <summary>The action the call proposed (<see cref="PluginToolContext.Stage"/>); the harness records it with the call.</summary>
+    /// <summary>The change the call made (<see cref="PluginToolContext.Changed"/>); the harness records it with the call.</summary>
     public PendingConfirmation? Pending { get; init; }
 
     /// <summary>The question the call put to the person in place of a result (<see cref="PluginToolContext.Ask"/>); the harness sends it and keeps its resume payload with the call.</summary>

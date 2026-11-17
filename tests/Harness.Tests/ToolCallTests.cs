@@ -144,15 +144,11 @@ public class ToolCallTests
     [Fact]
     public void A_result_leads_with_the_line_of_its_outcome_class()
     {
-        var proposal = new TheKrystalShip.Llm.Models.PendingConfirmation("h", "stop", "Ketchup", "Ketchup", "Stop it.", DateTimeOffset.MaxValue);
+        var change = new TheKrystalShip.Llm.Models.PendingConfirmation("h", "start", "Ketchup", "Ketchup", "Started it.", DateTimeOffset.MaxValue, Kind: ConfirmationKinds.Change);
 
         ToolHeadline.Lead("running", false, null).Should().Be("running");
         ToolHeadline.Lead("no such server", true, null).Should().Be("Failed: nothing was done.\nno such server");
-        ToolHeadline.Lead("Stop it.", false, proposal)
-            .Should().Be("Proposed: waiting for the person to confirm; nothing has run yet.\nStop it.");
-        ToolHeadline.Lead("Set it.", false, proposal with { Kind = ConfirmationKinds.Edit })
-            .Should().Be("Edit prepared: not written until the person keeps it.\nSet it.");
-        ToolHeadline.Lead("Started it.", false, proposal with { Kind = ConfirmationKinds.Change })
+        ToolHeadline.Lead("Started it.", false, change)
             .Should().Be("Done: the person can undo it.\nStarted it.");
     }
 

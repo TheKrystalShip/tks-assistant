@@ -159,6 +159,12 @@
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/PermissionAskedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRepliedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/QuestionFrame"
                     },
                     {
@@ -307,6 +313,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionAskedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRepliedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
@@ -1144,6 +1156,12 @@
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/PermissionAskedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRepliedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/QuestionFrame"
                     },
                     {
@@ -1408,6 +1426,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionAskedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRepliedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
@@ -2667,6 +2691,234 @@
           }
         }
       }
+    },
+    "/turns/{turnId}/tools/{callId}/permission": {
+      "post": {
+        "tags": [
+          "permissions"
+        ],
+        "operationId": "askPermission",
+        "parameters": [
+          {
+            "name": "turnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionAskPost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/turns/{turnId}/permissions/{requestId}": {
+      "post": {
+        "tags": [
+          "permissions"
+        ],
+        "operationId": "replyPermission",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "turnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionReplyPost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/permissions": {
+      "get": {
+        "tags": [
+          "permissions"
+        ],
+        "operationId": "permissions",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/permissions/{id}": {
+      "delete": {
+        "tags": [
+          "permissions"
+        ],
+        "operationId": "removeApproval",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2679,21 +2931,21 @@
             "items": {
               "type": "string"
             },
-            "description": "First-person verbs, past tense, that assert a completed or staged act: \u0060staged\u0060, \u0060stopped\u0060, \u0060backed up\u0060. A space in a phrase matches any run of spaces and hyphens."
+            "description": "First-person verbs, past tense, that assert a completed act: \u0060stopped\u0060, \u0060backed up\u0060. A space in a phrase matches any run of spaces and hyphens."
           },
           "offeredVerbs": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The bare verbs an offer is made with: \u0060stage\u0060, \u0060stop\u0060, \u0060back up\u0060. \u0022I can stage that\u0022 is an offer and never a claim."
+            "description": "The bare verbs an offer is made with: \u0060stop\u0060, \u0060back up\u0060. \u0022I can stop that\u0022 is an offer and never a claim."
           },
           "claimPhrases": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Phrases that assert an action happened or is waiting, whoever the subject and whatever the voice: \u0060staged and waiting\u0060, \u0060waiting for your confirmation\u0060, \u0060is queued\u0060. They are matched anywhere in a reply, outside a sentence that offers or conditions the act (\u0022I can have it staged and waiting\u0022, \u0022once you confirm, it is queued\u0022). A space in a phrase matches any run of spaces and hyphens. Null names none, and a guard without it hashes as before.",
+            "description": "Phrases that assert an action happened or is waiting, whoever the subject and whatever the voice: \u0060waiting for your approval\u0060, \u0060is queued\u0060. They are matched anywhere in a reply, outside a sentence that offers or conditions the act (\u0022I can have it queued\u0022, \u0022once you approve, it is queued\u0022). A space in a phrase matches any run of spaces and hyphens. Null names none, and a guard without it hashes as before.",
             "nullable": true
           },
           "correction": {
@@ -2705,7 +2957,7 @@
             "description": "Shown in place of the correction when the turn is given a second attempt; empty uses the harness\u0027s sentence."
           }
         },
-        "description": "The domain words of the unbacked-action check: a reply that says the assistant did something, on a turn that staged and ran nothing, is sent back once and then corrected. The shapes of a claim are the harness\u0027s; the verbs are the plugin\u0027s, because a game server is stopped and a film is paused."
+        "description": "The domain words of the unbacked-action check: a reply that says the assistant did something, on a turn that ran nothing, is sent back once and then corrected. The shapes of a claim are the harness\u0027s; the verbs are the plugin\u0027s, because a game server is stopped and a film is paused."
       },
       "AskedQuestion": {
         "type": "object",
@@ -3213,7 +3465,7 @@
             "nullable": true
           }
         },
-        "description": "The body of the request that records how a proposal ended."
+        "description": "The body of the request that records how a change ended."
       },
       "ConfirmationPendingEvent": {
         "type": "object",
@@ -3232,11 +3484,11 @@
             "properties": {
               "handle": {
                 "type": "string",
-                "description": "Names the held action at the plugin. Single-use and unguessable."
+                "description": "Names the change. Single-use and unguessable."
               },
               "kind": {
                 "type": "string",
-                "description": "proposal, an action waiting to run, or change, one already taken whose undo is held. Absent reads as a proposal.",
+                "description": "change, an action already taken whose undo is held. A record may hold a kind this contract does not name, which a reader shows as ended.",
                 "nullable": true
               },
               "edits": {
@@ -3265,7 +3517,7 @@
                   },
                   "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
                 },
-                "description": "What a change or edit edited, for a surface to show as a diff; absent on a proposal and on one that edited no text.",
+                "description": "What a change edited, for a surface to show as a diff; absent on one that edited no text.",
                 "nullable": true
               },
               "payload": {},
@@ -3279,15 +3531,15 @@
               },
               "target": {
                 "type": "string",
-                "description": "What the outcome names once the action has run."
+                "description": "What the outcome names."
               },
               "summary": {
                 "type": "string",
-                "description": "A sentence a person decides on."
+                "description": "A sentence saying what was done."
               },
               "expiresAt": {
                 "type": "string",
-                "description": "When the proposal lapses.",
+                "description": "The latest representable time: a change never lapses.",
                 "format": "date-time"
               },
               "resolution": {
@@ -3308,10 +3560,10 @@
                     "format": "date-time"
                   }
                 },
-                "description": "How a proposal ended."
+                "description": "How a change ended."
               }
             },
-            "description": "An action a tool proposed and left waiting on a person. The plugin holds the action and redeems the handle; the harness records the descriptor with the call that proposed it and never sees the action."
+            "description": "A change a tool made, which the person may undo. The harness records the descriptor and its payload with the call that made it; the plugin reverses it from the payload when the person undoes it."
           },
           "seq": {
             "type": "integer",
@@ -3319,7 +3571,7 @@
             "format": "int64"
           }
         },
-        "description": "\u0060confirmation.pending\u0060 \u2014 a proposal is waiting on the person, in the named conversation."
+        "description": "\u0060confirmation.pending\u0060 \u2014 a change waits on the person\u0027s decision, in the named conversation."
       },
       "ConfirmationResolution": {
         "type": "object",
@@ -3339,7 +3591,7 @@
             "format": "date-time"
           }
         },
-        "description": "How a proposal ended."
+        "description": "How a change ended."
       },
       "ConfirmationResolvedEvent": {
         "type": "object",
@@ -3355,7 +3607,7 @@
           },
           "handle": {
             "type": "string",
-            "description": "The proposal\u0027s handle."
+            "description": "The change\u0027s handle."
           },
           "resolution": {
             "type": "object",
@@ -3375,7 +3627,7 @@
                 "format": "date-time"
               }
             },
-            "description": "How a proposal ended."
+            "description": "How a change ended."
           },
           "seq": {
             "type": "integer",
@@ -3383,7 +3635,7 @@
             "format": "int64"
           }
         },
-        "description": "\u0060confirmation.resolved\u0060 \u2014 a proposal ended."
+        "description": "\u0060confirmation.resolved\u0060 \u2014 a change was kept or undone."
       },
       "ContextBlock": {
         "type": "object",
@@ -3725,7 +3977,7 @@
         "properties": {
           "tool": {
             "type": "string",
-            "description": "The tool whose call made it, which writes or reverses it."
+            "description": "The tool whose call made it, which reverses it."
           },
           "conversationId": {
             "type": "string",
@@ -3735,7 +3987,7 @@
             "$ref": "#/components/schemas/PendingConfirmation"
           }
         },
-        "description": "A change or edit of a conversation the person has not decided yet, with the call that made it."
+        "description": "A change of a conversation the person has not decided yet, with the call that made it."
       },
       "HeldChanges": {
         "type": "object",
@@ -3747,7 +3999,7 @@
             }
           }
         },
-        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/changes\u0060: the undecided changes and edits, oldest first."
+        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/changes\u0060: the undecided changes, oldest first."
       },
       "HistoryEntry": {
         "type": "object",
@@ -3868,6 +4120,15 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PendingConfirmation"
+              }
+            ],
+            "nullable": true
+          },
+          "permission": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PermissionOutcome"
               }
             ],
             "nullable": true
@@ -4495,11 +4756,11 @@
         "properties": {
           "handle": {
             "type": "string",
-            "description": "Names the held action at the plugin. Single-use and unguessable."
+            "description": "Names the change. Single-use and unguessable."
           },
           "kind": {
             "type": "string",
-            "description": "proposal, an action waiting to run, or change, one already taken whose undo is held. Absent reads as a proposal.",
+            "description": "change, an action already taken whose undo is held. A record may hold a kind this contract does not name, which a reader shows as ended.",
             "nullable": true
           },
           "edits": {
@@ -4507,7 +4768,7 @@
             "items": {
               "$ref": "#/components/schemas/ChangeEdit"
             },
-            "description": "What a change or edit edited, for a surface to show as a diff; absent on a proposal and on one that edited no text.",
+            "description": "What a change edited, for a surface to show as a diff; absent on one that edited no text.",
             "nullable": true
           },
           "payload": {
@@ -4528,15 +4789,15 @@
           },
           "target": {
             "type": "string",
-            "description": "What the outcome names once the action has run."
+            "description": "What the outcome names."
           },
           "summary": {
             "type": "string",
-            "description": "A sentence a person decides on."
+            "description": "A sentence saying what was done."
           },
           "expiresAt": {
             "type": "string",
-            "description": "When the proposal lapses.",
+            "description": "The latest representable time: a change never lapses.",
             "format": "date-time"
           },
           "resolution": {
@@ -4549,7 +4810,7 @@
             "nullable": true
           }
         },
-        "description": "An action a tool proposed and left waiting on a person. The plugin holds the action and redeems the handle; the harness records the descriptor with the call that proposed it and never sees the action."
+        "description": "A change a tool made, which the person may undo. The harness records the descriptor and its payload with the call that made it; the plugin reverses it from the payload when the person undoes it."
       },
       "PendingToolCall": {
         "type": "object",
@@ -4582,6 +4843,327 @@
           }
         },
         "description": "The answer to \u0060GET /turns/{turnId}/pending\u0060."
+      },
+      "PermissionAskedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "permission.asked"
+            ],
+            "type": "string"
+          },
+          "request": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string"
+              },
+              "callId": {
+                "type": "string",
+                "description": "The call that asked."
+              },
+              "tool": {
+                "type": "string",
+                "description": "The tool that asked."
+              },
+              "permission": {
+                "type": "string"
+              },
+              "patterns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "always": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string",
+                "nullable": true
+              },
+              "edits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "What was edited: for a game server, the file relative to the server\u0027s directory."
+                    },
+                    "before": {
+                      "type": "string",
+                      "description": "The text before the change."
+                    },
+                    "after": {
+                      "type": "string",
+                      "description": "The text after the change."
+                    },
+                    "startLine": {
+                      "type": "integer",
+                      "description": "The line number of the first line of before and of after, when they are a region cut from a longer text; absent means they start at line 1.",
+                      "format": "int32",
+                      "nullable": true
+                    }
+                  },
+                  "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
+                },
+                "nullable": true
+              },
+              "notification": {
+                "type": "boolean",
+                "description": "Whether a push notification\u0027s buttons may answer it."
+              }
+            },
+            "description": "An ask put to the person, as every frame and record carries it."
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation the ask waits in; on a person\u0027s event stream only.",
+            "nullable": true
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn the ask waits in; on a person\u0027s event stream only.",
+            "nullable": true
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060permission.asked\u0060 \u2014 a call waits on the person\u0027s answer. On a person\u0027s event stream it also names the conversation and the turn it waits in."
+      },
+      "PermissionAskPost": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "The permission asked for; the call\u0027s tool when absent.",
+            "nullable": true
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the call acts on; each is evaluated, and one denied denies the call."
+          },
+          "always": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The patterns an \u0060always\u0060 saves an allow rule for; IReadOnlyList\u0026lt;string\u0026gt; PermissionAskPost.Patterns when absent.",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "description": "The action as a person reads it, a short line: \u0060Stop Valheim\u0060."
+          },
+          "summary": {
+            "type": "string",
+            "description": "A sentence the person decides on.",
+            "nullable": true
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEdit"
+            },
+            "description": "What the call would edit, each text whole before and after, for a surface to show as a diff.",
+            "nullable": true
+          },
+          "notification": {
+            "type": "boolean",
+            "description": "Whether a push notification\u0027s buttons may answer it. A tool whose action runs only with a credential the person presents sets false, and the push it gets carries no buttons."
+          }
+        },
+        "description": "The body of \u0060POST /turns/{turnId}/tools/{callId}/permission\u0060: a running call asks whether it may go on, as an OpenCode tool calls \u0060ctx.ask\u0060."
+      },
+      "PermissionDecision": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "description": "The ask\u0027s id, which its \u0060permission.asked\u0060 and \u0060permission.replied\u0060 frames carry."
+          },
+          "effect": {
+            "type": "string",
+            "description": "allow (go on), deny (stop; the harness writes what the model reads), or ask (the person was asked; wait for \u0060permission.replied\u0060 on the turn\u0027s stream)."
+          }
+        },
+        "description": "The answer to PermissionAskPost."
+      },
+      "PermissionList": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionRule"
+            },
+            "description": "The profile\u0027s default rules, as declared."
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedApproval"
+            },
+            "description": "The person\u0027s saved approvals under the plugin, newest first."
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/permissions\u0060: the rules a person\u0027s turns run under."
+      },
+      "PermissionOutcome": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/PermissionRequest"
+          },
+          "reply": {
+            "type": "string",
+            "description": "One of PermissionReplies."
+          },
+          "message": {
+            "type": "string",
+            "description": "What the person wrote with a rejection; absent when they wrote nothing.",
+            "nullable": true
+          }
+        },
+        "description": "How an ask ended, as a recorded call keeps it."
+      },
+      "PermissionRepliedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "permission.replied"
+            ],
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "callId": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string",
+            "description": "One of PermissionReplies."
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation the ask waited in; on a person\u0027s event stream only.",
+            "nullable": true
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn the ask waited in; on a person\u0027s event stream only.",
+            "nullable": true
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060permission.replied\u0060 \u2014 an ask was answered, or ended with its turn. On the turn\u0027s stream it is what the waiting call goes on from; on a person\u0027s event stream it also names the conversation and the turn."
+      },
+      "PermissionReplyPost": {
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string",
+            "description": "One of PermissionReplies."
+          },
+          "message": {
+            "type": "string",
+            "description": "Feedback with a rejection, which the model reads in place of the call\u0027s result.",
+            "nullable": true
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/turns/{turnId}/permissions/{requestId}\u0060: the person\u0027s answer."
+      },
+      "PermissionRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The call that asked."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool that asked."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "always": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEdit"
+            },
+            "nullable": true
+          },
+          "notification": {
+            "type": "boolean",
+            "description": "Whether a push notification\u0027s buttons may answer it."
+          }
+        },
+        "description": "An ask put to the person, as every frame and record carries it."
+      },
+      "PermissionRule": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "The permission a tool asks for; by convention the tool\u0027s own name."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "What the request acts on, as the tool names it: a server, a file, a film."
+          },
+          "action": {
+            "type": "string",
+            "description": "One of PermissionActions."
+          }
+        },
+        "description": "One rule, OpenCode\u0027s: a permission and a pattern, each a wildcard (\u0060*\u0060 any run of characters, \u0060?\u0060 one), and what a request they both match comes to."
       },
       "PersonRoute": {
         "type": "object",
@@ -4662,6 +5244,22 @@
           "verifies": {
             "type": "boolean",
             "description": "Whether the plugin answers \u0060verify.called\u0060, Hermes Agent\u0027s \u0060pre_verify\u0060 hook: when the model stops on a turn that changed something, the harness asks the plugin whether the work needs verifying first. Absent or false asks nothing.",
+            "nullable": true
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionRule"
+            },
+            "description": "The profile\u0027s default permission rules, OpenCode\u0027s agent permissions: what a tool\u0027s ask comes to when neither the plugin\u0027s rules for the person nor their saved approvals say otherwise. A permission with no rule asks.",
+            "nullable": true
+          },
+          "unattended": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionRule"
+            },
+            "description": "The rules a turn no person is attached to runs under, OpenCode\u0027s unattended set: an ask they allow runs, and every other ask of such a turn is denied because nobody is present to answer it.",
             "nullable": true
           }
         },
@@ -4800,7 +5398,7 @@
           },
           "replay": {
             "type": "boolean",
-            "description": "Whether a call of this tool may run when the harness cannot say whether it is still pending, as after the plugin reconnects. A staged tool never does, whatever this says (mayReplay)."
+            "description": "Whether a call of this tool may run when the harness cannot say whether it is still pending, as after the plugin reconnects."
           },
           "resultLimit": {
             "type": "integer",
@@ -4969,7 +5567,7 @@
             "items": {
               "$ref": "#/components/schemas/HistoryEntry"
             },
-            "description": "Every entry, oldest first, in the shape the person\u0027s own history has: each turn with its prompt, reasoning, tool calls and their results, proposals and how they ended, outcome, usage and verdict; and the checkpoints compaction wrote."
+            "description": "Every entry, oldest first, in the shape the person\u0027s own history has: each turn with its prompt, reasoning, tool calls and their results, changes and asks and how they ended, outcome, usage and verdict; and the checkpoints compaction wrote."
           }
         },
         "description": "The answer to \u0060GET /review/people/{subject}/conversations/{id}\u0060: the whole transcript."
@@ -5379,6 +5977,29 @@
           }
         },
         "description": "The answer to \u0060GET /people/{subject}/turns\u0060: the person\u0027s turns that have not ended, oldest first."
+      },
+      "SavedApproval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the ask it was saved from."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "An allow rule an \u0060always\u0060 saved for a person, under the plugin it was given in."
       },
       "SpeechCapabilities": {
         "type": "object",
@@ -5900,7 +6521,7 @@
           },
           "callId": {
             "type": "string",
-            "description": "The call that proposed it."
+            "description": "The call that made it."
           },
           "tool": {
             "type": "string"
@@ -5910,11 +6531,11 @@
             "properties": {
               "handle": {
                 "type": "string",
-                "description": "Names the held action at the plugin. Single-use and unguessable."
+                "description": "Names the change. Single-use and unguessable."
               },
               "kind": {
                 "type": "string",
-                "description": "proposal, an action waiting to run, or change, one already taken whose undo is held. Absent reads as a proposal.",
+                "description": "change, an action already taken whose undo is held. A record may hold a kind this contract does not name, which a reader shows as ended.",
                 "nullable": true
               },
               "edits": {
@@ -5943,7 +6564,7 @@
                   },
                   "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
                 },
-                "description": "What a change or edit edited, for a surface to show as a diff; absent on a proposal and on one that edited no text.",
+                "description": "What a change edited, for a surface to show as a diff; absent on one that edited no text.",
                 "nullable": true
               },
               "payload": {},
@@ -5957,15 +6578,15 @@
               },
               "target": {
                 "type": "string",
-                "description": "What the outcome names once the action has run."
+                "description": "What the outcome names."
               },
               "summary": {
                 "type": "string",
-                "description": "A sentence a person decides on."
+                "description": "A sentence saying what was done."
               },
               "expiresAt": {
                 "type": "string",
-                "description": "When the proposal lapses.",
+                "description": "The latest representable time: a change never lapses.",
                 "format": "date-time"
               },
               "resolution": {
@@ -5986,10 +6607,10 @@
                     "format": "date-time"
                   }
                 },
-                "description": "How a proposal ended."
+                "description": "How a change ended."
               }
             },
-            "description": "An action a tool proposed and left waiting on a person. The plugin holds the action and redeems the handle; the harness records the descriptor with the call that proposed it and never sees the action."
+            "description": "A change a tool made, which the person may undo. The harness records the descriptor and its payload with the call that made it; the plugin reverses it from the payload when the person undoes it."
           },
           "seq": {
             "type": "integer",
@@ -5997,7 +6618,7 @@
             "format": "int64"
           }
         },
-        "description": "\u0060tool.confirmation\u0060 \u2014 a tool proposed an action and left it waiting on the person. Follows the call\u0027s \u0060tool.success\u0060, and is the frame a plugin turns into the proposal its person is shown."
+        "description": "\u0060tool.confirmation\u0060 \u2014 a tool made a change the person may undo. Follows the call\u0027s \u0060tool.success\u0060, and is the frame a plugin turns into the change its person is shown."
       },
       "ToolFailedFrame": {
         "type": "object",
@@ -6412,12 +7033,12 @@
             "type": "boolean",
             "description": "Whether the reply is read aloud as it is written: the harness wakes the speech daemon when the turn starts and sends an \u0060audio.delta\u0060 frame for each sentence. On a host without speech the turn runs as an unspoken one."
           },
-          "capabilities": {
+          "rules": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/PermissionRule"
             },
-            "description": "What the plugin\u0027s sign-in lets this person have beyond chatting, as HarnessCapabilities tokens. Absent grants none: a harness never offers what the plugin did not vouch for.",
+            "description": "What this person may do, as the plugin\u0027s authorization writes it: permission rules evaluated with the profile\u0027s own and the person\u0027s saved approvals whenever a tool of the turn asks. A tool the rules deny outright is not offered; \u0060generate_image\u0060 is offered only when they allow it. Absent adds none.",
             "nullable": true
           },
           "speechFormat": {
@@ -6624,6 +7245,9 @@
     },
     {
       "name": "images"
+    },
+    {
+      "name": "permissions"
     }
   ]
 }

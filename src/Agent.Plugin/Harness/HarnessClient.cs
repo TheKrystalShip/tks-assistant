@@ -103,7 +103,7 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
-    /// <summary>Records how the proposal <paramref name="handle"/> of a person's conversation ended.</summary>
+    /// <summary>Records how the change <paramref name="handle"/> of a person's conversation ended.</summary>
     public async Task RecordConfirmationAsync(
         string subject, string conversationId, string handle, string status, string? result,
         CancellationToken cancellationToken = default)
@@ -128,6 +128,27 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
     }
 
     /// <summary>The changes and edits of a person's conversation nobody decided yet, oldest first, with their payloads.</summary>
+    /// <summary>A running call's ask: the harness's decision, and for <c>ask</c> the reply follows on the turn's stream.</summary>
+    public async Task<PermissionDecision> AskPermissionAsync(
+        string turnId, string callId, PermissionAskPost ask, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(
+            HttpMethod.Post, HarnessRoutes.PermissionAsk(turnId, callId), JsonContent.Create(ask, Contracts.PermissionAskPost));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.PermissionDecision, cancellationToken);
+    }
+
+    /// <summary>The person's answer to an ask of one of their turns.</summary>
+    public async Task ReplyPermissionAsync(
+        string subject, string turnId, string requestId, PermissionReplyPost reply, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(
+            HttpMethod.Post, HarnessRoutes.PermissionReply(subject, turnId, requestId),
+            JsonContent.Create(reply, Contracts.PermissionReplyPost));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task<HeldChanges> HeldChangesAsync(string subject, string conversationId, CancellationToken cancellationToken = default)
     {
         using var request = Request(HttpMethod.Get, HarnessRoutes.Changes(subject, conversationId));

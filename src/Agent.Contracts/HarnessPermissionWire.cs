@@ -1,0 +1,214 @@
+namespace TheKrystalShip.Agent.Contracts;
+
+// Permission, after OpenCode: rules of a permission, a pattern and an action, evaluated by the harness when a
+// tool asks from inside its call; an ask the person answers once, always or reject; the approvals an always
+// saves. docs/harness-protocol.md is the prose (decisions 0110 and 0114).
+
+/// <summary>What a rule does to a request it matches, as <see cref="PermissionRule.Action"/> names it.</summary>
+public static class PermissionActions
+{
+    /// <summary>The call runs without asking.</summary>
+    public const string Allow = "allow";
+
+    /// <summary>The person is asked.</summary>
+    public const string Ask = "ask";
+
+    /// <summary>The call is refused without asking.</summary>
+    public const string Deny = "deny";
+
+    /// <summary>Every action a rule may carry.</summary>
+    public static IReadOnlyList<string> All { get; } = [Allow, Ask, Deny];
+}
+
+/// <summary>How the person answered an ask, as <see cref="PermissionReplyPost.Reply"/> names it.</summary>
+public static class PermissionReplies
+{
+    /// <summary>Runs this call.</summary>
+    public const string Once = "once";
+
+    /// <summary>Runs this call, and saves an allow rule for the ask's saved patterns.</summary>
+    public const string Always = "always";
+
+    /// <summary>Refuses this call, and every other ask the turn is waiting on.</summary>
+    public const string Reject = "reject";
+
+    /// <summary>Every reply.</summary>
+    public static IReadOnlyList<string> All { get; } = [Once, Always, Reject];
+}
+
+/// <summary>
+/// One rule, OpenCode's: a permission and a pattern, each a wildcard (<c>*</c> any run of characters,
+/// <c>?</c> one), and what a request they both match comes to.
+/// </summary>
+public sealed record PermissionRule
+{
+    /// <summary>The permission a tool asks for; by convention the tool's own name.</summary>
+    public string Permission { get; set; } = "";
+
+    /// <summary>What the request acts on, as the tool names it: a server, a file, a film.</summary>
+    public string Pattern { get; set; } = "*";
+
+    /// <summary>One of <see cref="PermissionActions"/>.</summary>
+    public string Action { get; set; } = PermissionActions.Ask;
+}
+
+/// <summary>
+/// The body of <c>POST /turns/{turnId}/tools/{callId}/permission</c>: a running call asks whether it may go
+/// on, as an OpenCode tool calls <c>ctx.ask</c>.
+/// </summary>
+public sealed record PermissionAskPost
+{
+    /// <summary>The permission asked for; the call's tool when absent.</summary>
+    public string? Permission { get; set; }
+
+    /// <summary>What the call acts on; each is evaluated, and one denied denies the call.</summary>
+    public IReadOnlyList<string> Patterns { get; set; } = [];
+
+    /// <summary>The patterns an <c>always</c> saves an allow rule for; <see cref="Patterns"/> when absent.</summary>
+    public IReadOnlyList<string>? Always { get; set; }
+
+    /// <summary>The action as a person reads it, a short line: <c>Stop Valheim</c>.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>A sentence the person decides on.</summary>
+    public string? Summary { get; set; }
+
+    /// <summary>What the call would edit, each text whole before and after, for a surface to show as a diff.</summary>
+    public IReadOnlyList<ChangeEdit>? Edits { get; set; }
+
+    /// <summary>
+    /// Whether a push notification's buttons may answer it. A tool whose action runs only with a credential
+    /// the person presents sets false, and the push it gets carries no buttons.
+    /// </summary>
+    public bool Notification { get; set; } = true;
+}
+
+/// <summary>The answer to <see cref="PermissionAskPost"/>.</summary>
+public sealed record PermissionDecision
+{
+    /// <summary>The ask's id, which its <c>permission.asked</c> and <c>permission.replied</c> frames carry.</summary>
+    public string RequestId { get; set; } = "";
+
+    /// <summary>
+    /// <see cref="PermissionActions.Allow"/> (go on), <see cref="PermissionActions.Deny"/> (stop; the harness
+    /// writes what the model reads), or <see cref="PermissionActions.Ask"/> (the person was asked; wait for
+    /// <c>permission.replied</c> on the turn's stream).
+    /// </summary>
+    public string Effect { get; set; } = "";
+}
+
+/// <summary>An ask put to the person, as every frame and record carries it.</summary>
+public sealed record PermissionRequest
+{
+    public string RequestId { get; set; } = "";
+
+    /// <summary>The call that asked.</summary>
+    public string CallId { get; set; } = "";
+
+    /// <summary>The tool that asked.</summary>
+    public string Tool { get; set; } = "";
+
+    public string Permission { get; set; } = "";
+
+    public IReadOnlyList<string> Patterns { get; set; } = [];
+
+    public IReadOnlyList<string> Always { get; set; } = [];
+
+    public string Title { get; set; } = "";
+
+    public string? Summary { get; set; }
+
+    public IReadOnlyList<ChangeEdit>? Edits { get; set; }
+
+    /// <summary>Whether a push notification's buttons may answer it.</summary>
+    public bool Notification { get; set; } = true;
+}
+
+/// <summary>How an ask ended, as a recorded call keeps it.</summary>
+public sealed record PermissionOutcome
+{
+    /// <summary>What was asked.</summary>
+    public PermissionRequest Request { get; set; } = new();
+
+    /// <summary>One of <see cref="PermissionReplies"/>.</summary>
+    public string Reply { get; set; } = "";
+
+    /// <summary>What the person wrote with a rejection; absent when they wrote nothing.</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>The body of <c>POST /people/{subject}/turns/{turnId}/permissions/{requestId}</c>: the person's answer.</summary>
+public sealed record PermissionReplyPost
+{
+    /// <summary>One of <see cref="PermissionReplies"/>.</summary>
+    public string Reply { get; set; } = "";
+
+    /// <summary>Feedback with a rejection, which the model reads in place of the call's result.</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>
+/// <c>permission.asked</c> — a call waits on the person's answer. On a person's event stream it also names the
+/// conversation and the turn it waits in.
+/// </summary>
+public sealed record PermissionAskedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.PermissionAsked;
+
+    public PermissionRequest Request { get; set; } = new();
+
+    /// <summary>The conversation the ask waits in; on a person's event stream only.</summary>
+    public string? ConversationId { get; set; }
+
+    /// <summary>The turn the ask waits in; on a person's event stream only.</summary>
+    public string? TurnId { get; set; }
+}
+
+/// <summary>
+/// <c>permission.replied</c> — an ask was answered, or ended with its turn. On the turn's stream it is what the
+/// waiting call goes on from; on a person's event stream it also names the conversation and the turn.
+/// </summary>
+public sealed record PermissionRepliedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.PermissionReplied;
+
+    public string RequestId { get; set; } = "";
+
+    public string CallId { get; set; } = "";
+
+    /// <summary>One of <see cref="PermissionReplies"/>.</summary>
+    public string Reply { get; set; } = "";
+
+    public string? Message { get; set; }
+
+    /// <summary>The conversation the ask waited in; on a person's event stream only.</summary>
+    public string? ConversationId { get; set; }
+
+    /// <summary>The turn the ask waited in; on a person's event stream only.</summary>
+    public string? TurnId { get; set; }
+}
+
+/// <summary>An allow rule an <c>always</c> saved for a person, under the plugin it was given in.</summary>
+public sealed record SavedApproval
+{
+    public string Id { get; set; } = "";
+
+    public string Permission { get; set; } = "";
+
+    public string Pattern { get; set; } = "";
+
+    /// <summary>The title of the ask it was saved from.</summary>
+    public string Title { get; set; } = "";
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>The answer of <c>GET /people/{subject}/permissions</c>: the rules a person's turns run under.</summary>
+public sealed record PermissionList
+{
+    /// <summary>The profile's default rules, as declared.</summary>
+    public IReadOnlyList<PermissionRule> Rules { get; set; } = [];
+
+    /// <summary>The person's saved approvals under the plugin, newest first.</summary>
+    public IReadOnlyList<SavedApproval> Approvals { get; set; } = [];
+}

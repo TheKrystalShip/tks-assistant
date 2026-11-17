@@ -120,7 +120,11 @@ internal static class Emitter
         code.AppendLine("        internal static IAssistantPluginBuilder AddGeneratedTools(this IAssistantPluginBuilder builder)");
         code.AppendLine("        {");
         foreach (var tool in tools)
+        {
             code.AppendLine("            builder.AddGeneratedTool<" + tool.TypeDisplay + ">(" + tool.TypeDisplay + ".GeneratedDefinition());");
+            if (tool.Permission.Length > 0)
+                code.AppendLine("            builder.Permission(" + Literal(tool.Name) + ", " + Literal(tool.Permission) + ");");
+        }
         code.AppendLine("            return builder;");
         code.AppendLine("        }");
         code.AppendLine("    }");

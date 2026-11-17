@@ -96,7 +96,7 @@ public class TurnTests
     public async Task The_model_is_given_the_composed_prompt_the_tools_and_the_reminder()
     {
         await using var fx = new HarnessFixture();
-        var profile = Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Staged));
+        var profile = Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Write));
         var hash = await fx.RegisterAsync(profile);
 
         await using var stream = await fx.OpenTurnAsync(
@@ -252,8 +252,8 @@ public class TurnTests
     public async Task A_refused_call_is_answered_to_the_model_and_never_reaches_the_plugin()
     {
         await using var fx = new HarnessFixture();
-        var profile = Profiles.Kgsm(Profiles.Tool("stop_server", ToolClasses.Staged));
-        profile.Guards.PerMessageLimits = new Dictionary<string, int> { [ToolClasses.Staged] = 0 };
+        var profile = Profiles.Kgsm(Profiles.Tool("stop_server", ToolClasses.Write));
+        profile.Guards.PerMessageLimits = new Dictionary<string, int> { [ToolClasses.Write] = 0 };
         var hash = await fx.RegisterAsync(profile);
         fx.Scheduler.Enqueue(Steps.Call(("stop_server", """{"name":"x"}""")), Steps.Say("I cannot do that."));
 

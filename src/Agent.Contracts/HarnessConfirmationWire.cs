@@ -1,55 +1,34 @@
 namespace TheKrystalShip.Agent.Contracts;
 
-// Proposals, changes and the per-person event stream. A proposal is an action a plugin's tool staged and
-// left waiting on a person: the plugin holds the action, the harness records that it was proposed and how
-// it ended. A change is an action a tool already took that has a clean undo, which the person keeps or
-// undoes; an edit is a setting or file edit not yet written, which the person keeps (it is written then) or
-// undoes (it never is). A change or edit never expires, and what applies or reverses it is a payload the
-// harness stores with the conversation, so it outlives the plugin. They follow the compatibility rule of
-// PluginProfile. docs/harness-protocol.md is the prose.
+// Changes and the per-person event stream. A change is an action a tool already took that has a clean undo,
+// which the person may undo later: what reverses it is a payload the harness stores with the conversation,
+// so it outlives the plugin, and it never expires. They follow the compatibility rule of PluginProfile.
+// docs/harness-protocol.md is the prose.
 
 /// <summary>The kinds of held entry, as <see cref="PendingConfirmation.Kind"/> names them.</summary>
 public static class ConfirmationKinds
 {
-    /// <summary>An action that runs only once the person confirms it.</summary>
-    public const string Proposal = "proposal";
-
     /// <summary>An action already taken, which the person keeps or undoes.</summary>
     public const string Change = "change";
 
-    /// <summary>A setting or file edit not yet written: the person keeps it, and it is written, or undoes it.</summary>
-    public const string Edit = "edit";
-
-    /// <summary>Whether <paramref name="kind"/> is one the person keeps or undoes, rather than a proposal.</summary>
-    public static bool IsKeepable(string? kind) => kind is Change or Edit;
+    /// <summary>Whether <paramref name="kind"/> is a change the person keeps or undoes.</summary>
+    public static bool IsKeepable(string? kind) => kind is Change;
 }
 
-/// <summary>The ways a proposal ends, as <see cref="ConfirmationResolution.Status"/> names them.</summary>
+/// <summary>The ways a change ends, as <see cref="ConfirmationResolution.Status"/> names them.</summary>
 public static class ConfirmationStatuses
 {
-    /// <summary>The person confirmed it and it ran; the resolution's result says what came of it.</summary>
-    public const string Confirmed = "confirmed";
-
-    /// <summary>The person turned it down.</summary>
-    public const string Declined = "declined";
-
-    /// <summary>It lapsed with nobody deciding.</summary>
-    public const string Expired = "expired";
-
-    /// <summary>
-    /// The person confirmed it and running it failed, or undid a change and the undo failed; the
-    /// resolution's result says how.
-    /// </summary>
+    /// <summary>The person undid it and the undo failed; the resolution's result says how.</summary>
     public const string Failed = "failed";
 
-    /// <summary>A change the person kept, or an edit they kept and that was written.</summary>
+    /// <summary>The person kept it.</summary>
     public const string Kept = "kept";
 
-    /// <summary>A change the person undid and that was reversed, or an edit they undid, which was never written.</summary>
+    /// <summary>The person undid it and it was reversed.</summary>
     public const string Undone = "undone";
 
     /// <summary>Every status a resolution may carry.</summary>
-    public static IReadOnlyList<string> All { get; } = [Confirmed, Declined, Expired, Failed, Kept, Undone];
+    public static IReadOnlyList<string> All { get; } = [Failed, Kept, Undone];
 }
 
 /// <summary>
@@ -77,7 +56,7 @@ public sealed record ChangeEdit
     public int? StartLine { get; set; }
 }
 
-/// <summary>How a proposal ended.</summary>
+/// <summary>How a change ended.</summary>
 public sealed record ConfirmationResolution
 {
     /// <summary>One of <see cref="ConfirmationStatuses"/>.</summary>
@@ -91,30 +70,29 @@ public sealed record ConfirmationResolution
 }
 
 /// <summary>
-/// An action a tool proposed and left waiting on a person. The plugin holds the action and redeems the
-/// handle; the harness records the descriptor with the call that proposed it and never sees the action.
+/// A change a tool made, which the person may undo. The harness records the descriptor and its payload with
+/// the call that made it; the plugin reverses it from the payload when the person undoes it.
 /// </summary>
 public sealed record PendingConfirmation
 {
-    /// <summary>Names the held action at the plugin. Single-use and unguessable.</summary>
+    /// <summary>Names the change. Single-use and unguessable.</summary>
     public string Handle { get; set; } = "";
 
     /// <summary>
-    /// <see cref="ConfirmationKinds.Proposal"/>, an action waiting to run, or
-    /// <see cref="ConfirmationKinds.Change"/>, one already taken whose undo is held. Absent reads as a
-    /// proposal.
+    /// <see cref="ConfirmationKinds.Change"/>, an action already taken whose undo is held. A record may hold
+    /// a kind this contract does not name, which a reader shows as ended.
     /// </summary>
     public string? Kind { get; set; }
 
-    /// <summary>Whether the person keeps or undoes this (a change or an edit) rather than confirming it.</summary>
+    /// <summary>Whether this is a change the person keeps or undoes.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsChange => ConfirmationKinds.IsKeepable(Kind);
 
-    /// <summary>What a change or edit edited, for a surface to show as a diff; absent on a proposal and on one that edited no text.</summary>
+    /// <summary>What a change edited, for a surface to show as a diff; absent on one that edited no text.</summary>
     public IReadOnlyList<ChangeEdit>? Edits { get; set; }
 
     /// <summary>
-    /// The plugin's own record of how to write an edit or reverse a change, opaque JSON stored with the
+    /// The plugin's own record of how to reverse a change, opaque JSON stored with the
     /// conversation and handed back to the plugin when the person decides. Never shown to the model or to a
     /// person's surface.
     /// </summary>
@@ -126,23 +104,23 @@ public sealed record PendingConfirmation
     /// <summary>What the action is about: the question a surface asks reads "Verb Subject?".</summary>
     public string Subject { get; set; } = "";
 
-    /// <summary>What the outcome names once the action has run.</summary>
+    /// <summary>What the outcome names.</summary>
     public string Target { get; set; } = "";
 
-    /// <summary>A sentence a person decides on.</summary>
+    /// <summary>A sentence saying what was done.</summary>
     public string Summary { get; set; } = "";
 
-    /// <summary>When the proposal lapses.</summary>
+    /// <summary>The latest representable time: a change never lapses.</summary>
     public DateTimeOffset ExpiresAt { get; set; }
 
-    /// <summary>How the proposal ended; absent while it waits, and absent on a descriptor a plugin posts.</summary>
+    /// <summary>How the change ended; absent while it waits, and absent on a descriptor a plugin posts.</summary>
     public ConfirmationResolution? Resolution { get; set; }
 }
 
-/// <summary>A change or edit of a conversation the person has not decided yet, with the call that made it.</summary>
+/// <summary>A change of a conversation the person has not decided yet, with the call that made it.</summary>
 public sealed record HeldChange
 {
-    /// <summary>The tool whose call made it, which writes or reverses it.</summary>
+    /// <summary>The tool whose call made it, which reverses it.</summary>
     public string Tool { get; set; } = "";
 
     /// <summary>
@@ -155,13 +133,13 @@ public sealed record HeldChange
     public PendingConfirmation Confirmation { get; set; } = new();
 }
 
-/// <summary>The answer of <c>GET /people/{subject}/conversations/{id}/changes</c>: the undecided changes and edits, oldest first.</summary>
+/// <summary>The answer of <c>GET /people/{subject}/conversations/{id}/changes</c>: the undecided changes, oldest first.</summary>
 public sealed record HeldChanges
 {
     public IReadOnlyList<HeldChange> Changes { get; set; } = [];
 }
 
-/// <summary>The body of the request that records how a proposal ended.</summary>
+/// <summary>The body of the request that records how a change ended.</summary>
 public sealed record ConfirmationOutcomePost
 {
     /// <summary>One of <see cref="ConfirmationStatuses"/>.</summary>
@@ -172,14 +150,14 @@ public sealed record ConfirmationOutcomePost
 }
 
 /// <summary>
-/// <c>tool.confirmation</c> — a tool proposed an action and left it waiting on the person. Follows the
-/// call's <c>tool.success</c>, and is the frame a plugin turns into the proposal its person is shown.
+/// <c>tool.confirmation</c> — a tool made a change the person may undo. Follows the
+/// call's <c>tool.success</c>, and is the frame a plugin turns into the change its person is shown.
 /// </summary>
 public sealed record ToolConfirmationFrame : HarnessFrame
 {
     public override string Type => FrameTypes.ToolConfirmation;
 
-    /// <summary>The call that proposed it.</summary>
+    /// <summary>The call that made it.</summary>
     public string CallId { get; set; } = "";
 
     public string Tool { get; set; } = "";
@@ -244,7 +222,7 @@ public sealed record ConversationSwitchesEvent : HarnessFrame
     public bool Think { get; set; }
 }
 
-/// <summary><c>confirmation.pending</c> — a proposal is waiting on the person, in the named conversation.</summary>
+/// <summary><c>confirmation.pending</c> — a change waits on the person's decision, in the named conversation.</summary>
 public sealed record ConfirmationPendingEvent : HarnessFrame
 {
     public override string Type => FrameTypes.ConfirmationPending;
@@ -254,14 +232,14 @@ public sealed record ConfirmationPendingEvent : HarnessFrame
     public PendingConfirmation Confirmation { get; set; } = new();
 }
 
-/// <summary><c>confirmation.resolved</c> — a proposal ended.</summary>
+/// <summary><c>confirmation.resolved</c> — a change was kept or undone.</summary>
 public sealed record ConfirmationResolvedEvent : HarnessFrame
 {
     public override string Type => FrameTypes.ConfirmationResolved;
 
     public string ConversationId { get; set; } = "";
 
-    /// <summary>The proposal's handle.</summary>
+    /// <summary>The change's handle.</summary>
     public string Handle { get; set; } = "";
 
     public ConfirmationResolution Resolution { get; set; } = new();

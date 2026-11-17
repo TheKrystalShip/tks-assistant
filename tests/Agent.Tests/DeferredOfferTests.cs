@@ -56,21 +56,21 @@ public sealed class DeferredOfferTests
     {
         var nudge = DeferredOffer.NudgeFor("Would you like me to restart");
 
-        nudge.Should().Contain("\"Would you like me to restart\"").And.Contain("propose it").And.Contain("ask_question");
+        nudge.Should().Contain("\"Would you like me to restart\"").And.Contain("call the tool now").And.Contain("ask_question");
     }
 
     [Fact]
-    public void Only_an_assistant_with_offered_verbs_and_a_staged_tool_is_held_to_proposing()
+    public void Only_an_assistant_with_offered_verbs_and_a_tool_that_acts_is_held_to_acting()
     {
         var guards = new ProfileGuards
         {
             FabricatedFigures = false,
             ActionClaims = new ActionClaimGuard { CompletedVerbs = ["stopped"], OfferedVerbs = ["stop"] },
         };
-        var staged = TestProfile.Sample(guards: guards);
-        var readOnly = staged with { Tools = [.. staged.Tools.Where(t => t.Class != ToolClasses.Staged)] };
+        var acting = TestProfile.Sample(guards: guards);
+        var readOnly = acting with { Tools = [.. acting.Tools.Where(t => t.Class != ToolClasses.Write)] };
 
-        ProfileReplyReview.Checks(staged, "x", () => false).Select(c => c.Name).Should().Contain(ReplyChecks.DeferredOfferName);
+        ProfileReplyReview.Checks(acting, "x", () => false).Select(c => c.Name).Should().Contain(ReplyChecks.DeferredOfferName);
         ProfileReplyReview.Checks(readOnly, "x", () => false).Select(c => c.Name).Should().NotContain(ReplyChecks.DeferredOfferName);
     }
 }

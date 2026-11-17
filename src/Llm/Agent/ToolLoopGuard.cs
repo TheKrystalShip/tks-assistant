@@ -40,7 +40,7 @@ internal sealed record ToolTraits(bool Idempotent, bool Mutating, bool Repeatabl
         ? new ToolTraits(false, false, false, false)
         : new ToolTraits(
             tool.Kind is ToolKinds.Read or ToolKinds.Search or ToolKinds.Fetch,
-            tool.Kind is ToolKinds.Write or ToolKinds.Reversible or ToolKinds.Staged,
+            tool.Kind is ToolKinds.Write or ToolKinds.Reversible,
             tool.Repeatable,
             tool.FailureTolerant);
 }
@@ -53,7 +53,6 @@ internal static class ToolKinds
     public const string Fetch = "fetch";
     public const string Write = "write";
     public const string Reversible = "reversible";
-    public const string Staged = "staged";
 }
 
 /// <summary>

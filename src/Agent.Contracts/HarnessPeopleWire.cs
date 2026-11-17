@@ -188,8 +188,11 @@ public sealed record HistoryTool
 
     public long DurationMs { get; set; }
 
-    /// <summary>The action the call proposed, with how it ended once it has; absent on a call that proposed none.</summary>
+    /// <summary>The change the call made, with how it ended once it has; absent on a call that made none.</summary>
     public PendingConfirmation? Confirmation { get; set; }
+
+    /// <summary>What the call asked the person and how they answered; absent on a call that asked nobody.</summary>
+    public PermissionOutcome? Permission { get; set; }
 }
 
 /// <summary>A person's verdict on one recorded turn.</summary>

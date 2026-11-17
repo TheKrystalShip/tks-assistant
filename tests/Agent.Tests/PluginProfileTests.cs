@@ -17,7 +17,7 @@ public sealed class PluginProfileTests
               "name": "stop_server",
               "description": "Proposes stopping a server.",
               "parameters": {"type":"object","properties":{"instance":{"type":"string"}},"required":["instance"]},
-              "class": "staged",
+              "class": "write",
               "parallel": false,
               "replay": false,
               "resultLimit": 4000,
@@ -31,7 +31,7 @@ public sealed class PluginProfileTests
           "guards": {
             "fabricatedFigures": false,
             "actionClaims": {"completedVerbs":["stopped"],"offeredVerbs":["stop"],"correction":"No.","retryNotice":"Again."},
-            "perMessageLimits": {"staged": 2, "search": 3}
+            "perMessageLimits": {"write": 2, "search": 3}
           }
         }
         """;
@@ -46,7 +46,7 @@ public sealed class PluginProfileTests
         profile.PromptAppendix.Should().Be("You manage game servers.");
         var tool = profile.Tools.Should().ContainSingle().Subject;
         tool.Name.Should().Be("stop_server");
-        tool.Class.Should().Be("staged");
+        tool.Class.Should().Be("write");
         tool.Parallel.Should().BeFalse();
         tool.Replay.Should().BeFalse();
         tool.ResultLimit.Should().Be(4000);
@@ -56,7 +56,7 @@ public sealed class PluginProfileTests
         profile.Skills.Single().References["a.md"].Should().Be("Alpha");
         profile.Guards.FabricatedFigures.Should().BeFalse();
         profile.Guards.ActionClaims!.CompletedVerbs.Should().Equal("stopped");
-        profile.Guards.PerMessageLimits.Should().BeEquivalentTo(new Dictionary<string, int> { ["staged"] = 2, ["search"] = 3 });
+        profile.Guards.PerMessageLimits.Should().BeEquivalentTo(new Dictionary<string, int> { ["write"] = 2, ["search"] = 3 });
     }
 
     [Fact]
@@ -82,10 +82,10 @@ public sealed class PluginProfileTests
     }
 
     [Fact]
-    public void AStagedTool_IsNeverReplayed_WhateverItSays()
+    public void ATool_IsReplayed_OnlyWhenItSaysSo()
     {
-        TestProfile.Tool("t", ToolClasses.Staged).MayReplay.Should().BeFalse();
-        (TestProfile.Tool("t") with { Replay = false }).MayReplay.Should().BeFalse();
+        TestProfile.Tool("t").MayReplay.Should().BeTrue();
+        (TestProfile.Tool("t", ToolClasses.Write) with { Replay = false }).MayReplay.Should().BeFalse();
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class PluginProfileTests
 
         var json = profile.ToJson();
 
-        json.Should().Contain("\"promptAppendix\"").And.Contain("\"perMessageLimits\"").And.Contain("\"class\":\"staged\"");
+        json.Should().Contain("\"promptAppendix\"").And.Contain("\"perMessageLimits\"").And.Contain("\"class\":\"write\"");
         PluginProfile.FromJson(json)!.ToJson().Should().Be(json);
         PluginProfile.FromJson(json)!.ContentHash().Should().Be(profile.ContentHash());
     }
@@ -136,9 +136,9 @@ public sealed class PluginProfileTests
     public void TheHash_IsStable_AcrossPropertyOrderAndWhitespace()
     {
         var reordered = """
-            {"guards":{"perMessageLimits":{"search":3,"staged":2},"actionClaims":{"retryNotice":"Again.","correction":"No.","offeredVerbs":["stop"],"completedVerbs":["stopped"]},"fabricatedFigures":false},
+            {"guards":{"perMessageLimits":{"search":3,"write":2},"actionClaims":{"retryNotice":"Again.","correction":"No.","offeredVerbs":["stop"],"completedVerbs":["stopped"]},"fabricatedFigures":false},
              "skills":[{"references":{"a.md":"Alpha"},"body":"Steps.","description":"Backing up.","name":"backups"}],
-             "tools":[{"deferred":true,"timeoutSeconds":30,"resultLimit":4000,"replay":false,"parallel":false,"class":"staged",
+             "tools":[{"deferred":true,"timeoutSeconds":30,"resultLimit":4000,"replay":false,"parallel":false,"class":"write",
                        "parameters":{"required":["instance"],"properties":{"instance":{"type":"string"}},"type":"object"},
                        "description":"Proposes stopping a server.","name":"stop_server"}],
              "promptAppendix":"You manage game servers.","version":"2.4.0","id":"kgsm"}

@@ -71,6 +71,9 @@ internal sealed class ToolInfo
     public bool Repeatable;
     public bool FailureTolerant;
 
+    /// <summary>The tool's default permission action (<c>allow</c>, <c>ask</c>, <c>deny</c>); empty declares none.</summary>
+    public string Permission = "";
+
     public string TypeDisplay = "";
     public string ArgsDisplay = "";
     public string Namespace = "";

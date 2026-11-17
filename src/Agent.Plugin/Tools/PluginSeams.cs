@@ -54,6 +54,23 @@ public interface ITurnVerifier
 public sealed record TurnVerificationRequest(
     PluginPerson Person, string ConversationId, IReadOnlyList<VerifiedCall> Calls, string Reply, int Attempt);
 
+/// <summary>
+/// What a person may do, written as permission rules sent with each of their turns (<c>0110</c>): the plugin's
+/// authorization as the harness reads it, evaluated with the profile's rules whenever a tool asks. The plugin
+/// still checks at execution; a rule set that is wrong never widens what a person can do.
+/// </summary>
+public interface ITurnRules
+{
+    /// <summary>The rules for one turn of <paramref name="person"/>.</summary>
+    ValueTask<IReadOnlyList<PermissionRule>> RulesAsync(PluginPerson person, CancellationToken cancellationToken);
+}
+
+internal sealed class NoTurnRules : ITurnRules
+{
+    public ValueTask<IReadOnlyList<PermissionRule>> RulesAsync(PluginPerson person, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<PermissionRule>>([]);
+}
+
 /// <summary>The live state a plugin sends with each turn: blocks the model reads after the conversation.</summary>
 public interface IPluginTurnContext
 {

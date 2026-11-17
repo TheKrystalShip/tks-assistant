@@ -14,7 +14,7 @@ Several projects, one repository.
 | `src/Harness` | The application: `tks-assistant`, the central assistant service. Ahead-of-time compiled; not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
 | `TheKrystalShip.Agent.Contracts` | The wire contract between the harness and its plugins: the profile a plugin registers, the turn request, the frames of a turn's stream, the tool result a plugin posts back and the completion request, with the source-generated JSON context both sides serialize them with. The package a plugin compiles against. |
-| `TheKrystalShip.Agent.Plugin` | The framework a product is a plugin with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the source generator the package carries), guards and speech declared on the builder, the host (settings file, logging, options, `/health`, relayed routes), the profile registered and kept registered, tuning mode, staging and confirmation of the actions a tool proposes, notifications for the ones waiting on a person who has walked away, and the routes its people call, relayed to the harness. `docs/writing-a-plugin.md` is the way to write one. |
+| `TheKrystalShip.Agent.Plugin` | The framework a product is a plugin with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the source generator the package carries), guards and speech declared on the builder, the host (settings file, logging, options, `/health`, relayed routes), the profile registered and kept registered, tuning mode, a tool's asks and the person's answers, the undo of a change, notifications for the asks waiting on a person who has walked away, and the routes its people call, relayed to the harness. `docs/writing-a-plugin.md` is the way to write one. |
 | `TheKrystalShip.Agent.Plugin.Testing` | What a plugin tests itself with: a tool run with arguments as a model writes them and a stand-in principal, replay of the HTTP a plugin's tools make upstream, and the behavioural suite runner (cases as data, run against a live harness, reporting pass rate, tool choice and turn latency). |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, memory tools and the command catalog. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
@@ -26,11 +26,11 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 Two contracts:
 
 - **`docs/harness-protocol.md`** is the contract between a plugin and the harness: authentication,
-  profiles, turns, the frames of a turn's stream, tool calls, proposals, replay and cancellation, and
-  the per-person event stream.
+  profiles, turns, the frames of a turn's stream, tool calls, permission and asks, changes, replay and
+  cancellation, and the per-person event stream.
 - **`docs/wire-contract.md`** is the contract every plugin serves to a browser or bot: the turn stream
-  and its reattach, conversations, memory, commands and the tool catalog, confirmation of proposed
-  actions, notifications and the event stream. `TheKrystalShip.Agent.Plugin` serves it. A product's own
+  and its reattach, conversations, memory, commands and the tool catalog, answering an ask and the saved
+  approvals, keeping or undoing a change, notifications and the event stream. `TheKrystalShip.Agent.Plugin` serves it. A product's own
   additions are documented by that product.
 
 ## Deploying
@@ -317,10 +317,9 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
   in each.
 - **`DeferredLook`** — a reply that stops on a promise or an offer to look something up, when the
   assistant has the tools to look. Sent back up to twice to make the calls; never corrected.
-- **`DeferredOffer`** — a reply that offers an action instead of proposing it, on a turn that acted on
-  nothing, in the host's own offered verbs. Sent back to propose it, drop the offer, or ask.
-- **`PendingConfirmationNote`** — the opposite error: an action is waiting on a person and the reply
-  never says so.
+- **`DeferredOffer`** — a reply that offers an action instead of calling the tool for it, on a turn that
+  acted on nothing, in the host's own offered verbs. Sent back to call the tool (an action that needs the
+  person's approval asks them), drop the offer, or ask.
 
 `ReplyGuard.Review` gives each check one second attempt, taking the rejected reply back, and then a
 correction appended to the reply (none for the two deferred checks, whose second reply stands), asking
@@ -355,9 +354,9 @@ field optional but the names:
   "tools": [
     {
       "name": "stop_server",
-      "description": "Proposes stopping a server.",
+      "description": "Stops a server, once the person allows it.",
       "parameters": { "type": "object", "properties": { "instance": { "type": "string" } }, "required": ["instance"] },
-      "class": "staged",
+      "class": "write",
       "title": "Stop {instance}",
       "parallel": false,
       "replay": false,
@@ -369,6 +368,7 @@ field optional but the names:
   ],
   "steps": 40,
   "budgetWarningRatio": 0.75,
+  "permissions": [ { "permission": "stop_server", "pattern": "*", "action": "ask" } ],
   "skills": [
     { "name": "backups", "description": "How backups are taken and restored.", "body": "...", "references": { "restore.md": "..." } }
   ],
@@ -376,7 +376,7 @@ field optional but the names:
     "fabricatedFigures": true,
     "actionClaims": { "completedVerbs": ["stopped", "backed up"], "offeredVerbs": ["stop", "back up"] },
     "claims": [ { "name": "servers", "pattern": "server (?<name>[a-z]+) is", "group": "name", "against": "toolResultsAndContext" } ],
-    "perMessageLimits": { "staged": 3, "search": 4, "fetch": 2 }
+    "perMessageLimits": { "write": 3, "search": 4, "fetch": 2 }
   }
 }
 ```
@@ -412,16 +412,21 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
 - **The turns.** One at a time per conversation, each with a numbered, bounded log that a plugin
   reattaches to and replays, and tool calls sent to the plugin as frames on the turn's own stream.
 - **The reply guards.** The per-message gate and the figures and action-claim checks, driven by the
-  profile's data, and the note a reply is given when its turn left a proposal waiting on the person
-  and it does not say so.
-- **Proposals, recorded and never held.** A staged tool's result carries a descriptor of the action the
-  plugin is holding for the person. The harness stores it with the recorded call, sends it on the turn's
-  stream, and records how it ended when the plugin says so (confirmed with its result, declined,
-  expired, failed), so a transcript shows what became of every proposal. It never holds or evaluates
-  the action.
+  profile's data.
+- **Permission, after OpenCode** (kgsm-docs decisions 0110 and 0114). Rules of a permission, a pattern and
+  an action, from the profile, the plugin's rules for the person, the person's saved approvals and, for a
+  turn nobody is attached to, the unattended set: deny first, then the last match, and no match asks. A
+  running call asks on `POST /turns/{turnId}/tools/{callId}/permission`; an ask the rules leave to the person
+  is sent as `permission.asked`, the call waits with its timeout stopped, and the person's `once`, `always`
+  (saved in `permission_approvals`) or `reject` reaches the call as `permission.replied`. The model reads
+  OpenCode's words for a denial and a rejection, and a rejection without feedback ends the turn.
+- **Changes, recorded and never reversed here.** A reversible tool's result carries a descriptor of a change
+  the person may undo and the plugin's payload for undoing it. The harness stores it with the recorded call,
+  sends it on the turn's stream, serves the undecided ones back to the plugin, and records how it ended
+  (kept, undone, failed), so a transcript shows what became of every change.
 - **Event streams per person.** A numbered, bounded, replayable log of each person's conversation-level
-  changes (started, updated, deleted, switches, a proposal waiting or settled), which a plugin relays
-  so one person's surfaces stay in step.
+  changes (started, updated, deleted, switches, a change made or settled, an ask waiting or answered), which
+  a plugin relays so one person's surfaces stay in step.
 - **Conversations** in the SQLite file `Conversation:DatabasePath` names, filed under the plugin and
   the person (the tks-auth subject a plugin names), so a plugin lists, reads, hides, rates and compacts
   its people's conversations by subject.
@@ -452,8 +457,8 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
   service unit; `Images:Enabled`). The `generate_image` tool draws one picture from a prompt, a preset, an
   aspect and a seed, the `view_image` tool shows the model a picture it drew, and the person's form submits the
   same job on `POST /people/{subject}/images`. A picture is kept with its conversation, undecided until the
-  person keeps or discards it, and an undecided one is removed after `Images:UndecidedRetention`. A turn carries
-  the `images` capability only for a person the plugin vouches for, and the harness refuses the tool without it.
+  person keeps or discards it, and an undecided one is removed after `Images:UndecidedRetention`. The tool is
+  offered only to a turn whose rules allow `generate_image`, which the plugin sends for a person it vouches for.
   Progress is `image.*` frames. `docs/harness-protocol.md` §13.
 - **Metering.** A `step.ended` frame closes every model request with its prompt, cached and
   completion tokens, accumulated per plugin; `GET /status` reports the backend, the slots, each
@@ -513,20 +518,17 @@ analyzer warning.
   own principal object), the conversation, `ReportProgressAsync` and a cancellation token that fires
   when the turn is cancelled. A tool answers `PluginToolResult` (`Text` for the model, `Card` for the
   person's surface, `IsError`, `Terminate`). A tool that throws becomes an error result naming it.
-- **Its staged tools**: a tool whose catalog class is `staged` acts by proposing, with
-  `return context.Stage(verb, subject, summary, run => ...)`. The closure is the action; it runs only
-  if the person confirms, once, and gets a `StagedRun` carrying the person who confirmed (their
-  principal as the plugin resolved it at that moment, so a grant removed since is gone; typed on a tool built
-  on `AssistantTool`), `ReportProgressAsync` and the staging person. It answers `StagedResult.Ok(text)` or
-  `StagedResult.Fail(text)`, or throws a `ToolRefusal`, which ends it as a failure with its message. A tool that
-  cannot be run by a push notification's button, because it needs a credential only the person's session
-  holds, says `runsFromNotification: false`.
-- **Its reversible tools**: a tool whose catalog class is `reversible` answers an edit
-  (`context.Edited(...)`, not written until the person keeps it) or a change (`context.Changed(...)`, done
-  at once and reversed if the person undoes it), each with its `edits` the person sees as a diff and a
-  payload the harness keeps with the conversation. The tool implements `IChangeTool`: `WriteAsync` writes a
-  kept edit and `ReverseAsync` reverses an undone change, from that payload, after a restart too. Nothing
-  expires.
+- **Its asks**: a tool that acts asks first, `await context.AskAsync(new PermissionAsk { Title, Summary,
+  Patterns, Edits })`, as an OpenCode tool calls `ctx.ask`. It returns once the rules or the person decide,
+  with the person the call goes on as (the one who answered, as the plugin resolved them from the session
+  their answer carried); a denial or a rejection throws `PermissionRefusal`. A tool's default rule is its
+  attribute's `Permission`; `ITurnRules` (`AddTurnRules<T>()`) writes what the person may do as rules sent
+  with each turn, and `.Unattended(...)` declares the unattended set. An ask that a push's button may not
+  answer, because the action needs a credential only the person's session holds, says `Notification = false`.
+- **Its reversible tools**: a tool whose catalog class is `reversible` makes a change at once and answers
+  `context.Changed(...)`, with its `edits` the person sees as a diff and a payload the harness keeps with the
+  conversation. The tool implements `IChangeTool`: `ReverseAsync` reverses an undone change from that payload,
+  after a restart too, getting a `ChangeRun` with the person who undid it. Nothing expires.
 - **Its sign-in**: `AddTksAuthPeople(...)` for a product on the organization's identity provider (one
   setup, one `TksPrincipal`, `401`, `403` and `502` fixed; `docs/writing-a-plugin.md`), or its own
   `IPluginPeople.ResolveAsync(HttpContext)` returning the subject, display name and the principal, or null
@@ -540,7 +542,7 @@ builder.Services.AddSingleton<NoteBook>();
 builder.Services.AddAssistantPlugin(builder.Configuration)   // Assistant:PluginId, HarnessAddress, PluginKey, Directory, DataDirectory
     .AddTool<AddNote>()
     .AddTool<ListNotes>()
-    .AddTool<ClearNotes>()                                   // a staged tool
+    .AddTool<ClearNotes>()                                   // a tool that asks
     .AddTurnContext<NotebookContext>()
     .AddPeople<SessionPeople>();
 
@@ -563,28 +565,30 @@ app.Run();
   log, so a person who leaves or reconnects interrupts nothing and is replayed what they missed.
 - **Runs a call at most once per process, and only while the harness lists it as pending.** A replayed
   backlog (a reattach, or a message id retried after the plugin restarted) never repeats an answered
-  call. When the harness cannot say what is pending, a tool declared `replay: false` (a staged tool) is
-  refused with an error result and never runs without that confirmation; other tools run.
-- **Holds what a tool staged.** A proposal is a held action: a 32-hex handle from a cryptographic
-  source, bound to the person it was staged for, single-use, expiring (`ConfirmationLifetime`, 10
-  minutes), in memory. The tool's result carries a descriptor (`handle`, `verb`, `subject`, `target`,
-  `summary`, `expiresAt`) which the harness records; if the harness refuses it, nothing is left to
-  redeem. A lapsed proposal is recorded as expired by a sweep (`ConfirmationSweepInterval`).
-- **Confirms.** `POST /confirm { handle, decision }`: only the person it was staged for may redeem it
-  (`403` otherwise, and the handle stands), a second press is `409`, a lapsed one `410`. A confirmation
-  runs the closure once with its progress streamed to the caller, under the plugin's lifetime so a
-  caller that leaves does not stop it, and records the ending at the harness.
-- **Notifies.** Through `TheKrystalShip.Notifications`: a proposal whose person has no stream open is
-  recorded as a row of the `proposal` kind in their notification history (and pushed to their devices),
-  and the row is rewritten as the proposal settles. The history, the push subscriptions and the VAPID
+  call. When the harness cannot say what is pending, a tool declared `replay: false` (a tool that acts) is
+  refused with an error result and never runs twice; other tools run.
+- **Asks and answers.** A tool's ask is posted to the harness and, when the person is asked, waits for the
+  `permission.replied` the turn's stream carries. `POST /turns/{turnId}/permissions/{requestId}` takes the
+  person's answer: only the person whose turn asked may give it, and the call goes on as them. `GET` and
+  `DELETE /permissions` are the person's saved approvals, relayed.
+- **Holds a change for its undo.** A change is a 32-hex handle from a cryptographic source, bound to the
+  person it was made for, single-use, never expiring. The tool's result carries a descriptor (`handle`,
+  `kind`, `verb`, `subject`, `target`, `summary`, `edits`) and the payload, which the harness records; a change
+  this process no longer holds is held again from the harness. `POST /confirm { handle, decision }` takes
+  `keep` or `undo`: only the person it was made for may decide (`403` otherwise, and the handle stands), and a
+  second press is `409`. An undo runs once with its progress streamed to the caller, under the plugin's
+  lifetime so a caller that leaves does not stop it, and records the ending at the harness.
+- **Notifies.** Through `TheKrystalShip.Notifications`: an ask whose person has no stream open is recorded as
+  a row of the `proposal` kind ("Actions waiting on you") in their notification history (and pushed to their
+  devices), and the row is rewritten as the ask settles. The history, the push subscriptions and the VAPID
   pair are kept in `DataDirectory`; a plugin with no `DataDirectory` has no notifications. The anonymous
-  `POST /push/actions/{handle}` redeems a button: Cancel discards, Confirm runs the action as the person
-  who staged it and pushes the outcome. Buttons post to `PublicBaseUrl` (the plugin's public address,
-  prefix included); blank sends none. Options are `Push:Enabled`, `Subject` (the VAPID contact),
+  `POST /push/actions/{handle}` redeems a button: Allow once lets the call go on as the person whose turn
+  asked, Reject rejects it. Buttons post to `PublicBaseUrl` (the plugin's public address, prefix included);
+  blank sends none. Options are `Push:Enabled`, `Subject` (the VAPID contact),
   `PresenceGraceSeconds` and `PollSeconds`. A plugin that puts its own authentication in front of the
   route group exempts `POST {prefix}/push/actions/*`.
-- **Relays the person's event stream** as `GET /events`, with the plugin's own events added (a proposal
-  that has started to run) and the plugin's presence tracking fed by every stream it holds open.
+- **Relays the person's event stream** as `GET /events`, with the plugin's own events added (an undo that has
+  started to run) and the plugin's presence tracking fed by every stream it holds open.
 - **Speaks and hears through the harness.** A turn that sets `speak` relays the harness's `audio.delta`
   frames to its client, and the plugin's `Speech(...)` declaration
   gives the profile its Kokoro voice and fixed vocabulary. `{prefix}/speech`, `/speech/wake`,
@@ -600,7 +604,7 @@ app.Run();
   plugin's `IPluginReviewAccess` admits, as bytes that are `private, immutable` and `nosniff`.
 - **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to
   `MapAssistant`: the turn (streamed or buffered) and its attachments, cancel and reattach,
-  conversations, memory, commands and the tool catalog, confirmation, push, events and speech. Each resolves its caller with `IPluginPeople`,
+  conversations, memory, commands and the tool catalog, answers, changes, push, events and speech. Each resolves its caller with `IPluginPeople`,
   acts for that person's subject and answers a refusal as `{ error, code }`. Every route of the harness
   that the harness marks for a person (it publishes them when the profile is registered) is relayed with
   no code of the plugin's: the site's path is the harness's without `/people/{subject}`, the subject is the
@@ -611,8 +615,8 @@ app.Run();
   bearer token) for anything else a plugin asks the harness, such as `CompleteAsync` for a tool that
   needs the model.
 
-`tests/Agent.Plugin.Tests` is the package's suite and holds the reference plugin (a notebook with two
-tools and a staged one, a skill and a live context block) on a test server, talking to a real
+`tests/Agent.Plugin.Tests` is the package's suite and holds the reference plugin (a notebook with a tool that
+writes, one that changes and one that asks, a skill and a live context block) on a test server, talking to a real
 in-process harness over a scripted model.
 
 The Discord half of a voice, listening in a voice channel and waking on a trigger word, is

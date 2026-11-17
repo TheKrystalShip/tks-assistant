@@ -28,11 +28,21 @@ public class NotificationTests
     private static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string json) =>
         client.PostAsync(path, new StringContent(json, Encoding.UTF8, "application/json"));
 
-    private static async Task<string> ProposeAsync(PluginFixture fx, HttpClient browser)
+    // The model calls clear_notes, the call asks, and the person walks away from the turn's stream. Returns the
+    // turn and the ask.
+    private static async Task<(string TurnId, string RequestId)> AskAndLeaveAsync(PluginFixture fx, HttpClient browser)
     {
-        fx.Scheduler.Enqueue(Steps.Call(("clear_notes", "{}")), Steps.Say("I've proposed clearing it. Confirm to go ahead."));
+        fx.Scheduler.Enqueue(Steps.Call(("clear_notes", "{}")), Steps.Say("Your notebook is clear."));
         await using var stream = await fx.TurnAsync(browser, "clear my notes");
-        return (await stream.ReadToEndAsync()).Single(f => f.Event == "proposal").Str("handle")!;
+        var (started, _) = await stream.UntilAsync("turn.started");
+        var (asked, _) = await stream.UntilAsync("permission.asked");
+        return (started.Str("turnId")!, asked.Str("requestId")!);
+    }
+
+    private static async Task WhenGoneAsync(PluginFixture fx)
+    {
+        var presence = fx.PluginServices.GetRequiredService<PluginPresence>();
+        await Eventually.Holds(() => !presence.PresentWithin("u1", TimeSpan.Zero));
     }
 
     private static async Task<JsonElement> RowAsync(HttpClient browser, string? detailStartsWith = null)
@@ -64,16 +74,17 @@ public class NotificationTests
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
     }
 
-    private static Task<HttpResponseMessage> ConfirmInChatAsync(HttpClient browser, string handle) =>
-        PostAsync(browser, "/assistant/confirm", JsonSerializer.Serialize(new { handle, decision = "confirm" }));
+    private static Task<HttpResponseMessage> AllowInChatAsync(HttpClient browser, string turnId, string requestId) =>
+        PostAsync(browser, $"/assistant/turns/{turnId}/permissions/{requestId}", JsonSerializer.Serialize(new { reply = "once" }));
 
     [Fact]
-    public async Task A_proposal_waiting_on_a_person_who_left_is_recorded_once_even_with_no_device()
+    public async Task An_ask_waiting_on_a_person_who_left_is_recorded_once_even_with_no_device()
     {
         await using var fx = await new PluginFixture(services: WithPush(new RecordingPushService())).StartAsync();
         using var browser = fx.Browser();
-        var handle = await ProposeAsync(fx, browser);
-        var worker = fx.PluginServices.GetRequiredService<ConfirmationPushWorker>();
+        await AskAndLeaveAsync(fx, browser);
+        await WhenGoneAsync(fx);
+        var worker = fx.PluginServices.GetRequiredService<AskPushWorker>();
 
         await worker.SweepAsync(CancellationToken.None);
         await worker.SweepAsync(CancellationToken.None);
@@ -83,9 +94,8 @@ public class NotificationTests
         var row = page.GetProperty("items")[0];
         row.GetProperty("kind").GetString().Should().Be("proposal");
         row.GetProperty("text").GetString().Should().Be("Clear the notebook?");
-        row.GetProperty("detail").GetString().Should().StartWith("Waiting on you").And.Contain("about 10 minutes");
+        row.GetProperty("detail").GetString().Should().Be("Waiting on you · Delete every note in the notebook.");
         row.GetProperty("data").GetProperty("conversationId").GetString().Should().Be("c1");
-        handle.Should().NotBeNullOrEmpty();
     }
 
     [Fact]
@@ -93,17 +103,16 @@ public class NotificationTests
     {
         await using var fx = await new PluginFixture(services: WithPush(new RecordingPushService())).StartAsync();
         using var browser = fx.Browser();
-        var worker = fx.PluginServices.GetRequiredService<ConfirmationPushWorker>();
-        var presence = fx.PluginServices.GetRequiredService<PluginPresence>();
+        var worker = fx.PluginServices.GetRequiredService<AskPushWorker>();
 
         var watching = await BrowserSse.OpenAsync(fx.Browser(), new HttpRequestMessage(HttpMethod.Get, "/assistant/events"));
-        await ProposeAsync(fx, browser);
+        await AskAndLeaveAsync(fx, browser);
         await worker.SweepAsync(CancellationToken.None);
         JsonDocument.Parse(await browser.GetStringAsync("/assistant/notifications")).RootElement
             .GetProperty("items").GetArrayLength().Should().Be(0);
 
         await watching.DisposeAsync();
-        await Eventually.Holds(() => !presence.PresentWithin("u1", TimeSpan.Zero));
+        await WhenGoneAsync(fx);
         await worker.SweepAsync(CancellationToken.None);
 
         JsonDocument.Parse(await browser.GetStringAsync("/assistant/notifications")).RootElement
@@ -111,7 +120,7 @@ public class NotificationTests
     }
 
     [Fact]
-    public async Task Confirm_on_a_notification_runs_the_action_and_the_outcome_replaces_the_question()
+    public async Task Allow_once_on_a_notification_lets_the_call_go_on_and_rewrites_the_row()
     {
         var push = new RecordingPushService();
         await using var fx = await new PluginFixture(services: WithPush(push)).StartAsync();
@@ -120,32 +129,30 @@ public class NotificationTests
         using var device = new TestBrowser();
         using var browser = fx.Browser();
         await PostAsync(browser, "/assistant/push/subscribe", device.SubscribeBody());
-        await ProposeAsync(fx, browser);
-        await fx.PluginServices.GetRequiredService<ConfirmationPushWorker>().SweepAsync(CancellationToken.None);
+        await AskAndLeaveAsync(fx, browser);
+        await WhenGoneAsync(fx);
+        await fx.PluginServices.GetRequiredService<AskPushWorker>().SweepAsync(CancellationToken.None);
         await Eventually.Holds(() => push.Sent.Count > 0);
         var question = device.Read(push.Sent.ToArray()[0].Body);
         question.GetProperty("title").GetString().Should().Be("The assistant");
         question.GetProperty("body").GetString().Should().StartWith("Clear the notebook?");
 
-        var answer = await TapAsync(fx, HandleOf(question, "confirm"));
+        var answer = await TapAsync(fx, HandleOf(question, "once"));
 
         answer.GetProperty("ok").GetBoolean().Should().BeTrue();
-        answer.GetProperty("message").GetString().Should().Be("Confirmed — running the clear now. I'll let you know how it goes.");
-        var row = await RowAsync(browser, "Confirmed from the notification");
-        row.GetProperty("detail").GetString().Should().Be("Confirmed from the notification · Cleared 2 notes.");
-        await Eventually.Holds(() => push.Sent.Count > 1);
-        device.Read(push.Sent.ToArray()[1].Body).GetProperty("tag").GetString()
-            .Should().Be(question.GetProperty("tag").GetString(), "the outcome replaces the question on the shade");
-        fx.Notes.Of("u1").Should().BeEmpty();
+        answer.GetProperty("message").GetString().Should().Be("Allowed — the assistant goes on now.");
+        await Eventually.Holds(() => fx.Notes.Of("u1").Count == 0, "the call went on and cleared the notebook");
+        (await RowAsync(browser, "Allowed")).GetProperty("detail").GetString().Should().Be("Allowed from the notification");
+        push.Sent.Should().ContainSingle("only the question is pushed");
 
         // Single-use, and taking one button took both.
-        (await TapAsync(fx, HandleOf(question, "confirm"))).GetProperty("ok").GetBoolean().Should().BeFalse();
-        (await TapAsync(fx, HandleOf(question, "cancel"))).GetProperty("message").GetString()
+        (await TapAsync(fx, HandleOf(question, "once"))).GetProperty("ok").GetBoolean().Should().BeFalse();
+        (await TapAsync(fx, HandleOf(question, "reject"))).GetProperty("message").GetString()
             .Should().Be("That notification is no longer valid.");
     }
 
     [Fact]
-    public async Task Cancel_on_a_notification_declines_and_says_so_without_a_second_push()
+    public async Task Reject_on_a_notification_rejects_the_ask_and_says_so()
     {
         var push = new RecordingPushService();
         await using var fx = await new PluginFixture(services: WithPush(push)).StartAsync();
@@ -153,21 +160,21 @@ public class NotificationTests
         using var device = new TestBrowser();
         using var browser = fx.Browser();
         await PostAsync(browser, "/assistant/push/subscribe", device.SubscribeBody());
-        await ProposeAsync(fx, browser);
-        await fx.PluginServices.GetRequiredService<ConfirmationPushWorker>().SweepAsync(CancellationToken.None);
+        await AskAndLeaveAsync(fx, browser);
+        await WhenGoneAsync(fx);
+        await fx.PluginServices.GetRequiredService<AskPushWorker>().SweepAsync(CancellationToken.None);
         await Eventually.Holds(() => push.Sent.Count > 0);
         var question = device.Read(push.Sent.ToArray()[0].Body);
 
-        var answer = await TapAsync(fx, HandleOf(question, "cancel"));
+        var answer = await TapAsync(fx, HandleOf(question, "reject"));
 
-        answer.GetProperty("message").GetString().Should().Be("Cancelled.");
-        (await RowAsync(browser, "Declined")).GetProperty("detail").GetString().Should().Be("Declined");
-        push.Sent.Should().ContainSingle();
+        answer.GetProperty("message").GetString().Should().Be("Rejected.");
+        (await RowAsync(browser, "Rejected")).GetProperty("detail").GetString().Should().Be("Rejected from the notification");
         fx.Notes.Of("u1").Should().HaveCount(1);
     }
 
     [Fact]
-    public async Task Confirming_in_the_chat_rewrites_the_row_and_voids_the_buttons()
+    public async Task Answering_in_the_chat_rewrites_the_row_and_voids_the_buttons()
     {
         var push = new RecordingPushService();
         await using var fx = await new PluginFixture(services: WithPush(push)).StartAsync();
@@ -175,16 +182,16 @@ public class NotificationTests
         using var device = new TestBrowser();
         using var browser = fx.Browser();
         await PostAsync(browser, "/assistant/push/subscribe", device.SubscribeBody());
-        var handle = await ProposeAsync(fx, browser);
-        await fx.PluginServices.GetRequiredService<ConfirmationPushWorker>().SweepAsync(CancellationToken.None);
+        var (turnId, requestId) = await AskAndLeaveAsync(fx, browser);
+        await WhenGoneAsync(fx);
+        await fx.PluginServices.GetRequiredService<AskPushWorker>().SweepAsync(CancellationToken.None);
         await Eventually.Holds(() => push.Sent.Count > 0);
         var question = device.Read(push.Sent.ToArray()[0].Body);
 
-        (await ConfirmInChatAsync(browser, handle)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await AllowInChatAsync(browser, turnId, requestId)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        (await RowAsync(browser, "Confirmed")).GetProperty("detail").GetString().Should().Be("Confirmed · Cleared 1 notes.");
-        (await TapAsync(fx, HandleOf(question, "confirm"))).GetProperty("ok").GetBoolean().Should().BeFalse();
-        push.Sent.Should().ContainSingle("only an outcome confirmed from the notification is pushed");
+        (await RowAsync(browser, "Allowed")).GetProperty("detail").GetString().Should().Be("Allowed");
+        (await TapAsync(fx, HandleOf(question, "once"))).GetProperty("ok").GetBoolean().Should().BeFalse();
     }
 
     [Fact]

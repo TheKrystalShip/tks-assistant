@@ -255,9 +255,9 @@ internal static class ConversationEndpoints
             AgentContractsJsonContext.Default.ConversationHistory);
     }
 
-    // The plugin's own read of what waits on the person: the changes and edits of the conversation nobody
-    // decided, oldest first, with the payloads the history leaves out. It is how a plugin writes an edit
-    // or reverses a change it no longer holds in memory, and how it shows the model its edits in place.
+    // The plugin's own read of what waits on the person: the changes of the conversation nobody decided,
+    // oldest first, with the payloads the history leaves out. It is how a plugin reverses a change it no
+    // longer holds in memory.
     private static async Task<IResult> ChangesAsync(
         string subject,
         string id,
@@ -493,7 +493,8 @@ internal static class ConversationEndpoints
                 Card = call.Card,
                 IsError = call.IsError,
                 DurationMs = call.DurationMs,
-                Confirmation = ConfirmationOf(call.Pending, now),
+                Confirmation = ConfirmationOf(call.Pending),
+                Permission = PermissionOf(call.Permission),
             }),
         ],
         Usage = TurnManager.UsageOf(turn.Usage),
@@ -504,13 +505,9 @@ internal static class ConversationEndpoints
         },
     };
 
-    /// <summary>
-    /// The wire form of a recorded proposal, with how it ended when it has. A proposal nobody recorded an
-    /// ending for whose <c>expiresAt</c> is past reads as expired (a plugin that restarted holds none of
-    /// its proposals and cannot say), ended at its expiry and with no result.
-    /// </summary>
+    /// <summary>The wire form of a recorded change, with how it ended when it has.</summary>
     internal static Agent.Contracts.PendingConfirmation? ConfirmationOf(
-        Llm.Models.PendingConfirmation? pending, DateTimeOffset? now = null, bool includePayload = false) =>
+        Llm.Models.PendingConfirmation? pending, bool includePayload = false) =>
         pending is null
             ? null
             : new Agent.Contracts.PendingConfirmation
@@ -526,13 +523,30 @@ internal static class ConversationEndpoints
                 Summary = pending.Summary,
                 ExpiresAt = pending.ExpiresAt,
                 Payload = includePayload ? pending.Payload : null,
-                // A proposal nobody recorded an ending for, past its expiry, lapsed. A change or edit never
-                // expires: it waits for the person however long they take.
                 Resolution = pending.Resolution is { } r
                     ? new Agent.Contracts.ConfirmationResolution { Status = r.Status, Result = r.Result, At = r.At }
-                    : !pending.IsChange && now is { } at && pending.ExpiresAt <= at
-                        ? new Agent.Contracts.ConfirmationResolution { Status = ConfirmationStatuses.Expired, At = pending.ExpiresAt }
+                    : null,
+            };
+
+    /// <summary>The wire form of what a recorded call asked the person and how they answered.</summary>
+    internal static PermissionOutcome? PermissionOf(Llm.Models.ToolPermission? asked) =>
+        asked is null
+            ? null
+            : new PermissionOutcome
+            {
+                Request = new PermissionRequest
+                {
+                    RequestId = asked.RequestId,
+                    Permission = asked.Permission,
+                    Patterns = asked.Patterns,
+                    Title = asked.Title,
+                    Summary = asked.Summary,
+                    Edits = asked.Edits is { Count: > 0 } edits
+                        ? [.. edits.Select(e => new Agent.Contracts.ChangeEdit { Path = e.Path, Before = e.Before, After = e.After, StartLine = e.StartLine })]
                         : null,
+                },
+                Reply = asked.Reply,
+                Message = asked.Message,
             };
 
     private static bool Blank(string value) => string.IsNullOrWhiteSpace(value);

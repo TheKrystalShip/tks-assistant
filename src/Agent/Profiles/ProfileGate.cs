@@ -11,7 +11,7 @@ namespace TheKrystalShip.Agent.Profiles;
 /// <remarks>
 /// <para>
 /// <b>Nothing here decides who may do what.</b> The plugin refuses a person's call at execution,
-/// naming the action they lack. The gate bounds a model that is over-eager: a dozen staged actions, a
+/// naming the action they lack. The gate bounds a model that is over-eager: a dozen changes, a
 /// search loop, a fetch of every link on a page.
 /// </para>
 /// <para>
@@ -42,11 +42,10 @@ public sealed class ProfileGate
     public Func<LlmToolCall, ToolGate> Gate => Evaluate;
 
     /// <summary>
-    /// Whether a call of the turn acted: a staged, reversible or write tool that succeeded and left a
-    /// proposal, an edit or a change waiting on the person, or a write tool that succeeded. Read by the
-    /// unbacked-action check, which speaks only on a turn that acted on nothing. A call that failed, or that
-    /// answered without proposing or changing anything, acted on nothing, and a reply claiming it did is
-    /// the false claim the check exists for.
+    /// Whether a call of the turn acted: a write tool that succeeded, or a reversible tool that succeeded and
+    /// left a change the person may undo. Read by the unbacked-action check, which speaks only on a turn that
+    /// acted on nothing. A call that failed, or that answered without changing anything, acted on nothing,
+    /// and a reply claiming it did is the false claim the check exists for.
     /// </summary>
     public bool Acted
     {
@@ -78,8 +77,8 @@ public sealed class ProfileGate
     }
 
     /// <summary>
-    /// Records what a call came to, as its result is read: whether it failed, and whether it left a
-    /// proposal, an edit or a change waiting on the person.
+    /// Records what a call came to, as its result is read: whether it failed, and whether it left a change
+    /// the person may undo.
     /// </summary>
     public void Observe(string tool, bool isError, bool pending)
     {
@@ -88,7 +87,7 @@ public sealed class ProfileGate
 
         bool acted = toolClass switch
         {
-            ToolClasses.Staged or ToolClasses.Reversible => pending,
+            ToolClasses.Reversible => pending,
             ToolClasses.Write => true,
             _ => false,
         };
@@ -107,7 +106,6 @@ public sealed class ProfileGate
 
     private static (string Singular, string Plural, string Way) Noun(string toolClass) => toolClass switch
     {
-        ToolClasses.Staged => ("action proposal", "action proposals", "Ask the user to do the rest separately."),
         ToolClasses.Search => ("search", "searches",
             "Answer from what you already found, or tell the user you couldn't find it."),
         ToolClasses.Fetch => ("page fetch", "page fetches",

@@ -95,7 +95,7 @@ public sealed record AgentEvent(
     // `isError` marks a call that failed or was not run (ToolOutput.IsError). `durationMs` is how long the
     // dispatch took; 0 for a call that was refused without running. `refused` marks a call the turn's gate
     // turned away: the model reads the refusal as the result, and it is not an error of the tool. `pending`
-    // is the action the call proposed and left waiting on a person (ToolOutput.Pending). `outcome` is the
+    // is the change the call made that the person may undo (ToolOutput.Pending). `outcome` is the
     // line a surface shows beside the call (ToolOutput.Outcome). `arguments` are the arguments the call was
     // made with.
     public static AgentEvent ToolResult(

@@ -28,6 +28,7 @@ internal sealed class AssistantRelay(
     IPluginTurnContext turnContext,
     ConfirmationBook confirmationBook,
     ConfirmationService confirmations,
+    PluginAsks asks,
     PluginPresence presence,
     PluginEventHub hub,
     PluginSpeech speech,
@@ -56,6 +57,7 @@ internal sealed class AssistantRelay(
         Route(group, "GET", "/turns/{turnId}/events", EventsAsync);
 
         Route(group, "POST", "/confirm", ConfirmAsync);
+        Route(group, "POST", "/turns/{turnId}/permissions/{requestId}", ReplyPermissionAsync);
         Route(group, "GET", "/events", PersonEventsAsync);
 
         MapNotificationRoutes(group);
@@ -300,7 +302,7 @@ internal sealed class AssistantRelay(
 
     private async Task StreamAsync(HttpContext http, ActiveTurn turn, long after)
     {
-        // The stream shows the person every frame, a proposal included, for as long as it is open.
+        // The stream shows the person every frame, an ask included, for as long as it is open.
         using var present = presence.Enter(turn.Person.Subject);
         HarnessFrameStream stream;
         try
@@ -346,7 +348,53 @@ internal sealed class AssistantRelay(
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
-    // ---- confirmation -------------------------------------------------------------------------
+    // ---- asks ---------------------------------------------------------------------------------
+
+    // The person's answer to an ask of one of their turns. The plugin notes who answered, resolved from the
+    // session this request carries, before it relays the answer, so the waiting call goes on as them.
+    private async Task ReplyPermissionAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var turnId = (string?)http.Request.RouteValues["turnId"] ?? "";
+        var requestId = (string?)http.Request.RouteValues["requestId"] ?? "";
+        var body = await ReadAsync(http, BrowserWireJsonContext.Default.PermissionReplyBody);
+        var reply = body?.Reply?.Trim().ToLowerInvariant();
+        if (reply is null || !PermissionReplies.All.Contains(reply))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                "An answer is required: once, always or reject.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        if (turns.Find(turnId, person.Subject) is null || !asks.Answering(requestId, person, fromNotification: false))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status404NotFound, "Nothing of yours waits on that answer.", HarnessErrors.PermissionUnknown);
+            return;
+        }
+
+        try
+        {
+            await harness.ReplyPermissionAsync(
+                person.Subject, turnId, requestId,
+                new PermissionReplyPost { Reply = reply, Message = string.IsNullOrWhiteSpace(body!.Message) ? null : body.Message.Trim() },
+                http.RequestAborted);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+            return;
+        }
+
+        asks.Answered(requestId, reply);
+
+        http.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    // ---- changes ------------------------------------------------------------------------------
 
     private async Task ConfirmAsync(HttpContext http)
     {
@@ -355,32 +403,21 @@ internal sealed class AssistantRelay(
 
         var body = await ReadAsync(http, BrowserWireJsonContext.Default.ConfirmBody);
         var decision = body?.Decision?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(body?.Handle) || decision is not ("confirm" or "decline" or "keep" or "undo"))
+        if (string.IsNullOrWhiteSpace(body?.Handle) || decision is not ("keep" or "undo"))
         {
             await Refusals.WriteAsync(
                 http.Response, StatusCodes.Status400BadRequest,
-                "A handle and a decision are required: confirm or decline for a proposal, keep or undo for a change.", HarnessErrors.BadRequest);
+                "A handle and a decision are required: keep or undo.", HarnessErrors.BadRequest);
             return;
         }
 
-        // A change or edit waits however long the person takes, so the plugin may have restarted since it was
-        // made: the harness keeps it with the conversation, and it is held again from there.
-        var peeked = confirmationBook.Peek(body.Handle)
-            ?? (string.IsNullOrWhiteSpace(body.ConversationId) ? null : await RestoreAsync(person, body.ConversationId, body.Handle, http.RequestAborted));
+        // A change waits however long the person takes, so the plugin may have restarted since it was made: the
+        // harness keeps it with the conversation, and it is held again from there.
+        if (confirmationBook.Peek(body.Handle) is null && !string.IsNullOrWhiteSpace(body.ConversationId))
+            await RestoreAsync(person, body.ConversationId, body.Handle, http.RequestAborted);
 
-        // A proposal is confirmed or declined, and a change or an edit kept or undone. A decision of the other
-        // kind is refused before anything is taken, so the entry is still there for the right one.
-        if (peeked is not null && peeked.IsChange != (decision is "keep" or "undo"))
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest,
-                peeked.IsChange ? "That is a change: keep it or undo it." : "That is a proposal: confirm it or decline it.",
-                HarnessErrors.BadRequest);
-            return;
-        }
-
-        // Only the person it was staged for can redeem it, and a handle presented by anybody else is left
-        // standing: consuming it would let a wrong guess destroy an action somebody is about to approve.
+        // Only the person it was made for can decide, and a handle presented by anybody else is left standing:
+        // consuming it would let a wrong guess decide a change somebody is about to undo.
         var claim = confirmationBook.Claim(body.Handle, person.Subject, out var action);
         switch (claim)
         {
@@ -388,55 +425,46 @@ internal sealed class AssistantRelay(
                 await Refusals.WriteAsync(http.Response, StatusCodes.Status404NotFound, "There is nothing waiting under that handle.", "confirmation-unknown");
                 return;
             case ClaimOutcome.NotYours:
-                await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "That action is waiting on somebody else.", "forbidden");
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "That change is waiting on somebody else.", "forbidden");
                 return;
             case ClaimOutcome.Handled:
-                await Refusals.WriteAsync(http.Response, StatusCodes.Status409Conflict, "That action has already been decided.", "confirmation-handled");
-                return;
-            case ClaimOutcome.Expired:
-                await confirmations.ExpireAsync(action!);
-                await Refusals.WriteAsync(http.Response, StatusCodes.Status410Gone, "That action expired before anybody decided.", "confirmation-expired");
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status409Conflict, "That change has already been decided.", "confirmation-handled");
                 return;
         }
 
-        // Declining a proposal, keeping a change and undoing an edit run nothing; the rest run the held code.
-        if (!action!.Runs(decision))
+        // Keeping runs nothing; undoing runs the held code.
+        if (decision == "keep")
         {
-            await confirmations.DeclineAsync(action);
-            var declined = new ConfirmResultWire
+            await confirmations.KeepAsync(action!);
+            var kept = new ConfirmResultWire
             {
-                Handle = action.Handle,
+                Handle = action!.Handle,
                 Decision = decision,
-                Status = action.SettledWithoutRunning,
+                Status = ConfirmationStatuses.Kept,
                 Success = true,
-                Text = action.Kind switch
-                {
-                    ConfirmationKinds.Change => "Kept.",
-                    ConfirmationKinds.Edit => "Discarded; nothing was written.",
-                    _ => "Cancelled.",
-                },
+                Text = "Kept.",
             };
             if (WantsStream(http))
             {
                 await BrowserStream.StartAsync(http);
-                await BrowserStream.WriteFrameAsync(http.Response, declined, http.RequestAborted);
+                await BrowserStream.WriteFrameAsync(http.Response, kept, http.RequestAborted);
             }
             else
-                await WriteJsonAsync(http.Response, StatusCodes.Status200OK, declined, BrowserWireJsonContext.Default.ConfirmResultWire);
+                await WriteJsonAsync(http.Response, StatusCodes.Status200OK, kept, BrowserWireJsonContext.Default.ConfirmResultWire);
             return;
         }
 
-        // Every confirmation streams when asked to, because an action can be slow and silent and buffered
-        // into one response that silence is what an idle-connection reaper drops. Everything that can
-        // refuse is decided above, so a stale handle is a plain 4xx and never a 200 with a failure inside.
+        // An undo streams when asked to, because it can be slow and silent and buffered into one response that
+        // silence is what an idle-connection reaper drops. Everything that can refuse is decided above, so a
+        // stale handle is a plain 4xx and never a 200 with a failure inside.
         if (WantsStream(http))
-            await StreamConfirmAsync(http, action!, person);
+            await StreamUndoAsync(http, action!, person);
         else
-            await WriteConfirmedAsync(http, action!, await confirmations.ConfirmAsync(action!, person, fromNotification: false, progress: null));
+            await WriteUndoneAsync(http, action!, await confirmations.UndoAsync(action!, person, progress: null));
     }
 
-    // A change or edit of the person's conversation that the harness keeps and this plugin no longer holds,
-    // held again with the code its tool writes or reverses it with; null when there is none or no tool for it.
+    // A change of the person's conversation that the harness keeps and this plugin no longer holds, held again
+    // with the code its tool reverses it with; null when there is none or no tool for it.
     private async Task<HeldAction?> RestoreAsync(PluginPerson person, string conversationId, string handle, CancellationToken cancellationToken)
     {
         HeldChanges held;
@@ -455,17 +483,14 @@ internal sealed class AssistantRelay(
             return null;
 
         var payload = change.Confirmation.Payload ?? default;
-        Func<StagedRun, Task<StagedResult>> execute = change.Confirmation.Kind == ConfirmationKinds.Edit
-            ? run => tool.WriteAsync(payload, run)
-            : run => tool.ReverseAsync(payload, run);
-        return confirmationBook.Restore(person, conversationId, tool.Name, change.Confirmation, execute);
+        return confirmationBook.Restore(person, conversationId, tool.Name, change.Confirmation, run => tool.ReverseAsync(payload, run));
     }
 
-    private async Task StreamConfirmAsync(HttpContext http, HeldAction action, PluginPerson person)
+    private async Task StreamUndoAsync(HttpContext http, HeldAction action, PluginPerson person)
     {
         var ct = http.RequestAborted;
         var steps = Channel.CreateUnbounded<string>();
-        var work = confirmations.ConfirmAsync(action, person, fromNotification: false, text => steps.Writer.WriteAsync(text).AsTask());
+        var work = confirmations.UndoAsync(action, person, text => steps.Writer.WriteAsync(text).AsTask());
         _ = work.ContinueWith(_ => steps.Writer.TryComplete(), TaskScheduler.Default);
 
         try
@@ -492,25 +517,20 @@ internal sealed class AssistantRelay(
         }
         catch (OperationCanceledException)
         {
-            // The caller went away. The action goes on running and its end is recorded all the same.
+            // The caller went away. The undo goes on running and its end is recorded all the same.
         }
         catch (IOException)
         {
         }
     }
 
-    private Task WriteConfirmedAsync(HttpContext http, HeldAction action, ConfirmedOutcome outcome) =>
+    private Task WriteUndoneAsync(HttpContext http, HeldAction action, ConfirmedOutcome outcome) =>
         WriteJsonAsync(http.Response, StatusCodes.Status200OK, ResultOf(action, outcome), BrowserWireJsonContext.Default.ConfirmResultWire);
 
     private static ConfirmResultWire ResultOf(HeldAction action, ConfirmedOutcome outcome) => new()
     {
         Handle = action.Handle,
-        Decision = action.Kind switch
-        {
-            ConfirmationKinds.Change => "undo",
-            ConfirmationKinds.Edit => "keep",
-            _ => "confirm",
-        },
+        Decision = "undo",
         Status = outcome.Status,
         Success = outcome.Result.Success,
         Text = outcome.Result.Text,

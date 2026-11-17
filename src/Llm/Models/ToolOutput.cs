@@ -35,7 +35,7 @@ namespace TheKrystalShip.Llm.Models;
 /// dispatch standing.
 /// </param>
 /// <param name="Pending">
-/// The action this call proposed and left waiting on a person, when it did. The loop carries it to the
+/// The change this call made that the person may undo, when it made one. The loop carries it to the
 /// streaming consumer and into the recorded call, and never acts on it.
 /// </param>
 /// <param name="EndsTurn">
@@ -56,6 +56,10 @@ namespace TheKrystalShip.Llm.Models;
 /// Set when the call put a question to the person for the tool to finish with their answers, or delivered
 /// those answers to it. The loop carries it into the recorded call and never acts on it.
 /// </param>
+/// <param name="Permission">
+/// What the call asked the person before it went on, and how they answered. The loop carries it into the
+/// recorded call and never acts on it.
+/// </param>
 public sealed record ToolOutput(
     string Summary,
     JsonElement? Data = null,
@@ -66,7 +70,8 @@ public sealed record ToolOutput(
     bool EndsTurn = false,
     string? Outcome = null,
     ToolQuestion? Question = null,
-    IReadOnlyList<LlmImage>? Images = null)
+    IReadOnlyList<LlmImage>? Images = null,
+    ToolPermission? Permission = null)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

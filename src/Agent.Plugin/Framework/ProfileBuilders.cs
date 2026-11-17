@@ -24,6 +24,12 @@ public sealed class ProfileDeclarations
 
     /// <summary>Whether the plugin registered a <see cref="ITurnVerifier"/>.</summary>
     public bool Verifies { get; set; }
+
+    /// <summary>The profile's default permission rules, in the order declared.</summary>
+    public List<PermissionRule> Permissions { get; } = [];
+
+    /// <summary>The rules a turn no person is attached to runs under, in the order declared.</summary>
+    public List<PermissionRule> Unattended { get; } = [];
 }
 
 /// <summary>Declares the reply-guard data of the profile: the claims a reply must back and the words an act is claimed in.</summary>
@@ -66,11 +72,11 @@ public sealed class GuardBuilder
         return this;
     }
 
-    /// <summary>Checks a reply that says the assistant did something against the turns that staged and ran it; <paramref name="completedVerbs"/> are the first-person past-tense verbs it claims in.</summary>
+    /// <summary>Checks a reply that says the assistant did something against the turns that ran it; <paramref name="completedVerbs"/> are the first-person past-tense verbs it claims in.</summary>
     public GuardBuilder ActionClaims(params string[] completedVerbs) =>
         ActionClaims(claims => claims.Completed(completedVerbs));
 
-    /// <summary>Checks a reply that says the assistant did something against the turns that staged and ran it.</summary>
+    /// <summary>Checks a reply that says the assistant did something against the turns that ran it.</summary>
     public GuardBuilder ActionClaims(Action<ActionClaimBuilder> configure)
     {
         var builder = new ActionClaimBuilder();
@@ -99,7 +105,7 @@ public sealed class ActionClaimBuilder
 {
     private readonly ActionClaimGuard _guard = new();
 
-    /// <summary>First-person verbs, past tense, that assert a completed or staged act: <c>stopped</c>, <c>backed up</c>.</summary>
+    /// <summary>First-person verbs, past tense, that assert a completed act: <c>stopped</c>, <c>backed up</c>.</summary>
     public ActionClaimBuilder Completed(params string[] verbs)
     {
         _guard.CompletedVerbs = verbs;
@@ -113,7 +119,7 @@ public sealed class ActionClaimBuilder
         return this;
     }
 
-    /// <summary>Phrases that assert an action happened or is waiting, whoever the subject: <c>staged and waiting</c>.</summary>
+    /// <summary>Phrases that assert an action happened or is waiting, whoever the subject: <c>waiting for your approval</c>.</summary>
     public ActionClaimBuilder Phrases(params string[] phrases)
     {
         _guard.ClaimPhrases = phrases;
@@ -164,7 +170,6 @@ internal static class ToolClassNames
     public static string Of(ToolClass toolClass) => toolClass switch
     {
         ToolClass.Read => ToolClasses.Read,
-        ToolClass.Staged => ToolClasses.Staged,
         ToolClass.Search => ToolClasses.Search,
         ToolClass.Fetch => ToolClasses.Fetch,
         ToolClass.Write => ToolClasses.Write,

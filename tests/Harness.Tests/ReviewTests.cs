@@ -179,11 +179,11 @@ public class ReviewTests
     }
 
     [Fact]
-    public async Task A_transcript_carries_a_proposal_with_how_it_ended()
+    public async Task A_transcript_carries_a_change_with_how_it_ended()
     {
         await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("stop_server", ToolClasses.Staged)));
-        fx.Scheduler.Enqueue(Steps.Call(("stop_server", """{"name":"terraria"}""")), Steps.Say("Waiting on you."));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("start_server", ToolClasses.Reversible)));
+        fx.Scheduler.Enqueue(Steps.Call(("start_server", """{"name":"terraria"}""")), Steps.Say("Started."));
         await using (var stream = await fx.OpenTurnAsync(
             hash, prompt: "stop it", conversation: "c1", shape: r => r.Person = new TurnPerson { Subject = "una", DisplayName = "Una" }))
         {
@@ -192,11 +192,11 @@ public class ReviewTests
                 before.First().Str("turnId")!, called.Str("callId")!,
                 new ToolResultPost
                 {
-                    Text = "Proposed.",
+                    Text = "Started.",
                     Pending = new Agent.Contracts.PendingConfirmation
                     {
-                        Handle = "h-1", Verb = "stop", Subject = "terraria", Summary = "Stop terraria?",
-                        ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5),
+                        Handle = "h-1", Kind = ConfirmationKinds.Change, Verb = "start", Subject = "terraria", Summary = "Started terraria.",
+                        ExpiresAt = DateTimeOffset.MaxValue,
                     },
                 });
             await stream.ReadToEndAsync();
@@ -205,14 +205,14 @@ public class ReviewTests
         using (var client = fx.Client())
             (await client.PostAsJsonAsync(
                 HarnessRoutes.Confirmation("una", "c1", "h-1"),
-                new ConfirmationOutcomePost { Status = ConfirmationStatuses.Confirmed, Result = "Stopped." },
+                new ConfirmationOutcomePost { Status = ConfirmationStatuses.Undone, Result = "Stopped." },
                 Json.ConfirmationOutcomePost)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         var transcript = await GetAsync(fx, HarnessRoutes.ReviewConversation("una", "c1"), Json.ReviewConversation);
 
         var proposal = transcript.Entries.Single().Turn!.Tools.Single().Confirmation!;
         proposal.Handle.Should().Be("h-1");
-        proposal.Resolution!.Status.Should().Be(ConfirmationStatuses.Confirmed);
+        proposal.Resolution!.Status.Should().Be(ConfirmationStatuses.Undone);
         proposal.Resolution.Result.Should().Be("Stopped.");
     }
 

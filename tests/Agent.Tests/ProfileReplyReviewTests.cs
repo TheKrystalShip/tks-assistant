@@ -16,7 +16,7 @@ public sealed class ProfileReplyReviewTests
 {
     private static readonly ActionClaimGuard Claims = new()
     {
-        CompletedVerbs = ["staged", "stopped", "backed up"],
+        CompletedVerbs = ["stopped", "backed up"],
         OfferedVerbs = ["stage", "stop", "back up"],
     };
 
@@ -107,12 +107,12 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Fact]
-    public void AnOffer_IsNotAClaim_ButIsSentBackToBeProposed()
+    public void AnOffer_IsNotAClaim_ButIsSentBackToBeTaken()
     {
         var review = Review(Profile(claims: Claims))("I can stop it if you want. Should I stage that?");
 
         review.WantsRetry.Should().BeTrue();
-        review.Nudge.Should().StartWith("Your previous reply offered an action instead of proposing it");
+        review.Nudge.Should().StartWith("Your previous reply offered an action instead of taking it");
     }
 
     [Fact]
@@ -129,8 +129,8 @@ public sealed class ProfileReplyReviewTests
         var claims = Claims with { Correction = " [none]", RetryNotice = " [again]" };
         var review = Review(Profile(claims: claims));
 
-        review("I've staged it.").Amendment.Should().Be(" [again]");
-        review("I've staged it.").Amendment.Should().Be(" [none]");
+        review("I've stopped it.").Amendment.Should().Be(" [again]");
+        review("I've stopped it.").Amendment.Should().Be(" [none]");
     }
 
     [Fact]
@@ -184,71 +184,6 @@ public sealed class ProfileReplyReviewTests
         MeasuredValues.AnyToolReported.Should().BeTrue();
         MeasuredValues.Given.Should().Contain("27015").And.Contain("30000");
         Review(Profile())("It listens on 27015 and timed out after 30000 ms.").Should().Be(ReplyReview.Accept);
-    }
-
-    private static Func<string, ReplyReview> Staging(int staged, bool spoken = false, ActionClaimGuard? claims = null) =>
-        ProfileReplyReview.Create(
-            Profile(claims: claims ?? Claims), "stop the server", () => true, staged: () => staged, spoken: spoken);
-
-    [Fact]
-    public void AReplyThatSaysNothingOfAProposal_IsAmendedWithTheNoteThatItHasNotRun()
-    {
-        using var turn = ProfileReplyReview.BeginTurn("stop the server");
-
-        var verdict = Staging(1)("Done. I stopped the server.");
-
-        verdict.WantsRetry.Should().BeFalse();
-        verdict.Amendment.Should().Be(PendingConfirmationNote.For(1));
-    }
-
-    [Fact]
-    public void AReplyThatAlreadyAsksForConfirmation_IsLeftAlone()
-    {
-        using var turn = ProfileReplyReview.BeginTurn("stop the server");
-
-        Staging(2)("I've proposed both; confirm them to go ahead.").Should().Be(ReplyReview.Accept);
-    }
-
-    [Fact]
-    public void ATurnThatProposedNothing_NeverGetsTheNote()
-    {
-        using var turn = ProfileReplyReview.BeginTurn("hi");
-
-        Staging(0)("Hello there.").Should().Be(ReplyReview.Accept);
-    }
-
-    [Fact]
-    public void AVerdictThatSendsTheTurnRoundAgain_IsNotNoted_TheNextReplyIs()
-    {
-        using var turn = ProfileReplyReview.BeginTurn("p");
-        MeasuredValues.Note("Configured port: 27015/udp");
-        var review = ProfileReplyReview.Create(Profile(), "p", () => true, staged: () => 1);
-
-        review("It listens on 21075.").WantsRetry.Should().BeTrue();
-
-        var second = review("It listens on 27015.");
-        second.Amendment.Should().Contain("has not run yet");
-    }
-
-    [Fact]
-    public void AnAmendmentTheGuardsMake_AndTheNote_AreBothAppended_WithoutRepeatingEitherOne()
-    {
-        using var turn = ProfileReplyReview.BeginTurn("how is the port?");
-        MeasuredValues.Note("Configured port: 27015/udp");
-        var review = ProfileReplyReview.Create(Profile(), "p", () => true, staged: () => 1);
-
-        review("It listens on 21075.");
-        var verdict = review("It listens on 21075.");
-
-        verdict.Amendment.Should().StartWith(FabricatedFigureClaim.Correction).And.EndWith(PendingConfirmationNote.For(1));
-    }
-
-    [Fact]
-    public void TheNoteIsWordedForSpeechWhenTheReplyIsSpoken()
-    {
-        using var turn = ProfileReplyReview.BeginTurn("stop the server");
-
-        Staging(1, spoken: true)("Done.").Amendment.Should().Be(PendingConfirmationNote.For(1, spoken: true));
     }
 
     [Fact]

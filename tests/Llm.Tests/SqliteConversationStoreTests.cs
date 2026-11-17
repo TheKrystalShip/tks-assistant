@@ -744,43 +744,56 @@ public sealed class SqliteConversationStoreTests : IDisposable
         history[1].Feedback.Should().BeNull();
     }
 
-    private static RecordedToolCall Proposing(string handle) =>
-        new(new Tool("stop_server"), ToolArguments.Empty, "Proposed.", 5, Pending: new PendingConfirmation(
-            handle, "stop", "Ketchup", "Ketchup", "Stop the Ketchup server.", DateTimeOffset.UtcNow.AddMinutes(10)));
+    private static RecordedToolCall Changing(string handle) =>
+        new(new Tool("start_server"), ToolArguments.Empty, "Started.", 5, Pending: new PendingConfirmation(
+            handle, "start", "Ketchup", "Ketchup", "Started the Ketchup server.", DateTimeOffset.MaxValue, Kind: "change"));
 
     [Fact]
-    public void ARecordedProposal_RoundTripsAndShowsHowItEnded()
+    public void ARecordedChange_RoundTripsAndShowsHowItEnded()
     {
         var store = Create();
-        store.AppendTurn(Turn("c1", "stop it", "Confirm it.", [Proposing("h1"), Proposing("h2")]));
+        store.AppendTurn(Turn("c1", "start it", "Started.", [Changing("h1"), Changing("h2")]));
 
         var waiting = Create().GetHistory("c1")[0].Turn!.Tools;
         waiting.Should().OnlyContain(t => t.Pending != null && t.Pending.Resolution == null);
         waiting[0].Pending!.Should().BeEquivalentTo(
-            new { Handle = "h1", Verb = "stop", Subject = "Ketchup", Target = "Ketchup", Summary = "Stop the Ketchup server." },
+            new { Handle = "h1", Verb = "start", Subject = "Ketchup", Target = "Ketchup", Summary = "Started the Ketchup server." },
             o => o.ExcludingMissingMembers());
 
-        store.RecordConfirmation("c1", "h1", ConfirmationStatus.Confirmed, "Stopped Ketchup.");
-        store.RecordConfirmation("c1", "h2", ConfirmationStatus.Declined, null);
+        store.RecordConfirmation("c1", "h1", ConfirmationStatus.Undone, "Stopped Ketchup.");
+        store.RecordConfirmation("c1", "h2", ConfirmationStatus.Kept, null);
 
         var ended = Create().GetHistory("c1")[0].Turn!.Tools;
         ended[0].Pending!.Resolution.Should().BeEquivalentTo(
-            new { Status = "confirmed", Result = "Stopped Ketchup." }, o => o.ExcludingMissingMembers());
-        ended[1].Pending!.Resolution!.Status.Should().Be("declined");
+            new { Status = "undone", Result = "Stopped Ketchup." }, o => o.ExcludingMissingMembers());
+        ended[1].Pending!.Resolution!.Status.Should().Be("kept");
         ended[1].Pending!.Resolution!.Result.Should().BeNull();
+    }
+
+    [Fact]
+    public void WhatACallAskedThePerson_RoundTrips()
+    {
+        var store = Create();
+        var asked = new ToolPermission(
+            "per_1", "server_action", ["valheim"], "Stop Valheim", "Stop the Valheim server.",
+            [new ChangeEdit("server.cfg", "a", "b")], "reject", "not now");
+        store.AppendTurn(Turn("c1", "stop it", "Not stopped.",
+            [new RecordedToolCall(new Tool("server_action"), ToolArguments.Empty, "Rejected.", 5, IsError: true, Permission: asked)]));
+
+        Create().GetHistory("c1")[0].Turn!.Tools[0].Permission.Should().BeEquivalentTo(asked);
     }
 
     [Fact]
     public void AnEnding_IsMatchedByHandle_AndTheLatestWins()
     {
         var store = Create();
-        store.AppendTurn(Turn("c1", "stop it", "Confirm it.", [Proposing("h1")]));
-        store.AppendTurn(Turn("c2", "stop it", "Confirm it.", [Proposing("h1")]));
+        store.AppendTurn(Turn("c1", "start it", "Started.", [Changing("h1")]));
+        store.AppendTurn(Turn("c2", "start it", "Started.", [Changing("h1")]));
 
         store.RecordConfirmation("c1", "h1", ConfirmationStatus.Failed, "It did not stop.");
-        store.RecordConfirmation("c1", "h1", ConfirmationStatus.Confirmed, "Stopped.");
+        store.RecordConfirmation("c1", "h1", ConfirmationStatus.Undone, "Stopped.");
 
-        Create().GetHistory("c1")[0].Turn!.Tools[0].Pending!.Resolution!.Status.Should().Be("confirmed");
+        Create().GetHistory("c1")[0].Turn!.Tools[0].Pending!.Resolution!.Status.Should().Be("undone");
         Create().GetHistory("c2")[0].Turn!.Tools[0].Pending!.Resolution.Should().BeNull("a handle is settled in its own conversation");
     }
 
@@ -791,7 +804,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
         store.AppendTurn(Turn("c1", "hi", "Hello."));
         var before = Create().ListConversations("c1")[0];
 
-        store.RecordConfirmation("c1", "not-yet", ConfirmationStatus.Expired, null);
+        store.RecordConfirmation("c1", "not-yet", ConfirmationStatus.Kept, null);
 
         Create().GetHistory("c1").Should().ContainSingle();
         var after = Create().ListConversations("c1")[0];

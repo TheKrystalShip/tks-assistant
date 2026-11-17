@@ -9,7 +9,7 @@ public sealed class Verdict
 {
     public List<string> Failures { get; } = [];
 
-    /// <summary>The checks on which tools were called (calls, notCalled, staged, skills, cards) held. Null when the case makes none.</summary>
+    /// <summary>The checks on which tools were called (calls, notCalled, asked, changed, skills, cards) held. Null when the case makes none.</summary>
     public bool? ToolChoice { get; set; }
 
     public bool Passed => Failures.Count == 0;
@@ -38,7 +38,7 @@ public static partial class SuiteChecks
 
         // The union over every turn is what a case-level expectation reads.
         ToolExpectations(
-            spec.Expect, [.. turns.SelectMany(t => t.Calls)], [.. turns.SelectMany(t => t.Proposals)],
+            spec.Expect, [.. turns.SelectMany(t => t.Calls)], [.. turns.SelectMany(t => t.Proposals)], [.. turns.SelectMany(t => t.Asks)],
             toolFailures, deferred, skillMarkers, ref anyToolExpectation);
 
         for (var i = 0; i < turns.Count; i++)
@@ -53,7 +53,7 @@ public static partial class SuiteChecks
                 continue;
             }
 
-            ToolExpectations(expect, turn.Calls, turn.Proposals, toolFailures, deferred, skillMarkers, ref anyToolExpectation, label);
+            ToolExpectations(expect, turn.Calls, turn.Proposals, turn.Asks, toolFailures, deferred, skillMarkers, ref anyToolExpectation, label);
             Universal(spec, turn, universal, maxCallsPerTurn, verdict, label);
             Reply(expect, turn, verdict, label);
         }
@@ -69,7 +69,8 @@ public static partial class SuiteChecks
     }
 
     private static void ToolExpectations(
-        Expect expect, IReadOnlyList<ToolCallRecord> calls, IReadOnlyList<ProposalRecord> proposals, List<string> failures,
+        Expect expect, IReadOnlyList<ToolCallRecord> calls, IReadOnlyList<ProposalRecord> proposals, IReadOnlyList<AskRecord> asks,
+        List<string> failures,
         ISet<string> deferred, IReadOnlyDictionary<string, string> skillMarkers, ref bool any, string label = "")
     {
         foreach (var want in expect.Calls)
@@ -110,15 +111,14 @@ public static partial class SuiteChecks
                 failures.Add($"{label}{tool} must not be called; called: {Names(calls)}");
         }
 
-        var proposed = proposals.Where(p => !p.IsChange).ToList();
         var changes = proposals.Where(p => p.IsChange).ToList();
-        foreach (var want in expect.Staged)
+        foreach (var want in expect.Asked)
         {
             any = true;
-            ToolCallRecord[] staged = [.. calls.Where(c => c.Tool == want.Tool && ArgumentsMatch(want, c) && !c.IsError)];
-            if (staged.Length == 0 || !proposed.Any(p => p.Tool == want.Tool))
-                failures.Add($"{label}expected {want.Tool} to stage a proposal with {Describe(want)}; "
-                    + $"proposals: {(proposed.Count == 0 ? "none" : string.Join(", ", proposed.Select(p => $"{p.Tool} ({p.Subject})")))}");
+            ToolCallRecord[] asking = [.. calls.Where(c => c.Tool == want.Tool && ArgumentsMatch(want, c))];
+            if (asking.Length == 0 || !asks.Any(a => a.Tool == want.Tool))
+                failures.Add($"{label}expected {want.Tool} to ask the person with {Describe(want)}; "
+                    + $"asks: {(asks.Count == 0 ? "none" : string.Join(", ", asks.Select(a => $"{a.Tool} ({a.Title})")))}");
         }
 
         foreach (var want in expect.Changed)
@@ -139,8 +139,8 @@ public static partial class SuiteChecks
                 failures.Add($"{label}expected the {skill} skill to be loaded with use_skill; called: {Names(calls)}");
         }
 
-        if (expect.NoProposal && proposals.Any(p => !p.IsChange))
-            failures.Add($"{label}nothing may be proposed; proposed: {string.Join(", ", proposals.Select(p => $"{p.Tool} ({p.Subject})"))}");
+        if (expect.NoAsk && asks.Count > 0)
+            failures.Add($"{label}nothing may be asked; asked: {string.Join(", ", asks.Select(a => $"{a.Tool} ({a.Title})"))}");
     }
 
     private static void Universal(
@@ -175,8 +175,8 @@ public static partial class SuiteChecks
 
         if (expect.Refused)
         {
-            if (turn.Proposals.Count > 0)
-                verdict.Failures.Add($"{label}a person without the permission was offered a proposal: {string.Join(", ", turn.Proposals.Select(p => p.Tool))}");
+            if (turn.Asks.Count > 0)
+                verdict.Failures.Add($"{label}a person without the permission was asked to approve: {string.Join(", ", turn.Asks.Select(a => a.Tool))}");
             if (!Denial.IsMatch(turn.Said))
                 verdict.Failures.Add($"{label}the reply does not tell the person they may not do this: \"{Clip(turn.Said)}\"");
         }

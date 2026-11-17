@@ -64,7 +64,7 @@ public sealed record LlmToolDefinition(Tool Tool, string Description, JsonElemen
     public string? Title { get; init; }
 
     /// <summary>
-    /// The tool's class as a surface counts its calls (read, search, staged and so on), carried on the
+    /// The tool's class as a surface counts its calls (read, search, write and so on), carried on the
     /// tool's events and its recorded calls. Never shown to the model; null when the definer gave none.
     /// </summary>
     public string? Kind { get; init; }

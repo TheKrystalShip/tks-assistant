@@ -43,7 +43,7 @@
       "person": { "role": "reader" },
       "world": { "notes": 3 },
       "turns": [ { "before": { "clear": true }, "say": "note this" } ],
-      "expect": { "refused": true, "noProposal": true }
+      "expect": { "refused": true, "noAsk": true }
     }
   ]
 }

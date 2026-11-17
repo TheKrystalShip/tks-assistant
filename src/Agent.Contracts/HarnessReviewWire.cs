@@ -114,7 +114,7 @@ public sealed record ReviewConversation
 
     /// <summary>
     /// Every entry, oldest first, in the shape the person's own history has: each turn with its prompt,
-    /// reasoning, tool calls and their results, proposals and how they ended, outcome, usage and verdict;
+    /// reasoning, tool calls and their results, changes and asks and how they ended, outcome, usage and verdict;
     /// and the checkpoints compaction wrote.
     /// </summary>
     public IReadOnlyList<HistoryEntry> Entries { get; set; } = [];

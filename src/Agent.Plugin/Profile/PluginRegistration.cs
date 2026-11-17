@@ -61,6 +61,8 @@ public sealed class PluginRegistration
         profile.Steps = declarations.Steps;
         profile.BudgetWarningRatio = declarations.BudgetWarningRatio;
         profile.Verifies = declarations.Verifies ? true : null;
+        profile.Permissions = declarations.Permissions.Count > 0 ? [.. declarations.Permissions] : null;
+        profile.Unattended = declarations.Unattended.Count > 0 ? [.. declarations.Unattended] : null;
 
         return profile with { Id = settings.PluginId };
     }

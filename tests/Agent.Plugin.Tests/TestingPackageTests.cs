@@ -37,21 +37,24 @@ public class TestingPackageTests
     }
 
     [Fact]
-    public async Task A_staged_tool_proposes_and_the_test_confirms_it_as_the_person()
+    public async Task A_tool_that_asks_runs_when_the_test_allows_it_and_not_when_it_rejects_it()
     {
         var book = new NoteBook();
         book.Add("test-user", "one");
         var principal = new NotesPrincipal(CanWrite: true);
 
-        var proposed = await ToolTest.RunAsync(new ClearNotes(book), "", principal);
+        var rejected = await ToolTest.RunAsync(new ClearNotes(book), "", principal, new ToolTestOptions
+        {
+            OnAsk = (_, person) => new PermissionAnswer(false, "reject", person),
+        });
+        rejected.IsError.Should().BeTrue();
+        rejected.Asked.Should().ContainSingle().Which.Title.Should().Be("Clear the notebook");
+        book.Of("test-user").Should().HaveCount(1, "a rejected ask runs nothing");
 
-        proposed.Proposal.Should().NotBeNull();
-        book.Of("test-user").Should().HaveCount(1, "a proposal runs nothing");
+        var allowed = await ToolTest.RunAsync(new ClearNotes(book), "", principal);
 
-        var confirmed = await proposed.ConfirmAsync();
-
-        confirmed.Status.Should().Be("confirmed");
-        confirmed.Result.Text.Should().Be("Cleared 1 notes.");
+        allowed.Text.Should().Be("Cleared 1 notes.");
+        allowed.Asked.Should().ContainSingle();
         book.Of("test-user").Should().BeEmpty();
     }
 
@@ -262,17 +265,17 @@ public class TestingPackageTests
     }
 
     [Fact]
-    public async Task A_card_a_tool_carried_and_a_proposal_a_tool_staged_are_checked_from_the_frames()
+    public async Task A_card_a_tool_carried_and_an_ask_a_tool_put_are_checked_from_the_frames()
     {
         await using var fx = await new PluginFixture().StartAsync();
         fx.Scheduler.Enqueue(Steps.Call(("add_note", """{"text":"x"}""")), Steps.Say("Done."));
-        fx.Scheduler.Enqueue(Steps.Call(("clear_notes", "{}")), Steps.Say("Waiting on you."));
+        fx.Scheduler.Enqueue(Steps.Call(("clear_notes", "{}")), Steps.Say("I would have cleared them."));
 
         var (outcomes, _, _) = await RunAsync(
             fx,
             Case("card", "note x", new Expect { Cards = ["note"] }),
-            Case("stage", "clear them", new Expect { Staged = [new CallSpec { Tool = "clear_notes" }] }),
-            Case("no-proposal", "list", new Expect { NoProposal = true }));
+            Case("ask", "clear them", new Expect { Asked = [new CallSpec { Tool = "clear_notes" }] }),
+            Case("no-ask", "list", new Expect { NoAsk = true }));
 
         // The notes plugin's card has no kind, so the card expectation fails and names what was carried.
         outcomes[0].Failures.Should().ContainSingle().Which.Should().Contain("expected a note card; cards carried:");

@@ -126,19 +126,19 @@ public class PersonEventsTests
     }
 
     [Fact]
-    public async Task A_proposal_waiting_and_then_settled_reaches_a_surface_that_is_not_on_the_turn()
+    public async Task A_change_made_and_then_undone_reaches_a_surface_that_is_not_on_the_turn()
     {
         await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("stop_server", ToolClasses.Staged)));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("start_server", ToolClasses.Reversible)));
         await using var follower = await FollowAsync(fx);
-        fx.Scheduler.Enqueue(Steps.Call(("stop_server", """{"name":"x"}""")), Steps.Say("Confirm it to go ahead."));
+        fx.Scheduler.Enqueue(Steps.Call(("start_server", """{"name":"x"}""")), Steps.Say("Started it."));
 
         await using var turn = await fx.OpenTurnAsync(hash);
         var (called, before) = await turn.UntilAsync(FrameTypes.ToolCalled);
         await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost
         {
-            Text = "Proposed.",
-            Pending = new PendingConfirmation { Handle = "h1", Verb = "stop", Subject = "Ketchup", Target = "Ketchup", Summary = "Stop it." },
+            Text = "Started.",
+            Pending = new PendingConfirmation { Handle = "h1", Kind = ConfirmationKinds.Change, Verb = "start", Subject = "Ketchup", Target = "Ketchup", Summary = "Started it." },
         });
 
         var pending = (await follower.UntilAsync(FrameTypes.ConfirmationPending)).Found;
@@ -149,11 +149,11 @@ public class PersonEventsTests
         await client.PostAsync(
             HarnessRoutes.Confirmation("user-1", "c1", "h1"),
             JsonContent.Create(
-                new ConfirmationOutcomePost { Status = ConfirmationStatuses.Confirmed, Result = "Stopped." },
+                new ConfirmationOutcomePost { Status = ConfirmationStatuses.Undone, Result = "Stopped." },
                 AgentContractsJsonContext.Default.ConfirmationOutcomePost));
         var resolved = (await follower.UntilAsync(FrameTypes.ConfirmationResolved)).Found;
         resolved.Str("handle").Should().Be("h1");
-        resolved.Data.GetProperty("resolution").GetProperty("status").GetString().Should().Be("confirmed");
+        resolved.Data.GetProperty("resolution").GetProperty("status").GetString().Should().Be("undone");
         resolved.Data.GetProperty("resolution").GetProperty("result").GetString().Should().Be("Stopped.");
     }
 

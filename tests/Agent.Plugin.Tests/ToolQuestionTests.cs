@@ -81,7 +81,7 @@ public class ToolQuestionTests
 
         asked.IsError.Should().BeFalse();
         asked.Questions.Should().ContainSingle().Which.Options.Select(o => o.Label).Should().Equal("100", "200");
-        asked.Proposal.Should().BeNull();
+        asked.Change.Should().BeNull();
     }
 
     [Fact]

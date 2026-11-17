@@ -4,13 +4,13 @@ using System.Text.RegularExpressions;
 namespace TheKrystalShip.Agent.Replies;
 
 /// <summary>
-/// Detects a reply that offers to propose an action instead of proposing it: "Would you like me to
-/// change it?", "If you'd like, I can update the proposal", "I can restart it if you want".
+/// Detects a reply that offers an action instead of calling the tool for it: "Would you like me to
+/// change it?", "If you'd like, I can update it", "I can restart it if you want".
 /// </summary>
 /// <remarks>
 /// <para>
-/// A proposal waits for the person's confirmation, so it is already the question. A reply that asks
-/// first costs the person a turn of "yes" and then the confirmation as well. When the person has a real
+/// An action that needs the person's approval asks them from inside the call, so the call is already the
+/// question. A reply that asks first costs the person a turn of "yes" and then the approval as well. When the person has a real
 /// choice to make, the assistant's question tool asks it with the alternatives laid out. An offer of a
 /// step the person never asked for is an offer of more help, and the second attempt leaves it out.
 /// </para>
@@ -22,7 +22,7 @@ namespace TheKrystalShip.Agent.Replies;
 public sealed class DeferredOffer
 {
     /// <summary>Shown after the rejected reply, before it is taken back and written again.</summary>
-    public const string RetryNotice = "\n\n(Proposing it instead of offering to.)\n\n";
+    public const string RetryNotice = "\n\n(Doing it instead of offering to.)\n\n";
 
     private const string Between = @"(?:(?!not\b|never\b|only\b|n't\b)[a-z]+\s+){0,2}?";
 
@@ -33,7 +33,7 @@ public sealed class DeferredOffer
     private DeferredOffer(string verbs)
     {
         // "Would you like me to do that?" offers whatever the reply named before it.
-        var verb = "(?:" + string.Join('|', Forms(verbs + "|propose")) + @"|do[ ](?:that|it|this|so)|go[ ]ahead|proceed)\b";
+        var verb = "(?:" + string.Join('|', Forms(verbs)) + @"|do[ ](?:that|it|this|so)|go[ ]ahead|proceed)\b";
         _offer = new Regex(
             @"\b(?:would you like me to|do you want me to|want me to|shall I|should I)\s+" + Between + verb
             + @"|\bif you(?:'d|\s+would)?\s+(?:like|want)(?:\s+me\s+to)?[^.?!\n]*?\bI(?:'ll|\s+will|\s+can|\s+could)\s+" + Between + verb
@@ -70,9 +70,9 @@ public sealed class DeferredOffer
     /// <summary>What the model is told when its reply stopped on <paramref name="offer"/>.</summary>
     public static string NudgeFor(string offer) =>
         $"Your previous reply offered an "
-        + $"action instead of proposing it (\"{offer}\"). When the person asked for that "
-        + "action, or it is the fix for what they asked about, call the tool now and propose it, with real "
-        + "values: a proposal waits for their confirmation, so it is already the question. When they did not "
+        + $"action instead of taking it (\"{offer}\"). When the person asked for that "
+        + "action, or it is the fix for what they asked about, call the tool now, with real values: an action "
+        + "that needs their approval asks them, so the call is already the question. When they did not "
         + "ask for it, write the reply again without the offer. When they have to choose between real "
         + "alternatives, ask with ask_question.";
 }

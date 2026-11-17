@@ -40,8 +40,8 @@ internal sealed partial class StoreJsonContext : JsonSerializerContext;
 internal sealed record FeedbackPayload(long TurnId, TurnFeedbackRating? Rating, string? Note);
 
 /// <summary>
-/// The stored shape of a confirmation entry: how the proposal named by <see cref="Handle"/> ended. It is
-/// matched to the recorded call that proposed it by handle when the history is read.
+/// The stored shape of a confirmation entry: how the change named by <see cref="Handle"/> ended. It is
+/// matched to the recorded call that made it by handle when the history is read.
 /// </summary>
 internal sealed record ConfirmationPayload(string Handle, string Status, string? Result);
 

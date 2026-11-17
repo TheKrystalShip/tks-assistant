@@ -1,31 +1,19 @@
 namespace TheKrystalShip.Llm.Models;
 
-/// <summary>The ways a proposal ends, as <see cref="ConfirmationResolution.Status"/> names them.</summary>
+/// <summary>The ways a change ends, as <see cref="ConfirmationResolution.Status"/> names them.</summary>
 public static class ConfirmationStatus
 {
-    /// <summary>The person confirmed it and it ran; <see cref="ConfirmationResolution.Result"/> says what came of it.</summary>
-    public const string Confirmed = "confirmed";
-
-    /// <summary>The person turned it down.</summary>
-    public const string Declined = "declined";
-
-    /// <summary>It lapsed with nobody deciding.</summary>
-    public const string Expired = "expired";
-
-    /// <summary>
-    /// The person confirmed it and running it failed, or undid a change and the undo failed;
-    /// <see cref="ConfirmationResolution.Result"/> says how.
-    /// </summary>
+    /// <summary>The person undid it and the undo failed; <see cref="ConfirmationResolution.Result"/> says how.</summary>
     public const string Failed = "failed";
 
-    /// <summary>A change the person kept, or whose undo lapsed.</summary>
+    /// <summary>The person kept it.</summary>
     public const string Kept = "kept";
 
-    /// <summary>A change the person undid.</summary>
+    /// <summary>The person undid it.</summary>
     public const string Undone = "undone";
 
     /// <summary>Every status a resolution may carry.</summary>
-    public static IReadOnlyList<string> All { get; } = [Confirmed, Declined, Expired, Failed, Kept, Undone];
+    public static IReadOnlyList<string> All { get; } = [Failed, Kept, Undone];
 }
 
 /// <summary>One thing a change edited: the whole text before and after, for a surface's diff.</summary>
@@ -35,31 +23,28 @@ public static class ConfirmationStatus
 /// <param name="StartLine">The line number of the first line of both texts; null for 1.</param>
 public sealed record ChangeEdit(string Path, string Before, string After, int? StartLine = null);
 
-/// <summary>How a proposal ended.</summary>
+/// <summary>How a change ended.</summary>
 /// <param name="Status">One of <see cref="ConfirmationStatus"/>.</param>
-/// <param name="Result">What running it came to, in the words the person was given; null when it never ran.</param>
+/// <param name="Result">What undoing it came to, in the words the person was given; null when it was kept.</param>
 /// <param name="At">When it ended.</param>
 public sealed record ConfirmationResolution(string Status, string? Result, DateTimeOffset At);
 
 /// <summary>
-/// An action a tool proposed and left waiting on a person: what it is, in words a surface can show, and
-/// the handle the host that holds it redeems. The loop never learns what the action does; it carries
-/// this beside the call's result and into the recorded turn, so a transcript shows the proposal and,
-/// once it is settled, what became of it.
+/// A change a tool made that the person may undo: what it did, in words a surface can show, and the handle
+/// and payload the host reverses it with. The loop never learns what the change does; it carries this beside
+/// the call's result and into the recorded turn, so a transcript shows the change and, once it is settled,
+/// whether it was kept.
 /// </summary>
-/// <param name="Handle">Names the held action at the host that holds it.</param>
-/// <param name="Verb">What the action does, as every surface names it.</param>
-/// <param name="Subject">What the action is about.</param>
-/// <param name="Target">What the outcome names once it has run.</param>
-/// <param name="Summary">A sentence a person decides on.</param>
-/// <param name="ExpiresAt">When the proposal lapses.</param>
-/// <param name="Resolution">How the proposal ended; null while it waits.</param>
-/// <param name="Kind">
-/// <c>proposal</c>, an action that runs once confirmed, or <c>change</c>, one already taken whose undo
-/// the host holds; null reads as a proposal.
-/// </param>
-/// <param name="Edits">What a change or edit edited; null on a proposal and on one that edited no text.</param>
-/// <param name="Payload">The host's own record of how to write an edit or reverse a change; never shown to the model.</param>
+/// <param name="Handle">Names the change at the host.</param>
+/// <param name="Verb">What the change did, as every surface names it.</param>
+/// <param name="Subject">What it changed.</param>
+/// <param name="Target">What the outcome names.</param>
+/// <param name="Summary">A sentence saying what was done.</param>
+/// <param name="ExpiresAt">The latest representable time: a change never lapses.</param>
+/// <param name="Resolution">How the change ended; null while the person has not decided.</param>
+/// <param name="Kind"><c>change</c>; a record may hold a kind this package does not name, which reads as ended.</param>
+/// <param name="Edits">What the change edited; null on one that edited no text.</param>
+/// <param name="Payload">The host's own record of how to reverse it; never shown to the model.</param>
 public sealed record PendingConfirmation(
     string Handle,
     string Verb,
@@ -72,9 +57,36 @@ public sealed record PendingConfirmation(
     IReadOnlyList<ChangeEdit>? Edits = null,
     System.Text.Json.JsonElement? Payload = null)
 {
-    /// <summary>Whether the person keeps or undoes this (a change already made, or an edit not yet written) rather than confirming it.</summary>
-    public bool IsChange => Kind is "change" or "edit";
-
-    /// <summary>Whether this is an edit not written until the person keeps it.</summary>
-    public bool IsEdit => Kind == "edit";
+    /// <summary>Whether this is a change the person keeps or undoes.</summary>
+    public bool IsChange => Kind is "change";
 }
+
+/// <summary>
+/// What a call asked the person, OpenCode's permission request, and how they answered. The host raises and
+/// settles the ask; the loop carries it into the recorded call and never acts on it.
+/// </summary>
+/// <param name="RequestId">The ask's id.</param>
+/// <param name="Permission">The permission asked for.</param>
+/// <param name="Patterns">What the call acts on.</param>
+/// <param name="Title">The action as a person reads it.</param>
+/// <param name="Summary">The sentence the person decided on; null when the tool gave none.</param>
+/// <param name="Edits">What the call would edit, shown as a diff; null when it edits no text.</param>
+/// <param name="Reply"><c>once</c>, <c>always</c> or <c>reject</c>.</param>
+/// <param name="Message">What the person wrote with a rejection; null when nothing.</param>
+public sealed record ToolPermission(
+    string RequestId,
+    string Permission,
+    IReadOnlyList<string> Patterns,
+    string Title,
+    string? Summary,
+    IReadOnlyList<ChangeEdit>? Edits,
+    string Reply,
+    string? Message = null);
+
+/// <summary>An allow rule a person saved by answering an ask <c>always</c>.</summary>
+/// <param name="Id">The approval's id.</param>
+/// <param name="Permission">The permission it allows.</param>
+/// <param name="Pattern">What it allows it on.</param>
+/// <param name="Title">The title of the ask it was saved from.</param>
+/// <param name="CreatedAt">When it was saved.</param>
+public sealed record Approval(string Id, string Permission, string Pattern, string Title, DateTimeOffset CreatedAt);

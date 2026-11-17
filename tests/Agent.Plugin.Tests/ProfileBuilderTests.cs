@@ -109,8 +109,10 @@ public class ProfileBuilderTests
         profile.Tools[0].Class.Should().Be("write");
         profile.Tools[0].Parameters.GetProperty("required")[0].GetString().Should().Be("text");
         profile.Tools[2].Parameters.GetProperty("type").GetString().Should().Be("object");
-        profile.Tools[3].Class.Should().Be("staged");
+        profile.Tools[3].Class.Should().Be("write");
         profile.Tools[1].Class.Should().Be("reversible");
+        profile.Permissions!.Select(r => (r.Permission, r.Pattern, r.Action))
+            .Should().Equal(("edit_note", "*", "allow"), ("clear_notes", "*", "ask"));
         profile.Speech.Should().BeEquivalentTo(new ProfileSpeech { Voice = "af_sky", Vocabulary = ["Notes"] });
         profile.PromptAppendix.Should().StartWith("You keep a person's notes.");
         profile.Skills.Should().ContainSingle().Which.Name.Should().Be("note-style");

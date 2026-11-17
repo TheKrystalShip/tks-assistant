@@ -97,6 +97,27 @@ public interface IAssistantPluginBuilder
     IAssistantPluginBuilder Steps(int limit, double? warnAt = null);
 
     /// <summary>
+    /// Declares a default permission rule of the profile (OpenCode's agent permission): what an ask for
+    /// <paramref name="permission"/> on what matches <paramref name="pattern"/> comes to when the plugin's rules
+    /// for the person and their saved approvals say nothing. <paramref name="action"/> is <c>allow</c>,
+    /// <c>ask</c> or <c>deny</c>; a tool's <see cref="AssistantToolAttribute.Permission"/> declares one for it.
+    /// </summary>
+    IAssistantPluginBuilder Permission(string permission, string action, string pattern = "*");
+
+    /// <summary>
+    /// Declares a rule of the unattended set: what an ask of a turn no person is attached to may come to. An ask
+    /// the set does not allow is denied, because nobody is present to answer it.
+    /// </summary>
+    IAssistantPluginBuilder Unattended(string permission, string action, string pattern = "*");
+
+    /// <summary>
+    /// Registers the rules sent with each turn: what the person may do, written as permission rules from the
+    /// plugin's own authorization (<see cref="ITurnRules"/>).
+    /// </summary>
+    IAssistantPluginBuilder AddTurnRules<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TRules>()
+        where TRules : class, ITurnRules;
+
+    /// <summary>
     /// Registers the source-generated JSON context that writes the plugin's typed cards
     /// (<see cref="ToolResult.Card"/>). A plugin may register several.
     /// </summary>
@@ -136,26 +157,27 @@ public static class PluginServiceCollectionExtensions
         services.TryAddSingleton<ConfirmationBook>();
         services.TryAddSingleton<PluginPresence>();
         services.TryAddSingleton<PluginEventHub>();
-        services.TryAddSingleton<ProposalNotifier>();
+        services.TryAddSingleton<PluginAsks>();
+        services.TryAddSingleton<AskNotifier>();
         services.TryAddSingleton<ConfirmationService>();
-        services.TryAddSingleton<INotificationActionHandler, ProposalActions>();
-        services.TryAddSingleton<ConfirmationPushWorker>();
+        services.TryAddSingleton<INotificationActionHandler, AskActions>();
+        services.TryAddSingleton<AskPushWorker>();
         services.TryAddSingleton<PluginTurns>();
         services.TryAddSingleton<PluginSpeech>();
         services.TryAddSingleton<AssistantRelay>();
         services.TryAddSingleton<IPluginTurnContext, NoTurnContext>();
+        services.TryAddSingleton<ITurnRules, NoTurnRules>();
         AddNotifications(services);
         services.AddHostedService<PluginRegistrationService>();
         services.AddHostedService<ProfileTuner>();
-        services.AddHostedService<ConfirmationSweeper>();
-        services.AddHostedService(provider => provider.GetRequiredService<ConfirmationPushWorker>());
+        services.AddHostedService(provider => provider.GetRequiredService<AskPushWorker>());
         return new Builder(services, declarations);
     }
 
     /// <summary>
     /// Adds the plugin package with its options read from <paramref name="section"/>: <c>PluginId</c>,
     /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c>, <c>Directory</c>, <c>TuneFrom</c>,
-    /// <c>DataDirectory</c>, <c>PublicBaseUrl</c>, <c>ImagesAction</c>, <c>ConfirmationLifetime</c> and the <c>Push</c>
+    /// <c>DataDirectory</c>, <c>PublicBaseUrl</c>, <c>ImagesAction</c> and the <c>Push</c>
     /// subsection (<see cref="PluginPushOptions"/>).
     /// </summary>
     public static IAssistantPluginBuilder AddAssistantPlugin(
@@ -173,8 +195,6 @@ public static class PluginServiceCollectionExtensions
             options.ImagesAction = settings["ImagesAction"] ?? options.ImagesAction;
             if (settings["HarnessAddress"] is { Length: > 0 } address)
                 options.HarnessAddress = new Uri(address);
-            if (TimeSpan.TryParse(settings["ConfirmationLifetime"], out var lifetime))
-                options.ConfirmationLifetime = lifetime;
 
             var push = settings.GetSection("Push");
             if (bool.TryParse(push["Enabled"], out var enabled))
@@ -190,8 +210,8 @@ public static class PluginServiceCollectionExtensions
     /// <summary>
     /// Maps the routes a plugin's people call under <paramref name="prefix"/>: the turn (streamed or
     /// buffered) and its attachments (<c>/attachments</c>), cancel and reattach, conversations, memory,
-    /// commands, the tool catalog, confirmation
-    /// (<c>/confirm</c>), the person's event stream (<c>/events</c>), notifications (<c>/notifications</c> and <c>/push/*</c>) and speech
+    /// commands, the tool catalog, answering an ask (<c>/turns/{turnId}/permissions/{requestId}</c>), the saved
+    /// approvals (<c>/permissions</c>), keeping or undoing a change (<c>/confirm</c>), the person's event stream (<c>/events</c>), notifications (<c>/notifications</c> and <c>/push/*</c>) and speech
     /// (<c>/speech</c>, <c>/speech/wake</c>, <c>/speech/transcribe</c>, <c>/speech/scan</c>, <c>/speech/say</c>). Every
     /// route resolves its caller with the registered <see cref="IPluginPeople"/> and answers <c>401</c>
     /// without one, except <c>POST /push/actions/{handle}</c>, which a notification's button calls with no
@@ -215,7 +235,7 @@ public static class PluginServiceCollectionExtensions
     {
         services.AddNotifications(o =>
         {
-            o.PushTitle = ProposalNotice.PushTitle;
+            o.PushTitle = AskNotice.PushTitle;
         });
         services.AddOptions<NotificationsOptions>().Configure<IOptions<AssistantPluginOptions>>((o, plugin) =>
         {
@@ -224,7 +244,7 @@ public static class PluginServiceCollectionExtensions
 
             // A plugin that keeps nothing tells nothing, so it declares no kind and a client offers no
             // notification settings.
-            o.Kinds = string.IsNullOrWhiteSpace(o.StateDirectory) ? [] : [ProposalNotice.Kind];
+            o.Kinds = string.IsNullOrWhiteSpace(o.StateDirectory) ? [] : [AskNotice.Kind];
             o.VapidKeysPath = value.Push.VapidKeysPath;
             o.PushSubject = value.Push.Subject;
             o.ActionBaseUrl = string.IsNullOrWhiteSpace(value.PublicBaseUrl) ? null : value.PublicBaseUrl.TrimEnd('/') + "/push/actions";
@@ -263,6 +283,25 @@ public static class PluginServiceCollectionExtensions
         {
             declarations.Steps = limit;
             declarations.BudgetWarningRatio = warnAt;
+            return this;
+        }
+
+        public IAssistantPluginBuilder Permission(string permission, string action, string pattern = "*")
+        {
+            declarations.Permissions.Add(new PermissionRule { Permission = permission, Pattern = pattern, Action = action });
+            return this;
+        }
+
+        public IAssistantPluginBuilder Unattended(string permission, string action, string pattern = "*")
+        {
+            declarations.Unattended.Add(new PermissionRule { Permission = permission, Pattern = pattern, Action = action });
+            return this;
+        }
+
+        public IAssistantPluginBuilder AddTurnRules<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TRules>()
+            where TRules : class, ITurnRules
+        {
+            services.Replace(ServiceDescriptor.Singleton<ITurnRules, TRules>());
             return this;
         }
 

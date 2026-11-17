@@ -93,31 +93,32 @@ public class EventsTests
     }
 
     [Fact]
-    public async Task A_proposal_reaches_the_surfaces_off_the_turn_and_so_does_how_it_ended()
+    public async Task A_change_reaches_the_surfaces_off_the_turn_and_so_does_how_it_ended()
     {
         await using var fx = await new PluginFixture().StartAsync();
         fx.Notes.Add("u1", "one");
         await using var other = await FollowAsync(fx);
         using var browser = fx.Browser();
-        fx.Scheduler.Enqueue(Steps.Call(("clear_notes", "{}")), Steps.Say("Confirm it to go ahead."));
-        await using var turn = await fx.TurnAsync(browser, "clear", "c1");
+        fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":1,"text":"uno"}""")), Steps.Say("Rewritten."));
+        await using var turn = await fx.TurnAsync(browser, "rename it", "c1");
         var handle = (await turn.ReadToEndAsync()).Single(f => f.Event == "proposal").Str("handle")!;
 
-        var staged = (await other.UntilAsync("proposal.staged")).Found;
-        staged.Str("handle").Should().Be(handle);
-        staged.Str("verb").Should().Be("clear");
-        staged.Str("conversationId").Should().Be("c1");
+        var made = (await other.UntilAsync("proposal.staged")).Found;
+        made.Str("handle").Should().Be(handle);
+        made.Str("verb").Should().Be("edit");
+        made.Str("kind").Should().Be("change");
+        made.Str("conversationId").Should().Be("c1");
 
         using var response = await browser.PostAsync(
-            "/assistant/confirm", new StringContent(JsonSerializer.Serialize(new { handle, decision = "confirm" }), Encoding.UTF8, "application/json"));
+            "/assistant/confirm", new StringContent(JsonSerializer.Serialize(new { handle, decision = "undo" }), Encoding.UTF8, "application/json"));
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var (resolved, before) = await other.UntilAsync("proposal.resolved");
-        before.Select(f => f.Event).Should().Contain("proposal.running", "the plugin adds what only it knows: the action has started");
+        before.Select(f => f.Event).Should().Contain("proposal.running", "the plugin adds what only it knows: the undo has started");
         before.Single(f => f.Event == "proposal.running").Str("handle").Should().Be(handle);
         resolved.Str("handle").Should().Be(handle);
-        resolved.Str("status").Should().Be("confirmed");
-        resolved.Str("result").Should().Be("Cleared 1 notes.");
+        resolved.Str("status").Should().Be("undone");
+        resolved.Str("result").Should().Be("Note 1 reads 'one' again.");
         resolved.Id.Should().NotBeNull();
     }
 

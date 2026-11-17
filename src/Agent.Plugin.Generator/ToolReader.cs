@@ -14,7 +14,9 @@ internal static class ToolReader
 {
     private const string PluginNamespace = "TheKrystalShip.Agent.Plugin";
 
-    private static readonly string[] ClassNames = { "read", "staged", "search", "fetch", "write", "reversible" };
+    private static readonly string[] ClassNames = { "read", "search", "fetch", "write", "reversible" };
+
+    private static readonly string[] PermissionNames = { "", "allow", "ask", "deny" };
 
     private static readonly SymbolDisplayFormat Fq = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
@@ -58,6 +60,9 @@ internal static class ToolReader
                 case "FailureTolerant": info.FailureTolerant = named.Value.Value is true; break;
                 case "Order": info.Order = named.Value.Value is int o ? o : 0; break;
                 case "Title": info.Title = named.Value.Value as string; break;
+                case "Permission":
+                    info.Permission = named.Value.Value is int a && a > 0 && a < PermissionNames.Length ? PermissionNames[a] : "";
+                    break;
             }
         }
 

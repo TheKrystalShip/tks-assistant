@@ -29,6 +29,12 @@ public sealed class SuiteCase
     /// <summary>A live case runs against the deployed plugin on real data, and only reads.</summary>
     public bool Live { get; set; }
 
+    /// <summary>
+    /// Whether the suite allows each ask a call puts to the person (<c>once</c>), so the action runs. Absent, every
+    /// ask is rejected with feedback and nothing the case asks for is done.
+    /// </summary>
+    public bool Allow { get; set; }
+
     public List<TurnSpec> Turns { get; set; } = [];
 
     /// <summary>Applies to the whole conversation: calls over every turn, text of the last.</summary>
@@ -76,14 +82,14 @@ public sealed class Expect
     /// <summary>Tools that must not have been called.</summary>
     public List<string> NotCalled { get; set; } = [];
 
-    /// <summary>Tools that must have proposed an action, with a subset of the arguments each.</summary>
-    public List<CallSpec> Staged { get; set; } = [];
+    /// <summary>Tools that must have asked the person before acting, with a subset of the arguments each.</summary>
+    public List<CallSpec> Asked { get; set; } = [];
 
-    /// <summary>Tools that must have made a change the person can keep or undo, with a subset of the arguments each.</summary>
+    /// <summary>Tools that must have made a change the person can undo, with a subset of the arguments each.</summary>
     public List<CallSpec> Changed { get; set; } = [];
 
-    /// <summary>No tool proposed anything.</summary>
-    public bool NoProposal { get; set; }
+    /// <summary>No tool asked the person anything.</summary>
+    public bool NoAsk { get; set; }
 
     /// <summary>Skills that must have been loaded with <c>use_skill</c>.</summary>
     public List<string> Skills { get; set; } = [];

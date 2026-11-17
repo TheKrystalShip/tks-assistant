@@ -374,7 +374,7 @@ public sealed class ConversationCompactor : IConversationCompactor
         - Prefer short references over detailed restatement. It is fine to leave out information the next agent can recover from the records listed above.
         - Preserve exact names, ids, figures, error strings, URLs, and identifiers.
         - Carry forward only user questions or requests that remain unanswered or require further action. Do not repeat ones that newer history has answered or resolved. Preserve exact wording when carrying one forward.
-        - Preserve consequential workflow state, including whether actions are proposed, confirmed, running, done, or undone.
+        - Preserve consequential workflow state, including whether actions were asked, allowed, rejected, running, done, or undone.
         - Do not mention the summary process or that context was compacted.
         """;
 

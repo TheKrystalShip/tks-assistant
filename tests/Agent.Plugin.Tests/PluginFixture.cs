@@ -201,7 +201,6 @@ internal sealed class PluginFixture : IAsyncDisposable
                 options.ReattachDelay = TimeSpan.FromMilliseconds(10);
 
                 // Timers never fire inside a test; a test drives the sweeps it is about.
-                options.ConfirmationSweepInterval = TimeSpan.FromHours(1);
                 options.Push.PollSeconds = 3600;
             });
             services?.Invoke(builder.Services);

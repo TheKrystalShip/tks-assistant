@@ -91,6 +91,7 @@ public static class ServiceCollectionExtensions
         // Separate from the conversation store because it is keyed to a PERSON rather than to a
         // conversation, and shares that store's database file — one file is this assistant's state.
         services.AddSingleton<IMemoryStore, SqliteMemoryStore>();
+        services.AddSingleton<IApprovalStore, SqliteApprovalStore>();
 
         // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt
         // sizes, and the fitter that keeps a request inside its slot's window.

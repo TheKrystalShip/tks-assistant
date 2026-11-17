@@ -39,6 +39,19 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the tool calls a turn is waiting on.</summary>
     public static string Pending(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}/pending";
 
+    /// <summary><c>POST</c>: a running call asks whether it may go on (<see cref="PermissionAskPost"/>).</summary>
+    public static string PermissionAsk(string turnId, string callId) => ToolResult(turnId, callId) + "/permission";
+
+    /// <summary><c>POST</c>: the person answers an ask of one of their turns (<see cref="PermissionReplyPost"/>).</summary>
+    public static string PermissionReply(string subject, string turnId, string requestId) =>
+        $"{PersonTurnCancel(subject, turnId)}/permissions/{Uri.EscapeDataString(requestId)}";
+
+    /// <summary><c>GET</c>: the rules a person's turns run under and their saved approvals (<see cref="PermissionList"/>).</summary>
+    public static string Permissions(string subject) => $"/people/{Uri.EscapeDataString(subject)}/permissions";
+
+    /// <summary><c>DELETE</c>: removes a saved approval.</summary>
+    public static string Approval(string subject, string id) => $"{Permissions(subject)}/{Uri.EscapeDataString(id)}";
+
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
 
@@ -119,7 +132,7 @@ public static class HarnessRoutes
     public static string Compact(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/compact";
 
-    /// <summary><c>POST</c>: records how a proposal of the conversation ended.</summary>
+    /// <summary><c>POST</c>: records how a change of the conversation ended.</summary>
     public static string Confirmation(string subject, string conversationId, string handle) =>
         $"{Conversation(subject, conversationId)}/confirmations/{Uri.EscapeDataString(handle)}";
 
@@ -211,6 +224,12 @@ public static class HarnessErrors
 
     /// <summary>The call is no longer waiting for an answer: it was answered, timed out or its turn ended.</summary>
     public const string CallClosed = "call-closed";
+
+    /// <summary>The turn has no ask of that id, or it is not the person's.</summary>
+    public const string PermissionUnknown = "permission-unknown";
+
+    /// <summary>The ask was already answered.</summary>
+    public const string PermissionReplied = "permission-replied";
 
     /// <summary>The model backend could not serve the request.</summary>
     public const string BackendUnavailable = "backend-unavailable";
@@ -375,10 +394,11 @@ public sealed record TurnRequest
     public bool Speak { get; set; }
 
     /// <summary>
-    /// What the plugin's sign-in lets this person have beyond chatting, as <see cref="HarnessCapabilities"/>
-    /// tokens. Absent grants none: a harness never offers what the plugin did not vouch for.
+    /// What this person may do, as the plugin's authorization writes it: permission rules evaluated with the
+    /// profile's own and the person's saved approvals whenever a tool of the turn asks. A tool the rules deny
+    /// outright is not offered; <c>generate_image</c> is offered only when they allow it. Absent adds none.
     /// </summary>
-    public IReadOnlyList<string>? Capabilities { get; set; }
+    public IReadOnlyList<PermissionRule>? Rules { get; set; }
 
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; <c>wav</c> for a browser, <c>pcm</c> for a voice channel.</summary>
     public string SpeechFormat { get; set; } = SpeechFormats.Wav;
@@ -420,6 +440,8 @@ public static class FrameTypes
     public const string ToolSuccess = "tool.success";
     public const string ToolFailed = "tool.failed";
     public const string ToolConfirmation = "tool.confirmation";
+    public const string PermissionAsked = "permission.asked";
+    public const string PermissionReplied = "permission.replied";
     public const string Question = "question";
 
     // The turn frames of a person's event stream (GET /people/{subject}/events).
@@ -757,9 +779,9 @@ public sealed record ToolResultPost
     public long? DurationMs { get; set; }
 
     /// <summary>
-    /// The action the call proposed and left waiting on the person, when it did. Only a tool whose
-    /// profile class is <c>staged</c> may send one, and not on a result that sets <see cref="IsError"/>.
-    /// The harness records it with the call and sends <c>tool.confirmation</c>.
+    /// The change the call made, which the person may undo, when it made one. Only a tool whose profile
+    /// class is <c>reversible</c> may send one, and not on a result that sets <see cref="IsError"/>. The
+    /// harness records it with the call and sends <c>tool.confirmation</c>.
     /// </summary>
     public PendingConfirmation? Pending { get; set; }
 

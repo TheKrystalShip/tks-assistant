@@ -170,8 +170,8 @@ public sealed class AssistantPluginApplicationBuilder
     }
 
     /// <summary>
-    /// Declares a plugin that keeps no state and tells nobody anything: a proposal waits in memory for the
-    /// person in the chat that made it, and no notification history, subscription or key is kept. Whatever
+    /// Declares a plugin that keeps no state and tells nobody anything: an ask waits for the person in the
+    /// chat that put it, and no notification history, subscription or key is kept. Whatever
     /// the configuration says, <see cref="AssistantPluginOptions.DataDirectory"/> is blank and
     /// <see cref="PluginPushOptions.Enabled"/> is false, so no notification route stores or pushes anything.
     /// </summary>

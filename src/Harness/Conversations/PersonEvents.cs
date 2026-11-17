@@ -14,7 +14,7 @@ namespace TheKrystalShip.Harness.Conversations;
 /// <remarks>
 /// <para>
 /// A person's surfaces share conversations, and a change made through one is news to the rest: a
-/// conversation started, a turn recorded, a switch flipped, a proposal waiting or settled. The events
+/// conversation started, a turn recorded, a switch flipped, a change made or settled, an ask waiting or answered. The events
 /// carry no content beyond what a reader needs to decide what to re-read.
 /// </para>
 /// <para>

@@ -142,7 +142,7 @@ internal sealed record LogGapWire : BrowserFrame
     public long FirstSeq { get; set; }
 }
 
-/// <summary>An action a tool proposed on a turn, waiting on the person.</summary>
+/// <summary>A change a tool made on a turn, which the person may undo.</summary>
 internal sealed record ProposalWire : BrowserFrame
 {
     public override string Type => "proposal";
@@ -150,8 +150,8 @@ internal sealed record ProposalWire : BrowserFrame
     public string Tool { get; set; } = "";
     public string Handle { get; set; } = "";
 
-    /// <summary><c>proposal</c>, waiting to run, or <c>change</c>, already made and offered to keep or undo.</summary>
-    public string Kind { get; set; } = ConfirmationKinds.Proposal;
+    /// <summary><c>change</c>: already made, and offered to keep or undo.</summary>
+    public string Kind { get; set; } = ConfirmationKinds.Change;
 
     /// <summary>What a change edited, for the diff; absent otherwise.</summary>
     public IReadOnlyList<ChangeEdit>? Edits { get; set; }
@@ -203,12 +203,66 @@ internal sealed record ConversationSwitchesWire : BrowserFrame
     public bool Think { get; set; }
 }
 
+/// <summary>
+/// <c>permission.asked</c>: a call waits on the person's answer. On a turn's stream <see cref="Id"/> is the call;
+/// on the person's event stream <see cref="ConversationId"/> and <see cref="TurnId"/> say where it waits.
+/// </summary>
+internal sealed record PermissionAskedWire : BrowserFrame
+{
+    public override string Type => "permission.asked";
+    public string Id { get; set; } = "";
+    public string RequestId { get; set; } = "";
+    public string Tool { get; set; } = "";
+    public string Permission { get; set; } = "";
+    public IReadOnlyList<string> Patterns { get; set; } = [];
+    public IReadOnlyList<string> Always { get; set; } = [];
+    public string Title { get; set; } = "";
+    public string? Summary { get; set; }
+    public IReadOnlyList<ChangeEdit>? Edits { get; set; }
+    public string? ConversationId { get; set; }
+    public string? TurnId { get; set; }
+
+    public static PermissionAskedWire Of(PermissionRequest request, string? conversationId = null, string? turnId = null) => new()
+    {
+        Id = request.CallId,
+        RequestId = request.RequestId,
+        Tool = request.Tool,
+        Permission = request.Permission,
+        Patterns = request.Patterns,
+        Always = request.Always,
+        Title = request.Title,
+        Summary = request.Summary,
+        Edits = request.Edits,
+        ConversationId = conversationId,
+        TurnId = turnId,
+    };
+}
+
+/// <summary><c>permission.replied</c>: an ask was answered (<c>once</c>, <c>always</c> or <c>reject</c>), or ended with its turn.</summary>
+internal sealed record PermissionRepliedWire : BrowserFrame
+{
+    public override string Type => "permission.replied";
+    public string? Id { get; set; }
+    public string RequestId { get; set; } = "";
+    public string Reply { get; set; } = "";
+    public string? Message { get; set; }
+    public string? ConversationId { get; set; }
+    public string? TurnId { get; set; }
+}
+
+/// <summary>The body of <c>POST /turns/{turnId}/permissions/{requestId}</c>.</summary>
+internal sealed record PermissionReplyBody
+{
+    public string? Reply { get; set; }
+    public string? Message { get; set; }
+}
+
 internal sealed record ProposalStagedWire : BrowserFrame
 {
     public override string Type => "proposal.staged";
     public string ConversationId { get; set; } = "";
     public string Handle { get; set; } = "";
-    public string Kind { get; set; } = ConfirmationKinds.Proposal;
+    public string Kind { get; set; } = ConfirmationKinds.Change;
     public IReadOnlyList<ChangeEdit>? Edits { get; set; }
     public string Verb { get; set; } = "";
     public string Subject { get; set; } = "";
@@ -429,6 +483,9 @@ internal sealed record SkillList
 [JsonSerializable(typeof(ImageKeptWire))]
 [JsonSerializable(typeof(ImageDiscardedWire))]
 [JsonSerializable(typeof(ProposalStagedWire))]
+[JsonSerializable(typeof(PermissionAskedWire))]
+[JsonSerializable(typeof(PermissionRepliedWire))]
+[JsonSerializable(typeof(PermissionReplyBody))]
 [JsonSerializable(typeof(ProposalRunningWire))]
 [JsonSerializable(typeof(ProposalResolvedWire))]
 [JsonSerializable(typeof(ConfirmProgressWire))]

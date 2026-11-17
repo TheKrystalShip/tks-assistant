@@ -41,7 +41,7 @@ public class ToolQuestionTests
     private static async Task<(HarnessFixture Fx, string Hash, List<Frame> Frames)> AskedAsync()
     {
         var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("install_mod", ToolClasses.Staged)));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("install_mod", ToolClasses.Write)));
         fx.Scheduler.Enqueue(Steps.Call(("install_mod", Arguments)));
 
         await using var stream = await fx.OpenTurnAsync(hash);
@@ -140,7 +140,7 @@ public class ToolQuestionTests
     public async Task A_question_outside_the_bounds_is_a_failure_the_model_reads_and_nothing_reaches_the_person()
     {
         await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("install_mod", ToolClasses.Staged)));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("install_mod", ToolClasses.Write)));
         fx.Scheduler.Enqueue(Steps.Call(("install_mod", Arguments)), Steps.Say("Asking differently."));
 
         await using var stream = await fx.OpenTurnAsync(hash);

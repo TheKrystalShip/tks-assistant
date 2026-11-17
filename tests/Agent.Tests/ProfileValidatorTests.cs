@@ -19,7 +19,7 @@ public sealed class ProfileValidatorTests
             guards: new ProfileGuards
             {
                 ActionClaims = new ActionClaimGuard { CompletedVerbs = ["stopped", "backed up"], OfferedVerbs = ["stop"] },
-                PerMessageLimits = new Dictionary<string, int> { ["staged"] = 3, ["search"] = 4 },
+                PerMessageLimits = new Dictionary<string, int> { ["write"] = 3, ["search"] = 4 },
             });
 
         Validate(profile).Should().BeEmpty();
@@ -161,14 +161,14 @@ public sealed class ProfileValidatorTests
     {
         var profile = TestProfile.Sample(guards: new ProfileGuards
         {
-            PerMessageLimits = new Dictionary<string, int> { ["nonsense"] = 1, ["staged"] = -1 },
+            PerMessageLimits = new Dictionary<string, int> { ["nonsense"] = 1, ["write"] = -1 },
             ActionClaims = new ActionClaimGuard { CompletedVerbs = [], OfferedVerbs = ["st.*op"] },
         });
 
         var errors = Validate(profile);
 
         errors.Should().Contain(e => e.Contains("'nonsense'"));
-        errors.Should().Contain(e => e.Contains("'staged'") && e.Contains("negative"));
+        errors.Should().Contain(e => e.Contains("'write'") && e.Contains("negative"));
         errors.Should().Contain(e => e.Contains("at least one completed verb"));
         errors.Should().Contain(e => e.Contains("offered verb 'st.*op'"));
     }

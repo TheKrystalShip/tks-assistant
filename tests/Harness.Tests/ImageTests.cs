@@ -50,7 +50,7 @@ public sealed class ImageTests
     }
 
     private static Task<SseStream> DrawAsync(HarnessFixture fx, string hash, string conversation = "c1", string messageId = "m1") =>
-        fx.OpenTurnAsync(hash, messageId: messageId, conversation: conversation, shape: r => r.Capabilities = [HarnessCapabilities.Images]);
+        fx.OpenTurnAsync(hash, messageId: messageId, conversation: conversation, shape: r => r.Rules = [new PermissionRule { Permission = "generate_image", Action = PermissionActions.Allow }]);
 
     private static Task<SseStream> FollowAsync(HarnessFixture fx) =>
         SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Subject)));

@@ -18,22 +18,22 @@ public sealed class ProfileGateTests
     [Fact]
     public void ACallPastItsClassLimit_IsRefused_WithAReasonTheModelCanRead()
     {
-        var gate = Gate((ToolClasses.Staged, 2));
+        var gate = Gate((ToolClasses.Write, 2));
 
         gate.Evaluate(Call("stop_server", "a")).Allowed.Should().BeTrue();
         gate.Evaluate(Call("stop_server", "b")).Allowed.Should().BeTrue();
         var refused = gate.Evaluate(Call("stop_server", "c"));
 
         refused.Allowed.Should().BeFalse();
-        refused.RefusalMessage.Should().Contain("at most 2 action proposals per message").And.Contain("separately");
+        refused.RefusalMessage.Should().Contain("at most 2 changes per message").And.Contain("separately");
     }
 
     [Fact]
     public void TheLimit_IsPerClass_NotPerTool()
     {
         var profile = TestProfile.Sample(
-            tools: [TestProfile.Tool("stop_server", ToolClasses.Staged), TestProfile.Tool("start_server", ToolClasses.Staged), TestProfile.Tool("get_status")],
-            guards: new ProfileGuards { PerMessageLimits = new Dictionary<string, int> { ["staged"] = 1 } });
+            tools: [TestProfile.Tool("stop_server", ToolClasses.Write), TestProfile.Tool("start_server", ToolClasses.Write), TestProfile.Tool("get_status")],
+            guards: new ProfileGuards { PerMessageLimits = new Dictionary<string, int> { ["write"] = 1 } });
         var gate = new ProfileGate(profile);
 
         gate.Evaluate(Call("stop_server")).Allowed.Should().BeTrue();
@@ -44,7 +44,7 @@ public sealed class ProfileGateTests
     [Fact]
     public void AClassWithoutALimit_IsUnlimited()
     {
-        var gate = Gate((ToolClasses.Staged, 1));
+        var gate = Gate((ToolClasses.Write, 1));
 
         for (var i = 0; i < 20; i++)
             gate.Evaluate(Call("get_status", $"{i}")).Allowed.Should().BeTrue();
@@ -86,7 +86,7 @@ public sealed class ProfileGateTests
     }
 
     [Fact]
-    public void Acted_IsTrueOnlyOnceACallSucceedsAndLeavesSomethingWaiting()
+    public void Acted_IsTrueOnlyOnceAWriteSucceeds()
     {
         var gate = new ProfileGate(TestProfile.Sample());
 
@@ -96,20 +96,29 @@ public sealed class ProfileGateTests
         gate.Observe("stop_server", isError: true, pending: false);
         gate.Acted.Should().BeFalse("a call that failed acted on nothing");
 
-        gate.Observe("stop_server", isError: false, pending: false);
-        gate.Acted.Should().BeFalse("a call that proposed nothing acted on nothing");
-
         gate.Observe("get_status", isError: false, pending: true);
         gate.Acted.Should().BeFalse("a read never acts");
 
-        gate.Observe("stop_server", isError: false, pending: true);
+        gate.Observe("stop_server", isError: false, pending: false);
+        gate.Acted.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AReversibleCall_ActsOnlyWhenItLeavesAChange()
+    {
+        var gate = new ProfileGate(TestProfile.Sample(tools: [TestProfile.Tool("start_server", ToolClasses.Reversible)]));
+
+        gate.Observe("start_server", isError: false, pending: false);
+        gate.Acted.Should().BeFalse("a call that changed nothing acted on nothing");
+
+        gate.Observe("start_server", isError: false, pending: true);
         gate.Acted.Should().BeTrue();
     }
 
     [Fact]
     public void EachTurnsGate_HoldsItsOwnCounts()
     {
-        var profile = TestProfile.Sample(guards: new ProfileGuards { PerMessageLimits = new Dictionary<string, int> { ["staged"] = 1 } });
+        var profile = TestProfile.Sample(guards: new ProfileGuards { PerMessageLimits = new Dictionary<string, int> { ["write"] = 1 } });
 
         new ProfileGate(profile).Evaluate(Call("stop_server")).Allowed.Should().BeTrue();
         new ProfileGate(profile).Evaluate(Call("stop_server")).Allowed.Should().BeTrue();

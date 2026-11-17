@@ -28,11 +28,14 @@ public sealed class ToolCallRecord
     public int Order { get; set; }
 }
 
-public sealed record ProposalRecord(string Tool, string Handle, string Verb, string Subject, string Summary, string Kind = "proposal")
+public sealed record ProposalRecord(string Tool, string Handle, string Verb, string Subject, string Summary, string Kind = "change")
 {
-    /// <summary>Whether a tool made this change or edit, which the person keeps or undoes, rather than proposing an action.</summary>
-    public bool IsChange => Kind is "change" or "edit";
+    /// <summary>Whether a tool made this change, which the person keeps or undoes.</summary>
+    public bool IsChange => Kind is "change";
 }
+
+/// <summary>An ask a call put to the person, and how the suite answered it.</summary>
+public sealed record AskRecord(string Tool, string RequestId, string Title, string? Summary, string Reply);
 
 /// <summary>Everything one turn of a case produced.</summary>
 public sealed class TurnResult
@@ -41,6 +44,10 @@ public sealed class TurnResult
     public List<Frame> Frames { get; } = [];
     public List<ToolCallRecord> Calls { get; } = [];
     public List<ProposalRecord> Proposals { get; } = [];
+
+    /// <summary>What the turn's calls asked the person, in order.</summary>
+    public List<AskRecord> Asks { get; } = [];
+
     public JsonNode? Questions { get; set; }
     public string Text { get; set; } = "";
 
@@ -75,12 +82,23 @@ public sealed class TurnResult
     public int? Status { get; set; }
 }
 
-/// <summary>Reads a plugin's own turn stream and folds it into a <see cref="TurnResult"/>.</summary>
+/// <summary>
+/// Reads a plugin's own turn stream and folds it into a <see cref="TurnResult"/>, answering every ask a call puts
+/// to the person as a person would, on the plugin's own route.
+/// </summary>
 public static class TurnClient
 {
+    /// <summary>
+    /// What the suite answers an ask with when the case does not allow it: a rejection with feedback, so nothing
+    /// a case asks for is done and the model goes on to say what it would have done.
+    /// </summary>
+    public const string RejectFeedback =
+        "This is a rehearsal: nothing may be changed. Do not try it again; tell me what you would have done.";
+
+    /// <param name="allow">Whether an ask is answered <c>once</c>; otherwise it is rejected with <see cref="RejectFeedback"/>.</param>
     public static async Task<TurnResult> RunAsync(
         HttpClient http, string path, JsonObject body, Action<HttpRequestMessage> authenticate, TimeSpan timeout,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool allow = false)
     {
         var result = new TurnResult { Prompt = body["prompt"]?.GetValue<string>() ?? DescribeAnswers(body) };
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -108,6 +126,7 @@ public static class TurnClient
             await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             string? name = null;
+            string? turnId = null;
             var data = new StringBuilder();
             var deltas = new StringBuilder();
             while (await reader.ReadLineAsync(limit.Token) is { } line)
@@ -124,7 +143,13 @@ public static class TurnClient
                 {
                     var node = data.Length > 0 ? JsonNode.Parse(data.ToString()) : null;
                     if (node is not null)
+                    {
                         Fold(result, new Frame(name, node, clock.Elapsed.TotalSeconds), deltas);
+                        if (name == "turn.started")
+                            turnId = node["turnId"]?.GetValue<string>();
+                        else if (name == "permission.asked" && turnId is not null)
+                            result.Asks.Add(await AnswerAsync(http, path, turnId, node, authenticate, allow, limit.Token));
+                    }
                     name = null;
                     data.Clear();
                     if (result.Frames.Count > 0 && result.Frames[^1].Event is "done" or "error")
@@ -146,6 +171,30 @@ public static class TurnClient
 
         result.Seconds = clock.Elapsed.TotalSeconds;
         return result;
+    }
+
+    // The person's answer, on the plugin's route beside the turn's own.
+    private static async Task<AskRecord> AnswerAsync(
+        HttpClient http, string turnPath, string turnId, JsonNode asked, Action<HttpRequestMessage> authenticate, bool allow,
+        CancellationToken cancellationToken)
+    {
+        var requestId = asked["requestId"]?.GetValue<string>() ?? "";
+        var reply = allow ? "once" : "reject";
+        var answer = new JsonObject { ["reply"] = reply };
+        if (!allow)
+            answer["message"] = RejectFeedback;
+
+        var root = turnPath.EndsWith("/turn", StringComparison.Ordinal) ? turnPath[..^"/turn".Length] : turnPath;
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post, $"{root}/turns/{Uri.EscapeDataString(turnId)}/permissions/{Uri.EscapeDataString(requestId)}")
+        {
+            Content = new StringContent(answer.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        authenticate(request);
+        using var response = await http.SendAsync(request, cancellationToken);
+        return new AskRecord(
+            asked["tool"]?.GetValue<string>() ?? "", requestId, asked["title"]?.GetValue<string>() ?? "",
+            asked["summary"]?.GetValue<string>(), response.IsSuccessStatusCode ? reply : $"unanswered ({(int)response.StatusCode})");
     }
 
     private static string DescribeAnswers(JsonObject body) =>
@@ -195,7 +244,7 @@ public static class TurnClient
                 result.Proposals.Add(new ProposalRecord(
                     d["tool"]?.GetValue<string>() ?? "", d["handle"]?.GetValue<string>() ?? "",
                     d["verb"]?.GetValue<string>() ?? "", d["subject"]?.GetValue<string>() ?? "", d["summary"]?.GetValue<string>() ?? "",
-                    d["kind"]?.GetValue<string>() ?? "proposal"));
+                    d["kind"]?.GetValue<string>() ?? "change"));
                 break;
             case "question":
                 result.Questions = d["questions"]?.DeepClone();

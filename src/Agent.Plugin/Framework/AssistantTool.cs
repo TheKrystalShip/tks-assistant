@@ -16,8 +16,8 @@ namespace TheKrystalShip.Agent.Plugin;
 /// <remarks>
 /// The base owns what every tool of a plugin would otherwise repeat: a turn with nobody signed in is
 /// refused before the handler runs, an argument the model got wrong is answered with a result naming it,
-/// a <see cref="ToolRefusal"/> becomes the refusal text, and any other exception is logged and answered
-/// as a call that could not finish.
+/// a <see cref="ToolRefusal"/> becomes the refusal text, an ask the rules denied or the person rejected ends
+/// the call, and any other exception is logged and answered as a call that could not finish.
 /// </remarks>
 /// <typeparam name="TArgs">The argument record. A non-nullable member without a default is required.</typeparam>
 /// <typeparam name="TPrincipal">The plugin's principal type (<see cref="PluginPerson.Principal"/>).</typeparam>
@@ -41,7 +41,7 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
     /// Finishes a call that asked the person (<see cref="ToolCall{TPrincipal}.Ask"/>), from their
     /// <paramref name="answers"/> and the payload it attached. It runs as the person who answered, with the
     /// same refusal and exception handling as <see cref="RunAsync"/>, and its result is an ordinary result:
-    /// it may stage, edit, change, answer, fail or ask again. A payload that cannot be read ends it as a
+    /// it may ask permission, change, answer, fail or ask again. A payload that cannot be read ends it as a
     /// failure, doing nothing.
     /// </summary>
     /// <param name="resume">What the call attached to its question.</param>
@@ -52,31 +52,18 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
         ValueTask.FromResult(ToolResult.Error($"The {Name} tool asks no questions."));
 
     /// <summary>
-    /// Writes an edit the person kept, for a tool that returns <see cref="ToolCall{TPrincipal}.Edited"/>, from
-    /// the payload it attached. It checks what the person may do and fails, writing nothing, when the target no
-    /// longer holds what the edit was made against. It runs as the person who kept it, with their principal; a
-    /// <see cref="ToolRefusal"/> it throws, and a payload that cannot be read, end it as a failure with those words.
-    /// </summary>
-    protected virtual Task<StagedResult> WriteEditAsync(ChangePayload payload, StagedRun<TPrincipal> run) =>
-        Task.FromResult(StagedResult.Fail($"The {Name} tool writes no edits."));
-
-    /// <summary>
     /// Reverses a change the person undid, for a tool that returns <see cref="ToolCall{TPrincipal}.Changed"/>,
     /// from the payload it attached. It checks what the person may do and fails, leaving it as it is, when the
-    /// target was changed since. It runs as the person who undid it, as <see cref="WriteEditAsync"/> does.
+    /// target was changed since. It runs as the person who undid it, with their principal; a
+    /// <see cref="ToolRefusal"/> it throws, and a payload that cannot be read, end it as a failure with those words.
     /// </summary>
-    protected virtual Task<StagedResult> ReverseChangeAsync(ChangePayload payload, StagedRun<TPrincipal> run) =>
-        Task.FromResult(StagedResult.Fail($"The {Name} tool reverses no changes."));
+    protected virtual Task<ChangeResult> ReverseChangeAsync(ChangePayload payload, ChangeRun<TPrincipal> run) =>
+        Task.FromResult(ChangeResult.Fail($"The {Name} tool reverses no changes."));
 
-    Task<StagedResult> IChangeTool.WriteAsync(JsonElement payload, StagedRun run) =>
+    Task<ChangeResult> IChangeTool.ReverseAsync(JsonElement payload, ChangeRun run) =>
         run.PrincipalAs<TPrincipal>() is { } principal
-            ? WriteEditAsync(new ChangePayload(payload, run.Cards, edit: true), new StagedRun<TPrincipal>(run, principal))
-            : Task.FromResult(StagedResult.SignedOut());
-
-    Task<StagedResult> IChangeTool.ReverseAsync(JsonElement payload, StagedRun run) =>
-        run.PrincipalAs<TPrincipal>() is { } principal
-            ? ReverseChangeAsync(new ChangePayload(payload, run.Cards, edit: false), new StagedRun<TPrincipal>(run, principal))
-            : Task.FromResult(StagedResult.SignedOut());
+            ? ReverseChangeAsync(new ChangePayload(payload, run.Cards), new ChangeRun<TPrincipal>(run, principal))
+            : Task.FromResult(ChangeResult.SignedOut());
 
     /// <summary>What a turn with nobody signed in is answered with.</summary>
     protected virtual string SignedOutMessage => "Nobody is signed in for this turn, so nothing was done.";
@@ -126,6 +113,11 @@ public abstract class AssistantTool<TArgs, TPrincipal> : IPluginTool, IChangeToo
         catch (ToolRefusal refusal)
         {
             return PluginToolResult.Error(refusal.Message);
+        }
+        catch (PermissionRefusal refused)
+        {
+            // The harness answers the model in its own words; this is what the call posts in their place.
+            return PluginToolResult.Error($"The {Name} call was not allowed ({refused.Reply}).");
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
         {

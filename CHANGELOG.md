@@ -3,6 +3,38 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.0.0, TheKrystalShip.Llm 8.0.0, TheKrystalShip.Agent 6.0.0, TheKrystalShip.Agent.Contracts 2.0.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.40, TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.18
+
+- **Permission, after OpenCode** (kgsm-docs decisions 0110 and 0114). A rule is `{ permission, pattern, action }`
+  (`PermissionRule`), the action `allow`, `ask` or `deny`; the sets are the profile's `permissions`, the turn's
+  `rules` from the plugin, the person's saved approvals and, on a turn nobody is attached to, the profile's
+  `unattended` set. Deny rules in any set are evaluated first, then the last match decides, and no match asks.
+- **A tool asks from inside its call.** `POST /turns/{turnId}/tools/{callId}/permission` (`PermissionAskPost`)
+  answers `allow`, `deny` or `ask`; an ask is sent as `permission.asked` on the turn's stream and the person's, the
+  call waits with its timeout stopped, and the answer arrives as `permission.replied`. The person answers on
+  `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` with `once`, `always` (saved in
+  `permission_approvals`, settling the person's other waiting asks it now allows) or `reject`, which rejects every
+  ask the turn waits on. The model reads OpenCode's words for a denial and a rejection; a rejection without
+  feedback ends the turn. `GET /people/{subject}/permissions` lists the profile's rules and the saved approvals,
+  and `DELETE .../permissions/{id}` removes one. A recorded call keeps what it asked as `permission`.
+- **Staging goes.** The `staged` tool class, proposals and edits are gone: a tool that proposed is a `write` tool
+  that asks, and an edit is an ask with its diff, written in the call. `call.Stage`, `call.Edited`,
+  `HeldEditsAsync`, `WriteEditAsync`, `ConfirmationLifetime`, the proposal sweep and `PendingConfirmationNote` go,
+  with the reply note that said a proposal had not run. A change keeps its undo (`call.Changed`, `/confirm` with
+  `keep` or `undo`); `StagedRun`, `StagedResult` and `StagedConfirmation` are `ChangeRun`, `ChangeResult` and
+  `UndoOutcome`.
+- **The plugin library**: `call.AskAsync(PermissionAsk)` returns the principal the call goes on as (the answering
+  person's, resolved from the session their answer carried) and throws `PermissionRefusal` on a denial or a
+  rejection. A tool's default rule is its attribute's `Permission`; `.Permission(...)` and `.Unattended(...)` on the
+  builder declare more, and `AddTurnRules<T>()` registers the `ITurnRules` that write what a person may do as the
+  turn's rules. The relay serves `POST /turns/{turnId}/permissions/{requestId}` and relays `GET`/`DELETE
+  /permissions`; a push for an ask carries Allow once and Reject.
+- **The capability is a rule.** `TurnRequest.Capabilities` goes; the plugin sends a `generate_image` rule, and the
+  harness offers the tool only to a turn whose rules allow it outright.
+- **The testing kit**: `ToolTestOptions.OnAsk` answers a tool's asks, `ToolOutcome.Asked` lists them and
+  `UndoAsync` undoes a change; a suite answers every ask by rejecting it with feedback, or allows it for a case with
+  `allow`, and checks `asked` and `noAsk` in place of `staged` and `noProposal`.
+
 ## TheKrystalShip.Harness 1.34.0, TheKrystalShip.Llm 7.1.0
 
 - **A reply a stop gate sent back stays in the reply.** It is the start of the turn's reply, a blank line (streamed)

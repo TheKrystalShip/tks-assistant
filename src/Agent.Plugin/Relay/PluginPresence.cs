@@ -3,11 +3,11 @@ using System.Threading.Channels;
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>
-/// Which people have a stream open to them, so a proposal is announced to a phone only when its person
-/// has walked away from every surface that would have shown it.
+/// Which people have a stream open to them, so an ask is announced to a phone only when its person has
+/// walked away from every surface that would have shown it.
 /// </summary>
 /// <remarks>
-/// A turn's stream and the event stream are both surfaces: each shows a proposal inline. A dwell timer
+/// A turn's stream and the event stream are both surfaces: each shows an ask inline. A dwell timer
 /// here would be a second, worse notion of the same fact, firing on somebody sitting in front of the chat.
 /// </remarks>
 internal sealed class PluginPresence(TimeProvider clock)
@@ -61,8 +61,8 @@ internal sealed class PluginPresence(TimeProvider clock)
 }
 
 /// <summary>
-/// The events the plugin itself adds to a person's stream: the ones only it knows, such as a proposal
-/// that has started to run. Each goes to whoever is following the person's stream at that moment;
+/// The events the plugin itself adds to a person's stream: the ones only it knows, such as a change
+/// whose undo has started to run. Each goes to whoever is following the person's stream at that moment;
 /// nothing is kept for a stream that is not connected.
 /// </summary>
 internal sealed class PluginEventHub

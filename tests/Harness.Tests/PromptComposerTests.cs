@@ -36,7 +36,7 @@ public sealed class PromptComposerTests : IDisposable
             NullLogger<PromptComposer>.Instance);
     }
 
-    private static PluginProfile Profile() => Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Staged));
+    private static PluginProfile Profile() => Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Write));
 
     [Fact]
     public void The_same_profile_and_model_compose_to_the_same_bytes()

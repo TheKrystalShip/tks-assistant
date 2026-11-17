@@ -11,6 +11,7 @@ using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
@@ -65,6 +66,8 @@ internal sealed class TurnManager : IDisposable
     private readonly ImageService _images;
     private readonly IImageStore _imageStore;
     private readonly ILlmImageInput _imageInput;
+    private readonly IApprovalStore _approvals;
+    private readonly TimeProvider _clock;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
 
@@ -90,9 +93,13 @@ internal sealed class TurnManager : IDisposable
         ImageService images,
         IImageStore imageStore,
         ILlmImageInput imageInput,
+        IApprovalStore approvals,
+        TimeProvider clock,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger)
     {
+        _approvals = approvals;
+        _clock = clock;
         _speech = speech;
         _images = images;
         _imageStore = imageStore;
@@ -203,6 +210,71 @@ internal sealed class TurnManager : IDisposable
 
     private static string MessageKey(string plugin, string messageId) => $"{plugin}\n{messageId}";
 
+    // ---- asks ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A running call's ask (<see cref="HarnessTurn.Ask"/>), evaluated with the person's saved approvals; an ask
+    /// left to the person is also told on their event stream.
+    /// </summary>
+    public async Task<(CallOutcome Outcome, PermissionDecision? Decision)> AskAsync(
+        HarnessTurn turn, string callId, PermissionAskPost post, CancellationToken cancellationToken)
+    {
+        var approvals = await ApprovalsAsync(turn.Plugin, turn.Request.Person.Subject, cancellationToken);
+        var (outcome, decision, asked) = turn.Ask(callId, post, approvals);
+        if (asked is not null)
+            _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionAskedFrame
+            {
+                ConversationId = turn.Request.ConversationId,
+                TurnId = turn.Id,
+                Request = asked,
+            });
+        return (outcome, decision);
+    }
+
+    /// <summary>
+    /// The person's answer to an ask of one of their turns. <c>always</c> first saves an allow rule for each of
+    /// the ask's saved patterns, then answers every other waiting ask of the person's turns it now allows.
+    /// </summary>
+    public async Task<ReplyOutcome> ReplyAsync(
+        string plugin, string subject, string turnId, string requestId, PermissionReplyPost post, CancellationToken cancellationToken)
+    {
+        if (Find(plugin, turnId) is not { } turn || turn.Request.Person.Subject != subject)
+            return ReplyOutcome.Unknown;
+        if (turn.WaitingAsks().FirstOrDefault(a => a.RequestId == requestId) is not { } waiting)
+            return turn.HasAsk(requestId) ? ReplyOutcome.Replied : ReplyOutcome.Unknown;
+
+        if (post.Reply == PermissionReplies.Always)
+            foreach (var pattern in waiting.Always)
+                await _approvals.SaveAsync(plugin, subject, waiting.Permission, pattern, waiting.Title, _clock.GetUtcNow(), cancellationToken);
+
+        var (outcome, settled) = turn.Reply(requestId, post.Reply, post.Message);
+        Replied(turn, settled);
+        if (outcome != ReplyOutcome.Accepted || post.Reply != PermissionReplies.Always)
+            return outcome;
+
+        var approvals = await ApprovalsAsync(plugin, subject, cancellationToken);
+        foreach (var open in OpenTurnsOf(plugin, subject))
+            Replied(open, [.. open.SettleAllowed(approvals).Select(r => (r, PermissionReplies.Once))]);
+        return outcome;
+    }
+
+    private void Replied(HarnessTurn turn, IReadOnlyList<(PermissionRequest Request, string Reply)> settled)
+    {
+        foreach (var (request, reply) in settled)
+            _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
+            {
+                ConversationId = turn.Request.ConversationId,
+                TurnId = turn.Id,
+                RequestId = request.RequestId,
+                Reply = reply,
+            });
+    }
+
+    /// <summary>The person's saved approvals under <paramref name="plugin"/>, as allow rules.</summary>
+    public async Task<IReadOnlyList<PermissionRule>> ApprovalsAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        [.. (await _approvals.ListAsync(plugin, subject, cancellationToken))
+            .Select(a => new PermissionRule { Permission = a.Permission, Pattern = a.Pattern, Action = PermissionActions.Allow })];
+
     // ---- running ------------------------------------------------------------------------------
 
     private async Task RunAsync(HarnessTurn turn, Lane lane)
@@ -226,6 +298,16 @@ internal sealed class TurnManager : IDisposable
         }
         finally
         {
+            // An ask still waiting ends with its turn, rejected, and the person's other surfaces are told.
+            foreach (var ask in turn.WaitingAsks())
+                _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
+                {
+                    ConversationId = turn.Request.ConversationId,
+                    TurnId = turn.Id,
+                    RequestId = ask.RequestId,
+                    Reply = PermissionReplies.Reject,
+                });
+
             // The end is told before the turn behind this one is let in, so a follower reads them in order.
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new TurnEndedEvent
             {
@@ -344,7 +426,8 @@ internal sealed class TurnManager : IDisposable
             turn.Plugin, request.Person.Subject, request.ConversationId, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options,
             _images, _imageStore, _imageInput,
             new ImageContext(turn.Plugin, request.Person.Subject, request.ConversationId, request.Person.DisplayName),
-            request.Capabilities?.Contains(HarnessCapabilities.Images, StringComparer.Ordinal) == true,
+            PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions, request.Rules).Effect
+                == PermissionActions.Allow,
             turn.Publish);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
@@ -375,9 +458,7 @@ internal sealed class TurnManager : IDisposable
             registered.Profile, userText, gate,
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
-                turn.Id, turn.Plugin, check, fault, resolution),
-            staged: () => turn.Staged,
-            spoken: request.Switches.VoiceStyle == true);
+                turn.Id, turn.Plugin, check, fault, resolution));
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, registered.Prompt.SystemPrompt);
@@ -449,8 +530,8 @@ internal sealed class TurnManager : IDisposable
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolName: { } called })
                 gate.Observe(called.Name, agentEvent.ToolIsError, agentEvent.ToolPending is not null);
 
-            if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } proposed, ToolIsError: false })
-                Propose(turn, agentEvent, proposed);
+            if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } changed, ToolIsError: false })
+                Changed(turn, agentEvent, changed);
             else if (frame is TurnFinalFrame { RecordId: > 0 })
                 _events.Publish(
                     turn.Plugin, request.Person.Subject,
@@ -468,10 +549,10 @@ internal sealed class TurnManager : IDisposable
         turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The turn ended without a reply." });
     }
 
-    // A proposal is shown on the turn's own stream and to every other surface of the person.
-    private void Propose(HarnessTurn turn, AgentEvent result, Llm.Models.PendingConfirmation proposed)
+    // A change is shown on the turn's own stream and to every other surface of the person.
+    private void Changed(HarnessTurn turn, AgentEvent result, Llm.Models.PendingConfirmation changed)
     {
-        var confirmation = ConversationEndpoints.ConfirmationOf(proposed)!;
+        var confirmation = ConversationEndpoints.ConfirmationOf(changed)!;
         turn.Publish(new ToolConfirmationFrame
         {
             CallId = result.ToolCallId ?? "",

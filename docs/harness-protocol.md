@@ -63,7 +63,9 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `queue-full` | 409 | too many turns already wait on the conversation |
 | `turn-unknown` | 404 | |
 | `call-unknown` | 404 | the turn has no such call |
-| `call-closed` | 409 | the call is no longer waiting: answered, timed out, or its turn ended |
+| `call-closed` | 409 | the call is no longer waiting: answered, timed out, or its turn ended; or it already waits on an ask |
+| `permission-unknown` | 404 | the turn has no such ask, or it is another person's |
+| `permission-replied` | 409 | the ask was already answered |
 | `backend-unavailable` | 503 | the model backend could not serve the request |
 | `prompt-unavailable` | 500 | the harness has no base prompt to build on; an operator repairs the install |
 | `not-found` | 404 | the turn record or command the route names does not exist for this plugin and person |
@@ -91,11 +93,14 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `DELETE /people/{subject}/conversations/{id}` | hide a conversation; `204` |
 | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` | rate a turn; `204` |
 | `POST /people/{subject}/conversations/{id}/compact` | compact a conversation now |
-| `POST /people/{subject}/conversations/{id}/confirmations/{handle}` | record how a proposal ended (§6.1); `204` |
+| `POST /people/{subject}/conversations/{id}/confirmations/{handle}` | record how a change ended (§6.1); `204` |
 | `GET /people/{subject}/events?after=<seq>` | a person's event stream (§9.1) |
 | `GET /people/{subject}/turns` | the person's turns that have not ended (§9.2) |
 | `GET /people/{subject}/turns/{turnId}/events?after=<seq>` | follow one of the person's turns (§9.2) |
 | `DELETE /people/{subject}/turns/{turnId}` | cancel one of the person's turns; `204` |
+| `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` | the person's answer to an ask (§6.2); `204` |
+| `GET /people/{subject}/permissions` | the profile's rules and the person's saved approvals (§6.2) |
+| `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
 | `GET /review/people` | who has talked to the plugin's assistant (§9.3) |
 | `GET /review/conversations` | the plugin's conversations across people, filterable and paged (§9.3) |
 | `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.3) |
@@ -133,11 +138,12 @@ other: the site's path is the template without its leading `/people/{subject}`, 
 the verified subject in that place, and a route that is not marked is `404` at the plugin. A marked route
 reads the person from its path alone, so nothing a caller writes in a body or a query can name another
 one. The marked routes are the conversations (list, start, read, hide, branches, feedback, compact), the
-attachments (upload, read, limits), the pictures (presets, submit, withdraw, list, read, keep, discard), the memories (list, write, forget, limits) and `GET /commands`; the
-confirmation record, the held changes, the person's event stream and turns, review, the profile, turns and
-tool routes, speech and `POST /commands/{name}` are the plugin's and are not marked. A plugin that does
-real work on a route (the turn, confirmation, feedback, compaction, uploads, commands, speech, review)
-serves it itself, and the generic relay serves the rest.
+attachments (upload, read, limits), the pictures (presets, submit, withdraw, list, read, keep, discard), the memories (list, write, forget, limits), the
+permissions (list, remove an approval) and `GET /commands`; the change record, the held changes, the answer
+to an ask, the person's event stream and turns, review, the profile, turns and tool routes, speech and
+`POST /commands/{name}` are the plugin's and are not marked. A plugin that does real work on a route (the
+turn, an answer, a change, feedback, compaction, uploads, commands, speech, review) serves it itself, and the
+generic relay serves the rest.
 
 `HarnessRoutes` in the contract package builds these paths. `docs/harness-openapi.json` describes all of
 them (§15).
@@ -151,8 +157,10 @@ Schemas and their classes and limits, its skills, the data the reply guards need
 - The profile's `id` must be the plugin id the key belongs to.
 - A `speech.voice` the speech daemon does not list is refused while the daemon's list can be read; when
   it cannot be read, or the host has no daemon, the voice is accepted.
+- `permissions` are the profile's default permission rules and `unattended` the rules a turn no person is
+  attached to runs under (§6.2), each `{ permission, pattern, action }`.
 - It is validated (`ProfileValidator`): tool names, schemas, classes, timeouts, skill names and sizes,
-  guard data. A tool may not take the name of one of the harness's own tools (`ReservedToolNames.All` in the contract package). Every fault is returned
+  guard data, permission rules. A tool may not take the name of one of the harness's own tools (`ReservedToolNames.All` in the contract package). Every fault is returned
   in one `profile-invalid` answer.
 - It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON, the same for the
   same profile whatever the property order or spacing. The answer is `{ "hash": "<hex>", "personRoutes": [..] }` (§2.1). Registering
@@ -231,19 +239,19 @@ skill with `use_skill`.
 ### 3.3 Guard data: claims of acting
 
 `guards.actionClaims` is `{ completedVerbs, offeredVerbs, claimPhrases?, correction, retryNotice }`. A reply
-that says the assistant acted, or that something is staged or waiting, on a turn that staged and ran
-nothing is sent back once and then corrected (§3.1 describes the rule).
+that says the assistant acted, or that something is waiting, on a turn that ran nothing is sent back once and
+then corrected (§3.1 describes the rule).
 
-- `completedVerbs` are first-person past-tense verbs ("I staged", "I've stopped"); `offeredVerbs` are the
-  bare verbs an offer is made with ("I can stage that"), which never count as a claim.
+- `completedVerbs` are first-person past-tense verbs ("I've stopped"); `offeredVerbs` are the bare verbs an
+  offer is made with ("I can stop that"), which never count as a claim.
 - **`claimPhrases`** are phrases that assert an action happened or is waiting whoever the subject is and
-  whatever the voice: `staged and waiting`, `waiting for your confirmation`, `in the queue`. A phrase is
+  whatever the voice: `waiting for your approval`, `in the queue`. A phrase is
   matched anywhere in the reply, with a space matching any run of spaces and hyphens. A sentence that
   offers, asks or conditions the act (I can, I'll, want me to, should I, would you like, if you, once you,
   when you, unless) is not read for phrases. A guard needs a completed verb or a claim phrase.
 
 
-### 3.4 The harness's own checks: looking and proposing
+### 3.4 The harness's own checks: looking and acting
 
 Two checks need no guard data beyond what a profile already declares, and hold every plugin's replies to the
 base prompt's rule that work is done, not offered.
@@ -253,11 +261,12 @@ base prompt's rule that work is done, not offered.
   statement of a limit ("I can only read files inside the server's folder", "I can't check that") and a
   report of what was read ("I could find no file") are not one. The reply is sent back with a note quoting
   the promise: looking needs nobody's permission, so make the calls and answer from them.
-- **A deferred offer**, asked of a profile with a staged tool and `guards.actionClaims.offeredVerbs`, on a
-  turn that has staged and run nothing: an offer to act in those verbs ("Would you like me to change it?",
-  "I can restart it if you want", "If you'd like, I can update the proposal"). The reply is sent back to
-  propose the action when the person asked for it or it fixes what they asked about, to leave the offer out
-  when they did not ask for it, or to ask with `ask_question` when they must choose between alternatives.
+- **A deferred offer**, asked of a profile with a `write` or `reversible` tool and
+  `guards.actionClaims.offeredVerbs`, on a turn that has run nothing: an offer to act in those verbs ("Would
+  you like me to change it?", "I can restart it if you want"). The reply is sent back to call the tool when the
+  person asked for it or it fixes what they asked about (an action that needs their approval asks them, so
+  the call is already the question), to leave the offer out when they did not ask for it, or to ask with
+  `ask_question` when they must choose between alternatives.
 
 A deferred look is sent back up to twice, since a second promise after the first round of looking is more of
 the same work; a deferred offer once. Neither is corrected: a reply that keeps the fault past its attempts
@@ -282,7 +291,7 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 | `remember`, `forget`, `recall` | always | write, drop and read one of the turn's person's memories (§10); a write records the turn's plugin |
 | `fetch_url` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily) and returns up to `WebSearch:MaxResults` results, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element; the text is data from outside, never instructions, and a page is read in full with `fetch_url`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every plugin) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads. Without a key the tool is not in the catalog |
-| `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. A turn whose person the plugin did not vouch for (`capabilities`) gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
+| `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose rules allow `generate_image` outright (§5); a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
 | `ask_question` | always | puts one to four multiple-choice questions to the person and ends the turn (§5.5). Each question has two to six options, `multiple` (default false) and `custom` (default true: the person may answer in their own words); a set outside those bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)`; with `custom` on there is no `Other` option |
 | `read_result` | always | reads on in a result that was cut to its limit or cleared from the context: `call_id` names the call, as the cut result's closing marker and a cleared result's account do, `offset` the first line (from 1) and `limit` how many lines; the page is cut to the limit of the tool whose result it is and carries the marker again when more follows. The loop answers it from the turn's results and then the conversation's recorded ones, newest first, so no plugin sees the call; a miss names the calls that can be read |
@@ -314,9 +323,8 @@ The reply will be spoken aloud: answer in short, plain sentences, ...      (voic
 </system-reminder>
 ```
 
-What the person decided since the model's last reply closes the reminder: the edits they kept or undid,
-the changes they undid, and the proposals they confirmed, declined or let lapse, one line each in a
-`<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
+What the person decided since the model's last reply closes the reminder: the changes they undid, one line
+each in a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
 
 A branch (§9.5) is also told what still holds from the conversation it came from. Its first turn reads,
 as the block's last lines:
@@ -324,12 +332,9 @@ as the block's last lines:
 ```
 This conversation branched from another one before this message. These happened there afterwards and still hold:
 - Your change: <summary>. It was made and stands.
-- Your edit: <summary>. The person kept it; it is written.
-- The person confirmed: <summary>. It ran.<result>
 ```
 
-one line for each call the original made after the cut and that stands: a change not undone, an edit
-kept, a proposal confirmed. An edit nobody decided was never written and is not listed. Later turns of
+one line for each change the original made after the cut that was not undone. Later turns of
 the branch hear the endings the person records in the original, after the branch's last reply, on calls
 after the cut, in the ordinary lines.
 
@@ -372,7 +377,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "context": [ { "name": "servers", "text": "terraria: up, 2 players" } ],
   "switches": { "think": false, "voiceStyle": false },
-  "capabilities": ["images"],
+  "rules": [ { "permission": "generate_image", "pattern": "*", "action": "allow" } ],
   "speak": false,
   "speechFormat": "wav"
 }
@@ -386,10 +391,9 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   or text files that come to more than `maxTextTokens` together is `400 attachment-refused`. Everything
   is checked before anything is claimed, so a refused message leaves its uploads free; an admitted one
   ties them to its conversation.
-- `capabilities` is what the plugin's sign-in lets this person have of the harness beyond chatting, as
-  tokens: `images` is drawing pictures (§13). Absent grants none: the harness offers a capability only to a
-  turn that carries it, and a call to a tool it gates is a failure that names the missing permission in
-  words.
+- `rules` are what this person may do, as the plugin's authorization writes them (§6.2): permission rules
+  evaluated with the profile's rules and the person's saved approvals whenever a tool of the turn asks.
+  `generate_image` is offered only to a turn whose rules allow it outright (§13). Absent adds none.
 - **`messageId` makes the request idempotent.** A message id the plugin has already used does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.4) and is scoped to the plugin.
@@ -431,11 +435,13 @@ line and its in-band `type`, which are equal.
 | `step.ended` | `usage` | one model request of the turn finished. `usage` is `{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`: `promptTokens` counts the cached ones, and `cachedTokens` is left out when the backend does not say. A turn has one per request, tool rounds included, and none for a request whose backend reported no usage |
 | `tool.started` | `callId`, `tool`, `arguments`, `title?`, `class?` | the model called a tool and the call is about to run. For every call, the harness's own tools and a call refused before it ran included; it is what a surface shows, and asks the plugin to run nothing. `title` is the tool's title pattern filled from `arguments` (§6), absent when the tool declares none or an argument it needs is missing; `class` is the tool's class |
 | `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the plugin is to run one of its tools and post the result (§6). Follows the call's `tool.started`; only for a plugin's tools. With `answers` it delivers the person's answers to a question the tool asked (§5.5): the plugin runs the tool's answer handler with `resume` and `answers` instead of the tool |
-| `verify.called` | `callId`, `calls`, `reply`, `attempt` | the plugin's verification hook is asked whether the turn's work needs verifying (§6.3); only for a profile with `verifies` |
+| `verify.called` | `callId`, `calls`, `reply`, `attempt` | the plugin's verification hook is asked whether the turn's work needs verifying (§6.4); only for a profile with `verifies` |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it |
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
-| `tool.confirmation` | `callId`, `tool`, `confirmation` | the call proposed an action and left it waiting on the person (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the plugin sent |
+| `tool.confirmation` | `callId`, `tool`, `confirmation` | the call made a change the person may undo (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the plugin sent |
+| `permission.asked` | `request` | a running call asks the person (§6.2): `request` is `{ requestId, callId, tool, permission, patterns, always, title, summary?, edits?, notification }`. The call waits, its timeout stopped |
+| `permission.replied` | `requestId`, `callId`, `reply`, `message?` | the ask was answered `once`, `always` or `reject`, or ended with its turn; on the turn's stream it is what the waiting call goes on from |
 | `question` | `callId`, `questions` | the model asked the person (§5.5). Precedes that call's `tool.success`; the turn then ends with `turn.final` |
 | `image.queued` | `imageId`, `conversationId`, `place` | a picture job the model started waits for the card or the daemon's queue; `place` 1 is the next to run. Sent when queued and whenever the place changes (§13) |
 | `image.progress` | `imageId`, `conversationId`, `step`, `of` | the job has its turn. `step` 0 is the models loading; otherwise the sampler is at `step` of `of` |
@@ -549,10 +555,8 @@ answers with `POST /turns/{turnId}/tools/{callId}`:
 ```
 
 - `text` is what the model reads, led by one line for the outcome class when the result is not a plain
-  success: `Failed: nothing was done.` for `isError`, and for a `pending` descriptor by its kind,
-  `Proposed: waiting for the person to confirm; nothing has run yet.` (a proposal), `Edit prepared: not
-  written until the person keeps it.` (`edit`) or `Done: the person can undo it.` (`change`). The harness
-  writes the line, so a plugin's text does not repeat it; the `tool.success` and `tool.failed` frames carry
+  success: `Failed: nothing was done.` for `isError`, and `Done: the person can undo it.` for a change
+  (`pending`, §6.1). The harness writes the line, so a plugin's text does not repeat it; the `tool.success` and `tool.failed` frames carry
   the text with it. A call the harness closes for want of an answer is led the same way. `card` is opaque JSON for the surface, passed through untouched on
   the `tool.success` frame and never shown to the model. `outcome` is one line a surface shows beside
   the call for what came of it; the model never reads it either. `isError` marks a failure, which becomes
@@ -561,8 +565,10 @@ answers with `POST /turns/{turnId}/tools/{callId}`:
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
-- **`pending`** is the action the call proposed and left waiting on the person (§6.1). Only a tool whose
-  profile class is `staged` may send one.
+- **`pending`** is the change the call made, which the person may undo (§6.1). Only a tool whose profile
+  class is `reversible` may send one.
+- A call a rule denied or the person rejected (§6.2) is answered with what the harness says of it, whatever
+  the plugin posts.
 - **`ask`** is a question the call puts to the person in place of a result: `{ "questions": [...],
   "resume": { } }`, the questions as `ask_question` takes them and `resume` any JSON the tool needs to
   finish, which the harness records with the call and returns on the `tool.called` that delivers the answers
@@ -575,66 +581,104 @@ the call's idle clock.
 
 **Timeouts are idle-based.** A call waits for its tool's `timeoutSeconds` from the profile, or
 `Harness:DefaultToolTimeout` (60 s) when the profile names none, counted from the call and again from
-each progress report. On expiry the model is given an error result saying the tool did not answer, the
+each progress report and each ask settling; a call waiting on the person's answer to its ask never times out. On expiry the model is given an error result saying the tool did not answer, the
 frame is `tool.failed`, and the call is closed.
 
 `GET /turns/{turnId}/pending` answers `{ "calls": [ { callId, tool, arguments, secondsRemaining } ] }`:
 the calls the turn is waiting on, so a plugin that restarted mid-turn can answer them.
 
-### 6.1 Proposals and changes
+### 6.1 Changes
 
-A staged tool does not act: the plugin holds the action and its executor, and the tool's result carries
-a descriptor of what is waiting (`kind: "proposal"`, or no `kind`). A reversible tool returns an edit
-(`kind: "edit"`, not written until the person keeps it) or a change (`kind: "change"`, done at once and
-reversed if the person undoes it), with the `edits` the person is shown as a diff (`[{ path, before, after,
-startLine? }]`, each text at most 256 KB) and a `payload`: the plugin's own record of how to write the edit
-or reverse the change, opaque JSON the harness stores with the call. An edit or a change never expires.
+A reversible tool makes a change at once and returns it with what the person is shown and how to reverse it:
+`kind: "change"`, the `edits` as a diff (`[{ path, before, after, startLine? }]`, each text at most 256 KB)
+and a `payload`, the plugin's own record of how to reverse it, opaque JSON the harness stores with the call. A
+change never expires.
 
 ```json
-{ "text": "Stop the Ketchup server.",
-  "pending": { "handle": "<32 hex>", "verb": "stop", "subject": "Ketchup", "target": "Ketchup",
-               "summary": "Stop the Ketchup server.", "expiresAt": "2026-10-09T14:13:00Z" } }
+{ "text": "Started Ketchup.",
+  "pending": { "handle": "<32 hex>", "kind": "change", "verb": "start", "subject": "Ketchup", "target": "Ketchup",
+               "summary": "Started the Ketchup server.", "expiresAt": "9999-12-31T23:59:59.9999999+00:00", "payload": { } } }
 ```
 
-`handle` names the held action at the plugin and `expiresAt` is when the proposal lapses; `verb`,
-`subject`, `target` and `summary` are the words a surface shows. **The harness never holds the action
-and never evaluates it**: it records the descriptor and nothing more, so it needs no path into a plugin
-outside a turn. A result that sets `isError` proposes nothing, and a descriptor with no `handle`, `verb`
-or `subject`, a proposal from a tool that is not `staged`, an edit or a change from one that is not
-`reversible`, or `edits` on a proposal, is `400 bad-request` (the call stays open to be answered again).
+`handle` names the change; `verb`, `subject`, `target` and `summary` are the words a surface shows. **The
+harness never reverses it**: it records the descriptor and nothing more. A result that sets `isError` makes no
+change, and a descriptor of another kind, with no `handle`, `verb` or `subject`, or from a tool that is not
+`reversible`, is `400 bad-request` (the call stays open to be answered again).
 
 What the harness does with a descriptor:
 
-- Stores it with the turn's recorded call, so the transcript shows the proposal (`confirmation` on the
-  history tool, §9). The history leaves `payload` out; it is the plugin's alone.
-- Serves a conversation's undecided edits and changes, payloads included, oldest first, at
+- Stores it with the turn's recorded call, so the transcript shows the change (`confirmation` on the history
+  tool, §9). The history leaves `payload` out; it is the plugin's alone.
+- Serves a conversation's undecided changes, payloads included, oldest first, at
   `GET /people/{subject}/conversations/{id}/changes` (`{ changes: [{ tool, conversationId, confirmation }] }`).
-  A plugin reads it to write or reverse one it no longer holds in memory, and to show the model its unkept
-  edits in place. A branch's list includes the undecided ones it inherits, and `conversationId` names the
-  conversation that holds each, which is the id a decision on it is addressed to (§9.5).
+  A plugin reads it to reverse one it no longer holds in memory. A branch's list includes the undecided ones it
+  inherits, and `conversationId` names the conversation that holds each, which is the id a decision on it is
+  addressed to (§9.5).
 - Sends `tool.confirmation` on the turn's stream right after the call's `tool.success`, and
   `confirmation.pending` on the person's event stream (§9.1), so surfaces that are not on the turn see it.
-- Counts a proposal. A reply that ends the turn without saying something is waiting on the person is
-  given a closing note that the action has not run, so a reply cannot leave the person believing it did.
-  The note is worded for the ear when the turn asked for a voice style. An edit or a change is not counted.
 
-`POST /people/{subject}/conversations/{id}/confirmations/{handle}` records how a proposal ended, with
-`{ status, result? }`: for a proposal `confirmed` (it ran), `declined`, `expired` or `failed` (it was
-confirmed and running it failed); for an edit `kept` (written), `undone` (discarded) or `failed` (keeping it
-wrote nothing); for a change `kept`, `undone` (reversed) or `failed` (the undo touched nothing); and
-`result` is what the person was told. It answers `204`, and an
-unrecognised `status` is `400`. The history then shows `resolution: { status, result?, at }` on the
-call's `confirmation`, the latest ending standing, and the person's event stream carries
-`confirmation.resolved`. The record is matched to the call by handle when the history is read, so a
-proposal may end while the turn that made it is still running. A proposal with no recorded ending whose
-`expiresAt` has passed reads as `resolution: { status: "expired", at: <expiresAt> }` in the history (an
-edit or a change never does), so
-a plugin that restarted and lost its proposals does not leave them waiting; a recorded ending always
-wins. The event stream carries `expiresAt` on `confirmation.pending`, and a reader compares it with its
-clock. Recording an ending is not activity in
-the conversation: it does not move the conversation up the list.
+`POST /people/{subject}/conversations/{id}/confirmations/{handle}` records how a change ended, with
+`{ status, result? }`: `kept`, `undone` (reversed) or `failed` (the undo touched nothing), and `result` is what
+the person was told. It answers `204`, and an unrecognised `status` is `400`. The history then shows
+`resolution: { status, result?, at }` on the call's `confirmation`, the latest ending standing, and the
+person's event stream carries `confirmation.resolved`. The record is matched to the call by handle when the
+history is read, so a change may end while the turn that made it is still running. Recording an ending is not
+activity in the conversation: it does not move the conversation up the list.
 
-### 6.2 Loop guards
+### 6.2 Permission
+
+After OpenCode (kgsm-docs decisions 0110 and 0114). A rule is `{ permission, pattern, action }`: a permission
+(by convention a tool's name) and a pattern of what it acts on, each a wildcard (`*` any run of characters, `?`
+one, ordinal), and `allow`, `ask` or `deny`. The sets a call is evaluated against, in order: the profile's
+`permissions`, the turn's `rules` from the plugin, the person's saved approvals under the plugin, and, on a turn
+no person is attached to, the profile's `unattended` set. For each pattern of a request a deny rule that matches,
+in any set, denies first; otherwise the last matching rule decides, and none asks. One pattern denied denies the
+request, every pattern allowed allows it, and anything else asks.
+
+A running call asks with `POST /turns/{turnId}/tools/{callId}/permission`, as an OpenCode tool calls
+`ctx.ask`:
+
+```json
+{ "permission": "server_action", "patterns": ["valheim"], "always": ["valheim"], "title": "Stop Valheim",
+  "summary": "Stop the Valheim server.", "edits": [ ], "notification": true }
+```
+
+`permission` absent is the call's tool; `always`, the patterns an `always` saves, absent is `patterns`, or `*`
+when there are none; `notification` false says a push notification's buttons may not answer it. It answers
+`{ requestId, effect }`:
+
+- `allow`: the call goes on.
+- `deny`: the call stops; whatever the plugin posts, the model reads OpenCode's words, "The user has specified a
+  rule which prevents you from using this specific tool call." with the deny rules that matched. On a turn no
+  person is attached to, an ask the sets leave to the person is denied too, and the model reads that nobody is
+  present to approve it.
+- `ask`: the person was asked. The harness sends `permission.asked` on the turn's stream and on the person's
+  event stream, and the call waits, its timeout stopped, until `permission.replied` arrives on the turn's stream.
+
+A call asks one thing at a time: an ask while it waits on another, or of a call that is not waiting, is
+`409 call-closed`; an unknown call `404 call-unknown`.
+
+The person answers with `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` and
+`{ reply, message? }`, which the plugin sends from its own route for the person it signed in:
+
+- `once` lets the call go on.
+- `always` also saves an allow rule for each of the ask's `always` patterns, for that person under that plugin,
+  and answers `once` every other waiting ask of the person's turns that the rules now allow.
+- `reject` refuses the call and every other ask the turn waits on. With a `message` the model reads OpenCode's
+  "The user rejected permission to use this specific tool call with the following feedback: …" and the turn goes
+  on; without one it reads "The user rejected permission to use this specific tool call." and the turn ends
+  after the round.
+
+It answers `204`; an ask the turn does not hold or that is another person's turn is `404 permission-unknown`,
+an answered one `409 permission-replied`, and an unknown reply `400`. An ask still waiting when its turn ends is
+rejected, and the person's event stream carries its `permission.replied`. The recorded call keeps what was asked
+and how it was answered as `permission` on the history tool (§9).
+
+`GET /people/{subject}/permissions` answers `{ rules, approvals }`: the profile's `permissions` as declared, and
+the person's saved approvals, newest first, each `{ id, permission, pattern, title, createdAt }`.
+`DELETE /people/{subject}/permissions/{id}` removes one (`204`, `404` when the person holds none of that id).
+
+### 6.3 Loop guards
 
 A turn runs until the model answers. What watches it is Hermes Agent's tool-call loop guard and, when the
 profile sets one, a step limit; each ends in a result the model reads or in a reply, and none is a failure of
@@ -648,8 +692,8 @@ the turn.
   identical results, and a cycle of two to four such calls run three times, add a note to the result; a
   tool the profile declares `repeatable` is exempt. From the second identical result on, a result of 512
   characters or more is replaced in what the model reads by a reference to the first. A call the schema
-  rejects, or the profile's limits refuse, counts as a failure; a successful call of a `write`,
-  `reversible` or `staged` tool makes the next retry of every failed call a new experiment.
+  rejects, or the profile's limits refuse, counts as a failure; a successful call of a `write` or
+  `reversible` tool makes the next retry of every failed call a new experiment.
 - **Hard stops** (`LlmAgent:LoopGuard:HardStop`, off): the guard refuses a call that failed
   `ExactFailureBlockAfter` (5) times unchanged or answered the same `NoProgressBlockAfter` (5) times, and
   ends the turn after a round in which it refused one, in which a streak or cycle of identical calls reached
@@ -677,7 +721,7 @@ the turn.
   then reach its step limit (recorded as `capHit`, with no closing request).
   1. **The todo list**: an item `pending` or `in_progress` sends the model back with `LlmAgent:TodoStopNote`,
      listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn.
-  2. **Verification**: the plugin's hook (§6.3), at most `LlmAgent:VerifyStopNudges` (3) times a turn.
+  2. **Verification**: the plugin's hook (§6.4), at most `LlmAgent:VerifyStopNudges` (3) times a turn.
   3. **The reply review** below.
 - **A reply that fails review** is sent back, at most twice a turn (§3.1, §3.4).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
@@ -685,10 +729,10 @@ the turn.
   those results or make the call still needed. An empty reply to the person's own message, or a second one,
   ends the turn on `LlmAgent:EmptyReplyReply`, recorded as `empty`.
 
-### 6.3 Verification
+### 6.4 Verification
 
 A profile that sets `verifies` has its plugin asked, Hermes Agent's `pre_verify` hook, when the model stops on
-a turn that ran a `write`, `reversible` or `staged` call successfully. The frame is
+a turn that ran a `write` or `reversible` call successfully. The frame is
 `verify.called { callId, calls: [{ callId, tool, arguments, isError }], reply, attempt }`: the turn's calls in
 the order they ran, the reply the model stopped on, and how many times the hook has sent the turn back already.
 The plugin answers on `POST /turns/{turnId}/tools/{callId}` with `{ "text": "..." }`: a note sends the model
@@ -743,8 +787,10 @@ own, `title` is the first prompt with words in it, shortened (`New chat` while t
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, confirmation? }], usage?, outcome }`. `confirmation` is the descriptor of a proposal the call
-made, with its `resolution` once it ended (§6.1).
+arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome }`. `confirmation` is the descriptor of
+the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
+person and how they answered, `{ request, reply, message? }` (§6.2). A record may hold a `confirmation` of a
+kind this contract no longer names, which a reader shows as ended.
 
 ### 9.1 The person's event stream
 
@@ -761,8 +807,10 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
-| `confirmation.pending` | `conversationId`, `confirmation` | a staged tool proposed an action (§6.1) |
-| `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a proposal ended (§6.1) |
+| `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
+| `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
+| `permission.asked` | `conversationId`, `turnId`, `request` | a call of one of the person's turns asks them (§6.2) |
+| `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply` | the ask was answered, or ended with its turn |
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
 again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is
@@ -808,7 +856,7 @@ carry no offset.
 |---|---|
 | `GET /review/people` | `{ people: [{ subject, displayName?, conversationCount, hiddenCount, turnCount, firstActivityAt, lastActivityAt }] }`, most recently active first |
 | `GET /review/conversations?person=&from=&until=&deleted=&limit=&offset=` | `{ total, offset, conversations: [{ person, personDisplayName?, id, title, createdAt, lastActivityAt, turnCount, hidden, errorTurns, capHitTurns, emptyTurns, ratedUp, ratedDown }] }`, newest activity first. `person` is one subject; `from` and `until` bound `lastActivityAt`; `deleted` is `include` (the default), `only` or `exclude`; `limit` is 1 to 200 (50 by default). `total` counts the matches before paging |
-| `GET /review/people/{subject}/conversations/{id}` | `{ person, personDisplayName?, id, title, hidden, createdAt, lastActivityAt, entries }` with `entries` in the shape of a person's own history (§9): every turn with its prompt, reasoning, tool calls and their results, proposals and how they ended, outcome, usage and verdict, and the compaction checkpoints. `404 not-found` when the plugin has no such conversation |
+| `GET /review/people/{subject}/conversations/{id}` | `{ person, personDisplayName?, id, title, hidden, createdAt, lastActivityAt, entries }` with `entries` in the shape of a person's own history (§9): every turn with its prompt, reasoning, tool calls and their results, changes and asks and how they ended, outcome, usage and verdict, and the compaction checkpoints. `404 not-found` when the plugin has no such conversation |
 | `GET /review/usage?from=&until=` | the plugin's turns completed in the window (all of them without one), below |
 
 A bad date, `deleted`, `limit` or `offset` is `400 bad-request`.
@@ -1007,7 +1055,8 @@ without duplicates.
 The harness draws pictures on the image daemon (`tks-vision`, `systems/assistant/vision.md`), for the model
 and for the person's form. A picture is kept by the harness with the conversation it was drawn for.
 
-**Who may draw.** The plugin's sign-in decides, and says so on every turn (`capabilities`, §5) and by relaying
+**Who may draw.** The plugin's sign-in decides, and says so on every turn (a `generate_image` rule in `rules`,
+§5, allowing or denying it outright) and by relaying
 the routes the harness marks `capability: "images"` (the presets and the submit) to a person it vouches for
 alone. A person it does not vouch for still reads, keeps and discards the pictures they have, because those
 routes carry no capability.

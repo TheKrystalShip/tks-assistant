@@ -40,14 +40,14 @@ public class PluginSurfaceTests
     }
 
     [Fact]
-    public void A_test_context_stages_an_action_without_a_harness()
+    public async Task A_test_context_answers_an_ask_without_a_harness_and_records_it()
     {
         var context = PluginToolContext.ForTesting();
 
-        var staged = context.Stage("clear", "notes", "Clear all notes?", _ => Task.FromResult(new StagedResult { Text = "done" }));
+        var answer = await context.AskAsync(new PermissionAsk { Title = "Clear the notebook", Patterns = ["all"] });
 
-        staged.Pending.Should().NotBeNull();
-        staged.Text.Should().Be("Clear all notes?");
+        answer.Granted.Should().BeTrue("a test context allows every ask unless the test answers otherwise");
+        context.Asked.Should().ContainSingle().Which.Patterns.Should().Equal("all");
     }
 
     [Fact]
@@ -60,89 +60,65 @@ public class PluginSurfaceTests
         await report.Should().NotThrowAsync();
     }
 
-    // ---- confirming a staged proposal in a test -----------------------------------------------
+    // ---- undoing a change in a test -----------------------------------------------------------
 
-    private static PluginToolResult Stage(PluginToolContext context, Func<StagedRun, Task<StagedResult>> run) =>
-        context.Stage("clear", "notes", "Clear all notes?", run);
+    private sealed class Undoable(Func<ChangeRun, Task<ChangeResult>> undo) : IChangeTool
+    {
+        public string Name => "edit_note";
+
+        public Task<ChangeResult> ReverseAsync(JsonElement payload, ChangeRun run) => undo(run);
+    }
+
+    private static PluginToolResult Change(PluginToolContext context, Func<ChangeRun, Task<ChangeResult>> undo) =>
+        context.Changed("Cleared.", "clear", "notes", "Cleared every note.", new Undoable(undo),
+            JsonDocument.Parse("{}").RootElement);
 
     [Fact]
-    public async Task A_staged_action_runs_only_when_the_test_confirms_it_and_reports_what_it_did()
+    public async Task A_change_is_undone_only_when_the_test_undoes_it_and_reports_what_it_did()
     {
         var context = PluginToolContext.ForTesting(new PluginPerson("u9", "Una"));
         var ran = new List<string>();
-        var staged = Stage(context, async run =>
+        var change = Change(context, async run =>
         {
-            await run.ReportProgressAsync("clearing");
+            await run.ReportProgressAsync("restoring");
             ran.Add(run.Person.Subject);
-            return StagedResult.Ok("Cleared.");
+            return ChangeResult.Ok("Restored.");
         });
-        ran.Should().BeEmpty("a staged action waits for a decision");
-        context.Proposals.Should().ContainSingle().Which.Handle.Should().Be(staged.Pending!.Handle);
-        context.Proposals[0].Verb.Should().Be("clear");
+        ran.Should().BeEmpty("a change waits for a decision");
+        context.Changes.Should().ContainSingle().Which.Handle.Should().Be(change.Pending!.Handle);
 
         var steps = new List<string>();
-        var outcome = await context.ConfirmAsync(staged.Pending.Handle, onProgress: text =>
+        var outcome = await context.UndoAsync(change.Pending.Handle, onProgress: text =>
         {
             steps.Add(text);
             return Task.CompletedTask;
         });
 
-        outcome.Status.Should().Be("confirmed");
-        outcome.Result.Text.Should().Be("Cleared.");
+        outcome.Status.Should().Be("undone");
+        outcome.Result.Text.Should().Be("Restored.");
         ran.Should().Equal("u9");
-        steps.Should().Equal("clearing");
-        context.Proposals.Should().BeEmpty();
+        steps.Should().Equal("restoring");
+        context.Changes.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task A_proposal_is_taken_once_and_only_by_the_person_who_staged_it()
+    public async Task A_change_is_undone_once_and_only_by_the_person_who_made_it_and_an_undo_that_throws_ends_failed()
     {
         var context = PluginToolContext.ForTesting(new PluginPerson("u9", "Una"));
-        var handle = Stage(context, _ => Task.FromResult(StagedResult.Ok("done"))).Pending!.Handle;
+        var handle = Change(context, _ => Task.FromResult(ChangeResult.Ok("done"))).Pending!.Handle;
+        var throwing = Change(context, _ => throw new InvalidOperationException("boom")).Pending!.Handle;
 
-        var stranger = () => context.ConfirmAsync(handle, new PluginPerson("u2", "Bo"));
+        var stranger = () => context.UndoAsync(handle, new PluginPerson("u2", "Bo"));
         await stranger.Should().ThrowAsync<InvalidOperationException>().WithMessage("*NotYours*");
-        await context.ConfirmAsync(handle);
-        var again = () => context.ConfirmAsync(handle);
+        await context.UndoAsync(handle);
+        var again = () => context.UndoAsync(handle);
         await again.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Handled*");
-        var unknown = () => context.ConfirmAsync("nope");
+        var unknown = () => context.UndoAsync("nope");
         await unknown.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Unknown*");
-    }
 
-    [Fact]
-    public async Task A_declined_proposal_never_runs_and_an_action_that_throws_ends_failed()
-    {
-        var context = PluginToolContext.ForTesting();
-        var ran = false;
-        var declined = Stage(context, _ =>
-        {
-            ran = true;
-            return Task.FromResult(StagedResult.Ok("no"));
-        }).Pending!.Handle;
-        var throwing = Stage(context, _ => throw new InvalidOperationException("boom")).Pending!.Handle;
-
-        context.Decline(declined);
-        var outcome = await context.ConfirmAsync(throwing);
-
-        ran.Should().BeFalse();
-        outcome.Status.Should().Be("failed");
-        outcome.Result.Success.Should().BeFalse();
-        outcome.Result.Text.Should().Be("The clear failed unexpectedly.");
-        context.Proposals.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_proposal_past_its_lifetime_cannot_be_confirmed()
-    {
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
-        var context = PluginToolContext.ForTesting(clock: clock);
-        var handle = context.Stage(
-            "clear", "notes", "Clear?", _ => Task.FromResult(StagedResult.Ok("x")), lifetime: TimeSpan.FromMinutes(1)).Pending!.Handle;
-
-        clock.Advance(TimeSpan.FromMinutes(2));
-
-        var late = () => context.ConfirmAsync(handle);
-        await late.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Expired*");
+        var failed = await context.UndoAsync(throwing);
+        failed.Status.Should().Be("failed");
+        failed.Result.Text.Should().Be("Undoing the clear failed unexpectedly.");
     }
 
     // ---- the sign-in's refusals ---------------------------------------------------------------

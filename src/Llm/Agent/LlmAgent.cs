@@ -336,7 +336,7 @@ public class LlmAgent : ILlmAgent
                         trajectory.Add(new RecordedToolCall(
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
                             outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
-                            outputs[i].Question, id, read == output ? null : read, limit));
+                            outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission));
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
@@ -860,7 +860,7 @@ public class LlmAgent : ILlmAgent
                 output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
-                Outcome: output.Outcome, Question: output.Question, Images: output.Images);
+                Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission);
         }));
     }
 
@@ -992,7 +992,7 @@ public class LlmAgent : ILlmAgent
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
-        ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null);
+        ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null);
 
     /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
     private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)

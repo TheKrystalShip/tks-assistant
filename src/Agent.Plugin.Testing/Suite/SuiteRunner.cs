@@ -40,7 +40,7 @@ public class SuiteCaseHost(HttpClient client, Action<HttpRequestMessage>? authen
     /// <summary>Changes the world before a turn, as <see cref="TurnSpec.Before"/> says.</summary>
     public virtual Task BeforeTurnAsync(SuiteCase spec, TurnSpec turn, int index) => Task.CompletedTask;
 
-    /// <summary>Problems with the world after the case ran (a change nothing confirmed, say); each fails the case.</summary>
+    /// <summary>Problems with the world after the case ran (a change nothing undid, say); each fails the case.</summary>
     public virtual IEnumerable<string> Audit(SuiteCase spec) => [];
 
     public virtual ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -141,7 +141,7 @@ public sealed class SuiteRunner(SuiteSetup setup, string runId)
                     body["style"] = "voice";
 
                 var result = await TurnClient.RunAsync(
-                    host.Client, setup.TurnPath, body, host.Authenticate, setup.TurnTimeout, cancellationToken);
+                    host.Client, setup.TurnPath, body, host.Authenticate, setup.TurnTimeout, cancellationToken, spec.Allow);
                 outcome.Turns.Add(result);
                 if (result.Error is not null)
                     break;
@@ -222,8 +222,10 @@ public sealed class SuiteRunner(SuiteSetup setup, string runId)
                 text.Append(" -> ").AppendLine(Clip(call.Summary, 260));
             }
 
+            foreach (var ask in turn.Asks)
+                text.Append("  asked ").Append(ask.Tool).Append(": ").Append(Clip(ask.Title, 200)).Append(" -> ").AppendLine(ask.Reply);
             foreach (var proposal in turn.Proposals)
-                text.Append(proposal.IsChange ? "  change " : "  proposal ").Append(proposal.Tool).Append(": ").AppendLine(Clip(proposal.Summary, 200));
+                text.Append("  change ").Append(proposal.Tool).Append(": ").AppendLine(Clip(proposal.Summary, 200));
             if (turn.Questions is not null)
                 text.Append("  question: ").AppendLine(Clip(turn.Questions.ToJsonString(), 400));
             if (turn.Error is not null)

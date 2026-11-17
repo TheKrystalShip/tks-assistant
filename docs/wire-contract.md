@@ -23,8 +23,9 @@ product whose tools read or write times reads it in its sign-in, and a zone it d
 A product reached across origins admits the header in its CORS policy.
 
 This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
-**conversations**, **memory**, the **commands** and the **tool catalog**, and what a person does about
-an action the assistant proposes: **confirmation** (`POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
+**conversations**, **memory**, the **commands** and the **tool catalog**, what a person does when the assistant
+asks before it acts (**answering an ask**, `/turns/{turnId}/permissions/{requestId}`, and the **saved approvals**,
+`/permissions`) and about a change it made (**keeping or undoing it**, `POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
 the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
 read aloud, a recording heard, a window scanned, a line said (`/speech/*`), and **review**: reading
 conversations across people, for the people a product allows (`/review/*`, §12).
@@ -102,7 +103,9 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 | `tool.start` | `{ id, tool, arguments, title?, class? }` | a tool is about to run: one of the plugin's or one of the assistant's own |
 | `progress` | `{ id, tool, label, status }` | a step inside a still-running tool; `status` is always `active` |
 | `tool.result` | `{ id, tool, summary, outcome?, result?, durationMs, isError, refused? }` | a tool finished |
-| `proposal` | `{ id, tool, handle, verb, subject, target, summary, expiresAt }` | a tool proposed an action and left it waiting on the person (§7); follows that call's `tool.result` |
+| `permission.asked` | `{ id, requestId, tool, permission, patterns, always, title, summary?, edits? }` | a running call asks the person before it acts (§7): `id` is the call, as in `tool.start`. The call waits until the person answers on `POST /turns/{turnId}/permissions/{requestId}` |
+| `permission.replied` | `{ id, requestId, reply, message? }` | the ask was answered `once`, `always` or `reject`, here or on another surface, or ended with its turn |
+| `proposal` | `{ id, tool, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a tool made a change the person may undo (`kind: "change"`, §7); follows that call's `tool.result` |
 | `question` | `{ id, questions }` | the assistant, or one of the plugin's tools, asked the person one to four questions with options (§2.1); `id` is the `ask_question` call or the tool's call, which also appears as a `tool.result`. The person's answers to a tool's question go to that tool, not through the model. The turn ends after it with `done` |
 | `image.queued` | `{ imageId, conversationId, place }` | a picture the assistant is drawing waits for the card; `place` 1 is the next to run. Sent when queued and whenever the place changes (§2.3). A client shows the place as status and writes no sentence about it |
 | `image.progress` | `{ imageId, conversationId, step, of }` | the job has its turn: `step` 0 is the models loading, otherwise the sampler is at `step` of `of` |
@@ -128,7 +131,7 @@ the product's per-message limits did it, `isError` in both cases) start like any
 (`Console of DeepCave, run 0`, `Web search "core keeper datapath"`, `Skill troubleshoot`). It is absent
 when the tool declares no title, or when an argument the title needs is missing; a client then names the
 call from `tool`, or from the description it has from `GET /tools` (§6). `class` is the tool's class,
-`read`, `search`, `fetch`, `write`, `reversible` or `staged`, which a client counts calls by.
+`read`, `search`, `fetch`, `write` or `reversible`, which a client counts calls by.
 
 `summary` is always present: the text the model was given. `isError` is true when the call failed, was
 refused, or was not answered in time; `summary` then says why. `outcome`, when present, is one line the
@@ -305,7 +308,7 @@ unrecognised code renders `message`.
 ### A reply that was reviewed
 
 The assistant checks its reply before the turn ends: a promise or an offer to look something up instead
-of looking, an offer to act instead of a proposal, a figure no tool reported, a claim of having acted when
+of looking, an offer to act instead of acting, a figure no tool reported, a claim of having acted when
 nothing was done, and, for a product that declares them, a name (a film, a server) that no tool returned.
 A reply that fails is written again, at most twice a turn:
 
@@ -416,13 +419,15 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `done` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation? }], usage?, outcome }`.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome }`.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the product's `result` as `card`. A tool that
-  proposed an action carries `confirmation`, the proposal's `{ handle, verb, subject, target, summary, expiresAt }`
-  and, once it ended, `resolution: { status, result?, at }` (§7), so a transcript shows what became of
-  every proposal. `outcome` is `ok`, `error`, `capHit`, `cancelled` or `empty`.
+  made a change carries `confirmation`, the change's `{ handle, kind, verb, subject, target, summary, expiresAt, edits? }`
+  and, once it ended, `resolution: { status, result?, at }` (§7). A tool that asked the person carries
+  `permission`, `{ request: { requestId, permission, patterns, title, summary?, edits? }, reply, message? }`, so a
+  transcript shows what was asked and how it was answered. A record may hold a `confirmation` of another `kind`,
+  which a client shows as ended. `outcome` is `ok`, `error`, `capHit`, `cancelled` or `empty`.
 - `feedback` is `{ rating, note?, at }`.
 - `conversationId` is present on an entry a branch inherits (§4.1): the conversation that holds it, which
   feedback and a decision on the entry's changes are addressed to.
@@ -444,8 +449,8 @@ the conversation at the turn before the message and sends it to the branch as an
   follows its cut.
 - A branch's history is the original's entries through the cut, then its own. The assistant answers a
   branch as if what came after the cut had never been said, but the world is not rewound: what the
-  original changed after the cut and that still holds (a change not undone, an edit kept, a proposal
-  confirmed) is told to the assistant on the branch's first turn. A surface that warns before it sends
+  original changed after the cut and that still holds (a change not undone) is told to the assistant on the
+  branch's first turn. A surface that warns before it sends
   computes the same from the history it holds.
 - A branch lists once it holds a turn of its own, under its own first prompt.
 - A verdict on an inherited answer and a decision on an inherited change are the original's: they read
@@ -541,75 +546,98 @@ instructions are the model's and are not listed. Like the tool catalog it is the
 
 ---
 
-## 7 · Proposals and changes: `POST /confirm`
+## 7 · Asks and changes
 
-What the assistant does outside the conversation takes one of three forms, each reaching the person as a
-`proposal` frame told apart by `kind`:
+An action that changes something reaches the person in one of two ways.
 
-- **An edit** (`kind: "edit"`) is a setting or file edit prepared and **not written**. The person keeps it,
-  and it is written then, or undoes it, and it never is. The model reads that it is not written yet, and
-  sees it in place when it reads what it edits later in the conversation.
-- **A change** (`kind: "change"`) is an action with a clean undo that disturbs nobody, done at once (a
-  server started, a list item added). The person keeps it or undoes it, and undoing it reverses it.
-- **A proposal** (`kind: "proposal"`) is an action that disrupts people or cannot be undone. It waits
-  with the product and runs only once the person confirms it; the model reads that it has not run.
+### 7.1 An ask: `POST /turns/{turnId}/permissions/{requestId}`
 
-**An edit or a change never expires.** It waits for the person's decision however long they take, across
-conversations, reloads and restarts of the product: what writes or reverses it is a record the product
-attached, kept with the conversation.
+A call that would act asks first, from inside the turn, as OpenCode's tools do (kgsm-docs decisions 0110 and
+0114). The product's rules for the person, their saved approvals and the product's defaults decide whether the
+call runs without asking, is refused, or asks the person; the turn's stream then carries `permission.asked`
+and the call waits, for as long as the turn lasts, until the person answers:
 
 | Field | Meaning |
 |---|---|
-| `kind` | `edit`, `change` or `proposal` |
-| `id` | the call that proposed it, as in `tool.start` |
+| `id` | the call that asks, as in `tool.start` |
+| `requestId` | names the ask; what the answer's route takes |
 | `tool` | that tool's name |
-| `handle` | names the waiting action: 32 hex characters, minted from a cryptographic source, single-use. This is what `POST /confirm` takes, and it is the whole capability: what would be done never leaves the product |
-| `verb` | what the action does, in the product's vocabulary: `restart`, `back up` |
-| `subject` | what it is about; a surface asks "Verb subject?" |
-| `target` | what the outcome names once it has run |
-| `summary` | a sentence the person decides on; for an edit or a change, what it does |
-| `expiresAt` | when a proposal lapses, 10 minutes after it was made unless the product says otherwise. An edit or a change carries the latest representable time: it never lapses, and a client ignores the field for it |
-| `edits` | an edit's or change's edits, when it edited text: `[{ path, before, after, startLine? }]`. `path` names what was edited (for a game server, the file relative to the server's directory), `before` and `after` are the whole text, and `startLine`, when present, is the number of their first line in a longer text cut to its changed region. A client draws the diff, with line numbers, from them |
+| `permission` | what is asked for, by convention the tool's name |
+| `patterns` | what the call acts on (a server, a file); empty for the tool as a whole |
+| `always` | what an `always` answer allows from then on |
+| `title` | the action as a person reads it: "Stop Valheim" |
+| `summary` | a sentence the person decides on, when the tool gave one |
+| `edits` | what the call would edit, `[{ path, before, after, startLine? }]` as a change carries them; a client draws the diff |
 
-A reply that ends the turn without saying a proposal is waiting on the person is given a closing note
-that the action has not run and will only if confirmed, so a reply cannot leave the person believing it
-did. An edit or a change gets no such note.
+`POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`:
 
-`POST /confirm` takes `{ handle, decision, conversationId }`: `confirm` or `decline` for a proposal, `keep`
-or `undo` for an edit or a change. `conversationId` is required for an edit or a change, whose entry the
-product may have to find again from the conversation (it restarted since). For a change or edit a branch
-inherited it is the conversation that made it, the `conversationId` of the history entry that holds the call (§4.1). A decision of the other kind is
-`400` and consumes nothing. **Only the person it was made for can
-decide**, and the product checks what that person may do at the moment they decide, not at the moment it
-was made. Everything that can refuse is decided before anything runs, so a refusal is a plain 4xx:
+- `once` lets the call go on, as the person who answered: the product resolves them from the session this
+  request carries, and the call checks what they may do then.
+- `always` does the same and saves an allow rule for the ask's `always` patterns, kept for the person under the
+  product until they remove it; another ask of theirs that it now allows goes on too.
+- `reject` refuses the call, and every other ask the turn waits on. `message` is feedback the assistant reads in
+  place of the call's result, and the turn goes on; without one the turn ends after the round.
+
+Only the person whose turn asked may answer: anybody else, an unknown ask and an answered one are
+`404 permission-unknown`, and a reply that is not one of the three is `400`. The turn's stream and the person's
+event stream carry `permission.replied` whichever surface answered. An ask still waiting when its turn ends
+(it was cancelled, or the assistant restarted) is rejected.
+
+`GET /permissions` answers `{ rules, approvals }`: the product's default rules, `[{ permission, pattern, action }]`
+with `action` `allow`, `ask` or `deny`, and the person's saved approvals, newest first,
+`[{ id, permission, pattern, title, createdAt }]`. `DELETE /permissions/{id}` removes one (`204`; `404` for one
+the person does not hold).
+
+### 7.2 A change: `POST /confirm`
+
+A change is an action with a clean undo that disturbs nobody, done at once (a server started, a list item
+added). It reaches the person as a `proposal` frame with `kind: "change"`, and they keep it or undo it, and
+undoing it reverses it. **A change never expires.** It waits for the person's decision however long they take,
+across conversations, reloads and restarts of the product: what reverses it is a record the product attached,
+kept with the conversation.
+
+| Field | Meaning |
+|---|---|
+| `kind` | `change` |
+| `id` | the call that made it, as in `tool.start` |
+| `tool` | that tool's name |
+| `handle` | names the change: 32 hex characters, minted from a cryptographic source, single-use. This is what `POST /confirm` takes, and it is the whole capability |
+| `verb` | what the change did, in the product's vocabulary: `start`, `add` |
+| `subject` | what it is about |
+| `target` | what the outcome names |
+| `summary` | a sentence saying what was done |
+| `expiresAt` | the latest representable time: a change never lapses, and a client ignores the field |
+| `edits` | the change's edits, when it edited text: `[{ path, before, after, startLine? }]`. `path` names what was edited (for a game server, the file relative to the server's directory), `before` and `after` are the whole text, and `startLine`, when present, is the number of their first line in a longer text cut to its changed region. A client draws the diff, with line numbers, from them |
+
+`POST /confirm` takes `{ handle, decision, conversationId }`: `keep` or `undo`. `conversationId` names the
+conversation whose history holds the change, which the product may have to find it again from (it restarted
+since); for a change a branch inherited it is the conversation that made it, the `conversationId` of the history
+entry that holds the call (§4.1). Any other decision is `400` and consumes nothing. **Only the person it was made
+for can decide**, and the product checks what that person may do at the moment they decide. Everything that can
+refuse is decided before anything runs, so a refusal is a plain 4xx:
 
 | Status | Code | Meaning |
 |---|---|---|
-| 404 | `confirmation-unknown` | no action is waiting under that handle, or it is past the window in which a spent handle is still recognised |
-| 403 | `forbidden` | the action is waiting on somebody else. The handle is left standing: a wrong guess does not cancel an action its owner is about to approve |
+| 404 | `confirmation-unknown` | no change waits under that handle, or it is past the window in which a spent handle is still recognised |
+| 403 | `forbidden` | the change is somebody else's. The handle is left standing |
 | 409 | `confirmation-handled` | already decided, by a press that got there first |
-| 410 | `confirmation-expired` | the action lapsed with nobody deciding |
 
-`decline` answers `200` with `{ handle, decision: "decline", status: "declined", success: true, text }`,
-as the stream's one `result` frame when the caller asks for a stream, and the action can never run.
-Keeping a change and undoing an edit answer the same way, with `status: "kept"` (the change stands) and
-`status: "undone"` (the edit is discarded, never written). `confirm` runs a proposal's action **once**,
-`keep` writes an edit once and `undo` reverses a change once, and each answers its outcome:
+`keep` answers `200` with `{ handle, decision: "keep", status: "kept", success: true, text }`, as the stream's one
+`result` frame when the caller asks for a stream. `undo` reverses the change **once** and answers its outcome:
 
 ```json
-{ "handle": "…", "decision": "confirm", "status": "confirmed", "success": true, "text": "Cleared 2 notes.", "card": { } }
+{ "handle": "…", "decision": "undo", "status": "undone", "success": true, "text": "Stopped Ketchup.", "card": { } }
 ```
 
 - `text` is the outcome in words, and what the conversation records.
-- `status` is `confirmed` (a proposal), `kept` (an edit written) or `undone` (a change reversed) when it did
-  what it was asked to, `failed` when it did not: an edit is not written, and a change not reversed, when
-  what it touches was changed since; nothing is touched then.
-- `success` is whether the action may be presented as having succeeded: true only when what it was
-  meant to bring about was **observed**, or when it reported success and has nothing further to observe.
+- `status` is `undone` when it reversed the change, `failed` when it did not: nothing is touched when what the
+  change touched was changed since.
+- `success` is whether the undo may be presented as having succeeded: true only when what it was meant to bring
+  about was **observed**, or when it reported success and has nothing further to observe.
 - `card` is the product's structured result, when it has one.
 
-**Every decision that runs something streams when asked to** (`Accept: text/event-stream`), because an action can be
-slow and silent, and buffered into one response that silence is what an idle-connection reaper drops.
+**An undo streams when asked to** (`Accept: text/event-stream`), because it can be slow and silent, and buffered
+into one response that silence is what an idle-connection reaper drops.
 
 | Frame | Meaning |
 |---|---|
@@ -617,15 +645,11 @@ slow and silent, and buffered into one response that silence is what an idle-con
 | `: keepalive` | a comment every 15 seconds |
 | `result` | terminal: the whole object above |
 
-**An action confirmed runs to its end.** A caller that goes away does not stop it, and its outcome is
-recorded and sent to the person's other surfaces (§9) all the same. Proposals wait in memory: one that
-outlived a restart would be a button carrying out a decision nobody remembers, so the proposals of a
-product that restarted are gone and their handles are `404`. Edits and changes do not lapse that way.
+**An undo runs to its end.** A caller that goes away does not stop it, and its outcome is recorded and sent to
+the person's other surfaces (§9) all the same.
 
-**The model hears what the person decided.** The next turn's reminder lists, under
-`<since_your_last_reply>`, the changes the person undid and the proposals they confirmed or declined since
-the model's last reply (edits kept or undone, changes undone), so it never goes on believing an undone
-change holds or an unkept edit is written.
+**The model hears what the person decided.** The next turn's reminder lists, under `<since_your_last_reply>`,
+the changes the person undid since the model's last reply, so it never goes on believing an undone change holds.
 
 ---
 
@@ -645,42 +669,43 @@ subscription.
 The push key pair is the file `Assistant:Push:VapidKeysPath` names (`vapid.json` in the product's
 `DataDirectory` when blank); a subscription is bound to it.
 
-### The proposal kind
+### The ask kind
 
 The plugin tells one kind, `proposal` ("Actions waiting on you"; switchable, on by default). **Recording
-is strict:** a proposal the person was shown and that is still waiting once they have left every surface
+is strict:** an ask the person was shown and that is still waiting once they have left every surface
 becomes one row, whether or not they have a device; a person who switched the kind off has neither the
 row nor the push. The trigger is presence, not a delay. A person is present while any stream of theirs is
 open (a turn's stream, the event stream) and for a grace period after the last one closes, and every
-stream shows a proposal inline. A proposal whose person is present is left alone and examined again, so
-somebody who walks away with minutes left is told. It is told once, to the person it is waiting on and
-nobody else, and never for a proposal that has lapsed.
+stream shows an ask inline. An ask whose person is present is left alone and examined again, so somebody
+who walks away from one is told. It is told once, to the person it is waiting on and nobody else.
 
-The row is keyed `proposal:<handle>`: `text` is the proposal's title ("Clear the notebook?"), `detail`
-"Waiting on you" and the time left, and `data` is `{ conversationId }`. **It is one row that changes as
-the proposal settles**, `detail` stating how it ended:
+The row is keyed `permission:<requestId>`: `text` is the ask's title as a question ("Clear the notebook?"),
+`detail` "Waiting on you" and the ask's summary, and `data` is `{ conversationId }`. **It is one row that
+changes as the ask settles**, `detail` stating how it ended, and nothing more is pushed:
 
-| Ending | `detail` | Pushed |
-|---|---|---|
-| confirmed from the notification | `Confirmed from the notification · <result>` | yes, under the question's tag |
-| confirmed in the chat | `Confirmed · <result>` | no |
-| failed | `Failed · <reason>` | yes when it was confirmed from the notification, otherwise no |
-| declined | `Declined` | no |
-| lapsed | `Expired before you answered` | no |
+| Ending | `detail` |
+|---|---|
+| allowed from the notification | `Allowed from the notification` |
+| allowed in the chat | `Allowed` |
+| always allowed | `Always allowed` |
+| rejected from the notification | `Rejected from the notification` |
+| rejected in the chat | `Rejected` |
+| the turn ended first | `Ended before you answered` |
 
 The push is encrypted to the browser (RFC 8291), so the push service routing it cannot read it; its
-payload is `{ title, body, url?, tag, actions?, data? }` with the title "The assistant", the proposal's
-title and `detail` as the body, `tag` `proposal:<handle>`, and `actions` Confirm and Cancel. A
-notification never carries the action's contents: nothing a product holds belongs in a push service or
-an OS's notification shade.
+payload is `{ title, body, url?, tag, actions?, data? }` with the title "The assistant", the ask's title
+and `detail` as the body, `tag` `permission:<requestId>`, and `actions` Allow once and Reject. A
+notification never carries the action's contents beyond its title and summary: nothing a product holds
+belongs in a push service or an OS's notification shade.
 
 ### The buttons
 
 `POST /push/actions/{handle}` is the one anonymous route: a service worker wakes on a push with no page,
 no bearer and nothing it could sign with, so each button carries a handle of its own, one per device per
-button, single-use, and dead with the proposal's own expiry. Taking one button takes both, and a proposal
-confirmed or declined anywhere else answers a later tap as already handled. The action runs as the person
-it was staged for, and checks what they may still do when it runs. A button's address is
+button, single-use. Taking one button takes both, and an ask answered anywhere else answers a later tap as
+already handled. **Two buttons, not three**: a notification carries at most two actions on the platforms the
+push reaches, so `always` and feedback are answered in the chat, which tapping the notification opens. The
+call goes on as the person whose turn asked, since a button presents no session. A button's address is
 `{Assistant:PublicBaseUrl}/push/actions/{handle}`; a plugin with no `PublicBaseUrl` pushes without buttons.
 
 It always answers `200`, because the caller is a service worker with no user in front of it; every
@@ -688,19 +713,15 @@ outcome is in the body:
 
 | `ok` | `message` |
 |---|---|
-| `false` | `That notification is no longer valid.`, for a handle that is unknown, used or expired; a caller never learns which |
-| `false` | `That action has already been handled or has expired.` |
-| `false` | the product's own sentence, when the action cannot be carried out from a button |
-| `true` | `Cancelled.` |
-| `true` | `Confirmed — running the <verb> now. I'll let you know how it goes.` |
+| `false` | `That notification is no longer valid.`, for a handle that is unknown or used; a caller never learns which |
+| `false` | `That has already been answered, or its turn has ended.` |
+| `false` | `This cannot be allowed from a notification; open the assistant to answer it there.` |
+| `true` | `Rejected.` |
+| `true` | `Allowed — the assistant goes on now.` |
 
-An action that runs only with a credential the confirming person presents cannot be carried out from a
-button, which presents none. Its Confirm answers why and takes nothing, so the action keeps waiting to
-be approved where it was staged; its Cancel works as anywhere else.
-
-A confirmed action runs detached from the request, because a service worker is terminated long before a
-slow action finishes; what the answer claims is only what is known at the tap, that it was approved and
-started. **Accepted by the push service is not shown on a phone**, and nothing here claims the second.
+An ask whose action runs only with a credential the answering person presents is pushed without buttons:
+the person answers it in the chat. **Accepted by the push service is not shown on a phone**, and nothing here
+claims the second.
 
 ---
 
@@ -726,16 +747,18 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
-| `proposal.staged` | `{ conversationId, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a proposal is waiting on the person, or an edit or a change was made (`kind`) |
-| `proposal.running` | `{ conversationId, handle }` | the person confirmed it and it has started; no `seq`, because only the product knows it |
-| `proposal.resolved` | `{ conversationId, handle, status, result?, at }` | it ended: `status` is `confirmed`, `declined`, `expired` or `failed` |
+| `permission.asked` | `{ conversationId, turnId, id, requestId, tool, permission, patterns, always, title, summary?, edits? }` | a call of one of the person's turns asks them (§7.1); a surface not on the turn answers it by `turnId` and `requestId` |
+| `permission.replied` | `{ conversationId, turnId, requestId, reply }` | the ask was answered `once`, `always` or `reject`, or ended with its turn |
+| `proposal.staged` | `{ conversationId, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a change was made (§7.2) |
+| `proposal.running` | `{ conversationId, handle }` | the person undid it and the undo has started; no `seq`, because only the product knows it |
+| `proposal.resolved` | `{ conversationId, handle, status, result?, at }` | it was decided: `status` is `kept`, `undone` or `failed` |
 | `image.queued`, `image.progress`, `image.ready`, `image.failed` | as on a turn's stream (§2) | a picture job the person submitted with the form (§2.3) is waiting, drawing, drawn or failed. A job the assistant started in a turn reports on that turn's stream instead |
 | `image.kept` | `{ imageId, conversationId }` | the person kept a picture, here or on another surface |
 | `image.discarded` | `{ imageId, conversationId }` | a picture was deleted: the person discarded it, or its days ran out |
 | `log.gap` | `{ firstSeq }` | see above; no `seq` and no `id` |
 
-A comment line (`: keepalive`) arrives while the stream is quiet. Only the switches and the proposals
-travel by value; everything else names a conversation and stops there, since a transcript has one way to
+A comment line (`: keepalive`) arrives while the stream is quiet. Only the switches, the asks and the
+changes travel by value; everything else names a conversation and stops there, since a transcript has one way to
 be obtained and a second path for it could drift from the first.
 
 ---
@@ -782,17 +805,18 @@ client shows as given, and `code` is what a client acts on.
 |---|---|---|
 | `unauthorized` | 401 | nobody is signed in |
 | `bad-request` | 400 | the body is missing a field or holds an unusable one; `error` names what |
-| `forbidden` | 403 | the caller is known and the product does not let them use the assistant (a token without the action the product asks), or the action is waiting on somebody else (§7) |
+| `forbidden` | 403 | the caller is known and the product does not let them use the assistant (a token without the action the product asks), or the change is somebody else's (§7.2) |
 | `upstream-unavailable` | 502 | the product's sign-in could not ask the service that vouches for callers (checked before a token is judged bad) |
 | `not-found` | 404 | the conversation, turn record or command does not exist for this caller, or the address is not a route of the assistant |
 | `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
-| `confirmation-unknown` | 404 | nothing is waiting under that handle (§7) |
+| `confirmation-unknown` | 404 | no change waits under that handle (§7.2) |
+| `permission-unknown` | 404 | nothing of the caller's waits on that answer: an unknown ask, an answered one, or another person's (§7.1) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
 | `attachment-refused` | 400, 413 | a file cannot be attached, or the files of a message are more than it carries (§2.2) |
-| `confirmation-handled` | 409 | the action was already decided (§7) |
+| `confirmation-handled` | 409 | the change was already decided (§7.2) |
+| `permission-replied` | 409 | the ask was answered on another surface a moment before (§7.1) |
 | `cancelled` | 409 | the buffered form of a turn that was cancelled |
-| `confirmation-expired` | 410 | the action lapsed with nobody deciding (§7) |
 | `push-unavailable` | 503 | the product keeps no push subscriptions (§8) |
 | `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |
 | `speech-failed` | 502 | the speech engine was asked and could not do it (§10) |

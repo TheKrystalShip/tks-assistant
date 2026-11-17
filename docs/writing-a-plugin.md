@@ -51,7 +51,8 @@ published ahead-of-time.
 | Part | Values |
 |---|---|
 | `name` | lowercase letters, digits and underscores, starting with a letter, at most 64 characters |
-| `class` | `Read`, `Staged`, `Search`, `Fetch`, `Write`, `Reversible` |
+| `class` | `Read`, `Search`, `Fetch`, `Write`, `Reversible` |
+| `Permission` | the profile's default rule for the tool's permission (its own name): `Allow`, `Ask` or `Deny`; `None`, the default, declares none, and an ask with no other rule asks the person |
 | `loading` | `Core` (always offered; the default), `OnDemand` (found through `tool_search` or brought by a skill) |
 | `Title` | how the person's surface titles one call, filled from its arguments by their names on the wire: `"Console of {server}[, run {run}]"`. A part in square brackets is left out when an argument it names is absent; a title that names an argument the tool does not take fails the build (`TKSAT009`). Without one the call is named by the tool |
 | `ResultLimit`, `TimeoutSeconds` | the harness default applies when 0 |
@@ -101,36 +102,46 @@ A tool that takes nothing uses `NoArguments`.
   and `throw ToolRefusal.SignedOut()` carry the closing instruction that tells the model to say it once and
   not retry; the plugin supplies only the phrase.
 - The harness opens the text the model reads with the outcome class, so a tool's text does not restate it: an
-  error result with `Failed: nothing was done.`, a `Stage` proposal with `Proposed: waiting for the person to
-  confirm; nothing has run yet.`, an `Edited` result with `Edit prepared: not written until the person keeps
-  it.`, a `Changed` result with `Done: the person can undo it.` A plain success has no line. A tool writes
-  what it found or did, not that it is waiting.
+  error result with `Failed: nothing was done.`, a `Changed` result with `Done: the person can undo it.` A plain
+  success has no line. A tool writes what it found or did.
 - `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
-  `CallId`, `Logger`, `ReportProgressAsync(text)`, `Stage(...)`, `Ask(...)`, `Edited(...)` and `Changed(...)`.
-- A tool declared `Reversible` answers one of two ways, and the person keeps or undoes the result whenever
-  they come back to it (nothing expires):
-  - `call.Edited(text, verb, subject, summary, write, edits: ...)` for a setting or file edit: nothing is
-    written. Keeping it calls the tool's `WriteEditAsync(payload, run)` with `write`, which writes it, or
-    fails writing nothing when the target no longer holds what the edit was made against.
-  - `call.Changed(text, verb, subject, summary, undo, edits: ...)` for an action already taken with a clean
-    undo (a start, a list item). Undoing it calls the tool's `ReverseChangeAsync(payload, run)` with `undo`.
-  - `write` and `undo` are records of the plugin's own, registered in its card context
-    (`builder.Plugin.Cards(...)`); the harness keeps them with the conversation, so the decision works after
-    the plugin restarted. Each `ChangeEdit { Path, Before, After }` is the whole text before and after,
-    `Path` being what the person knows it as (for a game server, the file relative to the server's
-    directory); the person is shown the diff.
-  - `payload` is a `ChangePayload` and `run` a `StagedRun<TPrincipal>`. `payload.Read<TUndo>()` reads the
+  `CallId`, `Logger`, `ReportProgressAsync(text)`, `AskAsync(...)`, `Ask(...)` and `Changed(...)`.
+- **A tool that acts asks first, from inside its call**, as OpenCode's tools call `ctx.ask` (kgsm-docs
+  decisions 0110 and 0114): `var who = await call.AskAsync(new PermissionAsk { Title = "Stop Valheim", Summary =
+  "Stop the Valheim server.", Patterns = ["valheim"] })`. The harness evaluates the rules (the tool's
+  `Permission`, the plugin's rules for the person, their saved approvals) and answers at once, or asks the
+  person and answers when they have; the call does not time out while it waits. It returns the principal the
+  call goes on as: the answering person's, resolved from the session their answer carried, or the call's own.
+  Check what that principal may do, then act, in the call, and report what happened. A rule's denial or the
+  person's rejection throws `PermissionRefusal`; let it pass, and the model reads OpenCode's words.
+  - `Patterns` are what the call acts on, as the rules name it (a server's id, a file); `Always` is what an
+    `always` answer saves, `Patterns` when absent and every pattern when there are none.
+  - `Edits`, each `ChangeEdit { Path, Before, After }` the whole text before and after, are what the call would
+    write; the person is shown the diff in the ask, and the tool writes it once allowed.
+  - `Notification = false` says a push notification's Allow button may not answer it, for an action that runs
+    only with a credential the person presents; the push then carries no buttons.
+  - A tool's default is declared on its attribute (`Permission = ToolPermission.Ask`), or on the builder
+    (`.Permission("server_action", "ask", "*")`); the unattended set, what a turn no person is attached to may
+    do, is `.Unattended(permission, action, pattern)`.
+  - `builder.Plugin.AddTurnRules<T>()` registers an `ITurnRules`, which writes what the person may do as rules
+    sent with each turn: a deny there wins over any allow, so a person's saved approval never widens what the
+    plugin lets them do. The plugin still checks at execution.
+- A tool declared `Reversible` makes a change with a clean undo that disturbs nobody (a start, a list item),
+  usually with a default of `Allow`, and answers `call.Changed(text, verb, subject, summary, undo, edits: ...)`.
+  The person may undo it whenever they come back to it (nothing expires); undoing it calls the tool's
+  `ReverseChangeAsync(payload, run)` with `undo`.
+  - `undo` is a record of the plugin's own, registered in its card context (`builder.Plugin.Cards(...)`); the
+    harness keeps it with the conversation, so the undo works after the plugin restarted. `edits` are what the
+    change edited; the person is shown the diff.
+  - `payload` is a `ChangePayload` and `run` a `ChangeRun<TPrincipal>`. `payload.Read<TUndo>()` reads the
     record back through the registered card context; a payload that is missing or unreadable throws a
-    `ToolRefusal`, which ends the decision as a failure the person can read, leaving the target as it is.
-    `run.Principal` is the confirming person's principal, typed and never null: a decision with nobody
-    signed in ends as `StagedResult.SignedOut()` before the tool runs.
-  - A test writes or reverses from a payload alone, as a restarted plugin does, through the tool's
-    `IChangeTool` with `StagedRun.ForTesting(person, cards: new CardSerializer([CardJson.Default]))`.
-  - `call.HeldEditsAsync()` lists the conversation's undecided edits and changes, oldest first, with their
-    payloads; a tool that reads what an edit touches applies them, so the model sees its edits in place. In a
-    branch of another conversation the list includes the original's edits that were undecided at the cut.
-  - Declare a tool `Reversible` when its effect has a clean undo and disturbs nobody; `Staged` when it
-    disrupts people or cannot be undone.
+    `ToolRefusal`, which ends the undo as a failure the person can read, leaving the target as it is.
+    `run.Principal` is the deciding person's principal, typed and never null: a decision with nobody signed in
+    ends as `ChangeResult.SignedOut()` before the tool runs.
+  - A test reverses from a payload alone, as a restarted plugin does, through the tool's `IChangeTool` with
+    `ChangeRun.ForTesting(person, cards: new CardSerializer([CardJson.Default]))`.
+  - Declare a tool `Write` when it changes something with no clean undo; one that disrupts people asks with a
+    default of `Ask`.
 - **A tool asks the person, and the answer goes back to the tool.** When a tool cannot act until the person
   chooses (which of several ids, whether to add what a thing needs), it returns
   `call.Ask(questions, resume)` instead of a result:
@@ -148,21 +159,17 @@ A tool that takes nothing uses `NoArguments`.
     in the turn that carries them, before the model is asked anything. It runs as the person who answered, with
     the refusal and exception handling of `RunAsync`; `resume.Read<TResume>()` reads the record back (a payload
     that is missing or unreadable throws a `ToolRefusal`, which ends the call as a failure, doing nothing).
-    Its result is an ordinary one: `Ok`, `Error`, `Stage`, `Edited`, `Changed`, or `Ask` again. The model then
+    Its result is an ordinary one: `Ok`, `Error`, `Changed`, or `Ask` again, and it may ask permission on the way. The model then
     writes its reply with that result in front of it.
   - The model sees the question call as a result saying the question was put to the person and nothing has
     happened, and the answered call as the person's answers followed by what the tool returned. A message that
     carries no answers leaves the question lapsed; the model is told it went unanswered and nothing was done.
   - One question set waits per conversation, the latest turn's. When a round holds several calls that ask, the
     answers go to the first.
-  - A tool that asks is a tool like any other in its class: declare it `Staged` or `Reversible` when its
-    `AnsweredAsync` stages, edits or changes something.
-- `call.Stage(verb, subject, summary, execute, ...)` proposes an action for a tool declared `Staged`: the
-  plugin holds `execute` for the person, who confirms or declines it, and it runs once, as that person,
-  with `run.Principal` their principal. `execute` checks again what that person may do. A `ToolRefusal` any
-  decision throws (a confirmed action, a kept edit, an undone change) ends it as failed with the refusal's
-  message, and nothing is logged; any other exception ends it as `The <verb> failed unexpectedly.` and its
-  text never reaches the person.
+  - A tool that asks a question is a tool like any other in its class: declare it `Write` or `Reversible` when
+    its `AnsweredAsync` changes something.
+- A `ToolRefusal` an undo throws ends it as failed with the refusal's message, and nothing is logged; any other
+  exception ends it as `Undoing the <verb> failed unexpectedly.` and its text never reaches the person.
 
 ### Sign-in
 
@@ -305,7 +312,7 @@ app.Run();
 4. the `Assistant` section's options (`AssistantPluginOptions`) and the plugin package.
 
 `Assistant` keys: `HarnessAddress` (default `http://127.0.0.1:8082`), `PluginKey`, `Directory` (default
-`profile` beside the binary), `DataDirectory`, `PublicBaseUrl`, `ConfirmationLifetime`, `TuneFrom`,
+`profile` beside the binary), `DataDirectory`, `PublicBaseUrl`, `TuneFrom`,
 `Listen` (the address the host serves) and the `Push` subsection. `PublicBaseUrl` is the address a browser
 reaches the plugin's routes at, prefix included; the notification buttons post to it, and blank sends none.
 
@@ -356,10 +363,11 @@ description, a guard) is a build. `TuneFrom` is unset in production.
 
 - **A tool run as a model would.** `ToolTest.RunAsync(tool, """{"query":"heat"}""", principal)` runs the
   tool with arguments as the model writes them and a stand-in principal, with no harness behind it. The
-  outcome holds the text, the card, the progress, and the proposal, which `ConfirmAsync()` confirms. A tool that
-  asked holds its `Questions`, and `outcome.AnswerAsync(answers)` delivers answers to the tool's `AnsweredAsync`
-  with the payload the call attached, as the person who asked (or `by`), and returns the next outcome, which
-  may propose, edit, change or ask again.
+  outcome holds the text, the card, the progress, what the call `Asked`, and the `Change`, which `UndoAsync()`
+  undoes. An ask is allowed as the turn's person unless `ToolTestOptions.OnAsk` answers it otherwise. A tool that
+  asked a question holds its `Questions`, and `outcome.AnswerAsync(answers)` delivers answers to the tool's
+  `AnsweredAsync` with the payload the call attached, as the person who asked (or `by`), and returns the next
+  outcome, which may change something or ask again.
 - **Upstream HTTP recorded and replayed.** `client.RecordTo(path)` (in the plugin package) appends every
   answer an `HttpClient` receives to a recording; `ReplayHandler` answers from it, or from answers written
   down, and answers `404` to a question it was not given.
@@ -383,8 +391,10 @@ description, a guard) is a build. `TuneFrom` is unset in production.
 
   A turn is a `say` or `answers` to a question the previous turn asked, and may carry its own `expect`.
   `expect` on a case spans the conversation (calls over every turn, the reply of the last). The checks are
-  `calls` (a tool, a subset of its arguments, `~` for a regular expression, `min`), `notCalled`, `staged`,
-  `noProposal`, `cards`, `skills`, `refused`, `asks`, `noQuestion`, `match`, `notMatch` and `maxCalls`.
+  `calls` (a tool, a subset of its arguments, `~` for a regular expression, `min`), `notCalled`, `asked` (a
+  tool that asked the person before acting), `noAsk`, `changed`, `cards`, `skills`, `refused`, `asks`,
+  `noQuestion`, `match`, `notMatch` and `maxCalls`. The suite answers every ask a case's calls put by rejecting
+  it with feedback, so nothing a case asks for is done; a case with `"allow": true` allows them.
   `person`, `world` and a turn's `before` are the plugin's own and reach its setup untouched.
 
   A plugin's suite program builds a `SuiteSetup` (how a case is opened against the plugin, the profile,

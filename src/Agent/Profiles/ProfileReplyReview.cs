@@ -17,10 +17,10 @@ namespace TheKrystalShip.Agent.Profiles;
 /// The checks, in the order they are asked, are the deferred-look check (a reply that stops on a
 /// promise or an offer to look something up, asked when the profile has tools;
 /// <see cref="DeferredLook"/>), the deferred-offer check (a reply that offers an action instead of
-/// proposing it, on a turn that staged nothing, in the profile's offered verbs, asked when the profile
-/// has a staged tool; <see cref="DeferredOffer"/>), the figures check (a number of four digits or more in
+/// calling the tool, on a turn that acted on nothing, in the profile's offered verbs, asked when the profile
+/// has a tool that acts; <see cref="DeferredOffer"/>), the figures check (a number of four digits or more in
 /// the reply that no tool reported; <see cref="ProfileGuards.FabricatedFigures"/>) and the
-/// unbacked-action check (a first-person claim of having acted on a turn that staged and ran nothing,
+/// unbacked-action check (a first-person claim of having acted on a turn that acted on nothing,
 /// in the words of <see cref="ProfileGuards.ActionClaims"/>) and one check for each of the profile's
 /// <see cref="ProfileGuards.Claims"/> (a name in the reply that no tool returned). Each gets a second
 /// attempt and then a correction appended to the reply (<see cref="ReplyGuard"/>).
@@ -35,8 +35,7 @@ public static class ProfileReplyReview
 {
     /// <summary>Appended when the claim survives its second attempt and the profile gives no sentence of its own.</summary>
     public const string DefaultCorrection =
-        "\n\n**Correction:** nothing was done or proposed in this reply, so no action has run and "
-        + "nothing is waiting on your confirmation. Ask again if you want it done.";
+        "\n\n**Correction:** nothing was done in this reply, so no action has run. Ask again if you want it done.";
 
     /// <summary>Shown after the reply on screen when the turn is given a second attempt and the profile gives no sentence of its own.</summary>
     public const string DefaultRetryNotice =
@@ -50,48 +49,22 @@ public static class ProfileReplyReview
     /// <summary>The review for a turn that was asked <paramref name="userPrompt"/>.</summary>
     /// <param name="profile">The profile whose guard data drives the checks.</param>
     /// <param name="userPrompt">The request, restated to the model when it is sent back.</param>
-    /// <param name="turnActed">Whether the turn has staged or run anything yet, read when a reply is reviewed.</param>
+    /// <param name="turnActed">Whether the turn has acted on anything yet, read when a reply is reviewed.</param>
     /// <param name="observed">Told of every fault and what was done about it, for the host's log and record.</param>
-    /// <param name="staged">
-    /// How many actions the turn has proposed and left waiting on the person, read when a reply is
-    /// reviewed. A reply that ends the turn without saying so is given <see cref="PendingConfirmationNote"/>,
-    /// which also corrects a reply that reports the proposal as done.
-    /// </param>
-    /// <param name="spoken">Whether the reply is about to be read aloud, which the note is worded for.</param>
     public static Func<string, ReplyReview> Create(
         PluginProfile profile,
         string userPrompt,
         Func<bool> turnActed,
-        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null,
-        Func<int>? staged = null,
-        bool spoken = false)
-    {
-        var review = ReplyGuard.Review(Checks(profile, userPrompt, turnActed), observed);
-        return staged is null ? review : reply => Noted(review(reply), reply, staged(), spoken);
-    }
+        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
+        ReplyGuard.Review(Checks(profile, userPrompt, turnActed), observed);
 
     /// <summary>The review for a turn gated by <paramref name="gate"/>, which knows whether the turn acted.</summary>
     public static Func<string, ReplyReview> Create(
         PluginProfile profile,
         string userPrompt,
         ProfileGate gate,
-        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null,
-        Func<int>? staged = null,
-        bool spoken = false) =>
-        Create(profile, userPrompt, () => gate.Acted, observed, staged, spoken);
-
-    // The note goes on the reply the turn ends on, so a verdict that sends the turn round again is left
-    // alone; the next reply is reviewed in its turn. What the verdict amends is judged with the amendment
-    // appended, since that is the text the person reads.
-    private static ReplyReview Noted(ReplyReview verdict, string reply, int staged, bool spoken)
-    {
-        if (verdict.WantsRetry || staged == 0)
-            return verdict;
-
-        var shown = reply + verdict.Amendment;
-        var note = PendingConfirmationNote.Noted(shown, staged, spoken);
-        return ReferenceEquals(note, shown) ? verdict : ReplyReview.Amend(note[reply.Length..]);
-    }
+        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
+        Create(profile, userPrompt, () => gate.Acted, observed);
 
     /// <summary>The checks the profile asks for, in the order they are asked.</summary>
     public static IReadOnlyList<ReplyCheck> Checks(PluginProfile profile, string userPrompt, Func<bool> turnActed)
@@ -104,7 +77,7 @@ public static class ProfileReplyReview
             checks.Add(ReplyChecks.DeferredLook());
 
         if (guards.ActionClaims is { OfferedVerbs.Count: > 0 } offered
-            && profile.Tools.Any(t => string.Equals(t.Class, ToolClasses.Staged, StringComparison.Ordinal)))
+            && profile.Tools.Any(t => t.Class is ToolClasses.Write or ToolClasses.Reversible))
             checks.Add(ReplyChecks.DeferredOffer(DeferredOffer.For(Alternation(offered.OfferedVerbs)), turnActed));
 
         if (guards.FabricatedFigures)

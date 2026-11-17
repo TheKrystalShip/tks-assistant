@@ -17,6 +17,7 @@ using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Context;
@@ -100,6 +101,7 @@ internal static class HarnessEndpoints
         routes.MapSpeech();
         routes.MapAttachments();
         routes.MapImages();
+        routes.MapPermissions();
     }
 
     // ---- profiles -----------------------------------------------------------------------------
@@ -208,6 +210,9 @@ internal static class HarnessEndpoints
             && request.Attachments is not { Count: > 0 })
             problems.Add("prompt is required unless answers or attachments are given");
         problems.AddRange(AnswerText.Problems(request.Answers));
+        if (request.Rules is { Count: > 500 })
+            problems.Add("rules: at most 500");
+        problems.AddRange(PermissionRules.Problems("rules", request.Rules));
         if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
             problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
         return problems;
@@ -255,8 +260,7 @@ internal static class HarnessEndpoints
         return OutcomeOf(turn.Answer(callId, post));
     }
 
-    // A proposal is the answer of a staged tool and a change the answer of a reversible one; an answer
-    // that failed holds neither.
+    // A change is the answer of a reversible tool; an answer that failed holds none.
     private static List<string>? PendingProblems(HarnessTurn turn, string callId, ToolResultPost post)
     {
         if (post.Pending is not { } pending)
@@ -264,15 +268,12 @@ internal static class HarnessEndpoints
 
         var problems = new List<string>();
         if (post.IsError)
-            problems.Add("pending: a result that failed proposes nothing");
-        if (pending.Kind is { } kind && kind != ConfirmationKinds.Proposal && !ConfirmationKinds.IsKeepable(kind))
-            problems.Add($"pending.kind is '{ConfirmationKinds.Proposal}', '{ConfirmationKinds.Change}' or '{ConfirmationKinds.Edit}'");
-        var wanted = pending.IsChange ? ToolClasses.Reversible : ToolClasses.Staged;
+            problems.Add("pending: a result that failed made no change");
+        if (!pending.IsChange)
+            problems.Add($"pending.kind is '{ConfirmationKinds.Change}'");
         if (turn.ToolOf(callId) is { } tool
-            && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != wanted)
-            problems.Add(pending.IsChange
-                ? $"pending: only a reversible tool makes a change or an edit, and {tool} is not one"
-                : $"pending: only a staged tool proposes an action, and {tool} is not one");
+            && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != ToolClasses.Reversible)
+            problems.Add($"pending: only a reversible tool makes a change, and {tool} is not one");
         if (string.IsNullOrWhiteSpace(pending.Handle) || pending.Handle.Length > 200)
             problems.Add("pending.handle is required and at most 200 characters");
         if (string.IsNullOrWhiteSpace(pending.Verb))
@@ -281,8 +282,6 @@ internal static class HarnessEndpoints
             problems.Add("pending.subject is required");
         if (pending.Edits is { Count: > 0 } edits)
         {
-            if (!pending.IsChange)
-                problems.Add("pending.edits: only a change or an edit carries edits");
             foreach (var edit in edits)
             {
                 if (string.IsNullOrWhiteSpace(edit.Path) || edit.Path.Length > 512)

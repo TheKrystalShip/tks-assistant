@@ -32,8 +32,11 @@ public sealed class ToolOutcome
     /// <summary>The card the call carried, as JSON; null when it carried none.</summary>
     public JsonElement? Card => _result.Card;
 
-    /// <summary>The proposal the call made (<see cref="ToolCall{TPrincipal}.Stage"/>); null when it made none.</summary>
-    public PendingConfirmation? Proposal => _result.Pending;
+    /// <summary>The change the call made (<see cref="ToolCall{TPrincipal}.Changed"/>); null when it made none.</summary>
+    public PendingConfirmation? Change => _result.Pending;
+
+    /// <summary>What the call asked before it went on (<see cref="ToolCall{TPrincipal}.AskAsync"/>), in order.</summary>
+    public IReadOnlyList<PermissionAsk> Asked => Context.Asked;
 
     /// <summary>The questions the call put to the person (<see cref="ToolCall{TPrincipal}.Ask"/>); null when it asked none.</summary>
     public IReadOnlyList<AskedQuestion>? Questions => _result.Ask?.Questions;
@@ -41,21 +44,18 @@ public sealed class ToolOutcome
     /// <summary>The steps the call reported while it ran.</summary>
     public IReadOnlyList<string> Progress { get; }
 
-    /// <summary>The context the tool ran in: confirm or decline what it proposed with it.</summary>
+    /// <summary>The context the tool ran in: undo what it changed with it.</summary>
     public PluginToolContext Context { get; }
 
-    /// <summary>
-    /// Confirms the proposal as the person who made it (or <paramref name="by"/>) and runs the staged action,
-    /// as the plugin's confirm route does.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The call proposed nothing.</exception>
-    public Task<StagedConfirmation> ConfirmAsync(PluginPerson? by = null) =>
-        Context.ConfirmAsync(Proposal?.Handle ?? throw new InvalidOperationException("The call proposed nothing."), by);
+    /// <summary>Undoes the change the call made, as the person who made it (or <paramref name="by"/>), as the plugin's confirm route does.</summary>
+    /// <exception cref="InvalidOperationException">The call made no change.</exception>
+    public Task<UndoOutcome> UndoAsync(PluginPerson? by = null) =>
+        Context.UndoAsync(Change?.Handle ?? throw new InvalidOperationException("The call made no change."), by);
 
     /// <summary>
     /// Answers the question the call put, as the person who asked (or <paramref name="by"/>), and returns what
     /// the tool's answer handler came to, as the next turn does: it runs with the payload the call attached and
-    /// the <paramref name="answers"/>. The outcome may itself propose, edit, change or ask again.
+    /// the <paramref name="answers"/>. The outcome may itself ask permission, change or ask again.
     /// </summary>
     /// <exception cref="InvalidOperationException">The call asked nothing.</exception>
     public async Task<ToolOutcome> AnswerAsync(IReadOnlyList<QuestionAnswer> answers, PluginPerson? by = null)
@@ -72,10 +72,6 @@ public sealed class ToolOutcome
         lock (progress)
             return new ToolOutcome(_tool, result, Context, [.. progress]);
     }
-
-    /// <summary>Declines the proposal; its action never runs.</summary>
-    public void Decline() =>
-        Context.Decline(Proposal?.Handle ?? throw new InvalidOperationException("The call proposed nothing."));
 }
 
 /// <summary>How a tool is run in a test.</summary>
@@ -96,8 +92,14 @@ public sealed class ToolTestOptions
     /// <summary>The cancellation the turn would carry.</summary>
     public CancellationToken CancellationToken { get; init; }
 
-    /// <summary>The clock a proposal expires by.</summary>
+    /// <summary>The clock the tool's context reads.</summary>
     public TimeProvider? Clock { get; init; }
+
+    /// <summary>
+    /// How the call's asks are answered (<see cref="ToolCall{TPrincipal}.AskAsync"/>): a test that rejects one
+    /// returns <c>new PermissionAnswer(false, "reject", person)</c>. Absent allows every ask as the turn's person.
+    /// </summary>
+    public Func<PermissionAsk, PluginPerson, PermissionAnswer>? OnAsk { get; init; }
 }
 
 /// <summary>
@@ -117,8 +119,9 @@ public static class ToolTest
         options ??= new ToolTestOptions();
         using var document = JsonDocument.Parse(arguments.Length == 0 ? "{}" : arguments);
         var progress = new List<string>();
+        var person = new PluginPerson(options.Subject, options.DisplayName, principal);
         var context = PluginToolContext.ForTesting(
-            new PluginPerson(options.Subject, options.DisplayName, principal),
+            person,
             tool.Name,
             onProgress: text =>
             {
@@ -129,7 +132,8 @@ public static class ToolTest
             cancellationToken: options.CancellationToken,
             clock: options.Clock,
             cards: options.Cards.Count == 0 ? null : new CardSerializer(options.Cards),
-            logger: options.Logger);
+            logger: options.Logger,
+            onAsk: options.OnAsk is { } onAsk ? ask => onAsk(ask, person) : null);
 
         var result = await tool.ExecuteAsync(document.RootElement.Clone(), context);
         lock (progress)

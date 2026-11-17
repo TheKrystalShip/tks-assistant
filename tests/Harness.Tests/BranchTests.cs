@@ -16,7 +16,7 @@ public class BranchTests
     private static readonly PluginProfile Profile = Profiles.Kgsm(
         Profiles.Tool("get_status"),
         Profiles.Tool("set_motd", ToolClasses.Reversible),
-        Profiles.Tool("stop_server", ToolClasses.Staged));
+        Profiles.Tool("stop_server", ToolClasses.Write));
 
     private static Agent.Contracts.PendingConfirmation Held(string handle, string kind, string summary) => new()
     {
@@ -171,10 +171,10 @@ public class BranchTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile);
-        await CallAsync(fx, hash, "c1", "set_motd", "set the motd", Held("edit-1", ConfirmationKinds.Edit, "Set the motd."));
+        await CallAsync(fx, hash, "c1", "set_motd", "set the motd", Held("edit-1", ConfirmationKinds.Change, "Set the motd."));
         var cut = (await ReadAsync(fx, "c1")).Entries[0].RecordId;
         (await BranchAsync(fx, "c1", "b1", cut)).EnsureSuccessStatusCode();
-        await CallAsync(fx, hash, "b1", "set_motd", "and a second one", Held("edit-2", ConfirmationKinds.Edit, "Set the motd again."));
+        await CallAsync(fx, hash, "b1", "set_motd", "and a second one", Held("edit-2", ConfirmationKinds.Change, "Set the motd again."));
         using var client = fx.Client();
 
         var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(Una, "b1"), AgentContractsJsonContext.Default.HeldChanges))!;
@@ -201,7 +201,7 @@ public class BranchTests
     }
 
     [Fact]
-    public async Task The_first_turn_of_a_branch_is_told_what_still_holds_from_the_original_after_the_cut_and_not_an_undecided_edit()
+    public async Task The_first_turn_of_a_branch_is_told_what_still_holds_from_the_original_after_the_cut()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile);
@@ -209,14 +209,9 @@ public class BranchTests
         var cut = (await ReadAsync(fx, "c1")).Entries[0].RecordId;
         await CallAsync(fx, hash, "c1", "set_motd", "change one", Held("change-done", ConfirmationKinds.Change, "Set the motd to Hello."));
         await CallAsync(fx, hash, "c1", "set_motd", "change two", Held("change-undone", ConfirmationKinds.Change, "Set the slots to 4."));
-        await CallAsync(fx, hash, "c1", "set_motd", "edit one", Held("edit-kept", ConfirmationKinds.Edit, "Rewrote the banner."));
-        await CallAsync(fx, hash, "c1", "set_motd", "edit two", Held("edit-open", ConfirmationKinds.Edit, "Rewrote the rules."));
-        await CallAsync(fx, hash, "c1", "stop_server", "stop it", Held("stop-yes", ConfirmationKinds.Proposal, "Stop Ketchup."));
-        await CallAsync(fx, hash, "c1", "stop_server", "stop the other", Held("stop-no", ConfirmationKinds.Proposal, "Stop Terraria."));
+        await CallAsync(fx, hash, "c1", "set_motd", "change three", Held("change-kept", ConfirmationKinds.Change, "Rewrote the banner."));
         await DecideAsync(fx, "c1", "change-undone", ConfirmationStatuses.Undone);
-        await DecideAsync(fx, "c1", "edit-kept", ConfirmationStatuses.Kept);
-        await DecideAsync(fx, "c1", "stop-yes", ConfirmationStatuses.Confirmed);
-        await DecideAsync(fx, "c1", "stop-no", ConfirmationStatuses.Declined);
+        await DecideAsync(fx, "c1", "change-kept", ConfirmationStatuses.Kept);
         (await BranchAsync(fx, "c1", "b1", cut)).EnsureSuccessStatusCode();
 
         await SpeakAsync(fx, hash, "b1", "what is the motd?");
@@ -226,10 +221,9 @@ public class BranchTests
             "<since_your_last_reply>\n"
             + "This conversation branched from another one before this message. These happened there afterwards and still hold:\n"
             + "- Your change: Set the motd to Hello. It was made and stands.\n"
-            + "- Your edit: Rewrote the banner. The person kept it; it is written.\n"
-            + "- The person confirmed: Stop Ketchup. It ran.\n"
+            + "- Your change: Rewrote the banner. It was made and stands.\n"
             + "</since_your_last_reply>");
-        reminder.Should().NotContain("slots").And.NotContain("rules").And.NotContain("Terraria");
+        reminder.Should().NotContain("slots");
     }
 
     [Fact]
@@ -252,7 +246,8 @@ public class BranchTests
         var hash = await fx.RegisterAsync(Profile);
         await SpeakAsync(fx, hash, "c1", "hello");
         var cut = (await ReadAsync(fx, "c1")).Entries[0].RecordId;
-        await CallAsync(fx, hash, "c1", "set_motd", "edit", Held("edit-open", ConfirmationKinds.Edit, "Rewrote the rules."));
+        await CallAsync(fx, hash, "c1", "set_motd", "change", Held("change-undone", ConfirmationKinds.Change, "Rewrote the rules."));
+        await DecideAsync(fx, "c1", "change-undone", ConfirmationStatuses.Undone);
         (await BranchAsync(fx, "c1", "b1", cut)).EnsureSuccessStatusCode();
 
         await SpeakAsync(fx, hash, "b1", "hello again");
@@ -288,14 +283,14 @@ public class BranchTests
         var inherited = Turn("a", T0);
         var ownReply = Turn("b", T0.AddMinutes(10));
         var afterCut = Turn("a", T0.AddMinutes(5),
-            Pending("edit", "Rewrote the banner.", ConfirmationStatus.Kept, T0.AddMinutes(20)),
-            Pending("edit", "Rewrote the rules.", ConfirmationStatus.Kept, T0.AddMinutes(7)),
-            Pending("edit", "Rewrote the footer."));
+            Pending("change", "Rewrote the banner.", ConfirmationStatus.Undone, T0.AddMinutes(20)),
+            Pending("change", "Rewrote the rules.", ConfirmationStatus.Undone, T0.AddMinutes(7)),
+            Pending("change", "Rewrote the footer."));
 
         var block = DecisionsSince.Block([inherited, ownReply], "b", [afterCut]);
 
         block.Should().Be(
-            "<since_your_last_reply>\n- The person kept your edit: Rewrote the banner. It is written now.\n</since_your_last_reply>");
+            "<since_your_last_reply>\n- The person undid your change: Rewrote the banner. It is back as it was.\n</since_your_last_reply>");
     }
 
     [Fact]
@@ -313,10 +308,10 @@ public class BranchTests
     {
         var turns = new[]
         {
-            Turn("a", T0, Pending("edit", "Rewrote the banner.", ConfirmationStatus.Undone, T0.AddMinutes(1))),
+            Turn("a", T0, Pending("change", "Rewrote the banner.", ConfirmationStatus.Undone, T0.AddMinutes(1))),
         };
 
         DecisionsSince.Block(turns, "a").Should().Be(
-            "<since_your_last_reply>\n- The person undid your edit: Rewrote the banner. It was never written.\n</since_your_last_reply>");
+            "<since_your_last_reply>\n- The person undid your change: Rewrote the banner. It is back as it was.\n</since_your_last_reply>");
     }
 }

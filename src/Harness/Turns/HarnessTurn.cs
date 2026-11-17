@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Models;
@@ -92,7 +93,43 @@ internal sealed class ToolCall(string id, string tool, JsonElement arguments, Ti
     /// <summary>When the call was sent or last reported progress, in <see cref="Environment.TickCount64"/> milliseconds.</summary>
     public long LastActivityMs { get; set; } = Environment.TickCount64;
 
-    public long IdleMs => Environment.TickCount64 - LastActivityMs;
+    /// <summary>Whether the call waits on the person's answer to its ask, which its timeout does not count.</summary>
+    public bool Asking { get; set; }
+
+    /// <summary>How long the call has gone without an answer, progress or an ask settling; 0 while it asks.</summary>
+    public long IdleMs => Asking ? 0 : Environment.TickCount64 - LastActivityMs;
+
+    /// <summary>What the call asked the person and how they answered; null when it asked nobody.</summary>
+    public Llm.Models.ToolPermission? Permission { get; set; }
+
+    /// <summary>What the model reads in place of the plugin's answer: a rule denied the call, or the person rejected it.</summary>
+    public string? Refusal { get; set; }
+
+    /// <summary>Whether <see cref="Refusal"/> ends the turn: a rejection the person wrote nothing with.</summary>
+    public bool RefusalEndsTurn { get; set; }
+}
+
+/// <summary>An ask a call put to the person, waiting or answered.</summary>
+internal sealed class PendingAsk(PermissionRequest request)
+{
+    public PermissionRequest Request { get; } = request;
+
+    /// <summary>One of <see cref="PermissionReplies"/>; null while it waits.</summary>
+    public string? Reply { get; set; }
+
+    public string? Message { get; set; }
+}
+
+/// <summary>What answering an ask came to.</summary>
+internal enum ReplyOutcome
+{
+    Accepted,
+
+    /// <summary>The turn has no such ask.</summary>
+    Unknown,
+
+    /// <summary>The ask was already answered.</summary>
+    Replied,
 }
 
 /// <summary>
@@ -116,6 +153,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private readonly Lock _gate = new();
     private readonly List<LoggedFrame> _log = [];
     private readonly Dictionary<string, ToolCall> _calls = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PendingAsk> _asks = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
     private readonly HarnessOptions _options;
     private readonly ILogger _logger;
@@ -125,7 +163,6 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private bool _finished;
     private bool _terminal;
     private int _listeners;
-    private int _staged;
     private long _audioBytes;
     private CancellationTokenSource? _grace;
 
@@ -190,11 +227,11 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         get { lock (_gate) return _listeners; }
     }
 
-    /// <summary>How many proposals the turn's tools have left waiting on the person.</summary>
-    public int Staged
-    {
-        get { lock (_gate) return _staged; }
-    }
+    /// <summary>
+    /// Whether a person is attached to the turn: one opened by a person's message is. A turn nobody is
+    /// attached to runs its asks against the profile's unattended set.
+    /// </summary>
+    public bool Attended { get; init; } = true;
 
     // ---- the log ------------------------------------------------------------------------------
 
@@ -368,6 +405,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             waiting = [.. _calls.Values.Where(c => c.State == CallState.Pending)];
             foreach (var call in waiting)
                 call.State = CallState.Cancelled;
+            foreach (var ask in _asks.Values.Where(a => a.Reply is null))
+                ask.Reply = PermissionReplies.Reject;
             Wake();
         }
 
@@ -446,8 +485,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     }
 
     /// <summary>
-    /// Takes the plugin's answer to a call. A proposal it carries is counted before the model reads the
-    /// answer, so the reply review that follows knows the turn left something waiting.
+    /// Takes the plugin's answer to a call. A call a rule denied or the person rejected is answered with what
+    /// the harness says of it, whatever the plugin wrote; what the call asked rides with it into the record.
     /// </summary>
     public CallOutcome Answer(string callId, ToolResultPost post)
     {
@@ -459,9 +498,6 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             if (call.State != CallState.Pending)
                 return CallOutcome.Closed;
             call.State = CallState.Answered;
-            // A change is already done and waits on nobody; only a proposal leaves the person something to confirm.
-            if (post.Pending is { IsChange: false } && post.Ask is null && !call.Verifies)
-                _staged++;
         }
 
         // A verification answer is a note for the model and nothing more.
@@ -471,14 +507,190 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             return CallOutcome.Accepted;
         }
 
+        if (call.Refusal is { } refusal)
+        {
+            call.Result.TrySetResult(new ToolOutput(
+                ToolHeadline.Lead(refusal, isError: true, pending: null), IsError: true, DurationMs: post.DurationMs,
+                EndsTurn: call.RefusalEndsTurn, Permission: call.Permission));
+            return CallOutcome.Accepted;
+        }
+
         var pending = PendingOf(post.Pending);
         call.Result.TrySetResult(post.Ask is { } ask && !post.IsError
-            ? Asked(callId, call.Tool, post, ask)
+            ? Asked(callId, call.Tool, post, ask) with { Permission = call.Permission }
             : new ToolOutput(
                 ToolHeadline.Lead(post.Text ?? "", post.IsError, pending),
                 post.Card, post.IsError, post.Terminate, post.DurationMs, pending,
-                Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim()));
+                Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim(),
+                Permission: call.Permission));
         return CallOutcome.Accepted;
+    }
+
+    // ---- asks ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Evaluates a running call's ask against the profile's rules, the turn's rules from the plugin, the
+    /// person's <paramref name="approvals"/> and, on a turn nobody is attached to, the unattended set. An ask
+    /// they leave to the person is sent as <c>permission.asked</c> and returned; the call then waits on it
+    /// without its timeout running.
+    /// </summary>
+    public (CallOutcome Outcome, PermissionDecision? Decision, PermissionRequest? Asked) Ask(
+        string callId, PermissionAskPost post, IReadOnlyList<PermissionRule> approvals)
+    {
+        var request = new PermissionRequest
+        {
+            RequestId = "per_" + Guid.NewGuid().ToString("N"),
+            CallId = callId,
+            Permission = string.IsNullOrWhiteSpace(post.Permission) ? "" : post.Permission.Trim(),
+            Patterns = [.. post.Patterns.Where(p => !string.IsNullOrEmpty(p))],
+            // An ask about the tool as a whole is saved for every pattern, as OpenCode's tools save "*".
+            Always = [.. (post.Always ?? (post.Patterns.Count > 0 ? post.Patterns : ["*"])).Where(p => !string.IsNullOrEmpty(p))],
+            Title = post.Title.Trim(),
+            Summary = string.IsNullOrWhiteSpace(post.Summary) ? null : post.Summary.Trim(),
+            Edits = post.Edits is { Count: > 0 } edits ? edits : null,
+            Notification = post.Notification,
+        };
+
+        string effect;
+        lock (_gate)
+        {
+            if (!_calls.TryGetValue(callId, out var call) || call.Verifies)
+                return (CallOutcome.Unknown, null, null);
+            if (call.State != CallState.Pending || call.Asking)
+                return (CallOutcome.Closed, null, null);
+
+            request.Tool = call.Tool;
+            if (request.Permission.Length == 0)
+                request.Permission = call.Tool;
+            if (request.Title.Length == 0)
+                request.Title = call.Tool;
+
+            var verdict = PermissionRules.Evaluate(
+                request.Permission, request.Patterns,
+                Profile.Profile.Permissions, Request.Rules, approvals, Attended ? null : Profile.Profile.Unattended);
+            effect = verdict.Effect;
+            if (effect == PermissionActions.Ask && !Attended)
+            {
+                effect = PermissionActions.Deny;
+                call.Refusal = PermissionRules.Unattended;
+            }
+            else if (effect == PermissionActions.Deny)
+            {
+                call.Refusal = PermissionRules.Denied(verdict.Denying);
+            }
+            else if (effect == PermissionActions.Ask)
+            {
+                _asks[request.RequestId] = new PendingAsk(request);
+                call.Asking = true;
+            }
+        }
+
+        var decision = new PermissionDecision { RequestId = request.RequestId, Effect = effect };
+        if (effect != PermissionActions.Ask)
+            return (CallOutcome.Accepted, decision, null);
+
+        Publish(new PermissionAskedFrame { Request = request });
+        return (CallOutcome.Accepted, decision, request);
+    }
+
+    /// <summary>Whether the turn put the ask <paramref name="requestId"/>, answered or not.</summary>
+    public bool HasAsk(string requestId)
+    {
+        lock (_gate)
+            return _asks.ContainsKey(requestId);
+    }
+
+    /// <summary>The asks of the turn still waiting on the person, oldest first.</summary>
+    public IReadOnlyList<PermissionRequest> WaitingAsks()
+    {
+        lock (_gate)
+            return [.. _asks.Values.Where(a => a.Reply is null).Select(a => a.Request)];
+    }
+
+    /// <summary>
+    /// Takes the person's answer to an ask. A rejection rejects every other ask the turn waits on, as OpenCode's
+    /// does, and the model reads OpenCode's words in place of each call's result. Returns the asks it settled,
+    /// each with the reply it got, for the person's other surfaces.
+    /// </summary>
+    public (ReplyOutcome Outcome, IReadOnlyList<(PermissionRequest Request, string Reply)> Settled) Reply(
+        string requestId, string reply, string? message)
+    {
+        var settled = new List<(PermissionRequest, string)>();
+        lock (_gate)
+        {
+            if (!_asks.TryGetValue(requestId, out var ask))
+                return (ReplyOutcome.Unknown, []);
+            if (ask.Reply is not null || _finished)
+                return (ReplyOutcome.Replied, []);
+
+            var feedback = string.IsNullOrWhiteSpace(message) ? null : message.Trim();
+            Settle(ask, reply, reply == PermissionReplies.Reject ? feedback : null);
+            settled.Add((ask.Request, reply));
+            if (reply == PermissionReplies.Reject)
+                foreach (var other in _asks.Values.Where(a => a.Reply is null).ToList())
+                {
+                    Settle(other, PermissionReplies.Reject, null);
+                    settled.Add((other.Request, PermissionReplies.Reject));
+                }
+        }
+
+        foreach (var (request, answered) in settled)
+            Publish(new PermissionRepliedFrame
+            {
+                RequestId = request.RequestId,
+                CallId = request.CallId,
+                Reply = answered,
+                Message = request.RequestId == requestId && answered == PermissionReplies.Reject
+                    && !string.IsNullOrWhiteSpace(message) ? message.Trim() : null,
+            });
+        return (ReplyOutcome.Accepted, settled);
+    }
+
+    /// <summary>
+    /// Answers <c>once</c> every waiting ask the rules now allow, as OpenCode settles the other asks an
+    /// <c>always</c> covers. Returns those it settled.
+    /// </summary>
+    public IReadOnlyList<PermissionRequest> SettleAllowed(IReadOnlyList<PermissionRule> approvals)
+    {
+        List<PermissionRequest> allowed;
+        lock (_gate)
+        {
+            allowed = [.. _asks.Values
+                .Where(a => a.Reply is null
+                            && PermissionRules.Evaluate(
+                                a.Request.Permission, a.Request.Patterns,
+                                Profile.Profile.Permissions, Request.Rules, approvals).Effect == PermissionActions.Allow)
+                .Select(a => a.Request)];
+        }
+
+        var settled = new List<PermissionRequest>();
+        foreach (var request in allowed)
+            if (Reply(request.RequestId, PermissionReplies.Once, null).Outcome == ReplyOutcome.Accepted)
+                settled.Add(request);
+        return settled;
+    }
+
+    // Called under the lock.
+    private void Settle(PendingAsk ask, string reply, string? message)
+    {
+        ask.Reply = reply;
+        ask.Message = message;
+        if (!_calls.TryGetValue(ask.Request.CallId, out var call))
+            return;
+
+        call.Asking = false;
+        call.LastActivityMs = Environment.TickCount64;
+        call.Permission = new Llm.Models.ToolPermission(
+            ask.Request.RequestId, ask.Request.Permission, ask.Request.Patterns, ask.Request.Title, ask.Request.Summary,
+            ask.Request.Edits is { Count: > 0 } edits
+                ? [.. edits.Select(e => new Llm.Models.ChangeEdit(e.Path, e.Before ?? "", e.After ?? "", e.StartLine))]
+                : null,
+            reply, message);
+        if (reply == PermissionReplies.Reject)
+        {
+            call.Refusal = message is null ? PermissionRules.Rejected : PermissionRules.Corrected(message);
+            call.RefusalEndsTurn = message is null;
+        }
     }
 
     // A tool's question is sent to the person as the question frame ask_question sends, within the same

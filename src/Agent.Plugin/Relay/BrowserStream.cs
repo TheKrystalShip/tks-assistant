@@ -62,12 +62,20 @@ internal static class BrowserStream
                 IsError = true,
                 Refused = failed.Refused ? true : null,
             },
+            PermissionAskedFrame asked => PermissionAskedWire.Of(asked.Request),
+            PermissionRepliedFrame replied => new PermissionRepliedWire
+            {
+                Id = replied.CallId,
+                RequestId = replied.RequestId,
+                Reply = replied.Reply,
+                Message = replied.Message,
+            },
             ToolConfirmationFrame proposed => new ProposalWire
             {
                 Id = proposed.CallId,
                 Tool = proposed.Tool,
                 Handle = proposed.Confirmation.Handle,
-                Kind = proposed.Confirmation.Kind ?? ConfirmationKinds.Proposal,
+                Kind = proposed.Confirmation.Kind ?? ConfirmationKinds.Change,
                 Edits = proposed.Confirmation.Edits,
                 Verb = proposed.Confirmation.Verb,
                 Subject = proposed.Confirmation.Subject,
@@ -104,7 +112,8 @@ internal static class BrowserStream
 
     /// <summary>
     /// The browser frame for a frame of a person's event stream; null for one a browser is not shown
-    /// (<c>heartbeat</c>). A proposal staged is <c>proposal.staged</c>, one that ended <c>proposal.resolved</c>.
+    /// (<c>heartbeat</c>). A change made is <c>proposal.staged</c>, one decided <c>proposal.resolved</c>; an ask is
+    /// <c>permission.asked</c> and its answer <c>permission.replied</c>.
     /// </summary>
     public static BrowserFrame? MapEvent(HarnessFrame frame)
     {
@@ -133,11 +142,19 @@ internal static class BrowserStream
             ConversationUpdatedEvent e => new ConversationUpdatedWire { ConversationId = e.ConversationId, Change = e.Change },
             ConversationDeletedEvent e => new ConversationDeletedWire { ConversationId = e.ConversationId },
             ConversationSwitchesEvent e => new ConversationSwitchesWire { ConversationId = e.ConversationId, Think = e.Think },
+            PermissionAskedFrame e => PermissionAskedWire.Of(e.Request, e.ConversationId, e.TurnId),
+            PermissionRepliedFrame e => new PermissionRepliedWire
+            {
+                RequestId = e.RequestId,
+                Reply = e.Reply,
+                ConversationId = e.ConversationId,
+                TurnId = e.TurnId,
+            },
             ConfirmationPendingEvent e => new ProposalStagedWire
             {
                 ConversationId = e.ConversationId,
                 Handle = e.Confirmation.Handle,
-                Kind = e.Confirmation.Kind ?? ConfirmationKinds.Proposal,
+                Kind = e.Confirmation.Kind ?? ConfirmationKinds.Change,
                 Edits = e.Confirmation.Edits,
                 Verb = e.Confirmation.Verb,
                 Subject = e.Confirmation.Subject,

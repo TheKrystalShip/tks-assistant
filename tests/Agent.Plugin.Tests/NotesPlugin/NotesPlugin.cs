@@ -79,8 +79,8 @@ public sealed partial class AddNote(NoteBook book) : AssistantTool<AddNote.Args,
     }
 }
 
-/// <summary>A reversible tool: it prepares a note's new text, written only when the person keeps it.</summary>
-[AssistantTool("edit_note", ToolClass.Reversible, Title = "Edit note {number}")]
+/// <summary>A reversible tool: it rewrites a note at once, and the person may undo it.</summary>
+[AssistantTool("edit_note", ToolClass.Reversible, Title = "Edit note {number}", Permission = ToolPermission.Allow)]
 [Description("Rewrites one note of the person's notebook.")]
 public sealed partial class EditNote(NoteBook book) : AssistantTool<EditNote.Args, NotesPrincipal>
 {
@@ -88,48 +88,34 @@ public sealed partial class EditNote(NoteBook book) : AssistantTool<EditNote.Arg
 
     protected override async ValueTask<ToolResult> RunAsync(Args args, ToolCall<NotesPrincipal> call)
     {
-        // The notebook as this conversation sees it: what is written, with its edits nobody kept yet in place.
-        var notes = await Notebook.AsSeenAsync(book, call);
+        var notes = book.Of(call.Person.Subject);
         if (args.Number < 1 || args.Number > notes.Count)
             throw new ToolRefusal($"There is no note {args.Number}.");
 
         var index = args.Number - 1;
         var after = notes.ToList();
         after[index] = args.Text;
-        return call.Edited(
+        var edits = new[] { new TheKrystalShip.Agent.Contracts.ChangeEdit { Path = "notebook", Before = string.Join('\n', notes), After = string.Join('\n', after) } };
+        var who = await call.AskAsync(new PermissionAsk { Title = $"Edit note {args.Number}", Patterns = [$"{args.Number}"], Edits = edits });
+        if (!who.CanWrite)
+            throw new ToolRefusal("This person may read notes but not write them.");
+
+        book.Replace(call.Person.Subject, index, notes[index], args.Text);
+        return call.Changed(
             $"Rewrote note {args.Number} from '{notes[index]}' to '{args.Text}'.",
             "edit", $"note {args.Number}", $"Rewrote note {args.Number}.",
-            new NoteEdit(index, notes[index], args.Text),
-            edits: [new TheKrystalShip.Agent.Contracts.ChangeEdit { Path = "notebook", Before = string.Join('\n', notes), After = string.Join('\n', after) }]);
+            new NoteEdit(index, notes[index], args.Text), edits);
     }
 
-    protected override Task<StagedResult> WriteEditAsync(ChangePayload payload, StagedRun<NotesPrincipal> run)
+    protected override Task<ChangeResult> ReverseChangeAsync(ChangePayload payload, ChangeRun<NotesPrincipal> run)
     {
         if (!run.Principal.CanWrite)
-            return Task.FromResult(StagedResult.Fail("This person may read notes but not write them."));
+            return Task.FromResult(ChangeResult.Fail("This person may read notes but not write them."));
 
         var edit = payload.Read<NoteEdit>();
-        return Task.FromResult(book.Replace(run.Person.Subject, edit.Index, edit.Before, edit.After)
-            ? StagedResult.Ok($"Note {edit.Index + 1} reads '{edit.After}'.")
-            : StagedResult.Fail($"Note {edit.Index + 1} was changed since; nothing was written."));
-    }
-}
-
-/// <summary>The notebook as a conversation sees it: what is written, with the conversation's unkept edits applied in order.</summary>
-internal static class Notebook
-{
-    public static async Task<IReadOnlyList<string>> AsSeenAsync(NoteBook book, ToolCall<NotesPrincipal> call)
-    {
-        var notes = book.Of(call.Person.Subject).ToList();
-        foreach (var held in await call.HeldEditsAsync())
-        {
-            if (held is { Kind: "edit", Tool: "edit_note", Payload: { } payload }
-                && payload.Deserialize(NotesJson.Default.NoteEdit) is { } edit
-                && edit.Index < notes.Count && notes[edit.Index] == edit.Before)
-                notes[edit.Index] = edit.After;
-        }
-
-        return notes;
+        return Task.FromResult(book.Replace(run.Person.Subject, edit.Index, edit.After, edit.Before)
+            ? ChangeResult.Ok($"Note {edit.Index + 1} reads '{edit.Before}' again.")
+            : ChangeResult.Fail($"Note {edit.Index + 1} was changed since; it was left as it is."));
     }
 }
 
@@ -137,24 +123,24 @@ internal static class Notebook
 [Description("Lists the notes in the person's notebook, oldest first.")]
 public sealed partial class ListNotes(NoteBook book) : AssistantTool<NoArguments, NotesPrincipal>
 {
-    protected override async ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call) =>
-        ToolResult.Ok(string.Join('\n', (await Notebook.AsSeenAsync(book, call)).Select((n, i) => $"{i + 1}. {n}")));
+    protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call) =>
+        ValueTask.FromResult(ToolResult.Ok(string.Join('\n', book.Of(call.Person.Subject).Select((n, i) => $"{i + 1}. {n}"))));
 }
 
-/// <summary>A staged tool proposes; the closure runs only if the person confirms, and checks them again.</summary>
-[AssistantTool("clear_notes", ToolClass.Staged)]
-[Description("Proposes deleting every note in the person's notebook. Nothing is deleted unless they confirm.")]
+/// <summary>A tool that disturbs: it asks the person, and clears the notebook only once they allow it, as them.</summary>
+[AssistantTool("clear_notes", ToolClass.Write, Replay = false, Permission = ToolPermission.Ask)]
+[Description("Deletes every note in the person's notebook, once they allow it.")]
 public sealed partial class ClearNotes(NoteBook book) : AssistantTool<NoArguments, NotesPrincipal>
 {
-    protected override ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call) =>
-        ValueTask.FromResult(call.Stage("clear", "the notebook", "Delete every note in the notebook.", async run =>
-        {
-            if (run.PrincipalAs<NotesPrincipal>() is not { CanWrite: true })
-                return StagedResult.Fail("This person may read notes but not write them.");
+    protected override async ValueTask<ToolResult> RunAsync(NoArguments args, ToolCall<NotesPrincipal> call)
+    {
+        var who = await call.AskAsync(new PermissionAsk { Title = "Clear the notebook", Summary = "Delete every note in the notebook." });
+        if (!who.CanWrite)
+            throw new ToolRefusal("This person may read notes but not write them.");
 
-            await run.ReportProgressAsync("clearing the notebook");
-            return StagedResult.Ok($"Cleared {book.Clear(run.Person.Subject)} notes.");
-        }));
+        await call.ReportProgressAsync("clearing the notebook");
+        return ToolResult.Ok($"Cleared {book.Clear(call.Person.Subject)} notes.");
+    }
 }
 
 public sealed class NotebookContext(NoteBook book) : IPluginTurnContext

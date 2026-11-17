@@ -59,7 +59,26 @@ public static partial class ProfileValidator
             errors.Add("profile: budgetWarningRatio must be strictly between 0 and 1");
         else if (profile.BudgetWarningRatio is not null && profile.Steps is null)
             errors.Add("profile: budgetWarningRatio needs steps, the limit it is a share of");
+        ValidateRules("permissions", profile.Permissions, errors);
+        ValidateRules("unattended", profile.Unattended, errors);
         return errors;
+    }
+
+    private static void ValidateRules(string field, IReadOnlyList<PermissionRule>? rules, List<string> errors)
+    {
+        if (rules is null)
+            return;
+
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            if (string.IsNullOrWhiteSpace(rule.Permission))
+                errors.Add($"profile: {field}[{i}].permission is required");
+            if (string.IsNullOrEmpty(rule.Pattern))
+                errors.Add($"profile: {field}[{i}].pattern is required");
+            if (!PermissionActions.All.Contains(rule.Action))
+                errors.Add($"profile: {field}[{i}].action is one of {string.Join(", ", PermissionActions.All)}");
+        }
     }
 
     private static void ValidateTools(

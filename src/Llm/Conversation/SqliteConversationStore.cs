@@ -38,9 +38,9 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // same append-only shape as the tombstone above. Re-rating and un-rating are both just appends, so a
     // rated turn's own record is never rewritten, and the corpus keeps the fact that a verdict changed.
     private const string KindFeedback = "feedback";
-    // How a proposed action ended, carried as {handle, status, result} and matched by handle to the recorded
-    // call that proposed it when the history is read. Latest-wins, append-only, and bookkeeping like the
-    // verdict: settling a proposal is not activity in the conversation.
+    // How a change ended, carried as {handle, status, result} and matched by handle to the recorded call
+    // that made it when the history is read. Latest-wins, append-only, and bookkeeping like the verdict:
+    // settling a change is not activity in the conversation.
     private const string KindConfirmation = "confirmation";
     // A per-conversation preference the next turn reads (thinking, auto-run), carried as a DELTA and
     // resolved latest-wins per field — the same append-only shape as the tombstone and the verdict, so
@@ -243,7 +243,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     public Task RecordConfirmationAsync(
         string plugin, string conversationId, string handle, string status, string? result,
         CancellationToken cancellationToken = default) =>
-        // Not checked against the recorded calls: the turn that proposed the action may still be running,
+        // Not checked against the recorded calls: the turn that made the change may still be running,
         // so its record does not exist yet. An entry no call matches is read by nothing.
         // A decision on a call a branch inherits is recorded under the conversation that made the call.
         Complete(cancellationToken, () => Insert(
@@ -296,9 +296,9 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             END)
         """;
 
-    // A verdict, a preference and the end of a proposal are all bookkeeping ABOUT a conversation, not
+    // A verdict, a preference and the end of a change are all bookkeeping ABOUT a conversation, not
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
-    // them: rating an old chat — or flipping its thinking switch, or confirming a proposal — must not bump
+    // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
     private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched')";
 
@@ -1224,7 +1224,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             : null;
     }
 
-    // The conversation whose own turns hold the call that proposed the handle, looked for through a
+    // The conversation whose own turns hold the call that made the change, looked for through a
     // branch's ancestors; null when the conversation is not a branch or no turn it reads holds the call.
     private string? HomeOfHandle(string plugin, string conversationId, string handle, long? upTo)
     {
@@ -1504,7 +1504,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         // attached below. Latest-wins falls out of the id ordering: a later verdict simply overwrites
         // the earlier one in the map, and a cleared one leaves a null behind.
         var feedback = new Dictionary<long, TurnFeedback?>();
-        // How each proposal ended, by handle, latest-wins for the same reason.
+        // How each change ended, by handle, latest-wins for the same reason.
         var settled = new Dictionary<string, ConfirmationResolution>(StringComparer.Ordinal);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -1619,7 +1619,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         return turns;
     }
 
-    // The recorded calls with each proposal's ending attached to the call that proposed it.
+    // The recorded calls with each change's ending attached to the call that made it.
     private static List<RecordedToolCall> SettledTools(
         IReadOnlyList<RecordedToolCall> tools, Dictionary<string, ConfirmationResolution> settled) =>
         [

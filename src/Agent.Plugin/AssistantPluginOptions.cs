@@ -76,22 +76,16 @@ public sealed class AssistantPluginOptions
 
     /// <summary>
     /// The absolute address of the plugin's routes as a browser reaches them, route prefix included, for
-    /// example <c>https://example.com/assistant</c>. A notification's Confirm and Cancel buttons post to
+    /// example <c>https://example.com/assistant</c>. A notification's Allow and Reject buttons post to
     /// <c>{PublicBaseUrl}/push/actions/{handle}</c>. Blank sends notifications without buttons.
     /// </summary>
     public string PublicBaseUrl { get; set; } = "";
 
-    /// <summary>How long an action a tool staged waits for its person before it lapses, unless the tool says otherwise.</summary>
-    public TimeSpan ConfirmationLifetime { get; set; } = TimeSpan.FromMinutes(10);
-
     /// <summary>
-    /// How long a settled or lapsed proposal's handle is still recognised, so a second press is answered
-    /// as the second press it is rather than as a handle nobody knows.
+    /// How long a decided change's handle is still recognised, so a second press is answered as the second
+    /// press it is rather than as a handle nobody knows.
     /// </summary>
     public TimeSpan ConfirmationRetention { get; set; } = TimeSpan.FromMinutes(10);
-
-    /// <summary>How often waiting proposals are examined for having lapsed.</summary>
-    public TimeSpan ConfirmationSweepInterval { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// The action a person's token must list for the plugin to let the harness draw pictures for them: for the
@@ -100,14 +94,14 @@ public sealed class AssistantPluginOptions
     /// </summary>
     public string ImagesAction { get; set; } = "";
 
-    /// <summary>Notifications for proposals waiting on a person who has walked away.</summary>
+    /// <summary>Notifications for asks waiting on a person who has walked away.</summary>
     public PluginPushOptions Push { get; set; } = new();
 }
 
-/// <summary>How the notification for a waiting proposal behaves.</summary>
+/// <summary>How the notification for a waiting ask behaves.</summary>
 public sealed class PluginPushOptions
 {
-    /// <summary>Whether a waiting proposal is told to its person at all.</summary>
+    /// <summary>Whether a waiting ask is told to its person at all.</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>
@@ -129,10 +123,7 @@ public sealed class PluginPushOptions
     /// </summary>
     public int PresenceGraceSeconds { get; set; } = 20;
 
-    /// <summary>How often waiting proposals are re-examined for telling.</summary>
+    /// <summary>How often waiting asks are re-examined for telling.</summary>
     public int PollSeconds { get; set; } = 5;
 
-    /// <summary>The outcome's body when the plugin shut down while a proposal confirmed from a notification ran.</summary>
-    public string InterruptedMessage { get; set; } =
-        "The assistant restarted while this was running — check on it before retrying.";
 }

@@ -183,11 +183,11 @@ public interface IConversationStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Records how the proposal named by <paramref name="handle"/> ended (<see cref="ConfirmationStatus"/>),
+    /// Records how the change named by <paramref name="handle"/> ended (<see cref="ConfirmationStatus"/>),
     /// with <paramref name="result"/> as the words the person was given. Append-only and latest-wins, like
-    /// a verdict: the history reads it back attached to the recorded call that proposed the action
+    /// a verdict: the history reads it back attached to the recorded call that made the change
     /// (<see cref="RecordedToolCall.Pending"/>), and the turn's own record is never rewritten. A handle no
-    /// recorded call carries is read by nothing, which is what lets a proposal settle while the turn that
+    /// recorded call carries is read by nothing, which is what lets a change settle while the turn that
     /// made it is still running.
     /// </summary>
     Task RecordConfirmationAsync(

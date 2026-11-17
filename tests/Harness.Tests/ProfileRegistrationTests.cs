@@ -20,7 +20,7 @@ public class ProfileRegistrationTests
     public async Task Registering_answers_with_the_content_hash()
     {
         await using var fx = new HarnessFixture();
-        var profile = Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Staged));
+        var profile = Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Write));
 
         var hash = await fx.RegisterAsync(profile);
 

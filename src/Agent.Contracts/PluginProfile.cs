@@ -71,6 +71,19 @@ public sealed record PluginProfile
     public bool? Verifies { get; set; }
 
     /// <summary>
+    /// The profile's default permission rules, OpenCode's agent permissions: what a tool's ask comes to when
+    /// neither the plugin's rules for the person nor their saved approvals say otherwise. A permission with
+    /// no rule asks.
+    /// </summary>
+    public IReadOnlyList<PermissionRule>? Permissions { get; set; }
+
+    /// <summary>
+    /// The rules a turn no person is attached to runs under, OpenCode's unattended set: an ask they allow
+    /// runs, and every other ask of such a turn is denied because nobody is present to answer it.
+    /// </summary>
+    public IReadOnlyList<PermissionRule>? Unattended { get; set; }
+
+    /// <summary>
     /// A SHA-256, in lowercase hex, of the profile's canonical form: the profile serialized with this
     /// contract, then written compact with every object's properties in ordinal order at every depth
     /// (<see cref="CanonicalJson"/>). The same profile hashes the same whatever order its properties
@@ -99,26 +112,23 @@ public static class ToolClasses
     /// <summary>Reads state and changes nothing. Not limited unless the profile limits it.</summary>
     public const string Read = "read";
 
-    /// <summary>Proposes an action that runs only once a person confirms it.</summary>
-    public const string Staged = "staged";
-
     /// <summary>Looks something up in a corpus or on the web; a query repeated within a message is refused.</summary>
     public const string Search = "search";
 
     /// <summary>Fetches a document by address; an address repeated within a message is refused.</summary>
     public const string Fetch = "fetch";
 
-    /// <summary>Acts at once, without a confirmation step.</summary>
+    /// <summary>Changes something with no undo; an action that disturbs people asks first.</summary>
     public const string Write = "write";
 
     /// <summary>
-    /// Makes a change at once that has a clean undo, and leaves the person the choice to keep or undo it
-    /// (a change, <see cref="ConfirmationKinds.Change"/>).
+    /// Makes a change that has a clean undo, and leaves the person the choice to undo it later (a change,
+    /// <see cref="ConfirmationKinds.Change"/>).
     /// </summary>
     public const string Reversible = "reversible";
 
     /// <summary>Every class, in the order they are documented.</summary>
-    public static IReadOnlyList<string> All { get; } = [Read, Staged, Search, Fetch, Write, Reversible];
+    public static IReadOnlyList<string> All { get; } = [Read, Search, Fetch, Write, Reversible];
 }
 
 /// <summary>One tool a plugin runs when the harness sends a call for it.</summary>
@@ -152,7 +162,7 @@ public sealed record ProfileTool
 
     /// <summary>
     /// Whether a call of this tool may run when the harness cannot say whether it is still pending, as
-    /// after the plugin reconnects. A staged tool never does, whatever this says (<see cref="MayReplay"/>).
+    /// after the plugin reconnects.
     /// </summary>
     public bool Replay { get; set; } = true;
 
@@ -177,9 +187,9 @@ public sealed record ProfileTool
     /// </summary>
     public bool FailureTolerant { get; set; }
 
-    /// <summary>Whether a call of this tool may run unconfirmed as pending: <see cref="Replay"/> and not staged.</summary>
+    /// <summary>Whether a call of this tool may run unconfirmed as pending: <see cref="Replay"/>.</summary>
     [JsonIgnore]
-    public bool MayReplay => Replay && Class != ToolClasses.Staged;
+    public bool MayReplay => Replay;
 }
 
 /// <summary>
@@ -294,28 +304,26 @@ public sealed record ClaimPattern
 
 /// <summary>
 /// The domain words of the unbacked-action check: a reply that says the assistant did something, on a
-/// turn that staged and ran nothing, is sent back once and then corrected. The shapes of a claim are
+/// turn that ran nothing, is sent back once and then corrected. The shapes of a claim are
 /// the harness's; the verbs are the plugin's, because a game server is stopped and a film is paused.
 /// </summary>
 public sealed record ActionClaimGuard
 {
     /// <summary>
-    /// First-person verbs, past tense, that assert a completed or staged act: <c>staged</c>,
-    /// <c>stopped</c>, <c>backed up</c>. A space in a phrase matches any run of spaces and hyphens.
+    /// First-person verbs, past tense, that assert a completed act: <c>stopped</c>, <c>backed up</c>. A space in a phrase matches any run of spaces and hyphens.
     /// </summary>
     public IReadOnlyList<string> CompletedVerbs { get; set; } = [];
 
     /// <summary>
-    /// The bare verbs an offer is made with: <c>stage</c>, <c>stop</c>, <c>back up</c>. "I can stage
-    /// that" is an offer and never a claim.
+    /// The bare verbs an offer is made with: <c>stop</c>, <c>back up</c>. "I can stop that" is an offer and
+    /// never a claim.
     /// </summary>
     public IReadOnlyList<string> OfferedVerbs { get; set; } = [];
 
     /// <summary>
     /// Phrases that assert an action happened or is waiting, whoever the subject and whatever the voice:
-    /// <c>staged and waiting</c>, <c>waiting for your confirmation</c>, <c>is queued</c>. They are matched
-    /// anywhere in a reply, outside a sentence that offers or conditions the act ("I can have it staged and
-    /// waiting", "once you confirm, it is queued"). A space in a phrase matches any run of spaces and
+    /// <c>waiting for your approval</c>, <c>is queued</c>. They are matched anywhere in a reply, outside a
+    /// sentence that offers or conditions the act ("I can have it queued", "once you approve, it is queued"). A space in a phrase matches any run of spaces and
     /// hyphens. Null names none, and a guard without it hashes as before.
     /// </summary>
     public IReadOnlyList<string>? ClaimPhrases { get; set; }
