@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.1.1
+
+- The log line of a reply check names the check and what it found, not the check's record with its delegate.
+
 ## TheKrystalShip.Harness 2.1.0, TheKrystalShip.Llm 9.0.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.42
 
 - **A rejection's words reach every surface.** The person's event stream's `permission.replied` carries
