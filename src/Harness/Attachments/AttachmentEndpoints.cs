@@ -138,7 +138,7 @@ internal static class AttachmentEndpoints
             Size = taken.Bytes.Length,
         };
         await store.SaveAsync(plugin, ConversationKeys.ScopeOf(subject), attachment, taken.Bytes, http.RequestAborted);
-        return Results.Json(InfoOf(attachment), AgentContractsJsonContext.Default.AttachmentInfo);
+        return Results.Json(ConversationShapes.AttachmentInfoOf(attachment), AgentContractsJsonContext.Default.AttachmentInfo);
     }
 
     // The body in one array: of the length it states, when it states one, so a large file is not
@@ -176,13 +176,4 @@ internal static class AttachmentEndpoints
         var type = stored.Attachment.Kind == TurnAttachment.Text ? stored.Attachment.MimeType + "; charset=utf-8" : stored.Attachment.MimeType;
         return Results.Bytes(stored.Bytes, type);
     }
-
-    internal static AttachmentInfo InfoOf(TurnAttachment attachment) => new()
-    {
-        Id = attachment.Id,
-        Kind = attachment.Kind,
-        Name = attachment.Name,
-        MimeType = attachment.MimeType,
-        Size = attachment.Size,
-    };
 }

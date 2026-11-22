@@ -554,7 +554,7 @@ internal sealed class TurnManager : IDisposable
     // A change is shown on the turn's own stream and to every other surface of the person.
     private void Changed(HarnessTurn turn, AgentEvent result, Llm.Models.PendingConfirmation changed)
     {
-        var confirmation = ConversationEndpoints.ConfirmationOf(changed)!;
+        var confirmation = ConversationShapes.ConfirmationOf(changed)!;
         turn.Publish(new ToolConfirmationFrame
         {
             CallId = result.ToolCallId ?? "",

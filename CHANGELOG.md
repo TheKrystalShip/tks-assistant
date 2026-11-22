@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.2.0
+
+- **The harness has a core with no transport.** `TheKrystalShip.Harness.Core` (`src/Harness.Core`) holds turns,
+  profiles, the base prompt, permission, tools, attachments and conversations, registered with
+  `AddHarnessCore`; it references no web framework. `tks-assistant` is the HTTP transport over it: the routes,
+  plugin keys, status, the image sweep, the backend watch and the speech and image daemons' clients. The
+  contract types' form of stored conversations, history, changes and asks is `ConversationShapes`, which every
+  transport answers with. Routes, frames and behaviour are unchanged.
+- The package's `pkgver` is the harness's version.
+
 ## TheKrystalShip.Harness 2.1.1
 
 - The log line of a reply check names the check and what it found, not the check's record with its delegate.

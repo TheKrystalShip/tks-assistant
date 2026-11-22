@@ -1,0 +1,68 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Fetch;
+using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Memory;
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Prompts;
+using TheKrystalShip.Harness.Search;
+using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Harness.Status;
+using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Extensions;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness;
+
+/// <summary>The harness's services, for a host to serve over a transport or call in process.</summary>
+public static class HarnessCoreServices
+{
+    /// <summary>
+    /// Registers the harness: the model stack under it, profiles, the base prompt, turns, tools, memory
+    /// and conversations. Speech and pictures answer with an absence unless the host registers a backend
+    /// for them first. The host supplies logging and an <c>IHostApplicationLifetime</c>.
+    /// </summary>
+    public static IServiceCollection AddHarnessCore(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.Section));
+
+        services.Configure<SpeechOptions>(configuration.GetSection(SpeechOptions.Section));
+        services.TryAddSingleton<ISpeechBackend, NoSpeechBackend>();
+        services.AddSingleton<SpeechService>();
+
+        services.Configure<ImageOptions>(configuration.GetSection(ImageOptions.Section));
+        services.TryAddSingleton<IImageBackend, NoImageBackend>();
+        services.AddSingleton<ImageService>();
+
+        // The model stack: the scheduler, the conversation and memory stores, the loop. The loop wants a
+        // dispatcher registered; every turn brings its own, so this one only refuses.
+        services.AddLocalLlm(configuration);
+        services.AddSingleton<IToolDispatcher, NoToolsOutsideATurn>();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<BaseToolCatalog>();
+        services.AddSingleton<PromptComposer>();
+        services.AddSingleton<ProfileRegistry>();
+        services.AddSingleton<ProfileWarmer>();
+        services.AddSingleton<PageFetcher>();
+        services.Configure<WebSearchOptions>(configuration.GetSection(WebSearchOptions.Section));
+        services.AddSingleton<WebSearchBudget>();
+        services.AddSingleton<WebSearchClient>();
+        services.AddSingleton<UsageLedger>();
+        services.AddSingleton<IReminderSource, MemoryIndexSource>();
+        services.AddSingleton<TurnReminder>();
+        services.AddSingleton<PersonEvents>();
+        services.AddSingleton<TurnManager>();
+        return services;
+    }
+
+    private sealed class NoToolsOutsideATurn : IToolDispatcher
+    {
+        public Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ToolOutput.Failure($"The {call.Name} tool can only run inside a turn."));
+    }
+}

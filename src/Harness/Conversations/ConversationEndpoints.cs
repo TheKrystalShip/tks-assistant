@@ -13,6 +13,8 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
+using static TheKrystalShip.Harness.Conversations.ConversationShapes;
+
 namespace TheKrystalShip.Harness.Conversations;
 
 /// <summary>
@@ -420,134 +422,6 @@ internal static class ConversationEndpoints
 
         return Results.Json(ResultOf(result.Value!), AgentContractsJsonContext.Default.CompactionResult);
     }
-
-    // ---- shapes -------------------------------------------------------------------------------
-
-    internal static CompactionResult ResultOf(CompactionOutcome outcome) => new()
-    {
-        Compacted = outcome.Compacted,
-        MessagesCompacted = outcome.MessagesCompacted,
-        Summary = outcome.Summary,
-    };
-
-    internal static ConversationInfo InfoOf(ConversationSummary row, string subject, bool thinkDefault) => new()
-    {
-        Id = ConversationKeys.IdOf(subject, row.ConversationId),
-        Title = row.Title,
-        CreatedAt = row.CreatedAt,
-        LastActivityAt = row.LastActivityAt,
-        TurnCount = row.TurnCount,
-        Think = row.Preferences.Think ?? thinkDefault,
-        BranchedFrom = row.BranchedFrom is { } origin ? OriginOf(origin, subject) : null,
-    };
-
-    // The parent of a branch as the wire gives it. A deleted parent is named by nothing: its id and title are
-    // empty, so a surface cannot link to it, and Deleted says why.
-    internal static Agent.Contracts.BranchOrigin OriginOf(Llm.Models.BranchSource origin, string subject) => new()
-    {
-        ConversationId = origin.ParentDeleted ? "" : ConversationKeys.IdOf(subject, origin.ParentConversationId),
-        Title = origin.ParentDeleted ? "" : origin.ParentTitle,
-        Deleted = origin.ParentDeleted,
-        ThroughRecordId = origin.ThroughRecordId,
-    };
-
-    internal static HistoryEntry EntryOf(ConversationEntry entry, DateTimeOffset now, string subject) =>
-        entry.Kind == ConversationEntryKind.Checkpoint
-            ? new HistoryEntry
-            {
-                Kind = "checkpoint",
-                CreatedAt = entry.CreatedAt,
-                CheckpointSummary = entry.CheckpointSummary,
-                ConversationId = entry.HomeConversationId is { } cp ? ConversationKeys.IdOf(subject, cp) : null,
-            }
-            : new HistoryEntry
-            {
-                Kind = "turn",
-                ConversationId = entry.HomeConversationId is { } home ? ConversationKeys.IdOf(subject, home) : null,
-                CreatedAt = entry.CreatedAt,
-                StartedAt = entry.Turn!.StartedAt,
-                RecordId = entry.Id,
-                Turn = TurnOf(entry.Turn, now),
-                Feedback = entry.Feedback is { } f
-                    ? new HistoryFeedback { Rating = f.Rating.ToString().ToLowerInvariant(), Note = f.Note, At = f.At }
-                    : null,
-            };
-
-    private static HistoryTurn TurnOf(ConversationTurnRecord turn, DateTimeOffset now) => new()
-    {
-        Prompt = turn.UserPrompt,
-        Attachments = turn.Attachments is { } attached ? [.. attached.Select(AttachmentEndpoints.InfoOf)] : [],
-        Final = turn.Final,
-        Think = turn.Think,
-        Thinking = turn.Thinking,
-        Tools =
-        [
-            .. turn.Tools.Select(call => new HistoryTool
-            {
-                Tool = call.Name.Name,
-                Arguments = call.Arguments,
-                Title = call.Title,
-                Class = call.Kind,
-                Summary = call.Summary,
-                Outcome = call.Outcome,
-                Card = call.Card,
-                IsError = call.IsError,
-                DurationMs = call.DurationMs,
-                Confirmation = ConfirmationOf(call.Pending),
-                Permission = PermissionOf(call.Permission),
-            }),
-        ],
-        Usage = TurnManager.UsageOf(turn.Usage),
-        Outcome = turn.Outcome switch
-        {
-            TurnOutcome.CapHit => "capHit",
-            var other => other.ToString().ToLowerInvariant(),
-        },
-    };
-
-    /// <summary>The wire form of a recorded change, with how it ended when it has.</summary>
-    internal static Agent.Contracts.PendingConfirmation? ConfirmationOf(
-        Llm.Models.PendingConfirmation? pending, bool includePayload = false) =>
-        pending is null
-            ? null
-            : new Agent.Contracts.PendingConfirmation
-            {
-                Handle = pending.Handle,
-                Kind = pending.Kind,
-                Edits = pending.Edits is { Count: > 0 } edits
-                    ? [.. edits.Select(e => new Agent.Contracts.ChangeEdit { Path = e.Path, Before = e.Before, After = e.After, StartLine = e.StartLine })]
-                    : null,
-                Verb = pending.Verb,
-                Subject = pending.Subject,
-                Target = pending.Target,
-                Summary = pending.Summary,
-                ExpiresAt = pending.ExpiresAt,
-                Payload = includePayload ? pending.Payload : null,
-                Resolution = pending.Resolution is { } r
-                    ? new Agent.Contracts.ConfirmationResolution { Status = r.Status, Result = r.Result, At = r.At }
-                    : null,
-            };
-
-    /// <summary>The wire form of what a recorded call asked the person and how they answered.</summary>
-    internal static PermissionOutcome? PermissionOf(Llm.Models.ToolPermission? asked) =>
-        asked is null
-            ? null
-            : new PermissionOutcome
-            {
-                Request = new PermissionRequest
-                {
-                    RequestId = asked.RequestId,
-                    Permission = asked.Permission,
-                    Patterns = asked.Patterns,
-                    Title = asked.Title,
-                    Summary = asked.Summary,
-                    Edits = asked.Edits is { Count: > 0 } edits
-                        ? [.. edits.Select(e => new Agent.Contracts.ChangeEdit { Path = e.Path, Before = e.Before, After = e.After, StartLine = e.StartLine })]
-                        : null,
-                },
-                Reply = asked.Reply,
-                Message = asked.Message,
-            };
 
     private static bool Blank(string value) => string.IsNullOrWhiteSpace(value);
 

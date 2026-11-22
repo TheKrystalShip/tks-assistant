@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Harness</RootNamespace>
+    <AssemblyName>TheKrystalShip.Harness.Core</AssemblyName>
+
+    <!-- The harness without a transport: turns, profiles, the base prompt, permission, tools, attachments,
+         conversations. A host embeds it in process (Pocket, through its native library) or serves it over
+         HTTP (src/Harness). It references no web framework, and keeps the trim and ahead-of-time analyzers
+         at zero, so an AOT host takes it without a reflection fallback. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <IsPackable>false</IsPackable>
+    <Authors>Heisenberg</Authors>
+    <NeutralLanguage>en</NeutralLanguage>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="tks-assistant" />
+    <InternalsVisibleTo Include="TheKrystalShip.Harness.Tests" />
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Plugin.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The speech daemon's wire, and the sentence splitter and vocabulary rules a spoken turn and a
+         transcription share. The daemon's client is the transport's (src/Harness). -->
+    <PackageReference Include="TheKrystalShip.Voice" Version="2.0.0" />
+
+    <!-- The image job and the validator that clamps it. -->
+    <PackageReference Include="TheKrystalShip.Vision" Version="1.0.0-dev.1" />
+
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agent\TheKrystalShip.Agent.csproj" />
+    <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
+    <ProjectReference Include="..\Llm\TheKrystalShip.Llm.csproj" />
+  </ItemGroup>
+
+</Project>

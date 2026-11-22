@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>2.1.1</Version>
+    <Version>2.2.0</Version>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -30,15 +30,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The speech daemon's wire and client, and the sentence splitter and vocabulary rules a spoken turn
-         and a transcription share. -->
+    <!-- The speech and image daemons' clients, behind their unix sockets. -->
     <PackageReference Include="TheKrystalShip.Voice" Version="2.0.0" />
-
-    <!-- The image daemon's job, the validator that clamps it, and its client. -->
     <PackageReference Include="TheKrystalShip.Vision" Version="1.0.0-dev.1" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Harness.Core\TheKrystalShip.Harness.Core.csproj" />
     <ProjectReference Include="..\Agent\TheKrystalShip.Agent.csproj" />
     <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
     <ProjectReference Include="..\Llm\TheKrystalShip.Llm.csproj" />

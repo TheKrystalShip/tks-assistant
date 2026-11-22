@@ -113,7 +113,7 @@ internal static class CommandEndpoints
                     Command = command.Name,
                     Message = "Started a fresh conversation.",
                     ConversationId = id,
-                    Conversation = row is null ? null : ConversationEndpoints.InfoOf(row, subject, backend.Value.Think),
+                    Conversation = row is null ? null : ConversationShapes.InfoOf(row, subject, backend.Value.Think),
                 });
             }
 
@@ -142,7 +142,7 @@ internal static class CommandEndpoints
                     Message = outcome.Compacted
                         ? $"Compacted {folded} message{(folded == 1 ? "" : "s")} into a summary."
                         : "Nothing to compact yet.",
-                    Compaction = ConversationEndpoints.ResultOf(outcome),
+                    Compaction = ConversationShapes.ResultOf(outcome),
                 });
             }
 
