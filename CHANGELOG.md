@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.5.0, TheKrystalShip.Harness.Native 1.5.0
+
+- A base tool the profile's own permission rules deny over every pattern is not offered, as OpenCode leaves
+  out a tool an agent's permission denies. A plugin keeps a tool its surface has no use for out of the
+  model's list.
+
 ## TheKrystalShip.Harness 2.4.1, TheKrystalShip.Harness.Native 1.4.0
 
 - The E2B base prompt says what the compaction summary looks like: a message starting "Reference only"

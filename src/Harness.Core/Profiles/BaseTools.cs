@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Agent;
@@ -47,6 +48,10 @@ public static class BaseTools
 /// line, with every default and limit stated. The tools are offered in a fixed order: the memory
 /// tools, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>todowrite</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
 /// deferred tools, then <c>use_skill</c> when it has skills.
+/// </para>
+/// <para>
+/// A base tool the profile's own rules deny over every pattern is not offered, as OpenCode leaves out a tool
+/// an agent's permission denies: a plugin whose surface has no use for a tool keeps it out of the model's list.
 /// </para>
 /// <para>
 /// There is no file-reading tool: no plugin grants the harness a directory to read from.
@@ -241,6 +246,8 @@ public sealed class BaseToolCatalog
         if (profile.Skills.Count > 0)
             tools.Add(SkillTools.Definition);
 
-        return tools;
+        return tools
+            .Where(t => PermissionRules.Evaluate(t.Name, [], profile.Permissions).Effect != PermissionActions.Deny)
+            .ToList();
     }
 }

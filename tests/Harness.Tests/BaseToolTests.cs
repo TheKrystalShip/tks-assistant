@@ -52,6 +52,23 @@ public class BaseToolTests
     }
 
     [Fact]
+    public void A_base_tool_the_profiles_rules_deny_everywhere_is_not_offered()
+    {
+        var profile = Profiles.Kgsm() with
+        {
+            Permissions =
+            [
+                new PermissionRule { Permission = "ask_question", Pattern = "*", Action = PermissionActions.Deny },
+                new PermissionRule { Permission = "todo*", Pattern = "*", Action = PermissionActions.Deny },
+                new PermissionRule { Permission = "fetch_url", Pattern = "*.example", Action = PermissionActions.Deny },
+            ],
+        };
+
+        Catalog().For(profile).Select(t => t.Name)
+            .Should().Equal("remember", "forget", "recall", "fetch_url", "read_result");
+    }
+
+    [Fact]
     public void Web_searchs_description_states_its_limits_and_is_terse()
     {
         var tool = Catalog(search: s => { s.ApiKey = "k"; s.MaxResults = 3; s.SnippetChars = 250; })
