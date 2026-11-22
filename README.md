@@ -95,15 +95,22 @@ owns that loop and nothing about what the tools do:
   `VerifyStopNudges` times), then the reply review. A gate that fires keeps the reply the model stopped on as
   the start of the turn's reply, a paragraph before what the model writes next, and as the whole reply should
   the turn reach its step limit.
-- **Two backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server` or Ollama,
-  and nothing above the interface can tell which. `Llm:Think` is sent on every request in both
-  states, because a template left to its default reasons, and reasoning on a tool call costs three
-  times the latency.
+- **Three backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server`, Ollama, or
+  LiteRT-LM, and nothing above the interface can tell which. `Llm:Think` is sent on every request to
+  the two servers in both states, because a template left to its default reasons, and reasoning on a
+  tool call costs three times the latency.
+- **LiteRT-LM runs in the host's process.** The host registers an `ILiteRtLmEngine` (on Android, its
+  Kotlin engine behind a native bridge), whose records are registered in `LiteRtLmJsonContext`. The
+  engine keeps one conversation; `LiteRtLmClient` keeps it open and sends only the new message while a
+  request adds to what it holds (the person's message, or one message carrying the results of the calls
+  before it), passing over a model message with nothing in it, and opens it again from the request
+  otherwise. A call the engine cannot parse opens it again and tells the model; tool choice `none`
+  keeps the text and leaves the calls out. There are no slots, and the window is `Llm:ContextWindow`.
 - **The context window is the server's.** Usage is reported, and every request fitted ("The context
   budget" below), against the window one request has (`ILlmContextWindow`). llama-server divides its context between its slots and
   states the per-slot figure in `GET /props`, read at most once a minute; `Llm:ContextWindow` stands
   until the server has answered once, and is the window outright for Ollama, which takes it per
-  request.
+  request, and for LiteRT-LM, whose engine is opened with it.
 - **A scheduler in front of the client.** The loop and the compactor reach the model through
   `IBackendScheduler`, never `ILlmClient` directly; see "Slots, families and warm-up" below.
 - **Per-call options.** `LlmRequestOptions` carries what one request chooses (think, temperature,

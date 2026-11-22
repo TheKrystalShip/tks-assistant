@@ -1,7 +1,7 @@
 namespace TheKrystalShip.Llm.Backends;
 
 /// <summary>
-/// Which local inference server serves the chat model. The value selects the
+/// Which local inference engine serves the chat model. The value selects the
 /// <see cref="Interfaces.ILlmClient"/> implementation registered by
 /// <c>AddLocalLlm</c>; everything above that interface is identical either way.
 /// </summary>
@@ -11,7 +11,13 @@ public enum LlmProvider
     Ollama,
 
     /// <summary>llama.cpp's <c>llama-server</c> — OpenAI-compatible <c>/v1/chat/completions</c>, SSE streaming.</summary>
-    LlamaCpp
+    LlamaCpp,
+
+    /// <summary>
+    /// A LiteRT-LM engine in the host's own process, which the host registers as
+    /// <see cref="LiteRtLm.ILiteRtLmEngine"/>; tool calls are parsed by the engine.
+    /// </summary>
+    LiteRtLm,
 }
 
 /// <summary>

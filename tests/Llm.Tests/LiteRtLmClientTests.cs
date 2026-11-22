@@ -1,0 +1,334 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Backends.LiteRtLm;
+using TheKrystalShip.Llm.Backends.Scheduling;
+using TheKrystalShip.Llm.Extensions;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Llm.Tests;
+
+/// <summary>
+/// The LiteRT-LM provider: the loop's whole conversation in, one engine conversation kept open and only the
+/// new message sent while the request adds to it, opened again when it does not.
+/// </summary>
+public sealed class LiteRtLmClientTests
+{
+    private static readonly LlmToolDefinition Timer = LlmToolDefinition.Create(
+        new Tool("set_timer"), "Sets a timer.", new LlmToolParameter("minutes", "How long.", Type: "integer"));
+
+    private static readonly LlmToolDefinition Torch = LlmToolDefinition.Create(new Tool("set_flashlight"), "Turns the light on or off.");
+
+    private static LiteRtLmClient Client(ScriptedEngine engine) =>
+        new(engine, new FixedWindow(8192), NullLogger<LiteRtLmClient>.Instance);
+
+    private static LlmToolCall Call(string tool, string arguments, string id = "call_1") =>
+        new(new Tool(tool), ToolArguments.Parse(arguments), id);
+
+    private static LlmMessage Calls(params LlmToolCall[] calls) => LlmMessage.AssistantToolCalls(calls);
+
+    private static async Task<(string Text, List<LlmToolCall> Calls, LlmUsage? Usage)> Stream(
+        LiteRtLmClient client, IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null, LlmRequestOptions? options = null)
+    {
+        var text = "";
+        var calls = new List<LlmToolCall>();
+        LlmUsage? usage = null;
+        await foreach (var chunk in client.ChatStreamAsync(messages, tools ?? [Timer], options))
+        {
+            text += chunk.ContentDelta;
+            calls.AddRange(chunk.ToolCalls ?? []);
+            usage = chunk.Usage ?? usage;
+        }
+
+        return (text, calls, usage);
+    }
+
+    [Fact]
+    public async Task TheFirstRequest_OpensTheConversation_WithTheInstructionAndTools_AndSendsThePersonsMessage()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Hello."));
+        var client = Client(engine);
+
+        var (text, _, usage) = await Stream(client, [LlmMessage.System("You are an assistant."), LlmMessage.User("hi")]);
+
+        text.Should().Be("Hello.");
+        engine.Opens.Should().ContainSingle();
+        engine.Opens[0].SystemInstruction.Should().Be("You are an assistant.");
+        engine.Opens[0].Tools.Should().ContainSingle(t => t.Name == "set_timer");
+        engine.Opens[0].Tools[0].ParametersJson.Should().Be(Timer.ParametersSchema.GetRawText()).And.Contain("\"minutes\"");
+        engine.Opens[0].Messages.Should().BeEmpty();
+        engine.Sent.Should().ContainSingle().Which.Should().BeEquivalentTo(new LiteRtLmMessage(LiteRtLmMessage.User, "hi"));
+        usage.Should().Be(new LlmUsage(120, 4, 8192));
+    }
+
+    [Fact]
+    public async Task ACallsResults_GoToTheOpenConversation_AsOneMessage()
+    {
+        var engine = new ScriptedEngine(
+            Answer.Calls(new LiteRtLmToolCall("set_timer", """{"minutes":5}""")),
+            Answer.Text("Done."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("set a timer for 5 minutes") };
+
+        var (_, calls, _) = await Stream(client, request);
+        calls.Should().ContainSingle();
+        calls[0].Name.Should().Be(new Tool("set_timer"));
+        calls[0].GetInt("minutes").Should().Be(5);
+        calls[0].Id.Should().NotBeNullOrEmpty();
+
+        request.Add(Calls(calls[0]));
+        request.Add(LlmMessage.Tool(calls[0].Name, """{"set":"5 minutes"}""", calls[0].Id));
+        var (text, _, _) = await Stream(client, request);
+
+        text.Should().Be("Done.");
+        engine.Opens.Should().ContainSingle();
+        client.Continued.Should().Be(1);
+        engine.Sent[1].Role.Should().Be(LiteRtLmMessage.ToolRole);
+        engine.Sent[1].ToolResponses.Should().Equal(new LiteRtLmToolResponse("set_timer", """{"set":"5 minutes"}"""));
+    }
+
+    [Fact]
+    public async Task TheNextTurn_AfterATurnThatCalledToolsAndRepliedWithNothing_ContinuesTheConversation()
+    {
+        // The model often answers a call's result with no words; the loop keeps no reply for that turn, and
+        // the engine holds an empty model message. Both pass it over.
+        var engine = new ScriptedEngine(
+            Answer.Calls(new LiteRtLmToolCall("set_flashlight", "{}")),
+            Answer.Text(""),
+            Answer.Text("It is off."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("turn on the flashlight") };
+
+        var (_, calls, _) = await Stream(client, request, [Torch]);
+        request.Add(Calls(calls[0]));
+        request.Add(LlmMessage.Tool(calls[0].Name, """{"on":true}""", calls[0].Id));
+        await Stream(client, request, [Torch]);
+
+        // The next turn replays the past one as the store keeps it: its calls with other ids, no reply.
+        var replayed = new List<LlmMessage>
+        {
+            LlmMessage.System("S"),
+            LlmMessage.User("turn on the flashlight"),
+            Calls(Call("set_flashlight", "{}", "stored_1")),
+            LlmMessage.Tool(new Tool("set_flashlight"), """{"on":true}""", "stored_1"),
+            LlmMessage.User("is it on?"),
+        };
+        var (text, _, _) = await Stream(client, replayed, [Torch]);
+
+        text.Should().Be("It is off.");
+        engine.Opens.Should().ContainSingle();
+        engine.Sent[^1].Should().BeEquivalentTo(new LiteRtLmMessage(LiteRtLmMessage.User, "is it on?"));
+    }
+
+    [Fact]
+    public async Task AnotherInstruction_OtherTools_OrAHistoryThatDiffers_OpenTheConversationAgain_FromTheRequest()
+    {
+        var engine = new ScriptedEngine(Answer.Text("A."), Answer.Text("B."), Answer.Text("C."), Answer.Text("D."));
+        var client = Client(engine);
+        List<LlmMessage> Turn(string system, string earlier) =>
+            [LlmMessage.System(system), LlmMessage.User(earlier), LlmMessage.Assistant("A."), LlmMessage.User("next")];
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first")]);
+        await Stream(client, Turn("S, with a note remembered", "first"));
+        await Stream(client, Turn("S, with a note remembered", "first"), [Timer, Torch]);
+        await Stream(client, Turn("S, with a note remembered", "a first message edited"), [Timer, Torch]);
+
+        engine.Opens.Should().HaveCount(4);
+        client.Continued.Should().Be(0);
+        engine.Opens[^1].Messages.Should().BeEquivalentTo(new[]
+        {
+            new LiteRtLmMessage(LiteRtLmMessage.User, "a first message edited"),
+            new LiteRtLmMessage(LiteRtLmMessage.Model, "A."),
+        });
+        engine.Sent[^1].Should().BeEquivalentTo(new LiteRtLmMessage(LiteRtLmMessage.User, "next"));
+    }
+
+    [Fact]
+    public async Task AHistoryOpenedAgain_GroupsEachCallsResults_AndKeepsTheCalls()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Both set."));
+        var client = Client(engine);
+
+        await Stream(client,
+        [
+            LlmMessage.System("S"),
+            LlmMessage.User("two timers"),
+            Calls(Call("set_timer", """{"minutes":5}""", "a"), Call("set_timer", """{"minutes":10}""", "b")),
+            LlmMessage.Tool(new Tool("set_timer"), "5 set", "a"),
+            LlmMessage.Tool(new Tool("set_timer"), "10 set", "b"),
+            LlmMessage.Assistant("Both set."),
+            LlmMessage.User("thanks"),
+        ]);
+
+        var opened = engine.Opens.Single().Messages;
+        opened.Select(m => m.Role).Should().Equal(LiteRtLmMessage.User, LiteRtLmMessage.Model, LiteRtLmMessage.ToolRole, LiteRtLmMessage.Model);
+        opened[1].ToolCalls!.Select(c => c.ArgumentsJson).Should().Equal("""{"minutes":5}""", """{"minutes":10}""");
+        opened[2].ToolResponses.Should().Equal(new LiteRtLmToolResponse("set_timer", "5 set"), new LiteRtLmToolResponse("set_timer", "10 set"));
+    }
+
+    [Fact]
+    public async Task AnUnreadableCall_OpensTheConversationAgain_AndTellsTheModel_ThenTheNextRequestOpensItFresh()
+    {
+        var engine = new ScriptedEngine(
+            Answer.Unreadable(),
+            Answer.Calls(new LiteRtLmToolCall("set_timer", """{"minutes":5}""")),
+            Answer.Text("Done."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("set a timer for 5 minutes") };
+
+        var (_, calls, _) = await Stream(client, request);
+
+        calls.Should().ContainSingle();
+        engine.Opens.Should().HaveCount(2);
+        engine.Sent[^1].Should().BeEquivalentTo(new LiteRtLmMessage(LiteRtLmMessage.User, LiteRtLmClient.UnreadableCallNote));
+
+        // The engine holds the note the loop's history does not, so the next request opens it from the request.
+        request.Add(Calls(calls[0]));
+        request.Add(LlmMessage.Tool(calls[0].Name, "set", calls[0].Id));
+        await Stream(client, request);
+        engine.Opens.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task ARequestThatForbidsCalls_KeepsTheText_AndLeavesTheCallsOut_ThenOpensFresh()
+    {
+        var engine = new ScriptedEngine(
+            Answer.TextAndCalls("I have done what I could.", new LiteRtLmToolCall("set_timer", "{}")),
+            Answer.Text("Fine."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("go on") };
+
+        var (text, calls, _) = await Stream(client, request, options: new LlmRequestOptions { ToolChoice = "none" });
+
+        text.Should().Be("I have done what I could.");
+        calls.Should().BeEmpty();
+        request.Add(LlmMessage.Assistant(text));
+        request.Add(LlmMessage.User("ok"));
+        await Stream(client, request);
+        engine.Opens.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task AFailedAnswer_IsAFailure_AndTheNextRequestOpensTheConversationAgain()
+    {
+        var engine = new ScriptedEngine(Answer.Failed("out of memory"), Answer.Text("Hi."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("hi") };
+
+        var failed = await client.ChatAsync(request, [Timer]);
+        failed.IsFailure.Should().BeTrue();
+        failed.Error.Should().Be("out of memory");
+
+        var answered = await client.ChatAsync(request, [Timer]);
+        answered.Value!.Content.Should().Be("Hi.");
+        engine.Opens.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task APicture_GoesWithThePersonsMessage()
+    {
+        var engine = new ScriptedEngine(Answer.Text("A cat."));
+        var client = Client(engine);
+        var picture = new LlmImage("image/png", [1, 2, 3], "cat.png");
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("what is this?", [picture])]);
+
+        engine.Sent[0].Images.Should().ContainSingle().Which.Bytes.Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public void TheEnginesRecords_RoundTripThroughTheirRegisteredContext()
+    {
+        var conversation = new LiteRtLmConversation("S", [new LiteRtLmTool("t", "d", """{"type":"object"}""")],
+            [new LiteRtLmMessage(LiteRtLmMessage.Model, "x", ToolCalls: [new LiteRtLmToolCall("t", "{}")])]);
+        var chunk = new LiteRtLmChunk(Done: true, PromptTokens: 3, ResponseTokens: 1);
+
+        var json = JsonSerializer.Serialize(conversation, LiteRtLmJsonContext.Default.LiteRtLmConversation);
+        JsonSerializer.Deserialize(json, LiteRtLmJsonContext.Default.LiteRtLmConversation).Should().BeEquivalentTo(conversation);
+        json.Should().Contain("\"systemInstruction\"").And.NotContain("toolResponses");
+        JsonSerializer.Deserialize(JsonSerializer.Serialize(chunk, LiteRtLmJsonContext.Default.LiteRtLmChunk), LiteRtLmJsonContext.Default.LiteRtLmChunk)
+            .Should().Be(chunk);
+    }
+
+    [Fact]
+    public void TheProvider_IsRegistered_WithNoSlots_AndTheEnginesPictures()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Llm:Provider"] = "LiteRtLm",
+            ["Llm:ContextWindow"] = "8192",
+            ["Conversation:DatabasePath"] = Path.Combine(Path.GetTempPath(), "never-opened.db"),
+        }).Build();
+        var engine = new ScriptedEngine { Pictures = new ImageInput(true, 260) };
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<ILiteRtLmEngine>(engine)
+            .AddLocalLlm(configuration)
+            .BuildServiceProvider();
+
+        services.GetRequiredService<ILlmClient>().Should().BeOfType<LiteRtLmClient>();
+        services.GetRequiredService<IBackendTopology>().Should().BeOfType<NoSlotsTopology>();
+        services.GetRequiredService<ILlmContextWindow>().Current.Should().Be(8192);
+        services.GetRequiredService<ILlmImageInput>().Current.Should().Be(new ImageInput(true, 260));
+        services.GetRequiredService<IOptions<SchedulerOptions>>().Value.Concurrency.Should().Be(1);
+    }
+
+    // ---- the engine, scripted -------------------------------------------------------------------
+
+    private sealed record Answer(IReadOnlyList<LiteRtLmChunk> Chunks)
+    {
+        public static Answer Text(string text) => new([new(Text: text), Finished]);
+
+        public static Answer Calls(params LiteRtLmToolCall[] calls) => new([new(ToolCalls: calls), Finished]);
+
+        public static Answer TextAndCalls(string text, params LiteRtLmToolCall[] calls) => new([new(Text: text), new(ToolCalls: calls), Finished]);
+
+        public static Answer Unreadable() => new([new(Failure: LiteRtLmChunk.UnreadableToolCall, Message: "Failed to parse tool calls")]);
+
+        public static Answer Failed(string message) => new([new(Failure: LiteRtLmChunk.EngineFailed, Message: message)]);
+
+        private static LiteRtLmChunk Finished => new(Done: true, PromptTokens: 120, ResponseTokens: 4);
+    }
+
+    private sealed class ScriptedEngine(params Answer[] answers) : ILiteRtLmEngine
+    {
+        private readonly Queue<Answer> _answers = new(answers);
+
+        public List<LiteRtLmConversation> Opens { get; } = [];
+
+        public List<LiteRtLmMessage> Sent { get; } = [];
+
+        public ImageInput Pictures { get; init; } = ImageInput.None;
+
+        public Task OpenAsync(LiteRtLmConversation conversation, CancellationToken cancellationToken)
+        {
+            Opens.Add(conversation);
+            return Task.CompletedTask;
+        }
+
+        public async IAsyncEnumerable<LiteRtLmChunk> SendAsync(
+            LiteRtLmMessage message, int? maxTokens, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Sent.Add(message);
+            await Task.Yield();
+            foreach (var chunk in _answers.Dequeue().Chunks)
+                yield return chunk;
+        }
+    }
+
+    private sealed class FixedWindow(int tokens) : ILlmContextWindow
+    {
+        public int Current => tokens;
+
+        public Task<int> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(tokens);
+    }
+}

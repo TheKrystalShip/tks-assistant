@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Backends.LiteRtLm;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Backends.Ollama;
 using TheKrystalShip.Llm.Backends.Scheduling;
@@ -23,7 +24,8 @@ public static class ServiceCollectionExtensions
     /// SQLite conversation store, and the agent loop. Options are bound from the configuration
     /// sections "Llm" (with "Llm:LlamaCpp", "Llm:Scheduler" and "Llm:Context"), "Conversation", and "LlmAgent".
     ///
-    /// <c>Llm:Provider</c> selects which inference server answers — Ollama or llama.cpp. It is the
+    /// <c>Llm:Provider</c> selects which inference engine answers — Ollama, llama.cpp, or LiteRT-LM in the
+    /// host's process (the host registers its <see cref="ILiteRtLmEngine"/>). It is the
     /// only place the choice appears: the agent loop and the compactor reach the model through
     /// <see cref="IBackendScheduler"/>, which sees <see cref="ILlmClient"/> and nothing below it.
     ///
@@ -58,6 +60,15 @@ public static class ServiceCollectionExtensions
                 // No slots to address and no restart to detect: requests are admitted by concurrency.
                 services.AddSingleton<IBackendTopology, NoSlotsTopology>();
                 services.AddSingleton<ILlmImageInput, NoImageInput>();
+                break;
+            case LlmProvider.LiteRtLm:
+                // The host registers the engine; the conversation it keeps is the cache, so there are no
+                // slots, and requests take their turn one at a time (Llm:Scheduler:Concurrency).
+                services.AddSingleton<LiteRtLmClient>();
+                services.AddSingleton<ILlmClient>(sp => sp.GetRequiredService<LiteRtLmClient>());
+                services.AddSingleton<ILlmContextWindow, ConfiguredContextWindow>();
+                services.AddSingleton<IBackendTopology, NoSlotsTopology>();
+                services.AddSingleton<ILlmImageInput, LiteRtLmImageInput>();
                 break;
             default:
                 services.AddSingleton<ILlmClient, LlamaCppLlmClient>();

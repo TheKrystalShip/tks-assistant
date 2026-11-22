@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 9.1.0
+
+- **A LiteRT-LM provider.** `Llm:Provider` `LiteRtLm` answers the loop with a LiteRT-LM engine in the host's
+  process, which the host registers as `ILiteRtLmEngine`: open a conversation (system instruction, tool
+  declarations, history), send it one message, stream the answer. `LiteRtLmClient` keeps the engine's
+  conversation open and sends only the new message while a request adds to what it holds, the results of one
+  model message's calls as one message, passing over a model message with nothing in it; another instruction,
+  other tools or a history that differs open it again from the request. A call the engine cannot parse opens
+  it again with a note telling the model; tool choice `none` keeps the text and leaves the calls out. Pictures
+  go with the person's message, and `LiteRtLmImageInput` reports what the engine's model takes. The engine's
+  records are registered in `LiteRtLmJsonContext` for a host across a native boundary. No slots; the window is
+  `Llm:ContextWindow`.
+
 ## TheKrystalShip.Harness 2.2.1, TheKrystalShip.Agent 6.0.2
 
 - **A name is folded the same on every host.** The claim check compares names without case, spacing,
