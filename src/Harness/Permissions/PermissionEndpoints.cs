@@ -16,9 +16,6 @@ namespace TheKrystalShip.Harness.Permissions;
 /// </summary>
 internal static class PermissionEndpoints
 {
-    /// <summary>The longest feedback a rejection carries.</summary>
-    internal const int MaxMessage = 4000;
-
     public static void MapPermissions(this IEndpointRouteBuilder routes)
     {
         const string Tag = "permissions";
@@ -50,64 +47,31 @@ internal static class PermissionEndpoints
     }
 
     private static async Task<IResult> AskAsync(
-        string turnId, string callId, HttpContext http, [FromServices] TurnManager turns)
+        string turnId, string callId, HttpContext http, [FromServices] LocalHarness harness)
     {
-        if (turns.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
-            return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-
         var post = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.PermissionAskPost);
         if (post is null)
-            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not an ask.");
+            return harness.Find(PluginAuthentication.PluginOf(http), turnId) is null
+                ? HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown)
+                : HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not an ask.");
 
-        var problems = new List<string>();
-        if (post.Patterns.Count > 50 || post.Patterns.Any(p => string.IsNullOrEmpty(p) || p.Length > 500))
-            problems.Add("patterns: at most 50, each 1 to 500 characters");
-        if (post.Always is { } always && (always.Count > 50 || always.Any(p => string.IsNullOrEmpty(p) || p.Length > 500)))
-            problems.Add("always: at most 50, each 1 to 500 characters");
-        if (post.Title.Length > 200)
-            problems.Add("title is at most 200 characters");
-        if (post.Summary is { Length: > 2000 })
-            problems.Add("summary is at most 2000 characters");
-        foreach (var edit in post.Edits ?? [])
-        {
-            if (string.IsNullOrWhiteSpace(edit.Path) || edit.Path.Length > 512)
-                problems.Add("edits[].path is required and at most 512 characters");
-            if ((edit.Before?.Length ?? 0) > ChangeEdit.MaxText || (edit.After?.Length ?? 0) > ChangeEdit.MaxText)
-                problems.Add($"edits[].before and .after are at most {ChangeEdit.MaxText} characters");
-        }
-
-        if (problems.Count > 0)
-            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
-
-        var (outcome, decision) = await turns.AskAsync(turn, callId, post, http.RequestAborted);
-        return outcome switch
-        {
-            CallOutcome.Accepted => Results.Json(decision!, AgentContractsJsonContext.Default.PermissionDecision),
-            CallOutcome.Closed => HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.CallClosed),
-            _ => HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.CallUnknown),
-        };
+        var asked = await harness.AskAsync(PluginAuthentication.PluginOf(http), turnId, callId, post, http.RequestAborted);
+        return asked.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(asked.Value!, AgentContractsJsonContext.Default.PermissionDecision);
     }
 
     private static async Task<IResult> ReplyAsync(
-        string subject, string turnId, string requestId, HttpContext http, [FromServices] TurnManager turns)
+        string subject, string turnId, string requestId, HttpContext http, [FromServices] LocalHarness harness)
     {
         var post = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.PermissionReplyPost);
-        if (post is null || !PermissionReplies.All.Contains(post.Reply))
+        if (post is null)
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                 $"reply is one of {string.Join(", ", PermissionReplies.All)}.");
-        if (post.Message is { Length: > MaxMessage })
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, $"message is at most {MaxMessage} characters.");
 
-        var outcome = await turns.ReplyAsync(
-            PluginAuthentication.PluginOf(http), subject, turnId, requestId, post, http.RequestAborted);
-        return outcome switch
-        {
-            ReplyOutcome.Accepted => Results.NoContent(),
-            ReplyOutcome.Replied => HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.PermissionReplied),
-            _ => HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.PermissionUnknown),
-        };
+        return HarnessEndpoints.NoContentOr(
+            await harness.ReplyAsync(PluginAuthentication.PluginOf(http), subject, turnId, requestId, post, http.RequestAborted));
     }
 
     private static async Task<IResult> ListAsync(

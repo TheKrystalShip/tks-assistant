@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -25,11 +27,16 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// conversation is opened again from the request and the model is told the call was unreadable.
 /// </para>
 /// <para>
+/// A warm-up (the scheduler's <see cref="SchedulerOptions.WarmupMessage"/> with a one-token cap) opens the
+/// conversation with the instruction and the tools and sends nothing, so the first turn continues it.
+/// </para>
+/// <para>
 /// The engine has no way to forbid calls, so a request whose tool choice is <c>none</c> keeps the model's
 /// text and leaves its calls out.
 /// </para>
 /// </summary>
-public sealed class LiteRtLmClient(ILiteRtLmEngine engine, ILlmContextWindow window, ILogger<LiteRtLmClient> logger) : ILlmClient
+public sealed class LiteRtLmClient(
+    ILiteRtLmEngine engine, ILlmContextWindow window, IOptions<SchedulerOptions> scheduler, ILogger<LiteRtLmClient> logger) : ILlmClient
 {
     /// <summary>What the model reads when a call it wrote could not be parsed.</summary>
     internal const string UnreadableCallNote =
@@ -84,6 +91,14 @@ public sealed class LiteRtLmClient(ILiteRtLmEngine engine, ILlmContextWindow win
         {
             var (system, history) = Split(messages);
             var declared = (tools ?? []).Select(Declaration).ToList();
+            if (options?.MaxTokens == 1 && history is [{ Role: LlmRole.User } only] && only.Content == scheduler.Value.WarmupMessage)
+            {
+                if (!(_held is [] && _system == system && SameTools(_tools, declared)))
+                    await OpenAsync(system, declared, [], cancellationToken);
+                yield return new LlmStreamChunk(null, null, true, new LlmUsage(0, 0, window.Current));
+                yield break;
+            }
+
             var send = await ContinueOrOpenAsync(system, declared, history, cancellationToken);
             var forbidCalls = string.Equals(options?.ToolChoice, "none", StringComparison.OrdinalIgnoreCase);
 

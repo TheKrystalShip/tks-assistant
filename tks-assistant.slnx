@@ -7,12 +7,14 @@
   <Project Path="src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
   <Project Path="src/Harness/TheKrystalShip.Harness.csproj" />
   <Project Path="src/Harness.Core/TheKrystalShip.Harness.Core.csproj" />
+  <Project Path="src/Harness.Native/TheKrystalShip.Harness.Native.csproj" />
   <Project Path="src/Llm/TheKrystalShip.Llm.csproj" />
   <Project Path="tests/Agent.Plugin.Generator.Tests/Agent.Plugin.Generator.Tests.csproj" />
   <Project Path="tests/Agent.Plugin.SampleTools/Agent.Plugin.SampleTools.csproj" />
   <Project Path="tests/Agent.Plugin.Tests/Agent.Plugin.Tests.csproj" />
   <Project Path="tests/Agent.Tests/Agent.Tests.csproj" />
   <Project Path="tests/Discord.Voice.Tests/Discord.Voice.Tests.csproj" />
+  <Project Path="tests/Harness.Native.Tests/Harness.Native.Tests.csproj" />
   <Project Path="tests/Harness.Tests/Harness.Tests.csproj" />
   <Project Path="tests/Llm.Tests/Llm.Tests.csproj" />
 </Solution>

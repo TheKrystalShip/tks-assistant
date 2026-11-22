@@ -1,0 +1,75 @@
+# The harness's native interface
+
+`libtksharness.so` (`src/Harness.Native`) is the harness for an app's own process: `TheKrystalShip.Harness.Core`
+behind a C interface, compiled ahead of time. `scripts/build-android.sh` builds it for Android
+(`linux-bionic-arm64`) with the SQLite library its conversation store opens. It carries no web framework and no
+OpenSSL: content hashes are managed SHA-256 (`src/Shared/Sha256.cs`), and nothing it runs speaks TLS unless a
+host turns on the web search or page fetch tools.
+
+The calls are the plugin protocol's (`docs/harness-protocol.md`) made in process: the same contract types
+(`TheKrystalShip.Agent.Contracts`), the same frames, the same refusal codes (`HarnessErrors`). Everything a
+plugin does over HTTP it does here through one entry point; what differs is only how the bytes travel.
+
+## Exports
+
+Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees with `tks_harness_free`.
+
+| Export | What it does |
+|---|---|
+| `void tks_harness_set_engine(EngineFunctions*)` | Gives the host's model engine. Called once, before `tks_harness_open`. |
+| `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. |
+| `char* tks_harness_call(const char* method, const char* request)` | One call (below): its JSON request in, its JSON reply out. Never null. |
+| `void tks_harness_engine_chunk(int64_t send, const char* chunk)` | A chunk of the engine's answer to send `send`, given while the host's `send` runs. |
+| `void tks_harness_free(char*)` | Frees what the harness returned. |
+
+`NativeOpen` is `{ stateDirectory, promptsDirectory, contextWindow, settings? }`: the conversation store is
+`harness.db` in the state directory, the base prompts are read from the prompts directory, and `settings` holds
+any setting by its configuration key (`Harness:…`, `LlmAgent:…`, `Llm:Model`), as `appsettings.json` would.
+The model provider is LiteRT-LM (`Llm:Provider`), on the host's engine.
+
+## Calls
+
+Each reply carries its value, or an `error` (a `HarnessError`) in its place. A reply also carries `error` with
+`not-open` before `tks_harness_open`, `unknown-method` for a method it does not know, and `native-failed` when a
+request could not be read.
+
+| Method | Request | Reply | Protocol |
+|---|---|---|---|
+| `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | `PUT /profiles/{plugin}` |
+| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId }` | `POST /turns` |
+| `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
+| `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
+| `turns.close` | `{ reader }` | `{}` | the stream closed |
+| `turns.cancel` | `{ plugin, turnId }` | `{}` | `DELETE /turns/{turnId}` |
+| `tools.answer` | `{ plugin, turnId, callId, result: ToolResultPost }` | `{}` | `POST /turns/{turnId}/tools/{callId}` |
+| `tools.progress` | `{ plugin, turnId, callId, text }` | `{}` | `POST …/tools/{callId}/progress` |
+| `tools.ask` | `{ plugin, turnId, callId, ask: PermissionAskPost }` | `{ decision: PermissionDecision }` | `POST …/tools/{callId}/permission` |
+| `permissions.reply` | `{ plugin, subject, turnId, requestId, reply: PermissionReplyPost }` | `{}` | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` |
+| `conversations.compact` | `{ plugin, subject, conversationId, profileHash }` | `{ compaction: CompactionResult }` | `POST /people/{subject}/conversations/{id}/compact` |
+
+**A reader is a listener.** While a turn has a reader open it counts as followed, as it counts an open stream,
+and a turn left with none is cancelled once the disconnect grace passes. `turns.next` answers every frame after
+the last one read, waiting up to `waitMs` when there is none yet; each frame is its event name (its `type`), its
+position and its JSON, exactly as the stream would send it. `finished` says the turn has ended and nothing more
+will come. A gap in the log (frames dropped past its bound) comes first as a `log.gap` frame.
+
+## The engine
+
+The host's engine is a LiteRT-LM engine (`ILiteRtLmEngine`, the provider's own interface): it holds one
+conversation, opened with its instruction, tools and history, and is sent one message at a time. The records
+are `LiteRtLmJsonContext`'s.
+
+```c
+typedef struct {
+    int   (*pictures)(void);                               // tokens one picture costs, 0 when none are read
+    char* (*open)(const char* conversation);               // LiteRtLmConversation; null, or an error to free
+    void  (*send)(int64_t send, const char* message, int maxTokens);  // LiteRtLmMessage; maxTokens -1 for none
+    void  (*cancel)(int64_t send);                          // stop that send's answer
+    void  (*free)(char*);                                   // frees what open returned
+} EngineFunctions;
+```
+
+`send` returns once the host has given every chunk of the answer to `tks_harness_engine_chunk` under the send's
+id: text as it is written, the tool calls made, and last a chunk that is `done` with the prompt and response
+token counts, or that names a `failure` (`unreadable_tool_call`, `engine_failed`). The harness calls the engine
+on its own threads, one request at a time.

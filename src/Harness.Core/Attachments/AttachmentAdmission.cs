@@ -1,7 +1,5 @@
 using System.Text;
 
-using Microsoft.AspNetCore.Http;
-
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Llm.Context;
@@ -17,8 +15,8 @@ namespace TheKrystalShip.Harness.Attachments;
 /// </summary>
 internal static class AttachmentAdmission
 {
-    /// <summary>The message's attachments, claimed and in the order named; or the refusal to answer.</summary>
-    public static async Task<(IReadOnlyList<StoredAttachment> Attachments, IResult? Refusal)> ClaimAsync(
+    /// <summary>The message's attachments, claimed and in the order named; or the refusal.</summary>
+    public static async Task<Answer<IReadOnlyList<StoredAttachment>>> ClaimAsync(
         string plugin,
         TurnRequest request,
         IAttachmentStore store,
@@ -29,11 +27,10 @@ internal static class AttachmentAdmission
         CancellationToken cancellationToken)
     {
         if (request.Attachments is not { Count: > 0 } ids)
-            return ([], null);
+            return Answer<IReadOnlyList<StoredAttachment>>.Of([]);
 
         if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Count)
-            return ([], HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "attachments names one attachment more than once"));
+            return Refused(HarnessErrors.BadRequest, "attachments names one attachment more than once");
 
         var owner = ConversationKeys.ScopeOf(request.Person.Subject);
         var conversation = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
@@ -44,31 +41,28 @@ internal static class AttachmentAdmission
         {
             var stored = await store.GetAsync(plugin, id, cancellationToken);
             if (stored is null || stored.Owner != owner || (stored.ConversationId is { } tied && tied != conversation && !inherited.Contains(tied)))
-                return ([], HarnessEndpoints.Refusal(
-                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
-                    $"attachment {id} is not an upload of this person's, or belongs to another conversation"));
+                return Refused(HarnessErrors.BadRequest, $"attachment {id} is not an upload of this person's, or belongs to another conversation");
             found.Add(stored);
         }
 
         var pictures = found.Count(a => a.Attachment.Kind == TurnAttachment.Image);
         if (pictures > 0 && !(await images.GetAsync(cancellationToken)).Accepted)
-            return ([], Refused("The assistant cannot read pictures."));
+            return Refused(HarnessErrors.AttachmentRefused, "The assistant cannot read pictures.");
         if (pictures > limits.MaxImages)
-            return ([], Refused($"A message may carry up to {limits.MaxImages} pictures, and this one carries {pictures}."));
+            return Refused(HarnessErrors.AttachmentRefused, $"A message may carry up to {limits.MaxImages} pictures, and this one carries {pictures}.");
 
         var textTokens = found
             .Where(a => a.Attachment.Kind == TurnAttachment.Text)
             .Sum(a => calibration.Tokens(null, Encoding.UTF8.GetString(a.Bytes).Length));
         if (textTokens > limits.MaxTextTokens)
-            return ([], Refused(AttachmentIntake.TooLong("The files of this message", textTokens, limits.MaxTextTokens)));
+            return Refused(HarnessErrors.AttachmentRefused, AttachmentIntake.TooLong("The files of this message", textTokens, limits.MaxTextTokens));
 
         var claimed = await store.ClaimAsync(plugin, owner, conversation, ids, inherited, cancellationToken);
         return claimed is null
-            ? ([], HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "an attachment was claimed by another conversation meanwhile"))
-            : (claimed, null);
+            ? Refused(HarnessErrors.BadRequest, "an attachment was claimed by another conversation meanwhile")
+            : Answer<IReadOnlyList<StoredAttachment>>.Of(claimed);
     }
 
-    private static IResult Refused(string message) =>
-        HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.AttachmentRefused, message);
+    private static Answer<IReadOnlyList<StoredAttachment>> Refused(string code, string message) =>
+        Answer<IReadOnlyList<StoredAttachment>>.Refused(code, message);
 }

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
@@ -12,6 +14,7 @@ using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Extensions;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -57,6 +60,19 @@ public static class HarnessCoreServices
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<PersonEvents>();
         services.AddSingleton<TurnManager>();
+        services.AddSingleton(sp => new LocalHarness(
+            sp.GetRequiredService<ProfileRegistry>(),
+            sp.GetRequiredService<ProfileWarmer>(),
+            sp.GetRequiredService<SpeechService>(),
+            sp.GetRequiredService<TurnManager>(),
+            sp.GetRequiredService<IAttachmentStore>(),
+            sp.GetRequiredService<IConversationStore>(),
+            sp.GetRequiredService<ILlmImageInput>(),
+            sp.GetRequiredService<TokenCalibration>(),
+            sp.GetRequiredService<IConversationCompactor>(),
+            sp.GetRequiredService<PersonEvents>(),
+            sp.GetRequiredService<IOptions<HarnessOptions>>(),
+            sp.GetRequiredService<ILogger<LocalHarness>>()));
         return services;
     }
 

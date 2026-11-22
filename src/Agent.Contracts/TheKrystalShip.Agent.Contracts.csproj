@@ -14,7 +14,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Contracts</PackageId>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Authors>Heisenberg</Authors>
     <Description>The wire contract between the assistant harness and its plugins: the profile a plugin registers (prompt appendix, tools with JSON Schemas, skills, reply-guard data), the turn request, the frames of a turn's event stream, the tool result a plugin posts back and the completion request, with the source-generated camelCase JSON context both sides serialize them with.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -27,6 +27,11 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TheKrystalShip.Agent.Tests" />
+  </ItemGroup>
+
+  <!-- SHA-256 in managed code, shared with the other library that hashes content. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\Sha256.cs" Link="Shared\Sha256.cs" />
   </ItemGroup>
 
 </Project>

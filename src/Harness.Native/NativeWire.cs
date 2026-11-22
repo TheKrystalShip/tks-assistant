@@ -1,0 +1,83 @@
+using System.Text.Json.Serialization;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Harness.Native;
+
+// What tks_harness_call takes and gives, one request and one reply per method (docs/native-interface.md).
+// A reply carries its value, or the refusal (HarnessError) in its place.
+
+/// <summary>How the harness opens: where its state lives, the base prompts, the model's window, and any setting.</summary>
+public sealed record NativeOpen
+{
+    public required string StateDirectory { get; init; }
+
+    public required string PromptsDirectory { get; init; }
+
+    public required int ContextWindow { get; init; }
+
+    /// <summary>Settings by their configuration key, as <c>appsettings.json</c> would give them (<c>Harness:…</c>, <c>LlmAgent:…</c>).</summary>
+    public Dictionary<string, string>? Settings { get; init; }
+}
+
+public sealed record RegisterProfileCall(string Plugin, PluginProfile Profile);
+
+public sealed record RegisterProfileReply(string? Hash, HarnessError? Error);
+
+public sealed record StartTurnCall(string Plugin, TurnRequest Request);
+
+public sealed record StartTurnReply(string? TurnId, HarnessError? Error);
+
+public sealed record FollowCall(string Plugin, string TurnId, long After);
+
+public sealed record FollowReply(long? Reader, HarnessError? Error);
+
+public sealed record NextCall(long Reader, int WaitMs);
+
+public sealed record NextReply(IReadOnlyList<TurnFrame>? Frames, bool Finished, HarnessError? Error);
+
+public sealed record CloseCall(long Reader);
+
+public sealed record CancelCall(string Plugin, string TurnId);
+
+public sealed record AnswerToolCall(string Plugin, string TurnId, string CallId, ToolResultPost Result);
+
+public sealed record ProgressCall(string Plugin, string TurnId, string CallId, string Text);
+
+public sealed record AskCall(string Plugin, string TurnId, string CallId, PermissionAskPost Ask);
+
+public sealed record AskReply(PermissionDecision? Decision, HarnessError? Error);
+
+public sealed record ReplyCall(string Plugin, string Subject, string TurnId, string RequestId, PermissionReplyPost Reply);
+
+public sealed record CompactCall(string Plugin, string Subject, string ConversationId, string ProfileHash);
+
+public sealed record CompactReply(CompactionResult? Compaction, HarnessError? Error);
+
+/// <summary>The reply of a method that answers nothing but whether it was refused.</summary>
+public sealed record DoneReply(HarnessError? Error);
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(NativeOpen))]
+[JsonSerializable(typeof(RegisterProfileCall))]
+[JsonSerializable(typeof(RegisterProfileReply))]
+[JsonSerializable(typeof(StartTurnCall))]
+[JsonSerializable(typeof(StartTurnReply))]
+[JsonSerializable(typeof(FollowCall))]
+[JsonSerializable(typeof(FollowReply))]
+[JsonSerializable(typeof(NextCall))]
+[JsonSerializable(typeof(NextReply))]
+[JsonSerializable(typeof(CloseCall))]
+[JsonSerializable(typeof(CancelCall))]
+[JsonSerializable(typeof(AnswerToolCall))]
+[JsonSerializable(typeof(ProgressCall))]
+[JsonSerializable(typeof(AskCall))]
+[JsonSerializable(typeof(AskReply))]
+[JsonSerializable(typeof(ReplyCall))]
+[JsonSerializable(typeof(CompactCall))]
+[JsonSerializable(typeof(CompactReply))]
+[JsonSerializable(typeof(DoneReply))]
+internal sealed partial class NativeJsonContext : JsonSerializerContext;

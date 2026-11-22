@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.3.0, TheKrystalShip.Harness.Native 1.0.0, TheKrystalShip.Llm 9.2.0, TheKrystalShip.Agent.Contracts 2.0.1
+
+- **The harness in an app's own process.** `TheKrystalShip.Harness.Native` (`src/Harness.Native`) is
+  `libtksharness.so`: the core behind a C interface (`docs/native-interface.md`), compiled ahead of time, with
+  the model on the host's LiteRT-LM engine through function pointers. One entry point takes every call a plugin
+  makes over HTTP, as a method and its JSON: register a profile, start a turn, follow its frames, answer its
+  calls and asks, cancel, compact. `scripts/build-android.sh` builds it for Android with SQLitePCLRaw's Android
+  build of SQLite, checked against its hash.
+- **`LocalHarness` is what a plugin does with the harness**, called in process: the checks the routes made on a
+  turn request, a tool's answer and an ask, attachment admission, and compaction live there, and every plugin
+  route answers through it, mapping a refusal's code to its status. `TurnReader` follows a turn's frames as a
+  listener, as an open stream does. Routes, frames and statuses are unchanged.
+- **Content hashes are managed SHA-256** (`src/Shared/Sha256.cs`, compiled into `TheKrystalShip.Llm` and
+  `TheKrystalShip.Agent.Contracts`): the prompt hash, the loop guard's result hash and the profile's content
+  hash need no OpenSSL, which a phone's process has none of. The digests are the platform's, so every hash
+  keeps its value.
+- **A LiteRT-LM warm-up opens the conversation and sends nothing**, so the first turn continues it.
+
 ## TheKrystalShip.Llm 9.1.0
 
 - **A LiteRT-LM provider.** `Llm:Provider` `LiteRtLm` answers the loop with a LiteRT-LM engine in the host's

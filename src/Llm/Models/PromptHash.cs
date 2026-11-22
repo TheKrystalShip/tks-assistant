@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 
 namespace TheKrystalShip.Llm.Models;
@@ -13,7 +12,7 @@ public static class PromptHash
     /// <summary>Returns the first 8 lowercase hex chars of the SHA-256 of <paramref name="text"/>.</summary>
     public static string Short(string text)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(text));
+        var hash = TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(text));
         return Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
     }
 }

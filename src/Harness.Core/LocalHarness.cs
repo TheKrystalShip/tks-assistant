@@ -1,0 +1,369 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent;
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Attachments;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Permissions;
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Interfaces;
+
+namespace TheKrystalShip.Harness;
+
+/// <summary>
+/// What a plugin does with the harness (<c>docs/harness-protocol.md</c>), called in process: register a
+/// profile, start a turn, follow its frames, answer its calls and their asks, cancel it, compact a
+/// conversation. Every transport goes through here: the HTTP routes, and a host that embeds the core.
+/// Answers are the contract's types; a refusal is a <see cref="HarnessError"/> with the protocol's code.
+/// </summary>
+public sealed class LocalHarness
+{
+    /// <summary>The longest feedback a person may write with an answer to an ask.</summary>
+    public const int MaxReplyMessage = 4000;
+
+    private readonly ProfileRegistry _registry;
+    private readonly ProfileWarmer _warmer;
+    private readonly SpeechService _speech;
+    private readonly TurnManager _turns;
+    private readonly IAttachmentStore _attachments;
+    private readonly IConversationStore _conversations;
+    private readonly ILlmImageInput _images;
+    private readonly TokenCalibration _calibration;
+    private readonly IConversationCompactor _compactor;
+    private readonly PersonEvents _events;
+    private readonly HarnessOptions _options;
+    private readonly ILogger<LocalHarness> _logger;
+
+    internal LocalHarness(
+        ProfileRegistry registry, ProfileWarmer warmer, SpeechService speech, TurnManager turns,
+        IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
+        IConversationCompactor compactor, PersonEvents events, IOptions<HarnessOptions> options, ILogger<LocalHarness> logger)
+    {
+        _registry = registry;
+        _warmer = warmer;
+        _speech = speech;
+        _turns = turns;
+        _attachments = attachments;
+        _conversations = conversations;
+        _images = images;
+        _calibration = calibration;
+        _compactor = compactor;
+        _events = events;
+        _options = options.Value;
+        _logger = logger;
+    }
+
+    // ---- profiles -----------------------------------------------------------------------------
+
+    /// <summary>Registers <paramref name="plugin"/>'s profile, warming its prompt the first time; answers its hash.</summary>
+    public async Task<Answer<string>> RegisterProfileAsync(string plugin, PluginProfile profile, CancellationToken cancellationToken)
+    {
+        Registration registration;
+        try
+        {
+            registration = _registry.Register(plugin, profile, await _speech.ProblemsAsync(profile, cancellationToken));
+        }
+        catch (AssistantTextUnavailableException ex)
+        {
+            _logger.LogError(ex, "Registering the profile of {Plugin} failed: the base prompt is missing", plugin);
+            return Answer<string>.Refused(HarnessErrors.PromptUnavailable, ex.Message);
+        }
+
+        if (registration.Problems.Count > 0)
+            return Answer<string>.Refused(HarnessErrors.ProfileInvalid, problems: registration.Problems);
+
+        if (registration.Added)
+        {
+            _logger.LogInformation("Registered the profile of {Plugin} as {Hash}", plugin, registration.Profile!.Hash);
+            _warmer.Warm(registration.Profile);
+        }
+
+        return Answer<string>.Of(registration.Profile!.Hash);
+    }
+
+    // ---- turns --------------------------------------------------------------------------------
+
+    /// <summary>Starts a turn, or finds the one its message id already started; answers the turn's id.</summary>
+    public async Task<Answer<string>> StartTurnAsync(string plugin, TurnRequest request, CancellationToken cancellationToken)
+    {
+        var admitted = await AdmitAsync(plugin, request, cancellationToken);
+        return admitted.Refusal is { } refusal ? Answer<string>.Refused(refusal) : Answer<string>.Of(admitted.Value!.Id);
+    }
+
+    internal async Task<Answer<HarnessTurn>> AdmitAsync(string plugin, TurnRequest request, CancellationToken cancellationToken)
+    {
+        if (TurnProblems(request) is { Count: > 0 } problems)
+            return Answer<HarnessTurn>.Refused(HarnessErrors.BadRequest, problems: problems);
+
+        // A message id already opened is answered from its log, whatever has become of its profile.
+        if (_turns.FindByMessage(plugin, request.MessageId) is { } opened)
+            return Answer<HarnessTurn>.Of(opened);
+
+        if (_registry.Find(plugin, request.ProfileHash) is not { } profile)
+            return Answer<HarnessTurn>.Refused(HarnessErrors.ProfileUnknown);
+
+        var attached = await AttachmentAdmission.ClaimAsync(
+            plugin, request, _attachments, _conversations, _images, _calibration, _options.Attachments, cancellationToken);
+        if (attached.Refusal is { } refusal)
+            return Answer<HarnessTurn>.Refused(refusal);
+
+        var admission = _turns.Admit(plugin, request, profile, attached.Value!);
+        return admission.QueueFull ? Answer<HarnessTurn>.Refused(HarnessErrors.QueueFull) : Answer<HarnessTurn>.Of(admission.Turn!);
+    }
+
+    /// <summary>
+    /// Follows a turn's frames from after <paramref name="after"/>. The reader keeps the turn alive until it is
+    /// disposed, as an open stream does; null for a turn that is not <paramref name="plugin"/>'s.
+    /// </summary>
+    public TurnReader? Follow(string plugin, string turnId, long after) =>
+        _turns.Find(plugin, turnId) is { } turn ? new TurnReader(turn, after) : null;
+
+    internal HarnessTurn? Find(string plugin, string turnId) => _turns.Find(plugin, turnId);
+
+    /// <summary>Cancels a turn; false when it is not <paramref name="plugin"/>'s.</summary>
+    public bool Cancel(string plugin, string turnId) => _turns.Cancel(plugin, turnId);
+
+    // ---- tool calls ---------------------------------------------------------------------------
+
+    /// <summary>Answers a call the turn is waiting on.</summary>
+    public HarnessError? AnswerTool(string plugin, string turnId, string callId, ToolResultPost post)
+    {
+        if (_turns.Find(plugin, turnId) is not { } turn)
+            return Error(HarnessErrors.TurnUnknown);
+        if (ResultProblems(turn, callId, post) is { Count: > 0 } problems)
+            return Error(HarnessErrors.BadRequest, problems: problems);
+        return OutcomeOf(turn.Answer(callId, post));
+    }
+
+    /// <summary>Reports a running call's progress, which also keeps its timeout from running out.</summary>
+    public HarnessError? ReportProgress(string plugin, string turnId, string callId, string text) =>
+        _turns.Find(plugin, turnId) is { } turn ? OutcomeOf(turn.Progress(callId, text)) : Error(HarnessErrors.TurnUnknown);
+
+    /// <summary>The calls a turn is waiting on.</summary>
+    public PendingToolCalls? Pending(string plugin, string turnId) => _turns.Find(plugin, turnId)?.Pending();
+
+    /// <summary>A running call asks before it acts: the rules decide, or the person is asked.</summary>
+    public async Task<Answer<PermissionDecision>> AskAsync(
+        string plugin, string turnId, string callId, PermissionAskPost post, CancellationToken cancellationToken)
+    {
+        if (_turns.Find(plugin, turnId) is not { } turn)
+            return Answer<PermissionDecision>.Refused(HarnessErrors.TurnUnknown);
+        if (AskProblems(post) is { Count: > 0 } problems)
+            return Answer<PermissionDecision>.Refused(HarnessErrors.BadRequest, problems: problems);
+
+        var (outcome, decision) = await _turns.AskAsync(turn, callId, post, cancellationToken);
+        return outcome switch
+        {
+            CallOutcome.Accepted => Answer<PermissionDecision>.Of(decision!),
+            CallOutcome.Closed => Answer<PermissionDecision>.Refused(HarnessErrors.CallClosed),
+            _ => Answer<PermissionDecision>.Refused(HarnessErrors.CallUnknown),
+        };
+    }
+
+    /// <summary>The person's answer to an ask of one of their turns.</summary>
+    public async Task<HarnessError?> ReplyAsync(
+        string plugin, string subject, string turnId, string requestId, PermissionReplyPost post, CancellationToken cancellationToken)
+    {
+        if (!PermissionReplies.All.Contains(post.Reply))
+            return Error(HarnessErrors.BadRequest, $"reply is one of {string.Join(", ", PermissionReplies.All)}.");
+        if (post.Message is { Length: > MaxReplyMessage })
+            return Error(HarnessErrors.BadRequest, $"message is at most {MaxReplyMessage} characters.");
+
+        return await _turns.ReplyAsync(plugin, subject, turnId, requestId, post, cancellationToken) switch
+        {
+            ReplyOutcome.Accepted => null,
+            ReplyOutcome.Replied => Error(HarnessErrors.PermissionReplied),
+            _ => Error(HarnessErrors.PermissionUnknown),
+        };
+    }
+
+    // ---- conversations ------------------------------------------------------------------------
+
+    /// <summary>Folds a person's conversation's earlier turns into a summary on its profile's slot.</summary>
+    public async Task<Answer<CompactionResult>> CompactAsync(
+        string plugin, string subject, string conversationId, string profileHash, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<CompactionResult>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (string.IsNullOrWhiteSpace(profileHash))
+            return Answer<CompactionResult>.Refused(HarnessErrors.BadRequest, "profileHash is required.");
+        if (_registry.Find(plugin, profileHash) is not { } profile)
+            return Answer<CompactionResult>.Refused(HarnessErrors.ProfileUnknown);
+
+        var result = await _compactor.CompactAsync(plugin, ConversationKeys.Of(subject, conversationId), profile.Family, cancellationToken);
+        if (result.IsFailure)
+            return Answer<CompactionResult>.Refused(HarnessErrors.BackendUnavailable, result.Error);
+
+        if (result.Value!.Compacted)
+            _events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = conversationId, Change = ConversationChanges.Compacted });
+
+        return Answer<CompactionResult>.Of(ConversationShapes.ResultOf(result.Value!));
+    }
+
+    // ---- checks -------------------------------------------------------------------------------
+
+    private static List<string> TurnProblems(TurnRequest request)
+    {
+        var problems = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.MessageId) || request.MessageId.Length > 200)
+            problems.Add("messageId is required and at most 200 characters");
+        if (string.IsNullOrWhiteSpace(request.ProfileHash))
+            problems.Add("profileHash is required");
+        if (string.IsNullOrWhiteSpace(request.ConversationId) || request.ConversationId.Length > 200)
+            problems.Add("conversationId is required and at most 200 characters");
+        else if (request.ConversationId.Contains('/'))
+            problems.Add("conversationId may not contain '/', because the conversation routes carry it in the path");
+        if (string.IsNullOrWhiteSpace(request.Person?.Subject))
+            problems.Add("person.subject is required");
+        else if (request.Person.Subject.Contains('/'))
+            problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
+        if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 }
+            && request.Attachments is not { Count: > 0 })
+            problems.Add("prompt is required unless answers or attachments are given");
+        problems.AddRange(AnswerText.Problems(request.Answers));
+        if (request.Rules is { Count: > 500 })
+            problems.Add("rules: at most 500");
+        problems.AddRange(PermissionRules.Problems("rules", request.Rules));
+        if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
+            problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
+        return problems;
+    }
+
+    // A change is the answer of a reversible tool; an answer that failed holds none.
+    private static List<string>? ResultProblems(HarnessTurn turn, string callId, ToolResultPost post)
+    {
+        if (post.Pending is not { } pending)
+            return null;
+
+        var problems = new List<string>();
+        if (post.IsError)
+            problems.Add("pending: a result that failed made no change");
+        if (!pending.IsChange)
+            problems.Add($"pending.kind is '{ConfirmationKinds.Change}'");
+        if (turn.ToolOf(callId) is { } tool
+            && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != ToolClasses.Reversible)
+            problems.Add($"pending: only a reversible tool makes a change, and {tool} is not one");
+        if (string.IsNullOrWhiteSpace(pending.Handle) || pending.Handle.Length > 200)
+            problems.Add("pending.handle is required and at most 200 characters");
+        if (string.IsNullOrWhiteSpace(pending.Verb))
+            problems.Add("pending.verb is required");
+        if (string.IsNullOrWhiteSpace(pending.Subject))
+            problems.Add("pending.subject is required");
+        foreach (var edit in pending.Edits ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(edit.Path) || edit.Path.Length > 512)
+                problems.Add("pending.edits[].path is required and at most 512 characters");
+            if ((edit.Before?.Length ?? 0) > ChangeEdit.MaxText || (edit.After?.Length ?? 0) > ChangeEdit.MaxText)
+                problems.Add($"pending.edits[].before and .after are at most {ChangeEdit.MaxText} characters");
+            if (edit.StartLine is < 1)
+                problems.Add("pending.edits[].startLine is at least 1");
+        }
+        return problems;
+    }
+
+    private static List<string> AskProblems(PermissionAskPost post)
+    {
+        var problems = new List<string>();
+        if (post.Patterns.Count > 50 || post.Patterns.Any(p => string.IsNullOrEmpty(p) || p.Length > 500))
+            problems.Add("patterns: at most 50, each 1 to 500 characters");
+        if (post.Always is { } always && (always.Count > 50 || always.Any(p => string.IsNullOrEmpty(p) || p.Length > 500)))
+            problems.Add("always: at most 50, each 1 to 500 characters");
+        if (post.Title.Length > 200)
+            problems.Add("title is at most 200 characters");
+        if (post.Summary is { Length: > 2000 })
+            problems.Add("summary is at most 2000 characters");
+        foreach (var edit in post.Edits ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(edit.Path) || edit.Path.Length > 512)
+                problems.Add("edits[].path is required and at most 512 characters");
+            if ((edit.Before?.Length ?? 0) > ChangeEdit.MaxText || (edit.After?.Length ?? 0) > ChangeEdit.MaxText)
+                problems.Add($"edits[].before and .after are at most {ChangeEdit.MaxText} characters");
+        }
+        return problems;
+    }
+
+    private static HarnessError? OutcomeOf(CallOutcome outcome) => outcome switch
+    {
+        CallOutcome.Accepted => null,
+        CallOutcome.Unknown => Error(HarnessErrors.CallUnknown),
+        _ => Error(HarnessErrors.CallClosed),
+    };
+
+    internal static HarnessError Error(string code, string? message = null, IReadOnlyList<string>? problems = null) =>
+        new() { Error = code, Message = message, Problems = problems };
+}
+
+/// <summary>An answer of <see cref="LocalHarness"/>: a value, or the refusal the protocol answers with.</summary>
+public sealed record Answer<T>(T? Value, HarnessError? Refusal)
+{
+    public static Answer<T> Of(T value) => new(value, null);
+
+    public static Answer<T> Refused(HarnessError refusal) => new(default, refusal);
+
+    public static Answer<T> Refused(string code, string? message = null, IReadOnlyList<string>? problems = null) =>
+        new(default, LocalHarness.Error(code, message, problems));
+}
+
+/// <summary>
+/// A reader of one turn's frames, each as its event name, its position and its JSON. While it is open the turn
+/// counts it as a listener, as it counts an open stream.
+/// </summary>
+public sealed class TurnReader : IDisposable
+{
+    private readonly IFrameLog _log;
+    private readonly IDisposable _listener;
+    private long _cursor;
+
+    internal TurnReader(IFrameLog log, long after)
+    {
+        _log = log;
+        _listener = log.Attach();
+        _cursor = after;
+    }
+
+    /// <summary>
+    /// The frames after the last read; when there are none yet, waits up to <paramref name="wait"/> for one. A
+    /// gap in the log (frames dropped past its bound) is a <c>log.gap</c> frame first.
+    /// </summary>
+    public async Task<TurnFrames> NextAsync(TimeSpan wait, CancellationToken cancellationToken)
+    {
+        var read = _log.Read(_cursor);
+        if (read.Frames.Count == 0 && read.GapFirstSeq is null && !read.Finished && wait > TimeSpan.Zero)
+        {
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            await Task.WhenAny(read.Changed, Task.Delay(wait, waiting.Token));
+            await waiting.CancelAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+            read = _log.Read(_cursor);
+        }
+
+        var frames = new List<TurnFrame>(read.Frames.Count + 1);
+        if (read.GapFirstSeq is { } first)
+        {
+            var gap = new LogGapFrame { Seq = first - 1, FirstSeq = first };
+            frames.Add(new TurnFrame(gap.Seq, gap.Type, System.Text.Json.JsonSerializer.Serialize(gap, AgentContractsJsonContext.Default.LogGapFrame)));
+            _cursor = Math.Max(_cursor, first - 1);
+        }
+
+        foreach (var frame in read.Frames)
+        {
+            frames.Add(new TurnFrame(frame.Seq, frame.Event, frame.Json));
+            _cursor = frame.Seq;
+        }
+
+        // A read holds every frame after the cursor, so a turn that had ended when it was read has nothing more.
+        return new TurnFrames(frames, read.Finished);
+    }
+
+    public void Dispose() => _listener.Dispose();
+}
+
+/// <summary>One frame of a turn: its event name (the frame's <c>type</c>), its position and its JSON.</summary>
+public sealed record TurnFrame(long Seq, string Event, string Json);
+
+/// <summary>What one read of a turn found; <see cref="Finished"/> when the turn has ended and nothing more will come.</summary>
+public sealed record TurnFrames(IReadOnlyList<TurnFrame> Frames, bool Finished);

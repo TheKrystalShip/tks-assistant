@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -94,7 +93,7 @@ public sealed record PluginProfile
     public string ContentHash()
     {
         var element = JsonSerializer.SerializeToElement(this, AgentContractsJsonContext.Default.PluginProfile);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
+        return Convert.ToHexStringLower(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
     }
 
     /// <summary>The profile as camelCase JSON text.</summary>

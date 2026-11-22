@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -343,7 +342,7 @@ internal sealed class ToolLoopGuard
 
     private static string Signature(LlmToolCall call) => $"{call.Name.Name}\n{Canonical(call.Arguments)}";
 
-    private static string Hash(string result) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(result)));
+    private static string Hash(string result) => Convert.ToHexString(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(result)));
 
     private static string Ordinal(int count) =>
         count + (count % 100 is >= 11 and <= 13 ? "th" : (count % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });

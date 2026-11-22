@@ -12,7 +12,8 @@ Several projects, one repository.
 | Project | What it is |
 |---|---|
 | `src/Harness` | The application: `tks-assistant`, the central assistant service. Ahead-of-time compiled; not a package. |
-| `TheKrystalShip.Harness.Core` | The harness without a transport: turns, profiles, the base prompt, permission, tools, attachments and conversations, with no web framework. `src/Harness` serves it over HTTP; a host can embed it in process. Not a package. |
+| `TheKrystalShip.Harness.Core` | The harness without a transport: turns, profiles, the base prompt, permission, tools, attachments and conversations, with no web framework. `LocalHarness` is what a plugin does with it, called in process; `src/Harness` serves it over HTTP. Not a package. |
+| `src/Harness.Native` | `libtksharness.so`: the core behind a C interface, ahead-of-time compiled, for an app's own process, with the model on the host's LiteRT-LM engine (`docs/native-interface.md`). `scripts/build-android.sh` builds it for Android. Not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
 | `TheKrystalShip.Agent.Contracts` | The wire contract between the harness and its plugins: the profile a plugin registers, the turn request, the frames of a turn's stream, the tool result a plugin posts back and the completion request, with the source-generated JSON context both sides serialize them with. The package a plugin compiles against. |
 | `TheKrystalShip.Agent.Plugin` | The framework a product is a plugin with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the source generator the package carries), guards and speech declared on the builder, the host (settings file, logging, options, `/health`, relayed routes), the profile registered and kept registered, tuning mode, a tool's asks and the person's answers, the undo of a change, notifications for the asks waiting on a person who has walked away, and the routes its people call, relayed to the harness. `docs/writing-a-plugin.md` is the way to write one. |
@@ -412,7 +413,8 @@ with source-generated JSON and options binding throughout. It listens on `127.0.
 (`Harness:Listen`). It is a transport over `TheKrystalShip.Harness.Core` (`src/Harness.Core`), which holds
 everything below but the routes, plugin keys, status, the image sweep, the backend watch and the speech and
 image daemons' clients; the core registers with `AddHarnessCore` and references no web framework, so a host
-without HTTP embeds it. The harness holds:
+without HTTP embeds it. Every route a plugin calls answers through `LocalHarness`, the same calls a host makes
+in process, and maps each refusal's code to its status. The harness holds:
 
 - **The loop and the backends.** `TheKrystalShip.Llm`'s streaming loop over its scheduler: one slot per
   profile's prompt family, warm-up on registration and after a backend restart (a timer asks the

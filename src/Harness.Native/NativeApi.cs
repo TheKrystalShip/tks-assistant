@@ -1,0 +1,281 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Llm.Backends.LiteRtLm;
+
+namespace TheKrystalShip.Harness.Native;
+
+/// <summary>
+/// The harness's C interface (<c>docs/native-interface.md</c>): the host gives its engine, opens the harness,
+/// and makes every call of <see cref="LocalHarness"/> through <c>tks_harness_call</c> with a method name and a
+/// JSON request, answered with a JSON reply. Strings are UTF-8 and NUL-terminated; what the harness returns,
+/// the host frees with <c>tks_harness_free</c>.
+/// </summary>
+public static unsafe class NativeApi
+{
+    private static EngineFunctions? _engine;
+    private static ServiceProvider? _services;
+    private static LocalHarness? _harness;
+
+    /// <summary>Gives the host's engine. Called once, before <c>tks_harness_open</c>.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_engine")]
+    public static void SetEngine(EngineFunctions* functions) => _engine = *functions;
+
+    /// <summary>Opens the harness with a <see cref="NativeOpen"/>. Returns null, or an error to free.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_open")]
+    public static byte* Open(byte* openJson)
+    {
+        try
+        {
+            if (_engine is not { } engine)
+                return Utf8("tks_harness_set_engine was not called before tks_harness_open.");
+            var open = JsonSerializer.Deserialize(Text(openJson), NativeJsonContext.Default.NativeOpen)!;
+            _services = NativeCalls.Build(open, engine);
+            _harness = _services.GetRequiredService<LocalHarness>();
+            return null;
+        }
+        catch (Exception e)
+        {
+            Log.Write(Log.Error, e.ToString());
+            return Utf8(e.Message);
+        }
+    }
+
+    /// <summary>One call of the harness: <paramref name="method"/> with its JSON request; answers its JSON reply.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_call")]
+    public static byte* Call(byte* method, byte* requestJson)
+    {
+        var name = Text(method);
+        try
+        {
+            if (_harness is not { } harness)
+                return Utf8(NativeCalls.Refused("not-open", "The harness is not open."));
+            return Utf8(NativeCalls.Dispatch(harness, name, Text(requestJson)).GetAwaiter().GetResult());
+        }
+        catch (Exception e)
+        {
+            Log.Write(Log.Error, $"{name}: {e}");
+            return Utf8(NativeCalls.Refused("native-failed", e.Message));
+        }
+    }
+
+    /// <summary>A chunk of an engine answer, which the host gives while its send runs.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_engine_chunk")]
+    public static void EngineChunk(long send, byte* chunkJson) => NativeEngine.Deliver(send, Text(chunkJson));
+
+    /// <summary>Frees what the harness returned.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_free")]
+    public static void Free(byte* value) => NativeMemory.Free(value);
+
+    private static string Text(byte* value) => Marshal.PtrToStringUTF8((nint)value) ?? string.Empty;
+
+    private static byte* Utf8(string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text + "\0");
+        var native = (byte*)NativeMemory.Alloc((nuint)bytes.Length);
+        bytes.CopyTo(new Span<byte>(native, bytes.Length));
+        return native;
+    }
+}
+
+/// <summary>What the C interface's calls do: build the harness, and answer each method.</summary>
+internal static class NativeCalls
+{
+    private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
+    private static long _nextReader;
+
+    internal static ServiceProvider Build(NativeOpen open, EngineFunctions engine) => Build(open, new NativeEngine(engine));
+
+    internal static ServiceProvider Build(NativeOpen open, ILiteRtLmEngine engine)
+    {
+        Directory.CreateDirectory(open.StateDirectory);
+        var settings = new Dictionary<string, string?>
+        {
+            ["Llm:Provider"] = "LiteRtLm",
+            ["Llm:ContextWindow"] = open.ContextWindow.ToString(CultureInfo.InvariantCulture),
+            ["Conversation:DatabasePath"] = Path.Combine(open.StateDirectory, "harness.db"),
+            ["Harness:PromptsDirectory"] = open.PromptsDirectory,
+        };
+        foreach (var (key, value) in open.Settings ?? [])
+            settings[key] = value;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(new LogProvider()).SetMinimumLevel(LogLevel.Information));
+        services.AddSingleton<IHostApplicationLifetime, Lifetime>();
+        services.AddSingleton(engine);
+        services.AddHarnessCore(configuration);
+        return services.BuildServiceProvider();
+    }
+
+    internal static async Task<string> Dispatch(LocalHarness harness, string method, string json)
+    {
+        var none = CancellationToken.None;
+        switch (method)
+        {
+            case "profiles.register":
+            {
+                var call = Read(json, NativeJsonContext.Default.RegisterProfileCall);
+                var answer = await harness.RegisterProfileAsync(call.Plugin, call.Profile, none);
+                return Reply(new RegisterProfileReply(answer.Value, answer.Refusal), NativeJsonContext.Default.RegisterProfileReply);
+            }
+            case "turns.start":
+            {
+                var call = Read(json, NativeJsonContext.Default.StartTurnCall);
+                var answer = await harness.StartTurnAsync(call.Plugin, call.Request, none);
+                return Reply(new StartTurnReply(answer.Value, answer.Refusal), NativeJsonContext.Default.StartTurnReply);
+            }
+            case "turns.follow":
+            {
+                var call = Read(json, NativeJsonContext.Default.FollowCall);
+                if (harness.Follow(call.Plugin, call.TurnId, call.After) is not { } reader)
+                    return Reply(new FollowReply(null, Refusal(HarnessErrors.TurnUnknown)), NativeJsonContext.Default.FollowReply);
+                var id = Interlocked.Increment(ref _nextReader);
+                Readers[id] = reader;
+                return Reply(new FollowReply(id, null), NativeJsonContext.Default.FollowReply);
+            }
+            case "turns.next":
+            {
+                var call = Read(json, NativeJsonContext.Default.NextCall);
+                if (!Readers.TryGetValue(call.Reader, out var reader))
+                    return Reply(new NextReply(null, false, Refusal(HarnessErrors.TurnUnknown)), NativeJsonContext.Default.NextReply);
+                var read = await reader.NextAsync(TimeSpan.FromMilliseconds(Math.Max(call.WaitMs, 0)), none);
+                return Reply(new NextReply(read.Frames, read.Finished, null), NativeJsonContext.Default.NextReply);
+            }
+            case "turns.close":
+            {
+                if (Readers.TryRemove(Read(json, NativeJsonContext.Default.CloseCall).Reader, out var reader))
+                    reader.Dispose();
+                return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
+            }
+            case "turns.cancel":
+            {
+                var call = Read(json, NativeJsonContext.Default.CancelCall);
+                var refusal = harness.Cancel(call.Plugin, call.TurnId) ? null : Refusal(HarnessErrors.TurnUnknown);
+                return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
+            }
+            case "tools.answer":
+            {
+                var call = Read(json, NativeJsonContext.Default.AnswerToolCall);
+                return Reply(new DoneReply(harness.AnswerTool(call.Plugin, call.TurnId, call.CallId, call.Result)), NativeJsonContext.Default.DoneReply);
+            }
+            case "tools.progress":
+            {
+                var call = Read(json, NativeJsonContext.Default.ProgressCall);
+                return Reply(new DoneReply(harness.ReportProgress(call.Plugin, call.TurnId, call.CallId, call.Text)), NativeJsonContext.Default.DoneReply);
+            }
+            case "tools.ask":
+            {
+                var call = Read(json, NativeJsonContext.Default.AskCall);
+                var answer = await harness.AskAsync(call.Plugin, call.TurnId, call.CallId, call.Ask, none);
+                return Reply(new AskReply(answer.Value, answer.Refusal), NativeJsonContext.Default.AskReply);
+            }
+            case "permissions.reply":
+            {
+                var call = Read(json, NativeJsonContext.Default.ReplyCall);
+                var refusal = await harness.ReplyAsync(call.Plugin, call.Subject, call.TurnId, call.RequestId, call.Reply, none);
+                return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
+            }
+            case "conversations.compact":
+            {
+                var call = Read(json, NativeJsonContext.Default.CompactCall);
+                var answer = await harness.CompactAsync(call.Plugin, call.Subject, call.ConversationId, call.ProfileHash, none);
+                return Reply(new CompactReply(answer.Value, answer.Refusal), NativeJsonContext.Default.CompactReply);
+            }
+            default:
+                return Reply(new DoneReply(Refusal("unknown-method", $"No method {method}.")), NativeJsonContext.Default.DoneReply);
+        }
+    }
+
+    private static T Read<T>(string json, JsonTypeInfo<T> type) =>
+        JsonSerializer.Deserialize(json, type) ?? throw new JsonException($"The request is not a {typeof(T).Name}.");
+
+    private static string Reply<T>(T value, JsonTypeInfo<T> type) => JsonSerializer.Serialize(value, type);
+
+    internal static HarnessError Refusal(string code, string? message = null) => new() { Error = code, Message = message };
+
+    /// <summary>A reply that holds nothing but a refusal.</summary>
+    public static string Refused(string code, string message) =>
+        Reply(new DoneReply(Refusal(code, message)), NativeJsonContext.Default.DoneReply);
+
+    private sealed class Lifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+}
+
+/// <summary>The harness's log lines, to Android's log under the tag <c>Harness</c>, or to standard error elsewhere.</summary>
+internal static partial class Log
+{
+    public const int Info = 4;
+    public const int Warn = 5;
+    public const int Error = 6;
+
+    [LibraryImport("log", EntryPoint = "__android_log_write", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int AndroidLog(int priority, string tag, string text);
+
+    private static bool _noAndroidLog;
+
+    public static void Write(int priority, string text)
+    {
+        if (!_noAndroidLog)
+        {
+            try
+            {
+                AndroidLog(priority, "Harness", text);
+                return;
+            }
+            catch (DllNotFoundException)
+            {
+                _noAndroidLog = true;
+            }
+        }
+
+        Console.Error.WriteLine(text);
+    }
+}
+
+internal sealed class LogProvider : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) => new Logger(categoryName[(categoryName.LastIndexOf('.') + 1)..]);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Logger(string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var priority = logLevel switch
+            {
+                LogLevel.Warning => Native.Log.Warn,
+                LogLevel.Error or LogLevel.Critical => Native.Log.Error,
+                _ => Native.Log.Info,
+            };
+            Native.Log.Write(priority, $"{category}: {formatter(state, exception)}{(exception is null ? "" : " " + exception)}");
+        }
+    }
+}

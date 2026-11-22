@@ -109,11 +109,8 @@ internal static class HarnessEndpoints
     private static async Task<IResult> PutProfileAsync(
         string plugin,
         HttpContext http,
-        [FromServices] ProfileRegistry registry,
-        [FromServices] ProfileWarmer warmer,
-        [FromServices] SpeechService speech,
-        [FromServices] EndpointDataSource endpoints,
-        [FromServices] ILogger<ProfileRegistry> logger)
+        [FromServices] LocalHarness harness,
+        [FromServices] EndpointDataSource endpoints)
     {
         if (!string.Equals(plugin, PluginAuthentication.PluginOf(http), StringComparison.Ordinal))
             return Refusal(StatusCodes.Status403Forbidden, HarnessErrors.Forbidden);
@@ -122,109 +119,40 @@ internal static class HarnessEndpoints
         if (profile is null)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a profile.");
 
-        Registration registration;
-        try
-        {
-            registration = registry.Register(plugin, profile, await speech.ProblemsAsync(profile, http.RequestAborted));
-        }
-        catch (AssistantTextUnavailableException ex)
-        {
-            logger.LogError(ex, "Registering the profile of {Plugin} failed: the base prompt is missing", plugin);
-            return Refusal(StatusCodes.Status500InternalServerError, HarnessErrors.PromptUnavailable, ex.Message);
-        }
-
-        if (registration.Problems.Count > 0)
-            return Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.ProfileInvalid, problems: registration.Problems);
-
-        if (registration.Added)
-        {
-            logger.LogInformation("Registered the profile of {Plugin} as {Hash}", plugin, registration.Profile!.Hash);
-            warmer.Warm(registration.Profile);
-        }
-
-        return Results.Json(
-            new ProfileRegistered { Hash = registration.Profile!.Hash, PersonRoutes = PersonRoutes.Of(endpoints) },
-            AgentContractsJsonContext.Default.ProfileRegistered);
+        var registered = await harness.RegisterProfileAsync(plugin, profile, http.RequestAborted);
+        return registered.Refusal is { } refusal
+            ? Refusal(refusal)
+            : Results.Json(
+                new ProfileRegistered { Hash = registered.Value!, PersonRoutes = PersonRoutes.Of(endpoints) },
+                AgentContractsJsonContext.Default.ProfileRegistered);
     }
 
     // ---- turns --------------------------------------------------------------------------------
 
     private static async Task<IResult> PostTurnAsync(
         HttpContext http,
-        [FromServices] ProfileRegistry registry,
-        [FromServices] TurnManager turns,
-        [FromServices] IAttachmentStore attachments,
-        [FromServices] IConversationStore conversations,
-        [FromServices] ILlmImageInput images,
-        [FromServices] TokenCalibration calibration,
+        [FromServices] LocalHarness harness,
         [FromServices] IOptions<HarnessOptions> options)
     {
-        var plugin = PluginAuthentication.PluginOf(http);
         var request = await ReadAsync(http, AgentContractsJsonContext.Default.TurnRequest);
         if (request is null)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a turn request.");
 
-        var problems = Problems(request);
-        if (problems.Count > 0)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
+        var admitted = await harness.AdmitAsync(PluginAuthentication.PluginOf(http), request, http.RequestAborted);
+        if (admitted.Refusal is { } refusal)
+            return Refusal(refusal);
 
-        // A message id already opened is answered from its log, whatever has become of its profile.
-        var turn = turns.FindByMessage(plugin, request.MessageId);
-        if (turn is null)
-        {
-            if (registry.Find(plugin, request.ProfileHash) is not { } profile)
-                return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
-
-            var (attached, refusal) = await AttachmentAdmission.ClaimAsync(
-                plugin, request, attachments, conversations, images, calibration, options.Value.Attachments, http.RequestAborted);
-            if (refusal is not null)
-                return refusal;
-
-            var admission = turns.Admit(plugin, request, profile, attached);
-            if (admission.QueueFull)
-                return Refusal(StatusCodes.Status409Conflict, HarnessErrors.QueueFull);
-            turn = admission.Turn!;
-        }
-
-        await TurnStream.WriteAsync(http, turn, after: 0, options.Value.Heartbeat);
+        await TurnStream.WriteAsync(http, admitted.Value!, after: 0, options.Value.Heartbeat);
         return Results.Empty;
-    }
-
-    private static List<string> Problems(TurnRequest request)
-    {
-        var problems = new List<string>();
-        if (string.IsNullOrWhiteSpace(request.MessageId) || request.MessageId.Length > 200)
-            problems.Add("messageId is required and at most 200 characters");
-        if (string.IsNullOrWhiteSpace(request.ProfileHash))
-            problems.Add("profileHash is required");
-        if (string.IsNullOrWhiteSpace(request.ConversationId) || request.ConversationId.Length > 200)
-            problems.Add("conversationId is required and at most 200 characters");
-        else if (request.ConversationId.Contains('/'))
-            problems.Add("conversationId may not contain '/', because the conversation routes carry it in the path");
-        if (string.IsNullOrWhiteSpace(request.Person?.Subject))
-            problems.Add("person.subject is required");
-        else if (request.Person.Subject.Contains('/'))
-            problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
-        if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 }
-            && request.Attachments is not { Count: > 0 })
-            problems.Add("prompt is required unless answers or attachments are given");
-        problems.AddRange(AnswerText.Problems(request.Answers));
-        if (request.Rules is { Count: > 500 })
-            problems.Add("rules: at most 500");
-        problems.AddRange(PermissionRules.Problems("rules", request.Rules));
-        if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
-            problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
-        return problems;
     }
 
     private static async Task<IResult> GetEventsAsync(
         string turnId,
         HttpContext http,
-        [FromServices] TurnManager turns,
+        [FromServices] LocalHarness harness,
         [FromServices] IOptions<HarnessOptions> options)
     {
-        if (turns.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
+        if (harness.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
             return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
 
         // `after` names the last frame the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
@@ -237,87 +165,40 @@ internal static class HarnessEndpoints
         return Results.Empty;
     }
 
-    private static IResult DeleteTurn(string turnId, HttpContext http, [FromServices] TurnManager turns) =>
-        turns.Cancel(PluginAuthentication.PluginOf(http), turnId)
+    private static IResult DeleteTurn(string turnId, HttpContext http, [FromServices] LocalHarness harness) =>
+        harness.Cancel(PluginAuthentication.PluginOf(http), turnId)
             ? Results.NoContent()
             : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
 
     // ---- tool calls ---------------------------------------------------------------------------
 
     private static async Task<IResult> PostToolResultAsync(
-        string turnId, string callId, HttpContext http, [FromServices] TurnManager turns)
+        string turnId, string callId, HttpContext http, [FromServices] LocalHarness harness)
     {
-        if (turns.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
-            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-
         var post = await ReadAsync(http, AgentContractsJsonContext.Default.ToolResultPost);
         if (post is null)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a tool result.");
+            return harness.Find(PluginAuthentication.PluginOf(http), turnId) is null
+                ? Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown)
+                : Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a tool result.");
 
-        if (PendingProblems(turn, callId, post) is { Count: > 0 } problems)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
-
-        return OutcomeOf(turn.Answer(callId, post));
-    }
-
-    // A change is the answer of a reversible tool; an answer that failed holds none.
-    private static List<string>? PendingProblems(HarnessTurn turn, string callId, ToolResultPost post)
-    {
-        if (post.Pending is not { } pending)
-            return null;
-
-        var problems = new List<string>();
-        if (post.IsError)
-            problems.Add("pending: a result that failed made no change");
-        if (!pending.IsChange)
-            problems.Add($"pending.kind is '{ConfirmationKinds.Change}'");
-        if (turn.ToolOf(callId) is { } tool
-            && turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool)?.Class != ToolClasses.Reversible)
-            problems.Add($"pending: only a reversible tool makes a change, and {tool} is not one");
-        if (string.IsNullOrWhiteSpace(pending.Handle) || pending.Handle.Length > 200)
-            problems.Add("pending.handle is required and at most 200 characters");
-        if (string.IsNullOrWhiteSpace(pending.Verb))
-            problems.Add("pending.verb is required");
-        if (string.IsNullOrWhiteSpace(pending.Subject))
-            problems.Add("pending.subject is required");
-        if (pending.Edits is { Count: > 0 } edits)
-        {
-            foreach (var edit in edits)
-            {
-                if (string.IsNullOrWhiteSpace(edit.Path) || edit.Path.Length > 512)
-                    problems.Add("pending.edits[].path is required and at most 512 characters");
-                if ((edit.Before?.Length ?? 0) > Agent.Contracts.ChangeEdit.MaxText || (edit.After?.Length ?? 0) > Agent.Contracts.ChangeEdit.MaxText)
-                    problems.Add($"pending.edits[].before and .after are at most {Agent.Contracts.ChangeEdit.MaxText} characters");
-                if (edit.StartLine is < 1)
-                    problems.Add("pending.edits[].startLine is at least 1");
-            }
-        }
-        return problems;
+        return NoContentOr(harness.AnswerTool(PluginAuthentication.PluginOf(http), turnId, callId, post));
     }
 
     private static async Task<IResult> PostToolProgressAsync(
-        string turnId, string callId, HttpContext http, [FromServices] TurnManager turns)
+        string turnId, string callId, HttpContext http, [FromServices] LocalHarness harness)
     {
-        if (turns.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
-            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-
         var post = await ReadAsync(http, AgentContractsJsonContext.Default.ToolProgressPost);
         if (post is null)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a progress report.");
+            return harness.Find(PluginAuthentication.PluginOf(http), turnId) is null
+                ? Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown)
+                : Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a progress report.");
 
-        return OutcomeOf(turn.Progress(callId, post.Text));
+        return NoContentOr(harness.ReportProgress(PluginAuthentication.PluginOf(http), turnId, callId, post.Text));
     }
 
-    private static IResult OutcomeOf(CallOutcome outcome) => outcome switch
-    {
-        CallOutcome.Accepted => Results.NoContent(),
-        CallOutcome.Unknown => Refusal(StatusCodes.Status404NotFound, HarnessErrors.CallUnknown),
-        _ => Refusal(StatusCodes.Status409Conflict, HarnessErrors.CallClosed),
-    };
-
-    private static IResult GetPending(string turnId, HttpContext http, [FromServices] TurnManager turns) =>
-        turns.Find(PluginAuthentication.PluginOf(http), turnId) is { } turn
-            ? Results.Json(turn.Pending(), AgentContractsJsonContext.Default.PendingToolCalls)
+    private static IResult GetPending(string turnId, HttpContext http, [FromServices] LocalHarness harness) =>
+        harness.Pending(PluginAuthentication.PluginOf(http), turnId) is { } pending
+            ? Results.Json(pending, AgentContractsJsonContext.Default.PendingToolCalls)
             : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
 
     // ---- completion ---------------------------------------------------------------------------
@@ -413,6 +294,26 @@ internal static class HarnessEndpoints
                 return false;
         return true;
     }
+
+    /// <summary>A refusal of the core's, with the status its code is answered with.</summary>
+    internal static IResult Refusal(HarnessError refusal) =>
+        Results.Json(refusal, AgentContractsJsonContext.Default.HarnessError, statusCode: StatusOf(refusal.Error));
+
+    /// <summary>204 for an answer that holds nothing, or the refusal it holds.</summary>
+    internal static IResult NoContentOr(HarnessError? refusal) => refusal is null ? Results.NoContent() : Refusal(refusal);
+
+    internal static int StatusOf(string code) => code switch
+    {
+        HarnessErrors.Unauthorized => StatusCodes.Status401Unauthorized,
+        HarnessErrors.Forbidden => StatusCodes.Status403Forbidden,
+        HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown or HarnessErrors.PermissionUnknown or HarnessErrors.NotFound
+            => StatusCodes.Status404NotFound,
+        HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
+            => StatusCodes.Status409Conflict,
+        HarnessErrors.PromptUnavailable => StatusCodes.Status500InternalServerError,
+        HarnessErrors.BackendUnavailable => StatusCodes.Status503ServiceUnavailable,
+        _ => StatusCodes.Status400BadRequest,
+    };
 
     internal static IResult Refusal(int status, string error, string? message = null, IReadOnlyList<string>? problems = null) =>
         Results.Json(

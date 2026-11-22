@@ -13,7 +13,7 @@
 # <Version> in src/Harness/TheKrystalShip.Harness.csproj, which the release workflow checks.
 
 pkgname=tks-assistant
-pkgver=2.2.1
+pkgver=2.3.0
 pkgrel=1
 pkgdesc="TheKrystalShip assistant harness — the one assistant service every product plugs into"
 arch=('x86_64')

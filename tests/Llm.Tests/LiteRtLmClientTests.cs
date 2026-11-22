@@ -29,7 +29,7 @@ public sealed class LiteRtLmClientTests
     private static readonly LlmToolDefinition Torch = LlmToolDefinition.Create(new Tool("set_flashlight"), "Turns the light on or off.");
 
     private static LiteRtLmClient Client(ScriptedEngine engine) =>
-        new(engine, new FixedWindow(8192), NullLogger<LiteRtLmClient>.Instance);
+        new(engine, new FixedWindow(8192), Options.Create(new SchedulerOptions()), NullLogger<LiteRtLmClient>.Instance);
 
     private static LlmToolCall Call(string tool, string arguments, string id = "call_1") =>
         new(new Tool(tool), ToolArguments.Parse(arguments), id);
@@ -127,6 +127,24 @@ public sealed class LiteRtLmClientTests
         text.Should().Be("It is off.");
         engine.Opens.Should().ContainSingle();
         engine.Sent[^1].Should().BeEquivalentTo(new LiteRtLmMessage(LiteRtLmMessage.User, "is it on?"));
+    }
+
+    [Fact]
+    public async Task AWarmUp_OpensTheConversation_AndSendsNothing_SoTheFirstTurnContinuesIt()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Hello."));
+        var client = Client(engine);
+
+        var warmed = await client.ChatAsync(
+            [LlmMessage.System("S"), LlmMessage.User(new SchedulerOptions().WarmupMessage)], [Timer], new LlmRequestOptions { MaxTokens = 1 });
+        warmed.IsSuccess.Should().BeTrue();
+        engine.Opens.Should().ContainSingle();
+        engine.Sent.Should().BeEmpty();
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("hi")]);
+        engine.Opens.Should().ContainSingle();
+        client.Continued.Should().Be(1);
+        engine.Sent.Should().ContainSingle().Which.Text.Should().Be("hi");
     }
 
     [Fact]

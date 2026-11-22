@@ -397,30 +397,17 @@ internal static class ConversationEndpoints
         string subject,
         string id,
         HttpContext http,
-        [FromServices] ProfileRegistry registry,
-        [FromServices] IConversationCompactor compactor,
-        [FromServices] PersonEvents events)
+        [FromServices] LocalHarness harness)
     {
         if (Blank(subject))
             return NoSubject();
 
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.CompactRequest);
-        if (request is null || string.IsNullOrWhiteSpace(request.ProfileHash))
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "profileHash is required.");
-
-        var plugin = PluginAuthentication.PluginOf(http);
-        if (registry.Find(plugin, request.ProfileHash) is not { } profile)
-            return HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
-
-        var result = await compactor.CompactAsync(plugin, ConversationKeys.Of(subject, id), profile.Family, http.RequestAborted);
-        if (result.IsFailure)
-            return HarnessEndpoints.Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.BackendUnavailable, result.Error);
-
-        if (result.Value!.Compacted)
-            events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Compacted });
-
-        return Results.Json(ResultOf(result.Value!), AgentContractsJsonContext.Default.CompactionResult);
+        var compacted = await harness.CompactAsync(
+            PluginAuthentication.PluginOf(http), subject, id, request?.ProfileHash ?? "", http.RequestAborted);
+        return compacted.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(compacted.Value!, AgentContractsJsonContext.Default.CompactionResult);
     }
 
     private static bool Blank(string value) => string.IsNullOrWhiteSpace(value);
