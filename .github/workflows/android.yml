@@ -1,0 +1,73 @@
+name: Android harness
+
+# A harness-native-v* tag publishes the harness for an Android app's own process: libtksharness.so with
+# the SQLite and OpenSSL it opens, and the base prompts (docs/native-interface.md), as one archive
+# attached to the tag's release. An app's build fetches it by that version and checks its hash.
+on:
+  push:
+    tags: ['harness-native-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+env:
+  NDK: '29.0.14206865'
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The tag is the version the csproj declares; shipping a mismatch would publish an archive whose
+      # name disagrees with what it contains.
+      - name: Verify the tag matches the native library's version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          declared="$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' src/Harness.Native/TheKrystalShip.Harness.Native.csproj | head -1)"
+          tag="${GITHUB_REF_NAME#harness-native-v}"
+          if [ "$tag" != "$declared" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} but src/Harness.Native declares ${declared}"
+            exit 1
+          fi
+          echo "VERSION=${declared}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Authenticate the package feed
+        run: |
+          dotnet nuget update source github \
+            --username ci \
+            --password "${{ secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text \
+            --configfile nuget.config
+
+      - name: Install the NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${NDK}" >/dev/null
+
+      - name: Test
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1'
+        run: dotnet test tests/Harness.Native.Tests -c Release --nologo
+
+      - name: Build
+        env:
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK }}
+        run: scripts/build-android.sh --out out/arm64-v8a --prompts out/prompts
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="tks-harness-android-arm64-${VERSION}.tar.gz"
+          tar -czf "$archive" -C out arm64-v8a prompts
+          sha256sum "$archive" | tee "$archive.sha256"
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+                 --title "Harness for Android ${VERSION}" \
+                 --notes "libtksharness.so, SQLite and OpenSSL for arm64-v8a, and the base prompts (docs/native-interface.md)."
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "$archive" "$archive.sha256"

@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.4.0, TheKrystalShip.Harness.Native 1.1.0
+
+- **Gemma 4 E2B has a base prompt of its own**, `prompts/base.gemma-e2b.md`, picked by an `e2b` rule ahead of
+  `gemma`: the short prompt Pocket measured best on that model, where `base.gemma.md`'s rules cost it cases.
+- **A person's attachments, memory and saved approvals through `LocalHarness`**: an upload, listing, writing
+  and forgetting a memory, listing and withdrawing approvals. Their routes answer through it.
+- **The native interface** takes those calls (`attachments.upload`, `memories.*`, `approvals.*`). On Android it
+  checks TLS certificates against the system's roots, so web search and page fetch reach the network, and it
+  offers no image tools. `scripts/build-android.sh` builds OpenSSL with the NDK and copies the base prompts
+  out; a `harness-native-v*` tag attaches the libraries and prompts to its release as one archive with its
+  SHA-256 (`.github/workflows/android.yml`).
+
 ## TheKrystalShip.Harness 2.3.0, TheKrystalShip.Harness.Native 1.0.0, TheKrystalShip.Llm 9.2.0, TheKrystalShip.Agent.Contracts 2.0.1
 
 - **The harness in an app's own process.** `TheKrystalShip.Harness.Native` (`src/Harness.Native`) is

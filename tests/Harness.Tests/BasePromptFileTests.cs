@@ -68,6 +68,30 @@ public partial class BasePromptFileTests
         Read("base.default.md").Should().NotContain("Call the tool now");
     }
 
+    [Fact]
+    public void The_phone_variant_is_the_short_prompt_Gemma_4_E2B_was_measured_on()
+    {
+        var e2b = Read("base.gemma-e2b.md");
+        e2b.Should().Contain("on the person's phone").And.Contain("call the tool").And.Contain("remember");
+        e2b.Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().HaveCountLessThan(10, "a small model stops calling tools when its instruction runs long");
+        e2b.Should().NotMatchRegex(@"\p{So}");
+        DigitsInPrompt().IsMatch(e2b).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("gemma-4-E2B-it.litertlm", "base.gemma-e2b.md")]
+    [InlineData("gemma4:12b", "base.gemma.md")]
+    [InlineData("qwen3:8b", "base.default.md")]
+    public void A_model_takes_the_base_prompt_of_the_first_rule_its_name_matches(string model, string file)
+    {
+        var composer = new Prompts.PromptComposer(
+            Microsoft.Extensions.Options.Options.Create(new HarnessOptions()),
+            Microsoft.Extensions.Options.Options.Create(new Llm.Backends.LlmBackendOptions()),
+            null!,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Prompts.PromptComposer>.Instance);
+        composer.BasePromptFileFor(model).Should().Be(file);
+    }
+
     [GeneratedRegex(@"\b\d{2,}\b")]
     private static partial Regex DigitsInPrompt();
 }

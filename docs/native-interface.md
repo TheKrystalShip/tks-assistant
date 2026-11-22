@@ -2,9 +2,12 @@
 
 `libtksharness.so` (`src/Harness.Native`) is the harness for an app's own process: `TheKrystalShip.Harness.Core`
 behind a C interface, compiled ahead of time. `scripts/build-android.sh` builds it for Android
-(`linux-bionic-arm64`) with the SQLite library its conversation store opens. It carries no web framework and no
-OpenSSL: content hashes are managed SHA-256 (`src/Shared/Sha256.cs`), and nothing it runs speaks TLS unless a
-host turns on the web search or page fetch tools.
+(`linux-bionic-arm64`) with the SQLite library its conversation store opens and the OpenSSL its TLS uses (web
+search, page fetch), and copies out the base prompts. A `harness-native-v*` tag publishes the four libraries and
+the prompts as `tks-harness-android-arm64-<version>.tar.gz` on the tag's release, with its SHA-256 beside it
+(`.github/workflows/android.yml`). It carries no web framework; content hashes are managed SHA-256
+(`src/Shared/Sha256.cs`). On Android it checks certificates against the system's roots
+(`/system/etc/security/cacerts`), and it draws no pictures: the image tools are never offered.
 
 The calls are the plugin protocol's (`docs/harness-protocol.md`) made in process: the same contract types
 (`TheKrystalShip.Agent.Contracts`), the same frames, the same refusal codes (`HarnessErrors`). Everything a
@@ -46,6 +49,12 @@ request could not be read.
 | `tools.ask` | `{ plugin, turnId, callId, ask: PermissionAskPost }` | `{ decision: PermissionDecision }` | `POST …/tools/{callId}/permission` |
 | `permissions.reply` | `{ plugin, subject, turnId, requestId, reply: PermissionReplyPost }` | `{}` | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` |
 | `conversations.compact` | `{ plugin, subject, conversationId, profileHash }` | `{ compaction: CompactionResult }` | `POST /people/{subject}/conversations/{id}/compact` |
+| `attachments.upload` | `{ plugin, subject, name?, bytes }` (`bytes` base64) | `{ attachment: AttachmentInfo }` | `POST /people/{subject}/attachments?name=` |
+| `memories.list` | `{ subject }` | `{ memories: MemoryList }` | `GET /people/{subject}/memories` |
+| `memories.write` | `{ plugin, subject, key, write: MemoryWrite }` | `{ memory: MemoryEntry }` | `PUT /people/{subject}/memories/{key}` |
+| `memories.forget` | `{ subject, key }` | `{}` | `DELETE /people/{subject}/memories/{key}` |
+| `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
+| `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
 
 **A reader is a listener.** While a turn has a reader open it counts as followed, as it counts an open stream,
 and a turn left with none is cancelled once the disconnect grace passes. `turns.next` answers every frame after

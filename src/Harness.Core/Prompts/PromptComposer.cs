@@ -38,8 +38,11 @@ public sealed record ComposedPrompt(
 /// </remarks>
 public sealed class PromptComposer
 {
+    // The first rule whose match the model's name contains decides. Gemma 4 E2B, the model a phone runs, has
+    // a prompt of its own: the rules of base.gemma.md cost it suite cases its own short prompt passes.
     private static readonly IReadOnlyList<BasePromptRule> BuiltInTable =
     [
+        new BasePromptRule { Match = "e2b", File = "base.gemma-e2b.md" },
         new BasePromptRule { Match = "gemma", File = "base.gemma.md" },
     ];
 

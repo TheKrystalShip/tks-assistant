@@ -74,29 +74,11 @@ internal static class PermissionEndpoints
             await harness.ReplyAsync(PluginAuthentication.PluginOf(http), subject, turnId, requestId, post, http.RequestAborted));
     }
 
-    private static async Task<IResult> ListAsync(
-        string subject, HttpContext http, [FromServices] IApprovalStore approvals, [FromServices] Profiles.ProfileRegistry profiles)
-    {
-        var plugin = PluginAuthentication.PluginOf(http);
-        var saved = await approvals.ListAsync(plugin, subject, http.RequestAborted);
-        return Results.Json(
-            new PermissionList
-            {
-                Rules = profiles.Current(plugin)?.Profile.Permissions ?? [],
-                Approvals =
-                [
-                    .. saved.Select(a => new SavedApproval
-                    {
-                        Id = a.Id, Permission = a.Permission, Pattern = a.Pattern, Title = a.Title, CreatedAt = a.CreatedAt,
-                    }),
-                ],
-            },
+    private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.ListApprovalsAsync(PluginAuthentication.PluginOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.PermissionList);
-    }
 
-    private static async Task<IResult> RemoveAsync(
-        string subject, string id, HttpContext http, [FromServices] IApprovalStore approvals) =>
-        await approvals.RemoveAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted)
-            ? Results.NoContent()
-            : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound);
+    private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
+        HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted));
 }

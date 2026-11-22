@@ -146,6 +146,47 @@ public sealed class NativeCallTests : IDisposable
             .Error!.Error.Should().Be(HarnessErrors.ProfileUnknown);
     }
 
+    [Fact]
+    public async Task APersonsMemory_IsWritten_Listed_AndForgotten()
+    {
+        var written = Read(
+            await CallAsync("memories.write", new WriteMemoryCall(Plugin, "owner", "colour", new MemoryWrite { Summary = "Likes green." }), NativeJsonContext.Default.WriteMemoryCall),
+            NativeJsonContext.Default.MemoryReply);
+        written.Error.Should().BeNull();
+        written.Memory!.Source.Should().Be("person");
+
+        var listed = Read(await CallAsync("memories.list", new MemoriesCall("owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply);
+        listed.Memories!.Memories.Should().ContainSingle(m => m.Key == "colour" && m.Summary == "Likes green.");
+
+        await CallAsync("memories.forget", new ForgetMemoryCall("owner", "colour"), NativeJsonContext.Default.ForgetMemoryCall);
+        Read(await CallAsync("memories.list", new MemoriesCall("owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply)
+            .Memories!.Memories.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AnAttachedFile_IsTaken_AndAPictureTheModelCannotRead_IsRefused()
+    {
+        var text = Read(
+            await CallAsync("attachments.upload", new UploadCall(Plugin, "owner", "notes.txt", "Buy milk."u8.ToArray()), NativeJsonContext.Default.UploadCall),
+            NativeJsonContext.Default.UploadReply);
+        text.Error.Should().BeNull();
+        text.Attachment!.Kind.Should().Be("text");
+
+        // The scripted engine reads no pictures; a PNG's first bytes make one.
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0];
+        Read(await CallAsync("attachments.upload", new UploadCall(Plugin, "owner", "p.png", png), NativeJsonContext.Default.UploadCall), NativeJsonContext.Default.UploadReply)
+            .Error!.Error.Should().Be(HarnessErrors.AttachmentRefused);
+    }
+
+    [Fact]
+    public async Task APersonsSavedApprovals_AreListed_AndAnUnknownOne_IsNotFoundToRemove()
+    {
+        Read(await CallAsync("approvals.list", new ApprovalsCall(Plugin, "owner"), NativeJsonContext.Default.ApprovalsCall), NativeJsonContext.Default.ApprovalsReply)
+            .Permissions!.Approvals.Should().BeEmpty();
+        Read(await CallAsync("approvals.remove", new RemoveApprovalCall(Plugin, "owner", "nope"), NativeJsonContext.Default.RemoveApprovalCall), NativeJsonContext.Default.DoneReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
     private sealed class ScriptedEngine : ILiteRtLmEngine
     {
         public Queue<LiteRtLmChunk[]> Answers { get; } = new();

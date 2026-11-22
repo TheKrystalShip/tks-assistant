@@ -91,6 +91,8 @@ public static unsafe class NativeApi
 /// <summary>What the C interface's calls do: build the harness, and answer each method.</summary>
 internal static class NativeCalls
 {
+    private const string AndroidRoots = "/system/etc/security/cacerts";
+
     private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
     private static long _nextReader;
 
@@ -99,9 +101,16 @@ internal static class NativeCalls
     internal static ServiceProvider Build(NativeOpen open, ILiteRtLmEngine engine)
     {
         Directory.CreateDirectory(open.StateDirectory);
+        // TLS (web search, page fetch) checks certificates against the system's roots. Android keeps them as
+        // PEM files in one directory, which OpenSSL reads when it is named.
+        if (Directory.Exists(AndroidRoots) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SSL_CERT_DIR")))
+            Environment.SetEnvironmentVariable("SSL_CERT_DIR", AndroidRoots);
+
         var settings = new Dictionary<string, string?>
         {
             ["Llm:Provider"] = "LiteRtLm",
+            // A phone draws no pictures: no image daemon, and the image tools are never offered.
+            ["Images:Enabled"] = "false",
             ["Llm:ContextWindow"] = open.ContextWindow.ToString(CultureInfo.InvariantCulture),
             ["Conversation:DatabasePath"] = Path.Combine(open.StateDirectory, "harness.db"),
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
@@ -191,6 +200,38 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.CompactCall);
                 var answer = await harness.CompactAsync(call.Plugin, call.Subject, call.ConversationId, call.ProfileHash, none);
                 return Reply(new CompactReply(answer.Value, answer.Refusal), NativeJsonContext.Default.CompactReply);
+            }
+            case "attachments.upload":
+            {
+                var call = Read(json, NativeJsonContext.Default.UploadCall);
+                var answer = await harness.UploadAttachmentAsync(call.Plugin, call.Subject, call.Name, call.Bytes, none);
+                return Reply(new UploadReply(answer.Value, answer.Refusal), NativeJsonContext.Default.UploadReply);
+            }
+            case "memories.list":
+            {
+                var answer = await harness.ListMemoriesAsync(Read(json, NativeJsonContext.Default.MemoriesCall).Subject, none);
+                return Reply(new MemoriesReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MemoriesReply);
+            }
+            case "memories.write":
+            {
+                var call = Read(json, NativeJsonContext.Default.WriteMemoryCall);
+                var answer = await harness.WriteMemoryAsync(call.Plugin, call.Subject, call.Key, call.Write, none);
+                return Reply(new MemoryReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MemoryReply);
+            }
+            case "memories.forget":
+            {
+                var call = Read(json, NativeJsonContext.Default.ForgetMemoryCall);
+                return Reply(new DoneReply(await harness.ForgetMemoryAsync(call.Subject, call.Key, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "approvals.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.ApprovalsCall);
+                return Reply(new ApprovalsReply(await harness.ListApprovalsAsync(call.Plugin, call.Subject, none), null), NativeJsonContext.Default.ApprovalsReply);
+            }
+            case "approvals.remove":
+            {
+                var call = Read(json, NativeJsonContext.Default.RemoveApprovalCall);
+                return Reply(new DoneReply(await harness.RemoveApprovalAsync(call.Plugin, call.Subject, call.Id, none)), NativeJsonContext.Default.DoneReply);
             }
             default:
                 return Reply(new DoneReply(Refusal("unknown-method", $"No method {method}.")), NativeJsonContext.Default.DoneReply);

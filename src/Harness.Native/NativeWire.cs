@@ -54,6 +54,26 @@ public sealed record CompactCall(string Plugin, string Subject, string Conversat
 
 public sealed record CompactReply(CompactionResult? Compaction, HarnessError? Error);
 
+public sealed record UploadCall(string Plugin, string Subject, string? Name, byte[] Bytes);
+
+public sealed record UploadReply(AttachmentInfo? Attachment, HarnessError? Error);
+
+public sealed record MemoriesCall(string Subject);
+
+public sealed record MemoriesReply(MemoryList? Memories, HarnessError? Error);
+
+public sealed record WriteMemoryCall(string Plugin, string Subject, string Key, MemoryWrite Write);
+
+public sealed record MemoryReply(MemoryEntry? Memory, HarnessError? Error);
+
+public sealed record ForgetMemoryCall(string Subject, string Key);
+
+public sealed record ApprovalsCall(string Plugin, string Subject);
+
+public sealed record ApprovalsReply(PermissionList? Permissions, HarnessError? Error);
+
+public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
+
 /// <summary>The reply of a method that answers nothing but whether it was refused.</summary>
 public sealed record DoneReply(HarnessError? Error);
 
@@ -79,5 +99,15 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ReplyCall))]
 [JsonSerializable(typeof(CompactCall))]
 [JsonSerializable(typeof(CompactReply))]
+[JsonSerializable(typeof(UploadCall))]
+[JsonSerializable(typeof(UploadReply))]
+[JsonSerializable(typeof(MemoriesCall))]
+[JsonSerializable(typeof(MemoriesReply))]
+[JsonSerializable(typeof(WriteMemoryCall))]
+[JsonSerializable(typeof(MemoryReply))]
+[JsonSerializable(typeof(ForgetMemoryCall))]
+[JsonSerializable(typeof(ApprovalsCall))]
+[JsonSerializable(typeof(ApprovalsReply))]
+[JsonSerializable(typeof(RemoveApprovalCall))]
 [JsonSerializable(typeof(DoneReply))]
 internal sealed partial class NativeJsonContext : JsonSerializerContext;

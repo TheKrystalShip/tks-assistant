@@ -71,6 +71,9 @@ public static class HarnessCoreServices
             sp.GetRequiredService<TokenCalibration>(),
             sp.GetRequiredService<IConversationCompactor>(),
             sp.GetRequiredService<PersonEvents>(),
+            sp.GetRequiredService<IMemoryStore>(),
+            sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(),
+            sp.GetRequiredService<IApprovalStore>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<ILogger<LocalHarness>>()));
         return services;

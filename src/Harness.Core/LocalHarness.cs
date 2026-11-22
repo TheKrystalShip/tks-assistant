@@ -10,7 +10,9 @@ using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
+using TurnAttachment = TheKrystalShip.Llm.Models.TurnAttachment;
 
 namespace TheKrystalShip.Harness;
 
@@ -35,13 +37,17 @@ public sealed class LocalHarness
     private readonly TokenCalibration _calibration;
     private readonly IConversationCompactor _compactor;
     private readonly PersonEvents _events;
+    private readonly IMemoryStore _memories;
+    private readonly MemoryOptions _memoryLimits;
+    private readonly IApprovalStore _approvals;
     private readonly HarnessOptions _options;
     private readonly ILogger<LocalHarness> _logger;
 
     internal LocalHarness(
         ProfileRegistry registry, ProfileWarmer warmer, SpeechService speech, TurnManager turns,
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
-        IConversationCompactor compactor, PersonEvents events, IOptions<HarnessOptions> options, ILogger<LocalHarness> logger)
+        IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
+        IApprovalStore approvals, IOptions<HarnessOptions> options, ILogger<LocalHarness> logger)
     {
         _registry = registry;
         _warmer = warmer;
@@ -53,6 +59,9 @@ public sealed class LocalHarness
         _calibration = calibration;
         _compactor = compactor;
         _events = events;
+        _memories = memories;
+        _memoryLimits = memoryLimits.Value;
+        _approvals = approvals;
         _options = options.Value;
         _logger = logger;
     }
@@ -203,6 +212,123 @@ public sealed class LocalHarness
 
         return Answer<CompactionResult>.Of(ConversationShapes.ResultOf(result.Value!));
     }
+
+    // ---- attachments --------------------------------------------------------------------------
+
+    /// <summary>Takes a file a person attaches, for a turn of theirs to name; answers what it was taken as.</summary>
+    public async Task<Answer<AttachmentInfo>> UploadAttachmentAsync(
+        string plugin, string subject, string? name, byte[] bytes, CancellationToken cancellationToken)
+    {
+        var limits = _options.Attachments;
+        var (taken, refusal) = AttachmentIntake.Take(bytes, name, limits, chars => _calibration.Tokens(null, chars));
+        if (taken is null)
+            return Answer<AttachmentInfo>.Refused(HarnessErrors.AttachmentRefused, refusal);
+        if (taken.Kind == TurnAttachment.Image && !(await _images.GetAsync(cancellationToken)).Accepted)
+            return Answer<AttachmentInfo>.Refused(HarnessErrors.AttachmentRefused, "The assistant cannot read pictures.");
+
+        // An upload no turn named is kept only for a while; sweeping when another arrives keeps it so.
+        await _attachments.RemoveUnusedAsync(DateTimeOffset.UtcNow - limits.UnusedRetention, cancellationToken);
+        var attachment = new TurnAttachment
+        {
+            Id = "a_" + Guid.NewGuid().ToString("N"),
+            Kind = taken.Kind,
+            Name = taken.Name,
+            MimeType = taken.MimeType,
+            Size = taken.Bytes.Length,
+        };
+        await _attachments.SaveAsync(plugin, ConversationKeys.ScopeOf(subject), attachment, taken.Bytes, cancellationToken);
+        return Answer<AttachmentInfo>.Of(ConversationShapes.AttachmentInfoOf(attachment));
+    }
+
+    // ---- memory -------------------------------------------------------------------------------
+
+    /// <summary>What the person's memory holds.</summary>
+    public async Task<Answer<MemoryList>> ListMemoriesAsync(string subject, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<MemoryList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        var standing = await _memories.ListAsync(subject, cancellationToken);
+        return Answer<MemoryList>.Of(new MemoryList { Memories = [.. standing.Select(MemoryEntryOf)] });
+    }
+
+    /// <summary>
+    /// Writes a memory the person entered or corrected under <paramref name="key"/>, which a listing's key
+    /// rewrites rather than duplicates. Once a person has written a memory it is theirs.
+    /// </summary>
+    public async Task<Answer<MemoryEntry>> WriteMemoryAsync(
+        string plugin, string subject, string key, MemoryWrite write, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (MemoryKey.Sanitize(key) is not { } sanitized)
+            return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory needs a name made of letters and numbers.");
+
+        var summary = write.Summary?.Trim();
+        if (string.IsNullOrWhiteSpace(summary))
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.BadRequest, "A memory needs a summary: the one line the assistant reads back. State the fact itself, not that a note exists.");
+        if (summary.Length > _memoryLimits.MaxSummaryLength)
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.BadRequest,
+                $"That summary is {summary.Length} characters and the limit is {_memoryLimits.MaxSummaryLength}. "
+                + "Shorten it to the fact itself and put the detail in the body.");
+        var body = write.Body?.Trim() ?? "";
+        if (body.Length > _memoryLimits.MaxBodyLength)
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.BadRequest, $"That body is {body.Length} characters and the limit is {_memoryLimits.MaxBodyLength}. Keep what matters and drop the rest.");
+
+        var record = new Llm.Models.MemoryRecord(sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null, plugin);
+        // A refusal is only ever a new memory past the cap; a rewrite goes through at the cap.
+        if (!await _memories.WriteAsync(subject, record, cancellationToken))
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.MemoryFull,
+                $"This person already has {_memoryLimits.MaxPerOwner} memories, which is the limit. "
+                + "Forget one that no longer matters, then write this one again.");
+        return Answer<MemoryEntry>.Of(MemoryEntryOf(record));
+    }
+
+    /// <summary>Forgets a memory; forgetting what is already forgotten is the state asked for.</summary>
+    public async Task<HarnessError?> ForgetMemoryAsync(string subject, string key, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Error(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (MemoryKey.Sanitize(key) is { } sanitized)
+            await _memories.ForgetAsync(subject, sanitized, cancellationToken);
+        return null;
+    }
+
+    internal static MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory) => new()
+    {
+        Key = memory.Key,
+        Summary = memory.Summary,
+        Body = memory.Body,
+        WrittenAt = memory.WrittenAt,
+        Source = memory.Origin is null ? "person" : "conversation",
+        Plugin = memory.Plugin,
+    };
+
+    // ---- saved approvals ----------------------------------------------------------------------
+
+    /// <summary>The rules a person's turns run under: the profile's, and what the person approved with <c>always</c>.</summary>
+    public async Task<PermissionList> ListApprovalsAsync(string plugin, string subject, CancellationToken cancellationToken)
+    {
+        var saved = await _approvals.ListAsync(plugin, subject, cancellationToken);
+        return new PermissionList
+        {
+            Rules = _registry.Current(plugin)?.Profile.Permissions ?? [],
+            Approvals =
+            [
+                .. saved.Select(a => new SavedApproval
+                {
+                    Id = a.Id, Permission = a.Permission, Pattern = a.Pattern, Title = a.Title, CreatedAt = a.CreatedAt,
+                }),
+            ],
+        };
+    }
+
+    /// <summary>Withdraws one of the person's saved approvals.</summary>
+    public async Task<HarnessError?> RemoveApprovalAsync(string plugin, string subject, string id, CancellationToken cancellationToken) =>
+        await _approvals.RemoveAsync(plugin, subject, id, cancellationToken) ? null : Error(HarnessErrors.NotFound);
 
     // ---- checks -------------------------------------------------------------------------------
 

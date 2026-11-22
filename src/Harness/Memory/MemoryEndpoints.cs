@@ -55,15 +55,12 @@ internal static class MemoryEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
     }
 
-    private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] IMemoryStore memories)
+    private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
     {
-        if (string.IsNullOrWhiteSpace(subject))
-            return NoSubject();
-
-        var standing = await memories.ListAsync(subject, http.RequestAborted);
-        return Results.Json(
-            new MemoryList { Memories = [.. standing.Select(EntryOf)] },
-            AgentContractsJsonContext.Default.MemoryList);
+        var listed = await harness.ListMemoriesAsync(subject, http.RequestAborted);
+        return listed.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(listed.Value!, AgentContractsJsonContext.Default.MemoryList);
     }
 
     private static IResult GetLimits([FromServices] IOptions<MemoryOptions> options) =>
@@ -78,76 +75,22 @@ internal static class MemoryEndpoints
 
     // Create and correct are one call because that is what the store does: a memory is revised by
     // rewriting its key.
-    private static async Task<IResult> PutAsync(
-        string subject,
-        string key,
-        HttpContext http,
-        [FromServices] IMemoryStore memories,
-        [FromServices] IOptions<MemoryOptions> options)
+    private static async Task<IResult> PutAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness)
     {
-        if (string.IsNullOrWhiteSpace(subject))
-            return NoSubject();
-
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.MemoryWrite);
         if (request is null)
             return Bad("The body is not a memory.");
 
-        // Sanitised as the tool sanitises what the model writes, and idempotently, so a key read out of a
-        // listing rewrites the row it was shown rather than filing a near-duplicate.
-        if (MemoryKey.Sanitize(key) is not { } sanitized)
-            return Bad("A memory needs a name made of letters and numbers.");
-
-        var limits = options.Value;
-        var summary = request.Summary?.Trim();
-        if (string.IsNullOrWhiteSpace(summary))
-            return Bad("A memory needs a summary: the one line the assistant reads back. State the fact itself, not that a note exists.");
-        if (summary.Length > limits.MaxSummaryLength)
-            return Bad(
-                $"That summary is {summary.Length} characters and the limit is {limits.MaxSummaryLength}. "
-                + "Shorten it to the fact itself and put the detail in the body.");
-
-        var body = request.Body?.Trim() ?? "";
-        if (body.Length > limits.MaxBodyLength)
-            return Bad($"That body is {body.Length} characters and the limit is {limits.MaxBodyLength}. Keep what matters and drop the rest.");
-
-        // Origin null is what the record reserves for a memory a person entered themselves. It applies to
-        // a correction too: once somebody has rewritten the sentence it is theirs.
-        var record = new MemoryRecord(
-            sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null, PluginAuthentication.PluginOf(http));
-
-        // A refusal here is only ever "a new memory past the cap"; the store lets a rewrite through at the
-        // cap so a full person can still correct one that is wrong.
-        if (!await memories.WriteAsync(subject, record, http.RequestAborted))
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status409Conflict,
-                HarnessErrors.MemoryFull,
-                $"This person already has {limits.MaxPerOwner} memories, which is the limit. "
-                + "Forget one that no longer matters, then write this one again.");
-
-        return Results.Json(EntryOf(record), AgentContractsJsonContext.Default.MemoryEntry);
+        var written = await harness.WriteMemoryAsync(PluginAuthentication.PluginOf(http), subject, key, request, http.RequestAborted);
+        return written.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(written.Value!, AgentContractsJsonContext.Default.MemoryEntry);
     }
 
-    // Forgetting what is already forgotten is the state the caller asked for, not an error.
-    private static async Task<IResult> DeleteAsync(
-        string subject, string key, HttpContext http, [FromServices] IMemoryStore memories)
-    {
-        if (string.IsNullOrWhiteSpace(subject))
-            return NoSubject();
+    private static async Task<IResult> DeleteAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness) =>
+        HarnessEndpoints.NoContentOr(await harness.ForgetMemoryAsync(subject, key, http.RequestAborted));
 
-        if (MemoryKey.Sanitize(key) is { } sanitized)
-            await memories.ForgetAsync(subject, sanitized, http.RequestAborted);
-        return Results.NoContent();
-    }
-
-    internal static MemoryEntry EntryOf(MemoryRecord memory) => new()
-    {
-        Key = memory.Key,
-        Summary = memory.Summary,
-        Body = memory.Body,
-        WrittenAt = memory.WrittenAt,
-        Source = memory.Origin is null ? "person" : "conversation",
-        Plugin = memory.Plugin,
-    };
+    internal static MemoryEntry EntryOf(MemoryRecord memory) => LocalHarness.MemoryEntryOf(memory);
 
     private static IResult Bad(string message) =>
         HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, message);

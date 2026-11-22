@@ -75,12 +75,10 @@ internal static class AttachmentEndpoints
     private static async Task<IResult> UploadAsync(
         string subject,
         HttpContext http,
-        [FromServices] IAttachmentStore store,
-        [FromServices] ILlmImageInput images,
-        [FromServices] TokenCalibration calibration,
+        [FromServices] LocalHarness harness,
         [FromServices] IOptions<HarnessOptions> options)
     {
-        var result = await TakeAsync(subject, http, store, images, calibration, options.Value.Attachments);
+        var result = await TakeAsync(subject, http, harness, options.Value.Attachments);
         LargeBuffers.Release();
         return result;
     }
@@ -88,9 +86,7 @@ internal static class AttachmentEndpoints
     private static async Task<IResult> TakeAsync(
         string subject,
         HttpContext http,
-        IAttachmentStore store,
-        ILlmImageInput images,
-        TokenCalibration calibration,
+        LocalHarness harness,
         AttachmentOptions limits)
     {
         var plugin = PluginAuthentication.PluginOf(http);
@@ -117,28 +113,10 @@ internal static class AttachmentEndpoints
                 StatusCodes.Status400BadRequest, HarnessErrors.AttachmentRefused, "The file arrived shorter than its stated length.");
         }
 
-        var (taken, refusal) = AttachmentIntake.Take(
-            bytes, http.Request.Query["name"], limits, chars => calibration.Tokens(null, chars));
-        if (taken is null)
-            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.AttachmentRefused, refusal);
-
-        if (taken.Kind == TurnAttachment.Image && !(await images.GetAsync(http.RequestAborted)).Accepted)
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.AttachmentRefused, "The assistant cannot read pictures.");
-
-        // An upload no turn named is kept only for a while; sweeping when another arrives keeps it so.
-        await store.RemoveUnusedAsync(DateTimeOffset.UtcNow - limits.UnusedRetention, http.RequestAborted);
-
-        var attachment = new TurnAttachment
-        {
-            Id = "a_" + Guid.NewGuid().ToString("N"),
-            Kind = taken.Kind,
-            Name = taken.Name,
-            MimeType = taken.MimeType,
-            Size = taken.Bytes.Length,
-        };
-        await store.SaveAsync(plugin, ConversationKeys.ScopeOf(subject), attachment, taken.Bytes, http.RequestAborted);
-        return Results.Json(ConversationShapes.AttachmentInfoOf(attachment), AgentContractsJsonContext.Default.AttachmentInfo);
+        var uploaded = await harness.UploadAttachmentAsync(plugin, subject, http.Request.Query["name"], bytes, http.RequestAborted);
+        return uploaded.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(uploaded.Value!, AgentContractsJsonContext.Default.AttachmentInfo);
     }
 
     // The body in one array: of the length it states, when it states one, so a large file is not
