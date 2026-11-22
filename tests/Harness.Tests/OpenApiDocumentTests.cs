@@ -47,7 +47,22 @@ public class OpenApiDocumentTests
         document.SerializeAsV3(new OpenApiJsonWriter(writer));
         var json = JsonNode.Parse(writer.ToString())!;
         Tidy(json);
+        OrderSchemas(json);
         return json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+    }
+
+    // The writer orders the schemas by the current culture's collation, which a host without culture data
+    // does not have; ordinal order is the same on every host.
+    private static void OrderSchemas(JsonNode json)
+    {
+        if (json["components"]?["schemas"] is not JsonObject schemas)
+            return;
+        var ordered = schemas.OrderBy(schema => schema.Key, StringComparer.Ordinal)
+            .Select(schema => (schema.Key, Value: schema.Value?.DeepClone()))
+            .ToList();
+        schemas.Clear();
+        foreach (var (name, schema) in ordered)
+            schemas[name] = schema;
     }
 
     // The descriptions come from the contract types' XML comments. A cref reaches the document as the

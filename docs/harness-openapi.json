@@ -3346,6 +3346,16 @@
         },
         "description": "What running a command produced. Only message is always present."
       },
+      "CompactRequest": {
+        "type": "object",
+        "properties": {
+          "profileHash": {
+            "type": "string",
+            "description": "The profile the conversation\u0027s turns run under. The summary is written on that profile\u0027s slot, so the only cached prompt it can disturb is the conversation\u0027s own."
+          }
+        },
+        "description": "The body of the request that compacts a conversation."
+      },
       "CompactingFrame": {
         "type": "object",
         "properties": {
@@ -3382,16 +3392,6 @@
           }
         },
         "description": "What compacting a conversation did."
-      },
-      "CompactRequest": {
-        "type": "object",
-        "properties": {
-          "profileHash": {
-            "type": "string",
-            "description": "The profile the conversation\u0027s turns run under. The summary is written on that profile\u0027s slot, so the only cached prompt it can disturb is the conversation\u0027s own."
-          }
-        },
-        "description": "The body of the request that compacts a conversation."
       },
       "CompleteMessage": {
         "type": "object",
@@ -4844,6 +4844,53 @@
         },
         "description": "The answer to \u0060GET /turns/{turnId}/pending\u0060."
       },
+      "PermissionAskPost": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "The permission asked for; the call\u0027s tool when absent.",
+            "nullable": true
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the call acts on; each is evaluated, and one denied denies the call."
+          },
+          "always": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The patterns an \u0060always\u0060 saves an allow rule for; IReadOnlyList\u0026lt;string\u0026gt; PermissionAskPost.Patterns when absent.",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "description": "The action as a person reads it, a short line: \u0060Stop Valheim\u0060."
+          },
+          "summary": {
+            "type": "string",
+            "description": "A sentence the person decides on.",
+            "nullable": true
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEdit"
+            },
+            "description": "What the call would edit, each text whole before and after, for a surface to show as a diff.",
+            "nullable": true
+          },
+          "notification": {
+            "type": "boolean",
+            "description": "Whether a push notification\u0027s buttons may answer it. A tool whose action runs only with a credential the person presents sets false, and the push it gets carries no buttons."
+          }
+        },
+        "description": "The body of \u0060POST /turns/{turnId}/tools/{callId}/permission\u0060: a running call asks whether it may go on, as an OpenCode tool calls \u0060ctx.ask\u0060."
+      },
       "PermissionAskedFrame": {
         "type": "object",
         "properties": {
@@ -4941,53 +4988,6 @@
           }
         },
         "description": "\u0060permission.asked\u0060 \u2014 a call waits on the person\u0027s answer. On a person\u0027s event stream it also names the conversation and the turn it waits in."
-      },
-      "PermissionAskPost": {
-        "type": "object",
-        "properties": {
-          "permission": {
-            "type": "string",
-            "description": "The permission asked for; the call\u0027s tool when absent.",
-            "nullable": true
-          },
-          "patterns": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "What the call acts on; each is evaluated, and one denied denies the call."
-          },
-          "always": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The patterns an \u0060always\u0060 saves an allow rule for; IReadOnlyList\u0026lt;string\u0026gt; PermissionAskPost.Patterns when absent.",
-            "nullable": true
-          },
-          "title": {
-            "type": "string",
-            "description": "The action as a person reads it, a short line: \u0060Stop Valheim\u0060."
-          },
-          "summary": {
-            "type": "string",
-            "description": "A sentence the person decides on.",
-            "nullable": true
-          },
-          "edits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ChangeEdit"
-            },
-            "description": "What the call would edit, each text whole before and after, for a surface to show as a diff.",
-            "nullable": true
-          },
-          "notification": {
-            "type": "boolean",
-            "description": "Whether a push notification\u0027s buttons may answer it. A tool whose action runs only with a credential the person presents sets false, and the push it gets carries no buttons."
-          }
-        },
-        "description": "The body of \u0060POST /turns/{turnId}/tools/{callId}/permission\u0060: a running call asks whether it may go on, as an OpenCode tool calls \u0060ctx.ask\u0060."
       },
       "PermissionDecision": {
         "type": "object",

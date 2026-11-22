@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.2.1, TheKrystalShip.Agent 6.0.2
+
+- **A name is folded the same on every host.** The claim check compares names without case, spacing,
+  punctuation or accents; the accents come off through a table of the Latin blocks' letters drawn from their
+  Unicode decompositions (`LatinFold`), with ø, ł, đ, æ, œ, ß and þ folded as they are written without them,
+  so a host without culture data folds "Amélie" to "amelie" as one with it does. The harness runs without
+  culture data, where the claim check took "Amelie" for a name no tool returned.
+- The OpenAPI document lists its schemas in ordinal order, the same on every host; the writer's order was the
+  current culture's collation.
+
 ## TheKrystalShip.Harness 2.2.0
 
 - **The harness has a core with no transport.** `TheKrystalShip.Harness.Core` (`src/Harness.Core`) holds turns,

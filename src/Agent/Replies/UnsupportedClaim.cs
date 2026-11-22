@@ -130,11 +130,13 @@ public sealed class UnsupportedClaim
             return string.Empty;
 
         var builder = new StringBuilder(text.Length);
-        foreach (var c in text.Normalize(NormalizationForm.FormD))
+        foreach (var c in text)
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
                 continue;
-            if (char.IsLetterOrDigit(c))
+            if (LatinFold.Of(c) is { } folded)
+                builder.Append(folded);
+            else if (char.IsLetterOrDigit(c))
                 builder.Append(char.ToLowerInvariant(c));
         }
 

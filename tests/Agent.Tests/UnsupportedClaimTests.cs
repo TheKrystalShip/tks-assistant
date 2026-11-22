@@ -46,6 +46,21 @@ public sealed class UnsupportedClaimTests
         review("- Amelie (2001)\n- Glass Anthem (2024)").Should().Be(TheKrystalShip.Llm.Models.ReplyReview.Accept);
     }
 
+    [Theory]
+    [InlineData("Amélie", "amelie")]
+    [InlineData("AMÉLIE", "amelie")]
+    [InlineData("Amélie", "amelie")]
+    [InlineData("Les Misérables", "lesmiserables")]
+    [InlineData("Ça s'est passé à Barça", "casestpasseabarca")]
+    [InlineData("Łódź", "lodz")]
+    [InlineData("Søren Kierkegaard", "sorenkierkegaard")]
+    [InlineData("Straße", "strasse")]
+    [InlineData("Ærø", "aero")]
+    [InlineData("Phở Hà Nội", "phohanoi")]
+    [InlineData("Ελλάδα", "ελλάδα")]
+    public void ANameIsFolded_TheSameWithOrWithoutCultureData(string written, string folded) =>
+        UnsupportedClaim.Normalise(written).Should().Be(folded);
+
     [Fact]
     public void ATitleNoToolReturned_IsSentBackOnce_NamingIt_ThenCorrected()
     {
