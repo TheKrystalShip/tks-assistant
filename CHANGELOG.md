@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.4.1, TheKrystalShip.Harness.Native 1.4.0
+
+- The E2B base prompt says what the compaction summary looks like: a message starting "Reference only"
+  summarises the earlier conversation, and the model answers from it. Without it, E2B on the phone answered
+  a question about earlier turns by searching its memory, and found nothing.
+
 ## TheKrystalShip.Harness.Native 1.3.0
 
 - TLS on Android finds the system's roots: `SSL_CERT_DIR` is set in the process's own environment, which
