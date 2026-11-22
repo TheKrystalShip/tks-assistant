@@ -111,9 +111,10 @@ internal static class NativeCalls
     {
         Directory.CreateDirectory(open.StateDirectory);
         // TLS (web search, page fetch) checks certificates against the system's roots. Android keeps them as
-        // PEM files in one directory, which OpenSSL reads when it is named.
+        // PEM files in one directory, which OpenSSL reads when the process's environment names it: setenv,
+        // since .NET's own Environment changes only its copy.
         if (Directory.Exists(AndroidRoots) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SSL_CERT_DIR")))
-            Environment.SetEnvironmentVariable("SSL_CERT_DIR", AndroidRoots);
+            Libc.SetEnvironment("SSL_CERT_DIR", AndroidRoots, overwrite: 0);
 
         var settings = new Dictionary<string, string?>
         {
@@ -278,6 +279,13 @@ internal static class NativeCalls
         {
         }
     }
+}
+
+/// <summary>The C library's own environment, which native code such as OpenSSL reads.</summary>
+internal static partial class Libc
+{
+    [LibraryImport("libc", EntryPoint = "setenv", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int SetEnvironment(string name, string value, int overwrite);
 }
 
 /// <summary>The harness's log lines, to Android's log under the tag <c>Harness</c>, or to standard error elsewhere.</summary>

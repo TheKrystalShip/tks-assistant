@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness.Native 1.3.0
+
+- TLS on Android finds the system's roots: `SSL_CERT_DIR` is set in the process's own environment, which
+  OpenSSL reads; .NET's `Environment` changed only its copy, and every certificate chain came out partial.
+
 ## TheKrystalShip.Harness.Native 1.2.0
 
 - Opening the harness again replaces it with one built from the new settings (a model window or a search key
