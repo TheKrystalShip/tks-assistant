@@ -147,6 +147,7 @@ internal static class BrowserStream
             {
                 RequestId = e.RequestId,
                 Reply = e.Reply,
+                Message = e.Message,
                 ConversationId = e.ConversationId,
                 TurnId = e.TurnId,
             },

@@ -45,6 +45,9 @@ internal enum CallState
     Cancelled,
 }
 
+/// <summary>An ask a reply settled: the reply it got, and the person's words with a rejection.</summary>
+internal sealed record SettledAsk(PermissionRequest Request, string Reply, string? Message);
+
 /// <summary>What posting an answer or progress to a call came to.</summary>
 internal enum CallOutcome
 {
@@ -623,12 +626,12 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>
     /// Takes the person's answer to an ask. A rejection rejects every other ask the turn waits on, as OpenCode's
     /// does, and the model reads OpenCode's words in place of each call's result. Returns the asks it settled,
-    /// each with the reply it got, for the person's other surfaces.
+    /// each with the reply it got and the person's words with a rejection, for the person's other surfaces.
     /// </summary>
-    public (ReplyOutcome Outcome, IReadOnlyList<(PermissionRequest Request, string Reply)> Settled) Reply(
+    public (ReplyOutcome Outcome, IReadOnlyList<SettledAsk> Settled) Reply(
         string requestId, string reply, string? message)
     {
-        var settled = new List<(PermissionRequest, string)>();
+        var settled = new List<SettledAsk>();
         lock (_gate)
         {
             if (!_asks.TryGetValue(requestId, out var ask))
@@ -636,25 +639,24 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             if (ask.Reply is not null || _finished)
                 return (ReplyOutcome.Replied, []);
 
-            var feedback = string.IsNullOrWhiteSpace(message) ? null : message.Trim();
-            Settle(ask, reply, reply == PermissionReplies.Reject ? feedback : null);
-            settled.Add((ask.Request, reply));
+            var feedback = reply == PermissionReplies.Reject && !string.IsNullOrWhiteSpace(message) ? message.Trim() : null;
+            Settle(ask, reply, feedback);
+            settled.Add(new SettledAsk(ask.Request, reply, feedback));
             if (reply == PermissionReplies.Reject)
                 foreach (var other in _asks.Values.Where(a => a.Reply is null).ToList())
                 {
                     Settle(other, PermissionReplies.Reject, null);
-                    settled.Add((other.Request, PermissionReplies.Reject));
+                    settled.Add(new SettledAsk(other.Request, PermissionReplies.Reject, null));
                 }
         }
 
-        foreach (var (request, answered) in settled)
+        foreach (var answered in settled)
             Publish(new PermissionRepliedFrame
             {
-                RequestId = request.RequestId,
-                CallId = request.CallId,
-                Reply = answered,
-                Message = request.RequestId == requestId && answered == PermissionReplies.Reject
-                    && !string.IsNullOrWhiteSpace(message) ? message.Trim() : null,
+                RequestId = answered.Request.RequestId,
+                CallId = answered.Request.CallId,
+                Reply = answered.Reply,
+                Message = answered.Message,
             });
         return (ReplyOutcome.Accepted, settled);
     }

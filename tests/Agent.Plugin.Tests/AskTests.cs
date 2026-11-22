@@ -157,7 +157,7 @@ public class AskTests
     }
 
     [Fact]
-    public async Task The_persons_event_stream_carries_the_ask_and_its_answer()
+    public async Task The_persons_event_stream_carries_the_ask_and_its_answer_with_the_persons_words()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var browser = fx.Browser();
@@ -170,7 +170,9 @@ public class AskTests
         told.Str("conversationId").Should().Be("c1");
         told.Str("turnId").Should().Be(turnId);
 
-        await AnswerAsync(browser, turnId, asked.Str("requestId")!, "reject");
-        (await events.UntilAsync("permission.replied")).Found.Str("reply").Should().Be("reject");
+        await AnswerAsync(browser, turnId, asked.Str("requestId")!, "reject", " keep them ");
+        var replied = (await events.UntilAsync("permission.replied")).Found;
+        replied.Str("reply").Should().Be("reject");
+        replied.Str("message").Should().Be("keep them");
     }
 }

@@ -813,7 +813,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
 | `permission.asked` | `conversationId`, `turnId`, `request` | a call of one of the person's turns asks them (§6.2) |
-| `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply` | the ask was answered, or ended with its turn |
+| `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply`, `message?` | the ask was answered, or ended with its turn; `message` is what the person wrote with a rejection |
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
 again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is

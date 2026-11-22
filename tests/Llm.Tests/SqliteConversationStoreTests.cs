@@ -984,32 +984,27 @@ public sealed class SqliteConversationStoreTests : IDisposable
         var standing = Create().GetPreferences("web:u:never-touched");
 
         standing.Think.Should().BeNull();
-        standing.Autorun.Should().BeNull();
     }
 
     [Fact]
-    public void Preferences_AreWrittenAsDeltas_SoTheTwoSwitchesAreIndependent()
+    public void Preferences_AreWrittenAsDeltas_SoAWriteThatSaysNothingLeavesWhatStands()
     {
         var store = Create();
-        store.SetPreferences("web:u:a", new ConversationPreferences(Think: true, Autorun: null));
-        store.SetPreferences("web:u:a", new ConversationPreferences(Think: null, Autorun: true));
+        store.SetPreferences("web:u:a", new ConversationPreferences(Think: true));
+        store.SetPreferences("web:u:a", ConversationPreferences.Unset);
 
         // The second write said nothing about thinking, so it left it standing rather than clearing it.
-        var standing = Create().GetPreferences("web:u:a");
-        standing.Think.Should().BeTrue();
-        standing.Autorun.Should().BeTrue();
+        Create().GetPreferences("web:u:a").Think.Should().BeTrue();
     }
 
     [Fact]
-    public void Preferences_ResolveLatestWins_PerField()
+    public void Preferences_ResolveLatestWins()
     {
         var store = Create();
-        store.SetPreferences("web:u:a", new ConversationPreferences(true, true));
-        store.SetPreferences("web:u:a", new ConversationPreferences(false, null));
+        store.SetPreferences("web:u:a", new ConversationPreferences(true));
+        store.SetPreferences("web:u:a", new ConversationPreferences(false));
 
-        var standing = Create().GetPreferences("web:u:a");
-        standing.Think.Should().BeFalse();
-        standing.Autorun.Should().BeTrue();
+        Create().GetPreferences("web:u:a").Think.Should().BeFalse();
     }
 
     [Fact]
@@ -1019,7 +1014,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
         // bookkeeping. That is not a conversation — it has no beginning and no activity — so it must
         // not be listed, counted, or reported with null timestamps.
         var store = Create();
-        store.SetPreferences("web:u:never-spoken", new ConversationPreferences(true, null));
+        store.SetPreferences("web:u:never-spoken", new ConversationPreferences(true));
 
         Create().ListConversations("web:u").Should().BeEmpty();
         Create().ListActors("web").Should().BeEmpty();
@@ -1037,45 +1032,39 @@ public sealed class SqliteConversationStoreTests : IDisposable
         var store = Create();
         store.AppendTurn(Turn("web:u:armed", "hello", "hi"));
         store.AppendTurn(Turn("web:u:plain", "hello", "hi"));
-        store.SetPreferences("web:u:armed", new ConversationPreferences(true, true));
+        store.SetPreferences("web:u:armed", new ConversationPreferences(true));
 
         var listed = Create().ListConversations("web:u").ToDictionary(c => c.ConversationId);
 
         listed["web:u:armed"].Preferences.Think.Should().BeTrue();
-        listed["web:u:armed"].Preferences.Autorun.Should().BeTrue();
 
         // Untouched is UNSET, not off: the caller resolves it against its own default, and answering
         // false here would state a decision nobody made.
         listed["web:u:plain"].Preferences.Think.Should().BeNull();
-        listed["web:u:plain"].Preferences.Autorun.Should().BeNull();
     }
 
     [Fact]
     public void TheListing_FoldsEachSwitchLatestWins_LikeGetPreferencesDoes()
     {
-        // Two folds of the same log must not be able to disagree — a listing that read only the newest
-        // delta would report the field that delta left null as unset.
+        // Two folds of the same log must not be able to disagree.
         var store = Create();
         store.AppendTurn(Turn("web:u:a", "hello", "hi"));
-        store.SetPreferences("web:u:a", new ConversationPreferences(true, true));
-        store.SetPreferences("web:u:a", new ConversationPreferences(false, null));
+        store.SetPreferences("web:u:a", new ConversationPreferences(true));
+        store.SetPreferences("web:u:a", new ConversationPreferences(false));
 
         var listed = Create().ListConversations("web:u").Single();
 
         listed.Preferences.Should().Be(Create().GetPreferences("web:u:a"));
         listed.Preferences.Think.Should().BeFalse();
-        listed.Preferences.Autorun.Should().BeTrue();
     }
 
     [Fact]
     public void Preferences_AreScopedToOneConversation()
     {
         var store = Create();
-        store.SetPreferences("web:u:a", new ConversationPreferences(true, true));
+        store.SetPreferences("web:u:a", new ConversationPreferences(true));
 
-        var other = store.GetPreferences("web:u:b");
-        other.Think.Should().BeNull();
-        other.Autorun.Should().BeNull("auto-run armed in one chat must not reach another");
+        store.GetPreferences("web:u:b").Think.Should().BeNull("thinking turned on in one chat must not reach another");
     }
 
     [Fact]
@@ -1100,7 +1089,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
 
         // Flipping a switch on the older chat is bookkeeping ABOUT it, not something that happened IN
         // it — so it must not jump the list.
-        store.SetPreferences("web:u:older", new ConversationPreferences(true, null));
+        store.SetPreferences("web:u:older", new ConversationPreferences(true));
 
         Create().ListConversations("web:u").First().ConversationId.Should().Be("web:u:newer");
     }
@@ -1110,7 +1099,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
     {
         var store = Create();
         store.AppendTurn(Turn("web:u:a", "hello", "hi"));
-        store.SetPreferences("web:u:a", new ConversationPreferences(true, null));
+        store.SetPreferences("web:u:a", new ConversationPreferences(true));
 
         // Its payload is not a turn record; reaching the turn deserializer would put an empty bubble
         // in the conversation.
@@ -1239,7 +1228,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
         kgsm.AppendTurn(Turn("web:u:a", "hello", "hi"));
         movies.AppendTurn(Turn("web:u:a", "hello", "hi"));
 
-        kgsm.SetPreferences("web:u:a", new ConversationPreferences(true, null));
+        kgsm.SetPreferences("web:u:a", new ConversationPreferences(true));
         kgsm.SoftDelete("web:u:a");
 
         kgsm.GetPreferences("web:u:a").Think.Should().BeTrue();

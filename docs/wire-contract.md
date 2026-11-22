@@ -748,7 +748,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
 | `permission.asked` | `{ conversationId, turnId, id, requestId, tool, permission, patterns, always, title, summary?, edits? }` | a call of one of the person's turns asks them (§7.1); a surface not on the turn answers it by `turnId` and `requestId` |
-| `permission.replied` | `{ conversationId, turnId, requestId, reply }` | the ask was answered `once`, `always` or `reject`, or ended with its turn |
+| `permission.replied` | `{ conversationId, turnId, requestId, reply, message? }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
 | `proposal.staged` | `{ conversationId, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a change was made (§7.2) |
 | `proposal.running` | `{ conversationId, handle }` | the person undid it and the undo has started; no `seq`, because only the product knows it |
 | `proposal.resolved` | `{ conversationId, handle, status, result?, at }` | it was decided: `status` is `kept`, `undone` or `failed` |

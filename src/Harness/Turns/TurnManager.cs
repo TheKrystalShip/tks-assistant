@@ -254,19 +254,20 @@ internal sealed class TurnManager : IDisposable
 
         var approvals = await ApprovalsAsync(plugin, subject, cancellationToken);
         foreach (var open in OpenTurnsOf(plugin, subject))
-            Replied(open, [.. open.SettleAllowed(approvals).Select(r => (r, PermissionReplies.Once))]);
+            Replied(open, [.. open.SettleAllowed(approvals).Select(r => new SettledAsk(r, PermissionReplies.Once, null))]);
         return outcome;
     }
 
-    private void Replied(HarnessTurn turn, IReadOnlyList<(PermissionRequest Request, string Reply)> settled)
+    private void Replied(HarnessTurn turn, IReadOnlyList<SettledAsk> settled)
     {
-        foreach (var (request, reply) in settled)
+        foreach (var answered in settled)
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
             {
                 ConversationId = turn.Request.ConversationId,
                 TurnId = turn.Id,
-                RequestId = request.RequestId,
-                Reply = reply,
+                RequestId = answered.Request.RequestId,
+                Reply = answered.Reply,
+                Message = answered.Message,
             });
     }
 

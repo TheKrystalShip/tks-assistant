@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.1.0, TheKrystalShip.Llm 9.0.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.42
+
+- **A rejection's words reach every surface.** The person's event stream's `permission.replied` carries
+  `message`, what the person wrote with a rejection, as the turn's stream does, so a surface that hears of the
+  rejection there draws it with the feedback. `HarnessTurn.Reply` returns each settled ask as a `SettledAsk`
+  with its message.
+- **A conversation's switches are thinking alone.** `ConversationPreferences` is `(Think)`; the stored
+  `autorun` field is read by nothing and written by nothing, since what runs without asking is the permission
+  rules.
+
 ## TheKrystalShip.Harness 2.0.1, TheKrystalShip.Agent 6.0.1
 
 - **A claim of acting after a refused call is sent back to say so.** On a turn whose call a rule or the person

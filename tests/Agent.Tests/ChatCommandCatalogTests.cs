@@ -8,8 +8,8 @@ public sealed class ChatCommandCatalogTests
     private static ChatCommandCatalog Catalog() => new(
     [
         .. BaselineCommands.All("chat"),
-        new ChatCommand("autorun", "Run without asking", "autorun", Mutates: true,
-            Options: [ChatCommandCatalog.StateOption("auto-run")]),
+        new ChatCommand("maintenance", "Maintenance mode", "operate", Mutates: true,
+            Options: [ChatCommandCatalog.StateOption("maintenance mode")]),
     ]);
 
     [Fact]
@@ -23,8 +23,8 @@ public sealed class ChatCommandCatalogTests
     [Fact]
     public void ACallerIsOfferedOnlyWhatTheyHold()
     {
-        Catalog().For(action => action == "chat").Select(c => c.Name).Should().NotContain("autorun");
-        Catalog().For(_ => true).Select(c => c.Name).Should().EndWith("autorun");
+        Catalog().For(action => action == "chat").Select(c => c.Name).Should().NotContain("maintenance");
+        Catalog().For(_ => true).Select(c => c.Name).Should().EndWith("maintenance");
     }
 
     [Theory]

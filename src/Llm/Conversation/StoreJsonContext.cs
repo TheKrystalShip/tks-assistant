@@ -50,7 +50,7 @@ internal sealed record ConfirmationPayload(string Handle, string Status, string?
 /// that switch" rather than "unset it". Resolution takes the newest non-null value per field, which is
 /// what lets the two switches be set independently without either one having to read the other first.
 /// </summary>
-internal sealed record PreferencePayload(bool? Think, bool? Autorun);
+internal sealed record PreferencePayload(bool? Think);
 
 /// <summary>The stored shape of a memory write. A tombstone carries an empty payload — its kind and
 /// position are all that matter.</summary>

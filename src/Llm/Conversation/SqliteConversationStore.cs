@@ -42,7 +42,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // that made it when the history is read. Latest-wins, append-only, and bookkeeping like the verdict:
     // settling a change is not activity in the conversation.
     private const string KindConfirmation = "confirmation";
-    // A per-conversation preference the next turn reads (thinking, auto-run), carried as a DELTA and
+    // A per-conversation preference the next turn reads (thinking), carried as a DELTA and
     // resolved latest-wins per field — the same append-only shape as the tombstone and the verdict, so
     // setting one is an append and the log keeps the fact that it changed.
     private const string KindPreference = "preference";
@@ -342,7 +342,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         // migration is needed for a field it already carries). Ordered most-recently-active first so
         // the surface's list reads newest-down.
         var summaries = new List<(string Id, DateTimeOffset Created, DateTimeOffset Last, int Turns,
-            bool Deleted, int Errors, int CapHits, int Empties, string? Display, bool? Think, bool? Autorun)>();
+            bool Deleted, int Errors, int CapHits, int Empties, string? Display, bool? Think)>();
         using (var agg = connection.CreateCommand())
         {
             // The newest entry that said anything about one switch — the same latest-non-null-wins fold
@@ -394,8 +394,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                           AND n.kind = $turn
                           AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
                         ORDER BY n.id DESC LIMIT 1) AS display,
-                       {StandingSwitch("think")} AS think,
-                       {StandingSwitch("autorun")} AS autorun
+                       {StandingSwitch("think")} AS think
                 FROM conversation_entries
                 WHERE plugin = $plugin AND (conversation_id = $scope OR conversation_id LIKE $child)
                 GROUP BY conversation_id
@@ -423,8 +422,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                     reader.GetInt32(6),
                     reader.GetInt32(7),
                     reader.IsDBNull(8) ? null : reader.GetString(8),
-                    reader.IsDBNull(9) ? null : reader.GetInt64(9) != 0,
-                    reader.IsDBNull(10) ? null : reader.GetInt64(10) != 0));
+                    reader.IsDBNull(9) ? null : reader.GetInt64(9) != 0));
             }
         }
 
@@ -523,7 +521,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             EmptyTurns = s.Empties,
             NegativeTurns = negatives.TryGetValue(s.Id, out var n) ? n : 0,
             PositiveTurns = positives.TryGetValue(s.Id, out var p) ? p : 0,
-            Preferences = new ConversationPreferences(s.Think, s.Autorun),
+            Preferences = new ConversationPreferences(s.Think),
         }).ToList();
     }
 
@@ -1099,8 +1097,8 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
-        // Newest first, and the fold below takes the first non-null it sees for each field — so the scan
-        // stops mattering as soon as both are answered. Preference entries are a handful per
+        // Newest first, and the fold below takes the first non-null it sees — so the scan stops as soon
+        // as the switch is answered. Preference entries are a handful per
         // conversation (one per time somebody flipped a switch), so this is bounded by hand-typing.
         cmd.CommandText =
             """
@@ -1112,30 +1110,23 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         cmd.Parameters.AddWithValue("$cid", conversationId);
         cmd.Parameters.AddWithValue("$preference", KindPreference);
 
-        bool? think = null, autorun = null;
+        bool? think = null;
         using var reader = cmd.ExecuteReader();
-        while (reader.Read() && (think is null || autorun is null))
-        {
-            var recorded = JsonSerializer.Deserialize(reader.GetString(0), StoreJsonContext.Default.PreferencePayload);
-            if (recorded is null)
-                continue;
-            think ??= recorded.Think;
-            autorun ??= recorded.Autorun;
-        }
+        while (reader.Read() && think is null)
+            think = JsonSerializer.Deserialize(reader.GetString(0), StoreJsonContext.Default.PreferencePayload)?.Think;
 
-        return new ConversationPreferences(think, autorun);
+        return new ConversationPreferences(think);
     }
 
     private void SetPreferences(string plugin, string conversationId, ConversationPreferences delta)
     {
         // An append saying nothing is still an append — and it would sit in the log claiming a switch was
         // touched when none was. Nothing to record is not an error, it is simply no entry.
-        if (delta.Think is null && delta.Autorun is null)
+        if (delta.Think is null)
             return;
 
         Insert(plugin, conversationId, KindPreference, DateTimeOffset.UtcNow,
-            JsonSerializer.Serialize(
-                new PreferencePayload(delta.Think, delta.Autorun), StoreJsonContext.Default.PreferencePayload));
+            JsonSerializer.Serialize(new PreferencePayload(delta.Think), StoreJsonContext.Default.PreferencePayload));
     }
 
     private bool CreateConversation(string plugin, string conversationId)

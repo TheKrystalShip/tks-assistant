@@ -212,14 +212,12 @@ internal sealed class TestConversationStore : IConversationStore
         CancellationToken cancellationToken = default)
     {
         // Mirror the real store: the write is a DELTA, so a null field leaves what stands rather than
-        // clearing it — which is what lets the two switches be set independently.
-        if (delta.Think is null && delta.Autorun is null)
+        // clearing it.
+        if (delta.Think is null)
             return;
 
         var standing = await GetPreferencesAsync(plugin, conversationId, cancellationToken);
-        Preferences[conversationId] = new ConversationPreferences(
-            delta.Think ?? standing.Think,
-            delta.Autorun ?? standing.Autorun);
+        Preferences[conversationId] = new ConversationPreferences(delta.Think ?? standing.Think);
     }
 
     public Task<bool> CreateConversationAsync(

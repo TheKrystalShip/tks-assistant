@@ -154,7 +154,7 @@ internal static class CommandEndpoints
                 var key = ConversationKeys.Of(subject, conversationId);
                 var standing = (await store.GetPreferencesAsync(plugin, key, http.RequestAborted)).Think ?? backend.Value.Think;
                 var next = requested ?? !standing;
-                await store.SetPreferencesAsync(plugin, key, new ConversationPreferences(next, null), http.RequestAborted);
+                await store.SetPreferencesAsync(plugin, key, new ConversationPreferences(next), http.RequestAborted);
                 events.Publish(plugin, subject, new ConversationSwitchesEvent { ConversationId = conversationId, Think = next });
                 return Ok(new CommandResult
                 {
