@@ -20,7 +20,7 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 | Export | What it does |
 |---|---|
 | `void tks_harness_set_engine(EngineFunctions*)` | Gives the host's model engine. Called once, before `tks_harness_open`. |
-| `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. |
+| `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. Opening again, between turns, replaces the harness with one built from the new settings, and closes every reader. |
 | `char* tks_harness_call(const char* method, const char* request)` | One call (below): its JSON request in, its JSON reply out. Never null. |
 | `void tks_harness_engine_chunk(int64_t send, const char* chunk)` | A chunk of the engine's answer to send `send`, given while the host's `send` runs. |
 | `void tks_harness_free(char*)` | Frees what the harness returned. |

@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness.Native 1.2.0
+
+- Opening the harness again replaces it with one built from the new settings (a model window or a search key
+  changed), closing the readers of the one it replaces.
+- The Android release finds the NDK the runner installs.
+
 ## TheKrystalShip.Harness 2.4.0, TheKrystalShip.Harness.Native 1.1.0
 
 - **Gemma 4 E2B has a base prompt of its own**, `prompts/base.gemma-e2b.md`, picked by an `e2b` rule ahead of

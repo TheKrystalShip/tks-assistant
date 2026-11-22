@@ -31,7 +31,10 @@ public static unsafe class NativeApi
     [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_engine")]
     public static void SetEngine(EngineFunctions* functions) => _engine = *functions;
 
-    /// <summary>Opens the harness with a <see cref="NativeOpen"/>. Returns null, or an error to free.</summary>
+    /// <summary>
+    /// Opens the harness with a <see cref="NativeOpen"/>, or opens it again with new settings, replacing the one
+    /// open. Returns null, or an error to free.
+    /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "tks_harness_open")]
     public static byte* Open(byte* openJson)
     {
@@ -40,6 +43,12 @@ public static unsafe class NativeApi
             if (_engine is not { } engine)
                 return Utf8("tks_harness_set_engine was not called before tks_harness_open.");
             var open = JsonSerializer.Deserialize(Text(openJson), NativeJsonContext.Default.NativeOpen)!;
+            // Opening again replaces the harness with one built from the new settings: the host does it
+            // between turns, when a setting the harness reads only as it opens has changed.
+            var previous = _services;
+            _harness = null;
+            NativeCalls.CloseReaders();
+            previous?.Dispose();
             _services = NativeCalls.Build(open, engine);
             _harness = _services.GetRequiredService<LocalHarness>();
             return null;
@@ -244,6 +253,14 @@ internal static class NativeCalls
     private static string Reply<T>(T value, JsonTypeInfo<T> type) => JsonSerializer.Serialize(value, type);
 
     internal static HarnessError Refusal(string code, string? message = null) => new() { Error = code, Message = message };
+
+    /// <summary>Closes every open reader, as a harness opened again begins with none.</summary>
+    public static void CloseReaders()
+    {
+        foreach (var id in Readers.Keys)
+            if (Readers.TryRemove(id, out var reader))
+                reader.Dispose();
+    }
 
     /// <summary>A reply that holds nothing but a refusal.</summary>
     public static string Refused(string code, string message) =>

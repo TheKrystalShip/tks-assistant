@@ -54,10 +54,9 @@ jobs:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1'
         run: dotnet test tests/Harness.Native.Tests -c Release --nologo
 
+      # ANDROID_HOME is the runner's own variable, there only in the shell.
       - name: Build
-        env:
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK }}
-        run: scripts/build-android.sh --out out/arm64-v8a --prompts out/prompts
+        run: ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK" scripts/build-android.sh --out out/arm64-v8a --prompts out/prompts
 
       - name: Attach to the release
         env:
