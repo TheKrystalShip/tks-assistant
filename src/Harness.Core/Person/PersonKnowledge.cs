@@ -11,17 +11,27 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Person;
 
 /// <summary>
-/// What the assistant knows about a person beside its memories, as a plugin's turns read it: the profile's
-/// fields the plugin reads, and the situations that hold today.
+/// What the assistant knows about a person, as a plugin's turns read it: the facts (the profile's fields the plugin
+/// reads), the situations that hold today, and the notes (the person's memories).
 /// </summary>
 /// <remarks>
 /// A situation holds through its end date and stops holding the day after; the first read after that ends it,
-/// as ending it by hand does. An ended situation becomes a memory, so it can still be recalled; when the person's
-/// memory is full it is ended all the same.
+/// as ending it by hand does. An ended situation becomes a note, so it can still be recalled; when the person's
+/// notes are full it is ended all the same.
 /// </remarks>
 public sealed class PersonKnowledge(
-    IPersonStore store, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits, TimeProvider clock)
+    IPersonStore store, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits, TimeProvider clock,
+    ILlmContextWindow window, IOptions<HarnessOptions> options)
 {
+    /// <summary>The characters per token the notes' budget assumes.</summary>
+    private const double CharsPerToken = 3.5;
+
+    /// <summary>The window assumed before the server has told the harness one.</summary>
+    private const int FallbackWindow = 4096;
+
+    /// <summary>The person's notes, the memories every plugin shares.</summary>
+    public IMemoryStore Memories => memories;
+
     /// <summary>The time a situation is noted at, by the harness's clock, which its dates are read against.</summary>
     public DateTimeOffset Now => clock.GetUtcNow();
 
@@ -88,24 +98,26 @@ public sealed class PersonKnowledge(
     }
 
     /// <summary>
-    /// The block a turn of <paramref name="profile"/> reads before its conversation: the fields that hold something,
-    /// a line each, then the situations that hold, each with when it began and how it ends, and once its check-back
-    /// day has come, to ask whether it still holds. Null when there is neither. The situations stand here and not in
-    /// the reminder: beside the message, a small model read past them ("Where's my car?" answered that it did not
-    /// know), and here it reads them as it reads the profile.
+    /// The block a turn of <paramref name="profile"/> reads before its conversation: the facts, a line each by key;
+    /// the situations that hold, each with when it began and how it ends, and once its check-back day has come, to
+    /// ask whether it still holds; and the notes' index, newest first within a share of the window, those past it
+    /// counted. Null when there is none of the three. It stands before the conversation, where a small model reads
+    /// it: beside the message, E2B read past a situation ("Where's my car?" answered that it did not know).
     /// </summary>
-    public async Task<string?> PreambleAsync(PluginProfile profile, string subject, CancellationToken cancellationToken)
+    public async Task<string?> PreambleAsync(PluginProfile profile, string plugin, string subject, CancellationToken cancellationToken)
     {
         var facts = await FactsAsync(profile, subject, cancellationToken);
         var holding = await HoldingAsync(subject, cancellationToken);
-        if (facts.Count == 0 && holding.Count == 0)
+        var notes = await memories.ListAsync(subject, cancellationToken);
+        if (facts.Count == 0 && holding.Count == 0 && notes.Count == 0)
             return null;
 
         var block = new StringBuilder("<person>\n")
             .Append("What you know about the person you are talking with. ")
-            .Append(Profiles.BaseTools.UpdateProfile).Append(" and ").Append(Profiles.BaseTools.NoteSituation).Append(" change it.\n");
+            .Append(Profiles.BaseTools.Remember).Append(" saves to it and ").Append(Profiles.BaseTools.Forget).Append(" removes from it, by key.\n");
         foreach (var (field, fact) in facts)
-            block.Append("- ").Append(field.Field.Label).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
+            block.Append("- ").Append(field.Key).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
+
         if (holding.Count > 0)
         {
             block.Append("True for now:\n");
@@ -120,6 +132,28 @@ public sealed class PersonKnowledge(
                     block.Append("; ask whether it still holds");
                 block.Append(")\n");
             }
+        }
+
+        if (notes.Count > 0)
+        {
+            block.Append("Notes, newest first; ").Append(Profiles.BaseTools.Recall).Append(" reads one in full:\n");
+            var known = await window.GetAsync(cancellationToken);
+            var budget = (int)((known > 0 ? known : FallbackWindow) * options.Value.MemoryIndexShare * CharsPerToken);
+            var listed = 0;
+            var used = 0;
+            foreach (var note in notes)
+            {
+                var via = string.Equals(note.Plugin, plugin, StringComparison.Ordinal) ? "" : $", via {note.Plugin}";
+                var line = $"- {note.Key}: {note.Summary} ({note.WrittenAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{via})\n";
+                if (listed > 0 && used + line.Length > budget)
+                    break;
+                block.Append(line);
+                used += line.Length;
+                listed++;
+            }
+
+            if (listed < notes.Count)
+                block.Append("- ").Append(notes.Count - listed).Append(" older notes are not listed here.\n");
         }
 
         return block.Append("</person>").ToString();

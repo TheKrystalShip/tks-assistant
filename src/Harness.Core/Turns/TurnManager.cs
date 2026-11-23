@@ -409,7 +409,7 @@ internal sealed class TurnManager : IDisposable
 
         var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request), token);
         // What the turn reads of the person before the conversation: the profile's fields that hold something.
-        var preamble = await _person.PreambleAsync(registered.Profile, request.Person.Subject, token);
+        var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, token);
 
         // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
         // a stub) and the deferred tools described (they stay on offer).

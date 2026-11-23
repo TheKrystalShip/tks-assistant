@@ -19,8 +19,6 @@ public static class BaseTools
     public const string Remember = "remember";
     public const string Forget = "forget";
     public const string Recall = "recall";
-    public const string UpdateProfile = "update_profile";
-    public const string NoteSituation = "note_situation";
     public const string FetchUrl = "fetch_url";
     public const string WebSearch = "web_search";
     public const string AskQuestion = "ask_question";
@@ -49,7 +47,7 @@ public static class BaseTools
 /// <para>
 /// A description is terse on purpose: the first sentence says when the call fails, then one fact to a
 /// line, with every default and limit stated. The tools are offered in a fixed order: the memory
-/// tools, <c>update_profile</c> and <c>note_situation</c>, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>todowrite</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
+/// tools (<c>remember</c>, <c>forget</c>, <c>recall</c>, over facts, situations and notes), <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>todowrite</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
 /// deferred tools, then <c>use_skill</c> when it has skills.
 /// </para>
 /// <para>
@@ -62,9 +60,6 @@ public static class BaseTools
 /// </remarks>
 public sealed class BaseToolCatalog
 {
-    private readonly LlmToolDefinition _remember;
-    private readonly LlmToolDefinition _forget;
-    private readonly LlmToolDefinition _recall;
     private readonly LlmToolDefinition _fetchUrl;
     private readonly LlmToolDefinition? _webSearch;
     private readonly LlmToolDefinition _askQuestion;
@@ -72,58 +67,18 @@ public sealed class BaseToolCatalog
     private readonly LlmToolDefinition? _viewImage;
     private readonly LlmToolDefinition _toolSearch;
     private readonly LlmToolDefinition _toolDescribe;
-    private readonly LlmToolDefinition _noteSituation;
     private readonly PersonOptions _person;
+    private readonly MemoryOptions _notes;
 
     public BaseToolCatalog(
         IOptions<HarnessOptions> harness, IOptions<MemoryOptions> memory, IOptions<WebSearchOptions> search, IOptions<ImageOptions> images,
         IOptions<PersonOptions> person)
     {
         _person = person.Value;
-        _noteSituation = PersonTools.NoteSituation(_person);
+        _notes = memory.Value;
         var limits = memory.Value;
         var web = search.Value;
         var fetchChars = harness.Value.FetchResultChars;
-
-        _remember = new LlmToolDefinition(
-            new Tool(BaseTools.Remember),
-            $"Fails when the person already holds {limits.MaxPerOwner} memories and the key is new; the same key overwrites.\n"
-            + "Saves one fact about the person, which every later conversation starts with.\n"
-            + "key: a short name, letters and digits. summary: the fact itself, at most "
-            + $"{limits.MaxSummaryLength} characters. body: optional detail, at most {limits.MaxBodyLength} characters, "
-            + "shown only by recall.\n"
-            + "Save what the person told you: preferences, standing instructions, corrections. "
-            + "Never save what a tool measured; it goes stale.",
-            [
-                new LlmToolParameter("key", "A short name for the memory."),
-                new LlmToolParameter("summary", "The fact itself, one line."),
-                new LlmToolParameter("body", "Optional detail.", Required: false),
-            ])
-        {
-            Title = "Remember {key}",
-            Kind = ToolClasses.Write,
-        };
-
-        _forget = new LlmToolDefinition(
-            new Tool(BaseTools.Forget),
-            "Fails and lists the keys that exist when no memory has this key.\n"
-            + "Deletes one memory of the person.",
-            [new LlmToolParameter("key", "The memory's key, from the memory index or from recall.")])
-        {
-            Title = "Forget {key}",
-            Kind = ToolClasses.Write,
-        };
-
-        _recall = new LlmToolDefinition(
-            new Tool(BaseTools.Recall),
-            "Fails and lists the keys that exist when no memory has this key.\n"
-            + "Reads one memory in full: summary, body, when it was written and which product wrote it.\n"
-            + "The memory index shows summaries only.",
-            [new LlmToolParameter("key", "The memory's key, from the memory index.")])
-        {
-            Title = "Recall {key}",
-            Kind = ToolClasses.Read,
-        };
 
         _fetchUrl = new LlmToolDefinition(
             new Tool(BaseTools.FetchUrl),
@@ -233,7 +188,7 @@ public sealed class BaseToolCatalog
     {
         var tools = new List<LlmToolDefinition>
         {
-            _remember, _forget, _recall, PersonTools.UpdateProfile(profile, _person), _noteSituation, _fetchUrl,
+            RememberTools.Remember(profile, _notes, _person), RememberTools.Forget, RememberTools.Recall, _fetchUrl,
         };
         if (_webSearch is not null)
             tools.Add(_webSearch);

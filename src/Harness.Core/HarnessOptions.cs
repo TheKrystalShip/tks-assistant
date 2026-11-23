@@ -80,8 +80,8 @@ public sealed class HarnessOptions
     public TimeSpan BackendCheckInterval { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The share of a slot's window the memory index in a turn's reminder may take, by an estimate of
-    /// 3.5 characters a token. Memories past it are counted in a closing line instead of listed.
+    /// The share of a slot's window the notes of the person block may take, by an estimate of 3.5 characters a
+    /// token. Notes past it are counted in a closing line instead of listed.
     /// </summary>
     public double MemoryIndexShare { get; set; } = 0.06;
 

@@ -111,7 +111,7 @@ public class MemoryTests
     // ---- in a turn ----------------------------------------------------------------------------
 
     [Fact]
-    public async Task A_turns_reminder_carries_the_memory_index_newest_first_naming_other_plugins()
+    public async Task The_person_block_carries_the_notes_newest_first_naming_other_plugins()
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "older", new MemoryWrite { Summary = "Likes Factorio." });
@@ -122,8 +122,10 @@ public class MemoryTests
         await using var stream = await fx.OpenTurnAsync(hash);
         await stream.ReadToEndAsync();
 
-        var reminder = fx.Scheduler.Requests.Single().Messages[^1].Content;
-        reminder.Should().Contain("<memory>").And.Contain("</memory>");
+        var messages = fx.Scheduler.Requests.Single().Messages;
+        messages[^1].Content.Should().NotContain("Factorio");
+        var reminder = messages[1].Content;
+        reminder.Should().StartWith("<person>").And.Contain("Notes, newest first; recall reads one in full:\n");
         reminder.IndexOf("newer:", StringComparison.Ordinal).Should().BePositive()
             .And.BeLessThan(reminder.IndexOf("older:", StringComparison.Ordinal));
         reminder.Should().Contain("newer: Plays Fridays. (2026-").And.Contain("via movies");
@@ -132,7 +134,7 @@ public class MemoryTests
     }
 
     [Fact]
-    public async Task A_person_with_no_memories_adds_nothing_to_the_reminder()
+    public async Task A_person_with_no_memories_adds_no_block()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
@@ -140,7 +142,7 @@ public class MemoryTests
         await using var stream = await fx.OpenTurnAsync(hash);
         await stream.ReadToEndAsync();
 
-        fx.Scheduler.Requests.Single().Messages[^1].Content.Should().NotContain("<memory>");
+        fx.Scheduler.Requests.Single().Messages.Count(m => m.Role == LlmRole.System).Should().Be(1);
     }
 
     [Fact]
@@ -154,10 +156,10 @@ public class MemoryTests
         await using var stream = await fx.OpenTurnAsync(hash);
         await stream.ReadToEndAsync();
 
-        var reminder = fx.Scheduler.Requests.Single().Messages[^1].Content;
-        var listed = reminder.Split('\n').Count(l => l.StartsWith("- memory-", StringComparison.Ordinal));
+        var block = fx.Scheduler.Requests.Single().Messages[1].Content;
+        var listed = block.Split('\n').Count(l => l.StartsWith("- memory-", StringComparison.Ordinal));
         listed.Should().BeInRange(1, 19);
-        reminder.Should().Contain($"{20 - listed} older memories are not listed here.");
+        block.Should().Contain($"{20 - listed} older notes are not listed here.");
     }
 
     [Fact]
@@ -212,7 +214,7 @@ public class MemoryTests
 
         var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
         results[0].Should().Contain("Forgotten");
-        results[1].Should().Contain("no memory called 'missing'").And.Contain("'keep'");
+        results[1].Should().Contain("Nothing has the key 'missing'").And.Contain("'keep'");
         (await ListAsync(fx)).Memories.Select(m => m.Key).Should().Equal("keep");
     }
 

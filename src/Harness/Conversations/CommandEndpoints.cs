@@ -16,8 +16,8 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Conversations;
 
 /// <summary>
-/// The commands every assistant answers to: <c>help</c>, <c>new</c>, <c>compact</c>, <c>memory</c>,
-/// <c>profile</c> and <c>think</c>. A plugin lists them beside its own and relays a typed command here; the commands that
+/// The commands every assistant answers to: <c>help</c>, <c>new</c>, <c>compact</c>, <c>memory</c> and
+/// <c>think</c>. A plugin lists them beside its own and relays a typed command here; the commands that
 /// are the plugin's own are the plugin's to run.
 /// </summary>
 /// <remarks>
@@ -87,21 +87,12 @@ internal static class CommandEndpoints
             case BaselineCommands.Memory:
             {
                 var standing = (await memories.ListAsync(subject, http.RequestAborted)).Select(MemoryEndpoints.EntryOf).ToList();
-                return Ok(new CommandResult
-                {
-                    Command = command.Name,
-                    Message = standing.Count == 0 ? "I haven't written anything down yet." : $"Here is what I remember ({standing.Count}).",
-                    Memories = standing,
-                });
-            }
-
-            case BaselineCommands.Profile:
-            {
                 var known = (await harness.ReadPersonAsync(plugin, subject, http.RequestAborted)).Value!;
                 return Ok(new CommandResult
                 {
                     Command = command.Name,
-                    Message = ProfileMessage(known),
+                    Message = KnownMessage(known, standing),
+                    Memories = standing,
                     Profile = known,
                 });
             }
@@ -208,21 +199,27 @@ internal static class CommandEndpoints
     private static IResult Bad(string message) =>
         HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, message);
 
-    // The profile as lines a surface shows as they are, for a surface that renders no profile of its own.
-    private static string ProfileMessage(PersonProfile known)
+    // What is known of the person as lines a surface shows as they are: the facts, what holds for now, the notes.
+    private static string KnownMessage(PersonProfile known, IReadOnlyList<MemoryEntry> notes)
     {
-        if (known.Facts.Count == 0 && known.Situations.Count == 0)
+        if (known.Facts.Count == 0 && known.Situations.Count == 0 && notes.Count == 0)
             return "I don't know anything about you yet.";
 
-        var labels = known.Fields.ToDictionary(f => f.Key, f => f.Label, StringComparer.Ordinal);
+        var types = known.Fields.ToDictionary(f => f.Key, f => f, StringComparer.Ordinal);
         var lines = new List<string> { "Here is what I know about you." };
-        lines.AddRange(known.Facts.Select(f => $"- {labels.GetValueOrDefault(f.Key, f.Key)}: {Person.PersonValues.Render(
+        lines.AddRange(known.Facts.Select(f => $"- {(types.TryGetValue(f.Key, out var field) ? field.Label : f.Key)}: {Person.PersonValues.Render(
             new Llm.Models.PersonFactRecord(f.Key, f.Value, f.Entries?.Select(e => new Llm.Models.PersonEntryRecord(e.Name, e.Relation, e.Kind, e.Address, e.Birthday)).ToList(),
-                f.WrittenAt, null, f.Plugin), known.Fields.FirstOrDefault(d => d.Key == f.Key)?.Type)}"));
+                f.WrittenAt, null, f.Plugin), types.GetValueOrDefault(f.Key)?.Type)}"));
         if (known.Situations.Count > 0)
         {
             lines.Add("For now:");
-            lines.AddRange(known.Situations.Select(s => $"- {s.Text}" + (s.Ends is { } ends ? $" (until {ends})" : "")));
+            lines.AddRange(known.Situations.Select(s => $"- {s.Text}" + (s.Ends is { } ends ? $" (until {Person.PersonValues.Words(ends)})" : "")));
+        }
+
+        if (notes.Count > 0)
+        {
+            lines.Add($"Notes ({notes.Count}):");
+            lines.AddRange(notes.Select(n => $"- {n.Summary}"));
         }
 
         return string.Join('\n', lines);

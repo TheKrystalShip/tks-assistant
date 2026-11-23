@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.8.0, TheKrystalShip.Harness.Native 1.8.0, TheKrystalShip.Agent 7.0.0, TheKrystalShip.Agent.Contracts 2.2.0
+
+- **One mechanism for what the assistant knows of a person.** Facts (the profile's fields), situations and notes
+  (the memories) stand together in the person block before the conversation, and `remember`, `forget` and
+  `recall` write, remove and read all three, the key deciding which: a field's key is a fact, a key given `until`
+  or `check_back` is a situation, any other is a note. `remember`'s description lists the field keys.
+- **`update_profile` and `note_situation` are gone**, and their names are no longer reserved. The memory index is
+  no longer in the reminder, and the harness adds nothing to the reminder of its own (`IReminderSource` is gone).
+- **A write equal to what is stored changes nothing**, says it is already known and carries no card.
+- **The `memory` command answers all three**; the `profile` command is gone.
+
 ## TheKrystalShip.Harness 2.7.1, TheKrystalShip.Harness.Native 1.7.1
 
 - **The situations stand in the person's block before the conversation**, after the profile's fields, not in the

@@ -31,7 +31,7 @@ public class CommandTests
 
         var list = await client.GetFromJsonAsync(HarnessRoutes.Commands, AgentContractsJsonContext.Default.CommandList);
 
-        list!.Commands.Select(c => c.Name).Should().Equal("help", "compact", "new", "memory", "profile", "think");
+        list!.Commands.Select(c => c.Name).Should().Equal("help", "compact", "new", "memory", "think");
         list.Commands.Single(c => c.Name == "think").Options.Single().Values.Should().Equal("on", "off");
         list.Commands.Single(c => c.Name == "memory").Mutates.Should().BeFalse();
     }

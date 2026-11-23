@@ -2,7 +2,7 @@ namespace TheKrystalShip.Agent.Commands;
 
 /// <summary>
 /// The commands every TheKrystalShip assistant offers: <c>help</c>, <c>tools</c>, <c>compact</c>,
-/// <c>new</c>, <c>memory</c>, <c>profile</c> and <c>think</c>.
+/// <c>new</c>, <c>memory</c> and <c>think</c>.
 /// </summary>
 /// <remarks>
 /// The words are the library's and the action is the host's: whoever may talk to the assistant may run
@@ -16,7 +16,6 @@ public static class BaselineCommands
     public const string Compact = "compact";
     public const string New = "new";
     public const string Memory = "memory";
-    public const string Profile = "profile";
     public const string Think = "think";
 
     /// <summary>
@@ -36,13 +35,9 @@ public static class BaselineCommands
             // needs the host's action for clearing a shared conversation as well — checked where the
             // command runs, since only there is it known which kind of conversation this is.
             new(New, "Start a fresh conversation", chatAction, Mutates: true, Options: []),
-            // Listing only. Dropping ONE memory needs to name it, and nothing here takes free text — so
-            // that is DELETE /memories/{key} and the surfaces that render this list.
-            new(Memory, "Show what the assistant remembers about you",
-                chatAction, Mutates: false, Options: []),
-            // Listing only, as memory is: a field is set or cleared through the person routes and the surfaces
-            // that render this.
-            new(Profile, "Show what the assistant knows about you and what holds for you now",
+            // Listing only: the facts, what holds for now and the notes. Changing one needs to name it, and
+            // nothing here takes free text, so that is the person routes and the surfaces that render this.
+            new(Memory, "Show what the assistant knows about you",
                 chatAction, Mutates: false, Options: []),
             new(Think, "Whether the assistant reasons step by step before answering",
                 chatAction, Mutates: true, Options: [ChatCommandCatalog.StateOption("step-by-step reasoning")]),

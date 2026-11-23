@@ -509,8 +509,8 @@ its own (the harness protocol, §10.1).
 - **A value is stored in its type's form**, and one in another form is a `400` naming the form: a date
   `yyyy-MM-dd` (or `MM-dd`), a time `HH:mm`, hours `HH:mm-HH:mm`, a choice one of its `options`.
 - **A field the product does not read is `404`.**
-- **What the assistant writes is seen where it happens**, as a memory is: `update_profile` and `note_situation`
-  carry the memory card.
+- **What the assistant writes is seen where it happens**, as a memory is: `remember` and `forget` of a fact or a
+  situation carry the memory card.
 
 ---
 

@@ -24,7 +24,7 @@ internal sealed class BaseToolHost : IToolDispatcher
 
     private readonly string _subject;
     private readonly string _conversationId;
-    private readonly MemoryTools _memory;
+    private readonly RememberTools _remember;
     private readonly PageFetcher _fetcher;
     private readonly WebSearchClient _search;
     private readonly SkillTools _skills;
@@ -36,11 +36,6 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly ILlmImageInput _imageInput;
     private readonly ImageContext _imageContext;
     private readonly bool _mayDraw;
-    private readonly string _plugin;
-    private readonly PluginProfile _profile;
-    private readonly IPersonStore _personStore;
-    private readonly PersonKnowledge _person;
-    private readonly PersonOptions _personLimits;
 
     /// <param name="imageContext">Whose pictures the turn's image tools draw and show, and for which conversation.</param>
     /// <param name="mayDraw">Whether the plugin vouched that this person may draw pictures.</param>
@@ -71,11 +66,6 @@ internal sealed class BaseToolHost : IToolDispatcher
         bool mayDraw,
         Func<HarnessFrame, long> publish)
     {
-        _plugin = plugin;
-        _profile = profile;
-        _personStore = personStore;
-        _person = person;
-        _personLimits = personLimits;
         _images = images;
         _imageStore = imageStore;
         _imageInput = imageInput;
@@ -85,7 +75,9 @@ internal sealed class BaseToolHost : IToolDispatcher
         _search = search;
         _subject = subject;
         _conversationId = conversationId;
-        _memory = new MemoryTools(memories, memoryOptions, plugin);
+        _remember = new RememberTools(
+            profile, plugin, subject, conversationId, personStore, person, personLimits,
+            new MemoryTools(memories, memoryOptions, plugin), MemoryNames);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;
@@ -95,7 +87,6 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.FetchUrl
-            or BaseTools.UpdateProfile or BaseTools.NoteSituation
             or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
             or BaseTools.GenerateImage or BaseTools.ViewImage
         || tool == SkillTools.Tool;
@@ -104,24 +95,15 @@ internal sealed class BaseToolHost : IToolDispatcher
     {
         switch (call.Name.Name)
         {
-            case BaseTools.Remember or BaseTools.Forget or BaseTools.Recall:
-                // The owner is the turn's person, set here and never taken from the model's arguments.
-                using (MemoryOwner.BeginTurn(_subject))
-                    return call.Name.Name switch
-                    {
-                        BaseTools.Remember => await _memory.RememberAsync(call, MemoryNames, cancellationToken),
-                        BaseTools.Forget => await _memory.ForgetAsync(call, MemoryNames, cancellationToken),
-                        _ => await _memory.RecallAsync(call, MemoryNames, cancellationToken),
-                    };
+            // The person is the turn's, set when the host is built and never taken from the model's arguments.
+            case BaseTools.Remember:
+                return await _remember.RememberAsync(call, cancellationToken);
 
-            // The person is the turn's, as for the memory tools, never taken from the model's arguments.
-            case BaseTools.UpdateProfile:
-                return await PersonTools.UpdateAsync(
-                    call, _profile, _plugin, _subject, _conversationId, _personStore, _personLimits, cancellationToken);
+            case BaseTools.Forget:
+                return await _remember.ForgetAsync(call, cancellationToken);
 
-            case BaseTools.NoteSituation:
-                return await PersonTools.NoteAsync(
-                    call, _plugin, _subject, _conversationId, _personStore, _person, _personLimits, cancellationToken);
+            case BaseTools.Recall:
+                return await _remember.RecallAsync(call, cancellationToken);
 
             case BaseTools.FetchUrl:
                 return await FetchAsync(call.GetString("url"), cancellationToken);

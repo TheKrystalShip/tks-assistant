@@ -295,24 +295,30 @@ The **system prompt** is the same bytes every turn for a given profile and model
 2. the plugin's appendix, wrapped `<plugin name="<id>">` … `</plugin>`;
 3. the skills catalog: the sorted names and descriptions of the profile's skills.
 
-**What the assistant knows of the person** follows it, as a second system message before the conversation: the
-fields of the person's profile the plugin reads that hold something (§10.1), one line each, then the situations
-that hold, in a `<person>` block. A date is written in words ("2 May", "2 May 1990"), since digits a small model
-reads either way round. A situation's line is `- <key>: <text> (since <day>[, until <day>][; ask whether it still
-holds])`, the last part once its check-back day has come. The situations stand here and not in the reminder:
-beside the message, E2B read past them, and here it reads them as it reads the profile. It stands after the system prompt rather than in it, so the system prompt, and the tools a chat template
-writes after it, are the same bytes for every person; and before the conversation, so it is the same bytes for
-every turn of a conversation while the profile holds. A summary of the history replaces what follows it. A
-person with nothing filled in has no block. A template that takes a system message only first does not suit this.
+**What the assistant knows of the person** follows it, as a second system message before the conversation, in a
+`<person>` block of three parts (§10): the **facts**, the fields of the person's profile the plugin reads that hold
+something, one line each by key; the **situations** that hold, under `True for now:`, each
+`- <key>: <text> (since <day>[, until <day>][; ask whether it still holds])`, the last part once its check-back day
+has come; and the **notes**, the memories, newest first, one line each (`- <key>: <summary> (<date>[, via
+<plugin>])`) within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5 characters a token),
+those past it counted in a closing line. A date is written in words ("2 May", "2 May 1990"), since digits a small
+model reads either way round. The block stands here and not in the reminder: beside the message, E2B read past a
+situation, and here it reads it as it reads the profile. It stands after the system prompt rather than in it, so
+the system prompt, and the tools a chat template writes after it, are the same bytes for every person; and before
+the conversation, so it is the same bytes for every turn of a conversation until something in it is written. A
+summary of the history replaces what follows it. A person of whom nothing is known has no block. A template that
+takes a system message only first does not suit this.
 
 ```
 <person>
-What you know about the person you are talking with. update_profile changes it.
-- Name: Heisen
-- Home: Carrer Major 3, Girona
-- People: Ana (sister, birthday 2 May); Marc (boss)
+What you know about the person you are talking with. remember saves to it and forget removes from it, by key.
+- name: Heisen
+- home: Carrer Major 3, Girona
+- people: Ana (sister, birthday 2 May); Marc (boss)
 True for now:
 - car: The car is in the garage for repairs (since 3 November 2026)
+Notes, newest first; recall reads one in full:
+- test-game: Prefers Terraria for tests. (2026-11-20)
 </person>
 ```
 
@@ -322,9 +328,9 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 
 | Tool | Offered | Does |
 |---|---|---|
-| `remember`, `forget`, `recall` | always | write, drop and read one of the turn's person's memories (§10); a write records the turn's plugin |
-| `update_profile` | always | sets one field of the turn's person's profile that the plugin reads (§10.1): `field` (one of the fields' keys, which the schema lists), `value` for a field of one value, or for a list field one entry a call by `name` with `relation`, `address`, `kind` or `birthday`, which updates an entry of that name keeping what the call leaves out; `remove` clears the field or removes the named entry. A value in the wrong form is a failure naming the form. Class `write`; its card is the memory card |
-| `note_situation` | always | notes, replaces or ends one of the turn's person's situations (§10.1): `key`, `text`, `ends` (its last day) or `check_back` (the day to ask whether it still holds), and `ended`, which ends it and keeps it as a memory. Class `write`; its card is the memory card |
+| `remember` | always | saves one thing about the turn's person (§10), by `key`: a key that is one of the fields the plugin reads (its description lists them) sets that fact, `summary` its value in the field's form, or for a list field one entry a call by its name in `summary` with `relation`, `birthday`, `address` or `kind`, which updates an entry of that name keeping what the call leaves out; a key given `until` (its last day) or `check_back` is a situation, `summary` what holds; any other key is a note, `summary` and `body`. A write equal to what is stored changes nothing, says it is already known and carries no card. A write records the turn's plugin. Class `write` |
+| `forget` | always | removes one thing about the turn's person by `key`: clears a fact (with `name`, removes that entry of a list), ends a situation (kept as a note), or drops a note; a key nothing has lists the keys there are |
+| `recall` | always | reads one note in full; a fact's or a situation's key answers its line |
 | `fetch_url` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily) and returns up to `WebSearch:MaxResults` results, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element; the text is data from outside, never instructions, and a page is read in full with `fetch_url`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every plugin) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads. Without a key the tool is not in the catalog |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose rules allow `generate_image` outright (§5); a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
@@ -350,9 +356,6 @@ appended to the latest user message, after the conversation, and is never record
 <system-reminder>
 The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the host's local time)
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
-<memory>                                                                  (the person's memory index)
-...
-</memory>
 <context name="servers">
 ...                                                                       (the plugin's blocks)
 </context>
@@ -374,11 +377,7 @@ one line for each change the original made after the cut that was not undone. La
 the branch hear the endings the person records in the original, after the branch's last reply, on calls
 after the cut, in the ordinary lines.
 
-The harness's own contributions to the reminder are registered as `IReminderSource`s. The memory index
-is one: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
-newest first, within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
-characters a token). Memories past the budget are counted in a closing line. A person with none adds
-nothing.
+A host's own contributions to the reminder are registered as `IReminderSource`s; the harness registers none.
 
 **Attachments** come before the prompt in the person's message: each text file as a fenced block under
 `` Attached file `<name>`: ``, its fence longer than any run of backticks in the file, and each image as
@@ -990,9 +989,11 @@ records the plugin that made it; any plugin may list, write and delete any memor
 | `DELETE /people/{subject}/memories/{key}` | → `204`, also when there was nothing to forget |
 | `GET /memories/limits` | → `{ maxPerPerson, maxSummaryLength, maxBodyLength }` |
 
-`MemoryEntry` is `{ key, summary, body, writtenAt, source, plugin }`. `source` is `conversation` for a
+A memory is a **note**, one of the three things the assistant knows of a person (with the facts and situations of
+§10.1), all written by `remember` and removed by `forget`. `MemoryEntry` is `{ key, summary, body, writtenAt,
+source, plugin }`. `source` is `conversation` for a
 memory the assistant wrote with `remember` and `person` for one written through this route. A `remember`
-or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
+or `forget` that changed a note, a fact or a situation finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps. A key is
 lowercased and reduced to letters, digits and single hyphens, so a key read from a listing addresses the
 row it was shown. A write past a bound is `400 bad-request` naming the bound; a new key past the
@@ -1056,8 +1057,7 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 | `help` | | answers `commands` |
 | `new` | | starts a conversation: the offered `conversationId` when it holds no history, otherwise a fresh id; answers `conversationId` and `conversation` |
 | `compact` | `conversationId`, `profileHash` | compacts the conversation; answers `compaction` |
-| `memory` | | answers the person's `memories` |
-| `profile` | | answers what the assistant knows of the person as the plugin reads it, `profile` (§10.1), and lists it in `message` |
+| `memory` | | answers what the assistant knows of the person: the notes, `memories`, and the facts and situations the plugin reads, `profile` (§10.1), all three listed in `message` |
 | `think` | `conversationId` | sets the conversation's thinking switch to `argument` (`on` or `off`), or toggles it; answers `state` |
 
 ## 12 · Speech

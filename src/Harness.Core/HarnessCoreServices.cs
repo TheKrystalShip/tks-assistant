@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
-using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Prompts;
@@ -59,7 +58,6 @@ public static class HarnessCoreServices
         services.AddSingleton<WebSearchClient>();
         services.AddSingleton<UsageLedger>();
         services.AddSingleton<PersonKnowledge>();
-        services.AddSingleton<IReminderSource, MemoryIndexSource>();
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<PersonEvents>();
         services.AddSingleton<TurnManager>();

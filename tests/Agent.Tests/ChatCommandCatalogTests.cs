@@ -16,7 +16,7 @@ public sealed class ChatCommandCatalogTests
     public void TheBaseline_IsTheCommandsEveryAssistantOffers_InTheOrderTheyAreShown()
     {
         BaselineCommands.All("chat").Select(c => c.Name)
-            .Should().Equal("help", "tools", "compact", "new", "memory", "profile", "think");
+            .Should().Equal("help", "tools", "compact", "new", "memory", "think");
         BaselineCommands.All("chat").Should().OnlyContain(c => c.Action == "chat");
     }
 

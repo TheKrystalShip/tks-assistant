@@ -7,20 +7,10 @@ using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Harness.Turns;
 
-/// <summary>What a <see cref="IReminderSource"/> is told about the turn it contributes to.</summary>
+/// <summary>The turn a reminder is composed for.</summary>
 /// <param name="Plugin">The plugin the turn belongs to.</param>
 /// <param name="Request">The turn as the plugin opened it.</param>
 public sealed record ReminderRequest(string Plugin, TurnRequest Request);
-
-/// <summary>
-/// A part of the reminder that belongs to the harness and varies by turn, such as the index of the
-/// person's memories. Sources are registered with the container and asked for every turn.
-/// </summary>
-public interface IReminderSource
-{
-    /// <summary>The block to add, as text ready to place inside the reminder; null or blank adds nothing.</summary>
-    ValueTask<string?> BlockAsync(ReminderRequest turn, CancellationToken cancellationToken);
-}
 
 /// <summary>
 /// The text appended to the latest user message of a turn: what is true now and what the plugin sent for
@@ -28,16 +18,14 @@ public interface IReminderSource
 /// recorded.
 /// </summary>
 /// <remarks>
-/// The reminder holds, in order, the current time, the voice style note when the turn asked for one, the
-/// blocks of every <see cref="IReminderSource"/>, and the plugin's context blocks in the order it sent
-/// them, each in a <c>&lt;context name="..."&gt;</c> element.
+/// The reminder holds, in order, the current time, the voice style note when the turn asked for one, and the
+/// plugin's context blocks in the order it sent them, each in a <c>&lt;context name="..."&gt;</c> element. What the
+/// assistant knows of the person stands before the conversation instead (<c>PersonKnowledge</c>).
 /// </remarks>
 public sealed class TurnReminder(
-    IOptions<HarnessOptions> options, TimeProvider clock, IEnumerable<IReminderSource> sources)
+    IOptions<HarnessOptions> options, TimeProvider clock)
 {
-    private readonly IReminderSource[] _sources = [.. sources];
-
-    public async Task<string> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
+    public Task<string> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
     {
         var text = new StringBuilder("<system-reminder>\n");
 
@@ -53,13 +41,6 @@ public sealed class TurnReminder(
         if (turn.Request.Switches.VoiceStyle == true)
             text.Append(options.Value.VoiceStyleNote.Trim()).Append('\n');
 
-        foreach (var source in _sources)
-        {
-            var block = await source.BlockAsync(turn, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(block))
-                text.Append(block.Trim()).Append('\n');
-        }
-
         foreach (var block in turn.Request.Context)
         {
             if (string.IsNullOrWhiteSpace(block.Text))
@@ -69,6 +50,6 @@ public sealed class TurnReminder(
                 .Append(block.Text.Trim()).Append("\n</context>\n");
         }
 
-        return text.Append("</system-reminder>").ToString();
+        return Task.FromResult(text.Append("</system-reminder>").ToString());
     }
 }
