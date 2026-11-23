@@ -102,18 +102,31 @@ public static partial class PersonValues
         return Result<IReadOnlyList<PersonEntryRecord>>.Success(written);
     }
 
-    /// <summary>What a field holds, as one line: the value, or each entry with its details.</summary>
-    public static string Render(PersonFactRecord fact)
+    /// <summary>
+    /// What a field holds, as one line: the value, or each entry with its details. A date is written in words
+    /// ("2 May", "2 May 1990"): a small model read <c>05-02</c> as the fifth of February.
+    /// </summary>
+    public static string Render(PersonFactRecord fact, string? type = null)
     {
         if (fact.Entries is not { } entries)
-            return fact.Value ?? "";
+            return type == PersonFieldTypes.Date && fact.Value is { } date ? Words(date) : fact.Value ?? "";
 
         return string.Join("; ", entries.Select(e =>
         {
-            var details = new[] { e.Relation, e.Kind, e.Address, e.Birthday is { } b ? $"birthday {b}" : null }
+            var details = new[] { e.Relation, e.Kind, e.Address, e.Birthday is { } b ? $"birthday {Words(b)}" : null }
                 .Where(d => !string.IsNullOrEmpty(d)).ToList();
             return details.Count == 0 ? e.Name : $"{e.Name} ({string.Join(", ", details)})";
         }));
+    }
+
+    /// <summary>A stored date in words: "2 May" for <c>MM-dd</c>, "2 May 1990" for <c>yyyy-MM-dd</c>; anything else as it is.</summary>
+    public static string Words(string date)
+    {
+        if (DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var full))
+            return full.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        return DateOnly.TryParseExact("2000-" + date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var partial)
+            ? partial.ToString("d MMMM", CultureInfo.InvariantCulture)
+            : date;
     }
 
     /// <summary>A date, <c>yyyy-MM-dd</c> or <c>MM-dd</c>, in that form; null when <paramref name="text"/> is neither.</summary>

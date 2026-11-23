@@ -218,7 +218,7 @@ internal static class CommandEndpoints
         var lines = new List<string> { "Here is what I know about you." };
         lines.AddRange(known.Facts.Select(f => $"- {labels.GetValueOrDefault(f.Key, f.Key)}: {Person.PersonValues.Render(
             new Llm.Models.PersonFactRecord(f.Key, f.Value, f.Entries?.Select(e => new Llm.Models.PersonEntryRecord(e.Name, e.Relation, e.Kind, e.Address, e.Birthday)).ToList(),
-                f.WrittenAt, null, f.Plugin))}"));
+                f.WrittenAt, null, f.Plugin), known.Fields.FirstOrDefault(d => d.Key == f.Key)?.Type)}"));
         if (known.Situations.Count > 0)
         {
             lines.Add("For now:");

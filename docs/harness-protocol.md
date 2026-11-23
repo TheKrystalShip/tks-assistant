@@ -296,8 +296,11 @@ The **system prompt** is the same bytes every turn for a given profile and model
 3. the skills catalog: the sorted names and descriptions of the profile's skills.
 
 **What the assistant knows of the person** follows it, as a second system message before the conversation: the
-fields of the person's profile the plugin reads that hold something (§10.1), one line each, in a `<person>`
-block. It stands after the system prompt rather than in it, so the system prompt, and the tools a chat template
+fields of the person's profile the plugin reads that hold something (§10.1), one line each, then the situations
+that hold, in a `<person>` block. A date is written in words ("2 May", "2 May 1990"), since digits a small model
+reads either way round. A situation's line is `- <key>: <text> (since <day>[, until <day>][; ask whether it still
+holds])`, the last part once its check-back day has come. The situations stand here and not in the reminder:
+beside the message, E2B read past them, and here it reads them as it reads the profile. It stands after the system prompt rather than in it, so the system prompt, and the tools a chat template
 writes after it, are the same bytes for every person; and before the conversation, so it is the same bytes for
 every turn of a conversation while the profile holds. A summary of the history replaces what follows it. A
 person with nothing filled in has no block. A template that takes a system message only first does not suit this.
@@ -307,7 +310,9 @@ person with nothing filled in has no block. A template that takes a system messa
 What you know about the person you are talking with. update_profile changes it.
 - Name: Heisen
 - Home: Carrer Major 3, Girona
-- People: Ana (sister, birthday 05-02); Marc (boss)
+- People: Ana (sister, birthday 2 May); Marc (boss)
+True for now:
+- car: The car is in the garage for repairs (since 3 November 2026)
 </person>
 ```
 
@@ -345,9 +350,6 @@ appended to the latest user message, after the conversation, and is never record
 <system-reminder>
 The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the host's local time)
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
-<situations>                                                              (what holds for the person now)
-...
-</situations>
 <memory>                                                                  (the person's memory index)
 ...
 </memory>
@@ -372,10 +374,8 @@ one line for each change the original made after the cut that was not undone. La
 the branch hear the endings the person records in the original, after the branch's last reply, on calls
 after the cut, in the ordinary lines.
 
-The harness's own contributions to the reminder are registered as `IReminderSource`s. The situations are
-one: each situation that holds today, a line each (`- <key>: <text> (since <day>[, until <day>][; ask whether it
-still holds])`), the most recently noted first, the last part once its check-back day has come. The memory index
-is another: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
+The harness's own contributions to the reminder are registered as `IReminderSource`s. The memory index
+is one: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
 newest first, within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
 characters a token). Memories past the budget are counted in a closing line. A person with none adds
 nothing.

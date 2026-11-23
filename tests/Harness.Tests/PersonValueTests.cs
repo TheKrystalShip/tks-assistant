@@ -64,6 +64,6 @@ public class PersonValueTests
         var fact = new TheKrystalShip.Llm.Models.PersonFactRecord(
             "people", null, [new("Ana", "sister", null, null, "05-02"), new("Marc", null, null, null, null)], DateTimeOffset.UtcNow, null, "p");
 
-        PersonValues.Render(fact).Should().Be("Ana (sister, birthday 05-02); Marc");
+        PersonValues.Render(fact).Should().Be("Ana (sister, birthday 2 May); Marc");
     }
 }

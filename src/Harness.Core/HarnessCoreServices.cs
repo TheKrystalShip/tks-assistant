@@ -59,7 +59,6 @@ public static class HarnessCoreServices
         services.AddSingleton<WebSearchClient>();
         services.AddSingleton<UsageLedger>();
         services.AddSingleton<PersonKnowledge>();
-        services.AddSingleton<IReminderSource, SituationsSource>();
         services.AddSingleton<IReminderSource, MemoryIndexSource>();
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<PersonEvents>();

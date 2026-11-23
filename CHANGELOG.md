@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.7.1, TheKrystalShip.Harness.Native 1.7.1
+
+- **The situations stand in the person's block before the conversation**, after the profile's fields, not in the
+  reminder: on the phone, E2B answered "Where's my car?" with the car in a situation of the reminder by saying it
+  did not know, and with it in the block, that the car is in the garage.
+- **A date in the block is written in words** ("2 May", "2 May 1990"): E2B read a sister's birthday stored as
+  `05-02` as the fifth of February.
+- **`update_profile` takes a place's address from `address`** when the call gives no `value`, as E2B writes it.
+
 ## TheKrystalShip.Harness 2.7.0, TheKrystalShip.Harness.Native 1.7.0, TheKrystalShip.Llm 9.3.0, TheKrystalShip.Agent 6.1.0, TheKrystalShip.Agent.Contracts 2.1.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.43
 
 - **What the assistant knows of a person, beside its memories.** A person's **profile** of fixed, typed fields

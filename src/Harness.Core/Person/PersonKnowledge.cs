@@ -88,20 +88,40 @@ public sealed class PersonKnowledge(
     }
 
     /// <summary>
-    /// The block a turn of <paramref name="profile"/> reads before its conversation: the fields that hold
-    /// something, a line each. Null when none does.
+    /// The block a turn of <paramref name="profile"/> reads before its conversation: the fields that hold something,
+    /// a line each, then the situations that hold, each with when it began and how it ends, and once its check-back
+    /// day has come, to ask whether it still holds. Null when there is neither. The situations stand here and not in
+    /// the reminder: beside the message, a small model read past them ("Where's my car?" answered that it did not
+    /// know), and here it reads them as it reads the profile.
     /// </summary>
     public async Task<string?> PreambleAsync(PluginProfile profile, string subject, CancellationToken cancellationToken)
     {
         var facts = await FactsAsync(profile, subject, cancellationToken);
-        if (facts.Count == 0)
+        var holding = await HoldingAsync(subject, cancellationToken);
+        if (facts.Count == 0 && holding.Count == 0)
             return null;
 
         var block = new StringBuilder("<person>\n")
             .Append("What you know about the person you are talking with. ")
-            .Append(Profiles.BaseTools.UpdateProfile).Append(" changes it.\n");
+            .Append(Profiles.BaseTools.UpdateProfile).Append(" and ").Append(Profiles.BaseTools.NoteSituation).Append(" change it.\n");
         foreach (var (field, fact) in facts)
-            block.Append("- ").Append(field.Field.Label).Append(": ").Append(PersonValues.Render(fact)).Append('\n');
+            block.Append("- ").Append(field.Field.Label).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
+        if (holding.Count > 0)
+        {
+            block.Append("True for now:\n");
+            var today = Today;
+            foreach (var situation in holding)
+            {
+                block.Append("- ").Append(situation.Key).Append(": ").Append(situation.Text)
+                    .Append(" (since ").Append(PersonValues.Words(Day(DayOf(situation.Since))));
+                if (situation.Ends is { } ends)
+                    block.Append(", until ").Append(PersonValues.Words(Day(ends)));
+                if (situation.CheckBack is { } back && back <= today)
+                    block.Append("; ask whether it still holds");
+                block.Append(")\n");
+            }
+        }
+
         return block.Append("</person>").ToString();
     }
 

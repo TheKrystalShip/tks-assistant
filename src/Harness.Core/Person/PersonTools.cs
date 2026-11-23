@@ -20,7 +20,7 @@ internal static class PersonTools
         "Fails, and says why, on a field there is not or a value in the wrong form.\n"
         + "Sets a lasting fact about the person, read at the start of every conversation; it replaces what the field held. "
         + "A passing fact goes in remember.\n"
-        + "value: dates yyyy-MM-dd, times HH:mm, hours HH:mm-HH:mm.\n"
+        + "value: dates yyyy-MM-dd, times HH:mm, hours HH:mm-HH:mm; a place is its address.\n"
         + "A list field (people, places, pets) takes one entry a call: name, with relation, address, kind or birthday; the same name updates it.\n"
         + "remove: true clears the field, or the named entry.",
         [
@@ -81,7 +81,9 @@ internal static class PersonTools
                     $"Cleared '{field.Key}'.", MemoryCard.Forgotten, field.Key, $"{field.Field.Label}: {PersonValues.Render(stored!)}");
             }
 
-            var value = PersonValues.Value(field.Field, call.Arg("value"), limits);
+            // A place is an address, and a model writing one names it so.
+            var raw = call.Arg("value") ?? (field.Field.Type == PersonFieldTypes.Place ? call.Arg("address") : null);
+            var value = PersonValues.Value(field.Field, raw, limits);
             if (value.IsFailure)
                 return ToolOutput.Failure(value.Error!);
 

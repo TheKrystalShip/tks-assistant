@@ -224,6 +224,20 @@ public class PersonTests
     }
 
     [Fact]
+    public async Task A_date_is_read_in_words_where_digits_could_be_read_either_way()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Reading("about", "people"));
+        await SetAsync(fx, "birthday", new PersonFactWrite { Value = "1990-05-02" });
+        await SetAsync(fx, "people", new PersonFactWrite { Entries = [new PersonEntry { Name = "Ana", Relation = "sister", Birthday = "05-02" }] });
+
+        await TurnAsync(fx, hash);
+
+        var block = fx.Scheduler.Requests.Single().Messages[1].Content;
+        block.Should().Contain("- Birthday: 2 May 1990\n").And.Contain("- People: Ana (sister, birthday 2 May)\n");
+    }
+
+    [Fact]
     public async Task A_person_with_nothing_filled_in_adds_no_block()
     {
         await using var fx = new HarnessFixture();
@@ -233,7 +247,6 @@ public class PersonTests
 
         var messages = fx.Scheduler.Requests.Single().Messages;
         messages.Count(m => m.Role == LlmRole.System).Should().Be(1);
-        messages[^1].Content.Should().NotContain("<situations>");
     }
 
     [Fact]
@@ -263,6 +276,20 @@ public class PersonTests
     }
 
     [Fact]
+    public async Task A_place_takes_the_address_the_model_writes_it_as()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Reading("places"));
+        fx.Scheduler.Enqueue(
+            Steps.Call(("update_profile", """{"field":"home","address":"Carrer Major 3, Girona"}""")),
+            Steps.Say("Saved."));
+
+        await TurnAsync(fx, hash);
+
+        (await ReadAsync(fx)).Facts.Single().Should().Match<PersonFact>(f => f.Key == "home" && f.Value == "Carrer Major 3, Girona");
+    }
+
+    [Fact]
     public async Task The_model_removes_an_entry_and_clears_a_field()
     {
         await using var fx = new HarnessFixture();
@@ -280,7 +307,7 @@ public class PersonTests
     }
 
     [Fact]
-    public async Task A_situation_is_read_every_turn_and_ending_it_keeps_it_as_a_memory()
+    public async Task A_situation_is_read_with_the_profile_every_turn_and_ending_it_keeps_it_as_a_memory()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
@@ -292,9 +319,10 @@ public class PersonTests
         fx.Scheduler.Enqueue(Steps.Call(("note_situation", """{"key":"car","ended":true}""")), Steps.Say("Good."));
         await TurnAsync(fx, hash, "m2");
 
-        var reminder = fx.Scheduler.Requests.ElementAt(2).Messages[^1].Content;
-        reminder.Should().Contain("<situations>")
-            .And.Contain("- car: The car is in the garage. (since 2026-10-09; ask whether it still holds)");
+        var request = fx.Scheduler.Requests.ElementAt(2).Messages;
+        request[1].Content.Should().Contain("True for now:\n")
+            .And.Contain("- car: The car is in the garage. (since 9 October 2026; ask whether it still holds)");
+        request[^1].Content.Should().NotContain("garage");
         (await ReadAsync(fx)).Situations.Should().BeEmpty();
         var memory = (await fx.Services.GetRequiredService<IMemoryStore>().GetAsync(Una, "situation-car"))!;
         memory.Summary.Should().Be("The car is in the garage. (2026-10-09 to 2026-10-09)");
@@ -311,7 +339,7 @@ public class PersonTests
 
         await TurnAsync(fx, hash);
 
-        fx.Scheduler.Requests.Single().Messages[^1].Content.Should().NotContain("<situations>");
+        fx.Scheduler.Requests.Single().Messages.Count(m => m.Role == LlmRole.System).Should().Be(1);
         (await fx.Services.GetRequiredService<IMemoryStore>().GetAsync(Una, "situation-holiday"))!.Summary
             .Should().Be("On holiday. (2026-10-01 to 2026-10-08)");
     }
