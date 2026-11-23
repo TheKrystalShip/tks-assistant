@@ -327,6 +327,16 @@ and becomes the address the host serves; a plugin copies nothing of it.
 `registered` is whether the harness holds the plugin's profile. A plugin that puts its own middleware in
 front (sign-in, CORS) adds it before this call.
 
+### A plugin in an app's own process
+
+An app that must work with no network carries the harness in its own process instead
+(`docs/native-interface.md`): `libtksharness.so`, the harness's core behind a C interface, with the model on
+the app's own engine. Such a plugin is written in the app's language and takes none of this framework; it makes
+the same calls a plugin makes over HTTP (register a profile, start a turn, follow its frames, answer each call,
+ask from inside a call, reply to an ask), in the contract's own types, through one native entry point. Its
+contract types are generated from `docs/harness-openapi.json`. Its suite is written in the case format below
+and run by the app on its device. Pocket, the Android assistant, is such a plugin.
+
 ## Build
 
 The package carries the generator as an analyzer and a `.targets` file that copies the profile directory
