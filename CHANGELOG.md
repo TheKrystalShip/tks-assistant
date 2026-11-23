@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.5.1, TheKrystalShip.Harness.Native 1.5.1
+
+- The E2B base prompt names the compaction summary by what it is, not by the words it starts with: a question
+  about the summarised part is answered from the summary, not with `recall`.
+
 ## TheKrystalShip.Harness 2.5.0, TheKrystalShip.Harness.Native 1.5.0
 
 - A base tool the profile's own permission rules deny over every pattern is not offered, as OpenCode leaves

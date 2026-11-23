@@ -72,7 +72,7 @@ public partial class BasePromptFileTests
     public void The_phone_variant_is_the_short_prompt_Gemma_4_E2B_was_measured_on()
     {
         var e2b = Read("base.gemma-e2b.md");
-        e2b.Should().Contain("on the person's phone").And.Contain("call the tool").And.Contain("remember").And.Contain("Reference only");
+        e2b.Should().Contain("on the person's phone").And.Contain("call the tool").And.Contain("remember").And.Contain("its summary").And.NotContain("Reference only");
         e2b.Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().HaveCountLessThan(10, "a small model stops calling tools when its instruction runs long");
         e2b.Should().NotMatchRegex(@"\p{So}");
         DigitsInPrompt().IsMatch(e2b).Should().BeFalse();
