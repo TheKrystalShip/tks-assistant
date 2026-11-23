@@ -32,7 +32,7 @@ public sealed class PromptComposerTests : IDisposable
         shape?.Invoke(options);
         return new PromptComposer(
             Options.Create(options), Options.Create(new LlmBackendOptions { Model = model }),
-            new BaseToolCatalog(Options.Create(options), Options.Create(new MemoryOptions()), Options.Create(new WebSearchOptions()), Options.Create(new ImageOptions())),
+            new BaseToolCatalog(Options.Create(options), Options.Create(new MemoryOptions()), Options.Create(new WebSearchOptions()), Options.Create(new ImageOptions()), Options.Create(new PersonOptions())),
             NullLogger<PromptComposer>.Instance);
     }
 
@@ -115,14 +115,14 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill", "zeta", "alpha");
+            "remember", "forget", "recall", "update_profile", "note_situation", "fetch_url", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill", "zeta", "alpha");
     }
 
     [Fact]
     public void A_profile_without_skills_is_not_offered_use_skill()
     {
         Composer().Compose(Profile()).Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite", "get_status", "stop_server");
+            "remember", "forget", "recall", "update_profile", "note_situation", "fetch_url", "ask_question", "read_result", "todowrite", "get_status", "stop_server");
     }
 
     [Fact]

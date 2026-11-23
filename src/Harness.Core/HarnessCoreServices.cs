@@ -8,6 +8,7 @@ using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Prompts;
 using TheKrystalShip.Harness.Search;
@@ -57,6 +58,8 @@ public static class HarnessCoreServices
         services.AddSingleton<WebSearchBudget>();
         services.AddSingleton<WebSearchClient>();
         services.AddSingleton<UsageLedger>();
+        services.AddSingleton<PersonKnowledge>();
+        services.AddSingleton<IReminderSource, SituationsSource>();
         services.AddSingleton<IReminderSource, MemoryIndexSource>();
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<PersonEvents>();
@@ -75,6 +78,9 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IMemoryStore>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(),
             sp.GetRequiredService<IApprovalStore>(),
+            sp.GetRequiredService<IPersonStore>(),
+            sp.GetRequiredService<PersonKnowledge>(),
+            sp.GetRequiredService<IOptions<Llm.Conversation.PersonOptions>>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(),
             sp.GetRequiredService<ILogger<LocalHarness>>()));

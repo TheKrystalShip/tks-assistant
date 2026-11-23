@@ -45,6 +45,7 @@ public static class ServiceCollectionExtensions
         services.Configure<SchedulerOptions>(configuration.GetSection(SchedulerOptions.Section));
         services.Configure<ConversationOptions>(configuration.GetSection(ConversationOptions.Section));
         services.Configure<MemoryOptions>(configuration.GetSection(MemoryOptions.Section));
+        services.Configure<PersonOptions>(configuration.GetSection(PersonOptions.Section));
         services.Configure<LlmAgentOptions>(configuration.GetSection(LlmAgentOptions.Section));
         services.Configure<ContextOptions>(configuration.GetSection(ContextOptions.Section));
 
@@ -102,6 +103,8 @@ public static class ServiceCollectionExtensions
         // Separate from the conversation store because it is keyed to a PERSON rather than to a
         // conversation, and shares that store's database file — one file is this assistant's state.
         services.AddSingleton<IMemoryStore, SqliteMemoryStore>();
+        // The person's profile and situations: keyed to the person as memory is, in the same file.
+        services.AddSingleton<IPersonStore, SqlitePersonStore>();
         services.AddSingleton<IApprovalStore, SqliteApprovalStore>();
 
         // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt

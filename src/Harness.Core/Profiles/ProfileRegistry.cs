@@ -48,6 +48,7 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
         profile = Normalize(profile);
 
         var problems = new List<string>(ProfileValidator.Validate(profile, BaseTools.ReservedNames));
+        problems.AddRange(Person.PersonFieldCatalog.Problems(profile));
         problems.AddRange(extraProblems ?? []);
         if (!string.Equals(profile.Id, plugin, StringComparison.Ordinal))
             problems.Insert(0, $"profile: the id '{profile.Id}' must be the plugin id '{plugin}' the key belongs to");

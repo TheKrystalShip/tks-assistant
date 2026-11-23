@@ -12,6 +12,7 @@ using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Permissions;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
@@ -58,6 +59,9 @@ internal sealed class TurnManager : IDisposable
     private readonly LlmBackendOptions _backend;
     private readonly IMemoryStore _memories;
     private readonly MemoryOptions _memoryOptions;
+    private readonly IPersonStore _personStore;
+    private readonly PersonKnowledge _person;
+    private readonly PersonOptions _personLimits;
     private readonly PageFetcher _fetcher;
     private readonly WebSearchClient _search;
     private readonly UsageLedger _usage;
@@ -85,6 +89,9 @@ internal sealed class TurnManager : IDisposable
         IOptions<LlmBackendOptions> backend,
         IMemoryStore memories,
         IOptions<MemoryOptions> memoryOptions,
+        IPersonStore personStore,
+        PersonKnowledge person,
+        IOptions<PersonOptions> personLimits,
         PageFetcher fetcher,
         WebSearchClient search,
         UsageLedger usage,
@@ -112,6 +119,9 @@ internal sealed class TurnManager : IDisposable
         _backend = backend.Value;
         _memories = memories;
         _memoryOptions = memoryOptions.Value;
+        _personStore = personStore;
+        _person = person;
+        _personLimits = personLimits.Value;
         _fetcher = fetcher;
         _search = search;
         _usage = usage;
@@ -398,6 +408,8 @@ internal sealed class TurnManager : IDisposable
         var token = turn.Token;
 
         var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request), token);
+        // What the turn reads of the person before the conversation: the profile's fields that hold something.
+        var preamble = await _person.PreambleAsync(registered.Profile, request.Person.Subject, token);
 
         // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
         // a stub) and the deferred tools described (they stay on offer).
@@ -424,7 +436,8 @@ internal sealed class TurnManager : IDisposable
             registered.Profile.Skills, SkillTools.LoadedIn(replayed),
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.DescribeForSkill(allowed) : null);
         var baseTools = new BaseToolHost(
-            turn.Plugin, request.Person.Subject, request.ConversationId, _memories, _memoryOptions, _fetcher, _search, skills, deferred, _options,
+            turn.Plugin, registered.Profile, request.Person.Subject, request.ConversationId, _memories, _memoryOptions,
+            _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,
             _images, _imageStore, _imageInput,
             new ImageContext(turn.Plugin, request.Person.Subject, request.ConversationId, request.Person.DisplayName),
             PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions, request.Rules).Effect
@@ -468,6 +481,8 @@ internal sealed class TurnManager : IDisposable
         // What backs a claim beside the tools' results: the live context, and what the conversation said
         // before (the model reads it as its history, and each reply in it passed the same review).
         MeasuredValues.NoteContext(reminder);
+        if (preamble is not null)
+            MeasuredValues.NoteContext(preamble);
         MeasuredValues.NoteHistory(string.Join(
             '\n', replayed.SelectMany(t => new[] { t.UserPrompt, t.Final })
                 .Prepend(replay.Summary).Where(s => !string.IsNullOrEmpty(s))));
@@ -480,6 +495,7 @@ internal sealed class TurnManager : IDisposable
             Attachments = turn.Attachments,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,
+            Preamble = preamble,
             Tools = registered.Prompt.Tools,
             ExtraTools = deferred.Any ? deferred.Offered : null,
             Gate = gate.Gate,

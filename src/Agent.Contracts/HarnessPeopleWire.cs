@@ -363,6 +363,9 @@ public sealed record CommandResult
 
     /// <summary>The person's memories, from <c>memory</c>.</summary>
     public IReadOnlyList<MemoryEntry>? Memories { get; set; }
+
+    /// <summary>What the assistant knows about the person, from <c>profile</c>.</summary>
+    public PersonProfile? Profile { get; set; }
 }
 
 /// <summary>The answer to <c>GET /status</c>.</summary>

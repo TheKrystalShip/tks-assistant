@@ -22,6 +22,14 @@ public sealed record MemoryCard
 
     public const string Remembered = "remembered";
     public const string Forgotten = "forgotten";
+
+    /// <summary>
+    /// A tool's result carrying this card: <paramref name="text"/> for the model, the card for the surface. For a
+    /// tool of the harness's that writes what the assistant knows of a person beside the memory tools.
+    /// </summary>
+    public static Llm.Models.ToolOutput Result(string text, string action, string key, string summary) =>
+        Llm.Models.ToolOutput.Card(
+            text, new MemoryCard { Action = action, Key = key, Summary = summary }, MemoryCardJsonContext.Default.MemoryCard);
 }
 
 /// <summary>The serializer for <see cref="MemoryCard"/>; generated, so it holds under an ahead-of-time build.</summary>

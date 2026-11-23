@@ -1,0 +1,42 @@
+[
+  { "key": "name", "label": "Name", "type": "text", "group": "core", "question": "What's your name?" },
+  { "key": "call-them", "label": "Call them", "type": "text", "group": "core", "question": "What should I call you?" },
+  { "key": "reply-language", "label": "Reply in", "type": "text", "group": "core", "question": "Which language should I answer you in?" },
+  { "key": "languages", "label": "Speaks", "type": "text", "group": "core", "question": "Which languages do you speak?" },
+  { "key": "time-zone", "label": "Time zone", "type": "text", "group": "core", "question": "Which time zone are you in?" },
+  { "key": "answer-length", "label": "Answers", "type": "choice", "group": "core", "question": "Do you like short answers or detailed ones?", "options": ["brief", "detailed"] },
+  { "key": "units", "label": "Units", "type": "choice", "group": "core", "question": "Metric or imperial units?", "options": ["metric", "imperial"] },
+  { "key": "clock", "label": "Clock", "type": "choice", "group": "core", "question": "Do you read times on a 24-hour or a 12-hour clock?", "options": ["24-hour", "12-hour"] },
+
+  { "key": "birthday", "label": "Birthday", "type": "date", "group": "about", "question": "When is your birthday?" },
+
+  { "key": "home", "label": "Home", "type": "place", "group": "places", "question": "Where do you live?" },
+  { "key": "work", "label": "Work", "type": "place", "group": "places", "question": "Where do you work?" },
+  { "key": "places", "label": "Places", "type": "places", "group": "places", "question": "Which other places do you go to often, like a gym or a school?" },
+
+  { "key": "employer", "label": "Employer", "type": "text", "group": "work", "question": "Who do you work for?" },
+  { "key": "work-email-domain", "label": "Work email", "type": "text", "group": "work", "question": "What does your work email end with, after the @?" },
+  { "key": "work-days", "label": "Work days", "type": "text", "group": "work", "question": "Which days do you work?" },
+  { "key": "work-hours", "label": "Work hours", "type": "hours", "group": "work", "question": "What hours do you usually work?" },
+
+  { "key": "wake-time", "label": "Wakes", "type": "time", "group": "day", "question": "When do you usually wake up?" },
+  { "key": "sleep-time", "label": "Sleeps", "type": "time", "group": "day", "question": "When do you usually go to sleep?" },
+  { "key": "quiet-hours", "label": "Quiet hours", "type": "hours", "group": "day", "question": "When should I never interrupt you?" },
+
+  { "key": "travel", "label": "Gets around by", "type": "choice", "group": "travel", "question": "How do you usually get around?", "options": ["car", "public transport", "walking", "bike"] },
+  { "key": "drives", "label": "Drives", "type": "choice", "group": "travel", "question": "Do you drive?", "options": ["yes", "no"] },
+  { "key": "vehicle", "label": "Vehicle", "type": "text", "group": "travel", "question": "What do you drive?" },
+
+  { "key": "people", "label": "People", "type": "people", "group": "people", "question": "Who are the people closest to you?" },
+
+  { "key": "pets", "label": "Pets", "type": "pets", "group": "pets", "question": "Do you have pets?" },
+
+  { "key": "diet", "label": "Diet", "type": "text", "group": "health", "question": "Do you follow a diet, such as vegetarian?", "deviceOnly": true },
+  { "key": "allergies", "label": "Allergies", "type": "text", "group": "health", "question": "Are you allergic to anything?", "deviceOnly": true },
+  { "key": "conditions", "label": "Conditions", "type": "text", "group": "health", "question": "Do you have a condition that affects your plans, like a bad knee or migraines?", "deviceOnly": true },
+  { "key": "medication", "label": "Medication", "type": "text", "group": "health", "question": "Do you take regular medication you'd like reminders for?", "deviceOnly": true },
+  { "key": "emergency-contact", "label": "Emergency contact", "type": "text", "group": "health", "question": "Who should be called in an emergency?", "deviceOnly": true },
+  { "key": "blood-type", "label": "Blood type", "type": "choice", "group": "health", "question": "What is your blood type?", "options": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"], "deviceOnly": true },
+
+  { "key": "interests", "label": "Interests", "type": "text", "group": "interests", "question": "What are you into: hobbies, music, teams?" }
+]

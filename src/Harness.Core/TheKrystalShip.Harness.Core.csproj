@@ -38,6 +38,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The base person fields: data, so a field is added without code. -->
+    <EmbeddedResource Include="Person\base-fields.json" LogicalName="TheKrystalShip.Harness.Person.base-fields.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Agent\TheKrystalShip.Agent.csproj" />
     <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
     <ProjectReference Include="..\Llm\TheKrystalShip.Llm.csproj" />

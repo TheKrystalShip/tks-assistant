@@ -14,6 +14,8 @@ public static class ReservedToolNames
         "remember",
         "recall",
         "forget",
+        "update_profile",
+        "note_situation",
         "fetch_url",
         "web_search",
         "ask_question",

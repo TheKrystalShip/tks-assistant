@@ -103,6 +103,18 @@ public sealed record AgentTurn
     public string? Context { get; init; }
 
     /// <summary>
+    /// A system message that stands between the system prompt and the conversation: what the host knows of the
+    /// person the turn is for. Null adds none.
+    /// </summary>
+    /// <remarks>
+    /// It follows the system prompt rather than joining it, so the system prompt and the tools a template writes
+    /// after it stay the same bytes for every person, and it precedes the history, so it is the same bytes for
+    /// every turn of the conversation while it holds. A summary of the history replaces what follows it and
+    /// leaves it standing. Like <see cref="Reminder"/>, it is never recorded.
+    /// </remarks>
+    public string? Preamble { get; init; }
+
+    /// <summary>
     /// What is appended to the latest user message as the model receives it: the clock, a voice style,
     /// a host's live blocks. Null appends nothing.
     /// </summary>

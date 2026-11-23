@@ -142,6 +142,12 @@ owns that loop and nothing about what the tools do:
 - **Memory belongs to a person.** `SqliteMemoryStore` keys a note by an opaque subject string and
   records the plugin that wrote it. A person's notes are one set across plugins: reading returns
   all of them, each tagged with its source, and the cap counts all of them.
+- **What is known of a person, beside memory.** `SqlitePersonStore` keeps a person's profile fields (one value
+  or a list of entries per key) and their situations (a line, when it began, an end day and a check-back day),
+  append-only and latest-wins per key, in the same file; a situation past `PersonOptions.MaxSituations` is
+  refused. What a field means is the host's.
+- **A preamble.** `AgentTurn.Preamble` is a system message between the system prompt and the history, never
+  recorded; a summary of the history replaces what follows the leading system messages and leaves them standing.
 - **The stores' file carries a schema version** (`PRAGMA user_version`). A file written by another
   schema is refused with an error that names it and is left unmodified; nothing is migrated.
 - **Ahead-of-time ready.** The package builds with the trim and AOT analyzers at zero: stored and

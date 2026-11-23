@@ -13,10 +13,10 @@ public sealed class ChatCommandCatalogTests
     ]);
 
     [Fact]
-    public void TheBaseline_IsTheSixCommandsEveryAssistantOffers_InTheOrderTheyAreShown()
+    public void TheBaseline_IsTheCommandsEveryAssistantOffers_InTheOrderTheyAreShown()
     {
         BaselineCommands.All("chat").Select(c => c.Name)
-            .Should().Equal("help", "tools", "compact", "new", "memory", "think");
+            .Should().Equal("help", "tools", "compact", "new", "memory", "profile", "think");
         BaselineCommands.All("chat").Should().OnlyContain(c => c.Action == "chat");
     }
 

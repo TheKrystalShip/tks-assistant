@@ -5,6 +5,7 @@ using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Llm.Conversation;
@@ -14,7 +15,7 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Tools;
 
 /// <summary>
-/// Runs a turn's base tools in this process: the memory tools for the person the turn is for,
+/// Runs a turn's base tools in this process: the memory and person tools for the person the turn is for,
 /// <c>fetch_url</c>, the tool lookup and <c>use_skill</c>. Build one per turn.
 /// </summary>
 internal sealed class BaseToolHost : IToolDispatcher
@@ -35,6 +36,11 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly ILlmImageInput _imageInput;
     private readonly ImageContext _imageContext;
     private readonly bool _mayDraw;
+    private readonly string _plugin;
+    private readonly PluginProfile _profile;
+    private readonly IPersonStore _personStore;
+    private readonly PersonKnowledge _person;
+    private readonly PersonOptions _personLimits;
 
     /// <param name="imageContext">Whose pictures the turn's image tools draw and show, and for which conversation.</param>
     /// <param name="mayDraw">Whether the plugin vouched that this person may draw pictures.</param>
@@ -42,12 +48,17 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="plugin">The plugin the turn belongs to; recorded on every memory the turn writes.</param>
     /// <param name="subject">The person the turn is for; the owner of the memory the tools touch.</param>
     /// <param name="conversationId">The plugin's id for the conversation; a suite's searches are answered from recordings.</param>
+    /// <param name="profile">The profile the turn runs under, whose person fields <c>update_profile</c> writes.</param>
     public BaseToolHost(
         string plugin,
+        PluginProfile profile,
         string subject,
         string conversationId,
         IMemoryStore memories,
         MemoryOptions memoryOptions,
+        IPersonStore personStore,
+        PersonKnowledge person,
+        PersonOptions personLimits,
         PageFetcher fetcher,
         WebSearchClient search,
         SkillTools skills,
@@ -60,6 +71,11 @@ internal sealed class BaseToolHost : IToolDispatcher
         bool mayDraw,
         Func<HarnessFrame, long> publish)
     {
+        _plugin = plugin;
+        _profile = profile;
+        _personStore = personStore;
+        _person = person;
+        _personLimits = personLimits;
         _images = images;
         _imageStore = imageStore;
         _imageInput = imageInput;
@@ -79,6 +95,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.FetchUrl
+            or BaseTools.UpdateProfile or BaseTools.NoteSituation
             or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
             or BaseTools.GenerateImage or BaseTools.ViewImage
         || tool == SkillTools.Tool;
@@ -96,6 +113,15 @@ internal sealed class BaseToolHost : IToolDispatcher
                         BaseTools.Forget => await _memory.ForgetAsync(call, MemoryNames, cancellationToken),
                         _ => await _memory.RecallAsync(call, MemoryNames, cancellationToken),
                     };
+
+            // The person is the turn's, as for the memory tools, never taken from the model's arguments.
+            case BaseTools.UpdateProfile:
+                return await PersonTools.UpdateAsync(
+                    call, _profile, _plugin, _subject, _conversationId, _personStore, _personLimits, cancellationToken);
+
+            case BaseTools.NoteSituation:
+                return await PersonTools.NoteAsync(
+                    call, _plugin, _subject, _conversationId, _personStore, _person, _personLimits, cancellationToken);
 
             case BaseTools.FetchUrl:
                 return await FetchAsync(call.GetString("url"), cancellationToken);

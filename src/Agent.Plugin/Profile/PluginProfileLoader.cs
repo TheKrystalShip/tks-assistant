@@ -8,8 +8,10 @@ namespace TheKrystalShip.Agent.Plugin;
 /// <item><c>prompt.md</c>: the prompt appendix, markdown.</item>
 /// <item><c>skills/&lt;name&gt;/SKILL.md</c>: one Agent Skill per directory, with the files under its
 /// <c>references/</c> directory as the skill's reference files.</item>
+/// <item><c>person.json</c>: the groups of the harness's base person fields the plugin reads, and its own person
+/// fields (<see cref="ProfilePerson"/>).</item>
 /// </list>
-/// Both are optional; a directory with neither is a plugin with no appendix or skills. The tools, guards
+/// Each is optional; a directory with none is a plugin with no appendix, skills or person fields of its own. The tools, guards
 /// and speech of a plugin are declared in code.
 /// </summary>
 public static class PluginProfileLoader
@@ -21,6 +23,7 @@ public static class PluginProfileLoader
     public const string SkillsDirectory = "skills";
     public const string SkillFile = "SKILL.md";
     public const string ReferencesDirectory = "references";
+    public const string PersonFile = "person.json";
 
     /// <summary>The prompt and skills of the plugin <paramref name="id"/> that <paramref name="directory"/> holds.</summary>
     /// <exception cref="DirectoryNotFoundException">There is no such directory.</exception>
@@ -31,13 +34,30 @@ public static class PluginProfileLoader
             throw new DirectoryNotFoundException($"The plugin directory '{directory}' does not exist.");
 
         var prompt = Path.Combine(directory, PromptFile);
+        var person = Person(Path.Combine(directory, PersonFile));
         return new PluginProfile
         {
             Id = id,
             Version = version,
             PromptAppendix = File.Exists(prompt) ? File.ReadAllText(prompt).Trim() : "",
             Skills = Skills(Path.Combine(directory, SkillsDirectory)),
+            PersonGroups = person?.Groups is { Count: > 0 } groups ? groups : null,
+            PersonFields = person?.Fields is { Count: > 0 } fields ? fields : null,
         };
+    }
+
+    private static ProfilePerson? Person(string path)
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize(File.ReadAllText(path), AgentContractsJsonContext.Default.ProfilePerson);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            throw new InvalidDataException($"{path} is not a person declaration: {ex.Message}", ex);
+        }
     }
 
     private static List<ProfileSkill> Skills(string directory)

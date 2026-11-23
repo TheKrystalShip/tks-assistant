@@ -43,6 +43,18 @@ public sealed record PluginProfile
     /// <summary>The skills the plugin offers, loaded on demand.</summary>
     public IReadOnlyList<ProfileSkill> Skills { get; set; } = [];
 
+    /// <summary>
+    /// The groups of the harness's base person fields the plugin's turns read beside <see cref="PersonGroups.Core"/>,
+    /// which every plugin reads; null reads the core group alone, and a profile without it hashes as before.
+    /// </summary>
+    public IReadOnlyList<string>? PersonGroups { get; set; }
+
+    /// <summary>
+    /// The plugin's own person fields, read only by its turns; null declares none, and a profile without it
+    /// hashes as before.
+    /// </summary>
+    public IReadOnlyList<PersonField>? PersonFields { get; set; }
+
     /// <summary>The data the harness's reply guards and per-message gate are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 

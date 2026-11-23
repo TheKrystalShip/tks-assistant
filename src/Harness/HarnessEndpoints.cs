@@ -15,6 +15,7 @@ using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Permissions;
@@ -96,6 +97,7 @@ internal static class HarnessEndpoints
         routes.MapPersonTurns();
         routes.MapReview();
         routes.MapMemory();
+        routes.MapPerson();
         routes.MapCommands();
         routes.MapStatus();
         routes.MapSpeech();
@@ -309,7 +311,7 @@ internal static class HarnessEndpoints
         HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown or HarnessErrors.PermissionUnknown or HarnessErrors.NotFound
             => StatusCodes.Status404NotFound,
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
-            or HarnessErrors.MemoryFull => StatusCodes.Status409Conflict,
+            or HarnessErrors.MemoryFull or HarnessErrors.SituationsFull => StatusCodes.Status409Conflict,
         HarnessErrors.PromptUnavailable => StatusCodes.Status500InternalServerError,
         HarnessErrors.BackendUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,

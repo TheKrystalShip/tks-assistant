@@ -153,6 +153,20 @@ public class LlmAgentTurnSeamTests
     }
 
     [Fact]
+    public async Task APreamble_StandsBetweenTheSystemPromptAndTheConversation_AndIsNotRecorded()
+    {
+        var client = new Rounds(Text("ok"));
+
+        await DrainAsync(CreateAgent(client).RunStreamAsync(Turn() with { Preamble = "<person>\n- Name: Heisen\n</person>" }));
+
+        var sent = client.Sent.Single();
+        sent[0].Role.Should().Be(LlmRole.System);
+        sent[1].Should().Match<LlmMessage>(m => m.Role == LlmRole.System && m.Content == "<person>\n- Name: Heisen\n</person>");
+        sent[^1].Content.Should().Be("look it up");
+        _store.Turns.Single().UserPrompt.Should().Be("look it up");
+    }
+
+    [Fact]
     public async Task WithoutAReminder_TheUsersMessageIsSentAsWritten()
     {
         var client = new Rounds(Text("ok"));

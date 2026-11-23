@@ -95,6 +95,48 @@ public class ProfileLoaderTests
     }
 
     [Fact]
+    public void A_person_file_declares_the_groups_read_and_the_plugins_own_fields()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(directory.FullName, PluginProfileLoader.PersonFile), """
+                {
+                  "groups": ["health", "people"],
+                  "fields": [{ "key": "household-size", "label": "Household", "type": "text", "question": "How many do you cook for?" }]
+                }
+                """);
+
+            var profile = PluginProfileLoader.Load(directory.FullName, "galley");
+
+            profile.PersonGroups.Should().Equal("health", "people");
+            profile.PersonFields!.Single().Should().Match<PersonField>(f => f.Key == "household-size" && f.Label == "Household");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_person_file_that_is_not_json_is_refused_naming_it()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(directory.FullName, PluginProfileLoader.PersonFile), "groups: health");
+
+            var load = () => PluginProfileLoader.Load(directory.FullName, "galley");
+
+            load.Should().Throw<InvalidDataException>().WithMessage("*person.json*");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void The_same_directory_gives_the_same_hash()
     {
         var directory = Path.Combine(AppContext.BaseDirectory, "NotesPlugin", "plugin");
@@ -113,6 +155,8 @@ public class ProfileLoaderTests
             profile.PromptAppendix.Should().BeEmpty();
             profile.Tools.Should().BeEmpty();
             profile.Skills.Should().BeEmpty();
+            profile.PersonGroups.Should().BeNull();
+            profile.PersonFields.Should().BeNull();
         }
         finally
         {

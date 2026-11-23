@@ -247,8 +247,20 @@ public sealed class ContextFitter
                 "Hid {Count} earlier image(s) of {Conversation} to fit the window", hidden, request.ConversationId);
         }
 
-        var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > 1;
+        var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > Lead(messages, request.TurnStart);
         return new ContextClearing(window, budget, estimate, cleared, needsSummary, perImage);
+    }
+
+    /// <summary>
+    /// How many messages before <paramref name="turnStart"/> open the request as system messages: the prompt and
+    /// what stands before the conversation.
+    /// </summary>
+    private static int Lead(List<LlmMessage> messages, int turnStart)
+    {
+        var lead = 0;
+        while (lead < turnStart && lead < messages.Count && messages[lead].Role == LlmRole.System)
+            lead++;
+        return Math.Max(lead, 1);
     }
 
     /// <summary>Stage 2: a checkpoint over the replayed history, after <see cref="ClearAsync"/>.</summary>
@@ -280,9 +292,12 @@ public sealed class ContextFitter
             {
                 var history = await _store.GetModelContextAsync(
                     request.Plugin, request.ConversationId, request.AttributeSpeakers, cancellationToken);
-                messages.RemoveRange(1, turnStart - 1);
-                messages.InsertRange(1, history);
-                turnStart = 1 + history.Count;
+                // The leading system messages are the prompt and what stands before the conversation; the
+                // summary replaces what follows them.
+                var lead = Lead(messages, turnStart);
+                messages.RemoveRange(lead, turnStart - lead);
+                messages.InsertRange(lead, history);
+                turnStart = lead + history.Count;
                 summarized = true;
                 chars = TokenCalibration.Characters(messages, request.Tools);
                 // The rebuilt history shows its images again; those that do not fit stand as lines.

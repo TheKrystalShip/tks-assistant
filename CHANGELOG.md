@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.7.0, TheKrystalShip.Harness.Native 1.7.0, TheKrystalShip.Llm 9.3.0, TheKrystalShip.Agent 6.1.0, TheKrystalShip.Agent.Contracts 2.1.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.43
+
+- **What the assistant knows of a person, beside its memories.** A person's **profile** of fixed, typed fields
+  (the base fields shipped as data, a plugin's own declared in its profile) and their **situations**, what holds
+  for now with an end day or a check-back day. Both are keyed by the subject, shared by every plugin, and kept in
+  the conversation database (`SqlitePersonStore`, an additive table; the schema version is unchanged).
+- **The profile stands before the conversation**, as a system message after the system prompt
+  (`AgentTurn.Preamble`): the system prompt and tools stay one prefix for every person. A summary of the history
+  leaves every leading system message standing. **The situations** are a block of the reminder; a check-back day
+  that has come has the model ask whether it still holds, and a situation past its end day ends, kept as a memory.
+- **`update_profile` and `note_situation`**, base tools after the memory tools, answering with the memory card.
+  Their names are reserved.
+- **A plugin reads the `core` fields, the groups it names and its own** (`PluginProfile.PersonGroups`,
+  `PersonFields`; a profile directory's `person.json`). A profile that names neither hashes as before.
+- **The person routes** (`/people/{subject}/profile`, `/people/{subject}/situations/{key}`), relayed to a person
+  through each plugin's site; the `profile` command; `HarnessClient.PersonAsync`; and the native interface's
+  `person.read`, `person.write`, `person.clear`, `situations.note` and `situations.end`.
+
 ## TheKrystalShip.Harness 2.6.0, TheKrystalShip.Harness.Native 1.6.0
 
 - Branching a conversation and rating a turn are the core's (`LocalHarness.BranchConversationAsync`,

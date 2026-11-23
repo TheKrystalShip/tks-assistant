@@ -106,6 +106,11 @@ A tool that takes nothing uses `NoArguments`.
   success has no line. A tool writes what it found or did.
 - `ToolCall<TPrincipal>` carries `Person`, `Principal`, `CancellationToken`, `ConversationId`, `TurnId`,
   `CallId`, `Logger`, `ReportProgressAsync(text)`, `AskAsync(...)`, `Ask(...)` and `Changed(...)`.
+- **A tool that acts on the person's facts reads them in code**, through the injected `HarnessClient`:
+  `await harness.PersonAsync(call.Person.Subject)` answers the person fields the plugin reads with what they
+  hold, and the situations that hold today. A route starts from the `home` field's address; a recipe search
+  leaves out what the `allergies` field names. The model reads the same facts before the conversation, so a
+  tool never asks it to repeat them.
 - **A tool that acts asks first, from inside its call**, as OpenCode's tools call `ctx.ask` (kgsm-docs
   decisions 0110 and 0114): `var who = await call.AskAsync(new PermissionAsk { Title = "Stop Valheim", Summary =
   "Stop the Valheim server.", Patterns = ["valheim"] })`. The harness evaluates the rules (the tool's
@@ -322,6 +327,19 @@ A plugin that keeps no state and tells nobody anything says so once: `builder.Ke
 
 `Assistant:Listen` is read when `builder.Build()` runs, after every configuration source the plugin added,
 and becomes the address the host serves; a plugin copies nothing of it.
+
+**What the plugin reads of the person** is data in its profile directory, `person.json`: the groups of the
+harness's base person fields it reads beside `core`, and its own fields.
+
+```json
+{
+  "groups": ["health", "people"],
+  "fields": [{ "key": "household-size", "label": "Household", "type": "text", "question": "How many do you cook for?" }]
+}
+```
+
+The base fields and their groups are the harness's (`src/Harness.Core/Person/base-fields.json`); a field of the
+plugin's own is read by its turns alone.
 
 `MapAssistantPlugin(prefix)` maps the relayed routes and `GET /health`: `{ "status": "ok", "registered": true, "profile": "<hash>" }`, where
 `registered` is whether the harness holds the plugin's profile. A plugin that puts its own middleware in

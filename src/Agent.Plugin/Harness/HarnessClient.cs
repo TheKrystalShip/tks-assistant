@@ -156,6 +156,18 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         return await ReadAsync(response, Contracts.HeldChanges, cancellationToken);
     }
 
+    /// <summary>
+    /// What the assistant knows about <paramref name="subject"/>, as this plugin reads it: the person fields of its
+    /// profile with what they hold, and the situations that hold today. A tool reads it to act on the person's facts
+    /// in code: an address to route from, a contact to call, an allergy to filter by.
+    /// </summary>
+    public async Task<PersonProfile> PersonAsync(string subject, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Get, HarnessRoutes.Person(subject));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.PersonProfile, cancellationToken);
+    }
+
     /// <summary>The calls a turn is waiting on.</summary>
     public async Task<PendingToolCalls> PendingAsync(string turnId, CancellationToken cancellationToken = default)
     {

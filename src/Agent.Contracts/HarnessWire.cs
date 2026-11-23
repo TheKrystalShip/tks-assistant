@@ -140,6 +140,19 @@ public static class HarnessRoutes
     public static string Changes(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/changes";
 
+    /// <summary>
+    /// <c>GET</c>: what the assistant knows about the person, as the calling plugin reads it; <c>PUT</c> and
+    /// <c>DELETE</c> on <see cref="PersonFact"/> set and clear a field.
+    /// </summary>
+    public static string Person(string subject) => $"/people/{Uri.EscapeDataString(subject)}/profile";
+
+    /// <summary><c>PUT</c>: sets a field of the person's profile; <c>DELETE</c>: clears it.</summary>
+    public static string PersonFact(string subject, string key) => $"{Person(subject)}/{Uri.EscapeDataString(key)}";
+
+    /// <summary><c>PUT</c>: notes a situation of the person's; <c>DELETE</c>: ends it.</summary>
+    public static string Situation(string subject, string key) =>
+        $"/people/{Uri.EscapeDataString(subject)}/situations/{Uri.EscapeDataString(key)}";
+
     /// <summary><c>GET</c>: a person's event stream, replaying the events after <paramref name="after"/>.</summary>
     public static string PersonEvents(string subject, long after = 0) =>
         $"/people/{Uri.EscapeDataString(subject)}/events?after={after}";
@@ -248,6 +261,9 @@ public static class HarnessErrors
 
     /// <summary>The person already holds the most memories allowed and the key is a new one.</summary>
     public const string MemoryFull = "memory-full";
+
+    /// <summary>The person already holds the most situations allowed and the key is a new one.</summary>
+    public const string SituationsFull = "situations-full";
 
     /// <summary>The host draws no pictures, or the person's plugin did not vouch for them.</summary>
     public const string ImagesUnavailable = "images-unavailable";

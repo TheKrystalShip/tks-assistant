@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Tools;
@@ -18,6 +19,8 @@ public static class BaseTools
     public const string Remember = "remember";
     public const string Forget = "forget";
     public const string Recall = "recall";
+    public const string UpdateProfile = "update_profile";
+    public const string NoteSituation = "note_situation";
     public const string FetchUrl = "fetch_url";
     public const string WebSearch = "web_search";
     public const string AskQuestion = "ask_question";
@@ -46,7 +49,7 @@ public static class BaseTools
 /// <para>
 /// A description is terse on purpose: the first sentence says when the call fails, then one fact to a
 /// line, with every default and limit stated. The tools are offered in a fixed order: the memory
-/// tools, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>todowrite</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
+/// tools, <c>update_profile</c> and <c>note_situation</c>, <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>todowrite</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
 /// deferred tools, then <c>use_skill</c> when it has skills.
 /// </para>
 /// <para>
@@ -69,10 +72,15 @@ public sealed class BaseToolCatalog
     private readonly LlmToolDefinition? _viewImage;
     private readonly LlmToolDefinition _toolSearch;
     private readonly LlmToolDefinition _toolDescribe;
+    private readonly LlmToolDefinition _noteSituation;
+    private readonly PersonOptions _person;
 
     public BaseToolCatalog(
-        IOptions<HarnessOptions> harness, IOptions<MemoryOptions> memory, IOptions<WebSearchOptions> search, IOptions<ImageOptions> images)
+        IOptions<HarnessOptions> harness, IOptions<MemoryOptions> memory, IOptions<WebSearchOptions> search, IOptions<ImageOptions> images,
+        IOptions<PersonOptions> person)
     {
+        _person = person.Value;
+        _noteSituation = PersonTools.NoteSituation(_person);
         var limits = memory.Value;
         var web = search.Value;
         var fetchChars = harness.Value.FetchResultChars;
@@ -223,7 +231,10 @@ public sealed class BaseToolCatalog
     /// <summary>The base tools offered to a plugin whose profile is <paramref name="profile"/>, in a fixed order.</summary>
     public IReadOnlyList<LlmToolDefinition> For(PluginProfile profile)
     {
-        var tools = new List<LlmToolDefinition> { _remember, _forget, _recall, _fetchUrl };
+        var tools = new List<LlmToolDefinition>
+        {
+            _remember, _forget, _recall, PersonTools.UpdateProfile(profile, _person), _noteSituation, _fetchUrl,
+        };
         if (_webSearch is not null)
             tools.Add(_webSearch);
 

@@ -865,7 +865,7 @@ public class LlmAgent : ILlmAgent
     }
 
     /// <summary>
-    /// The messages a turn opens with: the system prompt, the replayed history, the turn's context, and
+    /// The messages a turn opens with: the system prompt, the preamble, the replayed history, the turn's context, and
     /// the prompt with its attachments. The prompt is not yet in the store — it is persisted with the whole turn at
     /// completion.
     /// </summary>
@@ -873,6 +873,8 @@ public class LlmAgent : ILlmAgent
         AgentTurn turn, (IReadOnlyList<TodoItem> Todos, string? CallId)? todos, CancellationToken cancellationToken)
     {
         var working = new List<LlmMessage> { LlmMessage.System(turn.SystemPrompt) };
+        if (!string.IsNullOrWhiteSpace(turn.Preamble))
+            working.Add(LlmMessage.System(turn.Preamble));
 
         // A turn that names its speaker is a turn in a conversation several people share, so the
         // history replays with speakers too — the live prompt and the transcript above it are

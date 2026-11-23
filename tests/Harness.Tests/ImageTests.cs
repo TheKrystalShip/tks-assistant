@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using TheKrystalShip.Llm.Conversation;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Images;
@@ -85,13 +86,14 @@ public sealed class ImageTests
 
     private static BaseToolCatalog Catalog(ImageOptions images) => new(
         Options.Create(new HarnessOptions()), Options.Create(new TheKrystalShip.Llm.Conversation.MemoryOptions()),
-        Options.Create(new TheKrystalShip.Harness.Search.WebSearchOptions()), Options.Create(images));
+        Options.Create(new TheKrystalShip.Harness.Search.WebSearchOptions()), Options.Create(images),
+        Options.Create(new TheKrystalShip.Llm.Conversation.PersonOptions()));
 
     [Fact]
     public void The_picture_tools_are_offered_after_ask_question_only_with_a_daemon_socket_configured()
     {
         Catalog(new ImageOptions { SocketPath = "/run/tks-vision/vision.sock" }).For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite", "generate_image", "view_image");
+            .Should().Equal("remember", "forget", "recall", "update_profile", "note_situation", "fetch_url", "ask_question", "read_result", "todowrite", "generate_image", "view_image");
         Catalog(new ImageOptions()).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain(["generate_image", "view_image"], "no socket is no daemon");
         Catalog(new ImageOptions { SocketPath = "/run/x.sock", Enabled = false }).For(Profiles.Kgsm()).Select(t => t.Name)

@@ -1838,6 +1838,270 @@
         }
       }
     },
+    "/people/{subject}/profile": {
+      "get": {
+        "tags": [
+          "person"
+        ],
+        "operationId": "readPerson",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/profile/{key}": {
+      "put": {
+        "tags": [
+          "person"
+        ],
+        "operationId": "writePersonFact",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonFactWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonFact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "person"
+        ],
+        "operationId": "clearPersonFact",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/situations/{key}": {
+      "put": {
+        "tags": [
+          "person"
+        ],
+        "operationId": "noteSituation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonSituationWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSituation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "person"
+        ],
+        "operationId": "endSituation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/commands": {
       "get": {
         "tags": [
@@ -3341,6 +3605,15 @@
               "$ref": "#/components/schemas/MemoryEntry"
             },
             "description": "The person\u0027s memories, from \u0060memory\u0060.",
+            "nullable": true
+          },
+          "profile": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonProfile"
+              }
+            ],
             "nullable": true
           }
         },
@@ -5165,6 +5438,152 @@
         },
         "description": "One rule, OpenCode\u0027s: a permission and a pattern, each a wildcard (\u0060*\u0060 any run of characters, \u0060?\u0060 one), and what a request they both match comes to."
       },
+      "PersonEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The entry\u0027s name, which identifies it within its list."
+          },
+          "relation": {
+            "type": "string",
+            "description": "A person\u0027s relation to the person the profile is about (\u0022sister\u0022, \u0022boss\u0022).",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "description": "A pet\u0027s kind (\u0022dog\u0022).",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "description": "A place\u0027s address.",
+            "nullable": true
+          },
+          "birthday": {
+            "type": "string",
+            "description": "A person\u0027s birthday, \u0060yyyy-MM-dd\u0060, or \u0060MM-dd\u0060 when the year is not known.",
+            "nullable": true
+          }
+        },
+        "description": "One entry of a list field: a person, a place or a pet."
+      },
+      "PersonFact": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The field\u0027s key."
+          },
+          "value": {
+            "type": "string",
+            "description": "The value of a field that holds one value; null for a list.",
+            "nullable": true
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonEntry"
+            },
+            "description": "The entries of a list field; null for a field that holds one value.",
+            "nullable": true
+          },
+          "writtenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "plugin": {
+            "type": "string",
+            "description": "The plugin that wrote it."
+          }
+        },
+        "description": "A field of a person\u0027s profile that holds something."
+      },
+      "PersonFactWrite": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "The value of a field that holds one value.",
+            "nullable": true
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonEntry"
+            },
+            "description": "Every entry of a list field, replacing the list.",
+            "nullable": true
+          }
+        },
+        "description": "The body of the request that sets one field. The key is the route\u0027s."
+      },
+      "PersonField": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Lowercase letters, digits and single hyphens; the name the model writes the field by."
+          },
+          "label": {
+            "type": "string",
+            "description": "What the field is called where it is shown, to the model and to the person."
+          },
+          "type": {
+            "type": "string",
+            "description": "One of PersonFieldTypes."
+          },
+          "group": {
+            "type": "string",
+            "description": "The group a base field belongs to; a plugin reads the core group and the groups its profile names. A plugin\u0027s own field needs none."
+          },
+          "question": {
+            "type": "string",
+            "description": "How the assistant asks for the field, as one question."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The values a choice field takes; null for every other type.",
+            "nullable": true
+          },
+          "deviceOnly": {
+            "type": "boolean",
+            "description": "Whether the field stays on the device that holds it whenever a profile is shared; null or false shares it.",
+            "nullable": true
+          }
+        },
+        "description": "One field of what the assistant knows about a person: a fixed, typed fact such as their name, their home or the people close to them. The harness ships the base fields; a plugin\u0027s profile adds its own (IReadOnlyList\u0026lt;PersonField\u0026gt;? PluginProfile.PersonFields). Code knows the types and no field, so a new field is data."
+      },
+      "PersonProfile": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonField"
+            },
+            "description": "Every field the plugin reads, in the order they are shown: the base fields of its groups, then its own."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonFact"
+            },
+            "description": "The fields that hold something, in the order of IReadOnlyList\u0026lt;PersonField\u0026gt; PersonProfile.Fields."
+          },
+          "situations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSituation"
+            },
+            "description": "The situations that hold today, the most recently noted first."
+          }
+        },
+        "description": "What the assistant knows about a person, as one plugin reads it: the fields the plugin reads, the ones that hold something among them, and the situations that hold today."
+      },
       "PersonRoute": {
         "type": "object",
         "properties": {
@@ -5187,6 +5606,60 @@
           }
         },
         "description": "A route of the harness that a person may reach through a plugin\u0027s site. A plugin relays it for the signed-in person alone: template names the person by \u0060{subject}\u0060 where the harness reads them from the path, and the plugin fills that with the subject it has verified and with nothing the caller wrote."
+      },
+      "PersonSituation": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The slug it is filed under: lowercase letters, digits and single hyphens."
+          },
+          "text": {
+            "type": "string",
+            "description": "What holds, in one line."
+          },
+          "since": {
+            "type": "string",
+            "description": "When it was noted.",
+            "format": "date-time"
+          },
+          "ends": {
+            "type": "string",
+            "description": "The last day it holds, \u0060yyyy-MM-dd\u0060; null when it holds until it is ended.",
+            "nullable": true
+          },
+          "checkBack": {
+            "type": "string",
+            "description": "The day to ask whether it still holds, \u0060yyyy-MM-dd\u0060; null when nobody asks.",
+            "nullable": true
+          },
+          "plugin": {
+            "type": "string",
+            "description": "The plugin that noted it."
+          }
+        },
+        "description": "Something true of a person for now: the car in the garage, a holiday, an injury. It holds until its end date, or until it is ended; a check-back date is when the assistant asks whether it still holds."
+      },
+      "PersonSituationWrite": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Required: what holds, in one line.",
+            "nullable": true
+          },
+          "ends": {
+            "type": "string",
+            "description": "The last day it holds, \u0060yyyy-MM-dd\u0060.",
+            "nullable": true
+          },
+          "checkBack": {
+            "type": "string",
+            "description": "The day to ask whether it still holds, \u0060yyyy-MM-dd\u0060.",
+            "nullable": true
+          }
+        },
+        "description": "The body of the request that notes a situation. The key is the route\u0027s."
       },
       "PluginProfile": {
         "type": "object",
@@ -5216,6 +5689,22 @@
               "$ref": "#/components/schemas/ProfileSkill"
             },
             "description": "The skills the plugin offers, loaded on demand."
+          },
+          "personGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The groups of the harness\u0027s base person fields the plugin\u0027s turns read beside core, which every plugin reads; null reads the core group alone, and a profile without it hashes as before.",
+            "nullable": true
+          },
+          "personFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonField"
+            },
+            "description": "The plugin\u0027s own person fields, read only by its turns; null declares none, and a profile without it hashes as before.",
+            "nullable": true
           },
           "guards": {
             "$ref": "#/components/schemas/ProfileGuards"
@@ -7233,6 +7722,9 @@
     },
     {
       "name": "memory"
+    },
+    {
+      "name": "person"
     },
     {
       "name": "commands"

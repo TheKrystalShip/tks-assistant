@@ -207,6 +207,36 @@ public sealed class ContextFitterTests
 
     [Theory]
     [MemberData(nameof(Windows))]
+    public async Task Stage2_KeepsWhatStandsBeforeTheConversation_AndRebuildsTheHistoryAfterIt(int window)
+    {
+        var tail = (int)(window * _options.TailFraction);
+        var messageChars = window / 10;
+        var turnTokens = 2 * messageChars / CharsPerToken;
+        for (var i = 0; i < (int)(Budget(window) * 1.3 / turnTokens) + 1; i++)
+            await TestTurns.AppendAsync(_store, Conversation, "q" + new string('u', messageChars), "a" + new string('r', messageChars));
+        _compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, tail, Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                await _store.AddCheckpointAsync(TestTurns.Plugin, Conversation, "## Objective\nSummary.");
+                return Result.Success(CompactionOutcome.Done(12, "## Objective\nSummary."));
+            });
+
+        var messages = new List<LlmMessage> { LlmMessage.System("system"), LlmMessage.System("<person>\n- Name: Heisen\n</person>") };
+        messages.AddRange(await _store.GetModelContextAsync(TestTurns.Plugin, Conversation));
+        var turnStart = messages.Count;
+        messages.Add(LlmMessage.User("now"));
+
+        var fit = await Create(window).FitAsync(Request(messages, turnStart));
+
+        fit.Summarized.Should().BeTrue();
+        messages.Take(2).Select(m => m.Content).Should().Equal("system", "<person>\n- Name: Heisen\n</person>");
+        messages[2].Content.Should().Contain("## Objective");
+        fit.TurnStart.Should().Be(3);
+        messages.Skip(fit.TurnStart).Select(m => m.Content).Should().Equal("now");
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
     public async Task Stage2_RebuildsTheHistory_AndLeavesTheTurnsOwnMessagesAlone(int window)
     {
         var tail = (int)(window * _options.TailFraction);

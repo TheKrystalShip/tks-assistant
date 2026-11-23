@@ -6,6 +6,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Attachments;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Permissions;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Turns;
@@ -16,6 +17,7 @@ using TheKrystalShip.Llm.Interfaces;
 using BranchOutcome = TheKrystalShip.Llm.Models.BranchOutcome;
 using ConversationTitle = TheKrystalShip.Llm.Models.ConversationTitle;
 using TurnFeedbackRating = TheKrystalShip.Llm.Models.TurnFeedbackRating;
+using PersonFactRecord = TheKrystalShip.Llm.Models.PersonFactRecord;
 using TurnAttachment = TheKrystalShip.Llm.Models.TurnAttachment;
 
 namespace TheKrystalShip.Harness;
@@ -47,6 +49,9 @@ public sealed class LocalHarness
     private readonly IMemoryStore _memories;
     private readonly MemoryOptions _memoryLimits;
     private readonly IApprovalStore _approvals;
+    private readonly IPersonStore _personStore;
+    private readonly PersonKnowledge _person;
+    private readonly PersonOptions _personLimits;
     private readonly HarnessOptions _options;
     private readonly bool _thinkDefault;
     private readonly ILogger<LocalHarness> _logger;
@@ -55,8 +60,12 @@ public sealed class LocalHarness
         ProfileRegistry registry, ProfileWarmer warmer, SpeechService speech, TurnManager turns,
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
-        IApprovalStore approvals, IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ILogger<LocalHarness> logger)
+        IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ILogger<LocalHarness> logger)
     {
+        _personStore = personStore;
+        _person = person;
+        _personLimits = personLimits.Value;
         _registry = registry;
         _warmer = warmer;
         _speech = speech;
@@ -392,6 +401,118 @@ public sealed class LocalHarness
         Source = memory.Origin is null ? "person" : "conversation",
         Plugin = memory.Plugin,
     };
+
+    // ---- what the assistant knows of the person -----------------------------------------------
+
+    /// <summary>
+    /// What <paramref name="plugin"/> reads of the person: the fields its profile reads, those that hold
+    /// something, and the situations that hold today. A plugin with no profile registered reads the core fields.
+    /// </summary>
+    public async Task<Answer<PersonProfile>> ReadPersonAsync(string plugin, string subject, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<PersonProfile>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        return Answer<PersonProfile>.Of(await _person.ReadAsync(ProfileOf(plugin), subject, cancellationToken));
+    }
+
+    /// <summary>Sets a field of the person's profile that <paramref name="plugin"/> reads, as the person wrote it.</summary>
+    public async Task<Answer<PersonFact>> WritePersonFactAsync(
+        string plugin, string subject, string key, PersonFactWrite write, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<PersonFact>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        var fields = PersonFieldCatalog.For(ProfileOf(plugin));
+        if (fields.FirstOrDefault(f => f.Key == key) is not { } field)
+            return Answer<PersonFact>.Refused(HarnessErrors.NotFound, $"There is no field '{key}'.");
+
+        PersonFactRecord record;
+        if (PersonFieldTypes.IsList(field.Field.Type))
+        {
+            var entries = PersonValues.Entries(field.Field, write.Entries ?? [], _personLimits);
+            if (entries.IsFailure)
+                return Answer<PersonFact>.Refused(HarnessErrors.BadRequest, entries.Error);
+            record = new PersonFactRecord(field.StoreKey, null, entries.Value, DateTimeOffset.UtcNow, Origin: null, plugin);
+        }
+        else
+        {
+            var value = PersonValues.Value(field.Field, write.Value, _personLimits);
+            if (value.IsFailure)
+                return Answer<PersonFact>.Refused(HarnessErrors.BadRequest, value.Error);
+            record = new PersonFactRecord(field.StoreKey, value.Value, null, DateTimeOffset.UtcNow, Origin: null, plugin);
+        }
+
+        // A list written empty holds nothing, as a cleared field does.
+        if (record.Entries is { Count: 0 })
+            await _personStore.ClearFactAsync(subject, field.StoreKey, cancellationToken);
+        else
+            await _personStore.WriteFactAsync(subject, record, cancellationToken);
+        return Answer<PersonFact>.Of(PersonKnowledge.FactOf(field, record));
+    }
+
+    /// <summary>Clears a field of the person's profile; clearing what holds nothing is the state asked for.</summary>
+    public async Task<HarnessError?> ClearPersonFactAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Error(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (PersonFieldCatalog.For(ProfileOf(plugin)).FirstOrDefault(f => f.Key == key) is not { } field)
+            return Error(HarnessErrors.NotFound, $"There is no field '{key}'.");
+        await _personStore.ClearFactAsync(subject, field.StoreKey, cancellationToken);
+        return null;
+    }
+
+    /// <summary>Notes a situation of the person's, as the person wrote it; the same key replaces it.</summary>
+    public async Task<Answer<PersonSituation>> NoteSituationAsync(
+        string plugin, string subject, string key, PersonSituationWrite write, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (MemoryKey.Sanitize(key) is not { } sanitized)
+            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "A situation needs a name made of letters and numbers.");
+
+        var text = string.Join(' ', (write.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length == 0)
+            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "A situation needs its text: what holds, in one line.");
+        if (text.Length > _personLimits.MaxSituationLength)
+            return Answer<PersonSituation>.Refused(
+                HarnessErrors.BadRequest, $"That text is {text.Length} characters and the limit is {_personLimits.MaxSituationLength}.");
+        if (!TryDay(write.Ends, out var ends) || !TryDay(write.CheckBack, out var back))
+            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "A day is yyyy-MM-dd.");
+        if (ends is { } last && last < _person.Today)
+            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "That end date has passed.");
+
+        var stood = (await _person.HoldingAsync(subject, cancellationToken)).FirstOrDefault(s => s.Key == sanitized);
+        var situation = new Llm.Models.SituationRecord(sanitized, text, stood?.Since ?? _person.Now, ends, back, Origin: null, plugin);
+        if (!await _personStore.WriteSituationAsync(subject, situation, cancellationToken))
+            return Answer<PersonSituation>.Refused(
+                HarnessErrors.SituationsFull,
+                $"This person already has {_personLimits.MaxSituations} situations, which is the limit. End one that no longer holds, then note this one again.");
+        return Answer<PersonSituation>.Of(PersonKnowledge.SituationOf(situation));
+    }
+
+    /// <summary>Ends a situation, keeping it as a memory; ending what holds nothing is the state asked for.</summary>
+    public async Task<HarnessError?> EndSituationAsync(string subject, string key, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Error(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (MemoryKey.Sanitize(key) is { } sanitized)
+            await _person.EndAsync(subject, sanitized, cancellationToken);
+        return null;
+    }
+
+    // The profile a plugin's person routes read under: the one it used last, or none, which reads the core fields.
+    private PluginProfile ProfileOf(string plugin) => _registry.Current(plugin)?.Profile ?? new PluginProfile { Id = plugin };
+
+    private static bool TryDay(string? raw, out DateOnly? day)
+    {
+        day = null;
+        if (string.IsNullOrWhiteSpace(raw))
+            return true;
+        if (!DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsed))
+            return false;
+        day = parsed;
+        return true;
+    }
 
     // ---- saved approvals ----------------------------------------------------------------------
 

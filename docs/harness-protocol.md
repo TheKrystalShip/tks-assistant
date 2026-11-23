@@ -70,6 +70,7 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `prompt-unavailable` | 500 | the harness has no base prompt to build on; an operator repairs the install |
 | `not-found` | 404 | the turn record or command the route names does not exist for this plugin and person |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
+| `situations-full` | 409 | the person holds the most situations allowed and the key is a new one |
 | `attachment-refused` | 400, 413 | an upload, or a message's files together, cannot be taken; `message` says why in words for the person (§9.4) |
 
 ## 2 · Routes
@@ -121,6 +122,11 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
 | `GET /memories/limits` | the bounds a memory is written within |
+| `GET /people/{subject}/profile` | what the assistant knows about a person, as the calling plugin reads it (§10.1) |
+| `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
+| `DELETE /people/{subject}/profile/{key}` | clear a field; `204` |
+| `PUT /people/{subject}/situations/{key}` | note a situation of the person's |
+| `DELETE /people/{subject}/situations/{key}` | end a situation, keeping it as a memory; `204` |
 | `GET /commands` | the commands the harness answers to (§11) |
 | `POST /commands/{name}` | run a command |
 | `GET /speech` | what speech can do now: hear, speak, scan (§12) |
@@ -139,6 +145,7 @@ the verified subject in that place, and a route that is not marked is `404` at t
 reads the person from its path alone, so nothing a caller writes in a body or a query can name another
 one. The marked routes are the conversations (list, start, read, hide, branches, feedback, compact), the
 attachments (upload, read, limits), the pictures (presets, submit, withdraw, list, read, keep, discard), the memories (list, write, forget, limits), the
+person's profile and situations (read, set, clear, note, end), the
 permissions (list, remove an approval) and `GET /commands`; the change record, the held changes, the answer
 to an ask, the person's event stream and turns, review, the profile, turns and tool routes, speech and
 `POST /commands/{name}` are the plugin's and are not marked. A plugin that does real work on a route (the
@@ -159,8 +166,11 @@ Schemas and their classes and limits, its skills, the data the reply guards need
   it cannot be read, or the host has no daemon, the voice is accepted.
 - `permissions` are the profile's default permission rules and `unattended` the rules a turn no person is
   attached to runs under (§6.2), each `{ permission, pattern, action }`.
+- `personGroups` names the groups of the base person fields the plugin reads beside `core`, and `personFields`
+  declares its own (§10.1). A group no base field has, a field that takes a base field's key or repeats one, and
+  a field of an unknown type or a choice without two options are refused.
 - It is validated (`ProfileValidator`): tool names, schemas, classes, timeouts, skill names and sizes,
-  guard data, permission rules. A tool may not take the name of one of the harness's own tools (`ReservedToolNames.All` in the contract package). Every fault is returned
+  guard data, permission rules, person fields. A tool may not take the name of one of the harness's own tools (`ReservedToolNames.All` in the contract package). Every fault is returned
   in one `profile-invalid` answer.
 - It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON, the same for the
   same profile whatever the property order or spacing. The answer is `{ "hash": "<hex>", "personRoutes": [..] }` (§2.1). Registering
@@ -285,6 +295,22 @@ The **system prompt** is the same bytes every turn for a given profile and model
 2. the plugin's appendix, wrapped `<plugin name="<id>">` … `</plugin>`;
 3. the skills catalog: the sorted names and descriptions of the profile's skills.
 
+**What the assistant knows of the person** follows it, as a second system message before the conversation: the
+fields of the person's profile the plugin reads that hold something (§10.1), one line each, in a `<person>`
+block. It stands after the system prompt rather than in it, so the system prompt, and the tools a chat template
+writes after it, are the same bytes for every person; and before the conversation, so it is the same bytes for
+every turn of a conversation while the profile holds. A summary of the history replaces what follows it. A
+person with nothing filled in has no block. A template that takes a system message only first does not suit this.
+
+```
+<person>
+What you know about the person you are talking with. update_profile changes it.
+- Name: Heisen
+- Home: Carrer Major 3, Girona
+- People: Ana (sister, birthday 05-02); Marc (boss)
+</person>
+```
+
 **Tools** are the harness's base tools and then the profile's tools in the order the profile lists
 them, leaving out tools the profile declares `deferred`. A plugin tool may not take any name in
 `BaseTools.ReservedNames`. The harness runs its base tools itself, in the order here:
@@ -292,6 +318,8 @@ them, leaving out tools the profile declares `deferred`. A plugin tool may not t
 | Tool | Offered | Does |
 |---|---|---|
 | `remember`, `forget`, `recall` | always | write, drop and read one of the turn's person's memories (§10); a write records the turn's plugin |
+| `update_profile` | always | sets one field of the turn's person's profile that the plugin reads (§10.1): `field` (one of the fields' keys, which the schema lists), `value` for a field of one value, or for a list field one entry a call by `name` with `relation`, `address`, `kind` or `birthday`, which updates an entry of that name keeping what the call leaves out; `remove` clears the field or removes the named entry. A value in the wrong form is a failure naming the form. Class `write`; its card is the memory card |
+| `note_situation` | always | notes, replaces or ends one of the turn's person's situations (§10.1): `key`, `text`, `ends` (its last day) or `check_back` (the day to ask whether it still holds), and `ended`, which ends it and keeps it as a memory. Class `write`; its card is the memory card |
 | `fetch_url` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily) and returns up to `WebSearch:MaxResults` results, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element; the text is data from outside, never instructions, and a page is read in full with `fetch_url`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every plugin) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads. Without a key the tool is not in the catalog |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose rules allow `generate_image` outright (§5); a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
@@ -317,6 +345,9 @@ appended to the latest user message, after the conversation, and is never record
 <system-reminder>
 The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the host's local time)
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
+<situations>                                                              (what holds for the person now)
+...
+</situations>
 <memory>                                                                  (the person's memory index)
 ...
 </memory>
@@ -341,8 +372,10 @@ one line for each change the original made after the cut that was not undone. La
 the branch hear the endings the person records in the original, after the branch's last reply, on calls
 after the cut, in the ordinary lines.
 
-The harness's own contributions to the reminder are registered as `IReminderSource`s. The memory index
-is one: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
+The harness's own contributions to the reminder are registered as `IReminderSource`s. The situations are
+one: each situation that holds today, a line each (`- <key>: <text> (since <day>[, until <day>][; ask whether it
+still holds])`), the most recently noted first, the last part once its check-back day has come. The memory index
+is another: the turn's person's memories, one line each (`- <key>: <summary> (<date>[, via <plugin>])`),
 newest first, within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
 characters a token). Memories past the budget are counted in a closing line. A person with none adds
 nothing.
@@ -966,6 +999,48 @@ row it was shown. A write past a bound is `400 bad-request` naming the bound; a 
 per-person maximum is `409 memory-full` (rewriting a key at the maximum always succeeds, so a full person
 can correct a memory that is wrong).
 
+### 10.1 · The person's profile and situations
+
+Beside the memories, the harness keeps what the assistant knows of a person: the **profile**, fixed, typed
+fields, and the **situations**, what holds for the person for now. Both are keyed by the subject and shared by
+every plugin, and each entry records the plugin that wrote it.
+
+**The fields** are declared, not written: the harness ships the base fields (their data,
+`src/Harness.Core/Person/base-fields.json`) and a plugin's profile adds its own (`personFields`). A field is
+`{ key, label, type, group, question, options?, deviceOnly? }`. The types:
+
+| Type | Holds |
+|---|---|
+| `text` | free text |
+| `choice` | one of its `options`, written in the option's spelling whatever case it came in |
+| `date` | `yyyy-MM-dd`, or `MM-dd` when the year is not known |
+| `time` | `HH:mm` |
+| `hours` | a span of the day, `HH:mm-HH:mm` |
+| `place` | an address |
+| `people`, `places`, `pets` | a list of entries, each `{ name, relation?, address?, kind?, birthday? }` with the details of its kind; a name is one entry |
+
+A plugin reads the base fields of the `core` group (what to call the person, their languages, time zone and how
+they want answers), those of the groups its profile names in `personGroups`, then its own; another plugin's own
+fields it never sees. A field marked `deviceOnly` (every field of the `health` group) stays on the device that
+holds it whenever a profile is shared between harnesses.
+
+| Route | Body → answer |
+|---|---|
+| `GET /people/{subject}/profile` | → `PersonProfile`: `{ fields: [PersonField], facts: [PersonFact], situations: [PersonSituation] }` |
+| `PUT /people/{subject}/profile/{key}` | `{ value }` or `{ entries }`, which replace what the field held → `PersonFact` |
+| `DELETE /people/{subject}/profile/{key}` | → `204`, also when it held nothing |
+| `PUT /people/{subject}/situations/{key}` | `{ text, ends?, checkBack? }` → `PersonSituation`. The same key replaces it and keeps when it began |
+| `DELETE /people/{subject}/situations/{key}` | → `204`, also when none stood |
+
+The fields are those of the calling plugin's most recently used profile. `PersonFact` is `{ key, value?, entries?,
+writtenAt, plugin }`, `value` for a field of one value and `entries` for a list; a list written empty is cleared.
+A key the plugin does not read is `404 not-found`; a value in the wrong form is `400 bad-request` naming the
+form. `PersonSituation` is `{ key, text, since, ends?, checkBack?, plugin }`, its days `yyyy-MM-dd`. A situation
+holds through its `ends` day; the first read after that ends it, as `DELETE` does, and an ended situation is kept
+as a memory under `situation-<key>` whose summary is its text and the days it held (`Person:MaxSituations` bounds
+how many hold at once, 12 by default; a new key past it is `409 situations-full`). An end day already passed is
+`400 bad-request`.
+
 ## 11 · Commands
 
 The commands every assistant answers to. A plugin lists them beside its own and relays a typed one;
@@ -982,6 +1057,7 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 | `new` | | starts a conversation: the offered `conversationId` when it holds no history, otherwise a fresh id; answers `conversationId` and `conversation` |
 | `compact` | `conversationId`, `profileHash` | compacts the conversation; answers `compaction` |
 | `memory` | | answers the person's `memories` |
+| `profile` | | answers what the assistant knows of the person as the plugin reads it, `profile` (§10.1), and lists it in `message` |
 | `think` | `conversationId` | sets the conversation's thinking switch to `argument` (`on` or `off`), or toggles it; answers `state` |
 
 ## 12 · Speech
