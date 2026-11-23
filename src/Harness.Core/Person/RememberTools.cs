@@ -22,44 +22,58 @@ internal sealed class RememberTools(
 {
     private readonly IReadOnlyList<ReadField> _fields = PersonFieldCatalog.For(profile);
 
-    /// <summary>The definition of <c>remember</c> for a profile, naming its fields.</summary>
+    /// <summary>
+    /// The definition of <c>remember</c> for a profile. It explains the three kinds of record and lists every field the
+    /// plugin reads with what it holds, since a small model reads the tool cold and, told only the keys, saved every
+    /// fact as a note under a key of its own.
+    /// </summary>
     public static LlmToolDefinition Remember(PluginProfile profile, MemoryOptions notes, PersonOptions limits) => new(
         new Tool(BaseTools.Remember),
-        $"Fails, and says why, on a value in the wrong form, or past {notes.MaxPerOwner} notes or {limits.MaxSituations} things true for now.\n"
-        + "Saves one thing about the person for later conversations; the same key replaces it.\n"
-        + $"key: {KeyList(profile)} for a lasting fact (where they live is home; their sister Ana is people, summary Ana, relation sister); "
-        + "any other short name saves a note.\n"
-        + $"summary: the fact, one line, at most {notes.MaxSummaryLength} characters.\n"
-        + "until: its last day, yyyy-MM-dd, for something true only for now (the car in the garage until Friday).\n"
-        + "Save what the person told you, not what a tool measured or is already known.",
+        $"Fails, and says why, on a value in the wrong form, or past {notes.MaxPerOwner} notes or {limits.MaxSituations} things true for now with a new key.\n"
+        + "Saves something the person tells you about themselves, so every later conversation knows it. The key decides which of three kinds it is:\n"
+        + "- A fact: a lasting detail of who they are, saved under one of the fields below. The same field again replaces it.\n"
+        + "- Something true for now: any other key with until, its last day, such as the car being in the garage until Friday.\n"
+        + "- A note: any other key, a short name of your own, for anything that fits no field.\n"
+        + "Use a field whenever one fits; never save as a note what a field holds.\n"
+        + "Fields, each with the question it answers:\n"
+        + FieldList(profile)
+        + "people, places and pets hold one entry per call: summary is the entry's name, with its details beside it.\n"
+        + "Save what the person told you, never what a tool measured, and never what you already know.",
         [
-            new LlmToolParameter("key", "A field, or a short name for a note."),
-            new LlmToolParameter("summary", "The fact itself, one line; dates yyyy-MM-dd, a place its address."),
-            new LlmToolParameter("relation", "How a person is related to them.", Required: false),
-            new LlmToolParameter("birthday", "A person's birthday.", Required: false),
-            new LlmToolParameter("address", "A place's address.", Required: false),
-            new LlmToolParameter("kind", "A pet's kind.", Required: false),
-            new LlmToolParameter("until", "The last day it holds.", Required: false),
-            new LlmToolParameter("check_back", "The day to ask whether it still holds, when the end is not known.", Required: false),
-            new LlmToolParameter("body", $"A note's detail, at most {notes.MaxBodyLength} characters, shown only by recall.", Required: false),
+            new LlmToolParameter("key", "Where it is saved: one of the fields listed in the description for a fact, or a short name of your own (letters, digits, hyphens) for a note or something true for now."),
+            new LlmToolParameter("summary", $"What is saved, in one line of at most {notes.MaxSummaryLength} characters. For a field, its value in the field's form: a date yyyy-MM-dd, a time HH:mm, hours HH:mm-HH:mm, a place its address, a choice one of its options. For people, places and pets, the entry's name. Otherwise the fact itself, as a sentence."),
+            new LlmToolParameter("relation", "people only: how the person is related to them, such as sister or boss.", Required: false),
+            new LlmToolParameter("birthday", "people only: their birthday, yyyy-MM-dd, or MM-dd when the year is not known.", Required: false),
+            new LlmToolParameter("address", "places only: the place's address.", Required: false),
+            new LlmToolParameter("kind", "pets only: what animal it is, such as dog.", Required: false),
+            new LlmToolParameter("until", "Only for something true for now: the last day it holds, yyyy-MM-dd, worked out from today's date (until Friday is the coming Friday).", Required: false),
+            new LlmToolParameter("check_back", "Only for something true for now whose end is not known: the day to ask the person whether it still holds, yyyy-MM-dd.", Required: false),
+            new LlmToolParameter("body", $"Only for a note: more detail, at most {notes.MaxBodyLength} characters, shown only by recall.", Required: false),
         ])
     {
         Title = "Remember {key}",
         Kind = ToolClasses.Write,
     };
 
-    /// <summary>The field keys a profile reads, as <c>remember</c>'s description lists them.</summary>
-    public static string KeyList(PluginProfile profile) => string.Join(", ", PersonFieldCatalog.For(profile).Select(f => f.Key));
+    /// <summary>
+    /// The fields a profile reads, a line each as <c>remember</c>'s description lists them: the key, the question it
+    /// answers, and a choice's options.
+    /// </summary>
+    public static string FieldList(PluginProfile profile) => string.Concat(PersonFieldCatalog.For(profile).Select(f =>
+        $"- {f.Key}: {f.Field.Question}" + (f.Field.Options is { Count: > 0 } options ? $" ({string.Join(", ", options)})" : "") + "\n"));
 
     /// <summary>The definition of <c>forget</c>.</summary>
     public static LlmToolDefinition Forget { get; } = new(
         new Tool(BaseTools.Forget),
         "Fails and lists the keys there are when nothing has this key.\n"
-        + "Removes one thing about the person: clears a field, ends something true for now (it is kept as a note), or drops a note.\n"
-        + "name: for people, places and pets, the entry to remove.",
+        + "Removes something saved about the person, by the key the person block shows it under:\n"
+        + "- A fact: clears the field. For people, places and pets, name removes only that entry.\n"
+        + "- Something true for now: ends it once it no longer holds; it is kept as a note.\n"
+        + "- A note: drops it.\n"
+        + "Only when the person says it is wrong or no longer holds.",
         [
             new LlmToolParameter("key", "The key, as the person block shows it."),
-            new LlmToolParameter("name", "The entry to remove from a list.", Required: false),
+            new LlmToolParameter("name", "people, places and pets only: the entry to remove; without it the whole list is cleared.", Required: false),
         ])
     {
         Title = "Forget {key}",

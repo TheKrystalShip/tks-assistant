@@ -112,8 +112,8 @@ public class BaseToolTests
 
         var tools = catalog.For(Profiles.Kgsm()).ToDictionary(t => t.Name);
 
-        tools["remember"].Description.Should().Contain("12 notes").And.Contain("90 characters");
-        tools["remember"].ParametersSchema.GetRawText().Should().Contain("700 characters");
+        tools["remember"].Description.Should().Contain("12 notes");
+        tools["remember"].ParametersSchema.GetRawText().Should().Contain("90 characters").And.Contain("700 characters");
         tools["fetch_url"].Description.Should().Contain("5000 characters");
     }
 
@@ -133,9 +133,10 @@ public class BaseToolTests
         foreach (var tool in Catalog().For(WithDeferred()))
         {
             tool.Description.Should().NotMatchRegex(@"\p{So}");
-            // remember lists the profile's field keys, which are data and grow with the fields; the rest is held terse.
-            var prose = tool.Description.Replace(TheKrystalShip.Harness.Person.RememberTools.KeyList(WithDeferred()), "", StringComparison.Ordinal);
-            (prose.Length / 3.5).Should().BeLessThan(160, $"{tool.Name} is described tersely");
+            // remember lists the profile's fields, which are data and grow with them, and explains the three kinds of
+            // record it saves, which a small model read cold misused; its prose has a larger bound, the rest are terse.
+            var prose = tool.Description.Replace(TheKrystalShip.Harness.Person.RememberTools.FieldList(WithDeferred()), "", StringComparison.Ordinal);
+            (prose.Length / 3.5).Should().BeLessThan(tool.Name == "remember" ? 260 : 160, $"{tool.Name} is described tersely");
         }
     }
 

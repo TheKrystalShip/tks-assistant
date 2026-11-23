@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.9.0, TheKrystalShip.Harness.Native 1.9.0, TheKrystalShip.Llm 9.4.0
+
+- **LiteRT-LM goes on from turn to turn.** A person's earlier message is held as it was sent, with its reminder,
+  and matches the history that replays it without one. A turn's first request (`LlmRequestOptions.TurnStart`)
+  goes on from the turn the engine holds, as the model read it (a draft a reply check sent back and its note, a
+  skill's tools, a reply before it was corrected), when the history before it and its opening message are the
+  same. A retry, a branch, a summary or cleared results open the conversation again.
+- **A failure LiteRT-LM reports once a request is cancelled is that cancellation**, so a stopped answer is
+  recorded as stopped.
+- **`Llm:Context:PrepareAhead`** turns off the summary prepared in the background, for a backend that holds one
+  conversation.
+- **The E2B base prompt** no longer limits replies to one or two sentences (the person's `answer-length` decides),
+  and says that showing or listing something means writing it out. **`web_search`** reads the best result with
+  `fetch_url` when the snippets lack what was asked, and names the person block for what it already answers.
+- **`remember` and `forget` explain the three kinds of record** and list every field with the question it answers,
+  each parameter saying when it applies; **the person block** says what it is and to follow the fields on how
+  replies are wanted.
+
 ## TheKrystalShip.Harness 2.8.0, TheKrystalShip.Harness.Native 1.8.0, TheKrystalShip.Agent 7.0.0, TheKrystalShip.Agent.Contracts 2.2.0
 
 - **One mechanism for what the assistant knows of a person.** Facts (the profile's fields), situations and notes

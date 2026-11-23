@@ -105,7 +105,13 @@ owns that loop and nothing about what the tools do:
   engine keeps one conversation; `LiteRtLmClient` keeps it open and sends only the new message while a
   request adds to what it holds (the person's message, or one message carrying the results of the calls
   before it), passing over a model message with nothing in it, and opens it again from the request
-  otherwise. A call the engine cannot parse opens it again and tells the model; tool choice `none`
+  otherwise. A person's earlier message is held as it was sent, with the reminder that followed it, and
+  matches the history that replays it without one. A turn's first request (`LlmRequestOptions.TurnStart`)
+  goes on from the turn before when that is the turn the engine holds: the history before it is what was
+  compared then and it opens on the same message, so the turn as the model read it (a draft a reply check
+  sent back and its note, a skill's tools, a reply before it was corrected) is not compared with the turn
+  as recorded. A conversation goes on from turn to turn, and opens again on a retry, a branch, a summary or
+  cleared results. A failure the engine reports once a request is cancelled is that cancellation. A call the engine cannot parse opens it again and tells the model; tool choice `none`
   keeps the text and leaves the calls out. There are no slots, and the window is `Llm:ContextWindow`.
 - **The context window is the server's.** Usage is reported, and every request fitted ("The context
   budget" below), against the window one request has (`ILlmContextWindow`). llama-server divides its context between its slots and
@@ -233,7 +239,8 @@ each request whether the request fits and, when it does not, what to drop.
   its nudge, sent once, when a reply leaves the template out. Relevant Records stands where OpenCode
   lists files. It replays behind a lead-in saying it is background, the latest user message is what to
   answer, and the tools are still available.
-- **Prepared ahead.** A turn that ends within `PrepareLeadFraction` (a fifth) of the window of its
+- **Prepared ahead.** Unless `PrepareAhead` is off (as for a backend that holds one conversation, which a
+  background request would replace), a turn that ends within `PrepareLeadFraction` (a fifth) of the window of its
   budget has the conversation's next summary written in the background
   (`IConversationCompactor.PrepareAsync`), and the compaction that comes due swaps it in with every turn
   after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window

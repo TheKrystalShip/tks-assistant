@@ -81,6 +81,14 @@ public sealed class ContextOptions
     public double PrepareLeadFraction { get; set; } = 0.2;
 
     /// <summary>
+    /// Whether a summary is prepared in the background at all (<see cref="PrepareLeadFraction"/>). Off, a summary is
+    /// written when a request needs it, inside that turn. A backend that holds one conversation (LiteRT-LM in an app)
+    /// turns it off: a background request would replace the conversation it holds, and the next turn would read the
+    /// whole history again.
+    /// </summary>
+    public bool PrepareAhead { get; set; } = true;
+
+    /// <summary>
     /// The most of the window a prepared summary keeps verbatim behind it when it is swapped in; a longer tail
     /// has the summary written afresh. OpenCode's <c>PRECOMPUTED_TAIL_SHARE</c>.
     /// </summary>

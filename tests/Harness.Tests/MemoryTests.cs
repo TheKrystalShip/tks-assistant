@@ -125,7 +125,7 @@ public class MemoryTests
         var messages = fx.Scheduler.Requests.Single().Messages;
         messages[^1].Content.Should().NotContain("Factorio");
         var reminder = messages[1].Content;
-        reminder.Should().StartWith("<person>").And.Contain("Notes, newest first; recall reads one in full:\n");
+        reminder.Should().StartWith("<person>").And.Contain("Notes, things they told you, newest first; recall reads one in full:\n");
         reminder.IndexOf("newer:", StringComparison.Ordinal).Should().BePositive()
             .And.BeLessThan(reminder.IndexOf("older:", StringComparison.Ordinal));
         reminder.Should().Contain("newer: Plays Fridays. (2026-").And.Contain("via movies");

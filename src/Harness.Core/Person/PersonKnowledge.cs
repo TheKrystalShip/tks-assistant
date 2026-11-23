@@ -113,14 +113,20 @@ public sealed class PersonKnowledge(
             return null;
 
         var block = new StringBuilder("<person>\n")
-            .Append("What you know about the person you are talking with. ")
-            .Append(Profiles.BaseTools.Remember).Append(" saves to it and ").Append(Profiles.BaseTools.Forget).Append(" removes from it, by key.\n");
-        foreach (var (field, fact) in facts)
-            block.Append("- ").Append(field.Key).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
+            .Append("What you know about the person you are talking with, saved in earlier conversations and by the person. ")
+            .Append("It is true unless they say otherwise: use it in your answers, never ask for what is here, and never save it again. ")
+            .Append(Profiles.BaseTools.Remember).Append(" saves something new and ").Append(Profiles.BaseTools.Forget)
+            .Append(" removes something wrong, by the key shown before each line.\n");
+        if (facts.Count > 0)
+        {
+            block.Append("Facts about them, by field. Where one says how they want your replies (how long, the units, the clock), follow it:\n");
+            foreach (var (field, fact) in facts)
+                block.Append("- ").Append(field.Key).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
+        }
 
         if (holding.Count > 0)
         {
-            block.Append("True for now:\n");
+            block.Append("True for now, each until the day it ends; plan around them:\n");
             var today = Today;
             foreach (var situation in holding)
             {
@@ -136,7 +142,7 @@ public sealed class PersonKnowledge(
 
         if (notes.Count > 0)
         {
-            block.Append("Notes, newest first; ").Append(Profiles.BaseTools.Recall).Append(" reads one in full:\n");
+            block.Append("Notes, things they told you, newest first; ").Append(Profiles.BaseTools.Recall).Append(" reads one in full:\n");
             var known = await window.GetAsync(cancellationToken);
             var budget = (int)((known > 0 ? known : FallbackWindow) * options.Value.MemoryIndexShare * CharsPerToken);
             var listed = 0;

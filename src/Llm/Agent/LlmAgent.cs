@@ -220,7 +220,7 @@ public class LlmAgent : ILlmAgent
                     var requestChars = TokenCalibration.Characters(working, tools);
                     var imageTokens = TokenCalibration.Images(working) * _images.Current.TokensPerImage;
                     await foreach (var streamEvent in StreamStepAsync(
-                        working, tools, turn, step, streamed, thinking, toolChoice: null, cancellationToken))
+                        working, tools, turn, step, streamed, thinking, toolChoice: null, turnStart, cancellationToken))
                         yield return streamEvent;
 
                     Calibrate(turn, requestChars, imageTokens, step);
@@ -547,7 +547,7 @@ public class LlmAgent : ILlmAgent
                 yield return fitEvent;
             var closing = new StepState();
             await foreach (var streamEvent in StreamStepAsync(
-                working, tools, turn, closing, streamed, thinking, toolChoice: "none", cancellationToken))
+                working, tools, turn, closing, streamed, thinking, toolChoice: "none", turnStart, cancellationToken))
                 yield return streamEvent;
 
             if (closing.Usage is not null)
@@ -733,6 +733,7 @@ public class LlmAgent : ILlmAgent
         StringBuilder streamed,
         StringBuilder thinking,
         string? toolChoice,
+        int turnStart,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
@@ -741,7 +742,7 @@ public class LlmAgent : ILlmAgent
         await using var chunks = _scheduler
             .ChatStreamAsync(
                 turn.PromptFamily, working, tools,
-                new LlmRequestOptions { Think = turn.Think, MaxTokens = stepTokens, ToolChoice = toolChoice }, cancellationToken)
+                new LlmRequestOptions { Think = turn.Think, MaxTokens = stepTokens, ToolChoice = toolChoice, TurnStart = turnStart }, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
 
         var looping = new RepetitionWatch();

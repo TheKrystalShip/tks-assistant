@@ -345,7 +345,7 @@ public class PersonTests
         await TurnAsync(fx, hash, "m2");
 
         var request = fx.Scheduler.Requests.ElementAt(2).Messages;
-        request[1].Content.Should().Contain("True for now:\n")
+        request[1].Content.Should().Contain("True for now, each until the day it ends; plan around them:\n")
             .And.Contain("- car: The car is in the garage. (since 9 October 2026; ask whether it still holds)");
         request[^1].Content.Should().NotContain("garage");
         (await ReadAsync(fx)).Situations.Should().BeEmpty();

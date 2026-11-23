@@ -143,7 +143,7 @@ public sealed class ContextFitter
     /// </summary>
     public Task PrepareAheadAsync(string plugin, string conversationId, string family, LlmUsage? usage)
     {
-        if (!_options.Enabled || usage is not { ContextWindow: > 0 } used)
+        if (!_options.Enabled || !_options.PrepareAhead || usage is not { ContextWindow: > 0 } used)
             return Task.CompletedTask;
 
         var window = used.ContextWindow;

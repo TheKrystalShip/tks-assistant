@@ -130,6 +130,88 @@ public sealed class LiteRtLmClientTests
     }
 
     [Fact]
+    public async Task TheNextTurn_ContinuesTheConversation_ThoughItReplaysTheLastMessageWithoutTheReminderItWasSentWith()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Two events."), Answer.Text("Friday."));
+        var client = Client(engine);
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("my week?\n\n<system-reminder>\nThe time is 22:35.\n</system-reminder>")]);
+        var (text, _, _) = await Stream(client,
+        [
+            LlmMessage.System("S"),
+            LlmMessage.User("my week?"),
+            LlmMessage.Assistant("Two events."),
+            LlmMessage.User("which day?\n\n<system-reminder>\nThe time is 22:36.\n</system-reminder>"),
+        ]);
+
+        text.Should().Be("Friday.");
+        engine.Opens.Should().ContainSingle();
+        client.Continued.Should().Be(1);
+        engine.Sent[^1].Text.Should().StartWith("which day?");
+    }
+
+    private static LlmRequestOptions OpensAt(int turnStart) => new() { TurnStart = turnStart };
+
+    [Fact]
+    public async Task TheNextTurn_GoesOnFromATurnTheEngineHolds_AsTheModelReadIt_ThoughItWasRecordedOtherwise()
+    {
+        var engine = new ScriptedEngine(Answer.Text("I can search for that."), Answer.Text("Here are three ideas."), Answer.Text("Gardening ones."));
+        var client = Client(engine);
+
+        // A turn whose first reply a check sent back with a note: the engine holds the draft and the note.
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("gift ideas?")], options: OpensAt(1));
+        await Stream(client,
+        [
+            LlmMessage.System("S"), LlmMessage.User("gift ideas?"), LlmMessage.Assistant("I can search for that."),
+            LlmMessage.User("Your previous reply stopped on a promise to look."),
+        ], options: OpensAt(1));
+
+        // The next turn replays the turn as recorded: the request and its final reply, corrected.
+        var (text, _, _) = await Stream(client,
+        [
+            LlmMessage.System("S"), LlmMessage.User("gift ideas?"), LlmMessage.Assistant("Here are some ideas."), LlmMessage.User("for a gardener?"),
+        ], options: OpensAt(3));
+
+        text.Should().Be("Gardening ones.");
+        engine.Opens.Should().ContainSingle();
+        engine.Sent[^1].Text.Should().Be("for a gardener?");
+    }
+
+    [Fact]
+    public async Task ARetryOfTheTurnTheEngineHolds_OrAnEarlierMessageChanged_OpensTheConversationAgain()
+    {
+        var engine = new ScriptedEngine(Answer.Text("A."), Answer.Text("B."), Answer.Text("C."), Answer.Text("D."));
+        var client = Client(engine);
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first")], options: OpensAt(1));
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first"), LlmMessage.Assistant("A."), LlmMessage.User("second")], options: OpensAt(3));
+        engine.Opens.Should().ContainSingle();
+
+        // The second message sent again in a branch: the engine holds the turn being replaced.
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first"), LlmMessage.Assistant("A."), LlmMessage.User("second, again")], options: OpensAt(3));
+        engine.Opens.Should().HaveCount(2);
+
+        // A summary in place of the first turn.
+        await Stream(client,
+        [
+            LlmMessage.System("S"), LlmMessage.User("Summary of the earlier turns."), LlmMessage.Assistant("C."), LlmMessage.User("third"),
+        ], options: OpensAt(3));
+        engine.Opens.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task AHeldMessageThatOnlyStartsLikeTheReplayedOne_OpensTheConversationAgain()
+    {
+        var engine = new ScriptedEngine(Answer.Text("A."), Answer.Text("B."));
+        var client = Client(engine);
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("turn it up")]);
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("turn"), LlmMessage.Assistant("A."), LlmMessage.User("again")]);
+
+        engine.Opens.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task AWarmUp_OpensTheConversation_AndSendsNothing_SoTheFirstTurnContinuesIt()
     {
         var engine = new ScriptedEngine(Answer.Text("Hello."));
@@ -298,6 +380,38 @@ public sealed class LiteRtLmClientTests
         services.GetRequiredService<ILlmContextWindow>().Current.Should().Be(8192);
         services.GetRequiredService<ILlmImageInput>().Current.Should().Be(new ImageInput(true, 260));
         services.GetRequiredService<IOptions<SchedulerOptions>>().Value.Concurrency.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AnAnswerStopped_WhileTheEngineAnswers_IsACancellation_NotAFailure()
+    {
+        using var stop = new CancellationTokenSource();
+        var client = new LiteRtLmClient(
+            new StoppedEngine(stop), new FixedWindow(8192), Options.Create(new SchedulerOptions()), NullLogger<LiteRtLmClient>.Instance);
+
+        var stream = async () =>
+        {
+            await foreach (var _ in client.ChatStreamAsync([LlmMessage.System("S"), LlmMessage.User("hi")], [Timer], cancellationToken: stop.Token))
+            {
+            }
+        };
+
+        await stream.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    // The person stops the answer as the engine starts it, and the engine ends its work with an error of its own.
+    private sealed class StoppedEngine(CancellationTokenSource stop) : ILiteRtLmEngine
+    {
+        public ImageInput Pictures => ImageInput.None;
+
+        public Task OpenAsync(LiteRtLmConversation conversation, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public async IAsyncEnumerable<LiteRtLmChunk> SendAsync(
+            LiteRtLmMessage message, int? maxTokens, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await stop.CancelAsync();
+            yield return new LiteRtLmChunk(Failure: LiteRtLmChunk.EngineFailed, Message: "The engine's host threw.");
+        }
     }
 
     // ---- the engine, scripted -------------------------------------------------------------------

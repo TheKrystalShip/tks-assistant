@@ -18,8 +18,9 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// The loop sends the whole conversation with every request; the engine keeps the conversation it holds.
 /// So one stays open, and while a request only adds to what it holds (the person's next message, or the
 /// results of the calls it just made), only the new message is sent: the engine's counterpart of a
-/// llama.cpp slot's cached prefix. Another system instruction, other tools or a history that differs open
-/// it again from the request. A model message with neither text nor calls is not part of the history the
+/// llama.cpp slot's cached prefix. The person's earlier message is held as it was sent, with the reminder that
+/// followed it, and matches the history that replays it without one. Another system instruction, other tools or a
+/// history that differs otherwise open it again from the request. A model message with neither text nor calls is not part of the history the
 /// loop keeps, so it is passed over on both sides when they are compared.
 /// </para>
 /// <para>
@@ -50,6 +51,11 @@ public sealed class LiteRtLmClient(
     private string? _system;
     private IReadOnlyList<LiteRtLmTool>? _tools;
     private List<LlmMessage>? _held;
+
+    // The turn the engine holds last, as the next turn's history will replay what came before it: the history before
+    // the turn, as the request replayed it, and the turn's first message as it was sent.
+    private List<LlmMessage>? _baseline;
+    private LlmMessage? _turnOpen;
 
     /// <summary>How many requests opened the conversation again, and how many continued it.</summary>
     public int Opened { get; private set; }
@@ -99,7 +105,7 @@ public sealed class LiteRtLmClient(
                 yield break;
             }
 
-            var send = await ContinueOrOpenAsync(system, declared, history, cancellationToken);
+            var send = await ContinueOrOpenAsync(system, declared, history, TurnStartIn(messages, options?.TurnStart), cancellationToken);
             var forbidCalls = string.Equals(options?.ToolChoice, "none", StringComparison.OrdinalIgnoreCase);
 
             // Set aside while the engine answers: an answer that fails, or that the loop records other than
@@ -117,7 +123,7 @@ public sealed class LiteRtLmClient(
                     break;
                 }
 
-                if (Read(chunk, answer, forbidCalls) is { } piece)
+                if (Read(chunk, answer, forbidCalls, cancellationToken) is { } piece)
                     yield return piece;
             }
 
@@ -128,7 +134,7 @@ public sealed class LiteRtLmClient(
                 _held = null;
                 await foreach (var chunk in engine.SendAsync(new LiteRtLmMessage(LiteRtLmMessage.User, UnreadableCallNote), options?.MaxTokens, cancellationToken))
                 {
-                    if (Read(chunk, answer, forbidCalls) is { } piece)
+                    if (Read(chunk, answer, forbidCalls, cancellationToken) is { } piece)
                         yield return piece;
                 }
             }
@@ -153,11 +159,16 @@ public sealed class LiteRtLmClient(
         }
     }
 
-    // A chunk of the engine's answer as the loop reads it, or null when there is nothing to pass on.
-    private static LlmStreamChunk? Read(LiteRtLmChunk chunk, Answer answer, bool forbidCalls)
+    // A chunk of the engine's answer as the loop reads it, or null when there is nothing to pass on. A failure the
+    // engine reports once the request is cancelled is the cancellation: stopping an answer ends the engine's work
+    // with an error of its own, and the turn was stopped, not failed.
+    private static LlmStreamChunk? Read(LiteRtLmChunk chunk, Answer answer, bool forbidCalls, CancellationToken cancellationToken)
     {
         if (chunk.Failure is { } failure)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             throw new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
+        }
 
         if (chunk.Done)
         {
@@ -181,24 +192,67 @@ public sealed class LiteRtLmClient(
         return string.IsNullOrEmpty(chunk.Text) && calls is null ? null : new LlmStreamChunk(chunk.Text, calls, false);
     }
 
-    // The message to send: the request's new message when the open conversation holds everything before
-    // it, otherwise the request's last message after the conversation is opened with the rest.
+    // The message to send: the request's new message when the open conversation holds everything before it, otherwise
+    // the request's last message after the conversation is opened with the rest. A turn's first request goes on from
+    // the turn before when that turn is the one the engine holds: the engine keeps the turn as the model read it (its
+    // drafts sent back by a reply check, a skill's tools, a reply before it was corrected), which the history replays
+    // as recorded, so what the engine holds of it is not compared, only what came before it and how it opened.
     private async Task<LiteRtLmMessage> ContinueOrOpenAsync(
-        string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> history, CancellationToken cancellationToken)
+        string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> history, int? turnStart, CancellationToken cancellationToken)
     {
         if (history.Count == 0 || history[^1].Role == LlmRole.Assistant)
             throw new LiteRtLmException("A request ends with the person's message or the results of the calls before it.");
 
         var last = LastGroup(history);
+        var opensTurn = turnStart == history.Count - last;
+        LiteRtLmMessage send;
         if (_held is { } held && _system == system && SameTools(_tools, tools)
-            && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => Same(held[i], history[i])))
+            && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => Holds(held[i], history[i])))
         {
             Continued++;
-            return Group(history.GetRange(held.Count, last));
+            send = Group(history.GetRange(held.Count, last));
+        }
+        else if (opensTurn && GoesOnFromHeldTurn(system, tools, history, turnStart!.Value))
+        {
+            Continued++;
+            // From here the history as replayed is what later requests are compared with.
+            _held = history.GetRange(0, turnStart.Value);
+            send = Group(history.GetRange(turnStart.Value, last));
+        }
+        else
+        {
+            await OpenAsync(system, tools, history.GetRange(0, history.Count - last), cancellationToken);
+            send = Group(history.GetRange(history.Count - last, last));
         }
 
-        await OpenAsync(system, tools, history.GetRange(0, history.Count - last), cancellationToken);
-        return Group(history.GetRange(history.Count - last, last));
+        if (opensTurn)
+        {
+            _baseline = history.GetRange(0, turnStart!.Value);
+            _turnOpen = history[turnStart.Value];
+        }
+
+        return send;
+    }
+
+    // Whether the engine holds the turn this request's history replays last: the engine answered it in full, its
+    // history before it is what was compared then, it opened on the same message, and no other turn came between.
+    private bool GoesOnFromHeldTurn(string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> history, int turnStart) =>
+        _held is not null && _baseline is { } baseline && _turnOpen is { } opened
+        && _system == system && SameTools(_tools, tools)
+        && baseline.Count < turnStart
+        && Enumerable.Range(0, baseline.Count).All(i => Holds(baseline[i], history[i]))
+        && Holds(opened, history[baseline.Count])
+        // A recorded turn replays one person's message, the one it opens with; another means another turn came between.
+        && !history.Skip(baseline.Count + 1).Take(turnStart - baseline.Count - 1).Any(m => m.Role == LlmRole.User);
+
+    // Where the turn's own messages begin among the history the engine is sent: the index in the request, less the
+    // leading system messages and the empty model messages the history passes over.
+    private static int? TurnStartIn(IReadOnlyList<LlmMessage> messages, int? turnStart)
+    {
+        if (turnStart is not { } at || at < 0 || at > messages.Count)
+            return null;
+        var lead = messages.TakeWhile(m => m.Role == LlmRole.System).Count();
+        return at < lead ? null : messages.Take(at).Skip(lead).Count(Meaningful);
     }
 
     private async Task OpenAsync(string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> initial, CancellationToken cancellationToken)
@@ -273,6 +327,21 @@ public sealed class LiteRtLmClient(
 
     private static bool SameTools(IReadOnlyList<LiteRtLmTool>? held, IReadOnlyList<LiteRtLmTool> asked) =>
         held is not null && held.SequenceEqual(asked);
+
+    // Whether the message the engine holds is the one the history replays: the same, or the person's message as it
+    // was sent with what followed it then (the loop's reminder, after a blank line), which the history replays
+    // without, since a reminder is never recorded. The engine holds what the model read, so the conversation goes on.
+    private static bool Holds(LlmMessage held, LlmMessage replayed)
+    {
+        if (Same(held, replayed))
+            return true;
+        if (held.Role != LlmRole.User || replayed.Role != LlmRole.User || (held.Images?.Count ?? 0) != (replayed.Images?.Count ?? 0))
+            return false;
+        var sent = held.Content.Trim();
+        var kept = replayed.Content.Trim();
+        return kept.Length > 0 && sent.Length > kept.Length && sent.StartsWith(kept, StringComparison.Ordinal)
+            && sent.AsSpan(kept.Length).StartsWith("\n\n", StringComparison.Ordinal);
+    }
 
     // Two messages the model reads alike: their call ids are the provider's own and are left out.
     private static bool Same(LlmMessage a, LlmMessage b) =>

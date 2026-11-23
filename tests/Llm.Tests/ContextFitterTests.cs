@@ -361,4 +361,16 @@ public sealed class ContextFitterTests
         await fitter.PrepareAheadAsync(TestTurns.Plugin, Conversation, Family, new LlmUsage(6_500, 100, window));
         await _compactor.Received(1).PrepareAsync(TestTurns.Plugin, Conversation, Family, (int)(window * _options.TailFraction), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task NoSummaryIsPreparedAhead_WhenPreparingAheadIsOff()
+    {
+        const int window = 10_000;
+        _options.PrepareAhead = false;
+        var fitter = Create(window);
+
+        await fitter.PrepareAheadAsync(TestTurns.Plugin, Conversation, Family, new LlmUsage(8_000, 100, window));
+
+        await _compactor.DidNotReceiveWithAnyArgs().PrepareAsync(default!, default!, default!, default, default);
+    }
 }

@@ -38,4 +38,11 @@ public sealed record LlmRequestOptions
     /// has no slots and ignores it.
     /// </summary>
     public int? Slot { get; init; }
+
+    /// <summary>
+    /// Where the running turn's own messages begin in the request, after the system prompt and the history the
+    /// conversation replays. A backend that holds one conversation reads it to go on from the turn before, which it
+    /// holds as the model read it, though the history replays that turn as it was recorded. Null says nothing.
+    /// </summary>
+    public int? TurnStart { get; init; }
 }
