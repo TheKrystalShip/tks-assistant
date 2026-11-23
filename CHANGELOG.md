@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.6.0, TheKrystalShip.Harness.Native 1.6.0
+
+- Branching a conversation and rating a turn are the core's (`LocalHarness.BranchConversationAsync`,
+  `RateTurnAsync`), which the routes answer through, and the native interface's (`conversations.branch`,
+  `turns.rate`), so an app that embeds the harness branches and rates as a plugin on a host does.
+- A thumbs-down's note is at most 2,000 characters.
+
 ## TheKrystalShip.Harness 2.5.1, TheKrystalShip.Harness.Native 1.5.1
 
 - The E2B base prompt names the compaction summary by what it is, not by the words it starts with: a question

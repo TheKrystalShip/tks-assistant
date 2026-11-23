@@ -9,9 +9,13 @@ using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
+using BranchOutcome = TheKrystalShip.Llm.Models.BranchOutcome;
+using ConversationTitle = TheKrystalShip.Llm.Models.ConversationTitle;
+using TurnFeedbackRating = TheKrystalShip.Llm.Models.TurnFeedbackRating;
 using TurnAttachment = TheKrystalShip.Llm.Models.TurnAttachment;
 
 namespace TheKrystalShip.Harness;
@@ -27,6 +31,9 @@ public sealed class LocalHarness
     /// <summary>The longest feedback a person may write with an answer to an ask.</summary>
     public const int MaxReplyMessage = 4000;
 
+    /// <summary>The longest note a person may leave with a thumbs-down.</summary>
+    public const int MaxFeedbackNote = 2000;
+
     private readonly ProfileRegistry _registry;
     private readonly ProfileWarmer _warmer;
     private readonly SpeechService _speech;
@@ -41,13 +48,14 @@ public sealed class LocalHarness
     private readonly MemoryOptions _memoryLimits;
     private readonly IApprovalStore _approvals;
     private readonly HarnessOptions _options;
+    private readonly bool _thinkDefault;
     private readonly ILogger<LocalHarness> _logger;
 
     internal LocalHarness(
         ProfileRegistry registry, ProfileWarmer warmer, SpeechService speech, TurnManager turns,
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
-        IApprovalStore approvals, IOptions<HarnessOptions> options, ILogger<LocalHarness> logger)
+        IApprovalStore approvals, IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ILogger<LocalHarness> logger)
     {
         _registry = registry;
         _warmer = warmer;
@@ -63,6 +71,7 @@ public sealed class LocalHarness
         _memoryLimits = memoryLimits.Value;
         _approvals = approvals;
         _options = options.Value;
+        _thinkDefault = backend.Value.Think;
         _logger = logger;
     }
 
@@ -211,6 +220,83 @@ public sealed class LocalHarness
             _events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = conversationId, Change = ConversationChanges.Compacted });
 
         return Answer<CompactionResult>.Of(ConversationShapes.ResultOf(result.Value!));
+    }
+
+    /// <summary>
+    /// Starts a conversation from conversation <paramref name="id"/> that keeps its turns through
+    /// <see cref="BranchConversationRequest.ThroughRecordId"/>, under the id the request names or one minted;
+    /// the original is untouched. A request for a branch that already exists, cut at the same turn, answers it
+    /// unchanged, with <see cref="Branched.Created"/> false.
+    /// </summary>
+    public async Task<Answer<Branched>> BranchConversationAsync(
+        string plugin, string subject, string id, BranchConversationRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<Branched>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        var branchId = request.ConversationId?.Trim();
+        if (string.IsNullOrEmpty(branchId))
+            branchId = Guid.NewGuid().ToString("N");
+        if (branchId.Length > 200 || branchId.Contains('/'))
+            return Answer<Branched>.Refused(HarnessErrors.BadRequest, "conversationId is at most 200 characters and holds no '/'.");
+
+        var branchKey = ConversationKeys.Of(subject, branchId);
+        var outcome = await _conversations.CreateBranchAsync(
+            plugin, ConversationKeys.Of(subject, id), branchKey, request.ThroughRecordId, cancellationToken);
+        switch (outcome)
+        {
+            case BranchOutcome.UnknownConversation:
+                return Answer<Branched>.Refused(HarnessErrors.NotFound, "There is no such conversation.");
+            case BranchOutcome.NotATurn:
+                return Answer<Branched>.Refused(HarnessErrors.BadRequest, "throughRecordId is not a turn the conversation holds.");
+            case BranchOutcome.Conflict:
+                return Answer<Branched>.Refused(HarnessErrors.BadRequest, "conversationId already names a conversation that is not this branch.");
+        }
+
+        var origin = await _conversations.GetBranchSourceAsync(plugin, branchKey, cancellationToken);
+        var from = origin is null ? null : ConversationShapes.OriginOf(origin, subject);
+        var created = outcome == BranchOutcome.Created;
+        if (created)
+            _events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = branchId, BranchedFrom = from });
+
+        var row = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: cancellationToken))
+            .FirstOrDefault(r => r.ConversationId == branchKey);
+        var info = row is null
+            ? new ConversationInfo { Id = branchId, Title = ConversationTitle.NewConversation, Think = _thinkDefault, BranchedFrom = from }
+            : ConversationShapes.InfoOf(row, subject, _thinkDefault);
+        return Answer<Branched>.Of(new Branched(info, created));
+    }
+
+    /// <summary>
+    /// Records the person's verdict on the turn <paramref name="recordId"/> of conversation <paramref name="id"/>:
+    /// <c>up</c>, <c>down</c> with an optional note on what went wrong, or no rating to withdraw one. The turn
+    /// must be the conversation's, its own or one a branch inherits.
+    /// </summary>
+    public async Task<HarnessError?> RateTurnAsync(
+        string plugin, string subject, string id, long recordId, FeedbackRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Error(HarnessErrors.BadRequest, "The person's subject is required.");
+
+        // No rating withdraws a verdict already left; anything else must name one of the two.
+        TurnFeedbackRating? rating;
+        switch (request.Rating?.Trim().ToLowerInvariant())
+        {
+            case "up": rating = TurnFeedbackRating.Up; break;
+            case "down": rating = TurnFeedbackRating.Down; break;
+            case null or "": rating = null; break;
+            default: return Error(HarnessErrors.BadRequest, "rating must be 'up', 'down' or absent.");
+        }
+        if (request.Note is { Length: > MaxFeedbackNote })
+            return Error(HarnessErrors.BadRequest, $"note is at most {MaxFeedbackNote} characters.");
+
+        // A note explains a thumbs-down. Kept on a thumbs-up it would record a complaint against an answer
+        // the person said was fine.
+        var note = rating == TurnFeedbackRating.Down ? request.Note : null;
+        if (!await _conversations.SetTurnFeedbackAsync(plugin, ConversationKeys.Of(subject, id), recordId, rating, note, cancellationToken))
+            return Error(HarnessErrors.NotFound, "There is no such turn in the conversation.");
+
+        _events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Feedback });
+        return null;
     }
 
     // ---- attachments --------------------------------------------------------------------------
@@ -422,6 +508,9 @@ public sealed class LocalHarness
     internal static HarnessError Error(string code, string? message = null, IReadOnlyList<string>? problems = null) =>
         new() { Error = code, Message = message, Problems = problems };
 }
+
+/// <summary>A branch of a conversation, and whether this request made it rather than found it.</summary>
+public sealed record Branched(ConversationInfo Conversation, bool Created);
 
 /// <summary>An answer of <see cref="LocalHarness"/>: a value, or the refusal the protocol answers with.</summary>
 public sealed record Answer<T>(T? Value, HarnessError? Refusal)

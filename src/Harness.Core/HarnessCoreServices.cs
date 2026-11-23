@@ -14,6 +14,7 @@ using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Extensions;
 using TheKrystalShip.Llm.Interfaces;
@@ -75,6 +76,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(),
             sp.GetRequiredService<IApprovalStore>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
+            sp.GetRequiredService<IOptions<LlmBackendOptions>>(),
             sp.GetRequiredService<ILogger<LocalHarness>>()));
         return services;
     }

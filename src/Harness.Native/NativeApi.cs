@@ -211,6 +211,20 @@ internal static class NativeCalls
                 var answer = await harness.CompactAsync(call.Plugin, call.Subject, call.ConversationId, call.ProfileHash, none);
                 return Reply(new CompactReply(answer.Value, answer.Refusal), NativeJsonContext.Default.CompactReply);
             }
+            case "conversations.branch":
+            {
+                var call = Read(json, NativeJsonContext.Default.BranchCall);
+                var answer = await harness.BranchConversationAsync(call.Plugin, call.Subject, call.ConversationId, call.Branch, none);
+                return Reply(
+                    new BranchReply(answer.Value?.Conversation, answer.Value?.Created ?? false, answer.Refusal),
+                    NativeJsonContext.Default.BranchReply);
+            }
+            case "turns.rate":
+            {
+                var call = Read(json, NativeJsonContext.Default.RateCall);
+                var refusal = await harness.RateTurnAsync(call.Plugin, call.Subject, call.ConversationId, call.RecordId, call.Feedback, none);
+                return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
+            }
             case "attachments.upload":
             {
                 var call = Read(json, NativeJsonContext.Default.UploadCall);

@@ -155,9 +155,7 @@ internal static class ConversationEndpoints
         string subject,
         string id,
         HttpContext http,
-        [FromServices] IConversationStore store,
-        [FromServices] PersonEvents events,
-        [FromServices] IOptions<LlmBackendOptions> backend)
+        [FromServices] LocalHarness harness)
     {
         if (Blank(subject))
             return NoSubject();
@@ -167,55 +165,13 @@ internal static class ConversationEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a branch request.");
 
-        var branchId = request.ConversationId?.Trim();
-        if (string.IsNullOrEmpty(branchId))
-            branchId = Guid.NewGuid().ToString("N");
-        if (branchId.Length > 200 || branchId.Contains('/'))
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
-                "conversationId is at most 200 characters and holds no '/'.");
-
-        var plugin = PluginAuthentication.PluginOf(http);
-        var outcome = await store.CreateBranchAsync(
-            plugin, ConversationKeys.Of(subject, id), ConversationKeys.Of(subject, branchId), request.ThroughRecordId, http.RequestAborted);
-        switch (outcome)
-        {
-            case BranchOutcome.UnknownConversation:
-                return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such conversation.");
-            case BranchOutcome.NotATurn:
-                return HarnessEndpoints.Refusal(
-                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "throughRecordId is not a turn the conversation holds.");
-            case BranchOutcome.Conflict:
-                return HarnessEndpoints.Refusal(
-                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "conversationId already names a conversation that is not this branch.");
-        }
-
-        var branchKey = ConversationKeys.Of(subject, branchId);
-        var origin = await store.GetBranchSourceAsync(plugin, branchKey, http.RequestAborted);
-        var created = outcome == BranchOutcome.Created;
-        if (created)
-            events.Publish(plugin, subject, new ConversationStartedEvent
-            {
-                ConversationId = branchId,
-                BranchedFrom = origin is null ? null : OriginOf(origin, subject),
-            });
-
-        var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
-            .FirstOrDefault(r => r.ConversationId == branchKey);
-        var info = row is null
-            ? new ConversationInfo
-            {
-                Id = branchId,
-                Title = ConversationTitle.NewConversation,
-                Think = backend.Value.Think,
-                BranchedFrom = origin is null ? null : OriginOf(origin, subject),
-            }
-            : InfoOf(row, subject, backend.Value.Think);
-
+        var branched = await harness.BranchConversationAsync(PluginAuthentication.PluginOf(http), subject, id, request, http.RequestAborted);
+        if (branched.Refusal is { } refusal)
+            return HarnessEndpoints.Refusal(refusal);
         return Results.Json(
-            info,
+            branched.Value!.Conversation,
             AgentContractsJsonContext.Default.ConversationInfo,
-            statusCode: created ? StatusCodes.Status201Created : StatusCodes.Status200OK);
+            statusCode: branched.Value.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK);
     }
 
     private static async Task<IResult> ReadAsync(
@@ -307,8 +263,7 @@ internal static class ConversationEndpoints
         string id,
         long recordId,
         HttpContext http,
-        [FromServices] IConversationStore store,
-        [FromServices] PersonEvents events)
+        [FromServices] LocalHarness harness)
     {
         if (Blank(subject))
             return NoSubject();
@@ -318,29 +273,8 @@ internal static class ConversationEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a feedback request.");
 
-        // No rating withdraws a verdict already left; anything else must name one of the two.
-        TurnFeedbackRating? rating;
-        switch (request.Rating?.Trim().ToLowerInvariant())
-        {
-            case "up": rating = TurnFeedbackRating.Up; break;
-            case "down": rating = TurnFeedbackRating.Down; break;
-            case null or "": rating = null; break;
-            default:
-                return HarnessEndpoints.Refusal(
-                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "rating must be 'up', 'down' or absent.");
-        }
-
-        // A note explains a thumbs-down. Kept on a thumbs-up it would record a complaint against an
-        // answer the person said was fine.
-        var note = rating == TurnFeedbackRating.Down ? request.Note : null;
-
-        // The store checks the turn belongs to the conversation, so the id cannot reach another person's.
-        var plugin = PluginAuthentication.PluginOf(http);
-        if (!await store.SetTurnFeedbackAsync(plugin, ConversationKeys.Of(subject, id), recordId, rating, note, http.RequestAborted))
-            return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such turn in the conversation.");
-
-        events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Feedback });
-        return Results.NoContent();
+        return HarnessEndpoints.NoContentOr(
+            await harness.RateTurnAsync(PluginAuthentication.PluginOf(http), subject, id, recordId, request, http.RequestAborted));
     }
 
     private static async Task<IResult> ConfirmationAsync(

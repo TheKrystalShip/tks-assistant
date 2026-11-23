@@ -187,6 +187,74 @@ public sealed class NativeCallTests : IDisposable
             .Error!.Error.Should().Be(HarnessErrors.NotFound);
     }
 
+    /// <summary>Runs one turn that answers <paramref name="reply"/> with no call; answers its <c>recordId</c>.</summary>
+    private async Task<long> TurnAsync(string conversationId, string messageId, string prompt, string reply)
+    {
+        _engine.Answers.Enqueue([new(Text: reply), new(Done: true, PromptTokens: 50, ResponseTokens: 4)]);
+        var hash = Read(
+            await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
+            NativeJsonContext.Default.RegisterProfileReply).Hash!;
+        var request = new TurnRequest
+        {
+            MessageId = messageId, ProfileHash = hash, ConversationId = conversationId, Person = new TurnPerson { Subject = "owner" }, Prompt = prompt,
+        };
+        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
+        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
+        var frames = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
+        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
+        return Read(frames.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).RecordId;
+    }
+
+    [Fact]
+    public async Task ATurnsRating_IsStoredOnTheTurn_WithItsNote_AndAnUnknownTurn_IsNotFound()
+    {
+        var record = await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+        record.Should().BePositive();
+
+        var rated = Read(
+            await CallAsync("turns.rate", new RateCall(Plugin, "owner", "c1", record, new FeedbackRequest { Rating = "down", Note = "It was already on." }), NativeJsonContext.Default.RateCall),
+            NativeJsonContext.Default.DoneReply);
+        rated.Error.Should().BeNull();
+
+        var history = await _services.GetRequiredService<IConversationStore>()
+            .GetHistoryAsync(Plugin, Conversations.ConversationKeys.Of("owner", "c1"), CancellationToken.None);
+        var feedback = history.Single(e => e.Id == record).Feedback!;
+        feedback.Rating.Should().Be(Llm.Models.TurnFeedbackRating.Down);
+        feedback.Note.Should().Be("It was already on.");
+
+        Read(await CallAsync("turns.rate", new RateCall(Plugin, "owner", "c1", record + 99, new FeedbackRequest { Rating = "up" }), NativeJsonContext.Default.RateCall), NativeJsonContext.Default.DoneReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+        Read(await CallAsync("turns.rate", new RateCall(Plugin, "owner", "c1", record, new FeedbackRequest { Rating = "meh" }), NativeJsonContext.Default.RateCall), NativeJsonContext.Default.DoneReply)
+            .Error!.Error.Should().Be(HarnessErrors.BadRequest);
+    }
+
+    [Fact]
+    public async Task ABranch_KeepsTheTurnsThroughItsCut_AndAskingForItAgain_FindsIt()
+    {
+        var first = await TurnAsync("c1", "m1", "set a timer for 5 minutes", "Set.");
+        await TurnAsync("c1", "m2", "make it 10", "Changed.");
+
+        var branched = Read(
+            await CallAsync("conversations.branch", new BranchCall(Plugin, "owner", "c1", new BranchConversationRequest { ConversationId = "c2", ThroughRecordId = first }), NativeJsonContext.Default.BranchCall),
+            NativeJsonContext.Default.BranchReply);
+        branched.Error.Should().BeNull();
+        branched.Created.Should().BeTrue();
+        branched.Conversation!.Id.Should().Be("c2");
+        branched.Conversation.BranchedFrom!.ConversationId.Should().Be("c1");
+
+        var history = await _services.GetRequiredService<IConversationStore>()
+            .GetHistoryAsync(Plugin, Conversations.ConversationKeys.Of("owner", "c2"), CancellationToken.None);
+        history.Where(e => e.Turn is not null).Select(e => e.Id).Should().Equal(first);
+
+        var again = Read(
+            await CallAsync("conversations.branch", new BranchCall(Plugin, "owner", "c1", new BranchConversationRequest { ConversationId = "c2", ThroughRecordId = first }), NativeJsonContext.Default.BranchCall),
+            NativeJsonContext.Default.BranchReply);
+        again.Created.Should().BeFalse();
+
+        Read(await CallAsync("conversations.branch", new BranchCall(Plugin, "owner", "nope", new BranchConversationRequest()), NativeJsonContext.Default.BranchCall), NativeJsonContext.Default.BranchReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
     private sealed class ScriptedEngine : ILiteRtLmEngine
     {
         public Queue<LiteRtLmChunk[]> Answers { get; } = new();

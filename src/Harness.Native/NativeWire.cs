@@ -74,6 +74,12 @@ public sealed record ApprovalsReply(PermissionList? Permissions, HarnessError? E
 
 public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
 
+public sealed record BranchCall(string Plugin, string Subject, string ConversationId, BranchConversationRequest Branch);
+
+public sealed record BranchReply(ConversationInfo? Conversation, bool Created, HarnessError? Error);
+
+public sealed record RateCall(string Plugin, string Subject, string ConversationId, long RecordId, FeedbackRequest Feedback);
+
 /// <summary>The reply of a method that answers nothing but whether it was refused.</summary>
 public sealed record DoneReply(HarnessError? Error);
 
@@ -109,5 +115,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ApprovalsCall))]
 [JsonSerializable(typeof(ApprovalsReply))]
 [JsonSerializable(typeof(RemoveApprovalCall))]
+[JsonSerializable(typeof(BranchCall))]
+[JsonSerializable(typeof(BranchReply))]
+[JsonSerializable(typeof(RateCall))]
 [JsonSerializable(typeof(DoneReply))]
 internal sealed partial class NativeJsonContext : JsonSerializerContext;
