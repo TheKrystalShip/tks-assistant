@@ -114,8 +114,9 @@ public sealed class BaseToolCatalog
 
         _askQuestion = LlmToolDefinition.FromSchema(
             new Tool(BaseTools.AskQuestion),
-            $"Fails when there are not 1 to {QuestionTool.MaxQuestions} questions of {QuestionTool.MinOptions} to {QuestionTool.MaxOptions} options each.\n"
-            + "Asks the person multiple-choice questions and ends the turn; the answers are their next message.\n"
+            $"Fails when there are not 1 to {QuestionTool.MaxQuestions} questions, each with {QuestionTool.MinOptions} to {QuestionTool.MaxOptions} options or none.\n"
+            + "Asks the person questions and ends the turn; the answers are their next message. "
+            + "question is the full sentence; no options for an answer in their own words.\n"
             + "For preferences, real alternatives and surveys a skill asks for. "
             + "Not for what a tool can find out, nor for permission to act: that is the confirmation flow.\n"
             + "Put the recommended option first, its label ending \"(Recommended)\".\n"

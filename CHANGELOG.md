@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.10.0, TheKrystalShip.Harness.Native 1.10.0, TheKrystalShip.Llm 9.5.0
+
+- **`ask_question` takes a question answered in the person's own words**: no options, `custom` then always on.
+- **`ask_question` reads what a small model writes**: a question given as its header alone is asked as that header,
+  and with `custom` on an option meaning "something else" (`Other`, `Please specify`, `None of these`) is dropped,
+  since the text field is that answer. Each part of the schema says what it is for.
+- **The argument validator reads text in a list of objects of one required text field as that field**, so options
+  written as plain labels are options.
+
 ## TheKrystalShip.Harness 2.9.0, TheKrystalShip.Harness.Native 1.9.0, TheKrystalShip.Llm 9.4.0
 
 - **LiteRT-LM goes on from turn to turn.** A person's earlier message is held as it was sent, with its reminder,

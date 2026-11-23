@@ -27,8 +27,9 @@ internal static class ToolSchemaValidator
     /// can be done without guessing: a string holding a number becomes the number for an
     /// <c>integer</c> or <c>number</c> property, <c>"true"</c> and <c>"false"</c> become booleans, a
     /// string holding a JSON array or object becomes it, and a scalar given for an <c>array</c>
-    /// property becomes a one-element array, and a number or boolean given for a <c>string</c> property
-    /// becomes its JSON spelling as text. A null for an optional property that does not allow null
+    /// property becomes a one-element array, a number or boolean given for a <c>string</c> property
+    /// becomes its JSON spelling as text, and text given as an item of a list of objects whose one required property is
+    /// text becomes that object. A null for an optional property that does not allow null
     /// is dropped. Anything else is kept exactly as sent.
     /// </summary>
     public static JsonElement Coerce(JsonElement schema, JsonElement arguments)
@@ -220,7 +221,7 @@ internal static class ToolSchemaValidator
 
     // ── Coercion ────────────────────────────────────────────────────────────────────────────────
 
-    private static void WriteCoerced(Utf8JsonWriter writer, JsonElement schema, JsonElement value)
+    private static void WriteCoerced(Utf8JsonWriter writer, JsonElement schema, JsonElement value, bool item = false)
     {
         var types = schema.ValueKind == JsonValueKind.Object ? TypeNames(schema) : [];
         if (types.Count == 0 || types.Any(type => IsType(value, type)))
@@ -235,6 +236,15 @@ internal static class ToolSchemaValidator
                 return;
         }
 
+        // Text in a list of objects of one required text field is that field: a choice written as its label.
+        if (item && types.Contains("object") && value.ValueKind == JsonValueKind.String && SoleRequiredText(schema) is { } field)
+        {
+            writer.WriteStartObject();
+            writer.WriteString(field, value.GetString());
+            writer.WriteEndObject();
+            return;
+        }
+
         // A number or flag where text is wanted reads as its JSON spelling, as ToolArguments reads it.
         if (types.Contains("string") && value.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
         {
@@ -246,12 +256,25 @@ internal static class ToolSchemaValidator
                 or JsonValueKind.True or JsonValueKind.False)
         {
             writer.WriteStartArray();
-            WriteCoerced(writer, schema.TryGetProperty("items", out var items) ? items : default, value);
+            WriteCoerced(writer, schema.TryGetProperty("items", out var items) ? items : default, value, item: true);
             writer.WriteEndArray();
             return;
         }
 
         value.WriteTo(writer);
+    }
+
+    // The one property an object schema requires, when it is text; null otherwise.
+    private static string? SoleRequiredText(JsonElement schema)
+    {
+        if (!schema.TryGetProperty("required", out var required) || required.ValueKind != JsonValueKind.Array
+            || required.GetArrayLength() != 1 || required[0].ValueKind != JsonValueKind.String)
+            return null;
+        var name = required[0].GetString()!;
+        return Properties(schema) is { } properties && properties.TryGetProperty(name, out var property)
+            && property.ValueKind == JsonValueKind.Object && TypeNames(property).Contains("string")
+            ? name
+            : null;
     }
 
     // A value already of an accepted kind: only its children may need coercing.
@@ -268,7 +291,7 @@ internal static class ToolSchemaValidator
                     ? itemSchema
                     : default;
                 foreach (var element in value.EnumerateArray())
-                    WriteCoerced(writer, items, element);
+                    WriteCoerced(writer, items, element, item: true);
                 writer.WriteEndArray();
                 break;
             default:

@@ -23,7 +23,8 @@ public class ToolSchemaValidatorTests
             "tags":   { "type": "array", "items": { "type": "string" } },
             "ids":    { "type": "array", "items": { "type": "integer" } },
             "filter": { "type": "object", "properties": { "game": { "type": "string" } }, "required": ["game"] },
-            "verb":   { "type": "string", "enum": ["start", "stop"] }
+            "verb":   { "type": "string", "enum": ["start", "stop"] },
+            "choices": { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "note": { "type": "string" } }, "required": ["label"] } }
           },
           "required": ["name"],
           "additionalProperties": false
@@ -77,6 +78,11 @@ public class ToolSchemaValidatorTests
         Coerced("""{"name":12}""").Should().Be("""{"name":"12"}""");
 
     [Fact]
+    public void TextInAListOfObjectsOfOneRequiredTextField_IsThatField() =>
+        Coerced("""{"name":"a","choices":["Train",{"label":"Car"}]}""")
+            .Should().Be("""{"name":"a","choices":[{"label":"Train"},{"label":"Car"}]}""");
+
+    [Fact]
     public void WhenUnsure_TheOriginalIsKept()
     {
         // Not a number, not a boolean, a JSON-looking string that does not parse: all stay as sent.
@@ -120,7 +126,7 @@ public class ToolSchemaValidatorTests
     public void AnUnknownProperty_IsRefused_WhenTheSchemaClosesTheObject() =>
         Problems("""{"name":"a","colour":"red"}""").Should().ContainSingle()
             .Which.Should().Be(
-                "unknown property 'colour' (known properties: name, port, ratio, force, tags, ids, filter, verb)");
+                "unknown property 'colour' (known properties: name, port, ratio, force, tags, ids, filter, verb, choices)");
 
     [Fact]
     public void AnUnknownProperty_IsAllowed_WhenTheSchemaDoesNotCloseTheObject()

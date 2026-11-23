@@ -151,7 +151,7 @@ A tool that takes nothing uses `NoArguments`.
   chooses (which of several ids, whether to add what a thing needs), it returns
   `call.Ask(questions, resume)` instead of a result:
   - `questions` are `AskedQuestion`s, the shape `ask_question` takes: one to four, each with a `Question`, an
-    optional `Header` of at most 30 characters, two to six `Options` (a `Label` and an optional
+    optional `Header` of at most 30 characters, two to six `Options` or none for an answer in the person's own words (a `Label` and an optional
     `Description`), `Multiple` and `Custom`. The harness sends them as a `question` frame and ends the turn; a
     set outside those bounds is answered to the model as a failure naming each fault, and nothing reaches the
     person.

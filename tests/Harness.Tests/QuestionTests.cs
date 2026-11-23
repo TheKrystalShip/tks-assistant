@@ -242,14 +242,14 @@ public class QuestionTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(
             Steps.Call(("ask_question",
-                $$"""{"questions":[{"question":"","header":"{{new string('h', 31)}}","options":[{"label":"A"},{"label":"a"}]},{"question":"Q","options":[{"label":" "},{"label":"B"}]}]}""")),
+                $$"""{"questions":[{"question":"Which?","header":"{{new string('h', 31)}}","options":[{"label":"A"},{"label":"a"}]},{"question":"Q","options":[{"label":" "},{"label":"B"}]},{"question":" ","options":[{"label":"C"},{"label":"D"}]}]}""")),
             Steps.Say("Ok."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
         var text = frames.Single(f => f.Type == "tool.failed").Str("text")!;
-        text.Should().Contain("question 1 has no question text")
+        text.Should().Contain("question 3 has no question text")
             .And.Contain("question 1 has a header of 31 characters; at most 30")
             .And.Contain("question 1 lists the option \"a\" twice")
             .And.Contain("option 1 of question 2 has no label");
@@ -270,10 +270,71 @@ public class QuestionTests
         questions.GetProperty("minItems").GetInt32().Should().Be(1);
         questions.GetProperty("maxItems").GetInt32().Should().Be(4);
         var options = questions.GetProperty("items").GetProperty("properties").GetProperty("options");
-        options.GetProperty("minItems").GetInt32().Should().Be(2);
+        options.TryGetProperty("minItems", out _).Should().BeFalse("a question may have no options");
         options.GetProperty("maxItems").GetInt32().Should().Be(6);
+        questions.GetProperty("items").TryGetProperty("required", out _).Should().BeFalse("a question or a header is enough, which the tool checks");
         tool.ParametersSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).Should().Equal("questions");
         tool.Description.Should().Contain("ends the turn").And.Contain("(Recommended)").And.Contain("no \"Other\" option")
             .And.Contain("confirmation flow").And.Contain("next message");
+    }
+
+    // ---- what a small model writes --------------------------------------------------------------
+
+    [Fact]
+    public async Task A_question_written_as_its_header_alone_is_asked_as_that_header()
+    {
+        // The call Gemma 4 E2B made on the phone: every question's text in header, none in question.
+        await using var run = await AskAsync(
+            """{"questions":[{"header":"Art Style Preference","options":[{"label":"Digital Painting"},{"label":"Concept Art"},{"label":"Other (Please specify)"}]}]}""");
+
+        var asked = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0];
+        asked.GetProperty("question").GetString().Should().Be("Art Style Preference");
+        asked.TryGetProperty("header", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_question_with_no_options_is_answered_in_the_persons_own_words()
+    {
+        await using var run = await AskAsync("""{"questions":[{"question":"What does Damson like?","custom":false}]}""");
+
+        var asked = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0];
+        asked.GetProperty("options").GetArrayLength().Should().Be(0);
+        asked.GetProperty("custom").GetBoolean().Should().BeTrue("with nothing to pick, the person writes");
+        asked.GetProperty("multiple").GetBoolean().Should().BeFalse();
+        run.Frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("(in their own words)");
+    }
+
+    [Fact]
+    public async Task Options_written_as_plain_labels_are_read_as_options()
+    {
+        await using var run = await AskAsync("""{"questions":[{"question":"Tea or coffee?","options":["Tea","Coffee"]}]}""");
+
+        var options = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0].GetProperty("options");
+        options.EnumerateArray().Select(o => o.GetProperty("label").GetString()).Should().Equal("Tea", "Coffee");
+    }
+
+    [Theory]
+    [InlineData("Other (Please specify)")]
+    [InlineData("Something else")]
+    [InlineData("None of these, I'll type it")]
+    [InlineData("A gift card, please specify which")]
+    public async Task A_choice_standing_for_the_persons_own_words_is_dropped_when_they_may_write_anyway(string other)
+    {
+        await using var run = await AskAsync(
+            $$"""{"questions":[{"question":"Which?","options":[{"label":"Plants"},{"label":"Paints"},{"label":"{{other}}"}]}]}""");
+
+        var options = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0].GetProperty("options");
+        options.EnumerateArray().Select(o => o.GetProperty("label").GetString()).Should().Equal("Plants", "Paints");
+    }
+
+    [Fact]
+    public async Task An_other_choice_stays_when_written_answers_are_off_or_dropping_it_would_leave_one()
+    {
+        await using var off = await AskAsync("""{"questions":[{"question":"Which?","custom":false,"options":[{"label":"Plants"},{"label":"Other"}]}]}""");
+        await using var one = await AskAsync("""{"questions":[{"question":"Which?","options":[{"label":"Plants"},{"label":"Other"}]}]}""");
+
+        foreach (var run in new[] { off, one })
+            run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0].GetProperty("options")
+                .EnumerateArray().Select(o => o.GetProperty("label").GetString()).Should().Equal("Plants", "Other");
     }
 }

@@ -106,7 +106,7 @@ A conversation runs **one turn at a time**. A second prompt waits behind the fir
 | `permission.asked` | `{ id, requestId, tool, permission, patterns, always, title, summary?, edits? }` | a running call asks the person before it acts (§7): `id` is the call, as in `tool.start`. The call waits until the person answers on `POST /turns/{turnId}/permissions/{requestId}` |
 | `permission.replied` | `{ id, requestId, reply, message? }` | the ask was answered `once`, `always` or `reject`, here or on another surface, or ended with its turn |
 | `proposal` | `{ id, tool, handle, kind, verb, subject, target, summary, expiresAt, edits? }` | a tool made a change the person may undo (`kind: "change"`, §7); follows that call's `tool.result` |
-| `question` | `{ id, questions }` | the assistant, or one of the plugin's tools, asked the person one to four questions with options (§2.1); `id` is the `ask_question` call or the tool's call, which also appears as a `tool.result`. The person's answers to a tool's question go to that tool, not through the model. The turn ends after it with `done` |
+| `question` | `{ id, questions }` | the assistant, or one of the plugin's tools, asked the person one to four questions, each with options or answered in their own words (§2.1); `id` is the `ask_question` call or the tool's call, which also appears as a `tool.result`. The person's answers to a tool's question go to that tool, not through the model. The turn ends after it with `done` |
 | `image.queued` | `{ imageId, conversationId, place }` | a picture the assistant is drawing waits for the card; `place` 1 is the next to run. Sent when queued and whenever the place changes (§2.3). A client shows the place as status and writes no sentence about it |
 | `image.progress` | `{ imageId, conversationId, step, of }` | the job has its turn: `step` 0 is the models loading, otherwise the sampler is at `step` of `of` |
 | `image.ready` | `{ imageId, conversationId, image }` | the picture is drawn and kept, undecided; `image` is the picture as `GET /conversations/{id}/images` lists it. Precedes the `tool.result` of its call, whose `result` is the same picture |
@@ -164,11 +164,11 @@ data: {"type":"question","seq":4,"id":"tc_0","questions":[
 | `questions` | one to four, in the order to show them |
 | `question` | the question's text |
 | `header` | a short label (at most 30 characters) for a tab or chip; absent when there is none |
-| `options` | two to six `{ label, description? }`; the recommended one is first, its label ending `(Recommended)` |
+| `options` | two to six `{ label, description? }`, or none for a question answered in the person's own words; the recommended one is first, its label ending `(Recommended)` |
 | `multiple` | `true` when the person may pick more than one; always present |
-| `custom` | `true` when the person may answer in their own words, in place of or as well as picking; always present. A client offers a free-text field and adds no `Other` option of its own |
+| `custom` | `true` when the person may answer in their own words, in place of or as well as picking; always present, and `true` for a question without options. A client offers a free-text field and adds no `Other` option of its own |
 
-A client draws each question with its options as tappable choices (a single choice for `multiple:
+A client draws each question with its options, if any, as tappable choices (a single choice for `multiple:
 false`, toggles for `true`), a text field when `custom` is true, and a way to send once every question
 has an answer. It sends them as the next turn, in the same conversation, with an empty or absent
 `prompt`:

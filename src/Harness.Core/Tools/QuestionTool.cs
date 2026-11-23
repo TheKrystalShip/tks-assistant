@@ -10,7 +10,7 @@ namespace TheKrystalShip.Harness.Tools;
 /// bounds with a message the model can act on, sends the accepted set to the person as a
 /// <c>question</c> frame and ends the turn. The person's answer is their next message.
 /// </summary>
-internal static class QuestionTool
+internal static partial class QuestionTool
 {
     public const int MaxQuestions = 4;
     public const int MinOptions = 2;
@@ -23,14 +23,13 @@ internal static class QuestionTool
         $$$$"""
         {"type":"object","properties":{"questions":{"type":"array","minItems":1,"maxItems":{{{{MaxQuestions}}}},
         "description":"The questions, 1 to {{{{MaxQuestions}}}}.","items":{"type":"object","properties":{
-        "question":{"type":"string","description":"The complete question."},
-        "header":{"type":"string","description":"A label of a few words, at most {{{{MaxHeaderChars}}}} characters."},
-        "options":{"type":"array","minItems":{{{{MinOptions}}}},"maxItems":{{{{MaxOptions}}}},"description":"{{{{MinOptions}}}} to {{{{MaxOptions}}}} choices.","items":{"type":"object","properties":{
+        "question":{"type":"string","description":"The complete question, as you would ask it."},
+        "header":{"type":"string","description":"Optional: a label of a few words, at most {{{{MaxHeaderChars}}}} characters."},
+        "options":{"type":"array","maxItems":{{{{MaxOptions}}}},"description":"{{{{MinOptions}}}} to {{{{MaxOptions}}}} choices, or none for a question they answer in their own words.","items":{"type":"object","properties":{
         "label":{"type":"string","description":"The choice in 1 to 5 words, at most {{{{MaxLabelChars}}}} characters."},
         "description":{"type":"string","description":"What the choice means."}},"required":["label"]}},
         "multiple":{"type":"boolean","description":"Allow more than one pick. Default false."},
-        "custom":{"type":"boolean","description":"Allow a written answer. Default true."}},
-        "required":["question","options"]}}},"required":["questions"]}
+        "custom":{"type":"boolean","description":"Allow a written answer. Default true; always true without options."}}} }},"required":["questions"]}
         """;
 
     /// <summary>
@@ -90,41 +89,54 @@ internal static class QuestionTool
             Unknown(item, QuestionFields, $"question {index}", problems);
             var text = Text(item, "question");
             var header = Text(item, "header");
+            // A question written as its label alone is asked as that label: a small model fills the short field
+            // and leaves the long one out, and refusing it loses the whole set.
+            if (text.Length == 0 && header.Length > 0)
+                (text, header) = (header, "");
             if (text.Length == 0)
                 problems.Add($"question {index} has no question text");
             if (header is not null && header.Length > MaxHeaderChars)
                 problems.Add($"question {index} has a header of {header.Length} characters; at most {MaxHeaderChars}");
 
-            var options = ReadOptions(item, index, problems);
+            var custom = Flag(item, "custom", true);
+            var options = ReadOptions(item, index, custom, problems);
             asked.Add(new AskedQuestion
             {
                 Question = text,
                 Header = string.IsNullOrEmpty(header) ? null : header,
                 Options = options,
-                Multiple = Flag(item, "multiple", false),
-                Custom = Flag(item, "custom", true),
+                Multiple = options.Count > 0 && Flag(item, "multiple", false),
+                // A question with no choices is answered in the person's own words.
+                Custom = custom || options.Count == 0,
             });
         }
 
         return asked;
     }
 
-    private static List<QuestionOption> ReadOptions(JsonElement question, int index, List<string> problems)
+    private static List<QuestionOption> ReadOptions(JsonElement question, int index, bool custom, List<string> problems)
     {
         var options = new List<QuestionOption>();
-        if (!question.TryGetProperty("options", out var list) || list.ValueKind != JsonValueKind.Array)
+        if (!question.TryGetProperty("options", out var given) || given.ValueKind == JsonValueKind.Null)
+            return options;
+        if (given.ValueKind != JsonValueKind.Array)
         {
-            problems.Add($"question {index} needs a list of {MinOptions} to {MaxOptions} options");
+            problems.Add($"question {index} needs a list of {MinOptions} to {MaxOptions} options, or none");
             return options;
         }
 
-        var count = list.GetArrayLength();
-        if (count is < MinOptions or > MaxOptions)
-            problems.Add($"question {index} has {count} options; give {MinOptions} to {MaxOptions}");
+        // A choice that only offers the person's own words is the written answer already offered beside the choices.
+        var entries = given.EnumerateArray().ToList();
+        var kept = custom ? entries.Where(e => !OffersOwnWords(e)).ToList() : entries;
+        var list = kept.Count is 0 or >= MinOptions ? kept : entries;
+
+        var count = list.Count;
+        if (count is 1 or > MaxOptions)
+            problems.Add($"question {index} has {count} options; give {MinOptions} to {MaxOptions}, or none for a question answered in their own words");
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var position = 0;
-        foreach (var entry in list.EnumerateArray())
+        foreach (var entry in list)
         {
             position++;
             var label = entry.ValueKind == JsonValueKind.String ? entry.GetString()!.Trim() : Text(entry, "label");
@@ -147,6 +159,18 @@ internal static class QuestionTool
 
         return options;
     }
+
+    // "Other", "Something else (please specify)", "Type your own": a choice standing for a written answer.
+    private static bool OffersOwnWords(JsonElement entry)
+    {
+        var label = entry.ValueKind == JsonValueKind.String ? entry.GetString()!.Trim() : Text(entry, "label");
+        return OwnWords().IsMatch(label);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^(other|something else|none of (these|the above)|type your own|write your own|your own)\b.*$|\b(please specify|specify below)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex OwnWords();
 
     private static string Text(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object
@@ -179,8 +203,8 @@ internal static class QuestionTool
                 problems.Add($"question {index} has a header of {question.Header.Length} characters; at most {MaxHeaderChars}");
 
             var options = question.Options ?? [];
-            if (options.Count is < MinOptions or > MaxOptions)
-                problems.Add($"question {index} has {options.Count} options; give {MinOptions} to {MaxOptions}");
+            if (options.Count is 1 or > MaxOptions)
+                problems.Add($"question {index} has {options.Count} options; give {MinOptions} to {MaxOptions}, or none for a question answered in their own words");
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var position = 1; position <= options.Count; position++)
@@ -212,6 +236,7 @@ internal static class QuestionTool
 
     private static string Lines(IReadOnlyList<AskedQuestion> asked) =>
         string.Join('\n', asked.Select((q, i) =>
-            $"{i + 1}. {q.Header ?? q.Question} ({(q.Multiple ? "any number" : "one")}): "
-            + string.Join(" | ", q.Options.Select(o => o.Label))));
+            q.Options is { Count: > 0 } choices
+                ? $"{i + 1}. {q.Header ?? q.Question} ({(q.Multiple ? "any number" : "one")}): " + string.Join(" | ", choices.Select(o => o.Label))
+                : $"{i + 1}. {q.Header ?? q.Question} (in their own words)"));
 }
