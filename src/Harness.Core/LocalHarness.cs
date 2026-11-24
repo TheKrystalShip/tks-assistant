@@ -405,8 +405,8 @@ public sealed class LocalHarness
     // ---- what the assistant knows of the person -----------------------------------------------
 
     /// <summary>
-    /// What <paramref name="plugin"/> reads of the person: the fields its profile reads, those that hold
-    /// something, and the situations that hold today. A plugin with no profile registered reads the core fields.
+    /// What <paramref name="plugin"/> reads of the person: the fields its profile reads, and those that hold
+    /// something. A plugin with no profile registered reads the core fields.
     /// </summary>
     public async Task<Answer<PersonProfile>> ReadPersonAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
