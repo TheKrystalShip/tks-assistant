@@ -108,7 +108,7 @@ A tool that takes nothing uses `NoArguments`.
   `CallId`, `Logger`, `ReportProgressAsync(text)`, `AskAsync(...)`, `Ask(...)` and `Changed(...)`.
 - **A tool that acts on the person's facts reads them in code**, through the injected `HarnessClient`:
   `await harness.PersonAsync(call.Person.Subject)` answers the person fields the plugin reads with what they
-  hold, and the situations that hold today. A route starts from the `home` field's address; a recipe search
+  hold. A route starts from the `home` field's address; a recipe search
   leaves out what the `allergies` field names. The model reads the same facts before the conversation, so a
   tool never asks it to repeat them.
 - **A tool that acts asks first, from inside its call**, as OpenCode's tools call `ctx.ask` (kgsm-docs

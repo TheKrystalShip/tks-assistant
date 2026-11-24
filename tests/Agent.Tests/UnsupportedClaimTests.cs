@@ -199,7 +199,7 @@ public sealed class UnsupportedClaimTests
     // ---- registration -------------------------------------------------------------------------
 
     private static IReadOnlyList<string> Validate(params ClaimPattern[] claims) =>
-        ProfileValidator.Validate(Profile(claims), new HashSet<string> { "remember", "recall", "forget", "use_skill" });
+        ProfileValidator.Validate(Profile(claims), new HashSet<string> { "remember", "forget", "use_skill" });
 
     [Fact]
     public void ASoundPattern_IsAccepted()

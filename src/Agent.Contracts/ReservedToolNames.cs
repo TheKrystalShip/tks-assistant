@@ -12,7 +12,6 @@ public static class ReservedToolNames
     [
         "use_skill",
         "remember",
-        "recall",
         "forget",
         "fetch_url",
         "web_search",

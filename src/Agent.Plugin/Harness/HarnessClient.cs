@@ -157,8 +157,8 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
     }
 
     /// <summary>
-    /// What the assistant knows about <paramref name="subject"/>, as this plugin reads it: the person fields of its
-    /// profile with what they hold, and the situations that hold today. A tool reads it to act on the person's facts
+    /// What <paramref name="subject"/> set about themselves, as this plugin reads it: the person fields of its profile
+    /// with what they hold. A tool reads it to act on the person's facts
     /// in code: an address to route from, a contact to call, an allergy to filter by.
     /// </summary>
     public async Task<PersonProfile> PersonAsync(string subject, CancellationToken cancellationToken = default)

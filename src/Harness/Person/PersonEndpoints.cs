@@ -9,9 +9,8 @@ using TheKrystalShip.Harness.Auth;
 namespace TheKrystalShip.Harness.Person;
 
 /// <summary>
-/// What the assistant knows about a person beside its memories, as a plugin reads it and relays it to them: the
-/// profile's fields the plugin reads with what they hold, and the situations that hold today; setting and clearing
-/// a field, and noting and ending a situation.
+/// What a person set about themselves, as a plugin reads it and relays it to them: the profile's fields the plugin
+/// reads with what they hold; setting and clearing a field.
 /// </summary>
 /// <remarks>
 /// The person is the subject in the route, and the fields are those of the plugin's profile: the base fields of its
@@ -40,18 +39,6 @@ internal static class PersonEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
-        routes.MapPut("/people/{subject}/situations/{key}", NoteSituationAsync)
-            .WithName("noteSituation").PersonReachable().WithTags(Tag)
-            .Accepts<PersonSituationWrite>("application/json")
-            .Produces<PersonSituation>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
-
-        routes.MapDelete("/people/{subject}/situations/{key}", EndSituationAsync)
-            .WithName("endSituation").PersonReachable().WithTags(Tag)
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
     }
 
     private static async Task<IResult> ReadAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
@@ -76,19 +63,4 @@ internal static class PersonEndpoints
 
     private static async Task<IResult> ClearFactAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.ClearPersonFactAsync(PluginAuthentication.PluginOf(http), subject, key, http.RequestAborted));
-
-    private static async Task<IResult> NoteSituationAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.PersonSituationWrite);
-        if (request is null)
-            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a situation.");
-
-        var noted = await harness.NoteSituationAsync(PluginAuthentication.PluginOf(http), subject, key, request, http.RequestAborted);
-        return noted.Refusal is { } refusal
-            ? HarnessEndpoints.Refusal(refusal)
-            : Results.Json(noted.Value!, AgentContractsJsonContext.Default.PersonSituation);
-    }
-
-    private static async Task<IResult> EndSituationAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.EndSituationAsync(subject, key, http.RequestAborted));
 }

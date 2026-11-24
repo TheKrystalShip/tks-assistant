@@ -111,7 +111,7 @@ public class MemoryTests
     // ---- in a turn ----------------------------------------------------------------------------
 
     [Fact]
-    public async Task The_person_block_carries_the_notes_newest_first_naming_other_plugins()
+    public async Task The_memory_block_carries_the_saved_lines_newest_first_dated_naming_other_plugins()
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "older", new MemoryWrite { Summary = "Likes Factorio." });
@@ -124,13 +124,13 @@ public class MemoryTests
 
         var messages = fx.Scheduler.Requests.Single().Messages;
         messages[^1].Content.Should().NotContain("Factorio");
-        var reminder = messages[1].Content;
-        reminder.Should().StartWith("<person>").And.Contain("Notes, things they told you, newest first; recall reads one in full:\n");
-        reminder.IndexOf("newer:", StringComparison.Ordinal).Should().BePositive()
-            .And.BeLessThan(reminder.IndexOf("older:", StringComparison.Ordinal));
-        reminder.Should().Contain("newer: Plays Fridays. (2026-").And.Contain("via movies");
-        var older = reminder.Split('\n').Single(l => l.StartsWith("- older:", StringComparison.Ordinal));
-        older.Should().Contain("Likes Factorio.").And.NotContain("via");
+        var block = messages[1].Content;
+        block.Should().StartWith("<memory>\nSaved from earlier conversations with remember, newest first; some may be outdated. forget removes one that is wrong:\n")
+            .And.EndWith("</memory>").And.NotContain("<person>");
+        block.IndexOf("Plays Fridays.", StringComparison.Ordinal).Should().BePositive()
+            .And.BeLessThan(block.IndexOf("Likes Factorio.", StringComparison.Ordinal));
+        block.Should().MatchRegex(@"- Plays Fridays\. \(saved [A-Z][a-z]+day 2026-\d\d-\d\d, via movies\)");
+        block.Split('\n').Single(l => l.Contains("Likes Factorio.", StringComparison.Ordinal)).Should().NotContain("via");
     }
 
     [Fact]
@@ -146,75 +146,61 @@ public class MemoryTests
     }
 
     [Fact]
-    public async Task The_index_stays_within_its_share_of_the_window_and_counts_what_it_leaves_out()
+    public async Task The_memory_stays_within_its_share_of_the_window_and_counts_what_it_leaves_out()
     {
         await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:MemoryIndexShare"] = "0.00002" });
         for (var i = 0; i < 20; i++)
-            await PutAsync(fx, $"memory-{i:00}", new MemoryWrite { Summary = "A fact about the person." });
+            await PutAsync(fx, $"memory-{i:00}", new MemoryWrite { Summary = $"Fact number {i:00} about the person." });
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
         await stream.ReadToEndAsync();
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
-        var listed = block.Split('\n').Count(l => l.StartsWith("- memory-", StringComparison.Ordinal));
+        var listed = block.Split('\n').Count(l => l.StartsWith("- Fact number", StringComparison.Ordinal));
         listed.Should().BeInRange(1, 19);
-        block.Should().Contain($"{20 - listed} older notes are not listed here.");
+        block.Should().Contain($"{20 - listed} older lines are not shown.");
     }
 
     [Fact]
-    public async Task The_remember_tool_writes_the_turns_persons_memory_tagged_with_the_plugin_and_runs_in_process()
+    public async Task The_remember_tool_saves_a_line_for_the_turns_person_tagged_with_the_plugin_and_runs_in_process()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(
-            Steps.Call(("remember", """{"key":"Test Game","summary":"Prefers Terraria for tests."}""")),
+            Steps.Call(("remember", """{"text":"Prefers Terraria for tests."}""")),
             Steps.Say("Noted."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("Remembered, under the key 'test-game'");
+        frames.Single(f => f.Type == "tool.success").Str("text").Should().Be("Saved: Prefers Terraria for tests.");
         var memory = (await ListAsync(fx)).Memories.Should().ContainSingle().Subject;
+        memory.Summary.Should().Be("Prefers Terraria for tests.");
         memory.Plugin.Should().Be("kgsm");
         memory.Source.Should().Be("conversation");
         (await ListAsync(fx, "user-2")).Memories.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task The_recall_tool_reads_a_memory_another_plugin_wrote_and_says_which()
-    {
-        await using var fx = new HarnessFixture();
-        await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Fridays.", Body = "Before 22:00." }, plugin: HarnessFixture.MoviesKey);
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        fx.Scheduler.Enqueue(Steps.Call(("recall", """{"key":"film-night"}""")), Steps.Say("Fridays."));
-
-        await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
-
-        var text = frames.Single(f => f.Type == "tool.success").Str("text")!;
-        text.Should().Contain("film-night").And.Contain("via movies").And.Contain("Fridays.").And.Contain("Before 22:00.");
-    }
-
-    [Fact]
-    public async Task The_forget_tool_drops_a_memory_and_an_unknown_key_lists_the_ones_that_exist()
+    public async Task The_forget_tool_drops_the_line_holding_the_words_and_lists_the_lines_for_words_none_holds()
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "keep", new MemoryWrite { Summary = "Stays." });
-        await PutAsync(fx, "drop", new MemoryWrite { Summary = "Goes." });
+        await PutAsync(fx, "drop", new MemoryWrite { Summary = "Goes away." });
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(
-            Steps.Call(("forget", """{"key":"drop"}""")),
-            Steps.Call(("forget", """{"key":"missing"}""")),
+            Steps.Call(("forget", """{"text":"goes"}""")),
+            Steps.Call(("forget", """{"text":"missing"}""")),
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
         var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
-        results[0].Should().Contain("Forgotten");
-        results[1].Should().Contain("Nothing has the key 'missing'").And.Contain("'keep'");
+        results[0].Should().Be("Forgotten: Goes away.");
+        results[1].Should().StartWith("No saved line holds \"missing\".").And.Contain("- Stays.");
         (await ListAsync(fx)).Memories.Select(m => m.Key).Should().Equal("keep");
     }
 
@@ -225,13 +211,13 @@ public class MemoryTests
         await PutAsync(fx, "theirs", new MemoryWrite { Summary = "Bo's secret." }, subject: "user-2");
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(
-            Steps.Call(("recall", """{"key":"theirs","subject":"user-2","owner":"user-2"}""")),
+            Steps.Call(("forget", """{"text":"secret","subject":"user-2","owner":"user-2"}""")),
             Steps.Say("Nothing."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
-        frames.Single(f => f.Type is "tool.success" or "tool.failed").Str("text")
-            .Should().NotContain("Bo's secret.");
+        frames.Single(f => f.Type is "tool.success" or "tool.failed").Str("text").Should().NotContain("Bo's secret.");
+        (await ListAsync(fx, "user-2")).Memories.Should().ContainSingle();
     }
 }

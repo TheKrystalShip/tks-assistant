@@ -148,10 +148,9 @@ owns that loop and nothing about what the tools do:
 - **Memory belongs to a person.** `SqliteMemoryStore` keys a note by an opaque subject string and
   records the plugin that wrote it. A person's notes are one set across plugins: reading returns
   all of them, each tagged with its source, and the cap counts all of them.
-- **What is known of a person, beside memory.** `SqlitePersonStore` keeps a person's profile fields (one value
-  or a list of entries per key) and their situations (a line, when it began, an end day and a check-back day),
-  append-only and latest-wins per key, in the same file; a situation past `PersonOptions.MaxSituations` is
-  refused. What a field means is the host's.
+- **What a person set about themselves.** `SqlitePersonStore` keeps a person's profile fields (one value or a
+  list of entries per key), append-only and latest-wins per key, in the same file. What a field means is the
+  host's.
 - **A preamble.** `AgentTurn.Preamble` is a system message between the system prompt and the history, never
   recorded; a summary of the history replaces what follows the leading system messages and leaves them standing.
 - **The stores' file carries a schema version** (`PRAGMA user_version`). A file written by another
@@ -304,18 +303,19 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 | `Replies` | The checks a reply is held to before a turn ends on it, `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`, and `MeasuringToolDispatcher`, which feeds every tool result to the figures check. |
 | `Profiles` | `ProfileValidator`, `ProfileGate` and `ProfileReplyReview`: a plugin's profile checked, and turned into the per-message gate and the reply review of a turn. |
 | `Skills` | `SkillCatalog`, the `<available_skills>` prompt block, and `SkillTools`, the base tool `use_skill`. |
-| `Memory` | `MemoryTools`: `remember`, `forget` and `recall` over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
+| `Memory` | `MemoryTools`: `remember` and `forget`, lines of free text over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
 | `Commands` | `ChatCommandCatalog`: the commands a deployment answers to, filtered to what a caller holds, and `BaselineCommands`, the ones every assistant offers. |
 
 ### Memory is offered, never imposed
 
-`MemoryTools` implements the three capabilities `memory.write`, `memory.forget` and `memory.read`.
+`MemoryTools` implements the two capabilities `memory.write` and `memory.forget`: a line of free text saved, with
+the day it was saved, and a line removed by words it holds, the oldest dropped when the memory is full.
 None of them takes an owner: the host opens `MemoryOwner.BeginTurn` with the owner of the
 conversation the turn runs in, in the flow the dispatcher runs on, and every call outside such a scope
 refuses. Whether a model is handed them at all is its catalog's to say, and what they are called
 there is passed to each call, so a refusal pointing at another of them names it the way the model
-knows it. `MemoryTools` is built for a plugin, which it records on every note it writes, and a note
-another plugin wrote is recalled with that plugin named.
+knows it. `MemoryTools` is built for a plugin, which it records on every line it writes, and a line another
+plugin wrote is shown with that plugin named.
 
 ### The text and the decisions live in code
 
@@ -465,9 +465,9 @@ in process, and maps each refusal's code to its status. The harness holds:
   message's files share. The model reads a file as a fenced block before the prompt and a picture
   beside it (`docs/harness-protocol.md` §9.4).
 - **Memory**, one set per person shared by every plugin, each memory tagged with the plugin that
-  wrote it. The model reads and writes it with `remember`, `recall` and `forget`; a turn's reminder
-  carries an index of it within a share of the slot's window; a plugin relays the memory routes to
-  its people.
+  wrote it. The model saves and removes lines with `remember` and `forget` and reads them all in the `<memory>`
+  block before the conversation, within a share of the slot's window; the person's own profile fields stand in
+  `<person>`, set through a plugin's screens; a plugin relays the memory and profile routes to its people.
 - **Base tools** the harness runs itself, always offered and described tersely with their limits:
   the memory tools, `fetch_url` (http and https text only, never a private or loopback address, with
   byte and time caps and a head-and-tail window on a long page), `web_search` (Tavily, offered only

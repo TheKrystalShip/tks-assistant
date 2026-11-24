@@ -264,17 +264,6 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.ClearPersonFactCall);
                 return Reply(new DoneReply(await harness.ClearPersonFactAsync(call.Plugin, call.Subject, call.Key, none)), NativeJsonContext.Default.DoneReply);
             }
-            case "situations.note":
-            {
-                var call = Read(json, NativeJsonContext.Default.NoteSituationCall);
-                var answer = await harness.NoteSituationAsync(call.Plugin, call.Subject, call.Key, call.Write, none);
-                return Reply(new SituationReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SituationReply);
-            }
-            case "situations.end":
-            {
-                var call = Read(json, NativeJsonContext.Default.EndSituationCall);
-                return Reply(new DoneReply(await harness.EndSituationAsync(call.Subject, call.Key, none)), NativeJsonContext.Default.DoneReply);
-            }
             case "approvals.list":
             {
                 var call = Read(json, NativeJsonContext.Default.ApprovalsCall);

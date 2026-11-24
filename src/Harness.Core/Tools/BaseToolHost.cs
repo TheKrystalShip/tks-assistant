@@ -22,7 +22,7 @@ namespace TheKrystalShip.Harness.Tools;
 /// </summary>
 internal sealed class BaseToolHost : IToolDispatcher
 {
-    private static readonly MemoryToolNames MemoryNames = new(BaseTools.Remember, BaseTools.Forget, BaseTools.Recall);
+    private static readonly MemoryToolNames MemoryNames = new(BaseTools.Remember, BaseTools.Forget);
 
     private readonly string _subject;
     private readonly string _conversationId;
@@ -77,9 +77,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _search = search;
         _subject = subject;
         _conversationId = conversationId;
-        _remember = new RememberTools(
-            profile, plugin, subject, conversationId, personStore, person, personLimits,
-            new MemoryTools(memories, memoryOptions, plugin), MemoryNames);
+        _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin), MemoryNames);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;
@@ -88,7 +86,7 @@ internal sealed class BaseToolHost : IToolDispatcher
 
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
-        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.FetchUrl
+        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.FetchUrl
             or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
             or BaseTools.GenerateImage or BaseTools.ViewImage
         || tool == SkillTools.Tool;
@@ -104,8 +102,6 @@ internal sealed class BaseToolHost : IToolDispatcher
             case BaseTools.Forget:
                 return await _remember.ForgetAsync(call, cancellationToken);
 
-            case BaseTools.Recall:
-                return await _remember.RecallAsync(call, cancellationToken);
 
             case BaseTools.FetchUrl:
                 return await FetchAsync(call.GetString("url"), cancellationToken);

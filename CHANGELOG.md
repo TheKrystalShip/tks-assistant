@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.0.0, TheKrystalShip.Harness.Native 2.0.0, TheKrystalShip.Agent 8.0.0, TheKrystalShip.Agent.Contracts 3.0.0, TheKrystalShip.Llm 10.0.0
+
+- **The model's memory is lines of free text**: `remember(text)` saves one, `forget(text)` removes the line holding the
+  words, and a full memory drops its oldest line and says which. `recall` is gone; every line stands in a `<memory>`
+  block before the conversation, newest first, each with the day it was saved.
+- **The person's profile is theirs**: its fields stand in a `<person>` block of their own, set through a plugin's
+  screens, and the model never writes one. `remember`'s field list and its kinds of record are gone.
+- **Situations are gone**: the store's section (its rows deleted when the store opens), `PersonProfile.Situations`,
+  `PersonSituation`, `PersonSituationWrite`, the `/people/{subject}/situations/{key}` routes, the `situations.note` and
+  `situations.end` native calls and `situations-full`.
+- **`use_skill` returns a skill whole**, up to 12,000 characters: a skill past the default result limit was cut and
+  read on with `read_result`.
+- **The E2B base prompt** names the `<memory>` block beside `<person>`.
+
 ## TheKrystalShip.Harness 2.13.0, TheKrystalShip.Harness.Native 1.13.0, TheKrystalShip.Agent 7.2.0
 
 - **`web_search` gives its results a page at a time**: a search asks the provider for up to `WebSearch:MaxResults`

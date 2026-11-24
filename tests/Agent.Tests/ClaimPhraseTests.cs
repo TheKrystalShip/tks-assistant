@@ -118,7 +118,7 @@ public sealed class ClaimPhraseTests
     private static IReadOnlyList<string> Validate(ActionClaimGuard guard) =>
         ProfileValidator.Validate(
             TestProfile.Sample(guards: new ProfileGuards { ActionClaims = guard }),
-            new HashSet<string> { "remember", "recall", "forget", "use_skill" });
+            new HashSet<string> { "remember", "forget", "use_skill" });
 
     [Fact]
     public void PhrasesAlone_AreAGuard_AndPhrasesWithApostrophesAreAccepted()

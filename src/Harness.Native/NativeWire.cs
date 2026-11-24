@@ -78,11 +78,8 @@ public sealed record PersonFactReply(PersonFact? Fact, HarnessError? Error);
 
 public sealed record ClearPersonFactCall(string Plugin, string Subject, string Key);
 
-public sealed record NoteSituationCall(string Plugin, string Subject, string Key, PersonSituationWrite Write);
 
-public sealed record SituationReply(PersonSituation? Situation, HarnessError? Error);
 
-public sealed record EndSituationCall(string Subject, string Key);
 
 public sealed record ApprovalsCall(string Plugin, string Subject);
 
@@ -133,9 +130,6 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(WritePersonFactCall))]
 [JsonSerializable(typeof(PersonFactReply))]
 [JsonSerializable(typeof(ClearPersonFactCall))]
-[JsonSerializable(typeof(NoteSituationCall))]
-[JsonSerializable(typeof(SituationReply))]
-[JsonSerializable(typeof(EndSituationCall))]
 [JsonSerializable(typeof(ApprovalsCall))]
 [JsonSerializable(typeof(ApprovalsReply))]
 [JsonSerializable(typeof(RemoveApprovalCall))]

@@ -123,7 +123,7 @@ A client that leaves a stream ends nothing: the turn runs on and can be reattach
 ### `tool.start` / `tool.result`
 
 `id` pairs the two. `arguments` is the JSON object the model sent, untouched. Every call has both: the
-assistant's own tools (`remember`, `forget`, `recall`, `fetch_url`, `web_search`, `ask_question`,
+assistant's own tools (`remember`, `forget`, `fetch_url`, `web_search`, `ask_question`,
 `read_result`, `todowrite`, `use_skill`, `tool_search`, `tool_describe`) and a call turned away before it ran (`refused: true` when
 the product's per-message limits did it, `isError` in both cases) start like any other.
 
@@ -488,29 +488,24 @@ it.
   `remember` or `forget` that changed the memory carries
   `result: { kind: "memory", action, key, summary }`, `action` being `remembered` or `forgotten` and
   `summary` the memory's line as written or as it stood. The conversation's history keeps it as the
-  call's `card`. A call that was refused, a `forget` of a key that does not exist, and every `recall`
-  carry none.
+  call's `card`. A call that was refused, and a `forget` whose words no single line holds, carry none.
 
-### 5.1 · The person's profile and situations: `/profile`, `/situations`
+### 5.1 · The person's profile: `/profile`
 
-What the assistant knows of the person beside its memories: the fields of their profile this product reads,
-typed (a name, a home, the people close to them), and the situations that hold for them for now. Like memory, it
+What the person set about themselves: the fields of their profile this product reads, typed (a name, a home, the
+people close to them), which every turn reads and the assistant never writes. Like memory, it
 is one set per person, shared by every product; each product reads the base fields of the groups it names and
 its own (the harness protocol, §10.1).
 
 | Route | Answers |
 |---|---|
-| `GET /profile` | `{ fields: [{ key, label, type, group, question, options?, deviceOnly? }], facts: [{ key, value?, entries?, writtenAt, plugin }], situations: [{ key, text, since, ends?, checkBack?, plugin }] }` |
+| `GET /profile` | `{ fields: [{ key, label, type, group, question, options?, deviceOnly? }], facts: [{ key, value?, entries?, writtenAt, plugin }] }` |
 | `PUT /profile/{key}` | takes `{ value }`, or `{ entries }` for a list field; answers the fact as stored |
 | `DELETE /profile/{key}` | `204`, whether or not it held something |
-| `PUT /situations/{key}` | takes `{ text, ends?, checkBack? }`; answers the situation as stored |
-| `DELETE /situations/{key}` | `204`; the situation is kept as a memory |
 
 - **A value is stored in its type's form**, and one in another form is a `400` naming the form: a date
   `yyyy-MM-dd` (or `MM-dd`), a time `HH:mm`, hours `HH:mm-HH:mm`, a choice one of its `options`.
 - **A field the product does not read is `404`.**
-- **What the assistant writes is seen where it happens**, as a memory is: `remember` and `forget` of a fact or a
-  situation carry the memory card.
 
 ---
 

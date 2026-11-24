@@ -16,9 +16,9 @@ public sealed class SqlitePersonStoreTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"person-store-{Guid.NewGuid():N}.db");
 
-    private SqlitePersonStore Create(int maxSituations = 12) => new(
+    private SqlitePersonStore Create() => new(
         Options.Create(new ConversationOptions { DatabasePath = _dbPath }),
-        Options.Create(new PersonOptions { MaxSituations = maxSituations }));
+        Options.Create(new PersonOptions()));
 
     public void Dispose()
     {
@@ -28,9 +28,6 @@ public sealed class SqlitePersonStoreTests : IDisposable
 
     private static PersonFactRecord Fact(string key, string? value, IReadOnlyList<PersonEntryRecord>? entries = null, string plugin = "tests") =>
         new(key, value, entries, DateTimeOffset.UtcNow, "c1", plugin);
-
-    private static SituationRecord Situation(string key, string text, int day = 1, DateOnly? ends = null) =>
-        new(key, text, new DateTimeOffset(2026, 10, day, 9, 0, 0, TimeSpan.Zero), ends, null, "c1", "tests");
 
     [Fact]
     public async Task AFieldWrittenAgain_IsReadAsItsNewestWrite_AndClearingItAppends()
@@ -58,33 +55,6 @@ public sealed class SqlitePersonStoreTests : IDisposable
 
         (await store.ListFactsAsync("alice")).Single().Entries!.Select(e => (e.Name, e.Relation)).Should().Equal(("Ana", "sister"), ("Marc", "boss"));
         (await store.ListFactsAsync("bob")).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Situations_AreListedNewestFirst_AndEndingOneAnswersItAsItStood()
-    {
-        var store = Create();
-        await store.WriteSituationAsync("alice", Situation("car", "The car is in the garage.", day: 1, ends: new DateOnly(2026, 10, 20)));
-        await store.WriteSituationAsync("alice", Situation("knee", "Bad knee.", day: 5));
-
-        (await store.ListSituationsAsync("alice")).Select(s => s.Key).Should().Equal("knee", "car");
-        (await store.ListSituationsAsync("alice")).Last().Ends.Should().Be(new DateOnly(2026, 10, 20));
-
-        var ended = await store.EndSituationAsync("alice", "car");
-        ended!.Text.Should().Be("The car is in the garage.");
-        (await store.EndSituationAsync("alice", "car")).Should().BeNull();
-        (await store.ListSituationsAsync("alice")).Select(s => s.Key).Should().Equal("knee");
-    }
-
-    [Fact]
-    public async Task ANewSituationPastTheCap_IsRefused_AndARewriteGoesThrough()
-    {
-        var store = Create(maxSituations: 1);
-        (await store.WriteSituationAsync("alice", Situation("car", "In the garage."))).Should().BeTrue();
-
-        (await store.WriteSituationAsync("alice", Situation("holiday", "Away."))).Should().BeFalse();
-        (await store.WriteSituationAsync("alice", Situation("car", "Still in the garage."))).Should().BeTrue();
-        (await store.ListSituationsAsync("alice")).Single().Text.Should().Be("Still in the garage.");
     }
 
     [Fact]

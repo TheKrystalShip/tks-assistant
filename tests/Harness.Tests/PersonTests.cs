@@ -27,12 +27,6 @@ public class PersonTests
         return await client.PutAsJsonAsync(HarnessRoutes.PersonFact(Una, key), write, AgentContractsJsonContext.Default.PersonFactWrite);
     }
 
-    private static async Task<HttpResponseMessage> NoteAsync(HarnessFixture fx, string key, PersonSituationWrite write)
-    {
-        using var client = fx.Client();
-        return await client.PutAsJsonAsync(HarnessRoutes.Situation(Una, key), write, AgentContractsJsonContext.Default.PersonSituationWrite);
-    }
-
     private static async Task<PersonProfile> ReadAsync(HarnessFixture fx, string? plugin = HarnessFixture.KgsmKey)
     {
         using var client = fx.Client(plugin);
@@ -186,23 +180,6 @@ public class PersonTests
         (await ReadAsync(fx, HarnessFixture.MoviesKey)).Facts.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Situations_past_the_bound_are_refused_and_a_passed_end_date_is_refused()
-    {
-        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Person:MaxSituations"] = "1" });
-
-        (await NoteAsync(fx, "car", new PersonSituationWrite { Text = "The car is in the garage." })).StatusCode.Should().Be(HttpStatusCode.OK);
-        var full = await NoteAsync(fx, "holiday", new PersonSituationWrite { Text = "On holiday." });
-        var rewrite = await NoteAsync(fx, "car", new PersonSituationWrite { Text = "Still in the garage.", CheckBack = "2026-10-20" });
-        var passed = await NoteAsync(fx, "car", new PersonSituationWrite { Text = "Gone.", Ends = "2026-10-01" });
-
-        full.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await full.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error.Should().Be(HarnessErrors.SituationsFull);
-        rewrite.StatusCode.Should().Be(HttpStatusCode.OK);
-        passed.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ReadAsync(fx)).Situations.Single().Should().Match<PersonSituation>(s => s.Text == "Still in the garage." && s.CheckBack == "2026-10-20");
-    }
-
     // ---- in a turn ----------------------------------------------------------------------------
 
     [Fact]
@@ -249,159 +226,24 @@ public class PersonTests
         messages.Count(m => m.Role == LlmRole.System).Should().Be(1);
     }
 
-    [Fact]
-    public async Task Remember_with_a_fields_key_sets_the_fact_and_updates_an_entry_without_losing_what_it_left_out()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Reading("people"));
-        fx.Scheduler.Enqueue(
-            Steps.Call(("remember", """{"key":"name","summary":"Heisen"}""")),
-            Steps.Call(("remember", """{"key":"people","summary":"Ana","relation":"sister"}""")),
-            Steps.Call(("remember", """{"key":"people","summary":"ana","birthday":"1990-05-02"}""")),
-            Steps.Call(("remember", """{"key":"units","summary":"furlongs"}""")),
-            Steps.Say("Noted."));
-
-        var frames = await TurnAsync(fx, hash);
-
-        var results = frames.Where(f => f.Type is "tool.success" or "tool.failed").ToList();
-        results[0].Str("text").Should().Contain("name is Heisen");
-        results[3].Type.Should().Be("tool.failed");
-        results[3].Str("text").Should().Contain("metric, imperial");
-        var card = results[0].Data.GetProperty("card");
-        card.GetProperty("kind").GetString().Should().Be("memory");
-        card.GetProperty("summary").GetString().Should().Be("Name: Heisen");
-
-        var ana = (await ReadAsync(fx)).Facts.Single(f => f.Key == "people").Entries!.Single();
-        ana.Should().Match<PersonEntry>(e => e.Name == "Ana" && e.Relation == "sister" && e.Birthday == "1990-05-02");
-        (await fx.Services.GetRequiredService<IMemoryStore>().ListAsync(Una)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Remember_with_any_other_key_writes_a_note_and_a_write_already_known_changes_nothing()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await SetAsync(fx, "name", new PersonFactWrite { Value = "Heisen" });
-        fx.Scheduler.Enqueue(
-            Steps.Call(("remember", """{"key":"Test Game","summary":"Prefers Terraria for tests."}""")),
-            Steps.Call(("remember", """{"key":"test-game","summary":"Prefers Terraria for tests."}""")),
-            Steps.Call(("remember", """{"key":"name","summary":"Heisen"}""")),
-            Steps.Say("Noted."));
-
-        var frames = await TurnAsync(fx, hash);
-
-        var results = frames.Where(f => f.Type == "tool.success").ToList();
-        results[0].Str("text").Should().Contain("Remembered, under the key 'test-game'");
-        results[1].Str("text").Should().StartWith("Already known");
-        (results[1].Data.TryGetProperty("card", out var card) && card.ValueKind == System.Text.Json.JsonValueKind.Object).Should().BeFalse();
-        results[2].Str("text").Should().StartWith("Already known: name is Heisen");
-        (await fx.Services.GetRequiredService<IMemoryStore>().ListAsync(Una)).Single().Key.Should().Be("test-game");
-    }
-
-    [Fact]
-    public async Task A_place_takes_the_address_the_model_writes_it_as()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Reading("places"));
-        fx.Scheduler.Enqueue(
-            Steps.Call(("remember", """{"key":"home","summary":"","address":"Carrer Major 3, Girona"}""")),
-            Steps.Say("Saved."));
-
-        await TurnAsync(fx, hash);
-
-        (await ReadAsync(fx)).Facts.Single().Should().Match<PersonFact>(f => f.Key == "home" && f.Value == "Carrer Major 3, Girona");
-    }
-
-    [Fact]
-    public async Task Forget_removes_an_entry_clears_a_fact_and_lists_the_keys_there_are_for_one_there_is_not()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Reading("pets"));
-        await SetAsync(fx, "name", new PersonFactWrite { Value = "Heisen" });
-        await SetAsync(fx, "pets", new PersonFactWrite { Entries = [new PersonEntry { Name = "Luna", Kind = "dog" }] });
-        fx.Scheduler.Enqueue(
-            Steps.Call(("forget", """{"key":"pets","name":"Luna"}""")),
-            Steps.Call(("forget", """{"key":"name"}""")),
-            Steps.Call(("forget", """{"key":"missing"}""")),
-            Steps.Say("Done."));
-
-        var frames = await TurnAsync(fx, hash);
-
-        (await ReadAsync(fx)).Facts.Should().BeEmpty();
-        frames.Where(f => f.Type == "tool.success").Last().Str("text").Should().Contain("Nothing is known about this person");
-    }
-
-    [Fact]
-    public async Task Remember_with_until_is_true_for_now_read_with_the_facts_and_forget_keeps_it_as_a_note()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        fx.Scheduler.Enqueue(
-            Steps.Call(("remember", """{"key":"car","summary":"The car is in the garage.","check_back":"2026-10-09"}""")),
-            Steps.Say("Noted."));
-        await TurnAsync(fx, hash);
-
-        fx.Scheduler.Enqueue(Steps.Call(("forget", """{"key":"car"}""")), Steps.Say("Good."));
-        await TurnAsync(fx, hash, "m2");
-
-        var request = fx.Scheduler.Requests.ElementAt(2).Messages;
-        request[1].Content.Should().Contain("True for now, each until the day it ends; plan around them:\n")
-            .And.Contain("- car: The car is in the garage. (since 9 October 2026; ask whether it still holds)");
-        request[^1].Content.Should().NotContain("garage");
-        (await ReadAsync(fx)).Situations.Should().BeEmpty();
-        var memory = (await fx.Services.GetRequiredService<IMemoryStore>().GetAsync(Una, "situation-car"))!;
-        memory.Summary.Should().Be("The car is in the garage. (2026-10-09 to 2026-10-09)");
-    }
-
-    [Fact]
-    public async Task Recall_reads_a_fact_and_a_situation_as_well_as_a_note()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await SetAsync(fx, "name", new PersonFactWrite { Value = "Heisen" });
-        await NoteAsync(fx, "car", new PersonSituationWrite { Text = "The car is in the garage.", Ends = "2026-10-20" });
-        fx.Scheduler.Enqueue(
-            Steps.Call(("recall", """{"key":"name"}"""), ("recall", """{"key":"car"}""")),
-            Steps.Say("Yes."));
-
-        var frames = await TurnAsync(fx, hash);
-
-        var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")).ToList();
-        results.Should().Contain("'name': Heisen").And.Contain("'car', true for now: The car is in the garage., until 20 October 2026.");
-    }
-
-    [Fact]
-    public async Task A_situation_past_its_end_date_stops_holding_and_is_kept_as_a_memory()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        var store = fx.Services.GetRequiredService<IPersonStore>();
-        await store.WriteSituationAsync(Una, new SituationRecord(
-            "holiday", "On holiday.", new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero), new DateOnly(2026, 10, 8), null, null, "kgsm"));
-
-        await TurnAsync(fx, hash);
-
-        fx.Scheduler.Requests.Single().Messages[1].Content.Should().NotContain("True for now");
-        (await fx.Services.GetRequiredService<IMemoryStore>().GetAsync(Una, "situation-holiday"))!.Summary
-            .Should().Be("On holiday. (2026-10-01 to 2026-10-08)");
-    }
-
     // ---- the command --------------------------------------------------------------------------
 
     [Fact]
-    public async Task The_memory_command_lists_the_facts_what_holds_and_the_notes()
+    public async Task The_memory_command_lists_what_the_person_set_and_what_was_saved()
     {
         await using var fx = new HarnessFixture();
         await fx.RegisterAsync(Reading("places"));
         await SetAsync(fx, "home", new PersonFactWrite { Value = "Girona" });
-        await NoteAsync(fx, "car", new PersonSituationWrite { Text = "The car is in the garage.", Ends = "2026-10-20" });
         using var client = fx.Client();
+        (await client.PutAsJsonAsync(
+            HarnessRoutes.Memory(Una, "car"), new MemoryWrite { Summary = "The car is in the garage." },
+            AgentContractsJsonContext.Default.MemoryWrite)).EnsureSuccessStatusCode();
 
         var response = await client.PostAsJsonAsync(
             HarnessRoutes.Command("memory"), new CommandRequest { Subject = Una }, AgentContractsJsonContext.Default.CommandRequest);
         var result = (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.CommandResult))!;
 
-        result.Message.Should().Contain("- Home: Girona").And.Contain("- The car is in the garage. (until 20 October 2026)");
+        result.Message.Should().Contain("- Home: Girona").And.Contain("Saved from conversations (1):\n- The car is in the garage.");
         result.Profile!.Facts.Should().ContainSingle(f => f.Key == "home");
     }
 }

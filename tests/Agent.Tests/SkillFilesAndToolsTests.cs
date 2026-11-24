@@ -157,7 +157,7 @@ public sealed class SkillFilesAndToolsTests
     // ---- registration -------------------------------------------------------------------------
 
     private static IReadOnlyList<string> Validate(PluginProfile profile) =>
-        ProfileValidator.Validate(profile, new HashSet<string> { "remember", "recall", "forget", "use_skill" });
+        ProfileValidator.Validate(profile, new HashSet<string> { "remember", "forget", "use_skill" });
 
     [Fact]
     public void AllowedTools_MustBeToolsOfTheProfile()

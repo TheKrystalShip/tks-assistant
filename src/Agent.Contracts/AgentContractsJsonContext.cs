@@ -83,8 +83,6 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(PersonProfile))]
 [JsonSerializable(typeof(PersonFact))]
 [JsonSerializable(typeof(PersonFactWrite))]
-[JsonSerializable(typeof(PersonSituation))]
-[JsonSerializable(typeof(PersonSituationWrite))]
 [JsonSerializable(typeof(IReadOnlyList<PersonField>))]
 [JsonSerializable(typeof(MemoryWrite))]
 [JsonSerializable(typeof(MemoryLimits))]

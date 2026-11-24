@@ -58,14 +58,14 @@ public class TurnTests
     public async Task A_tool_the_harness_runs_itself_is_shown_starting_too()
     {
         await using var fx = await new PluginFixture().StartAsync();
-        fx.Scheduler.Enqueue(Steps.Call(("recall", """{"key":"milk"}""")), Steps.Say("Nothing saved."));
+        fx.Scheduler.Enqueue(Steps.Call(("forget", """{"text":"milk"}""")), Steps.Say("Nothing saved."));
 
         await using var stream = await fx.TurnAsync(fx.Browser(), "what about milk?");
         var frames = await stream.ReadToEndAsync();
 
         var start = frames.Single(f => f.Event == "tool.start");
-        start.Str("tool").Should().Be("recall");
-        start.Str("title").Should().Be("Recall milk");
+        start.Str("tool").Should().Be("forget");
+        start.Str("title").Should().Be("Forget");
         frames.Single(f => f.Event == "tool.result").Str("id").Should().Be(start.Str("id"));
     }
 

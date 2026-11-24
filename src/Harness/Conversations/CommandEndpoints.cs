@@ -199,10 +199,10 @@ internal static class CommandEndpoints
     private static IResult Bad(string message) =>
         HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, message);
 
-    // What is known of the person as lines a surface shows as they are: the facts, what holds for now, the notes.
+    // What is known of the person as lines a surface shows as they are: what they set, and what was saved.
     private static string KnownMessage(PersonProfile known, IReadOnlyList<MemoryEntry> notes)
     {
-        if (known.Facts.Count == 0 && known.Situations.Count == 0 && notes.Count == 0)
+        if (known.Facts.Count == 0 && notes.Count == 0)
             return "I don't know anything about you yet.";
 
         var types = known.Fields.ToDictionary(f => f.Key, f => f, StringComparer.Ordinal);
@@ -210,15 +210,9 @@ internal static class CommandEndpoints
         lines.AddRange(known.Facts.Select(f => $"- {(types.TryGetValue(f.Key, out var field) ? field.Label : f.Key)}: {Person.PersonValues.Render(
             new Llm.Models.PersonFactRecord(f.Key, f.Value, f.Entries?.Select(e => new Llm.Models.PersonEntryRecord(e.Name, e.Relation, e.Kind, e.Address, e.Birthday)).ToList(),
                 f.WrittenAt, null, f.Plugin), types.GetValueOrDefault(f.Key)?.Type)}"));
-        if (known.Situations.Count > 0)
-        {
-            lines.Add("For now:");
-            lines.AddRange(known.Situations.Select(s => $"- {s.Text}" + (s.Ends is { } ends ? $" (until {Person.PersonValues.Words(ends)})" : "")));
-        }
-
         if (notes.Count > 0)
         {
-            lines.Add($"Notes ({notes.Count}):");
+            lines.Add($"Saved from conversations ({notes.Count}):");
             lines.AddRange(notes.Select(n => $"- {n.Summary}"));
         }
 

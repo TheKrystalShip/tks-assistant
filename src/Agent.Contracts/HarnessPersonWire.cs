@@ -128,33 +128,8 @@ public sealed record PersonFact
 }
 
 /// <summary>
-/// Something true of a person for now: the car in the garage, a holiday, an injury. It holds until its end
-/// date, or until it is ended; a check-back date is when the assistant asks whether it still holds.
-/// </summary>
-public sealed record PersonSituation
-{
-    /// <summary>The slug it is filed under: lowercase letters, digits and single hyphens.</summary>
-    public string Key { get; set; } = "";
-
-    /// <summary>What holds, in one line.</summary>
-    public string Text { get; set; } = "";
-
-    /// <summary>When it was noted.</summary>
-    public DateTimeOffset Since { get; set; }
-
-    /// <summary>The last day it holds, <c>yyyy-MM-dd</c>; null when it holds until it is ended.</summary>
-    public string? Ends { get; set; }
-
-    /// <summary>The day to ask whether it still holds, <c>yyyy-MM-dd</c>; null when nobody asks.</summary>
-    public string? CheckBack { get; set; }
-
-    /// <summary>The plugin that noted it.</summary>
-    public string Plugin { get; set; } = "";
-}
-
-/// <summary>
-/// What the assistant knows about a person, as one plugin reads it: the fields the plugin reads, the ones that
-/// hold something among them, and the situations that hold today.
+/// What a person set about themselves, as one plugin reads it: the fields the plugin reads, and the ones that
+/// hold something among them.
 /// </summary>
 public sealed record PersonProfile
 {
@@ -163,9 +138,6 @@ public sealed record PersonProfile
 
     /// <summary>The fields that hold something, in the order of <see cref="Fields"/>.</summary>
     public IReadOnlyList<PersonFact> Facts { get; set; } = [];
-
-    /// <summary>The situations that hold today, the most recently noted first.</summary>
-    public IReadOnlyList<PersonSituation> Situations { get; set; } = [];
 }
 
 /// <summary>The body of the request that sets one field. The key is the route's.</summary>
@@ -176,17 +148,4 @@ public sealed record PersonFactWrite
 
     /// <summary>Every entry of a list field, replacing the list.</summary>
     public IReadOnlyList<PersonEntry>? Entries { get; set; }
-}
-
-/// <summary>The body of the request that notes a situation. The key is the route's.</summary>
-public sealed record PersonSituationWrite
-{
-    /// <summary>Required: what holds, in one line.</summary>
-    public string? Text { get; set; }
-
-    /// <summary>The last day it holds, <c>yyyy-MM-dd</c>.</summary>
-    public string? Ends { get; set; }
-
-    /// <summary>The day to ask whether it still holds, <c>yyyy-MM-dd</c>.</summary>
-    public string? CheckBack { get; set; }
 }

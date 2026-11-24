@@ -44,6 +44,8 @@ public sealed class SkillTools : IToolDispatcher
     {
         Title = "Skill {name}[, {file}]",
         Kind = ToolClasses.Read,
+        // A skill's instructions are read whole: cut, the model spends a call reading the rest.
+        ResultLimit = 12_000,
     };
 
     private readonly Dictionary<string, ProfileSkill> _skills;

@@ -31,7 +31,6 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(PreferencePayload))]
 [JsonSerializable(typeof(MemoryPayload))]
 [JsonSerializable(typeof(PersonFactPayload))]
-[JsonSerializable(typeof(SituationPayload))]
 [JsonSerializable(typeof(BranchPayload))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;
 
@@ -62,7 +61,6 @@ internal sealed record MemoryPayload(string Summary, string Body, string? Origin
 internal sealed record PersonFactPayload(string? Value, IReadOnlyList<PersonEntryRecord>? Entries, string? Origin);
 
 /// <summary>The stored shape of a situation's write, its days as <c>yyyy-MM-dd</c>. An ending carries an empty payload.</summary>
-internal sealed record SituationPayload(string Text, string? Ends, string? CheckBack, string? Origin);
 
 /// <summary>
 /// The stored shape of a branch's first entry: the conversation it was made from and the last turn it

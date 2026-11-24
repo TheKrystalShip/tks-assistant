@@ -45,7 +45,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
     {
         Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "fetch_url", "web_search", "ask_question", "read_result", "todowrite");
+            .Should().Equal("remember", "forget", "fetch_url", "web_search", "ask_question", "read_result", "todowrite");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -65,7 +65,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "fetch_url", "read_result");
+            .Should().Equal("remember", "forget", "fetch_url", "read_result");
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class BaseToolTests
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite");
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill");
     }
 
     [Fact]
@@ -112,8 +112,8 @@ public class BaseToolTests
 
         var tools = catalog.For(Profiles.Kgsm()).ToDictionary(t => t.Name);
 
-        tools["remember"].Description.Should().Contain("12 notes");
-        tools["remember"].ParametersSchema.GetRawText().Should().Contain("90 characters").And.Contain("700 characters");
+        tools["remember"].Description.Should().Contain("past 90 characters").And.Contain("drops its oldest line");
+        tools["remember"].ParametersSchema.GetRawText().Should().Contain("at most 90 characters");
         tools["fetch_url"].Description.Should().Contain("5000 characters");
     }
 
@@ -133,17 +133,14 @@ public class BaseToolTests
         foreach (var tool in Catalog().For(WithDeferred()))
         {
             tool.Description.Should().NotMatchRegex(@"\p{So}");
-            // remember lists the profile's fields, which are data and grow with them, and explains the three kinds of
-            // record it saves, which a small model read cold misused; its prose has a larger bound, the rest are terse.
-            var prose = tool.Description.Replace(TheKrystalShip.Harness.Person.RememberTools.FieldList(WithDeferred()), "", StringComparison.Ordinal);
-            (prose.Length / 3.5).Should().BeLessThan(tool.Name == "remember" ? 260 : 160, $"{tool.Name} is described tersely");
+            (tool.Description.Length / 3.5).Should().BeLessThan(160, $"{tool.Name} is described tersely");
         }
     }
 
     [Fact]
     public void A_plugin_may_not_take_a_base_tools_name()
     {
-        foreach (var name in new[] { "remember", "forget", "recall", "fetch_url", "web_search", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill" })
+        foreach (var name in new[] { "remember", "forget", "fetch_url", "web_search", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill" })
             BaseTools.ReservedNames.Should().Contain(name);
     }
 
@@ -152,7 +149,7 @@ public class BaseToolTests
     {
         string[] runs =
         [
-            BaseTools.Remember, BaseTools.Recall, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
+            BaseTools.Remember, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
             BaseTools.AskQuestion, BaseTools.ReadResult, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question", "pre_verify",
         ];
@@ -258,7 +255,7 @@ public class BaseToolTests
         await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "fetch_url", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "get_status");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "get_status");
     }
 
     [Fact]

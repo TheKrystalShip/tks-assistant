@@ -25,20 +25,3 @@ public sealed record PersonFactRecord(
     DateTimeOffset WrittenAt,
     string? Origin,
     string Plugin);
-
-/// <summary>Something true of a person for now, noted with when it began and how it ends.</summary>
-/// <param name="Key">The slug it is filed under.</param>
-/// <param name="Text">What holds, in one line.</param>
-/// <param name="Since">When it was noted.</param>
-/// <param name="Ends">The last day it holds; null when it holds until it is ended.</param>
-/// <param name="CheckBack">The day to ask whether it still holds; null when nobody asks.</param>
-/// <param name="Origin">The conversation it was noted in; null when the person noted it by hand.</param>
-/// <param name="Plugin">The plugin that noted it.</param>
-public sealed record SituationRecord(
-    string Key,
-    string Text,
-    DateTimeOffset Since,
-    DateOnly? Ends,
-    DateOnly? CheckBack,
-    string? Origin,
-    string Plugin);

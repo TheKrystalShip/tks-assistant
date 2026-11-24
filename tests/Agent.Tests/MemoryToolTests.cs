@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Time.Testing;
+
 using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Models;
@@ -5,253 +7,110 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Agent.Tests;
 
 /// <summary>
-/// The three memory tools as the model meets them: what they store, and — mostly — how they refuse.
-/// Every refusal here has to name what to do instead, because a refusal that does not gets the
-/// identical call re-sent.
+/// The two memory tools as the model meets them: a line of free text saved, and a line removed by words from it.
+/// Every refusal says what to do instead, because a refusal that does not gets the identical call re-sent.
 /// </summary>
 public sealed class MemoryToolTests
 {
-    private static readonly MemoryToolNames Names = new("remember", "forget", "recall");
+    private static readonly MemoryToolNames Names = new("remember", "forget");
 
     private const string Plugin = "kgsm";
 
     private readonly InMemoryMemoryStore _memories = new(maxPerPerson: 3);
 
-    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxPerOwner = 3, MaxSummaryLength = 200 }, Plugin);
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 11, 20, 16, 0, 0, TimeSpan.Zero));
+
+    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxPerOwner = 3, MaxSummaryLength = 60 }, Plugin, _clock);
 
     // The in-memory store completes every call before it returns, so a test can read the answer directly.
-    private string Remember(params (string Key, string? Value)[] args) =>
-        Tools.RememberAsync(Call("remember", args), Names).GetAwaiter().GetResult().Summary;
+    private string Remember(string? text) =>
+        Tools.RememberAsync(Call("remember", text), Names).GetAwaiter().GetResult().Summary;
 
-    private string Forget(params (string Key, string? Value)[] args) =>
-        Tools.ForgetAsync(Call("forget", args), Names).GetAwaiter().GetResult().Summary;
+    private string Forget(string? text) =>
+        Tools.ForgetAsync(Call("forget", text), Names).GetAwaiter().GetResult().Summary;
 
-    private string Recall(params (string Key, string? Value)[] args) =>
-        Tools.RecallAsync(Call("recall", args), Names).GetAwaiter().GetResult().Summary;
+    private static LlmToolCall Call(string name, string? text) =>
+        LlmToolCall.Create(new Tool(name), new Dictionary<string, string?> { ["text"] = text });
 
-    private static LlmToolCall Call(string name, (string Key, string? Value)[] args) =>
-        LlmToolCall.Create(new Tool(name), args.ToDictionary(p => p.Key, p => p.Value));
-
-    // ── writing ──────────────────────────────────────────────────────────────
+    private IReadOnlyList<MemoryRecord> Saved(string owner) => _memories.ListAsync(owner).GetAwaiter().GetResult();
 
     [Fact]
-    public void Remember_StoresItAgainstTheTurnsOwner()
+    public void A_line_is_saved_for_the_turns_owner_as_written()
     {
         using var _ = MemoryOwner.BeginTurn("web:alice");
 
-        var reply = Remember(("key", "Preferred test game"), ("summary", "Tests with Factorio."), ("body", "Detail."));
+        Remember("  Their sister Ana's   birthday is 2 May. ").Should().Be("Saved: Their sister Ana's birthday is 2 May.");
 
-        reply.Should().Be(
-            "Remembered, under the key 'preferred-test-game': Tests with Factorio.\n"
-            + "It will be there at the start of every later conversation with this person. "
-            + "Write it again under the same key to correct it, or forget to drop it.");
-        var stored = _memories.Get("web:alice", "preferred-test-game");
-        stored.Should().NotBeNull();
-        stored!.Summary.Should().Be("Tests with Factorio.");
-        stored.Body.Should().Be("Detail.");
-        stored.Origin.Should().Be("web:alice", "a memory the model wrote is sourced to a conversation");
+        var line = Saved("web:alice").Should().ContainSingle().Subject;
+        line.Summary.Should().Be("Their sister Ana's birthday is 2 May.");
+        line.Origin.Should().Be("web:alice", "a line the model saved is sourced to the conversation's owner");
+        line.Plugin.Should().Be(Plugin);
+        Saved("web:bob").Should().BeEmpty();
     }
 
     [Fact]
-    public void Remember_SameKeyAgain_Corrects()
+    public void The_same_line_again_is_already_saved()
+    {
+        using var _ = MemoryOwner.BeginTurn("web:alice");
+        Remember("Likes Factorio.");
+
+        Remember("likes factorio").Should().Be("Already saved: Likes Factorio.");
+        Saved("web:alice").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_full_memory_drops_its_oldest_line_and_says_which()
+    {
+        using var _ = MemoryOwner.BeginTurn("web:alice");
+        Remember("One.");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Remember("Two.");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Remember("Three.");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        Remember("Four.").Should().Be("Saved: Four.\nMemory was full, so the oldest line went: One.");
+        Saved("web:alice").Select(m => m.Summary).Should().BeEquivalentTo("Two.", "Three.", "Four.");
+    }
+
+    [Fact]
+    public void A_missing_or_long_line_is_refused_saying_what_to_write()
     {
         using var _ = MemoryOwner.BeginTurn("web:alice");
 
-        Remember(("key", "game"), ("summary", "Factorio."));
-        Remember(("key", "game"), ("summary", "Terraria now."));
-
-        _memories.List("web:alice").Should().ContainSingle().Which.Summary.Should().Be("Terraria now.");
+        Remember(null).Should().StartWith("Error: remember needs text");
+        Remember(new string('x', 61)).Should().Contain("at most 60").And.Contain("shorter");
+        Saved("web:alice").Should().BeEmpty();
     }
 
     [Fact]
-    public void Remember_WithNoOwner_RefusesAndOffersNothing()
-    {
-        // No MemoryOwner scope: a turn whose conversation resolved to no owner.
-        var reply = Remember(("key", "game"), ("summary", "Factorio."));
-
-        reply.Should().StartWith("Error:");
-        reply.Should().Contain("no memory");
-        // It must tell the model not to promise remembering, or the reply offers what cannot happen.
-        reply.Should().Contain("do not offer to remember");
-        _memories.Count("web:alice").Should().Be(0);
-    }
-
-    [Fact]
-    public void Remember_WithoutAKey_SaysWhatAKeyIs()
+    public void Forget_removes_the_one_line_holding_the_words()
     {
         using var _ = MemoryOwner.BeginTurn("web:alice");
-        var reply = Remember(("summary", "Tests with Factorio."));
+        Remember("The car is in the garage.");
+        Remember("Likes Factorio.");
 
-        reply.Should().StartWith("Error: remember needs a 'key'");
+        Forget("in the GARAGE").Should().Be("Forgotten: The car is in the garage.");
+        Saved("web:alice").Select(m => m.Summary).Should().Equal("Likes Factorio.");
     }
 
     [Fact]
-    public void Remember_WithoutASummary_SaysWhatASummaryIs()
+    public void Forget_with_words_in_several_lines_or_in_none_lists_them()
     {
         using var _ = MemoryOwner.BeginTurn("web:alice");
-        var reply = Remember(("key", "game"));
+        Remember("The car is in the garage.");
+        Remember("The car is red.");
 
-        reply.Should().StartWith("Error: remember needs a 'summary'");
+        Forget("the car").Should().StartWith("Several saved lines hold \"the car\"")
+            .And.Contain("- The car is in the garage.").And.Contain("- The car is red.");
+        Forget("boat").Should().StartWith("No saved line holds \"boat\". The saved lines:");
+        Saved("web:alice").Should().HaveCount(2);
     }
 
     [Fact]
-    public void Remember_OversizedSummary_IsRefusedRatherThanTruncated()
+    public void A_turn_without_an_owner_saves_nothing_and_says_so()
     {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-        var reply = Remember(("key", "game"), ("summary", new string('x', 400)));
-
-        // Truncating would store something the model believes it wrote and did not.
-        reply.Should().StartWith("Error:");
-        reply.Should().Contain("200");
-        _memories.Get("web:alice", "game").Should().BeNull();
-    }
-
-    [Fact]
-    public void Remember_AtTheCap_RefusesAndNamesTheWayOut()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-        Remember(("key", "one"), ("summary", "One."));
-        Remember(("key", "two"), ("summary", "Two."));
-        Remember(("key", "three"), ("summary", "Three."));
-
-        var reply = Remember(("key", "four"), ("summary", "Four."));
-
-        reply.Should().StartWith("Error:");
-        reply.Should().Contain("3");
-        // The refusal has to name the action that clears the way, in the deployment's own name for it.
-        reply.Should().Contain("Use forget on one");
-        _memories.Get("web:alice", "one").Should().NotBeNull("nothing is evicted to make room");
-    }
-
-    // ── forgetting ───────────────────────────────────────────────────────────
-
-    [Fact]
-    public void Forget_DropsIt()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-        Remember(("key", "game"), ("summary", "Factorio."));
-
-        var reply = Forget(("key", "game"));
-
-        reply.Should().Be("Forgotten: 'game' is no longer remembered about this person.");
-        _memories.Get("web:alice", "game").Should().BeNull();
-    }
-
-    [Fact]
-    public void Forget_UnknownKey_ListsWhatDoesExist()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-        Remember(("key", "preferred-game"), ("summary", "Factorio."));
-
-        var reply = Forget(("key", "nonsense"));
-
-        // Naming the keys that exist is what stops the model re-sending the same wrong key.
-        reply.Should().Be("There is no memory called 'nonsense'. What is remembered: 'preferred-game'.");
-    }
-
-    // ── the card a surface reads ─────────────────────────────────────────────
-
-    private static System.Text.Json.JsonElement CardOf(ToolOutput output)
-    {
-        output.Data.Should().NotBeNull("a change to the person's memory carries a card for the surface");
-        return output.Data!.Value;
-    }
-
-    [Fact]
-    public void Remember_CarriesTheMemoryWritten()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-
-        var card = CardOf(Tools.RememberAsync(Call("remember", [("key", "Game"), ("summary", "Tests with Factorio.")]), Names).GetAwaiter().GetResult());
-
-        card.GetProperty("kind").GetString().Should().Be("memory");
-        card.GetProperty("action").GetString().Should().Be("remembered");
-        card.GetProperty("key").GetString().Should().Be("game");
-        card.GetProperty("summary").GetString().Should().Be("Tests with Factorio.");
-    }
-
-    [Fact]
-    public void Forget_CarriesTheLineThatWasForgotten()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-        Remember(("key", "game"), ("summary", "Tests with Factorio."));
-
-        var card = CardOf(Tools.ForgetAsync(Call("forget", [("key", "game")]), Names).GetAwaiter().GetResult());
-
-        card.GetProperty("action").GetString().Should().Be("forgotten");
-        card.GetProperty("summary").GetString().Should().Be("Tests with Factorio.");
-    }
-
-    [Fact]
-    public void A_RefusedWrite_CarriesNoCard()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-
-        Tools.RememberAsync(Call("remember", [("key", "game")]), Names).GetAwaiter().GetResult().Data.Should().BeNull();
-        Tools.ForgetAsync(Call("forget", [("key", "nothing")]), Names).GetAwaiter().GetResult().Data.Should().BeNull();
-    }
-
-    // ── recalling ────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void Recall_ReadsTheBody_AndDatesIt()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-        Remember(("key", "game"), ("summary", "Tests with Factorio."), ("body", "Because it boots fast."));
-
-        var reply = Recall(("key", "game"));
-
-        reply.Should().Contain("Because it boots fast.");
-        // Dated, so a memory that has gone stale is at least visibly old.
-        reply.Should().MatchRegex(@"^'game' \(written \d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{2}:\d{2}\): Tests with Factorio\.");
-    }
-
-    [Fact]
-    public void Recall_NothingRemembered_SaysSo()
-    {
-        using var _ = MemoryOwner.BeginTurn("web:alice");
-        Recall(("key", "game")).Should().Be("Nothing is remembered about this person yet.");
-    }
-
-    [Fact]
-    public void OneOwnersMemoryIsNeverAnothers()
-    {
-        using (var _ = MemoryOwner.BeginTurn("web:alice"))
-            Remember(("key", "game"), ("summary", "Alice's."));
-
-        using (var _ = MemoryOwner.BeginTurn("web:bob"))
-            Recall(("key", "game")).Should().NotContain("Alice's.");
-    }
-
-    [Fact]
-    public void AMemoryTheToolWrites_RecordsThePluginItRunsFor()
-    {
-        using var _ = MemoryOwner.BeginTurn("sub-1");
-
-        Remember(("key", "game"), ("summary", "Factorio."));
-
-        _memories.Get("sub-1", "game")!.Plugin.Should().Be(Plugin);
-    }
-
-    [Fact]
-    public async Task AMemoryAnotherPluginWrote_IsRecalled_AndSaysWhoseItWas()
-    {
-        await _memories.WriteAsync("sub-1",
-            new MemoryRecord("subs", "Wants subtitles on.", "", DateTimeOffset.UtcNow, null, "moviebot"));
-        using var _ = MemoryOwner.BeginTurn("sub-1");
-
-        Recall(("key", "subs")).Should().Contain("Wants subtitles on.").And.Contain(" via moviebot):");
-        Remember(("key", "game"), ("summary", "Factorio."));
-        Recall(("key", "game")).Should().NotContain("via");
-    }
-
-    [Fact]
-    public void ARoomOwnsItsOwnMemory()
-    {
-        using (var _ = MemoryOwner.BeginTurn(MemoryScope.OwnerOf("room:g1-v42")))
-            Remember(("key", "rules"), ("summary", "No pinging at night."));
-
-        _memories.Get("room:g1-v42", "rules").Should().NotBeNull();
-        _memories.Count("web:alice").Should().Be(0);
+        Remember("Likes Factorio.").Should().StartWith("Error: this conversation has no memory attached to it");
+        Forget("Factorio").Should().StartWith("Error: this conversation has no memory attached to it");
     }
 }

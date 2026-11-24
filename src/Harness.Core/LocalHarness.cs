@@ -460,59 +460,8 @@ public sealed class LocalHarness
         return null;
     }
 
-    /// <summary>Notes a situation of the person's, as the person wrote it; the same key replaces it.</summary>
-    public async Task<Answer<PersonSituation>> NoteSituationAsync(
-        string plugin, string subject, string key, PersonSituationWrite write, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(subject))
-            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
-        if (MemoryKey.Sanitize(key) is not { } sanitized)
-            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "A situation needs a name made of letters and numbers.");
-
-        var text = string.Join(' ', (write.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (text.Length == 0)
-            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "A situation needs its text: what holds, in one line.");
-        if (text.Length > _personLimits.MaxSituationLength)
-            return Answer<PersonSituation>.Refused(
-                HarnessErrors.BadRequest, $"That text is {text.Length} characters and the limit is {_personLimits.MaxSituationLength}.");
-        if (!TryDay(write.Ends, out var ends) || !TryDay(write.CheckBack, out var back))
-            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "A day is yyyy-MM-dd.");
-        if (ends is { } last && last < _person.Today)
-            return Answer<PersonSituation>.Refused(HarnessErrors.BadRequest, "That end date has passed.");
-
-        var stood = (await _person.HoldingAsync(subject, cancellationToken)).FirstOrDefault(s => s.Key == sanitized);
-        var situation = new Llm.Models.SituationRecord(sanitized, text, stood?.Since ?? _person.Now, ends, back, Origin: null, plugin);
-        if (!await _personStore.WriteSituationAsync(subject, situation, cancellationToken))
-            return Answer<PersonSituation>.Refused(
-                HarnessErrors.SituationsFull,
-                $"This person already has {_personLimits.MaxSituations} situations, which is the limit. End one that no longer holds, then note this one again.");
-        return Answer<PersonSituation>.Of(PersonKnowledge.SituationOf(situation));
-    }
-
-    /// <summary>Ends a situation, keeping it as a memory; ending what holds nothing is the state asked for.</summary>
-    public async Task<HarnessError?> EndSituationAsync(string subject, string key, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(subject))
-            return Error(HarnessErrors.BadRequest, "The person's subject is required.");
-        if (MemoryKey.Sanitize(key) is { } sanitized)
-            await _person.EndAsync(subject, sanitized, cancellationToken);
-        return null;
-    }
-
     // The profile a plugin's person routes read under: the one it used last, or none, which reads the core fields.
     private PluginProfile ProfileOf(string plugin) => _registry.Current(plugin)?.Profile ?? new PluginProfile { Id = plugin };
-
-    private static bool TryDay(string? raw, out DateOnly? day)
-    {
-        day = null;
-        if (string.IsNullOrWhiteSpace(raw))
-            return true;
-        if (!DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None, out var parsed))
-            return false;
-        day = parsed;
-        return true;
-    }
 
     // ---- saved approvals ----------------------------------------------------------------------
 

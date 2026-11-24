@@ -1995,113 +1995,6 @@
         }
       }
     },
-    "/people/{subject}/situations/{key}": {
-      "put": {
-        "tags": [
-          "person"
-        ],
-        "operationId": "noteSituation",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PersonSituationWrite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PersonSituation"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "person"
-        ],
-        "operationId": "endSituation",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/commands": {
       "get": {
         "tags": [
@@ -5573,16 +5466,9 @@
               "$ref": "#/components/schemas/PersonFact"
             },
             "description": "The fields that hold something, in the order of IReadOnlyList\u0026lt;PersonField\u0026gt; PersonProfile.Fields."
-          },
-          "situations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PersonSituation"
-            },
-            "description": "The situations that hold today, the most recently noted first."
           }
         },
-        "description": "What the assistant knows about a person, as one plugin reads it: the fields the plugin reads, the ones that hold something among them, and the situations that hold today."
+        "description": "What a person set about themselves, as one plugin reads it: the fields the plugin reads, and the ones that hold something among them."
       },
       "PersonRoute": {
         "type": "object",
@@ -5606,60 +5492,6 @@
           }
         },
         "description": "A route of the harness that a person may reach through a plugin\u0027s site. A plugin relays it for the signed-in person alone: template names the person by \u0060{subject}\u0060 where the harness reads them from the path, and the plugin fills that with the subject it has verified and with nothing the caller wrote."
-      },
-      "PersonSituation": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "The slug it is filed under: lowercase letters, digits and single hyphens."
-          },
-          "text": {
-            "type": "string",
-            "description": "What holds, in one line."
-          },
-          "since": {
-            "type": "string",
-            "description": "When it was noted.",
-            "format": "date-time"
-          },
-          "ends": {
-            "type": "string",
-            "description": "The last day it holds, \u0060yyyy-MM-dd\u0060; null when it holds until it is ended.",
-            "nullable": true
-          },
-          "checkBack": {
-            "type": "string",
-            "description": "The day to ask whether it still holds, \u0060yyyy-MM-dd\u0060; null when nobody asks.",
-            "nullable": true
-          },
-          "plugin": {
-            "type": "string",
-            "description": "The plugin that noted it."
-          }
-        },
-        "description": "Something true of a person for now: the car in the garage, a holiday, an injury. It holds until its end date, or until it is ended; a check-back date is when the assistant asks whether it still holds."
-      },
-      "PersonSituationWrite": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "Required: what holds, in one line.",
-            "nullable": true
-          },
-          "ends": {
-            "type": "string",
-            "description": "The last day it holds, \u0060yyyy-MM-dd\u0060.",
-            "nullable": true
-          },
-          "checkBack": {
-            "type": "string",
-            "description": "The day to ask whether it still holds, \u0060yyyy-MM-dd\u0060.",
-            "nullable": true
-          }
-        },
-        "description": "The body of the request that notes a situation. The key is the route\u0027s."
       },
       "PluginProfile": {
         "type": "object",

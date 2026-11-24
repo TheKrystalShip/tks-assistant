@@ -147,26 +147,19 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
-    public async Task APersonsProfileAndSituations_AreWritten_Read_AndCleared()
+    public async Task APersonsProfile_IsWritten_Read_AndCleared()
     {
         var written = Read(
             await CallAsync("person.write", new WritePersonFactCall(Plugin, "owner", "name", new PersonFactWrite { Value = "Heisen" }), NativeJsonContext.Default.WritePersonFactCall),
             NativeJsonContext.Default.PersonFactReply);
         written.Error.Should().BeNull();
-        var noted = Read(
-            await CallAsync("situations.note", new NoteSituationCall(Plugin, "owner", "car", new PersonSituationWrite { Text = "The car is in the garage." }), NativeJsonContext.Default.NoteSituationCall),
-            NativeJsonContext.Default.SituationReply);
-        noted.Error.Should().BeNull();
 
         var read = Read(await CallAsync("person.read", new PersonCall(Plugin, "owner"), NativeJsonContext.Default.PersonCall), NativeJsonContext.Default.PersonReply);
         read.Person!.Facts.Should().ContainSingle(f => f.Key == "name" && f.Value == "Heisen");
-        read.Person.Situations.Should().ContainSingle(s => s.Key == "car");
 
         await CallAsync("person.clear", new ClearPersonFactCall(Plugin, "owner", "name"), NativeJsonContext.Default.ClearPersonFactCall);
-        await CallAsync("situations.end", new EndSituationCall("owner", "car"), NativeJsonContext.Default.EndSituationCall);
         var cleared = Read(await CallAsync("person.read", new PersonCall(Plugin, "owner"), NativeJsonContext.Default.PersonCall), NativeJsonContext.Default.PersonReply);
         cleared.Person!.Facts.Should().BeEmpty();
-        cleared.Person.Situations.Should().BeEmpty();
     }
 
     [Fact]
