@@ -125,7 +125,7 @@ public class MemoryTests
         var messages = fx.Scheduler.Requests.Single().Messages;
         messages[^1].Content.Should().NotContain("Factorio");
         var block = messages[1].Content;
-        block.Should().StartWith("<memory>\nSaved from earlier conversations with remember, newest first; some may be outdated. forget removes one that is wrong:\n")
+        block.Should().StartWith("<memory>\nSaved from earlier conversations with remember, newest first. Use the lines that bear on the request; some may be outdated. forget removes a line that is wrong:\n")
             .And.EndWith("</memory>").And.NotContain("<person>");
         block.IndexOf("Plays Fridays.", StringComparison.Ordinal).Should().BePositive()
             .And.BeLessThan(block.IndexOf("Likes Factorio.", StringComparison.Ordinal));

@@ -201,12 +201,12 @@ public sealed class WebSearchTests : IDisposable
 
     // ---- a suite's searches ---------------------------------------------------------------------
 
-    private string Recorded(string query, string url)
+    private string Recorded(string query, string url, string? name = null)
     {
         var replay = Path.Combine(_directory, "web-search-replay");
         Directory.CreateDirectory(replay);
         File.WriteAllText(
-            Path.Combine(replay, Guid.NewGuid().ToString("N") + ".json"),
+            Path.Combine(replay, (name ?? Guid.NewGuid().ToString("N")) + ".json"),
             JsonSerializer.Serialize(new
             {
                 query,
@@ -241,6 +241,21 @@ public sealed class WebSearchTests : IDisposable
 
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Contain("no recorded result");
+        provider.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_cases_own_recording_answers_its_query_whatever_the_words()
+    {
+        Recorded("who played Ellen Ripley in Alien", "https://film.example/alien");
+        Recorded("trains Girona Barcelona Thursday early", "https://rail.example/girona", name: "case-trains");
+        var provider = new StubProvider(body: Answer);
+        using var client = Client(Options(), provider);
+
+        var result = await client.SearchAsync("first train to bcn on thursday", "suite-trains-1", default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Single().Url.Should().Be("https://rail.example/girona");
         provider.Requests.Should().BeEmpty();
     }
 

@@ -201,6 +201,26 @@ public class PersonTests
     }
 
     [Fact]
+    public async Task The_memory_comes_first_and_the_person_last_and_the_person_wins_over_a_line()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Reading("places"));
+        await SetAsync(fx, "home", new PersonFactWrite { Value = "Carrer Major 3, Girona" });
+        using (var client = fx.Client(HarnessFixture.KgsmKey))
+            await client.PutAsJsonAsync(HarnessRoutes.Memory(Una, "old"), new MemoryWrite { Summary = "Lives on Carrer Nou." },
+                AgentContractsJsonContext.Default.MemoryWrite);
+
+        await TurnAsync(fx, hash);
+
+        var block = fx.Scheduler.Requests.Single().Messages[1].Content;
+        block.Should().StartWith("<memory>\n").And.EndWith("</person>")
+            .And.Contain("where one disagrees with <person>, <person> is right.")
+            .And.Contain("It is true, and it wins over <memory>");
+        block.IndexOf("Lives on Carrer Nou.", StringComparison.Ordinal).Should()
+            .BeLessThan(block.IndexOf("- home: Carrer Major 3, Girona", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_date_is_read_in_words_where_digits_could_be_read_either_way()
     {
         await using var fx = new HarnessFixture();

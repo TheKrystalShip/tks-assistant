@@ -61,24 +61,14 @@ public sealed class PersonKnowledge(
             return null;
 
         var block = new StringBuilder();
-        if (facts.Count > 0)
-        {
-            block.Append("<person>\n")
-                .Append("What you know about the person you are talking with, set by them. It is true: answer from it, ")
-                .Append("never ask for what is here, and where it says how they want your replies (how long, the units, the clock), follow it.\n");
-            foreach (var (field, fact) in facts)
-                block.Append("- ").Append(field.Key).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
-            block.Append("</person>");
-        }
-
+        // The memory first and the person last: what is always true sits nearest the request.
         if (lines.Count > 0)
         {
-            if (block.Length > 0)
-                block.Append('\n');
             block.Append("<memory>\n")
                 .Append("Saved from earlier conversations with ").Append(Profiles.BaseTools.Remember)
-                .Append(", newest first; some may be outdated. ").Append(Profiles.BaseTools.Forget)
-                .Append(" removes one that is wrong:\n");
+                .Append(", newest first. Use the lines that bear on the request; some may be outdated")
+                .Append(facts.Count > 0 ? ", and where one disagrees with <person>, <person> is right. " : ". ")
+                .Append(Profiles.BaseTools.Forget).Append(" removes a line that is wrong:\n");
             var known = await window.GetAsync(cancellationToken);
             var budget = (int)((known > 0 ? known : FallbackWindow) * options.Value.MemoryIndexShare * CharsPerToken);
             var listed = 0;
@@ -97,6 +87,19 @@ public sealed class PersonKnowledge(
             if (listed < lines.Count)
                 block.Append("- ").Append(lines.Count - listed).Append(" older lines are not shown.\n");
             block.Append("</memory>");
+        }
+
+        if (facts.Count > 0)
+        {
+            if (block.Length > 0)
+                block.Append('\n');
+            block.Append("<person>\n")
+                .Append("What the person you are talking with set about themselves. It is true, and it wins over <memory>: ")
+                .Append("where a line there disagrees, this is right. Answer from it, never ask for what is here, and where it ")
+                .Append("says how they want your replies (how long, the units, the clock), follow it.\n");
+            foreach (var (field, fact) in facts)
+                block.Append("- ").Append(field.Key).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
+            block.Append("</person>");
         }
 
         return block.ToString();

@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.1.0, TheKrystalShip.Harness.Native 2.1.0
+
+- **`<memory>` comes before `<person>`**, so what the person set stands nearest the request, and both blocks say it
+  wins: `<person>` that it is true and wins over a line that disagrees, `<memory>` (when there is a `<person>`) that
+  where a line disagrees, `<person>` is right, and to use the lines that bear on the request.
+- **A suite case's own web search recording** (a file named `case-*`, present only while that case runs) answers
+  every search the case makes, however the model words it.
+
 ## TheKrystalShip.Harness 3.0.0, TheKrystalShip.Harness.Native 2.0.0, TheKrystalShip.Agent 8.0.0, TheKrystalShip.Agent.Contracts 3.0.0, TheKrystalShip.Llm 10.0.0
 
 - **The model's memory is lines of free text**: `remember(text)` saves one, `forget(text)` removes the line holding the

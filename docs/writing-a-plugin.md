@@ -442,7 +442,9 @@ description, a guard) is a build. `TuneFrom` is unset in production.
   `/var/lib/tks-assistant/web-search-replay/` (`WebSearch:ReplayDirectory`), before it runs. The harness
   reads the directory on every search and matches a query to the recording sharing the most of its words,
   so a model that words a question differently still lands on its recording; a query no recording is
-  near fails the search, which the case then shows. A case that searches the web needs a recording of the
+  near fails the search, which the case then shows. A recording whose file name starts with `case-` is
+  one case's own: the runner writes it before that case and removes it after, and while it is there it
+  answers every search, however it is worded. A case that searches the web needs a recording of the
   search it expects: run it once as a real conversation whose id does not start with `suite-`, and
   `tools/record-web-search.sh <plugin> '%:<conversation-id>%' <dir>` writes the searches that conversation
   ran from the harness's conversation store.

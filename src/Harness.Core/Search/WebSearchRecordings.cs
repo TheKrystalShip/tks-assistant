@@ -19,11 +19,19 @@ namespace TheKrystalShip.Harness.Search;
 /// words overlap it most, provided at least <see cref="MinimumOverlap"/> of the words of the two are
 /// shared: the model words the same question a little differently from run to run. A query no recording
 /// is near answers a failure naming it, and the log says so.
+/// <para>
+/// A recording whose file name starts with <see cref="CasePrefix"/> is one case's own: the suite writes it
+/// before that case and removes it after, so while it is there it answers every query, however the model
+/// words it.
+/// </para>
 /// </remarks>
 internal sealed class WebSearchRecordings
 {
     /// <summary>The least share of the words of a query and a recording, together, they must have in common.</summary>
     public const double MinimumOverlap = 0.6;
+
+    /// <summary>How a case's own recording's file name starts.</summary>
+    public const string CasePrefix = "case-";
 
     private readonly WebSearchOptions _options;
     private readonly string _directory;
@@ -67,7 +75,9 @@ internal sealed class WebSearchRecordings
                 if (recording?.Query is not { Length: > 0 } recorded)
                     continue;
 
-                var overlap = Overlap(wanted, Words(recorded));
+                var overlap = Path.GetFileName(file).StartsWith(CasePrefix, StringComparison.Ordinal)
+                    ? 1.0
+                    : Overlap(wanted, Words(recorded));
                 if (overlap > bestOverlap)
                 {
                     best = recording;
