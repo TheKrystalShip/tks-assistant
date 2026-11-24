@@ -57,7 +57,7 @@ internal sealed class DeferredTools
 
     /// <summary>
     /// <see cref="DescribedIn(IEnumerable{ConversationTurnRecord})"/>, plus the deferred tools of every
-    /// skill the turns loaded: loading a skill described them (<see cref="DescribeForSkill"/>).
+    /// skill the turns loaded: loading a skill offered them (<see cref="OfferForSkill"/>).
     /// </summary>
     public static IReadOnlyList<string> DescribedIn(IEnumerable<ConversationTurnRecord> turns, PluginProfile profile)
     {
@@ -71,27 +71,26 @@ internal sealed class DeferredTools
     }
 
     /// <summary>
-    /// Describes the deferred tools among <paramref name="names"/> that have not been described yet, as
-    /// <c>tool_describe</c> would, and makes them callable. A tool already in the catalog, or already
-    /// described, is not repeated. Null when there is nothing to add.
+    /// Offers the deferred tools among <paramref name="names"/> that are not on offer yet, from the next request
+    /// on, and names them for the skill's result. Each comes with its description and schema as a definition
+    /// (<see cref="Offered"/>), so the result names it and repeats neither. A tool already in the catalog, or
+    /// already described, is not named. Null when there is nothing to add.
     /// </summary>
-    public string? DescribeForSkill(IEnumerable<string> names)
+    public string? OfferForSkill(IEnumerable<string> names)
     {
-        var text = new StringBuilder();
+        var offered = new List<string>();
         foreach (var name in names)
         {
-            ProfileTool? tool;
             lock (_gate)
             {
-                tool = _deferred.FirstOrDefault(t => t.Name == name);
+                var tool = _deferred.FirstOrDefault(t => t.Name == name);
                 if (tool is null || !_described.Add(tool.Name))
                     continue;
+                offered.Add(tool.Name);
             }
-
-            text.Append(Block(tool)).Append('\n');
         }
 
-        return text.Length == 0 ? null : text.ToString();
+        return offered.Count == 0 ? null : $"You can call these tools now: {string.Join(", ", offered)}.";
     }
 
     /// <summary>The described tools as definitions, in the profile's order.</summary>

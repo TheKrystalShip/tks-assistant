@@ -235,11 +235,11 @@ skill with `use_skill`.
 - **Its tools come with it.** `allowedTools` is the spec's `allowed-tools` field: a space- or
   comma-separated string, an inline list or a block list of tool names. Each must be a tool of the profile;
   one that is not is refused at registration, naming the skill and the tool. When `use_skill` loads the
-  skill's instructions, the result carries, after them in a `<skill_tools>` element, the description and
-  schema of each listed tool that is deferred, exactly as `tool_describe` returns them, and those tools are
-  callable from the next request on. A tool already in the catalog, or already described in the
-  conversation, is not repeated. The result replays with the skill (§5), so the model still reads the
-  descriptions in later turns, and the tools stay on offer for the conversation. A skill that lists none
+  skill's instructions, each listed tool that is deferred is offered from the next request on, with its
+  description and schema as any tool's definition, and the result names those tools after the instructions,
+  in a `<skill_tools>` element, without repeating what their definitions say. A tool already in the catalog,
+  or already described in the conversation, is not named. The result replays with the skill (§5), and the
+  tools stay on offer for the conversation. A skill that lists none
   loads as it always did.
 - **Reference files by name.** `use_skill(name, file)` takes a file's full path as the skill lists it
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the

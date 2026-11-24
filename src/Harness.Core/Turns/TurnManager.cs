@@ -431,10 +431,10 @@ internal sealed class TurnManager : IDisposable
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
 
-        // A skill brings the deferred tools it names: their descriptions ride in its result.
+        // A skill brings the deferred tools it names: offered from the next request, named in its result.
         var skills = new SkillTools(
             registered.Profile.Skills, SkillTools.LoadedIn(replayed),
-            skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.DescribeForSkill(allowed) : null);
+            skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.OfferForSkill(allowed) : null);
         var baseTools = new BaseToolHost(
             turn.Plugin, registered.Profile, request.Person.Subject, request.ConversationId, _memories, _memoryOptions,
             _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,

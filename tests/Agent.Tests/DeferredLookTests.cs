@@ -37,6 +37,10 @@ public sealed class DeferredLookTests
     // An action put to the person is how an action is proposed.
     [InlineData("Would you like me to change the level_name to NewWorld?")]
     [InlineData("Should I restart the server so the change takes effect?")]
+    // Looking for something only the person can name waits for them.
+    [InlineData("Do any of these ideas sound interesting, or would you like me to search for something more specific?")]
+    [InlineData("I can look into anything else you have in mind.")]
+    [InlineData("Shall I search for more?")]
     // The person is told where to look.
     [InlineData("You can check the logs in the panel.")]
     // A name in code is not prose.

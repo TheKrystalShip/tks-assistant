@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.11.0, TheKrystalShip.Harness.Native 1.11.0, TheKrystalShip.Agent 7.1.0
+
+- **A skill's result names the tools it brings** ("You can call these tools now: ...") and repeats none of their
+  descriptions: from the next request each is offered with its definition, which carries them. The secretary
+  skill's result on the phone shrinks from about 3,000 characters to its instructions and one line, and is no
+  longer cut at the default result limit.
+- **The deferred-look check leaves an offer to look for something the person has yet to name** ("Would you like
+  me to search for something more specific?", "anything else", "more"): nothing can be read until they say what.
+
 ## TheKrystalShip.Harness 2.10.0, TheKrystalShip.Harness.Native 1.10.0, TheKrystalShip.Llm 9.5.0
 
 - **`ask_question` takes a question answered in the person's own words**: no options, `custom` then always on.

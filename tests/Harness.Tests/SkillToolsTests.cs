@@ -54,9 +54,8 @@ public class SkillToolsTests
         called.Str("tool").Should().Be("restore_backup");
         var skill = all.First(f => f.Type == "tool.success" && f.Str("tool") == "use_skill").Str("text")!;
         skill.Should().StartWith("<skill_content name=\"backup-guide\">")
-            .And.Contain("\n<skill_tools>\n<tool name=\"restore_backup\">")
-            .And.Contain("Restores a server from a backup archive.").And.Contain("Parameters (JSON Schema):")
-            .And.EndWith("</skill_tools>");
+            .And.EndWith("\n<skill_tools>\nYou can call these tools now: restore_backup.\n</skill_tools>");
+        skill.Should().NotContain("Restores a server from a backup archive.", "the tool's definition carries its description");
         skill.Should().NotContain("get_status", "a tool already in the catalog is not repeated")
             .And.NotContain("list_backups", "a tool the skill does not list stays out");
 
@@ -82,9 +81,9 @@ public class SkillToolsTests
         requests[2].Tools!.Select(t => t.Name).Should().Contain("restore_backup", "the first turn's skill load described it");
         frames.First(f => f.Type == "tool.success").Str("text").Should().Contain("already loaded").And.NotContain("skill_tools");
 
-        // The first turn's result is replayed whole, so the model still reads the description.
+        // The first turn's result is replayed whole, naming the tools it brought.
         requests[2].Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content)
-            .Should().Contain(c => c.Contains("<skill_tools>") && c.Contains("Restores a server"));
+            .Should().Contain(c => c.Contains("<skill_tools>") && c.Contains("restore_backup"));
     }
 
     [Fact]
