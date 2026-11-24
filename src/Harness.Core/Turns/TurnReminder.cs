@@ -10,7 +10,8 @@ namespace TheKrystalShip.Harness.Turns;
 /// <summary>The turn a reminder is composed for.</summary>
 /// <param name="Plugin">The plugin the turn belongs to.</param>
 /// <param name="Request">The turn as the plugin opened it.</param>
-public sealed record ReminderRequest(string Plugin, TurnRequest Request);
+/// <param name="Zone">The turn's time zone (<see cref="TurnZone"/>).</param>
+public sealed record ReminderRequest(string Plugin, TurnRequest Request, TimeZoneInfo Zone);
 
 /// <summary>
 /// The text appended to the latest user message of a turn: what is true now and what the plugin sent for
@@ -18,7 +19,7 @@ public sealed record ReminderRequest(string Plugin, TurnRequest Request);
 /// recorded.
 /// </summary>
 /// <remarks>
-/// The reminder holds, in order, the current time, the voice style note when the turn asked for one, and the
+/// The reminder holds, in order, the current time in the turn's zone, the voice style note when the turn asked for one, and the
 /// plugin's context blocks in the order it sent them, each in a <c>&lt;context name="..."&gt;</c> element. What the
 /// assistant knows of the person stands before the conversation instead (<c>PersonKnowledge</c>).
 /// </remarks>
@@ -29,9 +30,9 @@ public sealed class TurnReminder(
     {
         var text = new StringBuilder("<system-reminder>\n");
 
-        // The host's local time with its offset, the form a plugin's tools write their times in, so the
-        // model reads one clock: a UTC reminder beside local tool results made it convert, and misconvert.
-        var now = clock.GetLocalNow();
+        // The time in the turn's zone with its offset, the form the plugin's tools write their times in, so the
+        // model reads one clock: a UTC reminder beside local tool results makes it convert, and misconvert.
+        var now = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), turn.Zone);
         text.Append("The current time is ")
             .Append(now.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture))
             .Append(" (")

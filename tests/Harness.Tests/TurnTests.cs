@@ -122,6 +122,70 @@ public class TurnTests
         user.Content.Should().Contain("<context name=\"servers\">\nterraria: up\n</context>");
     }
 
+    private static async Task<string> ReminderOfAsync(
+        HarnessFixture fx, string hash, string? zone = null, string? profileZone = null)
+    {
+        if (profileZone is not null)
+        {
+            using var client = fx.Client();
+            (await client.PutAsJsonAsync(
+                HarnessRoutes.PersonFact("user-1", "time-zone"), new PersonFactWrite { Value = profileZone },
+                AgentContractsJsonContext.Default.PersonFactWrite)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.TimeZone = zone);
+        await stream.ReadToEndAsync();
+        return fx.Scheduler.Requests.Last().Messages[^1].Content;
+    }
+
+    [Fact]
+    public async Task The_reminder_states_the_time_in_the_zone_the_turn_names()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        var reminder = await ReminderOfAsync(fx, hash, zone: "Pacific/Auckland", profileZone: "Europe/Madrid");
+
+        reminder.Should().Contain("The current time is 2026-10-10 03:03 +13:00 (Saturday).");
+    }
+
+    [Fact]
+    public async Task The_reminder_falls_back_to_the_profiles_zone()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        var reminder = await ReminderOfAsync(fx, hash, profileZone: "Europe/Madrid");
+
+        reminder.Should().Contain("The current time is 2026-10-09 16:03 +02:00 (Friday).");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("around Girona, I think")]
+    public async Task The_reminder_falls_back_to_the_host_when_no_zone_resolves(string? profileZone)
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        var reminder = await ReminderOfAsync(fx, hash, profileZone: profileZone);
+
+        reminder.Should().Contain("The current time is 2026-10-09 14:03 +00:00 (Friday).");
+    }
+
+    [Fact]
+    public async Task A_time_zone_the_harness_does_not_know_is_a_bad_request()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.TimeZone = "Mars/Olympus");
+
+        stream.Status.Should().Be(HttpStatusCode.BadRequest);
+        var error = await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
+        error!.Problems.Should().Contain(p => p.Contains("timeZone"));
+    }
+
     [Fact]
     public async Task The_reminder_is_not_part_of_the_conversation()
     {

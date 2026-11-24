@@ -7365,6 +7365,11 @@
           "speechFormat": {
             "type": "string",
             "description": "The format spoken audio is sent in, one of SpeechFormats; \u0060wav\u0060 for a browser, \u0060pcm\u0060 for a voice channel."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "The IANA time zone id (\u0060Europe/Madrid\u0060) of the person\u0027s clock, the one their device\u0027s tools write times in. The reminder states the time, and the person\u0027s block dates a memory, in this zone. Absent uses the person\u0027s \u0060time-zone\u0060 profile field when it names a zone, and after that the harness host\u0027s. An id the harness does not know is \u0060400 bad-request\u0060.",
+            "nullable": true
           }
         },
         "description": "The body of \u0060POST /turns\u0060."

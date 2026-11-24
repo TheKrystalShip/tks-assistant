@@ -15,7 +15,7 @@ namespace TheKrystalShip.Harness.Person;
 /// reads, set by the person), and the memory, the lines the model saved in earlier conversations.
 /// </summary>
 public sealed class PersonKnowledge(
-    IPersonStore store, IMemoryStore memories, TimeProvider clock, ILlmContextWindow window, IOptions<HarnessOptions> options)
+    IPersonStore store, IMemoryStore memories, ILlmContextWindow window, IOptions<HarnessOptions> options)
 {
     /// <summary>The characters per token the memory's budget assumes.</summary>
     private const double CharsPerToken = 3.5;
@@ -50,10 +50,10 @@ public sealed class PersonKnowledge(
     /// <summary>
     /// The blocks a turn of <paramref name="profile"/> reads before its conversation: <c>person</c>, the fields the
     /// person set, a line each; and <c>memory</c>, the saved lines newest first within a share of the window, each with
-    /// the day it was saved (and the product that saved it, when another did), those past the share counted. Null when
+    /// the day it was saved in <paramref name="zone"/> (and the product that saved it, when another did), those past the share counted. Null when
     /// there is neither. They stand before the conversation, where a small model reads them.
     /// </summary>
-    public async Task<string?> PreambleAsync(PluginProfile profile, string plugin, string subject, CancellationToken cancellationToken)
+    public async Task<string?> PreambleAsync(PluginProfile profile, string plugin, string subject, TimeZoneInfo zone, CancellationToken cancellationToken)
     {
         var facts = await FactsAsync(profile, subject, cancellationToken);
         var lines = await memories.ListAsync(subject, cancellationToken);
@@ -76,7 +76,7 @@ public sealed class PersonKnowledge(
             foreach (var line in lines)
             {
                 var via = string.Equals(line.Plugin, plugin, StringComparison.Ordinal) ? "" : $", via {line.Plugin}";
-                var text = $"- {line.Summary} (saved {Day(line.WrittenAt)}{via})\n";
+                var text = $"- {line.Summary} (saved {Day(line.WrittenAt, zone)}{via})\n";
                 if (listed > 0 && used + text.Length > budget)
                     break;
                 block.Append(text);
@@ -118,10 +118,10 @@ public sealed class PersonKnowledge(
         Plugin = fact.Plugin,
     };
 
-    // The day a line was saved where the harness runs, as the reminder writes days: "Friday 2026-11-20".
-    private string Day(DateTimeOffset at)
+    // The day a line was saved in the turn's zone, as the reminder writes days: "Friday 2026-11-20".
+    private static string Day(DateTimeOffset at, TimeZoneInfo zone)
     {
-        var local = TimeZoneInfo.ConvertTime(at, clock.LocalTimeZone);
+        var local = TimeZoneInfo.ConvertTime(at, zone);
         return local.ToString("dddd yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 }

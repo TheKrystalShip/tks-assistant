@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.4.0, TheKrystalShip.Harness.Native 2.4.0, TheKrystalShip.Agent.Contracts 3.1.0
+
+- **A turn carries the person's time zone**: `TurnRequest.TimeZone` is an optional IANA id, and an id the harness does
+  not know is `400 bad-request`. The reminder's current time and the days the `<memory>` block dates its lines in are
+  in the turn's zone, else the one the person's `time-zone` profile field names (when it holds a known id), else the
+  host's.
+
 ## TheKrystalShip.Harness 3.3.0, TheKrystalShip.Harness.Native 2.3.0, TheKrystalShip.Llm 10.2.0
 
 - **A LiteRT-LM engine streams the model's reasoning**: a chunk's `thinking` is a piece of what the model reasons

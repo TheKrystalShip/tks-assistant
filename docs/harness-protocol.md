@@ -352,7 +352,7 @@ appended to the latest user message, after the conversation, and is never record
 
 ```
 <system-reminder>
-The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the host's local time)
+The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the turn's zone, §5)
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
 <context name="servers">
 ...                                                                       (the plugin's blocks)
@@ -412,7 +412,8 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "switches": { "think": false, "voiceStyle": false },
   "rules": [ { "permission": "generate_image", "pattern": "*", "action": "allow" } ],
   "speak": false,
-  "speechFormat": "wav"
+  "speechFormat": "wav",
+  "timeZone": "Europe/Madrid"
 }
 ```
 
@@ -436,6 +437,10 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 - `speak: true` reads the reply aloud as it is written (§12). `speechFormat` is `wav` (the default) or
   `pcm`; any other value on a turn that speaks is `400 bad-request`. `speak` and `voiceStyle` are
   independent: the first asks for audio, the second for words worded for the ear.
+- `timeZone` is the IANA id (`Europe/Madrid`) of the clock the person's tools write times in. It is the zone of
+  every local time the turn states: the reminder's current time and the days the `<memory>` block dates its
+  lines in. Absent, the turn uses the person's `time-zone` profile field when it holds an id the harness knows,
+  and after that the harness host's zone. An id the harness does not know is `400 bad-request` naming `timeZone`.
 - A conversation runs **one turn at a time**: the model answers into a single history. A turn behind a
   running one waits, and the stream shows `turn.admitted` and nothing more until its turn comes, up to
   `Harness:MaxQueuedTurnsPerConversation`; past that the answer is `409 queue-full`.

@@ -56,6 +56,7 @@ internal sealed class TurnManager : IDisposable
     private readonly ILlmAgent _agent;
     private readonly IConversationStore _store;
     private readonly TurnReminder _reminder;
+    private readonly TurnZone _zone;
     private readonly LlmBackendOptions _backend;
     private readonly IMemoryStore _memories;
     private readonly MemoryOptions _memoryOptions;
@@ -86,6 +87,7 @@ internal sealed class TurnManager : IDisposable
         ILlmAgent agent,
         IConversationStore store,
         TurnReminder reminder,
+        TurnZone zone,
         IOptions<LlmBackendOptions> backend,
         IMemoryStore memories,
         IOptions<MemoryOptions> memoryOptions,
@@ -116,6 +118,7 @@ internal sealed class TurnManager : IDisposable
         _agent = agent;
         _store = store;
         _reminder = reminder;
+        _zone = zone;
         _backend = backend.Value;
         _memories = memories;
         _memoryOptions = memoryOptions.Value;
@@ -407,9 +410,11 @@ internal sealed class TurnManager : IDisposable
         var registered = turn.Profile;
         var token = turn.Token;
 
-        var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request), token);
+        // The zone every local time of the turn is stated and converted in, resolved once.
+        var zone = await _zone.ResolveAsync(request, token);
+        var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone), token);
         // What the turn reads of the person before the conversation: the profile's fields that hold something.
-        var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, token);
+        var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, zone, token);
 
         // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
         // a stub) and the deferred tools described (they stay on offer).

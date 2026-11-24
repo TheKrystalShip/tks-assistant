@@ -512,6 +512,8 @@ public sealed class LocalHarness
         problems.AddRange(PermissionRules.Problems("rules", request.Rules));
         if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
             problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
+        if (request.TimeZone is not null && !TurnZone.IsKnown(request.TimeZone))
+            problems.Add("timeZone must be an IANA time zone id this host knows, such as Europe/Madrid");
         return problems;
     }
 

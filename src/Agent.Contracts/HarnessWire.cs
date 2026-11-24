@@ -411,6 +411,14 @@ public sealed record TurnRequest
 
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; <c>wav</c> for a browser, <c>pcm</c> for a voice channel.</summary>
     public string SpeechFormat { get; set; } = SpeechFormats.Wav;
+
+    /// <summary>
+    /// The IANA time zone id (<c>Europe/Madrid</c>) of the person's clock, the one their device's tools write times
+    /// in. The reminder states the time, and the person's block dates a memory, in this zone. Absent uses the
+    /// person's <c>time-zone</c> profile field when it names a zone, and after that the harness host's. An id the
+    /// harness does not know is <c>400 bad-request</c>.
+    /// </summary>
+    public string? TimeZone { get; set; }
 }
 
 /// <summary>Token accounting for a model call, in tokens.</summary>
