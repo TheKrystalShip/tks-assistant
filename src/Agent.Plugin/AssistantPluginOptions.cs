@@ -37,6 +37,16 @@ public sealed class AssistantPluginOptions
     /// <summary>The profile to register instead of reading <see cref="Directory"/>; its id is <see cref="PluginId"/>.</summary>
     public PluginProfile? Profile { get; set; }
 
+    /// <summary>
+    /// Whether the plugin's people may register a profile of their own through the plugin (<c>PUT /profiles</c>) and
+    /// run its tools themselves: for a plugin that fronts an app which runs its own tools. A plugin whose tools
+    /// run in its own code leaves this off.
+    /// </summary>
+    public bool ClientProfiles { get; set; }
+
+    /// <summary>The most profiles the plugin holds registered for one person; registering another forgets the one used longest ago.</summary>
+    public int MaxClientProfilesPerPerson { get; set; } = 8;
+
     /// <summary>The wait before the first retry of a registration the harness could not take.</summary>
     public TimeSpan RegistrationRetryInitial { get; set; } = TimeSpan.FromSeconds(1);
 

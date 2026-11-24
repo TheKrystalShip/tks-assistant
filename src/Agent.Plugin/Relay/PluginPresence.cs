@@ -68,12 +68,12 @@ internal sealed class PluginPresence(TimeProvider clock)
 internal sealed class PluginEventHub
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, List<Channel<BrowserFrame>>> _followers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Channel<PluginFrame>>> _followers = new(StringComparer.Ordinal);
 
     /// <summary>Sends <paramref name="frame"/> to every stream following <paramref name="subject"/>.</summary>
-    public void Publish(string subject, BrowserFrame frame)
+    public void Publish(string subject, PluginFrame frame)
     {
-        Channel<BrowserFrame>[] followers;
+        Channel<PluginFrame>[] followers;
         lock (_gate)
             followers = _followers.TryGetValue(subject, out var list) ? [.. list] : [];
 
@@ -84,7 +84,7 @@ internal sealed class PluginEventHub
     /// <summary>Follows <paramref name="subject"/>; dispose the follower to stop.</summary>
     public Follower Follow(string subject)
     {
-        var channel = Channel.CreateUnbounded<BrowserFrame>();
+        var channel = Channel.CreateUnbounded<PluginFrame>();
         lock (_gate)
         {
             if (!_followers.TryGetValue(subject, out var list))
@@ -95,7 +95,7 @@ internal sealed class PluginEventHub
         return new Follower(this, subject, channel);
     }
 
-    private void Unfollow(string subject, Channel<BrowserFrame> channel)
+    private void Unfollow(string subject, Channel<PluginFrame> channel)
     {
         lock (_gate)
         {
@@ -107,9 +107,9 @@ internal sealed class PluginEventHub
     }
 
     /// <summary>One stream's view of the hub.</summary>
-    public sealed class Follower(PluginEventHub hub, string subject, Channel<BrowserFrame> channel) : IDisposable
+    public sealed class Follower(PluginEventHub hub, string subject, Channel<PluginFrame> channel) : IDisposable
     {
-        public ChannelReader<BrowserFrame> Frames => channel.Reader;
+        public ChannelReader<PluginFrame> Frames => channel.Reader;
 
         public void Dispose() => hub.Unfollow(subject, channel);
     }

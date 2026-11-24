@@ -22,7 +22,7 @@ public class ChangeTests
         fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":2,"text":"call dad"}""")), Steps.Say("Note 2 reads call dad."));
         await using var stream = await fx.TurnAsync(browser, "change note 2 to call dad");
         var frames = await stream.ReadToEndAsync();
-        return (frames.Single(f => f.Event == "proposal").Str("handle")!, frames);
+        return (frames.Single(f => f.Event == "tool.confirmation").Str("confirmation.handle")!, frames);
     }
 
     private static Task<HttpResponseMessage> DecideAsync(HttpClient browser, string handle, string decision) =>
@@ -47,11 +47,12 @@ public class ChangeTests
         var (_, frames) = await EditAsync(fx, browser);
 
         fx.Notes.Of("u1").Should().Equal(["buy milk", "call dad"], "a change is made at once");
-        var change = frames.Single(f => f.Event == "proposal");
-        change.Str("kind").Should().Be(ConfirmationKinds.Change);
-        change.Data.GetProperty("edits")[0].GetProperty("after").GetString().Should().Be("buy milk\ncall dad");
-        change.Has("payload").Should().BeFalse("the plugin's payload never reaches a person's surface");
-        DateTimeOffset.Parse(change.Str("expiresAt")!).Should().Be(DateTimeOffset.MaxValue);
+        var change = frames.Single(f => f.Event == "tool.confirmation");
+        var confirmation = change.Data.GetProperty("confirmation");
+        change.Str("confirmation.kind").Should().Be(ConfirmationKinds.Change);
+        confirmation.GetProperty("edits")[0].GetProperty("after").GetString().Should().Be("buy milk\ncall dad");
+        confirmation.TryGetProperty("payload", out _).Should().BeFalse("the plugin's payload never reaches a person's surface");
+        DateTimeOffset.Parse(change.Str("confirmation.expiresAt")!).Should().Be(DateTimeOffset.MaxValue);
         fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool).Content
             .Should().StartWith("Done: the person can undo it.\n");
         (await RecordedAsync(browser)).TryGetProperty("payload", out _).Should().BeFalse();
@@ -187,11 +188,11 @@ public class ChangeTests
         await using (var stream = await fx.TurnAsync(browser, "add one"))
         {
             var frames = await stream.ReadToEndAsync();
-            var change = frames.Single(f => f.Event == "proposal");
-            change.Str("kind").Should().Be(ConfirmationKinds.Change);
+            var change = frames.Single(f => f.Event == "tool.confirmation");
+            change.Str("confirmation.kind").Should().Be(ConfirmationKinds.Change);
             fx.Notes.Of("u1").Should().Equal(["added now"], "a change is made at once");
 
-            var undone = await ResultAsync(await DecideAsync(browser, change.Str("handle")!, "undo"));
+            var undone = await ResultAsync(await DecideAsync(browser, change.Str("confirmation.handle")!, "undo"));
             undone.GetProperty("status").GetString().Should().Be(ConfirmationStatuses.Undone);
             fx.Notes.Of("u1").Should().Equal("(removed)");
         }

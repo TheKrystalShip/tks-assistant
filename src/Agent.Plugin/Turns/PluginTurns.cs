@@ -19,7 +19,9 @@ internal sealed record StartTurn(
     bool Speak = false,
     string SpeechFormat = SpeechFormats.Wav,
     IReadOnlyList<QuestionAnswer>? Answers = null,
-    IReadOnlyList<string>? Attachments = null);
+    IReadOnlyList<string>? Attachments = null,
+    string? TimeZone = null,
+    string? ClientProfileHash = null);
 
 /// <summary>A turn the plugin opened and holds the stream of.</summary>
 internal sealed class ActiveTurn(PluginPerson person, string conversationId, (string Subject, string MessageId) key)
@@ -31,6 +33,15 @@ internal sealed class ActiveTurn(PluginPerson person, string conversationId, (st
     public string ConversationId { get; } = conversationId;
 
     public (string Subject, string MessageId) Key { get; } = key;
+
+    /// <summary>
+    /// The hash of the profile the person registered for this turn, whose tools the person's surface runs; null for
+    /// a turn under the plugin's own profile, whose tools the plugin runs.
+    /// </summary>
+    public string? ClientProfileHash { get; init; }
+
+    /// <summary>Whether the turn's tools run on the person's surface.</summary>
+    public bool ClientTools => ClientProfileHash is not null;
 
     /// <summary>The harness's id for the turn; empty until <c>turn.admitted</c>.</summary>
     public string TurnId { get; set; } = "";
@@ -117,7 +128,7 @@ internal sealed class PluginTurns
         Prune();
 
         var key = (start.Person.Subject, start.MessageId);
-        var created = new ActiveTurn(start.Person, start.ConversationId, key);
+        var created = new ActiveTurn(start.Person, start.ConversationId, key) { ClientProfileHash = start.ClientProfileHash };
         var turn = _byMessage.GetOrAdd(key, created);
         if (!ReferenceEquals(turn, created))
         {
@@ -142,17 +153,30 @@ internal sealed class PluginTurns
             Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null },
             Speak = start.Speak,
             SpeechFormat = start.SpeechFormat,
+            TimeZone = start.TimeZone,
         };
 
         try
         {
-            var stream = await _registration.WithProfileAsync(
-                hash =>
-                {
-                    request.ProfileHash = hash;
-                    return _harness.OpenTurnAsync(request, turn.Lifetime.Token);
-                },
-                cancellationToken);
+            // A profile the person registered is theirs to keep registered: a harness that no longer holds it
+            // refuses the turn, and the person registers it again.
+            HarnessFrameStream stream;
+            if (start.ClientProfileHash is { } clientHash)
+            {
+                request.ProfileHash = clientHash;
+                stream = await _harness.OpenTurnAsync(request, turn.Lifetime.Token);
+            }
+            else
+            {
+                stream = await _registration.WithProfileAsync(
+                    hash =>
+                    {
+                        request.ProfileHash = hash;
+                        return _harness.OpenTurnAsync(request, turn.Lifetime.Token);
+                    },
+                    cancellationToken);
+            }
+
             _ = Task.Run(() => PumpAsync(turn, stream), CancellationToken.None);
             await turn.Admitted.Task.WaitAsync(cancellationToken);
             return turn;
@@ -212,7 +236,7 @@ internal sealed class PluginTurns
                                 _byId[admitted.TurnId] = turn;
                                 turn.Admitted.TrySetResult(admitted.TurnId);
                                 break;
-                            case ToolCalledFrame call:
+                            case ToolCalledFrame call when !turn.ClientTools:
                                 lock (running)
                                     running.Add(Task.Run(() => RunToolAsync(turn, call), CancellationToken.None));
                                 break;
@@ -425,7 +449,7 @@ internal sealed class PluginTurns
         string? note = null;
         try
         {
-            if (_verifier is not null)
+            if (_verifier is not null && !turn.ClientTools)
                 note = await _verifier.VerifyAsync(
                     new TurnVerificationRequest(turn.Person, turn.ConversationId, verify.Calls, verify.Reply, verify.Attempt), token);
         }

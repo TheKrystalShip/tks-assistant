@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace TheKrystalShip.Agent.Plugin.Testing.Suite;
 
-/// <summary>One server-sent frame of a turn, as the plugin's turn route wrote it.</summary>
+/// <summary>One server-sent frame of a turn, as the harness wrote it and the plugin's turn route relayed it.</summary>
 public sealed record Frame(string Event, JsonNode Data, double At);
 
 /// <summary>A tool call as the stream showed it: its arguments and what came back.</summary>
@@ -152,14 +152,14 @@ public static class TurnClient
                     if (node is not null)
                     {
                         Fold(result, new Frame(name, node, clock.Elapsed.TotalSeconds), deltas);
-                        if (name == "turn.started")
+                        if (name == "turn.admitted")
                             turnId = node["turnId"]?.GetValue<string>();
                         else if (name == "permission.asked" && turnId is not null)
                             result.Asks.Add(await AnswerAsync(http, path, turnId, node, authenticate, allow, limit.Token));
                     }
                     name = null;
                     data.Clear();
-                    if (result.Frames.Count > 0 && result.Frames[^1].Event is "done" or "error")
+                    if (result.Frames.Count > 0 && result.Frames[^1].Event is "turn.final" or "turn.error")
                         break;
                 }
             }
@@ -185,7 +185,8 @@ public static class TurnClient
         HttpClient http, string turnPath, string turnId, JsonNode asked, Action<HttpRequestMessage> authenticate, bool allow,
         CancellationToken cancellationToken)
     {
-        var requestId = asked["requestId"]?.GetValue<string>() ?? "";
+        var ask = asked["request"];
+        var requestId = ask?["requestId"]?.GetValue<string>() ?? "";
         var reply = allow ? "once" : "reject";
         var answer = new JsonObject { ["reply"] = reply };
         if (!allow)
@@ -200,8 +201,8 @@ public static class TurnClient
         authenticate(request);
         using var response = await http.SendAsync(request, cancellationToken);
         return new AskRecord(
-            asked["tool"]?.GetValue<string>() ?? "", requestId, asked["title"]?.GetValue<string>() ?? "",
-            asked["summary"]?.GetValue<string>(), response.IsSuccessStatusCode ? reply : $"unanswered ({(int)response.StatusCode})");
+            ask?["tool"]?.GetValue<string>() ?? "", requestId, ask?["title"]?.GetValue<string>() ?? "",
+            ask?["summary"]?.GetValue<string>(), response.IsSuccessStatusCode ? reply : $"unanswered ({(int)response.StatusCode})");
     }
 
     private static string DescribeAnswers(JsonObject body) =>
@@ -221,10 +222,10 @@ public static class TurnClient
             case "text.reset":
                 deltas.Clear();
                 break;
-            case "tool.start":
+            case "tool.started":
                 result.Calls.Add(new ToolCallRecord
                 {
-                    Id = d["id"]?.GetValue<string>() ?? "",
+                    Id = d["callId"]?.GetValue<string>() ?? "",
                     Tool = d["tool"]?.GetValue<string>() ?? "",
                     Arguments = d["arguments"] as JsonObject,
                     Started = true,
@@ -232,8 +233,9 @@ public static class TurnClient
                     Order = result.Calls.Count,
                 });
                 break;
-            case "tool.result":
-                var id = d["id"]?.GetValue<string>() ?? "";
+            case "tool.success":
+            case "tool.failed":
+                var id = d["callId"]?.GetValue<string>() ?? "";
                 var call = result.Calls.LastOrDefault(c => c.Id == id && c.Summary.Length == 0 && !c.IsError);
                 if (call is null)
                 {
@@ -241,22 +243,23 @@ public static class TurnClient
                     result.Calls.Add(call);
                 }
 
-                call.Summary = d["summary"]?.GetValue<string>() ?? "";
-                call.IsError = d["isError"]?.GetValue<bool>() ?? false;
+                call.Summary = d["text"]?.GetValue<string>() ?? "";
+                call.IsError = frame.Event == "tool.failed";
                 call.Refused = d["refused"]?.GetValue<bool>() ?? false;
                 call.DurationMs = d["durationMs"]?.GetValue<int>();
-                call.CardKind = d["result"]?["kind"]?.GetValue<string>();
+                call.CardKind = d["card"]?["kind"]?.GetValue<string>();
                 break;
-            case "proposal":
+            case "tool.confirmation":
+                var change = d["confirmation"];
                 result.Proposals.Add(new ProposalRecord(
-                    d["tool"]?.GetValue<string>() ?? "", d["handle"]?.GetValue<string>() ?? "",
-                    d["verb"]?.GetValue<string>() ?? "", d["subject"]?.GetValue<string>() ?? "", d["summary"]?.GetValue<string>() ?? "",
-                    d["kind"]?.GetValue<string>() ?? "change"));
+                    d["tool"]?.GetValue<string>() ?? "", change?["handle"]?.GetValue<string>() ?? "",
+                    change?["verb"]?.GetValue<string>() ?? "", change?["subject"]?.GetValue<string>() ?? "",
+                    change?["summary"]?.GetValue<string>() ?? "", change?["kind"]?.GetValue<string>() ?? "change"));
                 break;
             case "question":
                 result.Questions = d["questions"]?.DeepClone();
                 break;
-            case "done":
+            case "turn.final":
                 result.Text = d["text"]?.GetValue<string>() ?? "";
                 if (d["usage"] is JsonObject usage)
                 {
@@ -266,7 +269,7 @@ public static class TurnClient
                 }
 
                 break;
-            case "error":
+            case "turn.error":
                 result.Error = $"{d["code"]}: {d["message"]}";
                 break;
         }

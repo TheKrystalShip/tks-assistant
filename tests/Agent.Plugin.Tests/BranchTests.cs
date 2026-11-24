@@ -27,7 +27,7 @@ public class BranchTests
         await using var stream = await fx.TurnAsync(browser, "change note 2 to call dad");
         var frames = await stream.ReadToEndAsync();
         var recordId = (await ReadAsync(browser, "c1")).GetProperty("entries")[0].GetProperty("recordId").GetInt64();
-        return (frames.Single(f => f.Event == "proposal").Str("handle")!, recordId);
+        return (frames.Single(f => f.Event == "tool.confirmation").Str("confirmation.handle")!, recordId);
     }
 
     private static async Task<HttpResponseMessage> BranchAsync(HttpClient browser, string from, string id, long? through) =>

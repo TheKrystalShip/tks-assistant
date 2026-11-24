@@ -77,7 +77,7 @@ public class SpeechTests
         audio.Select(f => FakeSpeechBackend.Spoken(Convert.FromBase64String(f.Str("data")!))).Should().Equal(SentencesOf(TwoSentences));
         audio.Should().OnlyContain(f => f.Str("mime") == "audio/wav" && f.Id != null);
         frames.Select(f => f.Id).Where(id => id != null).Should().BeInAscendingOrder();
-        frames.Last().Event.Should().Be("done");
+        frames.Last().Event.Should().Be("turn.final");
         frames.FindLastIndex(f => f.Event == "audio.delta").Should().BeLessThan(frames.Count - 1);
 
         // The profile's voice is what the replies are spoken in.
@@ -127,7 +127,7 @@ public class SpeechTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Should().NotContain(f => f.Event == "audio.delta");
-        frames.Last().Event.Should().Be("done");
+        frames.Last().Event.Should().Be("turn.final");
         frames.Last().Str("text").Should().Be(TwoSentences);
     }
 

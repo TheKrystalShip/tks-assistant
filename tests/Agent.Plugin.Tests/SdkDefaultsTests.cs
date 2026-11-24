@@ -154,36 +154,22 @@ public class PersonContextTests
         "u1", "Una", new TksPrincipal("u1", "Una", "token", new HashSet<string>(), timeZone: zone));
 
     [Fact]
-    public void The_person_is_named_and_a_zone_with_the_hosts_clock_adds_nothing()
+    public void The_person_is_named_and_a_zone_adds_no_block()
     {
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
-        clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("Europe/Madrid"));
+        var madrid = PersonTurnContext.Blocks(Person("Europe/Madrid"));
+        var tokyo = PersonTurnContext.Blocks(Person("Asia/Tokyo"));
+        var none = PersonTurnContext.Blocks(Person(null));
 
-        var same = PersonTurnContext.Blocks(Person("Europe/Madrid"), clock);
-        var none = PersonTurnContext.Blocks(Person(null), clock);
-
-        same.Select(b => b.Name).Should().Equal("person");
+        madrid.Select(b => b.Name).Should().Equal("person");
+        tokyo.Select(b => b.Name).Should().Equal("person");
         none.Select(b => b.Name).Should().Equal("person");
         none[0].Text.Should().Be("Una");
     }
 
     [Fact]
-    public void A_zone_whose_clock_differs_adds_the_time_it_is_for_the_person()
-    {
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero));
-        clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("Europe/Madrid"));
-
-        var blocks = PersonTurnContext.Blocks(Person("Asia/Tokyo"), clock);
-
-        blocks.Select(b => b.Name).Should().Equal("person", "clock");
-        blocks[1].Text.Should().Be(
-            "The person's time zone is Asia/Tokyo: for them it is 2026-03-01 21:00 (Sunday). Times the tools read and write are in their clock.");
-    }
-
-    [Fact]
     public void A_person_with_some_other_principal_is_only_named()
     {
-        var blocks = PersonTurnContext.Blocks(new PluginPerson("u1", "Una", new object()), TimeProvider.System);
+        var blocks = PersonTurnContext.Blocks(new PluginPerson("u1", "Una", new object()));
 
         blocks.Select(b => b.Name).Should().Equal("person");
     }

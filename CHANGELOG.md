@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.44, TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.20 (wire contract 4.0)
+
+- **One wire from the harness to every surface**: a plugin relays the harness's frames as the harness writes them,
+  on a turn's stream and on the person's event stream, with the same names and fields. The browser frames that
+  renamed them (`tool.start`, `tool.result`, `progress`, `proposal`, `done`, `error`, `turn.started` on a turn,
+  `proposal.staged`, `proposal.resolved`) are gone: a surface reads `turn.admitted`, `tool.started`, `tool.progress`,
+  `tool.success`, `tool.failed`, `tool.confirmation`, `turn.final`, `turn.error`, `confirmation.pending` and
+  `confirmation.resolved`. What a person is not shown is dropped by type: `verify.called`, a `tool.called` of a tool the
+  plugin runs itself, and a change's `payload`. The plugin's own `confirmation.running` is the one frame it writes
+  itself. `heartbeat` is a keep-alive comment line.
+- **A tool runs where its profile was registered**: with `AssistantPluginOptions.ClientProfiles` a client registers a
+  profile (`PUT /profiles`), opens turns under its hash (`profileHash`), receives each `tool.called` of that profile on
+  the turn's stream and answers on `/turns/{turnId}/tools/{callId}`, `.../progress` and `.../permission`. The tools of
+  the plugin's own profile run in its code and are never forwarded.
+- **The turn carries the person's time zone**: the caller's `X-Time-Zone` is the turn's `timeZone`, and
+  `PersonTurnContext` sends the person's name alone, with no `clock` block (`PersonTurnContext.Blocks(person)`).
+- `TurnClient` of the testing package folds the harness's frames.
+
 ## TheKrystalShip.Harness 3.4.0, TheKrystalShip.Harness.Native 2.4.0, TheKrystalShip.Agent.Contracts 3.1.0
 
 - **A turn carries the person's time zone**: `TurnRequest.TimeZone` is an optional IANA id, and an id the harness does

@@ -33,8 +33,7 @@ public interface IAssistantPluginBuilder
         where TPeople : class, IPluginPeople;
 
     /// <summary>
-    /// Registers the person's name and, when their time zone's clock is not the host's, the time it is for them
-    /// as the context blocks sent with each turn (<see cref="PersonTurnContext"/>). A plugin with more to say
+    /// Registers the person's name as the context block sent with each turn (<see cref="PersonTurnContext"/>). A plugin with more to say
     /// about the person writes its own <see cref="IPluginTurnContext"/> and starts from
     /// <see cref="PersonTurnContext.Blocks"/>.
     /// </summary>
@@ -157,6 +156,7 @@ public static class PluginServiceCollectionExtensions
         services.TryAddSingleton<ConfirmationBook>();
         services.TryAddSingleton<PluginPresence>();
         services.TryAddSingleton<PluginEventHub>();
+        services.TryAddSingleton<ClientProfiles>();
         services.TryAddSingleton<PluginAsks>();
         services.TryAddSingleton<AskNotifier>();
         services.TryAddSingleton<ConfirmationService>();
@@ -177,7 +177,7 @@ public static class PluginServiceCollectionExtensions
     /// <summary>
     /// Adds the plugin package with its options read from <paramref name="section"/>: <c>PluginId</c>,
     /// <c>Version</c>, <c>HarnessAddress</c>, <c>PluginKey</c>, <c>Directory</c>, <c>TuneFrom</c>,
-    /// <c>DataDirectory</c>, <c>PublicBaseUrl</c>, <c>ImagesAction</c> and the <c>Push</c>
+    /// <c>DataDirectory</c>, <c>PublicBaseUrl</c>, <c>ImagesAction</c>, <c>ClientProfiles</c> and the <c>Push</c>
     /// subsection (<see cref="PluginPushOptions"/>).
     /// </summary>
     public static IAssistantPluginBuilder AddAssistantPlugin(
@@ -195,6 +195,9 @@ public static class PluginServiceCollectionExtensions
             options.ImagesAction = settings["ImagesAction"] ?? options.ImagesAction;
             if (settings["HarnessAddress"] is { Length: > 0 } address)
                 options.HarnessAddress = new Uri(address);
+
+            if (bool.TryParse(settings["ClientProfiles"], out var clientProfiles))
+                options.ClientProfiles = clientProfiles;
 
             var push = settings.GetSection("Push");
             if (bool.TryParse(push["Enabled"], out var enabled))

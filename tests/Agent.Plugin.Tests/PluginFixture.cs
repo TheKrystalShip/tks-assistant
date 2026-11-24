@@ -270,7 +270,7 @@ internal sealed class PluginFixture : IAsyncDisposable
 
     public Task<BrowserSse> TurnAsync(
         HttpClient browser, string? prompt, string conversation = "c1", string? messageId = null, object? answers = null,
-        IReadOnlyList<string>? attachments = null)
+        IReadOnlyList<string>? attachments = null, string? timeZone = null, string? profileHash = null)
     {
         var body = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
@@ -279,12 +279,15 @@ internal sealed class PluginFixture : IAsyncDisposable
             ["attachments"] = attachments,
             ["conversationId"] = conversation,
             ["messageId"] = messageId,
+            ["profileHash"] = profileHash,
         }.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value));
         var request = new HttpRequestMessage(HttpMethod.Post, "/assistant/turn")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        if (timeZone is not null)
+            request.Headers.Add("X-Time-Zone", timeZone);
         return BrowserSse.OpenAsync(browser, request);
     }
 
@@ -324,7 +327,18 @@ internal sealed class PluginFixture : IAsyncDisposable
 /// <summary>One frame of a plugin's stream to a browser.</summary>
 internal sealed record BrowserFrame(string Event, long? Id, JsonElement Data)
 {
-    public string? Str(string name) => Data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    /// <summary>A string field; <paramref name="name"/> may be a dotted path into nested objects.</summary>
+    public string? Str(string name)
+    {
+        var at = Data;
+        foreach (var part in name.Split('.'))
+        {
+            if (at.ValueKind != JsonValueKind.Object || !at.TryGetProperty(part, out at))
+                return null;
+        }
+
+        return at.ValueKind == JsonValueKind.String ? at.GetString() : null;
+    }
 
     public bool Has(string name) => Data.TryGetProperty(name, out _);
 }

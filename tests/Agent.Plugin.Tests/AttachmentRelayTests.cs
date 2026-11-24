@@ -58,7 +58,7 @@ public class AttachmentRelayTests
         fx.Scheduler.Enqueue(Steps.Say("It allows 29 players."));
 
         await using (var stream = await fx.TurnAsync(browser, "what is set?", attachments: [file, picture]))
-            (await stream.ReadToEndAsync()).Last().Event.Should().Be("done");
+            (await stream.ReadToEndAsync()).Last().Event.Should().Be("turn.final");
 
         var user = fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User);
         user.Content.Should().StartWith("Attached file `server.properties`:");
@@ -89,7 +89,7 @@ public class AttachmentRelayTests
 
         await using var stream = await fx.TurnAsync(browser, null, attachments: [picture]);
 
-        (await stream.ReadToEndAsync()).Last().Event.Should().Be("done");
+        (await stream.ReadToEndAsync()).Last().Event.Should().Be("turn.final");
     }
 
     [Fact]

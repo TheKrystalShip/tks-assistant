@@ -44,7 +44,7 @@ public class TurnPresenceTests
         await using var follow = await BrowserSse.OpenAsync(
             other, new HttpRequestMessage(HttpMethod.Get, $"/assistant/turns/{started.Str("turnId")}/events"));
         var replay = await follow.ReadToEndAsync();
-        replay.Select(f => f.Event).Should().ContainInOrder("turn.started", "text.delta", "done");
+        replay.Select(f => f.Event).Should().ContainInOrder("turn.admitted", "text.delta", "turn.final");
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class TurnPresenceTests
         await using var second = await fx.TurnAsync(tab, "next", "c1", "m2");
 
         var queued = (await second.NextAsync())!;
-        queued.Event.Should().Be("turn.started");
+        queued.Event.Should().Be("turn.admitted");
         queued.Str("queuedBehind").Should().Be(firstId);
         queued.Data.GetProperty("ahead").GetInt32().Should().Be(1);
 
@@ -104,6 +104,6 @@ public class TurnPresenceTests
         (await follow.NextAsync())!.Str("conversationId").Should().Be("c1");
 
         (await sameAgain.DeleteAsync($"/assistant/turns/{turnId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await follow.ReadToEndAsync()).Last().Event.Should().Be("error");
+        (await follow.ReadToEndAsync()).Last().Event.Should().Be("turn.error");
     }
 }

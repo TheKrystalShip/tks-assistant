@@ -67,7 +67,7 @@ internal static class Refusals
         response.StatusCode = status;
         response.ContentType = "application/json";
         return response.Body.WriteAsync(
-            JsonSerializer.SerializeToUtf8Bytes(body, BrowserWireJsonContext.Default.RefusalWire)).AsTask();
+            JsonSerializer.SerializeToUtf8Bytes(body, RelayJsonContext.Default.RefusalWire)).AsTask();
     }
 
     public static Task WriteAsync(HttpResponse response, int status, string error, string code) =>

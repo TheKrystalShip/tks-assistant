@@ -99,7 +99,7 @@ public sealed class ImageRelayTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Event).Should().ContainInOrder(
-            "turn.started", "tool.start", "image.queued", "image.progress", "image.ready", "tool.result", "done");
+            "turn.admitted", "tool.started", "image.queued", "image.progress", "image.ready", "tool.success", "turn.final");
         var queued = frames.Single(f => f.Event == "image.queued");
         (queued.Str("conversationId"), queued.Data.GetProperty("place").GetInt32()).Should().Be(("c1", 2));
         frames.Single(f => f.Event == "image.progress").Data.GetProperty("step").GetInt32().Should().Be(3);
@@ -119,7 +119,7 @@ public sealed class ImageRelayTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Event).Should().NotContain(e => e.StartsWith("image.", StringComparison.Ordinal));
-        frames.Single(f => f.Event == "tool.result").Str("summary").Should().StartWith("Failed:").And.Contain("permission");
+        frames.Single(f => f.Event == "tool.failed").Str("text").Should().StartWith("Failed:").And.Contain("permission");
 
         using var browser = fx.Browser();
         (await browser.GetAsync("/assistant/images/presets")).StatusCode.Should().Be(HttpStatusCode.Forbidden);

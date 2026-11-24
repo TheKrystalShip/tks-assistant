@@ -21,11 +21,11 @@ public class QuestionTests
         await using var stream = await fx.TurnAsync(fx.Browser(), "find me something");
         var frames = await stream.ReadToEndAsync();
 
-        frames.Select(f => f.Event).Should().ContainInOrder("turn.started", "question", "tool.result", "done");
+        frames.Select(f => f.Event).Should().ContainInOrder("turn.admitted", "question", "tool.success", "turn.final");
         frames.Select(f => f.Event).Should().NotContain("text.delta");
         var question = frames.Single(f => f.Event == "question");
         question.Id.Should().NotBeNull();
-        question.Str("id").Should().Be(frames.Single(f => f.Event == "tool.result").Str("id"));
+        question.Str("callId").Should().Be(frames.Single(f => f.Event == "tool.success").Str("callId"));
         var first = question.Data.GetProperty("questions")[0];
         first.GetProperty("question").GetString().Should().Be("Which kind of film tonight?");
         first.GetProperty("header").GetString().Should().Be("Genre");
@@ -50,7 +50,7 @@ public class QuestionTests
             });
         var frames = await stream.ReadToEndAsync();
 
-        frames.Last().Event.Should().Be("done");
+        frames.Last().Event.Should().Be("turn.final");
         fx.Scheduler.Requests.Single().Messages.Last(m => m.Role == LlmRole.User).Content
             .Should().StartWith("Answers: Genre: Thriller (Recommended), Comedy, nothing gory\n\n");
     }

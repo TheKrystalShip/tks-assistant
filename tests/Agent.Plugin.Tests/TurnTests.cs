@@ -23,27 +23,25 @@ public class TurnTests
         await using var stream = await fx.TurnAsync(fx.Browser(), "note: buy milk");
         var frames = await stream.ReadToEndAsync();
 
-        frames.Select(f => f.Event).Should().ContainInOrder("turn.started", "tool.start", "tool.result", "text.delta", "done");
-        frames.Select(f => f.Event).Should().NotContain(["tool.called", "tool.success", "step.ended", "turn.final", "heartbeat"]);
+        frames.Select(f => f.Event).Should().ContainInOrder("turn.admitted", "tool.started", "tool.success", "text.delta", "turn.final");
+        frames.Select(f => f.Event).Should().NotContain(["tool.called", "verify.called", "heartbeat"]);
 
-        var start = frames.Single(f => f.Event == "tool.start");
+        var start = frames.Single(f => f.Event == "tool.started");
         start.Str("tool").Should().Be("add_note");
         start.Data.GetProperty("arguments").GetProperty("text").GetString().Should().Be("buy milk");
         start.Str("title").Should().Be("Note \"buy milk\"");
         start.Str("class").Should().Be("write");
-        var result = frames.Single(f => f.Event == "tool.result");
-        result.Str("id").Should().Be(start.Str("id"));
-        result.Str("summary").Should().Be("Saved note 1.");
+        var result = frames.Single(f => f.Event == "tool.success");
+        result.Str("callId").Should().Be(start.Str("callId"));
+        result.Str("text").Should().Be("Saved note 1.");
         result.Str("outcome").Should().Be("note 1");
-        result.Data.GetProperty("result").GetProperty("count").GetInt32().Should().Be(1);
-        result.Data.GetProperty("isError").GetBoolean().Should().BeFalse();
+        result.Data.GetProperty("card").GetProperty("count").GetInt32().Should().Be(1);
         result.Data.GetProperty("durationMs").GetInt64().Should().BeGreaterThanOrEqualTo(0);
 
         var done = frames.Last();
-        done.Event.Should().Be("done");
+        done.Event.Should().Be("turn.final");
         done.Str("text").Should().Be("Saved it.");
-        done.Data.GetProperty("turnId").GetInt64().Should().BeGreaterThan(0);
-        done.Has("completedAt").Should().BeTrue();
+        done.Data.GetProperty("recordId").GetInt64().Should().BeGreaterThan(0);
 
         frames.All(f => f.Id is not null).Should().BeTrue();
         frames.Select(f => f.Id!.Value).Should().BeInAscendingOrder();
@@ -63,10 +61,10 @@ public class TurnTests
         await using var stream = await fx.TurnAsync(fx.Browser(), "what about milk?");
         var frames = await stream.ReadToEndAsync();
 
-        var start = frames.Single(f => f.Event == "tool.start");
+        var start = frames.Single(f => f.Event == "tool.started");
         start.Str("tool").Should().Be("forget");
         start.Str("title").Should().Be("Forget");
-        frames.Single(f => f.Event == "tool.result").Str("id").Should().Be(start.Str("id"));
+        frames.Single(f => f.Event == "tool.success").Str("callId").Should().Be(start.Str("callId"));
     }
 
     [Fact]
@@ -78,9 +76,8 @@ public class TurnTests
         await using var stream = await fx.TurnAsync(fx.Browser(role: "reader"), "note x");
         var frames = await stream.ReadToEndAsync();
 
-        var result = frames.Single(f => f.Event == "tool.result");
-        result.Data.GetProperty("isError").GetBoolean().Should().BeTrue();
-        result.Str("summary").Should().Contain("may read notes but not write them");
+        var result = frames.Single(f => f.Event == "tool.failed");
+        result.Str("text").Should().Contain("may read notes but not write them");
         fx.Notes.Of("u1").Should().BeEmpty();
     }
 
@@ -112,10 +109,10 @@ public class TurnTests
         await using var stream = await fx.TurnAsync(fx.Browser(), "import");
         var frames = await stream.ReadToEndAsync();
 
-        var progress = frames.Where(f => f.Event == "progress").ToList();
-        progress.Select(f => f.Str("label")).Should().Equal("reading the file", "filing 3 notes");
-        progress.All(f => f.Str("tool") == "import_notes" && f.Str("status") == "active").Should().BeTrue();
-        frames.Select(f => f.Event).Should().ContainInOrder("tool.start", "progress", "progress", "tool.result", "done");
+        var progress = frames.Where(f => f.Event == "tool.progress").ToList();
+        progress.Select(f => f.Str("text")).Should().Equal("reading the file", "filing 3 notes");
+        progress.All(f => f.Str("tool") == "import_notes").Should().BeTrue();
+        frames.Select(f => f.Event).Should().ContainInOrder("tool.started", "tool.progress", "tool.progress", "tool.success", "turn.final");
     }
 
     [Fact]
@@ -128,10 +125,9 @@ public class TurnTests
         await using var stream = await fx.TurnAsync(fx.Browser(), "boom");
         var frames = await stream.ReadToEndAsync();
 
-        var result = frames.Single(f => f.Event == "tool.result");
-        result.Data.GetProperty("isError").GetBoolean().Should().BeTrue();
-        result.Str("summary").Should().Be("Failed: nothing was done.\nThe explode tool failed unexpectedly.");
-        frames.Last().Event.Should().Be("done");
+        var result = frames.Single(f => f.Event == "tool.failed");
+        result.Str("text").Should().Be("Failed: nothing was done.\nThe explode tool failed unexpectedly.");
+        frames.Last().Event.Should().Be("turn.final");
         fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == LlmRole.Tool).Content
             .Should().Contain("explode").And.NotContain("secret detail");
     }
@@ -160,8 +156,8 @@ public class TurnTests
 
         using var browser = fx.Browser();
         await using var stream = await fx.TurnAsync(browser, "wait");
-        var (started1, before) = await stream.UntilAsync("tool.start");
-        var turnId = before.Single(f => f.Event == "turn.started").Str("turnId");
+        var (started1, before) = await stream.UntilAsync("tool.started");
+        var turnId = before.Single(f => f.Event == "turn.admitted").Str("turnId");
         started1.Str("tool").Should().Be("slow");
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -170,7 +166,7 @@ public class TurnTests
         cancel.StatusCode.Should().Be(HttpStatusCode.NoContent);
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var rest = await stream.ReadToEndAsync();
-        rest.Last().Event.Should().Be("error");
+        rest.Last().Event.Should().Be("turn.error");
         rest.Last().Str("code").Should().Be("cancelled");
     }
 
@@ -184,7 +180,7 @@ public class TurnTests
         var frames = await stream.ReadToEndAsync();
 
         var events = frames.Select(f => f.Event).ToList();
-        events.Should().ContainInOrder("text.delta", "text.reset", "text.delta", "done");
+        events.Should().ContainInOrder("text.delta", "text.reset", "text.delta", "turn.final");
         var reset = events.IndexOf("text.reset");
         string.Concat(frames.Skip(reset).Where(f => f.Event == "text.delta").Select(f => f.Str("text")))
             .Should().Be("Nothing is archived yet.");
@@ -202,17 +198,17 @@ public class TurnTests
         {
             var frames = await stream.ReadToEndAsync();
             turnId = frames[0].Str("turnId")!;
-            frames.Select(f => f.Event).Should().Equal("turn.started", "text.delta", "text.delta", "done");
+            frames.Select(f => f.Event).Should().Equal("turn.admitted", "text.delta", "text.delta", "step.ended", "turn.final");
         }
 
         await using var again = await Reattach(browser, turnId, after: 1);
         var replayed = await again.ReadToEndAsync();
-        replayed.Select(f => f.Event).Should().Equal("text.delta", "text.delta", "done");
+        replayed.Select(f => f.Event).Should().Equal("text.delta", "text.delta", "step.ended", "turn.final");
         replayed.Last().Str("text").Should().Be("Hello there!");
         replayed.Select(f => f.Id!.Value).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems().And.NotContain(1);
 
         await using var whole = await Reattach(browser, turnId, after: 0);
-        (await whole.ReadToEndAsync()).First().Event.Should().Be("turn.started");
+        (await whole.ReadToEndAsync()).First().Event.Should().Be("turn.admitted");
     }
 
     [Fact]
@@ -237,7 +233,7 @@ public class TurnTests
         using var browser = fx.Browser();
 
         await using (var first = await fx.TurnAsync(browser, "note once", messageId: "m-1"))
-            (await first.ReadToEndAsync()).Last().Event.Should().Be("done");
+            (await first.ReadToEndAsync()).Last().Event.Should().Be("turn.final");
         await using var second = await fx.TurnAsync(browser, "note once", messageId: "m-1");
         var replay = await second.ReadToEndAsync();
 
@@ -281,7 +277,7 @@ public class TurnTests
         });
         var frames = await retry.ReadToEndAsync();
 
-        frames.Last().Event.Should().Be("done");
+        frames.Last().Event.Should().Be("turn.final");
         bRuns.Should().Be(1);
         restarted.Services.GetRequiredService<Notes.NoteBook>().Of("u1").Should().BeEmpty();
         fx.Notes.Of("u1").Should().Equal("once");
@@ -303,10 +299,9 @@ public class TurnTests
         var frames = await stream.ReadToEndAsync();
 
         runs.Should().Be(0);
-        var result = frames.Single(f => f.Event == "tool.result");
-        result.Data.GetProperty("isError").GetBoolean().Should().BeTrue();
-        result.Str("summary").Should().Contain("guarded").And.Contain("not run");
-        frames.Last().Event.Should().Be("done");
+        var result = frames.Single(f => f.Event == "tool.failed");
+        result.Str("text").Should().Contain("guarded").And.Contain("not run");
+        frames.Last().Event.Should().Be("turn.final");
     }
 
     [Fact]
@@ -325,7 +320,7 @@ public class TurnTests
         var frames = await stream.ReadToEndAsync();
 
         runs.Should().Be(1);
-        frames.Single(f => f.Event == "tool.result").Str("summary").Should().Be("ran");
+        frames.Single(f => f.Event == "tool.success").Str("text").Should().Be("ran");
     }
 
     [Fact]

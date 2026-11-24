@@ -101,24 +101,25 @@ public class EventsTests
         using var browser = fx.Browser();
         fx.Scheduler.Enqueue(Steps.Call(("edit_note", """{"number":1,"text":"uno"}""")), Steps.Say("Rewritten."));
         await using var turn = await fx.TurnAsync(browser, "rename it", "c1");
-        var handle = (await turn.ReadToEndAsync()).Single(f => f.Event == "proposal").Str("handle")!;
+        var handle = (await turn.ReadToEndAsync()).Single(f => f.Event == "tool.confirmation").Str("confirmation.handle")!;
 
-        var made = (await other.UntilAsync("proposal.staged")).Found;
-        made.Str("handle").Should().Be(handle);
-        made.Str("verb").Should().Be("edit");
-        made.Str("kind").Should().Be("change");
+        var made = (await other.UntilAsync("confirmation.pending")).Found;
+        made.Str("confirmation.handle").Should().Be(handle);
+        made.Str("confirmation.verb").Should().Be("edit");
+        made.Str("confirmation.kind").Should().Be("change");
+        made.Data.GetProperty("confirmation").TryGetProperty("payload", out _).Should().BeFalse("the plugin's payload never reaches a person's surface");
         made.Str("conversationId").Should().Be("c1");
 
         using var response = await browser.PostAsync(
             "/assistant/confirm", new StringContent(JsonSerializer.Serialize(new { handle, decision = "undo" }), Encoding.UTF8, "application/json"));
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var (resolved, before) = await other.UntilAsync("proposal.resolved");
-        before.Select(f => f.Event).Should().Contain("proposal.running", "the plugin adds what only it knows: the undo has started");
-        before.Single(f => f.Event == "proposal.running").Str("handle").Should().Be(handle);
+        var (resolved, before) = await other.UntilAsync("confirmation.resolved");
+        before.Select(f => f.Event).Should().Contain("confirmation.running", "the plugin adds what only it knows: the undo has started");
+        before.Single(f => f.Event == "confirmation.running").Str("handle").Should().Be(handle);
         resolved.Str("handle").Should().Be(handle);
-        resolved.Str("status").Should().Be("undone");
-        resolved.Str("result").Should().Be("Note 1 reads 'one' again.");
+        resolved.Str("resolution.status").Should().Be("undone");
+        resolved.Str("resolution.result").Should().Be("Note 1 reads 'one' again.");
         resolved.Id.Should().NotBeNull();
     }
 

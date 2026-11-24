@@ -31,6 +31,7 @@ internal sealed class AssistantRelay(
     PluginAsks asks,
     PluginPresence presence,
     PluginEventHub hub,
+    ClientProfiles clientProfiles,
     PluginSpeech speech,
     IEnumerable<IPluginReviewAccess> reviewAccess,
     IEnumerable<IPluginTool> tools,
@@ -55,6 +56,11 @@ internal sealed class AssistantRelay(
         Route(group, "GET", "/turns", RunningTurnsAsync);
         Route(group, "DELETE", "/turns/{turnId}", CancelAsync);
         Route(group, "GET", "/turns/{turnId}/events", EventsAsync);
+
+        Route(group, "PUT", "/profiles", RegisterClientProfileAsync);
+        Route(group, "POST", "/turns/{turnId}/tools/{callId}", ClientToolResultAsync);
+        Route(group, "POST", "/turns/{turnId}/tools/{callId}/progress", ClientToolProgressAsync);
+        Route(group, "POST", "/turns/{turnId}/tools/{callId}/permission", ClientToolPermissionAsync);
 
         Route(group, "POST", "/confirm", ConfirmAsync);
         Route(group, "POST", "/turns/{turnId}/permissions/{requestId}", ReplyPermissionAsync);
@@ -173,7 +179,7 @@ internal sealed class AssistantRelay(
         if (await SignedInAsync(http) is not { } person)
             return;
 
-        var body = await ReadAsync(http, BrowserWireJsonContext.Default.TurnBody);
+        var body = await ReadAsync(http, RelayJsonContext.Default.TurnBody);
         if (body is null
             || (string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 } && body.Attachments is not { Count: > 0 }))
         {
@@ -185,6 +191,28 @@ internal sealed class AssistantRelay(
 
         var conversationId = string.IsNullOrWhiteSpace(body.ConversationId) ? DefaultConversation : body.ConversationId;
         var ct = http.RequestAborted;
+
+        string? clientProfile = null;
+        if (!string.IsNullOrWhiteSpace(body.ProfileHash))
+        {
+            if (!pluginOptions.Value.ClientProfiles)
+            {
+                await Refusals.WriteAsync(
+                    http.Response, StatusCodes.Status400BadRequest, "This assistant runs no profile of yours.", HarnessErrors.BadRequest);
+                return;
+            }
+
+            // A profile the plugin does not hold for this person is one to register again, as after a harness restart.
+            if (!clientProfiles.Holds(person.Subject, body.ProfileHash))
+            {
+                await Refusals.WriteAsync(
+                    http.Response, StatusCodes.Status409Conflict, "That profile is not registered.", HarnessErrors.ProfileUnknown);
+                return;
+            }
+
+            clientProfile = body.ProfileHash;
+        }
+
         ActiveTurn turn;
         try
         {
@@ -201,8 +229,17 @@ internal sealed class AssistantRelay(
                     body.Speak == true && WantsStream(http),
                     SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav,
                     body.Answers,
-                    body.Attachments),
+                    body.Attachments,
+                    TimeZoneOf(http),
+                    clientProfile),
                 ct);
+        }
+        catch (HarnessException ex) when (clientProfile is not null && ex.IsProfileUnknown)
+        {
+            clientProfiles.Forget(person.Subject, clientProfile);
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status409Conflict, "That profile is not registered.", HarnessErrors.ProfileUnknown);
+            return;
         }
         catch (HarnessException ex)
         {
@@ -240,7 +277,7 @@ internal sealed class AssistantRelay(
                 CompletedAt = clock.GetUtcNow(),
                 Usage = final.Usage,
                 TurnId = final.RecordId,
-            }, BrowserWireJsonContext.Default.TurnAnswerWire);
+            }, RelayJsonContext.Default.TurnAnswerWire);
             return;
         }
 
@@ -286,7 +323,7 @@ internal sealed class AssistantRelay(
         }
 
         await using (stream)
-            await BrowserStream.WriteAsync(http, stream, "", clock);
+            await SurfaceStream.WriteAsync(http, stream, clientTools: false);
     }
 
     // The person's turns that have not ended, which a surface opened after the turns began lists to find
@@ -320,7 +357,7 @@ internal sealed class AssistantRelay(
         }
 
         await using (stream)
-            await BrowserStream.WriteAsync(http, stream, turn.ConversationId, clock);
+            await SurfaceStream.WriteAsync(http, stream, turn.ClientTools);
     }
 
     private async Task CancelAsync(HttpContext http)
@@ -348,6 +385,149 @@ internal sealed class AssistantRelay(
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
+    // The person's time zone as the caller names it on every call; a zone this host does not know is no zone.
+    private static string? TimeZoneOf(HttpContext http) =>
+        TksPrincipal.ZoneNamed(http.Request.Headers[TksPrincipal.TimeZoneHeader].ToString());
+
+    // ---- client tools -------------------------------------------------------------------------
+
+    // A profile of the caller's own, registered at the harness under the plugin's id. The turn that names its hash
+    // runs with it, and the caller runs its tools.
+    private async Task RegisterClientProfileAsync(HttpContext http)
+    {
+        if (!pluginOptions.Value.ClientProfiles)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status404NotFound, "There is no such route.", HarnessErrors.NotFound);
+            return;
+        }
+
+        if (await SignedInAsync(http) is not { } person)
+            return;
+
+        var profile = await ReadAsync(http, Contracts.PluginProfile);
+        if (profile is null)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest, "A profile is required.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        try
+        {
+            var registered = await harness.RegisterProfileAsync(profile with { Id = pluginOptions.Value.PluginId }, http.RequestAborted);
+            clientProfiles.Add(person.Subject, registered.Hash, pluginOptions.Value.MaxClientProfilesPerPerson);
+            http.Response.StatusCode = StatusCodes.Status200OK;
+            http.Response.ContentType = "application/json";
+            await http.Response.Body.WriteAsync(
+                JsonSerializer.SerializeToUtf8Bytes(registered, Contracts.ProfileRegistered), http.RequestAborted);
+        }
+        catch (HarnessException ex) when (ex.Error == HarnessErrors.ProfileInvalid)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                string.Join("; ", ex.Problems), HarnessErrors.ProfileInvalid);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+        }
+        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+        {
+        }
+    }
+
+    // The turn of the caller whose tools the caller runs; null, with the refusal written, for any other.
+    private async Task<ActiveTurn?> ClientTurnAsync(HttpContext http, PluginPerson person)
+    {
+        if (turns.Find(Value(http, "turnId"), person.Subject) is { ClientTools: true } turn)
+            return turn;
+
+        await Refusals.WriteAsync(
+            http.Response, StatusCodes.Status404NotFound, "Nothing of yours waits on that call.", HarnessErrors.TurnUnknown);
+        return null;
+    }
+
+    // The caller's answer to a call of a tool of its profile. The plugin holds no code to undo a change a client
+    // made, so the result carries none.
+    private async Task ClientToolResultAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person || await ClientTurnAsync(http, person) is not { } turn)
+            return;
+
+        var result = await ReadAsync(http, Contracts.ToolResultPost);
+        if (result is null)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "A result is required.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        await ClientCallAsync(
+            http, () => harness.PostToolResultAsync(turn.TurnId, Value(http, "callId"), result with { Pending = null }, http.RequestAborted));
+    }
+
+    private async Task ClientToolProgressAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person || await ClientTurnAsync(http, person) is not { } turn)
+            return;
+
+        var progress = await ReadAsync(http, Contracts.ToolProgressPost);
+        if (progress is null)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "A step is required.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        await ClientCallAsync(
+            http, () => harness.PostToolProgressAsync(turn.TurnId, Value(http, "callId"), progress.Text, http.RequestAborted));
+    }
+
+    // A running call of the caller's tool asks whether it may go on. An answer of `ask` is the person's to give on
+    // the permission route, and the reply follows on the turn's stream.
+    private async Task ClientToolPermissionAsync(HttpContext http)
+    {
+        if (await SignedInAsync(http) is not { } person || await ClientTurnAsync(http, person) is not { } turn)
+            return;
+
+        var ask = await ReadAsync(http, Contracts.PermissionAskPost);
+        if (ask is null)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "An ask is required.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        try
+        {
+            var decision = await harness.AskPermissionAsync(turn.TurnId, Value(http, "callId"), ask, http.RequestAborted);
+            http.Response.StatusCode = StatusCodes.Status200OK;
+            http.Response.ContentType = "application/json";
+            await http.Response.Body.WriteAsync(
+                JsonSerializer.SerializeToUtf8Bytes(decision, Contracts.PermissionDecision), http.RequestAborted);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+        }
+        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task ClientCallAsync(HttpContext http, Func<Task> send)
+    {
+        try
+        {
+            await send();
+            http.Response.StatusCode = StatusCodes.Status204NoContent;
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+        }
+        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+        {
+        }
+    }
+
     // ---- asks ---------------------------------------------------------------------------------
 
     // The person's answer to an ask of one of their turns. The plugin notes who answered, resolved from the
@@ -359,7 +539,7 @@ internal sealed class AssistantRelay(
 
         var turnId = (string?)http.Request.RouteValues["turnId"] ?? "";
         var requestId = (string?)http.Request.RouteValues["requestId"] ?? "";
-        var body = await ReadAsync(http, BrowserWireJsonContext.Default.PermissionReplyBody);
+        var body = await ReadAsync(http, RelayJsonContext.Default.PermissionReplyBody);
         var reply = body?.Reply?.Trim().ToLowerInvariant();
         if (reply is null || !PermissionReplies.All.Contains(reply))
         {
@@ -401,7 +581,7 @@ internal sealed class AssistantRelay(
         if (await SignedInAsync(http) is not { } person)
             return;
 
-        var body = await ReadAsync(http, BrowserWireJsonContext.Default.ConfirmBody);
+        var body = await ReadAsync(http, RelayJsonContext.Default.ConfirmBody);
         var decision = body?.Decision?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(body?.Handle) || decision is not ("keep" or "undo"))
         {
@@ -436,7 +616,7 @@ internal sealed class AssistantRelay(
         if (decision == "keep")
         {
             await confirmations.KeepAsync(action!);
-            var kept = new ConfirmResultWire
+            var kept = new ConfirmResultFrame
             {
                 Handle = action!.Handle,
                 Decision = decision,
@@ -446,11 +626,11 @@ internal sealed class AssistantRelay(
             };
             if (WantsStream(http))
             {
-                await BrowserStream.StartAsync(http);
-                await BrowserStream.WriteFrameAsync(http.Response, kept, http.RequestAborted);
+                await SurfaceStream.StartAsync(http);
+                await SurfaceStream.WriteFrameAsync(http.Response, kept, http.RequestAborted);
             }
             else
-                await WriteJsonAsync(http.Response, StatusCodes.Status200OK, kept, BrowserWireJsonContext.Default.ConfirmResultWire);
+                await WriteJsonAsync(http.Response, StatusCodes.Status200OK, kept, RelayJsonContext.Default.ConfirmResultFrame);
             return;
         }
 
@@ -495,7 +675,7 @@ internal sealed class AssistantRelay(
 
         try
         {
-            await BrowserStream.StartAsync(http);
+            await SurfaceStream.StartAsync(http);
             while (true)
             {
                 using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -505,15 +685,15 @@ internal sealed class AssistantRelay(
                     if (!await steps.Reader.WaitToReadAsync(quiet.Token))
                         break;
                     while (steps.Reader.TryRead(out var step))
-                        await BrowserStream.WriteFrameAsync(http.Response, new ConfirmProgressWire { Label = step }, ct);
+                        await SurfaceStream.WriteFrameAsync(http.Response, new ConfirmProgressFrame { Label = step }, ct);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    await BrowserStream.WriteTextAsync(http.Response, ": keepalive\n\n", ct);
+                    await SurfaceStream.WriteTextAsync(http.Response, ": keepalive\n\n", ct);
                 }
             }
 
-            await BrowserStream.WriteFrameAsync(http.Response, ResultOf(action, await work), ct);
+            await SurfaceStream.WriteFrameAsync(http.Response, ResultOf(action, await work), ct);
         }
         catch (OperationCanceledException)
         {
@@ -525,9 +705,9 @@ internal sealed class AssistantRelay(
     }
 
     private Task WriteUndoneAsync(HttpContext http, HeldAction action, ConfirmedOutcome outcome) =>
-        WriteJsonAsync(http.Response, StatusCodes.Status200OK, ResultOf(action, outcome), BrowserWireJsonContext.Default.ConfirmResultWire);
+        WriteJsonAsync(http.Response, StatusCodes.Status200OK, ResultOf(action, outcome), RelayJsonContext.Default.ConfirmResultFrame);
 
-    private static ConfirmResultWire ResultOf(HeldAction action, ConfirmedOutcome outcome) => new()
+    private static ConfirmResultFrame ResultOf(HeldAction action, ConfirmedOutcome outcome) => new()
     {
         Handle = action.Handle,
         Decision = "undo",
@@ -569,9 +749,9 @@ internal sealed class AssistantRelay(
         {
             using var follower = hub.Follow(person.Subject);
 
-            // A null item is a comment line. The harness's events and the plugin's own meet here, so one
-            // writer owns the response.
-            var merged = Channel.CreateUnbounded<BrowserFrame?>();
+            // Each item is a block ready to write; null is a comment line. The harness's events and the plugin's
+            // own meet here, so one writer owns the response.
+            var merged = Channel.CreateUnbounded<string?>();
             var relay = Task.Run(async () =>
             {
                 try
@@ -580,8 +760,8 @@ internal sealed class AssistantRelay(
                     {
                         if (frame is HeartbeatFrame)
                             merged.Writer.TryWrite(null);
-                        else if (BrowserStream.MapEvent(frame) is { } mapped)
-                            merged.Writer.TryWrite(mapped);
+                        else if (SurfaceStream.Project(frame, clientTools: false) is { } shown)
+                            merged.Writer.TryWrite(SurfaceStream.Encode(shown));
                     }
                 }
                 catch (Exception ex) when (ex is OperationCanceledException or IOException)
@@ -598,7 +778,7 @@ internal sealed class AssistantRelay(
                 try
                 {
                     await foreach (var frame in follower.Frames.ReadAllAsync(ct))
-                        merged.Writer.TryWrite(frame);
+                        merged.Writer.TryWrite(SurfaceStream.Encode(frame));
                 }
                 catch (OperationCanceledException)
                 {
@@ -607,13 +787,10 @@ internal sealed class AssistantRelay(
 
             try
             {
-                await BrowserStream.StartAsync(http);
+                await SurfaceStream.StartAsync(http);
                 await foreach (var frame in merged.Reader.ReadAllAsync(ct))
                 {
-                    if (frame is null)
-                        await BrowserStream.WriteTextAsync(http.Response, ": keepalive\n\n", ct);
-                    else
-                        await BrowserStream.WriteFrameAsync(http.Response, frame, ct);
+                    await SurfaceStream.WriteTextAsync(http.Response, frame ?? ": keepalive\n\n", ct);
                 }
             }
             catch (OperationCanceledException)
@@ -718,7 +895,7 @@ internal sealed class AssistantRelay(
         if (await SignedInAsync(http) is not { } person)
             return;
 
-        var body = await ReadAsync(http, BrowserWireJsonContext.Default.CommandBody);
+        var body = await ReadAsync(http, RelayJsonContext.Default.CommandBody);
         var name = Value(http, "name");
         await ForwardAsync(http, () => registration.WithProfileAsync(
             hash => harness.ForwardAsync(
@@ -743,7 +920,7 @@ internal sealed class AssistantRelay(
             return;
 
         await WriteJsonAsync(
-            http.Response, StatusCodes.Status200OK, ToolCatalogView.Of(registration.Profile), BrowserWireJsonContext.Default.ToolList);
+            http.Response, StatusCodes.Status200OK, ToolCatalogView.Of(registration.Profile), RelayJsonContext.Default.ToolList);
     }
 
     // The skills the plugin registered, by name and description: what the assistant knows how to do, in
@@ -757,7 +934,7 @@ internal sealed class AssistantRelay(
         {
             Skills = [.. registration.Profile.Skills.Select(skill => new SkillView { Name = skill.Name, Description = skill.Description })],
         };
-        await WriteJsonAsync(http.Response, StatusCodes.Status200OK, skills, BrowserWireJsonContext.Default.SkillList);
+        await WriteJsonAsync(http.Response, StatusCodes.Status200OK, skills, RelayJsonContext.Default.SkillList);
     }
 
     /// <summary>Relays one route to the harness for the signed-in person and answers what it answered.</summary>

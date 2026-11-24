@@ -31,7 +31,7 @@ Two contracts:
   profiles, turns, the frames of a turn's stream, tool calls, permission and asks, changes, replay and
   cancellation, and the per-person event stream.
 - **`docs/wire-contract.md`** is the contract every plugin serves to a browser or bot: the turn stream
-  and its reattach, conversations, memory, commands and the tool catalog, answering an ask and the saved
+  (the harness's own frames, relayed as they are) and its reattach, conversations, memory, commands and the tool catalog, answering an ask and the saved
   approvals, keeping or undoing a change, notifications and the event stream. `TheKrystalShip.Agent.Plugin` serves it. A product's own
   additions are documented by that product.
 
@@ -633,7 +633,8 @@ app.Run();
   plugin's `IPluginReviewAccess` admits, as bytes that are `private, immutable` and `nosniff`.
 - **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to
   `MapAssistant`: the turn (streamed or buffered) and its attachments, cancel and reattach,
-  conversations, memory, commands and the tool catalog, answers, changes, push, events and speech. Each resolves its caller with `IPluginPeople`,
+  conversations, memory, commands and the tool catalog, answers, changes, push, events and speech, and for a plugin whose
+  people run tools of their own, the routes of a profile the client registers (`wire-contract.md` §13). Each resolves its caller with `IPluginPeople`,
   acts for that person's subject and answers a refusal as `{ error, code }`. Every route of the harness
   that the harness marks for a person (it publishes them when the profile is registered) is relayed with
   no code of the plugin's: the site's path is the harness's without `/people/{subject}`, the subject is the

@@ -7,7 +7,8 @@ the base prompt, conversations, skills and the reply guards. A plugin registers 
 opens a **turn** for a person it has verified, relays the turn's event stream to that person, and runs
 its own tools when the harness sends a call on the stream.
 
-`wire-contract.md` is the other contract: what a plugin serves to a browser or bot. The types of this
+`wire-contract.md` is the other contract: what a plugin serves to a browser or bot, whose frames are this
+document's own, relayed as they are. The types of this
 one are compiled into both sides from `TheKrystalShip.Agent.Contracts`, which also holds the
 source-generated JSON context that reads and writes them.
 

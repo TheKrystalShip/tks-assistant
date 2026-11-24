@@ -15,7 +15,7 @@ public class RelayTests
     {
         fx.Scheduler.Enqueue(Steps.Call(("add_note", """{"text":"milk"}""")), Steps.Say("Saved."));
         await using var stream = await fx.TurnAsync(browser, "note milk", conversation);
-        return (await stream.ReadToEndAsync()).Last().Data.GetProperty("turnId").GetInt64();
+        return (await stream.ReadToEndAsync()).Last().Data.GetProperty("recordId").GetInt64();
     }
 
     [Fact]

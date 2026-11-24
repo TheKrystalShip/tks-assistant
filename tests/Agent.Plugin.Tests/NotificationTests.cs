@@ -34,9 +34,9 @@ public class NotificationTests
     {
         fx.Scheduler.Enqueue(Steps.Call(("clear_notes", "{}")), Steps.Say("Your notebook is clear."));
         await using var stream = await fx.TurnAsync(browser, "clear my notes");
-        var (started, _) = await stream.UntilAsync("turn.started");
+        var (started, _) = await stream.UntilAsync("turn.admitted");
         var (asked, _) = await stream.UntilAsync("permission.asked");
-        return (started.Str("turnId")!, asked.Str("requestId")!);
+        return (started.Str("turnId")!, asked.Str("request.requestId")!);
     }
 
     private static async Task WhenGoneAsync(PluginFixture fx)

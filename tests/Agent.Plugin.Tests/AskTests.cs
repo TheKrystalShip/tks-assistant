@@ -23,7 +23,7 @@ public class AskTests
     {
         fx.Scheduler.Enqueue(Steps.Call(("clear_notes", "{}")), Steps.Say(reply));
         var stream = await fx.TurnAsync(browser, "clear my notes", conversation, messageId);
-        var (started, _) = await stream.UntilAsync("turn.started");
+        var (started, _) = await stream.UntilAsync("turn.admitted");
         var (asked, _) = await stream.UntilAsync("permission.asked");
         return (stream, started.Str("turnId")!, asked);
     }
@@ -39,18 +39,18 @@ public class AskTests
         var (stream, turnId, asked) = await AskedAsync(fx, browser);
         await using var open = stream;
 
-        asked.Str("tool").Should().Be("clear_notes");
-        asked.Str("title").Should().Be("Clear the notebook");
-        asked.Str("summary").Should().Be("Delete every note in the notebook.");
-        asked.Str("permission").Should().Be("clear_notes");
+        asked.Str("request.tool").Should().Be("clear_notes");
+        asked.Str("request.title").Should().Be("Clear the notebook");
+        asked.Str("request.summary").Should().Be("Delete every note in the notebook.");
+        asked.Str("request.permission").Should().Be("clear_notes");
         fx.Notes.Of("u1").Should().HaveCount(2, "nothing runs while the person decides");
 
-        (await AnswerAsync(browser, turnId, asked.Str("requestId")!, "once")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await AnswerAsync(browser, turnId, asked.Str("request.requestId")!, "once")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         var rest = await stream.ReadToEndAsync();
-        rest.Select(f => f.Event).Should().ContainInOrder("permission.replied", "progress", "tool.result", "done");
+        rest.Select(f => f.Event).Should().ContainInOrder("permission.replied", "tool.progress", "tool.success", "turn.final");
         rest.First(f => f.Event == "permission.replied").Str("reply").Should().Be("once");
-        rest.Single(f => f.Event == "tool.result").Str("summary").Should().Be("Cleared 2 notes.");
+        rest.Single(f => f.Event == "tool.success").Str("text").Should().Be("Cleared 2 notes.");
         rest.Last().Str("text").Should().Be("Your notebook is clear.");
         fx.Notes.Of("u1").Should().BeEmpty();
 
@@ -69,10 +69,10 @@ public class AskTests
         var (stream, turnId, asked) = await AskedAsync(fx, browser, reply: "I left your notes alone.");
         await using var open = stream;
 
-        await AnswerAsync(browser, turnId, asked.Str("requestId")!, "reject", "keep them for now");
+        await AnswerAsync(browser, turnId, asked.Str("request.requestId")!, "reject", "keep them for now");
 
         var rest = await stream.ReadToEndAsync();
-        rest.Single(f => f.Event == "tool.result").Str("summary").Should().EndWith(
+        rest.Single(f => f.Event == "tool.failed").Str("text").Should().EndWith(
             "The user rejected permission to use this specific tool call with the following feedback: keep them for now");
         rest.Last().Str("text").Should().Be("I left your notes alone.");
         fx.Notes.Of("u1").Should().ContainSingle();
@@ -88,10 +88,10 @@ public class AskTests
         var (stream, turnId, asked) = await AskedAsync(fx, writer, reply: "I could not clear it.");
         await using var open = stream;
 
-        (await AnswerAsync(reader, turnId, asked.Str("requestId")!, "once")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await AnswerAsync(reader, turnId, asked.Str("request.requestId")!, "once")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         var rest = await stream.ReadToEndAsync();
-        rest.Single(f => f.Event == "tool.result").Str("summary").Should().Contain("may read notes but not write them");
+        rest.Single(f => f.Event == "tool.failed").Str("text").Should().Contain("may read notes but not write them");
         fx.Notes.Of("u1").Should().ContainSingle("the person who answered may no longer write");
     }
 
@@ -104,12 +104,12 @@ public class AskTests
         var (stream, turnId, asked) = await AskedAsync(fx, una);
         await using var open = stream;
 
-        var refused = await AnswerAsync(bea, turnId, asked.Str("requestId")!, "once");
+        var refused = await AnswerAsync(bea, turnId, asked.Str("request.requestId")!, "once");
 
         refused.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await AnswerAsync(una, turnId, asked.Str("requestId")!, "maybe")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await AnswerAsync(una, turnId, asked.Str("requestId")!, "reject")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await AnswerAsync(una, turnId, asked.Str("requestId")!, "once")).StatusCode.Should().Be(HttpStatusCode.NotFound, "it is answered");
+        (await AnswerAsync(una, turnId, asked.Str("request.requestId")!, "maybe")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await AnswerAsync(una, turnId, asked.Str("request.requestId")!, "reject")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await AnswerAsync(una, turnId, asked.Str("request.requestId")!, "once")).StatusCode.Should().Be(HttpStatusCode.NotFound, "it is answered");
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class AskTests
         var (first, turnId, asked) = await AskedAsync(fx, browser);
         await using (first)
         {
-            await AnswerAsync(browser, turnId, asked.Str("requestId")!, "always");
+            await AnswerAsync(browser, turnId, asked.Str("request.requestId")!, "always");
             await first.ReadToEndAsync();
         }
 
@@ -166,11 +166,11 @@ public class AskTests
         await using var open = stream;
 
         var told = (await events.UntilAsync("permission.asked")).Found;
-        told.Str("requestId").Should().Be(asked.Str("requestId"));
+        told.Str("request.requestId").Should().Be(asked.Str("request.requestId"));
         told.Str("conversationId").Should().Be("c1");
         told.Str("turnId").Should().Be(turnId);
 
-        await AnswerAsync(browser, turnId, asked.Str("requestId")!, "reject", " keep them ");
+        await AnswerAsync(browser, turnId, asked.Str("request.requestId")!, "reject", " keep them ");
         var replied = (await events.UntilAsync("permission.replied")).Found;
         replied.Str("reply").Should().Be("reject");
         replied.Str("message").Should().Be("keep them");

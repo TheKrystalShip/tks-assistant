@@ -67,7 +67,7 @@ public class RegistrationTests
         await using var stream = await fx.TurnAsync(fx.Browser(), "hi");
         var frames = await stream.ReadToEndAsync();
 
-        frames.Last().Event.Should().Be("done");
+        frames.Last().Event.Should().Be("turn.final");
         frames.Last().Str("text").Should().Be("Hello.");
         fx.Registration.Hash.Should().Be(hash);
         fx.Gate.Seen.Count(r => r == "PUT /profiles/notes").Should().Be(2);

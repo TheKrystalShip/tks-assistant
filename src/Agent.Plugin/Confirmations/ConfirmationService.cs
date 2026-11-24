@@ -41,7 +41,7 @@ internal sealed class ConfirmationService(
     /// </summary>
     public async Task<ConfirmedOutcome> UndoAsync(HeldAction action, PluginPerson redeemer, Func<string, Task>? progress)
     {
-        hub.Publish(action.Owner, new ProposalRunningWire { ConversationId = action.ConversationId, Handle = action.Handle });
+        hub.Publish(action.Owner, new ConfirmationRunningFrame { ConversationId = action.ConversationId, Handle = action.Handle });
 
         var run = new ChangeRun(
             redeemer, action.Stager, action.ConversationId, action.Handle, fromNotification: false,

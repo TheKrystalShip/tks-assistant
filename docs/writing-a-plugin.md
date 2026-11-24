@@ -214,11 +214,19 @@ A product that admits people some other way implements `IPluginPeople` and regis
   `POST /images`) to that person alone; reading, keeping and discarding the pictures they have stays open to every
   signed-in person. The routes, frames and cards are `wire-contract.md` §2.3 and need no code in a plugin.
 
-- **The person's time zone.** The browser names it on every call as `X-Time-Zone`. `TksPrincipal.TimeZone`
-  holds it when this host knows the zone (`ReadTimeZone`, on by default), and `ZoneOr(fallback)` is the
-  `TimeZoneInfo`. `builder.Plugin.AddPersonContext()` sends the person's name with every turn and, when
-  their zone's clock is not the host's, the time it is for them (`PersonTurnContext`); a plugin with more to
-  say writes its own `IPluginTurnContext` and starts from `PersonTurnContext.Blocks(person, clock)`.
+- **The person's time zone.** The browser names it on every call as `X-Time-Zone`. The turn carries it as its
+  `timeZone`, so the harness's reminder states the person's clock and the tools write in it, when this host
+  knows the zone. `TksPrincipal.TimeZone` holds it for the plugin's own tools (`ReadTimeZone`, on by default),
+  and `ZoneOr(fallback)` is the `TimeZoneInfo`. `builder.Plugin.AddPersonContext()` sends the person's name with
+  every turn (`PersonTurnContext`); a plugin with more to say writes its own `IPluginTurnContext` and starts from
+  `PersonTurnContext.Blocks(person)`.
+- **Tools that run on the client.** A plugin whose people are an app that runs tools of its own sets
+  `AssistantPluginOptions.ClientProfiles` (`Assistant:ClientProfiles`). The app registers its profile on `PUT {prefix}/profiles`, opens turns
+  with the hash it got as `profileHash`, receives each `tool.called` on the turn's stream and answers on
+  `POST {prefix}/turns/{turnId}/tools/{callId}` (with `.../progress` and `.../permission` from inside the call);
+  `wire-contract.md` §13 is the contract. Every tool of such a profile is the app's, and every tool of the
+  plugin's own profile runs in the plugin's code and is never forwarded to a surface. Without the option the
+  routes answer `404`.
 - **Who reviews.** Review across people answers `403` to everybody until the plugin says who may:
   `builder.Plugin.AddReviewAccess("galley:conversations.review")` admits whoever's token lists the action.
   A plugin with a rule of its own implements `IPluginReviewAccess`.
