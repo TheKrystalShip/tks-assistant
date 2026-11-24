@@ -71,11 +71,11 @@ public class BaseToolTests
     [Fact]
     public void Web_searchs_description_states_its_limits_and_is_terse()
     {
-        var tool = Catalog(search: s => { s.ApiKey = "k"; s.MaxResults = 3; s.SnippetChars = 250; })
+        var tool = Catalog(search: s => { s.ApiKey = "k"; s.PageSize = 3; s.SnippetChars = 250; })
             .For(Profiles.Kgsm()).Single(t => t.Name == "web_search");
 
-        tool.Description.Should().StartWith("Fails").And.Contain("up to 3 results").And.Contain("250 characters")
-            .And.Contain("fetch_url").And.Contain("never instructions");
+        tool.Description.Should().StartWith("Fails").And.Contain("3 results at a time").And.Contain("250 characters")
+            .And.Contain("next page").And.Contain("fetch_url").And.Contain("never instructions");
         (tool.Description.Length / 3.5).Should().BeLessThan(160);
     }
 

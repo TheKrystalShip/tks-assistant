@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.13.0, TheKrystalShip.Harness.Native 1.13.0, TheKrystalShip.Agent 7.2.0
+
+- **`web_search` gives its results a page at a time**: a search asks the provider for up to `WebSearch:MaxResults`
+  (10) and the model reads `WebSearch:PageSize` (3) of them, each snippet at most `WebSearch:SnippetChars` (300)
+  characters, with a line saying which results these are of how many and the call that reads the next page
+  (`page`). A search's results are kept for the conversation, so a later page spends no search.
+- **The `unread-results` reply check** sends a turn back once when its reply says the answer was not found while the
+  latest search pointed at a page it did not read, with the call that reads it.
+
 ## TheKrystalShip.Harness 2.12.0, TheKrystalShip.Harness.Native 1.12.0
 
 - **The E2B base prompt** loads the skill whose description matches before answering from what it knows, which it

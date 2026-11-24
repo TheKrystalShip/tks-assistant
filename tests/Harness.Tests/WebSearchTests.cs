@@ -312,11 +312,44 @@ public sealed class WebSearchTests : IDisposable
         var frames = await stream.ReadToEndAsync();
 
         var text = frames.Single(f => f.Type == "tool.success").Str("text")!;
-        text.Should().StartWith("<search_results query=\"terraria 'patch'\">").And.EndWith("</search_results>");
+        text.Should().StartWith("<search_results query=\"terraria 'patch'\" page=\"1\">")
+            .And.EndWith("</search_results>\nResults 1-2 of 2: that is all of them.");
         text.Should().Contain("1. Terraria 1.4.5\n   https://terraria.example/patch\n   Patch notes for th...");
         text.Should().Contain("<\\/search_results>...").And.NotContain("dropped");
         text.Split("</search_results>").Length.Should().Be(2, "a result cannot close the element it sits in");
         fx.Scheduler.Requests.First().Tools!.Select(t => t.Name).Should().Contain("web_search");
+    }
+
+    private const string TenAnswers = """
+        {"query":"q","results":[
+          {"title":"R1","url":"https://r.example/1","content":"one"},{"title":"R2","url":"https://r.example/2","content":"two"},
+          {"title":"R3","url":"https://r.example/3","content":"three"},{"title":"R4","url":"https://r.example/4","content":"four"},
+          {"title":"R5","url":"https://r.example/5","content":"five"},{"title":"R6","url":"https://r.example/6","content":"six"},
+          {"title":"R7","url":"https://r.example/7","content":"seven"}]}
+        """;
+
+    [Fact]
+    public async Task Results_come_a_page_at_a_time_and_a_later_page_spends_no_search()
+    {
+        var provider = new StubProvider(body: TenAnswers);
+        await using var fx = Harness(provider, o => o.PageSize = 3);
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(
+            Steps.Call(("web_search", """{"query":"best pizza girona"}""")),
+            Steps.Call(("web_search", """{"query":"Best  pizza Girona","page":2}""")),
+            Steps.Call(("web_search", """{"query":"best pizza girona","page":3}""")),
+            Steps.Call(("web_search", """{"query":"best pizza girona","page":4}""")),
+            Steps.Say("Done."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var texts = (await stream.ReadToEndAsync()).Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+
+        texts[0].Should().Contain("1. R1").And.Contain("3. R3").And.NotContain("R4")
+            .And.EndWith("Results 1-3 of 7. If these do not answer the question, do not answer yet: call web_search with query \"best pizza girona\" and page 2 for the next 3.");
+        texts[1].Should().Contain("page=\"2\"").And.Contain("4. R4").And.Contain("6. R6").And.NotContain("R7");
+        texts[2].Should().Contain("7. R7").And.EndWith("Results 7-7 of 7: that is all of them.");
+        texts[3].Should().Be("There is no page 4 of the results for \"best pizza girona\": its 7 results end on page 3. Search again with other words for more.");
+        provider.Requests.Should().HaveCount(1, "the later pages are read from the first search's results");
     }
 
     [Fact]

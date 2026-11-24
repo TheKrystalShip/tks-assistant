@@ -12,6 +12,8 @@ using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
+using TheKrystalShip.Agent.Replies;
+
 namespace TheKrystalShip.Harness.Tools;
 
 /// <summary>
@@ -109,7 +111,7 @@ internal sealed class BaseToolHost : IToolDispatcher
                 return await FetchAsync(call.GetString("url"), cancellationToken);
 
             case BaseTools.WebSearch:
-                return await SearchAsync(call.GetString("query"), cancellationToken);
+                return await SearchAsync(call.GetString("query"), call.GetInt("page") ?? 1, cancellationToken);
 
             case BaseTools.AskQuestion:
                 return QuestionTool.Ask(
@@ -133,10 +135,12 @@ internal sealed class BaseToolHost : IToolDispatcher
         }
     }
 
-    private async Task<ToolOutput> SearchAsync(string? query, CancellationToken cancellationToken)
+    private async Task<ToolOutput> SearchAsync(string? query, int page, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(query))
             return ToolOutput.Failure("web_search needs a query: what to search for.");
+        if (page < 1)
+            return ToolOutput.Failure("web_search's page is 1 or more: 1 is the first results, 2 the next.");
 
         query = query.Trim();
         var searched = await _search.SearchAsync(query, _conversationId, cancellationToken);
@@ -150,12 +154,26 @@ internal sealed class BaseToolHost : IToolDispatcher
         if (hits.Count == 0)
             return new ToolOutput($"<search_results query=\"{quoted}\">\nNo results.\n</search_results>", Outcome: "no results");
 
+        var size = _search.PageSize;
+        var pages = (hits.Count + size - 1) / size;
+        if (page > pages)
+            return new ToolOutput(
+                $"There is no page {page} of the results for \"{quoted}\": its {hits.Count} results end on page {pages}. "
+                + "Search again with other words for more.",
+                Outcome: "past the last page");
+
+        var first = (page - 1) * size;
+        var shown = hits.Skip(first).Take(size).ToList();
         var snippetChars = _search.SnippetChars;
-        var body = string.Join("\n\n", hits.Select((hit, i) =>
-            $"{i + 1}. {Inline(hit.Title)}\n   {hit.Url}\n   {Inline(Truncate(hit.Snippet, snippetChars))}"));
+        var body = string.Join("\n\n", shown.Select((hit, i) =>
+            $"{first + i + 1}. {Inline(hit.Title)}\n   {hit.Url}\n   {Inline(Truncate(hit.Snippet, snippetChars))}"));
+        var last = first + shown.Count;
+        var more = page < pages
+            ? $"Results {first + 1}-{last} of {hits.Count}. " + UnreadResults.PointerFor(quoted, page + 1, Math.Min(size, hits.Count - last))
+            : $"Results {first + 1}-{last} of {hits.Count}: that is all of them.";
         return new ToolOutput(
-            $"<search_results query=\"{quoted}\">\n{body}\n</search_results>",
-            Outcome: hits.Count == 1 ? "1 result" : $"{hits.Count} results");
+            $"{UnreadResults.Opening(quoted, page)}\n{body}\n</search_results>\n{more}",
+            Outcome: shown.Count == 1 ? "1 result" : $"{shown.Count} results");
     }
 
     private static string Truncate(string text, int chars) =>

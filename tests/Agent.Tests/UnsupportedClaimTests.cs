@@ -158,7 +158,7 @@ public sealed class UnsupportedClaimTests
         var names = Profile(Titles(), other);
 
         ProfileReplyReview.Checks(names, "x", () => false).Select(c => c.Name)
-            .Should().Equal(ReplyChecks.DeferredLookName, "claim:titles", "claim:servers");
+            .Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName, "claim:titles", "claim:servers");
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class UnsupportedClaimTests
         var plain = TestProfile.Sample(guards: new ProfileGuards { FabricatedFigures = false });
         var withNull = TestProfile.Sample(guards: new ProfileGuards { FabricatedFigures = false, Claims = null });
 
-        ProfileReplyReview.Checks(plain, "x", () => false).Select(c => c.Name).Should().Equal(ReplyChecks.DeferredLookName);
+        ProfileReplyReview.Checks(plain, "x", () => false).Select(c => c.Name).Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName);
         plain.ToJson().Should().NotContain("claims");
         plain.ContentHash().Should().Be(withNull.ContentHash());
     }

@@ -88,6 +88,8 @@ public static class ReplyChecks
 
     public const string DeferredOfferName = "deferred-offer";
 
+    public const string UnreadResultsName = "unread-results";
+
     /// <summary>
     /// A reply that offers an action instead of calling the tool for it (<see cref="DeferredOffer"/>), on
     /// a turn that has run nothing. Once the turn has acted, an offer of the next step is left
@@ -98,6 +100,16 @@ public static class ReplyChecks
     public static ReplyCheck DeferredOffer(DeferredOffer offer, Func<bool> turnActed) => new(DeferredOfferName, reply =>
         !turnActed() && offer.In(reply) is { } offered
             ? new ReplyFault(Replies.DeferredOffer.NudgeFor(offered), Replies.DeferredOffer.RetryNotice, "", offered)
+            : null);
+
+    /// <summary>
+    /// A reply that says the answer was not found while the turn's latest search pointed at a page it did not read
+    /// (<see cref="UnreadResults"/>). Sent back once: the page is one call away. Reads <see cref="MeasuredValues"/>,
+    /// so the turn must be open.
+    /// </summary>
+    public static ReplyCheck UnreadResults() => new(UnreadResultsName, reply =>
+        Replies.UnreadResults.In(reply, MeasuredValues.ByTools) is { } unread
+            ? new ReplyFault(Replies.UnreadResults.NudgeFor(unread), Replies.UnreadResults.RetryNotice, "", $"{unread.Query} page {unread.Page}")
             : null);
 
     /// <summary>

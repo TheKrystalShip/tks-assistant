@@ -110,7 +110,7 @@ public sealed class ClaimPhraseTests
         });
 
         ProfileReplyReview.Checks(profile, "x", () => false).Select(c => c.Name)
-            .Should().Equal(ReplyChecks.DeferredLookName, ReplyChecks.UnbackedActionName);
+            .Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName, ReplyChecks.UnbackedActionName);
     }
 
     // ---- registration -------------------------------------------------------------------------

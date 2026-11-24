@@ -337,6 +337,9 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
   The shapes a claim takes are the library's; the verbs are the host's (`ActionClaimWords`), because a
   game server is stopped and a film is paused, and one list covering both would flag honest replies
   in each.
+- **`UnreadResults`** — a reply that says the answer was not found while the turn's latest web search
+  pointed at a page of results it did not read. Sent back once with the call that reads it; never corrected.
+  The search's page opening and its pointer to the next page are worded there, beside the check.
 - **`DeferredLook`** — a reply that stops on a promise or an offer to look something up, when the
   assistant has the tools to look. Sent back up to twice to make the calls; never corrected.
 - **`DeferredOffer`** — a reply that offers an action instead of calling the tool for it, on a turn that
@@ -344,7 +347,7 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
   person's approval asks them), drop the offer, or ask.
 
 `ReplyGuard.Review` gives each check one second attempt, taking the rejected reply back, and then a
-correction appended to the reply (none for the two deferred checks, whose second reply stands), asking
+correction appended to the reply (none for the deferred checks and the unread results, whose second reply stands), asking
 them in order so a check about whether the work was done precedes one about how it was described.
 
 ```csharp

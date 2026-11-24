@@ -29,6 +29,8 @@ internal sealed class WebSearchClient : IDisposable
     private readonly ILogger<WebSearchClient> _logger;
     private readonly HttpClient _http;
     private readonly WebSearchRecordings _recordings;
+    private readonly Lock _gate = new();
+    private readonly List<(string Key, IReadOnlyList<SearchHit> Hits)> _kept = [];
 
     public WebSearchClient(IOptions<WebSearchOptions> options, WebSearchBudget budget, ILogger<WebSearchClient> logger)
         : this(options, budget, logger, new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
@@ -57,11 +59,46 @@ internal sealed class WebSearchClient : IDisposable
     /// <summary>The most characters of a snippet the model is given.</summary>
     public int SnippetChars => _options.SnippetChars;
 
+    /// <summary>How many results the model is given at a time.</summary>
+    public int PageSize => Math.Max(1, _options.PageSize);
+
+    /// <summary>How many searches are kept for their later pages, the newest first.</summary>
+    public const int KeptSearches = 64;
+
     /// <summary>The failure that says the day's budget is spent, as opposed to a fault of the search.</summary>
     public const string BudgetSpent = "the daily search limit is spent";
 
+    /// <summary>
+    /// The results of <paramref name="query"/> in <paramref name="conversationId"/>: those of the same search kept from
+    /// earlier in the conversation, so a later page spends no search, or a new search's.
+    /// </summary>
     /// <param name="conversationId">The conversation the search is for; a suite's is answered from recordings.</param>
     public async Task<Result<IReadOnlyList<SearchHit>>> SearchAsync(
+        string query, string conversationId, CancellationToken cancellationToken)
+    {
+        var key = conversationId + "\n" + string.Join(' ', query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+        lock (_gate)
+        {
+            if (_kept.FirstOrDefault(k => k.Key == key) is { Hits: not null } kept)
+                return Result.Success(kept.Hits);
+        }
+
+        var searched = await FetchAsync(query, conversationId, cancellationToken);
+        if (searched.IsSuccess)
+        {
+            lock (_gate)
+            {
+                _kept.RemoveAll(k => k.Key == key);
+                _kept.Insert(0, (key, searched.Value!));
+                if (_kept.Count > KeptSearches)
+                    _kept.RemoveRange(KeptSearches, _kept.Count - KeptSearches);
+            }
+        }
+
+        return searched;
+    }
+
+    private async Task<Result<IReadOnlyList<SearchHit>>> FetchAsync(
         string query, string conversationId, CancellationToken cancellationToken)
     {
         if (_recordings.Covers(conversationId))

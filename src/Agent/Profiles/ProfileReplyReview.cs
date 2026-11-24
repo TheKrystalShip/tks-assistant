@@ -77,6 +77,7 @@ public static class ProfileReplyReview
         var checks = new List<ReplyCheck>();
 
         // Whether the work was done comes before how it was described.
+        checks.Add(ReplyChecks.UnreadResults());
         if (profile.Tools.Count > 0)
             checks.Add(ReplyChecks.DeferredLook());
 

@@ -17,11 +17,17 @@ public sealed class WebSearchOptions
     /// </summary>
     public int MaxCallsPerDay { get; set; } = 200;
 
-    /// <summary>The most results one search returns.</summary>
-    public int MaxResults { get; set; } = 4;
+    /// <summary>
+    /// The most results one search asks the provider for. They are kept for the conversation and given to the model
+    /// a page at a time (<see cref="PageSize"/>): a later page is read from what was kept, with no new search.
+    /// </summary>
+    public int MaxResults { get; set; } = 10;
+
+    /// <summary>How many results the model is given at a time.</summary>
+    public int PageSize { get; set; } = 3;
 
     /// <summary>The most characters of each result's snippet the model is given.</summary>
-    public int SnippetChars { get; set; } = 400;
+    public int SnippetChars { get; set; } = 300;
 
     /// <summary><c>basic</c> costs one provider credit a search, <c>advanced</c> two.</summary>
     public string SearchDepth { get; set; } = "basic";
