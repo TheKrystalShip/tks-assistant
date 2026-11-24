@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 2.12.0, TheKrystalShip.Harness.Native 1.12.0
+
+- **The E2B base prompt** loads the skill whose description matches before answering from what it knows, which it
+  does only when no tool or skill fits; says the person block holds what is known of the person and is true;
+  never saves the time, the reminder or a tool's result; and calls the tool in the response that says it will.
+
 ## TheKrystalShip.Harness 2.11.0, TheKrystalShip.Harness.Native 1.11.0, TheKrystalShip.Agent 7.1.0
 
 - **A skill's result names the tools it brings** ("You can call these tools now: ...") and repeats none of their
