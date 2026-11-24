@@ -189,7 +189,10 @@ public sealed class LiteRtLmClient(
         if (!string.IsNullOrEmpty(chunk.Text))
             answer.Text.Append(chunk.Text);
 
-        return string.IsNullOrEmpty(chunk.Text) && calls is null ? null : new LlmStreamChunk(chunk.Text, calls, false);
+        var thought = string.IsNullOrEmpty(chunk.Thinking) ? null : chunk.Thinking;
+        return string.IsNullOrEmpty(chunk.Text) && calls is null && thought is null
+            ? null
+            : new LlmStreamChunk(string.IsNullOrEmpty(chunk.Text) ? null : chunk.Text, calls, false, ThinkingDelta: thought);
     }
 
     // The message to send: the request's new message when the open conversation holds everything before it, otherwise

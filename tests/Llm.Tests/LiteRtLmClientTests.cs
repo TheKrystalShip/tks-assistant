@@ -71,6 +71,24 @@ public sealed class LiteRtLmClientTests
     }
 
     [Fact]
+    public async Task TheReasoning_StreamsApartFromTheText()
+    {
+        var engine = new ScriptedEngine(new Answer([new(Thinking: "15 minutes before 09:00 is 08:45."), new(Text: "08:45."), Answer.Finished]));
+        var client = Client(engine);
+
+        var thought = "";
+        var text = "";
+        await foreach (var chunk in client.ChatStreamAsync([LlmMessage.System("S"), LlmMessage.User("when?")], [Timer]))
+        {
+            thought += chunk.ThinkingDelta;
+            text += chunk.ContentDelta;
+        }
+
+        thought.Should().Be("15 minutes before 09:00 is 08:45.");
+        text.Should().Be("08:45.");
+    }
+
+    [Fact]
     public async Task ACallsResults_GoToTheOpenConversation_AsOneMessage()
     {
         var engine = new ScriptedEngine(
@@ -428,7 +446,7 @@ public sealed class LiteRtLmClientTests
 
         public static Answer Failed(string message) => new([new(Failure: LiteRtLmChunk.EngineFailed, Message: message)]);
 
-        private static LiteRtLmChunk Finished => new(Done: true, PromptTokens: 120, ResponseTokens: 4);
+        public static LiteRtLmChunk Finished => new(Done: true, PromptTokens: 120, ResponseTokens: 4);
     }
 
     private sealed class ScriptedEngine(params Answer[] answers) : ILiteRtLmEngine

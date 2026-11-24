@@ -63,7 +63,11 @@ public sealed record LiteRtLmToolCall(string Name, string ArgumentsJson);
 /// <summary>What a tool answered, as the model reads it. Text that is a JSON object is the engine's structured response.</summary>
 public sealed record LiteRtLmToolResponse(string Name, string Content);
 
-/// <summary>A piece of the model's answer. The last one is <see cref="Done"/> or carries a <see cref="Failure"/>.</summary>
+/// <summary>
+/// A piece of the model's answer. The last one is <see cref="Done"/> or carries a <see cref="Failure"/>.
+/// <see cref="Thinking"/> is a piece of the reasoning the model writes before its answer when the host opened
+/// the conversation with thinking on, apart from <see cref="Text"/>.
+/// </summary>
 public sealed record LiteRtLmChunk(
     string? Text = null,
     IReadOnlyList<LiteRtLmToolCall>? ToolCalls = null,
@@ -71,7 +75,8 @@ public sealed record LiteRtLmChunk(
     int PromptTokens = 0,
     int ResponseTokens = 0,
     string? Failure = null,
-    string? Message = null)
+    string? Message = null,
+    string? Thinking = null)
 {
     /// <summary>The engine could not parse a tool call the model wrote; its answer ends there.</summary>
     public const string UnreadableToolCall = "unreadable_tool_call";

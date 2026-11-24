@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.3.0, TheKrystalShip.Harness.Native 2.3.0, TheKrystalShip.Llm 10.2.0
+
+- **A LiteRT-LM engine streams the model's reasoning**: a chunk's `thinking` is a piece of what the model reasons
+  before its answer when the host opened the conversation thinking, apart from `text`, and the turn streams it as
+  `thinking.delta`.
+
 ## TheKrystalShip.Harness 3.2.0, TheKrystalShip.Harness.Native 2.2.0, TheKrystalShip.Agent 8.1.0, TheKrystalShip.Llm 10.1.0
 
 - **A repeat costs no step**: `ToolOutput.Repeat` marks a call the tool did nothing for because the conversation

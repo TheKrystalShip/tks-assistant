@@ -84,6 +84,8 @@ typedef struct {
 ```
 
 `send` returns once the host has given every chunk of the answer to `tks_harness_engine_chunk` under the send's
-id: text as it is written, the tool calls made, and last a chunk that is `done` with the prompt and response
-token counts, or that names a `failure` (`unreadable_tool_call`, `engine_failed`). The harness calls the engine
+id: text as it is written, the reasoning as it is written when the host opened the conversation thinking
+(`thinking`, apart from `text`; the turn streams it as `thinking.delta`), the tool calls made, and last a chunk
+that is `done` with the prompt and response token counts, or that names a `failure` (`unreadable_tool_call`,
+`engine_failed`). The harness calls the engine
 on its own threads, one request at a time.
