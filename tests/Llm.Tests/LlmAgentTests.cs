@@ -309,6 +309,32 @@ public class LlmAgentTests
         result.Value!.Text.Should().Be(new LlmAgentOptions().MaxStepsReply);
     }
 
+    [Fact]
+    public async Task RoundsOfRepeats_SpendNoStep_TwiceATurnAtMost()
+    {
+        // Each call and answer differs, so the loop guard sees nothing repeated.
+        var n = 0;
+        ScriptLlmAlways(() => Tools(new LlmToolCall(new Tool(ToolA), ToolArguments.Of(("instance_name", $"x{n++}")))));
+        var agent = CreateAgent();
+        _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(_ => new ToolOutput($"Again {n}.", Repeat: true));
+
+        await agent.RunAsync(Turn() with { Steps = 4 });
+
+        // Three rounds the limit allows, and two more that cost nothing.
+        await _dispatcher.Received(5).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RoundsOfWork_SpendTheirSteps()
+    {
+        var n = 0;
+        ScriptLlmAlways(() => Tools(new LlmToolCall(new Tool(ToolA), ToolArguments.Of(("instance_name", $"x{n++}")))));
+
+        await CreateAgent().RunAsync(Turn() with { Steps = 4 });
+
+        await _dispatcher.Received(3).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

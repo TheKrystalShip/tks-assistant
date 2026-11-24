@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.2.0, TheKrystalShip.Harness.Native 2.2.0, TheKrystalShip.Agent 8.1.0, TheKrystalShip.Llm 10.1.0
+
+- **A repeat costs no step**: `ToolOutput.Repeat` marks a call the tool did nothing for because the conversation
+  already holds it, and a round of nothing but repeats is not counted against a turn's step limit, twice a turn at
+  most. `use_skill` of a skill already loaded is one.
+
 ## TheKrystalShip.Harness 3.1.0, TheKrystalShip.Harness.Native 2.1.0
 
 - **`<memory>` comes before `<person>`**, so what the person set stands nearest the request, and both blocks say it

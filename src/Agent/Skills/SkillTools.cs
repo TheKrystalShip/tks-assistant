@@ -24,6 +24,10 @@ namespace TheKrystalShip.Agent.Skills;
 /// far and the history (<see cref="LoadedIn"/>) contain. A skill whose body changed since it was
 /// loaded renders differently and loads again. Build one instance per turn.
 /// </para>
+/// <para>
+/// <b>A repeat costs no step.</b> The stub is marked <see cref="ToolOutput.Repeat"/>, so a round of nothing
+/// else is not counted against the turn's step limit.
+/// </para>
 /// </remarks>
 public sealed class SkillTools : IToolDispatcher
 {
@@ -154,9 +158,11 @@ public sealed class SkillTools : IToolDispatcher
         lock (_lock)
         {
             if (!_held.Add(text))
-                return string.IsNullOrEmpty(file)
-                    ? $"Skill '{skill.Name}' is already loaded above; its instructions are earlier in this conversation."
-                    : $"File '{file}' of skill '{skill.Name}' is already loaded above; it is earlier in this conversation.";
+                return new ToolOutput(
+                    string.IsNullOrEmpty(file)
+                        ? $"Skill '{skill.Name}' is already loaded above; its instructions are earlier in this conversation."
+                        : $"File '{file}' of skill '{skill.Name}' is already loaded above; it is earlier in this conversation.",
+                    Repeat: true);
         }
 
         if (!string.IsNullOrEmpty(file) || _attach?.Invoke(skill) is not { Length: > 0 } attached)

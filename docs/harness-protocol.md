@@ -736,7 +736,9 @@ the turn.
 - **The step limit.** A profile's `steps` caps the requests of a turn. The last one keeps the tools, is sent
   with `tool_choice: none` and ends on `LlmAgent:MaxStepsNote`; its text is the reply, or
   `LlmAgent:MaxStepsReply` when it writes none, recorded as `capHit`. With `budgetWarningRatio`, the newest
-  tool result at that share of the steps ends with `LlmAgent:BudgetWarningNote`, once a turn.
+  tool result at that share of the steps ends with `LlmAgent:BudgetWarningNote`, once a turn. A round whose every
+  call repeated one the conversation already holds, which the tool answered without doing anything (`use_skill` of
+  a skill already loaded), is not counted, twice a turn at most.
 - **A step cut off at its token limit.** A step that stops on `finish_reason: length` stands as written and
   is followed by `LlmAgent:OutputLimitNote`; the reply is the text of every such step and the one that
   finished. A third in a row fails the turn (`LlmAgent:OutputLimitContinuations`, 2).

@@ -138,6 +138,7 @@ public class LlmAgent : ILlmAgent
         var replyRetries = 0;
         var emptyAsked = false;
         var budgetWarned = false;
+        var freeRounds = 0;
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
@@ -347,6 +348,13 @@ public class LlmAgent : ILlmAgent
                     var shown = outputs.Where(o => o.Images is { Count: > 0 }).SelectMany(o => o.Images!).ToList();
                     if (shown.Count > 0)
                         working.Add(LlmMessage.User(ToolImagesNote, shown));
+
+                    // A round of nothing but repeats the tools did nothing for spends no step, a few times a turn.
+                    if (turn.Steps is not null && outputs.All(o => o.Repeat) && freeRounds < MaxFreeRounds)
+                    {
+                        freeRounds++;
+                        iteration--;
+                    }
 
                     // A round whose every result says the turn is over, or one that holds a result that
                     // hands the turn to the person, ends it here: the tools' results
@@ -861,7 +869,8 @@ public class LlmAgent : ILlmAgent
                 output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
-                Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission);
+                Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission,
+                Repeat: output.Repeat);
         }));
     }
 
@@ -995,7 +1004,11 @@ public class LlmAgent : ILlmAgent
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
-        ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null);
+        ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
+        bool Repeat = false);
+
+    /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
+    private const int MaxFreeRounds = 2;
 
     /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
     private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)

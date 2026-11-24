@@ -77,6 +77,19 @@ public sealed class SkillFilesAndToolsTests
     // ---- tools that come with a skill ---------------------------------------------------------
 
     [Fact]
+    public async Task ASkillLoadedAgain_IsARepeat()
+    {
+        var skill = TestProfile.Skill("secretary", "Read the calendar.") with { AllowedTools = ["list_day", "find_event"] };
+        var tools = new SkillTools([skill]);
+
+        (await Run(tools, Use("secretary"))).Repeat.Should().BeFalse();
+        var again = await Run(tools, Use("secretary"));
+
+        again.Repeat.Should().BeTrue();
+        again.Summary.Should().Contain("already loaded");
+    }
+
+    [Fact]
     public async Task ASkillsAttachment_FollowsItsInstructionsInsideASkillToolsBlock()
     {
         var skill = Guide() with { AllowedTools = ["restore_backup"] };
