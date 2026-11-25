@@ -20,6 +20,7 @@ using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Status;
+using TheKrystalShip.Harness.Sync;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
@@ -98,6 +99,7 @@ internal static class HarnessEndpoints
         routes.MapReview();
         routes.MapMemory();
         routes.MapPerson();
+        routes.MapSync();
         routes.MapCommands();
         routes.MapStatus();
         routes.MapSpeech();

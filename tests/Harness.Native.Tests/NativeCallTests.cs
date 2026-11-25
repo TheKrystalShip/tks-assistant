@@ -321,6 +321,38 @@ public sealed class NativeCallTests : IDisposable
             .Error.Should().BeNull("hiding what is hidden is the state asked for");
     }
 
+    [Fact]
+    public async Task TheSyncCalls_ReadTheStoresAfterACursor_AndWritingWhatIsHeldAddsNothing()
+    {
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+        await CallAsync("memories.write", new WriteMemoryCall(Plugin, "owner", "colour", new MemoryWrite { Summary = "Likes green." }), NativeJsonContext.Default.WriteMemoryCall);
+        var pull = new SyncPullCall(Plugin, "owner", 0, 100);
+
+        var conversations = Read(await CallAsync("sync.conversations.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncConversationsReply);
+        var memory = Read(await CallAsync("sync.memory.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncKeyedReply);
+        var profile = Read(await CallAsync("sync.profile.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncKeyedReply);
+        var approvals = Read(await CallAsync("sync.approvals.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncApprovalsReply);
+
+        conversations.Page!.Entries.Select(e => e.Kind).Should().Contain(["moved", "turn"]);
+        conversations.Page.Entries.Should().OnlyContain(e => e.Conversation == "c1");
+        memory.Page!.Entries.Should().ContainSingle().Which.Key.Should().Be("colour");
+        profile.Page!.Entries.Should().BeEmpty();
+        approvals.Page!.Entries.Should().BeEmpty();
+
+        var pushed = Read(
+            await CallAsync("sync.conversations.push", new SyncPushConversationsCall(Plugin, "owner",
+                new ConversationSyncPush { Entries = conversations.Page.Entries, Attachments = conversations.Page.Attachments }), NativeJsonContext.Default.SyncPushConversationsCall),
+            NativeJsonContext.Default.SyncWriteReply);
+        pushed.Result!.Added.Should().Be(0);
+        pushed.Result.Held.Should().Be(conversations.Page.Entries.Count);
+        Read(
+            await CallAsync("sync.memory.push", new SyncPushKeyedCall(Plugin, "owner", new KeyedSyncPush { Entries = memory.Page.Entries }), NativeJsonContext.Default.SyncPushKeyedCall),
+            NativeJsonContext.Default.SyncWriteReply).Result!.Held.Should().Be(1);
+
+        Read(await CallAsync("sync.memory.pull", pull with { After = -1 }, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncKeyedReply)
+            .Error!.Error.Should().Be(HarnessErrors.BadRequest);
+    }
+
     private sealed class ScriptedEngine : ILiteRtLmEngine
     {
         public Queue<LiteRtLmChunk[]> Answers { get; } = new();

@@ -69,7 +69,11 @@ public sealed class SqliteMemoryStore : IMemoryStore
     {
         using var connection = Open();
         StoreSchema.Ensure(connection, _databasePath);
+        CreateTables(connection);
+    }
 
+    internal static void CreateTables(SqliteConnection connection)
+    {
         using var cmd = connection.CreateCommand();
         // WAL is very likely already set by whichever store opened this file first; setting it again is
         // idempotent and keeps this store standing alone (a host may compose it without the other).
@@ -89,20 +93,25 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 ON memory_entries (person, memory_key, id);
             """;
         cmd.ExecuteNonQuery();
+        SyncHashes.CreateTable(connection);
     }
 
     /// <summary>
-    /// The row that stands for each of a person's keys: the newest entry per key, whatever its kind
-    /// and whichever plugin wrote it. A tombstone winning is how a forgotten memory disappears
+    /// The row that stands for each of a person's keys: the newest entry per key by the writer's clock
+    /// (<c>created_at</c>, then the entry's hash, the same winner on every side that holds both), whatever its
+    /// kind and whichever plugin wrote it. A tombstone winning is how a forgotten memory disappears
     /// without anything being removed, and a write winning over a tombstone is how re-remembering
     /// works — one ordering, both behaviours. Expects a <c>$person</c> parameter.
     /// </summary>
     private const string StandingSql =
         """
-        SELECT memory_key, kind, created_at, payload, plugin,
-               ROW_NUMBER() OVER (PARTITION BY memory_key ORDER BY id DESC) AS rn
-        FROM memory_entries
-        WHERE person = $person
+        SELECT m.memory_key, m.kind, m.created_at, m.payload, m.plugin,
+               ROW_NUMBER() OVER (
+                   PARTITION BY m.memory_key
+                   ORDER BY m.created_at DESC, COALESCE(h.hash, '') DESC, m.id DESC) AS rn
+        FROM memory_entries m
+        LEFT JOIN sync_hashes h ON h.store = 'memory' AND h.row_id = m.id
+        WHERE m.person = $person
         """;
 
     // The store's work is synchronous, so a call completes before it returns. A failure is carried on
@@ -176,9 +185,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
         // does. Reading only the newest is why forgetting never has to find the writes it hides.
         cmd.CommandText =
             """
-            SELECT kind, created_at, payload, plugin FROM memory_entries
-            WHERE person = $person AND memory_key = $key
-            ORDER BY id DESC LIMIT 1;
+            SELECT m.kind, m.created_at, m.payload, m.plugin FROM memory_entries m
+            LEFT JOIN sync_hashes h ON h.store = 'memory' AND h.row_id = m.id
+            WHERE m.person = $person AND m.memory_key = $key
+            ORDER BY m.created_at DESC, COALESCE(h.hash, '') DESC, m.id DESC LIMIT 1;
             """;
         cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$key", key);
@@ -283,14 +293,17 @@ public sealed class SqliteMemoryStore : IMemoryStore
             """
             INSERT INTO memory_entries (person, plugin, memory_key, kind, created_at, payload)
             VALUES ($person, $plugin, $key, $kind, $createdAt, $payload);
+            SELECT last_insert_rowid();
             """;
         cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$kind", kind);
-        cmd.Parameters.AddWithValue("$createdAt", createdAt.ToString("O"));
+        var at = createdAt.ToUniversalTime().ToString("O");
+        cmd.Parameters.AddWithValue("$createdAt", at);
         cmd.Parameters.AddWithValue("$payload", payload);
-        cmd.ExecuteNonQuery();
+        var id = Convert.ToInt64(cmd.ExecuteScalar());
+        SyncHashes.RecordWritten(connection, SyncHash.MemoryTag, id, () => SyncHash.Memory(plugin, key, kind, at, payload));
     }
 
     private SqliteConnection Open()

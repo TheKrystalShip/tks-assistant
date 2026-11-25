@@ -77,6 +77,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(),
             sp.GetRequiredService<IApprovalStore>(),
             sp.GetRequiredService<IPersonStore>(),
+            sp.GetRequiredService<ISyncStore>(),
             sp.GetRequiredService<PersonKnowledge>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.PersonOptions>>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),

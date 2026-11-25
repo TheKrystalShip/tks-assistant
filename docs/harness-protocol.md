@@ -129,6 +129,8 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `GET /people/{subject}/profile` | what the assistant knows about a person, as the calling plugin reads it (§10.1) |
 | `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
 | `DELETE /people/{subject}/profile/{key}` | clear a field; `204` |
+| `GET /people/{subject}/sync/{store}?after=<row>&limit=<n>` | what the harness holds of one store after a cursor; `store` is `conversations`, `memory`, `profile` or `approvals` (§10.2) |
+| `POST /people/{subject}/sync/{store}` | write the entries of that store the harness lacks (§10.2) |
 | `GET /commands` | the commands the harness answers to (§11) |
 | `POST /commands/{name}` | run a command |
 | `GET /speech` | what speech can do now: hear, speak, scan (§12) |
@@ -148,7 +150,7 @@ reads the person from its path alone, so nothing a caller writes in a body or a 
 one. The marked routes are the conversations (list, start, read, hide, branches, feedback, compact), the
 attachments (upload, read, limits), the pictures (presets, submit, withdraw, list, read, keep, discard), the memories (list, write, forget, limits), the
 person's profile (read, set, clear), the
-permissions (list, remove an approval) and `GET /commands`; the change record, the held changes, the answer
+permissions (list, remove an approval), the sync routes (§10.2; capability `sync`) and `GET /commands`; the change record, the held changes, the answer
 to an ask, the person's event stream and turns, review, the profile, turns and tool routes, speech and
 `POST /commands/{name}` are the plugin's and are not marked. A plugin that does real work on a route (the
 turn, an answer, a change, feedback, compaction, uploads, commands, speech, review) serves it itself, and the
@@ -1138,6 +1140,72 @@ The fields are those of the calling plugin's most recently used profile. `Person
 writtenAt, plugin }`, `value` for a field of one value and `entries` for a list; a list written empty is cleared.
 A key the plugin does not read is `404 not-found`; a value in the wrong form is `400 bad-request` naming the
 form.
+
+### 10.2 · Syncing the stores with another harness
+
+A person's second harness (a phone's, running the same harness on the same schema) holds the same conversations,
+memory, profile and approvals as this one by exchanging the entries each lacks. Every store is a log of entries that
+never change once written, so the exchange is a copy: nothing is rewritten, a copied entry is read as one the
+receiving harness wrote, and a write of entries already held changes nothing.
+
+| Route | Body → answer |
+|---|---|
+| `GET /people/{subject}/sync/conversations?after=&limit=` | → `ConversationSyncPage`: `entries`, `attachments`, `next`, `more` |
+| `POST /people/{subject}/sync/conversations` | `{ entries, attachments }` → `SyncWriteResult` |
+| `GET /people/{subject}/sync/memory?after=&limit=` and `/sync/profile` | → `KeyedSyncPage`: `entries`, `next`, `more` |
+| `POST /people/{subject}/sync/memory` and `/sync/profile` | `{ entries }` → `SyncWriteResult` |
+| `GET /people/{subject}/sync/approvals?after=&limit=` | → `ApprovalSyncPage`: `entries`, `next`, `more` |
+| `POST /people/{subject}/sync/approvals` | `{ entries }` → `SyncWriteResult` |
+
+- **A read** answers the entries after the cursor `after` (a row id of the answering harness, `0` for the start),
+  oldest first, at most `limit` (at most 1000, 200 when absent) and at most a few megabytes of payload and
+  attachment bytes, at least one. `next` is the cursor to ask after for the next page, the last row the page scanned
+  (a row the filters leave out is scanned), and `more` says whether rows remain. The harness keeps no state per
+  caller: the caller keeps, per store and per harness it syncs with, the last `next` it has written, and asks after
+  it. A negative cursor is `400 bad-request`.
+- **An entry has no person.** `conversation` is the plugin's own conversation id, without the person's scope the
+  harness files it under; the person is the subject of the route on both reads and writes, and each side files the
+  entries under its own person for that subject. A turn record's own `conversationId` and a branch's `parent` are
+  rewritten at the boundary the same way.
+- **An entry's name is its hash.** `hash` is the SHA-256 of the entry's tag and columns, each column a 4-byte
+  big-endian length and its UTF-8 bytes, an absent column the length `0xFFFFFFFF`, written as 64 lowercase hex
+  characters. The columns, in order: a conversation entry's tag `conversation`, plugin, conversation id, kind,
+  `createdAt`, payload and the hash of the entry it replays from (absent when it has none); a memory entry's tag
+  `memory`, plugin, key, kind, `createdAt` and payload; a profile entry's tag `profile`, plugin, section (`fact`),
+  key, kind, `createdAt` and payload; an approval entry's tag `approval`, plugin, permission, pattern, kind and
+  `createdAt`; an attachment's tag `attachment`, plugin and id. The row id, the person and an approval's title are
+  not in the hash. The hash is the same on every side that holds the entry, and a write whose columns do not
+  hash to the `hash` it names is not written (`invalid`).
+- **A reference to another entry travels as that entry's hash.** A checkpoint's `replayFrom`, a verdict's `turn`
+  and a branch's `through` (in the payload, which carries them as hashes in place of the row ids the harness stores)
+  name entries earlier in the order, so a page and the pages before it hold what an entry names. A write resolves
+  each to its own row id. An entry whose reference is not held is not written and its hash is in `missing`; the
+  caller sends it again after the entry it names.
+- **`createdAt` is the writer's clock**, the ISO 8601 text as stored, in UTC with seven fractional digits. The
+  standing entry of a key (a memory's, a profile field's, an approval's) is the one with the newest `createdAt`,
+  and of two written at the same instant the one with the greater hash, the same winner on every side; the
+  log's row order, which is the order entries were written or received in, decides nothing. A harness whose clock
+  is far off can write an entry that wins.
+- **What syncs.** Conversations and their attachments are the calling plugin's, and the attachments are those
+  claimed by the turns the page's entries record, with their bytes (`id`, `kind`, `name`, `mimeType`, `size`,
+  `createdAt`, `bytes` in base64), so a page holds what its turns replay. Memory is every line of the person,
+  whichever plugin wrote it. The profile is the base fields that are not `deviceOnly` and the calling plugin's own
+  fields (`{plugin}.{key}`); a `deviceOnly` field and another plugin's own field are neither read nor written, and a
+  write of one counts in `rejected`. Approvals are the calling plugin's, granted and removed.
+- **A conversation with no `moved` is stamped** with one naming the answering harness before a read of
+  conversations, so the receiving side reads the conversation as the answering side's and not its own (§9.6).
+  A sync write is not a turn: it is accepted whatever a conversation's home.
+- **A write** takes the entries in the order they were read and writes those not held, each once; `SyncWriteResult`
+  is `{ added, held, rejected, missing, invalid }`. Held entries (by hash, within the person) are left as they are,
+  so a resend after a drop changes nothing. The write is one transaction.
+- **The hashes are kept** in a table of their own beside the stores (`sync_hashes`: store, row id, hash), filled as
+  an entry is written and when one written before the table was read. A hash is a function of the entry's
+  columns, so the table is an index: it holds nothing the stores do not, and a missing row is worked out again.
+- **A plugin relays the sync routes** at `/sync/{store}` for the person signed in, and only a plugin that takes
+  client-registered profiles does (capability `sync`); no other plugin's person reaches them.
+
+Both transports take the same calls: the native interface's `sync.{store}.pull` and `sync.{store}.push`
+(`docs/native-interface.md`) are the `GET` and `POST` routes.
 
 ## 11 · Commands
 

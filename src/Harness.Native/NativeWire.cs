@@ -105,6 +105,23 @@ public sealed record MoveReply(ConversationInfo? Conversation, HarnessError? Err
 
 public sealed record HideCall(string Plugin, string Subject, string ConversationId);
 
+/// <summary>The cursor and page size of a sync read; <paramref name="Plugin"/> is the plugin the entries are of.</summary>
+public sealed record SyncPullCall(string Plugin, string Subject, long After, int? Limit);
+
+public sealed record SyncConversationsReply(ConversationSyncPage? Page, HarnessError? Error);
+
+public sealed record SyncKeyedReply(KeyedSyncPage? Page, HarnessError? Error);
+
+public sealed record SyncApprovalsReply(ApprovalSyncPage? Page, HarnessError? Error);
+
+public sealed record SyncPushConversationsCall(string Plugin, string Subject, ConversationSyncPush Push);
+
+public sealed record SyncPushKeyedCall(string Plugin, string Subject, KeyedSyncPush Push);
+
+public sealed record SyncPushApprovalsCall(string Plugin, string Subject, ApprovalSyncPush Push);
+
+public sealed record SyncWriteReply(SyncWriteResult? Result, HarnessError? Error);
+
 /// <summary>The reply of a method that answers nothing but whether it was refused.</summary>
 public sealed record DoneReply(HarnessError? Error);
 
@@ -151,5 +168,13 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(MoveCall))]
 [JsonSerializable(typeof(MoveReply))]
 [JsonSerializable(typeof(HideCall))]
+[JsonSerializable(typeof(SyncPullCall))]
+[JsonSerializable(typeof(SyncConversationsReply))]
+[JsonSerializable(typeof(SyncKeyedReply))]
+[JsonSerializable(typeof(SyncApprovalsReply))]
+[JsonSerializable(typeof(SyncPushConversationsCall))]
+[JsonSerializable(typeof(SyncPushKeyedCall))]
+[JsonSerializable(typeof(SyncPushApprovalsCall))]
+[JsonSerializable(typeof(SyncWriteReply))]
 [JsonSerializable(typeof(DoneReply))]
 internal sealed partial class NativeJsonContext : JsonSerializerContext;

@@ -103,6 +103,9 @@ internal sealed class AssistantRelay(
     /// <summary>The largest body a relayed route takes; the harness's own routes of this kind take small JSON.</summary>
     private const int MaxPassedBodyBytes = 1024 * 1024;
 
+    /// <summary>The largest body a relayed sync write takes: a page of entries with the attachments their turns name.</summary>
+    private const int MaxSyncBodyBytes = 64 * 1024 * 1024;
+
     private static void Route(RouteGroupBuilder group, string method, string pattern, RequestDelegate handler) =>
         group.MapMethods(pattern, [method], handler);
 
@@ -152,7 +155,10 @@ internal sealed class AssistantRelay(
         byte[]? body = null;
         if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsDelete(http.Request.Method))
         {
-            body = await ReadBoundedAsync(http, MaxPassedBodyBytes);
+            var syncs = match.Capability == HarnessCapabilities.Sync;
+            if (syncs && http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+                bodyLimit.MaxRequestBodySize = MaxSyncBodyBytes;
+            body = await ReadBoundedAsync(http, syncs ? MaxSyncBodyBytes : MaxPassedBodyBytes);
             if (body is null)
             {
                 await Refusals.WriteAsync(

@@ -3,6 +3,34 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.8.0, TheKrystalShip.Harness.Native 2.8.0, TheKrystalShip.Llm 10.6.0, TheKrystalShip.Agent.Contracts 3.4.0
+
+- **The sync of two harnesses' stores** (`docs/harness-protocol.md` §10.2): `GET` and `POST
+  /people/{subject}/sync/{store}` for `conversations`, `memory`, `profile` and `approvals`, and `sync.{store}.pull` and
+  `.push` natively. A read answers the entries after a cursor (a row id of the answering harness) in pages; a write
+  inserts the entries not held, once each, in one transaction, so a resend changes nothing. An entry carries no person:
+  a conversation is the plugin's own id, and each side files entries under the person of the route's subject. A
+  turn record's own `conversationId` and a branch's `parent` are rewritten at the boundary.
+- **An entry is named by a hash of its columns** (SHA-256 over a tag and the columns, each a 4-byte length and its
+  UTF-8 bytes), the same on every side. A reference to another row (a checkpoint's replay point, a verdict's turn, a
+  branch's cut) travels as that row's hash and is written as the receiver's own row id; an entry whose reference is
+  not held is not written and is named in `missing`. A write whose columns do not hash to the name it carries is not
+  written (`invalid`). The hashes are kept in `sync_hashes` (store, row id, hash) beside the stores, filled as entries
+  are written and when read; the stores are not changed.
+- **What syncs**: the plugin's conversations with the attachments their turns name (bytes included); every memory
+  line of the person; the profile's base fields that are not `deviceOnly` and the plugin's own fields; the plugin's
+  approvals. A conversation with no `moved` is stamped with one naming the answering harness before it is read. A
+  sync write is accepted whatever a conversation's home.
+- **The standing entry of a memory key, a profile field or an approval is the newest by `created_at`**, and of two
+  written at the same instant the one with the greater hash, not the one with the higher row id: the same winner on
+  every side that holds both entries. Entries are stamped in UTC.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.48
+
+- **A plugin that takes client-registered profiles relays the sync routes** at `/sync/{store}` for the person signed
+  in (capability `sync`, `AssistantPluginOptions.ClientProfiles`), with a body bound that holds a page of entries and
+  their attachments. A plugin that does not take client profiles answers `403`.
+
 ## TheKrystalShip.Harness 3.7.0, TheKrystalShip.Harness.Native 2.7.0, TheKrystalShip.Llm 10.5.0, TheKrystalShip.Agent.Contracts 3.3.0
 
 - **A conversation runs on one harness** (`docs/harness-protocol.md` §9.6): its newest `moved` entry, `{ home }`,

@@ -50,6 +50,7 @@ public sealed class LocalHarness
     private readonly MemoryOptions _memoryLimits;
     private readonly IApprovalStore _approvals;
     private readonly IPersonStore _personStore;
+    private readonly ISyncStore _sync;
     private readonly PersonKnowledge _person;
     private readonly PersonOptions _personLimits;
     private readonly HarnessOptions _options;
@@ -60,10 +61,11 @@ public sealed class LocalHarness
         ProfileRegistry registry, ProfileWarmer warmer, SpeechService speech, TurnManager turns,
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
-        IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
+        IApprovalStore approvals, IPersonStore personStore, ISyncStore sync, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ILogger<LocalHarness> logger)
     {
         _personStore = personStore;
+        _sync = sync;
         _person = person;
         _personLimits = personLimits.Value;
         _registry = registry;
@@ -571,6 +573,150 @@ public sealed class LocalHarness
     /// <summary>Withdraws one of the person's saved approvals.</summary>
     public async Task<HarnessError?> RemoveApprovalAsync(string plugin, string subject, string id, CancellationToken cancellationToken) =>
         await _approvals.RemoveAsync(plugin, subject, id, cancellationToken) ? null : Error(HarnessErrors.NotFound);
+
+    // ---- sync ---------------------------------------------------------------------------------
+
+    /// <summary>The most entries a page of a sync read holds.</summary>
+    public const int MaxSyncPage = 1000;
+
+    /// <summary>The entries of a sync read when the caller names no limit.</summary>
+    public const int DefaultSyncPage = 200;
+
+    /// <summary>
+    /// The person's conversations of <paramref name="plugin"/> after <paramref name="after"/>, with the attachments
+    /// their turns name. A conversation that names no home is first given this harness's, so the side that reads
+    /// the entries is the side that sends them as its own.
+    /// </summary>
+    public async Task<Answer<ConversationSyncPage>> PullConversationsAsync(
+        string plugin, string subject, long after, int? limit, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, after) is { } refusal)
+            return Answer<ConversationSyncPage>.Refused(refusal.Error, refusal.Message);
+
+        var scope = ConversationKeys.ScopeOf(subject);
+        await _sync.StampAsync(plugin, scope, Home, cancellationToken);
+        var page = await _sync.ReadConversationsAsync(plugin, scope, after, PageOf(limit), cancellationToken);
+        return Answer<ConversationSyncPage>.Of(new ConversationSyncPage
+        {
+            Entries = [.. page.Entries.Select(e => new ConversationSyncEntry
+            {
+                Hash = e.Hash, Row = e.Row, Conversation = e.Conversation, Kind = e.Kind, CreatedAt = e.CreatedAt,
+                Payload = e.Payload, ReplayFrom = e.ReplayFrom,
+            })],
+            Attachments = [.. page.Attachments.Select(a => new AttachmentSyncEntry
+            {
+                Hash = a.Hash, Conversation = a.Conversation, Id = a.Id, Kind = a.Kind, Name = a.Name, MimeType = a.MimeType,
+                Size = a.Size, CreatedAt = a.CreatedAt, Bytes = a.Bytes,
+            })],
+            Next = page.Next,
+            More = page.More,
+        });
+    }
+
+    /// <summary>Writes the conversation entries and attachments the person's conversations of <paramref name="plugin"/> lack.</summary>
+    public async Task<Answer<SyncWriteResult>> PushConversationsAsync(
+        string plugin, string subject, ConversationSyncPush push, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, 0) is { } refusal)
+            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
+
+        var written = await _sync.WriteConversationsAsync(
+            plugin, ConversationKeys.ScopeOf(subject),
+            [.. push.Entries.Select(e => new Llm.Models.SyncConversationEntry(
+                e.Hash, e.Row, e.Conversation, e.Kind, e.CreatedAt, e.Payload, e.ReplayFrom))],
+            [.. push.Attachments.Select(a => new Llm.Models.SyncAttachment(
+                a.Hash, a.Conversation, a.Id, a.Kind, a.Name, a.MimeType, a.Size, a.CreatedAt, a.Bytes))],
+            cancellationToken);
+        return Answer<SyncWriteResult>.Of(ResultOf(written));
+    }
+
+    /// <summary>The person's memory after <paramref name="after"/>, whichever plugin wrote each line.</summary>
+    public async Task<Answer<KeyedSyncPage>> PullMemoryAsync(string subject, long after, int? limit, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, after) is { } refusal)
+            return Answer<KeyedSyncPage>.Refused(refusal.Error, refusal.Message);
+        return Answer<KeyedSyncPage>.Of(PageOf(await _sync.ReadMemoryAsync(subject, after, PageOf(limit), cancellationToken)));
+    }
+
+    public async Task<Answer<SyncWriteResult>> PushMemoryAsync(string subject, KeyedSyncPush push, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, 0) is { } refusal)
+            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
+        return Answer<SyncWriteResult>.Of(ResultOf(await _sync.WriteMemoryAsync(subject, EntriesOf(push), cancellationToken)));
+    }
+
+    /// <summary>
+    /// The person's profile after <paramref name="after"/>: the base fields that stay off no device, and
+    /// <paramref name="plugin"/>'s own fields.
+    /// </summary>
+    public async Task<Answer<KeyedSyncPage>> PullProfileAsync(string plugin, string subject, long after, int? limit, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, after) is { } refusal)
+            return Answer<KeyedSyncPage>.Refused(refusal.Error, refusal.Message);
+        return Answer<KeyedSyncPage>.Of(PageOf(await _sync.ReadProfileAsync(
+            subject, key => PersonFieldCatalog.Syncs(plugin, key), after, PageOf(limit), cancellationToken)));
+    }
+
+    public async Task<Answer<SyncWriteResult>> PushProfileAsync(string plugin, string subject, KeyedSyncPush push, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, 0) is { } refusal)
+            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
+        return Answer<SyncWriteResult>.Of(ResultOf(await _sync.WriteProfileAsync(
+            subject, key => PersonFieldCatalog.Syncs(plugin, key), EntriesOf(push), cancellationToken)));
+    }
+
+    /// <summary>The person's saved approvals under <paramref name="plugin"/>, granted and removed, after <paramref name="after"/>.</summary>
+    public async Task<Answer<ApprovalSyncPage>> PullApprovalsAsync(string plugin, string subject, long after, int? limit, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, after) is { } refusal)
+            return Answer<ApprovalSyncPage>.Refused(refusal.Error, refusal.Message);
+
+        var page = await _sync.ReadApprovalsAsync(plugin, subject, after, PageOf(limit), cancellationToken);
+        return Answer<ApprovalSyncPage>.Of(new ApprovalSyncPage
+        {
+            Entries = [.. page.Entries.Select(e => new ApprovalSyncEntry
+            {
+                Hash = e.Hash, Row = e.Row, Permission = e.Permission, Pattern = e.Pattern, Kind = e.Kind, Title = e.Title, CreatedAt = e.CreatedAt,
+            })],
+            Next = page.Next,
+            More = page.More,
+        });
+    }
+
+    public async Task<Answer<SyncWriteResult>> PushApprovalsAsync(string plugin, string subject, ApprovalSyncPush push, CancellationToken cancellationToken)
+    {
+        if (SyncRefusal(subject, 0) is { } refusal)
+            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
+        return Answer<SyncWriteResult>.Of(ResultOf(await _sync.WriteApprovalsAsync(
+            plugin, subject,
+            [.. push.Entries.Select(e => new Llm.Models.SyncApprovalEntry(e.Hash, e.Row, e.Permission, e.Pattern, e.Kind, e.Title, e.CreatedAt))],
+            cancellationToken)));
+    }
+
+    private static HarnessError? SyncRefusal(string subject, long after) =>
+        string.IsNullOrWhiteSpace(subject) ? Error(HarnessErrors.BadRequest, "The person's subject is required.")
+        : after < 0 ? Error(HarnessErrors.BadRequest, "The cursor is a row id and is not negative.")
+        : null;
+
+    private static int PageOf(int? limit) => Math.Clamp(limit ?? DefaultSyncPage, 1, MaxSyncPage);
+
+    private static KeyedSyncPage PageOf(Llm.Models.SyncKeyedPage page) => new()
+    {
+        Entries = [.. page.Entries.Select(e => new KeyedSyncEntry
+        {
+            Hash = e.Hash, Row = e.Row, Plugin = e.Plugin, Key = e.Key, Kind = e.Kind, CreatedAt = e.CreatedAt, Payload = e.Payload,
+        })],
+        Next = page.Next,
+        More = page.More,
+    };
+
+    private static IReadOnlyList<Llm.Models.SyncKeyedEntry> EntriesOf(KeyedSyncPush push) =>
+        [.. push.Entries.Select(e => new Llm.Models.SyncKeyedEntry(e.Hash, e.Row, e.Plugin, e.Key, e.Kind, e.CreatedAt, e.Payload))];
+
+    private static SyncWriteResult ResultOf(Llm.Models.SyncWritten written) => new()
+    {
+        Added = written.Added, Held = written.Held, Rejected = written.Rejected, Missing = written.Missing, Invalid = written.Invalid,
+    };
 
     // ---- checks -------------------------------------------------------------------------------
 

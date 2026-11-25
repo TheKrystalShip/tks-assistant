@@ -12,6 +12,9 @@ public static class HarnessCapabilities
 {
     /// <summary>Drawing pictures: the routes that submit a job, and the <c>generate_image</c> rule of a turn.</summary>
     public const string Images = "images";
+
+    /// <summary>Syncing the person's stores with a second harness of theirs: the <c>/people/{subject}/sync/{store}</c> routes.</summary>
+    public const string Sync = "sync";
 }
 
 /// <summary>The shapes a picture is asked for in, in <see cref="ImageJobBody.Aspect"/>.</summary>

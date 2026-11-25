@@ -100,6 +100,13 @@ public static class HarnessRoutes
     public static string Move(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/move";
 
+    /// <summary>
+    /// <c>GET</c> reads what the harness holds of one <see cref="SyncStores"/> after a cursor (<c>after</c> and
+    /// <c>limit</c> in the query); <c>POST</c> writes the entries it lacks.
+    /// </summary>
+    public static string Sync(string subject, string store) =>
+        $"/people/{Uri.EscapeDataString(subject)}/sync/{Uri.EscapeDataString(store)}";
+
     /// <summary><c>GET</c>: the people who have talked to the plugin's assistant.</summary>
     public const string ReviewPeople = "/review/people";
 

@@ -58,10 +58,12 @@ public sealed class SqliteApprovalStoreTests : IDisposable
         (await store.ListAsync("kgsm", "alice")).Should().BeEmpty();
         Scalar("SELECT COUNT(*) FROM approval_entries").Should().Be(2);
 
-        var regranted = await store.SaveAsync("kgsm", "alice", "server_action", "valheim", "Stop valheim again", T0.AddHours(1));
+        // The removal is stamped by the store's clock, so a grant that stands over it is stamped after it.
+        var later = DateTimeOffset.UtcNow.AddHours(1);
+        var regranted = await store.SaveAsync("kgsm", "alice", "server_action", "valheim", "Stop valheim again", later);
         regranted.Id.Should().Be(granted.Id);
         (await store.ListAsync("kgsm", "alice")).Should().ContainSingle()
-            .Which.Should().Match<TheKrystalShip.Llm.Models.Approval>(a => a.Title == "Stop valheim again" && a.CreatedAt == T0.AddHours(1));
+            .Which.Should().Match<TheKrystalShip.Llm.Models.Approval>(a => a.Title == "Stop valheim again" && a.CreatedAt == later);
         Scalar("SELECT COUNT(*) FROM approval_entries").Should().Be(3);
     }
 

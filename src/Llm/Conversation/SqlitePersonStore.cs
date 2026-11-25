@@ -45,6 +45,11 @@ public sealed class SqlitePersonStore : IPersonStore
 
         using var connection = Open();
         StoreSchema.Ensure(connection, _databasePath);
+        CreateTables(connection);
+    }
+
+    internal static void CreateTables(SqliteConnection connection)
+    {
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
             """
@@ -64,6 +69,7 @@ public sealed class SqlitePersonStore : IPersonStore
             DELETE FROM person_entries WHERE section <> 'fact';
             """;
         cmd.ExecuteNonQuery();
+        SyncHashes.CreateTable(connection);
     }
 
     public Task<IReadOnlyList<PersonFactRecord>> ListFactsAsync(string person, CancellationToken cancellationToken = default) =>
@@ -109,7 +115,7 @@ public sealed class SqlitePersonStore : IPersonStore
 
     private sealed record Row(string Key, string CreatedAt, string Payload, string Plugin);
 
-    // The newest entry of each key in a section, when it is a write.
+    // The newest entry of each key in a section by the writer's clock (then the entry's hash), when it is a write.
     private List<Row> Standing(string person, string section)
     {
         if (string.IsNullOrEmpty(person))
@@ -120,10 +126,13 @@ public sealed class SqlitePersonStore : IPersonStore
         cmd.CommandText =
             """
             SELECT entry_key, created_at, payload, plugin FROM (
-                SELECT entry_key, kind, created_at, payload, plugin,
-                       ROW_NUMBER() OVER (PARTITION BY entry_key ORDER BY id DESC) AS rn
-                FROM person_entries
-                WHERE person = $person AND section = $section
+                SELECT e.entry_key, e.kind, e.created_at, e.payload, e.plugin,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY e.entry_key
+                           ORDER BY e.created_at DESC, COALESCE(h.hash, '') DESC, e.id DESC) AS rn
+                FROM person_entries e
+                LEFT JOIN sync_hashes h ON h.store = 'profile' AND h.row_id = e.id
+                WHERE e.person = $person AND e.section = $section
             ) WHERE rn = 1 AND kind = $write;
             """;
         cmd.Parameters.AddWithValue("$person", person);
@@ -163,15 +172,18 @@ public sealed class SqlitePersonStore : IPersonStore
             """
             INSERT INTO person_entries (person, plugin, section, entry_key, kind, created_at, payload)
             VALUES ($person, $plugin, $section, $key, $kind, $at, $payload);
+            SELECT last_insert_rowid();
             """;
         cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$section", section);
         cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$kind", kind);
-        cmd.Parameters.AddWithValue("$at", at.ToString("O", CultureInfo.InvariantCulture));
+        var text = at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        cmd.Parameters.AddWithValue("$at", text);
         cmd.Parameters.AddWithValue("$payload", payload);
-        cmd.ExecuteNonQuery();
+        var id = Convert.ToInt64(cmd.ExecuteScalar());
+        SyncHashes.RecordWritten(connection, SyncHash.ProfileTag, id, () => SyncHash.Profile(plugin, section, key, kind, text, payload));
     }
 
     private static Task<T> Complete<T>(CancellationToken cancellationToken, Func<T> work)

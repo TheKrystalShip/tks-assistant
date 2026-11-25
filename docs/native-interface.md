@@ -64,6 +64,16 @@ request could not be read.
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
+| `sync.conversations.pull` | `{ plugin, subject, after, limit? }` | `{ page: ConversationSyncPage }` | `GET /people/{subject}/sync/conversations?after=&limit=` (`docs/harness-protocol.md` §10.2) |
+| `sync.conversations.push` | `{ plugin, subject, push: ConversationSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/conversations` |
+| `sync.memory.pull` | `{ plugin, subject, after, limit? }` | `{ page: KeyedSyncPage }` | `GET /people/{subject}/sync/memory` |
+| `sync.memory.push` | `{ plugin, subject, push: KeyedSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/memory` |
+| `sync.profile.pull` | `{ plugin, subject, after, limit? }` | `{ page: KeyedSyncPage }` | `GET /people/{subject}/sync/profile` |
+| `sync.profile.push` | `{ plugin, subject, push: KeyedSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/profile` |
+| `sync.approvals.pull` | `{ plugin, subject, after, limit? }` | `{ page: ApprovalSyncPage }` | `GET /people/{subject}/sync/approvals` |
+| `sync.approvals.push` | `{ plugin, subject, push: ApprovalSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/approvals` |
+
+**The sync calls** carry the entries one harness holds after a cursor and write the ones another lacks: the install's harness is the phone's side of the exchange, the server's the other, and `subject` is each side's own person for it (the install's fixed person here, the signed-in person's tks-auth subject on the server). `after` is a row id of the install's database and a caller keeps, per server, the last `next` it has written to the server.
 
 **A reader is a listener.** While a turn has a reader open it counts as followed, as it counts an open stream,
 and a turn left with none is cancelled once the disconnect grace passes. `turns.next` answers every frame after

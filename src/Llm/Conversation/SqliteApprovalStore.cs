@@ -50,6 +50,12 @@ public sealed class SqliteApprovalStore : IApprovalStore
 
         using var connection = Open();
         StoreSchema.Ensure(connection, _databasePath);
+        CreateTables(connection);
+        CarryRowsIntoLog(connection);
+    }
+
+    internal static void CreateTables(SqliteConnection connection)
+    {
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
             """
@@ -68,7 +74,7 @@ public sealed class SqliteApprovalStore : IApprovalStore
                 ON approval_entries (plugin, person, permission, pattern, id);
             """;
         cmd.ExecuteNonQuery();
-        CarryRowsIntoLog(connection);
+        SyncHashes.CreateTable(connection);
     }
 
     // A file holding the row table has its approvals moved into the log and the table dropped, under one write
@@ -161,17 +167,20 @@ public sealed class SqliteApprovalStore : IApprovalStore
             }
         });
 
-    // The newest entry per key, kept when it is a grant, newest grant first.
+    // The newest entry per key by the writer's clock (then the entry's hash), kept when it is a grant, newest grant first.
     private static IReadOnlyList<Approval> Standing(SqliteConnection connection, string plugin, string person)
     {
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
             """
             SELECT permission, pattern, kind, title, created_at FROM (
-                SELECT permission, pattern, kind, title, created_at,
-                       ROW_NUMBER() OVER (PARTITION BY permission, pattern ORDER BY id DESC) AS rn
-                FROM approval_entries
-                WHERE plugin = $plugin AND person = $person
+                SELECT e.permission, e.pattern, e.kind, e.title, e.created_at,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY e.permission, e.pattern
+                           ORDER BY e.created_at DESC, COALESCE(h.hash, '') DESC, e.id DESC) AS rn
+                FROM approval_entries e
+                LEFT JOIN sync_hashes h ON h.store = 'approval' AND h.row_id = e.id
+                WHERE e.plugin = $plugin AND e.person = $person
             ) WHERE rn = 1 AND kind = 'granted'
             ORDER BY created_at DESC, permission, pattern
             """;
@@ -198,7 +207,8 @@ public sealed class SqliteApprovalStore : IApprovalStore
         insert.CommandText =
             """
             INSERT INTO approval_entries (person, plugin, permission, pattern, kind, title, created_at)
-            VALUES ($person, $plugin, $permission, $pattern, $kind, $title, $at)
+            VALUES ($person, $plugin, $permission, $pattern, $kind, $title, $at);
+            SELECT last_insert_rowid();
             """;
         insert.Parameters.AddWithValue("$person", person);
         insert.Parameters.AddWithValue("$plugin", plugin);
@@ -206,8 +216,10 @@ public sealed class SqliteApprovalStore : IApprovalStore
         insert.Parameters.AddWithValue("$pattern", pattern);
         insert.Parameters.AddWithValue("$kind", kind);
         insert.Parameters.AddWithValue("$title", title);
-        insert.Parameters.AddWithValue("$at", at.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-        insert.ExecuteNonQuery();
+        var text = at.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        insert.Parameters.AddWithValue("$at", text);
+        var id = Convert.ToInt64(insert.ExecuteScalar());
+        SyncHashes.RecordWritten(connection, SyncHash.ApprovalTag, id, () => SyncHash.Approval(plugin, permission, pattern, kind, text));
     }
 
     private SqliteConnection Open()

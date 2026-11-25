@@ -36,6 +36,9 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(PersonFactPayload))]
 [JsonSerializable(typeof(BranchPayload))]
 [JsonSerializable(typeof(MovedPayload))]
+[JsonSerializable(typeof(SyncFeedbackPayload))]
+[JsonSerializable(typeof(SyncBranchPayload))]
+[JsonSerializable(typeof(AttachmentsPayload))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -77,3 +80,15 @@ internal sealed record MovedPayload(string Home);
 
 /// <summary>Reads only the turn key of a step, a result or a turn's record.</summary>
 internal sealed record KeyedPayload(string? TurnKey);
+
+/// <summary>Reads only the attachments a turn's record names.</summary>
+internal sealed record AttachmentsPayload(IReadOnlyList<TurnAttachment>? Attachments);
+
+/// <summary>A feedback entry as the sync names it: the turn it judges by that turn's hash rather than its row id.</summary>
+internal sealed record SyncFeedbackPayload(string Turn, TurnFeedbackRating? Rating, string? Note);
+
+/// <summary>
+/// A branch's first entry as the sync names it: the parent by its plugin id, without the person's scope, and the
+/// last turn it keeps by that turn's hash.
+/// </summary>
+internal sealed record SyncBranchPayload(string Parent, string? Through);

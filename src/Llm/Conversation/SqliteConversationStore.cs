@@ -106,10 +106,14 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     {
         using var connection = Open();
         StoreSchema.Ensure(connection, _databasePath);
+        CreateTables(connection);
+    }
 
+    // WAL: durable across restarts and lets a read run while a write is in flight. The schema is
+    // idempotent (CREATE IF NOT EXISTS) — the store's "EnsureCreated".
+    internal static void CreateTables(SqliteConnection connection)
+    {
         using var cmd = connection.CreateCommand();
-        // WAL: durable across restarts and lets a read run while a write is in flight. The schema is
-        // idempotent (CREATE IF NOT EXISTS) — the store's "EnsureCreated".
         cmd.CommandText =
             """
             PRAGMA journal_mode=WAL;
@@ -146,6 +150,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 ON attachments (created_at) WHERE conversation_id IS NULL;
             """;
         cmd.ExecuteNonQuery();
+        SyncHashes.CreateTable(connection);
     }
 
     // A conversation belongs to a plugin; an empty one would file a transcript under nobody, where
@@ -1285,7 +1290,8 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", KindCreated);
             cmd.Parameters.AddWithValue("$createdAt", DateTimeOffset.UtcNow.ToString("O"));
-            cmd.ExecuteNonQuery();
+            cmd.CommandText += "SELECT last_insert_rowid();";
+            RecordHash(connection2, Convert.ToInt64(cmd.ExecuteScalar()));
             return true;
         }
     }
@@ -1542,13 +1548,23 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             cmd.Parameters.AddWithValue("$plugin", plugin);
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", kind);
-            cmd.Parameters.AddWithValue("$createdAt", createdAt.ToString("O"));
+            cmd.Parameters.AddWithValue("$createdAt", createdAt.ToUniversalTime().ToString("O"));
             cmd.Parameters.AddWithValue("$payload", payload);
             // Read back under the same lock as the insert — last_insert_rowid() is per-connection, and
             // the connection is this call's own, so it can only ever name the row just written.
-            return Convert.ToInt64(cmd.ExecuteScalar());
+            var id = Convert.ToInt64(cmd.ExecuteScalar());
+            RecordHash(connection, id);
+            return id;
         }
     }
+
+    private static void RecordHash(SqliteConnection connection, long rowId) =>
+        SyncHashes.Record(() =>
+        {
+            var ctx = new HashContext(connection);
+            SyncConversations.HashOf(ctx, rowId);
+            ctx.Flush();
+        });
 
     /// <summary>
     /// The conversation's entries, oldest first. <paramref name="fromLastCheckpoint"/> narrows the read

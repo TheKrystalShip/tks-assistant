@@ -14,6 +14,9 @@ internal static class PluginCapabilities
     {
         HarnessCapabilities.Images => options.ImagesAction.Length == 0
             || (person.Principal is TksPrincipal principal && principal.Holds(options.ImagesAction)),
+        // A person's stores are synced only with a harness of the person's own, which is what a plugin that takes
+        // client-registered profiles serves.
+        HarnessCapabilities.Sync => options.ClientProfiles,
         _ => false,
     };
 

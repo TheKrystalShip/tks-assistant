@@ -881,6 +881,8 @@ routes below answer `404` and a `profileHash` in a turn is `400`.
 | `POST /conversations/{id}/compact` with `profileHash` | compacts under that profile; a hash the plugin does not hold for the caller is `409 profile-unknown` |
 | `POST /conversations/{id}/move` | takes the caller's conversation to the server's harness, whatever profile it runs under (`harness-protocol.md` §9.6); a later turn under the caller's profile runs there, and `409 conversation-elsewhere` with `home` answers a turn on a conversation that runs on a phone (the body is `{ error, code, home }`) |
 | `DELETE /conversations/{id}` | hides the conversation on the server's harness; `204` |
+| `GET /sync/{store}?after=&limit=` | what the server's harness holds of the caller's `conversations`, `memory`, `profile` or `approvals` after a cursor (`harness-protocol.md` §10.2); a page `{ entries, next, more }`, with `attachments` for the conversations; `400` for a negative cursor |
+| `POST /sync/{store}` | writes the entries of that store the server's harness lacks, under the caller's subject; `{ added, held, rejected, missing, invalid }`. The subject is the verified one, so a caller reads and writes its own stores and no other person's |
 | `POST /turns/{turnId}/tools/{callId}` | a `ToolResultPost` (`harness-protocol.md` §6) → `204`; the call goes on with the result |
 | `POST /turns/{turnId}/tools/{callId}/progress` | `{ text }` → `204`; the turn's stream carries a `tool.progress` |
 | `POST /turns/{turnId}/tools/{callId}/permission` | a `PermissionAskPost` → `200 { requestId, effect }`; `effect` is `allow`, `deny` or `ask`, and for `ask` the person answers on `POST /turns/{turnId}/permissions/{requestId}` (§7.1) and the stream carries `permission.replied` |

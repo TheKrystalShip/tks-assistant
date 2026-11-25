@@ -2063,6 +2063,422 @@
         }
       }
     },
+    "/people/{subject}/sync/conversations": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pullConversations",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSyncPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pushConversations",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationSyncPush"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncWriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/sync/memory": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pullMemory",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyedSyncPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pushMemory",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyedSyncPush"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncWriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/sync/profile": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pullProfile",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyedSyncPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pushProfile",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyedSyncPush"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncWriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/sync/approvals": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pullApprovals",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSyncPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "pushApprovals",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalSyncPush"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncWriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/commands": {
       "get": {
         "tags": [
@@ -3184,6 +3600,66 @@
         },
         "description": "The domain words of the unbacked-action check: a reply that says the assistant did something, on a turn that ran nothing, is sent back once and then corrected. The shapes of a claim are the harness\u0027s; the verbs are the plugin\u0027s, because a game server is stopped and a film is paused."
       },
+      "ApprovalSyncEntry": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "\u0060granted\u0060 or \u0060removed\u0060."
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "description": "An approval entry of the calling plugin: granted or removed."
+      },
+      "ApprovalSyncPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalSyncEntry"
+            }
+          },
+          "next": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "description": "The answer to \u0060GET /people/{subject}/sync/approvals\u0060."
+      },
+      "ApprovalSyncPush": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalSyncEntry"
+            }
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/sync/approvals\u0060."
+      },
       "AskedQuestion": {
         "type": "object",
         "properties": {
@@ -3287,6 +3763,44 @@
           }
         },
         "description": "What a message may carry: the answer of \u0060GET /attachments/limits\u0060, which a surface offers its person what to attach by and checks a file against before it uploads it."
+      },
+      "AttachmentSyncEntry": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "description": "SHA-256 over the plugin and the attachment\u0027s id."
+          },
+          "conversation": {
+            "type": "string",
+            "description": "The plugin\u0027s id of the conversation that claimed it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "string",
+            "description": "The file\u0027s bytes, base64 in JSON.",
+            "format": "byte"
+          }
+        },
+        "description": "An attachment a conversation\u0027s turn names, with its bytes."
       },
       "AudioDeltaFrame": {
         "type": "object",
@@ -4106,6 +4620,89 @@
         },
         "description": "\u0060conversation.switches\u0060 \u2014 where a conversation\u0027s switches now stand, resolved as the list resolves them."
       },
+      "ConversationSyncEntry": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "description": "The entry\u0027s name: SHA-256 over its columns, the same on every side that holds it."
+          },
+          "row": {
+            "type": "integer",
+            "description": "The row the sender holds the entry at; the cursor of the page it is on.",
+            "format": "int64"
+          },
+          "conversation": {
+            "type": "string",
+            "description": "The plugin\u0027s id of the conversation, without the person\u0027s scope."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The entry\u0027s kind: \u0060turn\u0060, \u0060started\u0060, \u0060step\u0060, \u0060result\u0060, \u0060checkpoint\u0060, \u0060moved\u0060, \u0060deleted\u0060 and the rest of the stored kinds."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "The writer\u0027s clock, as stored: ISO 8601 in UTC with seven fractional digits."
+          },
+          "payload": {
+            "type": "string",
+            "description": "The stored payload, with the person\u0027s scope and the row ids in it replaced by the id and the hash they name."
+          },
+          "replayFrom": {
+            "type": "string",
+            "description": "The hash of the entry a checkpoint replays from; absent on every other entry.",
+            "nullable": true
+          }
+        },
+        "description": "A conversation entry: the plugin\u0027s own conversation id and the stored columns, never the person."
+      },
+      "ConversationSyncPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationSyncEntry"
+            },
+            "description": "The entries after the cursor, oldest first; a reference points at an entry earlier in the order."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentSyncEntry"
+            },
+            "description": "The attachments the entries\u0027 turns name."
+          },
+          "next": {
+            "type": "integer",
+            "description": "The cursor to ask after for the next page: the last row the page scanned.",
+            "format": "int64"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether rows remain after next."
+          }
+        },
+        "description": "The answer to \u0060GET /people/{subject}/sync/conversations\u0060."
+      },
+      "ConversationSyncPush": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationSyncEntry"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentSyncEntry"
+            }
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/sync/conversations\u0060: entries in the order they were read, so a reference follows what it names."
+      },
       "ConversationUpdatedEvent": {
         "type": "object",
         "properties": {
@@ -4899,6 +5496,68 @@
         "description": "A width and a height in pixels."
       },
       "JsonElement": {},
+      "KeyedSyncEntry": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plugin": {
+            "type": "string",
+            "description": "The plugin that wrote the entry; empty on a clearing."
+          },
+          "key": {
+            "type": "string",
+            "description": "The memory\u0027s key, or the profile field\u0027s store key (a base field\u0027s key, or \u0060{plugin}.{key}\u0060 for a plugin\u0027s own)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "A memory\u0027s \u0060write\u0060 or \u0060forgotten\u0060; a profile field\u0027s \u0060write\u0060 or \u0060cleared\u0060."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "string"
+          }
+        },
+        "description": "A memory entry or a profile entry: a write or a clearing under a key, by whichever plugin made it."
+      },
+      "KeyedSyncPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyedSyncEntry"
+            }
+          },
+          "next": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "description": "The answer to \u0060GET /people/{subject}/sync/memory\u0060 and \u0060/sync/profile\u0060."
+      },
+      "KeyedSyncPush": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyedSyncEntry"
+            }
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/sync/memory\u0060 and \u0060/sync/profile\u0060."
+      },
       "LogGapFrame": {
         "type": "object",
         "properties": {
@@ -6776,6 +7435,41 @@
         },
         "description": "\u0060step.ended\u0060 \u2014 one model request of the turn finished. A turn has one for every request it made, ending in a tool round or in the reply; a request whose backend reported no usage has none."
       },
+      "SyncWriteResult": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "description": "Entries and attachments written.",
+            "format": "int32"
+          },
+          "held": {
+            "type": "integer",
+            "description": "Entries and attachments already held, left as they are.",
+            "format": "int32"
+          },
+          "rejected": {
+            "type": "integer",
+            "description": "Entries the sync does not carry: a device-only field, another plugin\u0027s own field.",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hashes of entries whose reference to another entry is not held; written once the referenced entry is held."
+          },
+          "invalid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hashes of entries whose columns do not hash to the name they came with."
+          }
+        },
+        "description": "What a write did. Writing the same entries again adds none."
+      },
       "TextDeltaFrame": {
         "type": "object",
         "properties": {
@@ -7647,6 +8341,9 @@
     },
     {
       "name": "person"
+    },
+    {
+      "name": "sync"
     },
     {
       "name": "commands"
