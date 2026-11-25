@@ -5023,6 +5023,16 @@
           "outcome": {
             "type": "string",
             "description": "\u0060ok\u0060, \u0060error\u0060, \u0060capHit\u0060, \u0060cancelled\u0060, \u0060empty\u0060, \u0060interrupted\u0060 (cut off after it wrote steps, and ended when the next message arrived) or \u0060unfinished\u0060 (steps and no end yet, so no \u0060final\u0060)."
+          },
+          "writer": {
+            "type": "string",
+            "description": "The harness that started the turn, by its home. Absent on a turn written before harnesses named their homes, which reads as written by the harness that holds it. Only the writer ends or resumes an unfinished turn.",
+            "nullable": true
+          },
+          "continues": {
+            "type": "string",
+            "description": "The turn this one continues, by its key; absent on a turn that is not a continuation.",
+            "nullable": true
           }
         },
         "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."

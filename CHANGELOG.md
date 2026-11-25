@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.11.0, TheKrystalShip.Agent.Contracts 3.6.0
+
+- **A history turn names its writer and what it continues.** `HistoryTurn` carries `writer`, the harness that started the
+  turn, and `continues`, the turn a continuation carries on from. Both are absent on turns that do not have them, and a
+  turn written before harnesses named their homes has no `writer`.
+
 ## TheKrystalShip.Harness 3.10.0, TheKrystalShip.Harness.Native 2.10.0
 
 - **One conversation's history is read in-process too.** The native call `conversations.read` answers the history

@@ -333,6 +333,7 @@ public sealed class NativeCallTests : IDisposable
         read.Conversation!.Id.Should().Be("c1");
         read.Conversation.Home.Should().Be(PhoneHome);
         read.Conversation.Entries.Should().ContainSingle().Which.Turn!.Prompt.Should().Be("turn on the flashlight");
+        read.Conversation.Entries.Should().ContainSingle().Which.Turn!.Writer.Should().Be(PhoneHome);
 
         var unknown = Read(
             await CallAsync("conversations.read", new ReadConversationCall(Plugin, "owner", "nope"), NativeJsonContext.Default.ReadConversationCall),

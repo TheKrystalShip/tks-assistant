@@ -93,6 +93,8 @@ internal static class ConversationShapes
             TurnOutcome.CapHit => "capHit",
             var other => other.ToString().ToLowerInvariant(),
         },
+        Writer = turn.Writer,
+        Continues = turn.Continues,
     };
 
     /// <summary>The wire form of a recorded change, with how it ended when it has.</summary>

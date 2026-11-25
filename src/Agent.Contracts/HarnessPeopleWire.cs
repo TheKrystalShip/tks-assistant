@@ -176,6 +176,15 @@ public sealed record HistoryTurn
     /// <c>final</c>).
     /// </summary>
     public string Outcome { get; set; } = "";
+
+    /// <summary>
+    /// The harness that started the turn, by its home. Absent on a turn written before harnesses named their homes, which
+    /// reads as written by the harness that holds it. Only the writer ends or resumes an unfinished turn.
+    /// </summary>
+    public string? Writer { get; set; }
+
+    /// <summary>The turn this one continues, by its key; absent on a turn that is not a continuation.</summary>
+    public string? Continues { get; set; }
 }
 
 /// <summary>One tool call of a recorded turn, with the field names of the live tool frames.</summary>
