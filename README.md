@@ -447,7 +447,7 @@ in process, and maps each refusal's code to its status. The harness holds:
   turn nobody is attached to, the unattended set: deny first, then the last match, and no match asks. A
   running call asks on `POST /turns/{turnId}/tools/{callId}/permission`; an ask the rules leave to the person
   is sent as `permission.asked`, the call waits with its timeout stopped, and the person's `once`, `always`
-  (saved in `permission_approvals`) or `reject` reaches the call as `permission.replied`. The model reads
+  (saved as an entry of `approval_entries`) or `reject` reaches the call as `permission.replied`. The model reads
   OpenCode's words for a denial and a rejection, and a rejection without feedback ends the turn.
 - **Changes, recorded and never reversed here.** A reversible tool's result carries a descriptor of a change
   the person may undo and the plugin's payload for undoing it. The harness stores it with the recorded call,

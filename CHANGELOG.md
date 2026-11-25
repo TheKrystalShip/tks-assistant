@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.5.0, TheKrystalShip.Harness.Native 2.5.0, TheKrystalShip.Llm 10.3.0
+
+- **Approvals are a log**: a person's saved approvals are entries per (plugin, person, permission, pattern), each
+  `granted` or `removed`, the newest standing, as the memory's lines are (`approval_entries`). An approval's `id`
+  derives from its plugin, permission and pattern, so it is the same on every harness. A database holding the
+  `permission_approvals` row table has its approvals carried into the log, in one transaction, when the store
+  opens; approvals keep their time and title and take the derived id.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.45
 
 - **A turn on a client-registered profile carries what its client switched off**: `POST /turn` takes `context`

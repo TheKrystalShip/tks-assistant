@@ -714,7 +714,10 @@ rejected, and the person's event stream carries its `permission.replied`. The re
 and how it was answered as `permission` on the history tool (§9).
 
 `GET /people/{subject}/permissions` answers `{ rules, approvals }`: the profile's `permissions` as declared, and
-the person's saved approvals, newest first, each `{ id, permission, pattern, title, createdAt }`.
+the person's saved approvals, newest first, each `{ id, permission, pattern, title, createdAt }`. Approvals are a log of
+grants and removals per (plugin, person, permission, pattern), the newest entry standing; an approval's `id` is derived
+from its plugin, permission and pattern, so it is the same wherever the approval is held, and granting a removed
+approval again stands under the same `id`.
 `DELETE /people/{subject}/permissions/{id}` removes one (`204`, `404` when the person holds none of that id).
 
 ### 6.3 Loop guards

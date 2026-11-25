@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 
@@ -7,14 +10,23 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Llm.Conversation;
 
 /// <summary>
-/// A person's saved approvals in SQLite (<c>permission_approvals</c>), in the conversation store's database
-/// file: one row per allow rule an <c>always</c> saved, under the plugin it was given in. Saving the same
-/// permission and pattern again keeps the one row. Removing one deletes it: an approval is a grant, and a
-/// grant withdrawn leaves nothing to read back. Writes are serialised through a process lock, as the other
-/// stores' are.
+/// A person's saved approvals in SQLite (<c>approval_entries</c>), in the conversation store's database file: an
+/// append-only log of grants and removals per (plugin, person, permission, pattern), resolved newest-wins per key
+/// as the memory store's entries are. Granting appends a <c>granted</c> entry with the ask's title; removing
+/// appends a <c>removed</c> entry; granting again after a removal appends a new <c>granted</c> entry. A key
+/// whose newest entry is <c>removed</c> is no approval. Nothing is updated or deleted in place.
+/// <para>
+/// An approval's id is derived from its plugin, permission and pattern alone, so the same approval has the same id
+/// on every side of a person. A file holding the row table <c>permission_approvals</c> is carried into the log when
+/// the store opens: each row becomes a <c>granted</c> entry with its time and title, and the table is dropped, in
+/// one transaction. Writes are serialised through a process lock, as the other stores' are.
+/// </para>
 /// </summary>
 public sealed class SqliteApprovalStore : IApprovalStore
 {
+    private const string KindGranted = "granted";
+    private const string KindRemoved = "removed";
+
     private readonly string _connectionString;
     private readonly string _databasePath;
     private readonly object _writeGate = new();
@@ -42,40 +54,78 @@ public sealed class SqliteApprovalStore : IApprovalStore
         cmd.CommandText =
             """
             PRAGMA journal_mode=WAL;
-            CREATE TABLE IF NOT EXISTS permission_approvals (
-                id          TEXT    PRIMARY KEY,
-                plugin      TEXT    NOT NULL,
+            CREATE TABLE IF NOT EXISTS approval_entries (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 person      TEXT    NOT NULL,
+                plugin      TEXT    NOT NULL,
                 permission  TEXT    NOT NULL,
                 pattern     TEXT    NOT NULL,
+                kind        TEXT    NOT NULL,
                 title       TEXT    NOT NULL,
-                created_at  TEXT    NOT NULL,
-                UNIQUE (plugin, person, permission, pattern)
+                created_at  TEXT    NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS ix_approval_key
+                ON approval_entries (plugin, person, permission, pattern, id);
             """;
         cmd.ExecuteNonQuery();
+        CarryRowsIntoLog(connection);
+    }
+
+    // A file holding the row table has its approvals moved into the log and the table dropped, under one write
+    // lock on the file, so a second opener finds the table gone and a process that dies midway leaves it whole.
+    private static void CarryRowsIntoLog(SqliteConnection connection)
+    {
+        if (!HasRowTable(connection))
+            return;
+
+        Run(connection, "BEGIN IMMEDIATE");
+        try
+        {
+            if (HasRowTable(connection))
+            {
+                Run(connection,
+                    """
+                    INSERT INTO approval_entries (person, plugin, permission, pattern, kind, title, created_at)
+                    SELECT person, plugin, permission, pattern, 'granted', title, created_at
+                    FROM permission_approvals ORDER BY created_at, rowid
+                    """);
+                Run(connection, "DROP TABLE permission_approvals");
+            }
+            Run(connection, "COMMIT");
+        }
+        catch
+        {
+            Run(connection, "ROLLBACK");
+            throw;
+        }
+    }
+
+    private static bool HasRowTable(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'permission_approvals'";
+        return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+    }
+
+    private static void Run(SqliteConnection connection, string sql)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>The approval id of a key: the same on every side, whoever the person is called there.</summary>
+    internal static string IdOf(string plugin, string permission, string pattern)
+    {
+        var key = string.Join('\0', plugin, permission, pattern);
+        return "apr_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));
     }
 
     public Task<IReadOnlyList<Approval>> ListAsync(string plugin, string person, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () =>
         {
             using var connection = Open();
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText =
-                """
-                SELECT id, permission, pattern, title, created_at FROM permission_approvals
-                WHERE plugin = $plugin AND person = $person
-                ORDER BY created_at DESC, id
-                """;
-            cmd.Parameters.AddWithValue("$plugin", plugin);
-            cmd.Parameters.AddWithValue("$person", person);
-            using var reader = cmd.ExecuteReader();
-            var approvals = new List<Approval>();
-            while (reader.Read())
-                approvals.Add(new Approval(
-                    reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                    DateTimeOffset.Parse(reader.GetString(4), System.Globalization.CultureInfo.InvariantCulture)));
-            return (IReadOnlyList<Approval>)approvals;
+            return Standing(connection, plugin, person);
         });
 
     public Task<Approval> SaveAsync(
@@ -86,37 +136,13 @@ public sealed class SqliteApprovalStore : IApprovalStore
             lock (_writeGate)
             {
                 using var connection = Open();
-                using var insert = connection.CreateCommand();
-                insert.CommandText =
-                    """
-                    INSERT INTO permission_approvals (id, plugin, person, permission, pattern, title, created_at)
-                    VALUES ($id, $plugin, $person, $permission, $pattern, $title, $at)
-                    ON CONFLICT (plugin, person, permission, pattern) DO NOTHING
-                    """;
-                insert.Parameters.AddWithValue("$id", "apr_" + Guid.NewGuid().ToString("N"));
-                insert.Parameters.AddWithValue("$plugin", plugin);
-                insert.Parameters.AddWithValue("$person", person);
-                insert.Parameters.AddWithValue("$permission", permission);
-                insert.Parameters.AddWithValue("$pattern", pattern);
-                insert.Parameters.AddWithValue("$title", title);
-                insert.Parameters.AddWithValue("$at", at.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-                insert.ExecuteNonQuery();
+                var id = IdOf(plugin, permission, pattern);
+                var held = Standing(connection, plugin, person).FirstOrDefault(a => a.Id == id);
+                if (held is not null)
+                    return held;
 
-                using var read = connection.CreateCommand();
-                read.CommandText =
-                    """
-                    SELECT id, title, created_at FROM permission_approvals
-                    WHERE plugin = $plugin AND person = $person AND permission = $permission AND pattern = $pattern
-                    """;
-                read.Parameters.AddWithValue("$plugin", plugin);
-                read.Parameters.AddWithValue("$person", person);
-                read.Parameters.AddWithValue("$permission", permission);
-                read.Parameters.AddWithValue("$pattern", pattern);
-                using var reader = read.ExecuteReader();
-                reader.Read();
-                return new Approval(
-                    reader.GetString(0), permission, pattern, reader.GetString(1),
-                    DateTimeOffset.Parse(reader.GetString(2), System.Globalization.CultureInfo.InvariantCulture));
+                Append(connection, plugin, person, permission, pattern, KindGranted, title, at);
+                return new Approval(id, permission, pattern, title, at);
             }
         });
 
@@ -126,14 +152,63 @@ public sealed class SqliteApprovalStore : IApprovalStore
             lock (_writeGate)
             {
                 using var connection = Open();
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText = "DELETE FROM permission_approvals WHERE id = $id AND plugin = $plugin AND person = $person";
-                cmd.Parameters.AddWithValue("$id", id);
-                cmd.Parameters.AddWithValue("$plugin", plugin);
-                cmd.Parameters.AddWithValue("$person", person);
-                return cmd.ExecuteNonQuery() > 0;
+                var held = Standing(connection, plugin, person).FirstOrDefault(a => a.Id == id);
+                if (held is null)
+                    return false;
+
+                Append(connection, plugin, person, held.Permission, held.Pattern, KindRemoved, held.Title, DateTimeOffset.UtcNow);
+                return true;
             }
         });
+
+    // The newest entry per key, kept when it is a grant, newest grant first.
+    private static IReadOnlyList<Approval> Standing(SqliteConnection connection, string plugin, string person)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT permission, pattern, kind, title, created_at FROM (
+                SELECT permission, pattern, kind, title, created_at,
+                       ROW_NUMBER() OVER (PARTITION BY permission, pattern ORDER BY id DESC) AS rn
+                FROM approval_entries
+                WHERE plugin = $plugin AND person = $person
+            ) WHERE rn = 1 AND kind = 'granted'
+            ORDER BY created_at DESC, permission, pattern
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$person", person);
+        using var reader = cmd.ExecuteReader();
+        var approvals = new List<Approval>();
+        while (reader.Read())
+        {
+            var permission = reader.GetString(0);
+            var pattern = reader.GetString(1);
+            approvals.Add(new Approval(
+                IdOf(plugin, permission, pattern), permission, pattern, reader.GetString(3),
+                DateTimeOffset.Parse(reader.GetString(4), System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        return approvals;
+    }
+
+    private static void Append(
+        SqliteConnection connection, string plugin, string person, string permission, string pattern,
+        string kind, string title, DateTimeOffset at)
+    {
+        using var insert = connection.CreateCommand();
+        insert.CommandText =
+            """
+            INSERT INTO approval_entries (person, plugin, permission, pattern, kind, title, created_at)
+            VALUES ($person, $plugin, $permission, $pattern, $kind, $title, $at)
+            """;
+        insert.Parameters.AddWithValue("$person", person);
+        insert.Parameters.AddWithValue("$plugin", plugin);
+        insert.Parameters.AddWithValue("$permission", permission);
+        insert.Parameters.AddWithValue("$pattern", pattern);
+        insert.Parameters.AddWithValue("$kind", kind);
+        insert.Parameters.AddWithValue("$title", title);
+        insert.Parameters.AddWithValue("$at", at.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        insert.ExecuteNonQuery();
+    }
 
     private SqliteConnection Open()
     {
