@@ -226,7 +226,11 @@ A product that admits people some other way implements `IPluginPeople` and regis
   `POST {prefix}/turns/{turnId}/tools/{callId}` (with `.../progress` and `.../permission` from inside the call);
   `wire-contract.md` §13 is the contract. Every tool of such a profile is the app's, and every tool of the
   plugin's own profile runs in the plugin's code and is never forwarded to a surface. Without the option the
-  routes answer `404`.
+  routes answer `404`. A turn under the app's profile may also carry `context` blocks (after the plugin's own
+  `IPluginTurnContext` blocks), `deny` rules that narrow the turn, and `switches.think`; `rules` never loosen,
+  so an `allow` or `ask` is `400`, and a turn of the plugin's own profile takes none of the three. The limits are
+  `MaxClientContextBlocks`, `MaxClientContextChars` and `MaxClientRules`. Compacting such a conversation names
+  the profile as `profileHash` in the compact route's body.
 - **Who reviews.** Review across people answers `403` to everybody until the plugin says who may:
   `builder.Plugin.AddReviewAccess("galley:conversations.review")` admits whoever's token lists the action.
   A plugin with a rule of its own implements `IPluginReviewAccess`.

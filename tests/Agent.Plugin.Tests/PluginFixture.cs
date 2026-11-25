@@ -270,7 +270,8 @@ internal sealed class PluginFixture : IAsyncDisposable
 
     public Task<BrowserSse> TurnAsync(
         HttpClient browser, string? prompt, string conversation = "c1", string? messageId = null, object? answers = null,
-        IReadOnlyList<string>? attachments = null, string? timeZone = null, string? profileHash = null)
+        IReadOnlyList<string>? attachments = null, string? timeZone = null, string? profileHash = null,
+        IReadOnlyDictionary<string, object?>? more = null)
     {
         var body = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
@@ -280,7 +281,7 @@ internal sealed class PluginFixture : IAsyncDisposable
             ["conversationId"] = conversation,
             ["messageId"] = messageId,
             ["profileHash"] = profileHash,
-        }.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value));
+        }.Concat(more ?? new Dictionary<string, object?>()).Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value));
         var request = new HttpRequestMessage(HttpMethod.Post, "/assistant/turn")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),

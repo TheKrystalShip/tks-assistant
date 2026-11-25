@@ -91,7 +91,8 @@ system prompt only; the tools offered and the caller's authority are identical i
 
 **Thinking is not a turn field.** It is a switch the conversation carries, set by the `think` command
 (§6) and read when the turn runs, so two surfaces looking at one conversation cannot disagree about
-what it is set to.
+what it is set to. The one exception is a turn under a profile the caller registered, which may carry
+`switches.think` for that turn alone (§13).
 
 A conversation runs **one turn at a time**. A second prompt waits behind the first: its stream shows
 `turn.admitted` and nothing more until its turn comes. Past the queue's bound the answer is
@@ -396,7 +397,7 @@ product on the next registration. An address that is not one of them is `404 not
 | `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `DELETE /conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
-| `POST /conversations/{id}/compact` | → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
+| `POST /conversations/{id}/compact` | `{ profileHash? }` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the plugin's own profile, or under the profile `profileHash` names for a caller that registered one (§13). A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom? }`. `think` is the
 switch the next turn would use, already resolved against the assistant's default, so what a client
@@ -873,9 +874,20 @@ routes below answer `404` and a `profileHash` in a turn is `400`.
 |---|---|
 | `PUT /profiles` | a `PluginProfile` (`harness-protocol.md` §3; its `id` is replaced by the plugin's) → `200 { hash, personRoutes }`; a profile the harness refuses is `400 profile-invalid` naming each fault |
 | `POST /turn` with `profileHash` | the turn runs under that profile; a hash the plugin does not hold for the caller, or the harness no longer holds, is `409 profile-unknown`: the caller registers the profile again and retries |
+| `POST /turn` with `context`, `rules`, `switches` | what the turn adds under that profile, below; the same fields on any other turn are `400` naming the field |
+| `POST /conversations/{id}/compact` with `profileHash` | compacts under that profile; a hash the plugin does not hold for the caller is `409 profile-unknown` |
 | `POST /turns/{turnId}/tools/{callId}` | a `ToolResultPost` (`harness-protocol.md` §6) → `204`; the call goes on with the result |
 | `POST /turns/{turnId}/tools/{callId}/progress` | `{ text }` → `204`; the turn's stream carries a `tool.progress` |
 | `POST /turns/{turnId}/tools/{callId}/permission` | a `PermissionAskPost` → `200 { requestId, effect }`; `effect` is `allow`, `deny` or `ask`, and for `ask` the person answers on `POST /turns/{turnId}/permissions/{requestId}` (§7.1) and the stream carries `permission.replied` |
+
+A turn under such a profile may carry three more fields, each the harness's own (`harness-protocol.md` §5), and
+only a turn under one: a caller that knows what its person switched off narrows the turn, and never widens it.
+
+| Field | Meaning and limits |
+|---|---|
+| `context` | `[{ name, text }]`: live state for this turn, sent to the model after the plugin's own blocks and never recorded. At most `MaxClientContextBlocks` blocks (8), a name of at most 64 characters, at most `MaxClientContextChars` characters over every name and text (16000); beyond them `400` |
+| `rules` | `[{ permission, pattern, action }]`: permission rules for this turn, after the plugin's own. Only `deny` is taken, at most `MaxClientRules` (100), each field at most 200 characters. A rule whose action is `allow` or `ask` is `400` naming `rules`: the harness lets a deny in any set win, so a client's denial holds whatever the profile's or the person's rules say, while an allow or an ask of a client would loosen or contradict what the profile and the person decide. A denied tool still reaches the client as `tool.called`; the client's permission ask (above) answers `deny` and the model reads the harness's refusal |
+| `switches` | `{ think?, voiceStyle? }`: `think` is whether the model reasons before answering, for this turn; `voiceStyle` is the same as `style: "voice"` |
 
 A profile is held for the person who registered it, and the plugin keeps the most recent ones
 (`MaxClientProfilesPerPerson`); the harness keeps a plugin's recently used profiles by hash

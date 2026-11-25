@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.45
+
+- **A turn on a client-registered profile carries what its client switched off**: `POST /turn` takes `context`
+  (blocks sent after the plugin's own, at most `MaxClientContextBlocks` and `MaxClientContextChars`), `rules` (only
+  `deny`, at most `MaxClientRules`; `allow` and `ask` are `400` naming `rules`, so a client narrows a turn and never
+  loosens what the profile or the person decides) and `switches` (`think` for that turn). A turn of the plugin's own
+  profile answers `400` to all three, and nothing changes for a plugin without `ClientProfiles`.
+- **Compaction under the client's profile**: `POST /conversations/{id}/compact` takes an optional `{ profileHash }`
+  and compacts under that profile when the person holds it (`409 profile-unknown` otherwise); without it the route
+  compacts under the plugin's own profile as before.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.44, TheKrystalShip.Agent.Plugin.Testing 1.0.0-dev.20 (wire contract 4.0)
 
 - **One wire from the harness to every surface**: a plugin relays the harness's frames as the harness writes them,

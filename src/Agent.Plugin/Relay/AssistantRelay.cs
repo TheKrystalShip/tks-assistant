@@ -210,7 +210,21 @@ internal sealed class AssistantRelay(
                 return;
             }
 
+            var problems = ClientTurnTerms.Problems(body, pluginOptions.Value);
+            if (problems.Count > 0)
+            {
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, string.Join("; ", problems), HarnessErrors.BadRequest);
+                return;
+            }
+
             clientProfile = body.ProfileHash;
+        }
+        else if (ClientTurnTerms.FieldOnlyAClientTakes(body) is { } field)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                $"{field} is taken only on a turn under a profile you registered.", HarnessErrors.BadRequest);
+            return;
         }
 
         ActiveTurn turn;
@@ -223,7 +237,7 @@ internal sealed class AssistantRelay(
                     conversationId,
                     string.IsNullOrWhiteSpace(body.MessageId) ? Guid.NewGuid().ToString("N") : body.MessageId,
                     body.Prompt ?? "",
-                    string.Equals(body.Style, "voice", StringComparison.OrdinalIgnoreCase),
+                    string.Equals(body.Style, "voice", StringComparison.OrdinalIgnoreCase) || body.Switches?.VoiceStyle == true,
                     context,
                     // Audio travels as frames, so only a caller reading the stream can be read to.
                     body.Speak == true && WantsStream(http),
@@ -231,7 +245,10 @@ internal sealed class AssistantRelay(
                     body.Answers,
                     body.Attachments,
                     TimeZoneOf(http),
-                    clientProfile),
+                    clientProfile,
+                    clientProfile is null ? null : body.Context,
+                    clientProfile is null ? null : body.Rules,
+                    clientProfile is null ? null : body.Switches?.Think),
                 ct);
         }
         catch (HarnessException ex) when (clientProfile is not null && ex.IsProfileUnknown)
@@ -881,13 +898,58 @@ internal sealed class AssistantRelay(
         if (await SignedInAsync(http) is not { } person)
             return;
 
-        await ForwardAsync(http, () => registration.WithProfileAsync(
-            hash => harness.ForwardAsync(
-                HttpMethod.Post,
-                HarnessRoutes.Compact(person.Subject, Value(http, "id")),
-                JsonSerializer.SerializeToUtf8Bytes(new CompactRequest { ProfileHash = hash }, Contracts.CompactRequest),
-                http.RequestAborted),
-            http.RequestAborted));
+        var body = await ReadAsync(http, RelayJsonContext.Default.CompactBody);
+        var route = HarnessRoutes.Compact(person.Subject, Value(http, "id"));
+
+        Task<HarnessReply> Compact(string hash) => harness.ForwardAsync(
+            HttpMethod.Post, route, JsonSerializer.SerializeToUtf8Bytes(new CompactRequest { ProfileHash = hash }, Contracts.CompactRequest),
+            http.RequestAborted);
+
+        if (string.IsNullOrWhiteSpace(body?.ProfileHash))
+        {
+            await ForwardAsync(http, () => registration.WithProfileAsync(Compact, http.RequestAborted));
+            return;
+        }
+
+        // A client's conversation is compacted under the profile it runs under, which the person registered here.
+        if (!pluginOptions.Value.ClientProfiles)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest, "This assistant runs no profile of yours.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        if (!clientProfiles.Holds(person.Subject, body.ProfileHash))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status409Conflict, "That profile is not registered.", HarnessErrors.ProfileUnknown);
+            return;
+        }
+
+        HarnessReply reply;
+        try
+        {
+            reply = await Compact(body.ProfileHash);
+        }
+        catch (HarnessException ex)
+        {
+            await RefuseAsync(http, ex);
+            return;
+        }
+        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (!reply.IsSuccess && HarnessClient.Refusal(reply.Status, reply.Body).IsProfileUnknown)
+        {
+            clientProfiles.Forget(person.Subject, body.ProfileHash);
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status409Conflict, "That profile is not registered.", HarnessErrors.ProfileUnknown);
+            return;
+        }
+
+        await ForwardAsync(http, () => Task.FromResult(reply));
     }
 
     private async Task CommandAsync(HttpContext http)

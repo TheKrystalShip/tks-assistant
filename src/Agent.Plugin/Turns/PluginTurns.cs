@@ -21,7 +21,10 @@ internal sealed record StartTurn(
     IReadOnlyList<QuestionAnswer>? Answers = null,
     IReadOnlyList<string>? Attachments = null,
     string? TimeZone = null,
-    string? ClientProfileHash = null);
+    string? ClientProfileHash = null,
+    IReadOnlyList<ContextBlock>? ClientContext = null,
+    IReadOnlyList<PermissionRule>? ClientRules = null,
+    bool? Think = null);
 
 /// <summary>A turn the plugin opened and holds the stream of.</summary>
 internal sealed class ActiveTurn(PluginPerson person, string conversationId, (string Subject, string MessageId) key)
@@ -148,9 +151,10 @@ internal sealed class PluginTurns
             Prompt = start.Prompt,
             Answers = start.Answers,
             Attachments = start.Attachments,
-            Rules = await RulesAsync(start.Person, cancellationToken),
-            Context = start.Context,
-            Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null },
+            // A client's rules come last and are deny rules only, so they narrow what the plugin and the person decide.
+            Rules = [.. await RulesAsync(start.Person, cancellationToken), .. start.ClientRules ?? []],
+            Context = [.. start.Context, .. start.ClientContext ?? []],
+            Switches = new TurnSwitches { VoiceStyle = start.VoiceStyle ? true : null, Think = start.Think },
             Speak = start.Speak,
             SpeechFormat = start.SpeechFormat,
             TimeZone = start.TimeZone,

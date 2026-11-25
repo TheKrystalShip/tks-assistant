@@ -101,6 +101,30 @@ internal sealed record TurnBody
     /// tools the caller runs. Absent runs the plugin's own profile.
     /// </summary>
     public string? ProfileHash { get; set; }
+
+    /// <summary>
+    /// Live state this turn carries after the plugin's own blocks, as the harness's <c>context</c>. Taken only
+    /// with <see cref="ProfileHash"/>, and bounded by <see cref="AssistantPluginOptions.MaxClientContextBlocks"/>
+    /// and <see cref="AssistantPluginOptions.MaxClientContextChars"/>.
+    /// </summary>
+    public IReadOnlyList<ContextBlock>? Context { get; set; }
+
+    /// <summary>
+    /// Permission rules that narrow this turn, as the harness's <c>rules</c>. Taken only with
+    /// <see cref="ProfileHash"/>, and only <c>deny</c> rules: a client never loosens what the profile or the
+    /// person decides.
+    /// </summary>
+    public IReadOnlyList<PermissionRule>? Rules { get; set; }
+
+    /// <summary>The turn's switches, as the harness's <c>switches</c>. Taken only with <see cref="ProfileHash"/>.</summary>
+    public TurnSwitches? Switches { get; set; }
+}
+
+/// <summary>The body of <c>POST /conversations/{id}/compact</c>; the body is optional.</summary>
+internal sealed record CompactBody
+{
+    /// <summary>The hash of a profile the caller registered, which the compaction runs under. Absent compacts under the plugin's own profile.</summary>
+    public string? ProfileHash { get; set; }
 }
 
 /// <summary>The body of <c>POST /commands/{name}</c>.</summary>
@@ -162,6 +186,7 @@ internal sealed record SkillList
 [JsonSerializable(typeof(RefusalWire))]
 [JsonSerializable(typeof(TurnBody))]
 [JsonSerializable(typeof(CommandBody))]
+[JsonSerializable(typeof(CompactBody))]
 [JsonSerializable(typeof(ToolList))]
 [JsonSerializable(typeof(SkillList))]
 internal sealed partial class RelayJsonContext : JsonSerializerContext;
