@@ -396,10 +396,12 @@ product on the next registration. An address that is not one of them is `404 not
 | `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..] }`, oldest first |
 | `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `DELETE /conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
+| `POST /conversations/{id}/move` | `{}` → `ConversationInfo`. Takes the conversation to the harness that answers (`harness-protocol.md` §9.6). `404 not-found` for a conversation the caller does not have, `409 turn-running` while a turn of it still runs there |
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
 | `POST /conversations/{id}/compact` | `{ profileHash? }` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the plugin's own profile, or under the profile `profileHash` names for a caller that registered one (§13). A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom? }`. `think` is the
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, home, branchedFrom? }`. `home` is the harness the
+conversation runs on (`server`, or a phone's install id). `think` is the
 switch the next turn would use, already resolved against the assistant's default, so what a client
 shows is what the next turn will run on. A surface displaying it states what it read, never what it
 last remembered, since any other surface may have moved it since.
@@ -825,6 +827,7 @@ client shows as given, and `code` is what a client acts on.
 | `confirmation-unknown` | 404 | no change waits under that handle (§7.2) |
 | `permission-unknown` | 404 | nothing of the caller's waits on that answer: an unknown ask, an answered one, or another person's (§7.1) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
+| `conversation-elsewhere` | 409 | the conversation runs on another harness, named in the body's `home`; a turn is refused until the conversation is moved here |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
 | `attachment-refused` | 400, 413 | a file cannot be attached, or the files of a message are more than it carries (§2.2) |
 | `confirmation-handled` | 409 | the change was already decided (§7.2) |
@@ -876,6 +879,8 @@ routes below answer `404` and a `profileHash` in a turn is `400`.
 | `POST /turn` with `profileHash` | the turn runs under that profile; a hash the plugin does not hold for the caller, or the harness no longer holds, is `409 profile-unknown`: the caller registers the profile again and retries |
 | `POST /turn` with `context`, `rules`, `switches` | what the turn adds under that profile, below; the same fields on any other turn are `400` naming the field |
 | `POST /conversations/{id}/compact` with `profileHash` | compacts under that profile; a hash the plugin does not hold for the caller is `409 profile-unknown` |
+| `POST /conversations/{id}/move` | takes the caller's conversation to the server's harness, whatever profile it runs under (`harness-protocol.md` §9.6); a later turn under the caller's profile runs there, and `409 conversation-elsewhere` with `home` answers a turn on a conversation that runs on a phone (the body is `{ error, code, home }`) |
+| `DELETE /conversations/{id}` | hides the conversation on the server's harness; `204` |
 | `POST /turns/{turnId}/tools/{callId}` | a `ToolResultPost` (`harness-protocol.md` §6) → `204`; the call goes on with the result |
 | `POST /turns/{turnId}/tools/{callId}/progress` | `{ text }` → `204`; the turn's stream carries a `tool.progress` |
 | `POST /turns/{turnId}/tools/{callId}/permission` | a `PermissionAskPost` → `200 { requestId, effect }`; `effect` is `allow`, `deny` or `ask`, and for `ask` the person answers on `POST /turns/{turnId}/permissions/{requestId}` (§7.1) and the stream carries `permission.replied` |
