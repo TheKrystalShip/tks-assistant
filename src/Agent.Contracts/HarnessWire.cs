@@ -96,6 +96,10 @@ public static class HarnessRoutes
     public static string Branches(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/branches";
 
+    /// <summary><c>POST</c>: moves a conversation to the harness that answers; the answer is the conversation.</summary>
+    public static string Move(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/move";
+
     /// <summary><c>GET</c>: the people who have talked to the plugin's assistant.</summary>
     public const string ReviewPeople = "/review/people";
 
@@ -231,6 +235,12 @@ public static class HarnessErrors
     /// <summary>A resume asked for a conversation a turn is running or waiting on.</summary>
     public const string TurnRunning = "turn-running";
 
+    /// <summary>
+    /// The conversation runs on another harness (its newest <c>moved</c> entry names it, <see cref="HarnessError.Home"/>),
+    /// so this one starts no turn on it. Moving it here (<c>POST /people/{subject}/conversations/{id}/move</c>) allows turns.
+    /// </summary>
+    public const string ConversationElsewhere = "conversation-elsewhere";
+
     /// <summary>No such turn, or the turn belongs to another plugin.</summary>
     public const string TurnUnknown = "turn-unknown";
 
@@ -285,6 +295,9 @@ public sealed record HarnessError
 
     /// <summary>A sentence for a log; a plugin acts on <see cref="Error"/>.</summary>
     public string? Message { get; set; }
+
+    /// <summary>The harness the conversation runs on; present on <see cref="HarnessErrors.ConversationElsewhere"/> only.</summary>
+    public string? Home { get; set; }
 }
 
 /// <summary>The answer to registering a profile.</summary>

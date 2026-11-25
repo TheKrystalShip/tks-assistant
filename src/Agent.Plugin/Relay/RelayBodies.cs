@@ -72,8 +72,11 @@ internal sealed record TurnAnswerWire
     public long TurnId { get; set; }
 }
 
-/// <summary>The body of a refusal: a sentence a person can read, and the code a client acts on.</summary>
-internal sealed record RefusalWire(string Error, string Code);
+/// <summary>
+/// The body of a refusal: a sentence a person can read, and the code a client acts on. <see cref="Home"/> names the
+/// harness a conversation runs on, with <c>conversation-elsewhere</c>.
+/// </summary>
+internal sealed record RefusalWire(string Error, string Code, string? Home = null);
 
 /// <summary>The body of <c>POST /turn</c>.</summary>
 internal sealed record TurnBody

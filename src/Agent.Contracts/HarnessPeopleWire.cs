@@ -27,6 +27,12 @@ public sealed record ConversationInfo
 
     /// <summary>The conversation this one was branched from; absent on a conversation that is not a branch.</summary>
     public BranchOrigin? BranchedFrom { get; set; }
+
+    /// <summary>
+    /// The harness the conversation runs on: <c>server</c> on a host, one install's id on a phone. A turn on the
+    /// conversation is refused by any other harness (<see cref="HarnessErrors.ConversationElsewhere"/>).
+    /// </summary>
+    public string Home { get; set; } = "";
 }
 
 /// <summary>
@@ -105,6 +111,9 @@ public sealed record ConversationHistory
 
     /// <summary>This conversation's own branches that are not deleted and hold a turn of their own, oldest first.</summary>
     public IReadOnlyList<BranchLink> Branches { get; set; } = [];
+
+    /// <summary>The harness the conversation runs on, as <see cref="ConversationInfo.Home"/>.</summary>
+    public string Home { get; set; } = "";
 }
 
 /// <summary>An entry of a conversation's history: a turn, or a checkpoint a compaction wrote.</summary>

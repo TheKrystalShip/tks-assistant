@@ -25,8 +25,10 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 | `void tks_harness_engine_chunk(int64_t send, const char* chunk)` | A chunk of the engine's answer to send `send`, given while the host's `send` runs. |
 | `void tks_harness_free(char*)` | Frees what the harness returned. |
 
-`NativeOpen` is `{ stateDirectory, promptsDirectory, contextWindow, settings? }`: the conversation store is
-`harness.db` in the state directory, the base prompts are read from the prompts directory, and `settings` holds
+`NativeOpen` is `{ stateDirectory, promptsDirectory, contextWindow, home, settings? }`: the conversation store is
+`harness.db` in the state directory, the base prompts are read from the prompts directory, `home` is the install's
+id, the name this harness gives itself in a conversation's `moved` entries (`Harness:Home`,
+`docs/harness-protocol.md` §9.6), and `settings` holds
 any setting by its configuration key (`Harness:…`, `LlmAgent:…`, `Llm:Model`), as `appsettings.json` would.
 The model provider is LiteRT-LM (`Llm:Provider`), on the host's engine.
 
@@ -50,6 +52,8 @@ request could not be read.
 | `permissions.reply` | `{ plugin, subject, turnId, requestId, reply: PermissionReplyPost }` | `{}` | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` |
 | `conversations.compact` | `{ plugin, subject, conversationId, profileHash }` | `{ compaction: CompactionResult }` | `POST /people/{subject}/conversations/{id}/compact` |
 | `conversations.branch` | `{ plugin, subject, conversationId, branch: BranchConversationRequest }` | `{ conversation: ConversationInfo, created }` | `POST /people/{subject}/conversations/{id}/branches` |
+| `conversations.move` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationInfo }` | `POST /people/{subject}/conversations/{id}/move`; takes the conversation to this install (§9.6) |
+| `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | `DELETE /people/{subject}/conversations/{id}` |
 | `turns.rate` | `{ plugin, subject, conversationId, recordId, feedback: FeedbackRequest }` | `{}` | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` |
 | `attachments.upload` | `{ plugin, subject, name?, bytes }` (`bytes` base64) | `{ attachment: AttachmentInfo }` | `POST /people/{subject}/attachments?name=` |
 | `memories.list` | `{ subject }` | `{ memories: MemoryList }` | `GET /people/{subject}/memories` |

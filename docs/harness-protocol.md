@@ -51,8 +51,8 @@ which is how one is rotated. The file is read again whenever it changes.
 
 ### Refusals
 
-A refusal is a 4xx or 5xx whose body is `{ "error": "<code>", "problems"?: [..], "message"?: "<sentence>" }`.
-A plugin acts on `error`; `message` and `problems` are for a log.
+A refusal is a 4xx or 5xx whose body is `{ "error": "<code>", "problems"?: [..], "message"?: "<sentence>", "home"?: "<harness>" }`.
+A plugin acts on `error`; `message` and `problems` are for a log, and `home` accompanies `conversation-elsewhere` only.
 
 | `error` | Status | Meaning |
 |---|---|---|
@@ -63,7 +63,8 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `profile-unknown` | 409 | the profile hash is not registered (the plugin registers its profile and tries again) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
 | `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation whose turns have all ended |
-| `turn-running` | 409 | a resume (§5.6) asked for a conversation a turn is running or waiting on |
+| `turn-running` | 409 | a resume (§5.6) asked for a conversation a turn is running or waiting on; or a move (§9.6) asked for a conversation whose turn still runs here |
+| `conversation-elsewhere` | 409 | the conversation runs on another harness (§9.6); `home` names it |
 | `turn-unknown` | 404 | |
 | `call-unknown` | 404 | the turn has no such call |
 | `call-closed` | 409 | the call is no longer waiting: answered, timed out, or its turn ended; or it already waits on an ask |
@@ -92,6 +93,7 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `GET /people/{subject}/conversations` | a person's conversations under the plugin (§9) |
 | `POST /people/{subject}/conversations` | start a conversation |
 | `POST /people/{subject}/conversations/{id}/branches` | branch a conversation (§9.5) |
+| `POST /people/{subject}/conversations/{id}/move` | move a conversation to this harness (§9.6) |
 | `GET /people/{subject}/conversations/{id}` | one conversation's history |
 | `DELETE /people/{subject}/conversations/{id}` | hide a conversation; `204` |
 | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` | rate a turn; `204` |
@@ -879,14 +881,15 @@ and person.
 | `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
 | `DELETE /people/{subject}/conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
+| `POST .../conversations/{id}/move` | `{}` → `ConversationInfo`. Moves the conversation to this harness (§9.6). `404 not-found` for a conversation the person does not have, `409 turn-running` while a turn of it still runs here |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
 | `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
-`GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches }`.
+`GET .../conversations/{id}` answers `{ id, think, home, entries, branchedFrom?, branches }`.
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom? }`: `id` is the plugin's
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, home, branchedFrom? }`: `id` is the plugin's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
-next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
+next turn would use; `home` is the harness the conversation runs on (§9.6). A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
 arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome }`, where `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by the next message) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
@@ -906,7 +909,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 | `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait |
 | `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error` or `cancelled`. It is raised before the turn behind it begins |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
-| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |
+| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `moved` (the conversation was moved to the harness that answers, §9.6) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
@@ -1043,6 +1046,39 @@ conversation it keeps.
 - **Deleting is unchanged.** A hidden original keeps its turns, so its branches still read them, and
   deleting a branch leaves its original as it is.
 - **Memory is not branched.** It is the person's, and a branch reads it as it stands.
+
+### 9.6 Where a conversation runs
+
+A conversation runs on one harness at a time. Its **home** is the name that `moved` entries of the conversation
+give: the newest one stands. A `moved` entry is `{ "home": "<harness>" }`, written to the conversation's log like
+every other entry, and it is bookkeeping about the conversation, not activity in it: it is not in the history, it
+does not count as a turn or move the conversation up the list, and it does not bring a hidden conversation back.
+
+- **A harness knows its own name** from `Harness:Home`: `server` on a host (the default), and the install's id
+  on a phone (`NativeOpen.home`, `docs/native-interface.md`). It is the name the harness gives itself and no
+  other harness shares.
+- **A conversation names its home from its first entries.** The turn that first reaches a conversation, starting
+  one (`POST /people/{subject}/conversations`, the `new` command) and branching one write a `moved` naming this
+  harness when the conversation has none, in one step with the read, so two callers write one entry. A
+  conversation written before moves existed has none: it is home on the harness that holds it, and the next turn on
+  it names that harness. `home` of `ConversationInfo` and of a history is the newest `moved`, or this harness's
+  name when there is none.
+- **A harness starts no turn on a conversation whose home is another**: `POST /turns` is `409
+  conversation-elsewhere` with `home` naming it, for a turn with a prompt and for a resume (§5.6) alike, and the
+  conversation is untouched. A message id already opened is still answered from its turn.
+- **`POST /people/{subject}/conversations/{id}/move`** takes the conversation here: the harness that answers
+  writes a `moved` naming itself and answers the conversation as a `ConversationInfo`. A conversation that is
+  home here is answered unchanged and nothing is written. A conversation the person does not have is `404
+  not-found`. A conversation whose home is elsewhere but which still has a turn running or waiting here (a turn
+  that began before the conversation moved away) is `409 turn-running`: a move never cuts a turn off, and the
+  caller moves again once the turn has ended or been cancelled (`DELETE /turns/{turnId}`). The harness answering
+  is the one that takes the conversation; there is no call that moves a conversation to a named harness.
+  Moving publishes `conversation.updated` with change `moved`.
+- **A plugin relays the move** from its own route, `POST /conversations/{id}/move`, for the person signed in
+  at the plugin, and passes the refusals above through under their codes (`conversation-elsewhere` carries `home`).
+
+Both transports take the same calls: `conversations.move` and `conversations.hide` of the native interface
+(`docs/native-interface.md`) are `POST .../move` and `DELETE .../conversations/{id}`.
 
 ## 10 · Memory
 

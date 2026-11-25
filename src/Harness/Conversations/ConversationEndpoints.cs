@@ -60,6 +60,13 @@ internal static class ConversationEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
+        routes.MapPost("/people/{subject}/conversations/{id}/move", MoveAsync)
+            .WithName("moveConversation").PersonReachable().WithTags(Tag)
+            .Produces<ConversationInfo>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
+
         routes.MapPost("/people/{subject}/conversations/{id}/turns/{recordId:long}/feedback", FeedbackAsync)
             .WithName("rateTurn").PersonReachable().WithTags(Tag)
             .Accepts<FeedbackRequest>(Json)
@@ -98,6 +105,7 @@ internal static class ConversationEndpoints
         string subject,
         HttpContext http,
         [FromServices] IConversationStore store,
+        [FromServices] LocalHarness harness,
         [FromServices] IOptions<LlmBackendOptions> backend)
     {
         if (Blank(subject))
@@ -106,7 +114,7 @@ internal static class ConversationEndpoints
         var plugin = PluginAuthentication.PluginOf(http);
         var rows = await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted);
         return Results.Json(
-            new ConversationList { Conversations = [.. rows.Select(r => InfoOf(r, subject, backend.Value.Think))] },
+            new ConversationList { Conversations = [.. rows.Select(r => InfoOf(r, subject, backend.Value.Think, harness.Home))] },
             AgentContractsJsonContext.Default.ConversationList);
     }
 
@@ -114,6 +122,7 @@ internal static class ConversationEndpoints
         string subject,
         HttpContext http,
         [FromServices] IConversationStore store,
+        [FromServices] LocalHarness harness,
         [FromServices] PersonEvents events,
         [FromServices] IOptions<LlmBackendOptions> backend)
     {
@@ -137,13 +146,16 @@ internal static class ConversationEndpoints
         var key = ConversationKeys.Of(subject, id);
         var created = await store.CreateConversationAsync(plugin, key, http.RequestAborted);
         if (created)
+        {
+            await harness.PlaceAsync(plugin, key, http.RequestAborted);
             events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
+        }
 
         var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
             .FirstOrDefault(r => r.ConversationId == key);
         var info = row is null
-            ? new ConversationInfo { Id = id, Title = ConversationTitle.NewConversation, Think = backend.Value.Think }
-            : InfoOf(row, subject, backend.Value.Think);
+            ? new ConversationInfo { Id = id, Title = ConversationTitle.NewConversation, Think = backend.Value.Think, Home = harness.Home }
+            : InfoOf(row, subject, backend.Value.Think, harness.Home);
 
         return Results.Json(
             info,
@@ -179,6 +191,7 @@ internal static class ConversationEndpoints
         string id,
         HttpContext http,
         [FromServices] IConversationStore store,
+        [FromServices] LocalHarness harness,
         [FromServices] TimeProvider clock,
         [FromServices] IOptions<LlmBackendOptions> backend)
     {
@@ -187,6 +200,7 @@ internal static class ConversationEndpoints
 
         var plugin = PluginAuthentication.PluginOf(http);
         var key = ConversationKeys.Of(subject, id);
+        var home = await store.GetHomeAsync(plugin, key, http.RequestAborted);
         var entries = await store.GetHistoryAsync(plugin, key, http.RequestAborted);
         var preferences = await store.GetPreferencesAsync(plugin, key, http.RequestAborted);
         var origin = await store.GetBranchSourceAsync(plugin, key, http.RequestAborted);
@@ -199,6 +213,7 @@ internal static class ConversationEndpoints
                 Id = id,
                 Entries = [.. entries.Select(e => EntryOf(e, now, subject))],
                 Think = preferences.Think ?? backend.Value.Think,
+                Home = home ?? harness.Home,
                 BranchedFrom = origin is null ? null : OriginOf(origin, subject),
                 Branches =
                 [
@@ -246,16 +261,29 @@ internal static class ConversationEndpoints
         string subject,
         string id,
         HttpContext http,
-        [FromServices] IConversationStore store,
-        [FromServices] PersonEvents events)
+        [FromServices] LocalHarness harness)
     {
         if (Blank(subject))
             return NoSubject();
 
-        var plugin = PluginAuthentication.PluginOf(http);
-        await store.SoftDeleteAsync(plugin, ConversationKeys.Of(subject, id), http.RequestAborted);
-        events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
-        return Results.NoContent();
+        return HarnessEndpoints.NoContentOr(
+            await harness.HideConversationAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted));
+    }
+
+    // The conversation moves to this harness: the harness taking it writes the move.
+    private static async Task<IResult> MoveAsync(
+        string subject,
+        string id,
+        HttpContext http,
+        [FromServices] LocalHarness harness)
+    {
+        if (Blank(subject))
+            return NoSubject();
+
+        var moved = await harness.MoveConversationHereAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted);
+        return moved.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(moved.Value!, AgentContractsJsonContext.Default.ConversationInfo);
     }
 
     private static async Task<IResult> FeedbackAsync(

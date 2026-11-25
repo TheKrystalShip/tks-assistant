@@ -35,6 +35,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(MemoryPayload))]
 [JsonSerializable(typeof(PersonFactPayload))]
 [JsonSerializable(typeof(BranchPayload))]
+[JsonSerializable(typeof(MovedPayload))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -70,6 +71,9 @@ internal sealed record PersonFactPayload(string? Value, IReadOnlyList<PersonEntr
 /// keeps, absent when it keeps none.
 /// </summary>
 internal sealed record BranchPayload(string Parent, long? ThroughRecordId);
+
+/// <summary>The stored shape of a move: the harness the conversation now runs on.</summary>
+internal sealed record MovedPayload(string Home);
 
 /// <summary>Reads only the turn key of a step, a result or a turn's record.</summary>
 internal sealed record KeyedPayload(string? TurnKey);

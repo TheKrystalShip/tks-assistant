@@ -124,6 +124,7 @@ internal static class NativeCalls
             ["Llm:ContextWindow"] = open.ContextWindow.ToString(CultureInfo.InvariantCulture),
             ["Conversation:DatabasePath"] = Path.Combine(open.StateDirectory, "harness.db"),
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
+            ["Harness:Home"] = open.Home,
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;
@@ -218,6 +219,18 @@ internal static class NativeCalls
                 return Reply(
                     new BranchReply(answer.Value?.Conversation, answer.Value?.Created ?? false, answer.Refusal),
                     NativeJsonContext.Default.BranchReply);
+            }
+            case "conversations.move":
+            {
+                var call = Read(json, NativeJsonContext.Default.MoveCall);
+                var answer = await harness.MoveConversationHereAsync(call.Plugin, call.Subject, call.ConversationId, none);
+                return Reply(new MoveReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MoveReply);
+            }
+            case "conversations.hide":
+            {
+                var call = Read(json, NativeJsonContext.Default.HideCall);
+                var refusal = await harness.HideConversationAsync(call.Plugin, call.Subject, call.ConversationId, none);
+                return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
             }
             case "turns.rate":
             {

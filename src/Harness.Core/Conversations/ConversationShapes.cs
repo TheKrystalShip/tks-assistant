@@ -17,7 +17,7 @@ internal static class ConversationShapes
         Summary = outcome.Summary,
     };
 
-    internal static ConversationInfo InfoOf(ConversationSummary row, string subject, bool thinkDefault) => new()
+    internal static ConversationInfo InfoOf(ConversationSummary row, string subject, bool thinkDefault, string here) => new()
     {
         Id = ConversationKeys.IdOf(subject, row.ConversationId),
         Title = row.Title,
@@ -26,6 +26,8 @@ internal static class ConversationShapes
         TurnCount = row.TurnCount,
         Think = row.Preferences.Think ?? thinkDefault,
         BranchedFrom = row.BranchedFrom is { } origin ? OriginOf(origin, subject) : null,
+        // A conversation with no move reads as the harness that holds it.
+        Home = row.Home ?? here,
     };
 
     // The parent of a branch as the wire gives it. A deleted parent is named by nothing: its id and title are

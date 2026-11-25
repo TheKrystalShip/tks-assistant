@@ -35,6 +35,10 @@ internal static class Refusals
             case HarnessErrors.NothingToResume:
                 return (StatusCodes.Status409Conflict, new RefusalWire(
                     "There is no unfinished turn to resume in this conversation.", HarnessErrors.NothingToResume));
+            case HarnessErrors.ConversationElsewhere:
+                return (StatusCodes.Status409Conflict, new RefusalWire(
+                    "This conversation runs on another device. Move it here to continue it here.",
+                    HarnessErrors.ConversationElsewhere, ex.Home));
             case HarnessErrors.TurnRunning:
                 return (StatusCodes.Status409Conflict, new RefusalWire(
                     "A turn is running on this conversation. Wait for it to end, or cancel it.", HarnessErrors.TurnRunning));

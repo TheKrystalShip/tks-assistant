@@ -311,7 +311,8 @@ internal static class HarnessEndpoints
         HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown or HarnessErrors.PermissionUnknown or HarnessErrors.NotFound
             => StatusCodes.Status404NotFound,
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
-            or HarnessErrors.MemoryFull or HarnessErrors.NothingToResume or HarnessErrors.TurnRunning => StatusCodes.Status409Conflict,
+            or HarnessErrors.MemoryFull or HarnessErrors.NothingToResume or HarnessErrors.TurnRunning
+            or HarnessErrors.ConversationElsewhere => StatusCodes.Status409Conflict,
         HarnessErrors.PromptUnavailable => StatusCodes.Status500InternalServerError,
         HarnessErrors.BackendUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,

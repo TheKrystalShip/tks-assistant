@@ -19,6 +19,7 @@ namespace TheKrystalShip.Harness.Native.Tests;
 public sealed class NativeCallTests : IDisposable
 {
     private const string Plugin = "pocket";
+    private const string PhoneHome = "phone-a1b2c3";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "native-" + Guid.NewGuid().ToString("N"));
     private readonly ScriptedEngine _engine = new();
@@ -32,7 +33,7 @@ public sealed class NativeCallTests : IDisposable
         File.WriteAllText(Path.Combine(prompts, "base.default.md"), "BASE");
         File.WriteAllText(Path.Combine(prompts, "base.gemma.md"), "BASE");
         _services = NativeCalls.Build(
-            new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
+            new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192, Home = PhoneHome },
             _engine);
         _harness = _services.GetRequiredService<LocalHarness>();
     }
@@ -269,6 +270,55 @@ public sealed class NativeCallTests : IDisposable
 
         Read(await CallAsync("conversations.branch", new BranchCall(Plugin, "owner", "nope", new BranchConversationRequest()), NativeJsonContext.Default.BranchCall), NativeJsonContext.Default.BranchReply)
             .Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task AConversation_NamesTheInstallsIdAsItsHome_RefusesATurnOnceItMovedAway_AndTakesItBackWhenMovedHere()
+    {
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+        var store = _services.GetRequiredService<IConversationStore>();
+        var key = Conversations.ConversationKeys.Of("owner", "c1");
+        (await store.GetHomeAsync(Plugin, key)).Should().Be(PhoneHome);
+
+        await store.MoveAsync(Plugin, key, "server");
+        var hash = Read(
+            await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
+            NativeJsonContext.Default.RegisterProfileReply).Hash!;
+        var request = new TurnRequest
+        {
+            MessageId = "m2", ProfileHash = hash, ConversationId = "c1", Person = new TurnPerson { Subject = "owner" }, Prompt = "again",
+        };
+        var refused = Read(
+            await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall),
+            NativeJsonContext.Default.StartTurnReply);
+        refused.Error!.Error.Should().Be(HarnessErrors.ConversationElsewhere);
+        refused.Error.Home.Should().Be("server");
+
+        var moved = Read(
+            await CallAsync("conversations.move", new MoveCall(Plugin, "owner", "c1"), NativeJsonContext.Default.MoveCall),
+            NativeJsonContext.Default.MoveReply);
+        moved.Error.Should().BeNull();
+        moved.Conversation!.Home.Should().Be(PhoneHome);
+        await TurnAsync("c1", "m3", "and again", "Yes.");
+
+        Read(await CallAsync("conversations.move", new MoveCall(Plugin, "owner", "nope"), NativeJsonContext.Default.MoveCall), NativeJsonContext.Default.MoveReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task HidingAConversation_TakesItOutOfTheList_AndKeepsItsEntries()
+    {
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+        var store = _services.GetRequiredService<IConversationStore>();
+        var scope = Conversations.ConversationKeys.ScopeOf("owner");
+
+        Read(await CallAsync("conversations.hide", new HideCall(Plugin, "owner", "c1"), NativeJsonContext.Default.HideCall), NativeJsonContext.Default.DoneReply)
+            .Error.Should().BeNull();
+
+        (await store.ListConversationsAsync(Plugin, scope)).Should().BeEmpty();
+        (await store.ListConversationsAsync(Plugin, scope, includeDeleted: true)).Should().ContainSingle().Which.Deleted.Should().BeTrue();
+        Read(await CallAsync("conversations.hide", new HideCall(Plugin, "owner", "c1"), NativeJsonContext.Default.HideCall), NativeJsonContext.Default.DoneReply)
+            .Error.Should().BeNull("hiding what is hidden is the state asked for");
     }
 
     private sealed class ScriptedEngine : ILiteRtLmEngine

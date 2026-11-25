@@ -204,6 +204,26 @@ public interface IConversationStore
     Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The harness <paramref name="conversationId"/> runs on, as its newest <c>moved</c> entry names it; <c>null</c>
+    /// when none was written, which reads as the harness that holds the conversation.
+    /// </summary>
+    Task<string?> GetHomeAsync(string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Names <paramref name="home"/> as the conversation's home unless one stands, and answers the home that
+    /// stands: the one it found, or the one it wrote. The read and the write are one step, so two callers
+    /// placing the same conversation write one entry.
+    /// </summary>
+    Task<string> PlaceAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Appends a <c>moved</c> entry naming <paramref name="home"/>, unless the newest one already names it.
+    /// Answers whether it appended. A move is bookkeeping about the conversation: it is not activity in it, and
+    /// it does not un-hide a hidden conversation.
+    /// </summary>
+    Task<bool> MoveAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Records the owner's verdict on one turn, or clears it when <paramref name="rating"/> is
     /// <c>null</c>. Append-only and latest-wins, like the soft-delete tombstone: re-rating appends,
     /// it never rewrites the turn, and the turn record itself is untouched either way.

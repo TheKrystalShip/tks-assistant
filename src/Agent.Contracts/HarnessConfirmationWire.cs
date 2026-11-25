@@ -187,6 +187,9 @@ public static class ConversationChanges
 
     /// <summary>A verdict on a turn was left or withdrawn.</summary>
     public const string Feedback = "feedback";
+
+    /// <summary>The conversation was moved to the harness that answers (<c>moved</c>); its home changed.</summary>
+    public const string Moved = "moved";
 }
 
 /// <summary>

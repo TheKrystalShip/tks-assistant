@@ -907,6 +907,74 @@
         }
       }
     },
+    "/people/{subject}/conversations/{id}/move": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "moveConversation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/conversations/{id}/turns/{recordId}/feedback": {
       "post": {
         "tags": [
@@ -3868,6 +3936,10 @@
               "$ref": "#/components/schemas/BranchLink"
             },
             "description": "This conversation\u0027s own branches that are not deleted and hold a turn of their own, oldest first."
+          },
+          "home": {
+            "type": "string",
+            "description": "The harness the conversation runs on, as home."
           }
         },
         "description": "One conversation\u0027s history: every turn and compaction checkpoint, oldest first."
@@ -3949,6 +4021,10 @@
               }
             ],
             "nullable": true
+          },
+          "home": {
+            "type": "string",
+            "description": "The harness the conversation runs on: \u0060server\u0060 on a host, one install\u0027s id on a phone. A turn on the conversation is refused by any other harness (conversationElsewhere)."
           }
         },
         "description": "One conversation of a person under the calling plugin, as a history list shows it."
@@ -4088,6 +4164,11 @@
           "message": {
             "type": "string",
             "description": "A sentence for a log; a plugin acts on error.",
+            "nullable": true
+          },
+          "home": {
+            "type": "string",
+            "description": "The harness the conversation runs on; present on conversationElsewhere only.",
             "nullable": true
           }
         },

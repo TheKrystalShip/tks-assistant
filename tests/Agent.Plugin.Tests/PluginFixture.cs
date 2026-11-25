@@ -231,6 +231,8 @@ internal sealed class PluginFixture : IAsyncDisposable
 
     public IServiceProvider PluginServices => Plugin.Services;
 
+    public IServiceProvider HarnessServices => _harness.Services;
+
     public NoteBook Notes => Plugin.Services.GetRequiredService<NoteBook>();
 
     public PluginRegistration Registration => Plugin.Services.GetRequiredService<PluginRegistration>();

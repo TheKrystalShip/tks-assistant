@@ -24,6 +24,16 @@ public sealed class HarnessOptions
     /// </summary>
     public string PluginKeysPath { get; set; } = "/etc/tks-assistant/plugin-keys";
 
+    /// <summary>
+    /// The name this harness gives itself in a conversation's <c>moved</c> entries: <c>server</c> on a host, and
+    /// on a phone the install's id. A conversation names the harness it runs on, and a harness starts no turn on
+    /// one that names another.
+    /// </summary>
+    public string Home { get; set; } = DefaultHome;
+
+    /// <summary>The name a host's harness gives itself.</summary>
+    public const string DefaultHome = "server";
+
     /// <summary>The directory the base prompt files are read from. Blank means <c>prompts</c> beside the binary.</summary>
     public string? PromptsDirectory { get; set; }
 

@@ -5,13 +5,14 @@ namespace TheKrystalShip.Agent.Plugin;
 /// <summary>The harness refused a request, or could not be reached.</summary>
 public sealed class HarnessException : Exception
 {
-    public HarnessException(int status, string error, string? message = null, IReadOnlyList<string>? problems = null, Exception? inner = null)
+    public HarnessException(int status, string error, string? message = null, IReadOnlyList<string>? problems = null, Exception? inner = null, string? home = null)
         : base(message is { Length: > 0 } ? $"{error}: {message}" : error, inner)
     {
         Status = status;
         Error = error;
         Detail = message;
         Problems = problems ?? [];
+        Home = home;
     }
 
     /// <summary>The sentence the harness sent with the refusal, when it sent one.</summary>
@@ -25,6 +26,9 @@ public sealed class HarnessException : Exception
 
     /// <summary>Each fault of a request the harness found invalid.</summary>
     public IReadOnlyList<string> Problems { get; }
+
+    /// <summary>The harness a conversation runs on, with <see cref="HarnessErrors.ConversationElsewhere"/>.</summary>
+    public string? Home { get; }
 
     /// <summary>The error of a request that never reached the harness.</summary>
     public const string Unreachable = "unreachable";

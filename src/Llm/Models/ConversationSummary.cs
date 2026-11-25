@@ -68,6 +68,12 @@ public sealed record ConversationSummary
     /// </summary>
     public ConversationPreferences Preferences { get; init; } = ConversationPreferences.Unset;
 
+    /// <summary>
+    /// The harness the conversation runs on, as its newest move names it; <c>null</c> when it was never moved,
+    /// which reads as the harness that holds it.
+    /// </summary>
+    public string? Home { get; init; }
+
     /// <summary>Where the conversation was branched from; <c>null</c> when it is not a branch.</summary>
     public BranchSource? BranchedFrom { get; init; }
 }

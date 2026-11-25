@@ -370,6 +370,7 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
             status,
             error is { Error.Length: > 0 } ? error.Error : status == (int)HttpStatusCode.Unauthorized ? HarnessErrors.Unauthorized : $"http-{status}",
             error?.Message,
-            error?.Problems);
+            error?.Problems,
+            home: error?.Home);
     }
 }

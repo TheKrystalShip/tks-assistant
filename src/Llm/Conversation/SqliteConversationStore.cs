@@ -62,6 +62,10 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // a `turn` entry with the same key whose tools are the results written here.
     private const string KindStep = "step";
     private const string KindResult = "result";
+    // Where the conversation runs: the harness it now lives on, carried as {home}. The newest one stands.
+    // Bookkeeping about the conversation, not activity in it, so moving a conversation neither lists it
+    // among the recent nor un-hides it.
+    private const string KindMoved = "moved";
 
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -275,6 +279,15 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         Complete(cancellationToken, () =>
             Insert(Required(plugin), conversationId, KindDeleted, DateTimeOffset.UtcNow, string.Empty));
 
+    public Task<string?> GetHomeAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => { using var connection = Open(); return HomeOf(connection, Required(plugin), conversationId); });
+
+    public Task<string> PlaceAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Place(Required(plugin), conversationId, RequiredHome(home), moving: false).Home);
+
+    public Task<bool> MoveAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Place(Required(plugin), conversationId, RequiredHome(home), moving: true).Wrote);
+
     public Task<bool> SetTurnFeedbackAsync(
         string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default) =>
@@ -340,7 +353,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -382,7 +395,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         // migration is needed for a field it already carries). Ordered most-recently-active first so
         // the surface's list reads newest-down.
         var summaries = new List<(string Id, DateTimeOffset Created, DateTimeOffset Last, int Turns,
-            bool Deleted, int Errors, int CapHits, int Empties, string? Display, bool? Think)>();
+            bool Deleted, int Errors, int CapHits, int Empties, string? Display, bool? Think, string? Home)>();
         using (var agg = connection.CreateCommand())
         {
             // The newest entry that said anything about one switch — the same latest-non-null-wins fold
@@ -434,7 +447,14 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                           AND n.kind IN ($turn, $started)
                           AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
                         ORDER BY n.id DESC LIMIT 1) AS display,
-                       {StandingSwitch("think")} AS think
+                       {StandingSwitch("think")} AS think,
+                       -- Where the conversation runs: the newest move; null when none was written.
+                       (SELECT json_extract(m.payload, '$.home')
+                        FROM conversation_entries m
+                        WHERE m.plugin = $plugin
+                          AND m.conversation_id = conversation_entries.conversation_id
+                          AND m.kind = 'moved'
+                        ORDER BY m.id DESC LIMIT 1) AS home
                 FROM conversation_entries
                 WHERE plugin = $plugin AND (conversation_id = $scope OR conversation_id LIKE $child)
                 GROUP BY conversation_id
@@ -463,7 +483,8 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                     reader.GetInt32(6),
                     reader.GetInt32(7),
                     reader.IsDBNull(8) ? null : reader.GetString(8),
-                    reader.IsDBNull(9) ? null : reader.GetInt64(9) != 0));
+                    reader.IsDBNull(9) ? null : reader.GetInt64(9) != 0,
+                    reader.IsDBNull(10) ? null : reader.GetString(10)));
             }
         }
 
@@ -564,6 +585,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             NegativeTurns = negatives.TryGetValue(s.Id, out var n) ? n : 0,
             PositiveTurns = positives.TryGetValue(s.Id, out var p) ? p : 0,
             Preferences = new ConversationPreferences(s.Think),
+            Home = s.Home,
         }).ToList();
     }
 
@@ -1195,6 +1217,45 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             JsonSerializer.Serialize(new PreferencePayload(delta.Think), StoreJsonContext.Default.PreferencePayload));
     }
 
+    private static string RequiredHome(string home) =>
+        string.IsNullOrWhiteSpace(home)
+            ? throw new ArgumentException("A conversation's home needs the name of a harness.", nameof(home))
+            : home;
+
+    // The home the newest move names; null when the conversation was never moved.
+    private static string? HomeOf(SqliteConnection connection, string plugin, string conversationId)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            "SELECT payload FROM conversation_entries "
+            + "WHERE plugin = $plugin AND conversation_id = $cid AND kind = $moved ORDER BY id DESC LIMIT 1;";
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$moved", KindMoved);
+        return cmd.ExecuteScalar() is string payload
+            ? JsonSerializer.Deserialize(payload, StoreJsonContext.Default.MovedPayload)?.Home
+            : null;
+    }
+
+    // Names the conversation's home. With moving false the home that stands is kept and answered, and the
+    // given one is written only when none does; with moving true the given one is written unless it stands
+    // already. The read and the write are one step under the write gate.
+    private (string Home, bool Wrote) Place(string plugin, string conversationId, string home, bool moving)
+    {
+        lock (_writeGate)
+        {
+            string? standing;
+            using (var connection = Open())
+                standing = HomeOf(connection, plugin, conversationId);
+            if (standing is not null && (!moving || standing == home))
+                return (standing, false);
+
+            Insert(plugin, conversationId, KindMoved, DateTimeOffset.UtcNow,
+                JsonSerializer.Serialize(new MovedPayload(home), StoreJsonContext.Default.MovedPayload));
+            return (home, true);
+        }
+    }
+
     private bool CreateConversation(string plugin, string conversationId)
     {
         lock (_writeGate)
@@ -1582,7 +1643,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             if (upTo is { } cut && id > cut && kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult)
                 continue;
 
-            if (kind == KindDeleted || kind == KindBranched)
+            if (kind == KindDeleted || kind == KindBranched || kind == KindMoved)
             {
                 // A soft-delete tombstone is bookkeeping, not content — never surfaced in the transcript
                 // (and its payload is empty, so it must not reach the turn deserializer below).

@@ -3,6 +3,26 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.7.0, TheKrystalShip.Harness.Native 2.7.0, TheKrystalShip.Llm 10.5.0, TheKrystalShip.Agent.Contracts 3.3.0
+
+- **A conversation runs on one harness** (`docs/harness-protocol.md` §9.6): its newest `moved` entry, `{ home }`,
+  names the harness it runs on. A harness knows its own name from `Harness:Home` (`server` by default; the install's
+  id on a phone, `NativeOpen.home`). A conversation names its home from its first entries (a turn, starting it,
+  branching it), and one written before moves existed is home where it is. `ConversationInfo` and a history carry
+  `home`. A `moved` entry is bookkeeping: it is not in the transcript, does not count as activity and does not
+  un-hide a conversation.
+- **A harness starts no turn, and resumes none, on a conversation whose home is another**: `409
+  conversation-elsewhere` with the `home` it names, on both transports.
+- **`POST /people/{subject}/conversations/{id}/move`** (`conversations.move` natively) takes a conversation here by
+  writing a `moved` naming this harness. A conversation that is home here is answered unchanged; one that lives
+  elsewhere while a turn of it still runs here is `409 turn-running`.
+- **`conversations.hide`** is the native form of `DELETE /people/{subject}/conversations/{id}`.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.47
+
+- **A plugin relays the move and its refusal**: a person's `POST /conversations/{id}/move` reaches the harness as
+  a person route, and `409 conversation-elsewhere` reaches the caller under its code with `home`.
+
 ## TheKrystalShip.Harness 3.6.0, TheKrystalShip.Harness.Native 2.6.0, TheKrystalShip.Llm 10.4.0, TheKrystalShip.Agent.Contracts 3.2.0
 
 - **A turn's steps are written as they complete**: a turn that calls tools writes its head (prompt and attachments),

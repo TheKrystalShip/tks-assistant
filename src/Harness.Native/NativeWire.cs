@@ -16,6 +16,12 @@ public sealed record NativeOpen
 
     public required int ContextWindow { get; init; }
 
+    /// <summary>
+    /// The name this install gives itself in a conversation's <c>moved</c> entries (<c>Harness:Home</c>): its id,
+    /// which no other install and not the server shares.
+    /// </summary>
+    public required string Home { get; init; }
+
     /// <summary>Settings by their configuration key, as <c>appsettings.json</c> would give them (<c>Harness:…</c>, <c>LlmAgent:…</c>).</summary>
     public Dictionary<string, string>? Settings { get; init; }
 }
@@ -93,6 +99,12 @@ public sealed record BranchReply(ConversationInfo? Conversation, bool Created, H
 
 public sealed record RateCall(string Plugin, string Subject, string ConversationId, long RecordId, FeedbackRequest Feedback);
 
+public sealed record MoveCall(string Plugin, string Subject, string ConversationId);
+
+public sealed record MoveReply(ConversationInfo? Conversation, HarnessError? Error);
+
+public sealed record HideCall(string Plugin, string Subject, string ConversationId);
+
 /// <summary>The reply of a method that answers nothing but whether it was refused.</summary>
 public sealed record DoneReply(HarnessError? Error);
 
@@ -136,5 +148,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(BranchCall))]
 [JsonSerializable(typeof(BranchReply))]
 [JsonSerializable(typeof(RateCall))]
+[JsonSerializable(typeof(MoveCall))]
+[JsonSerializable(typeof(MoveReply))]
+[JsonSerializable(typeof(HideCall))]
 [JsonSerializable(typeof(DoneReply))]
 internal sealed partial class NativeJsonContext : JsonSerializerContext;

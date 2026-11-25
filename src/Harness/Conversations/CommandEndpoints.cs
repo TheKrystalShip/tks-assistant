@@ -108,7 +108,11 @@ internal static class CommandEndpoints
 
                 var key = ConversationKeys.Of(subject, id);
                 if (await store.CreateConversationAsync(plugin, key, http.RequestAborted))
+                {
+                    await harness.PlaceAsync(plugin, key, http.RequestAborted);
                     events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
+                }
+
                 var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
                     .FirstOrDefault(r => r.ConversationId == key);
                 return Ok(new CommandResult
@@ -116,7 +120,7 @@ internal static class CommandEndpoints
                     Command = command.Name,
                     Message = "Started a fresh conversation.",
                     ConversationId = id,
-                    Conversation = row is null ? null : ConversationShapes.InfoOf(row, subject, backend.Value.Think),
+                    Conversation = row is null ? null : ConversationShapes.InfoOf(row, subject, backend.Value.Think, harness.Home),
                 });
             }
 

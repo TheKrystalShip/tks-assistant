@@ -166,6 +166,13 @@ internal sealed class TurnManager : IDisposable
             ? turn
             : null;
 
+    /// <summary>Whether a turn of <paramref name="plugin"/> is running or waiting on <paramref name="conversationKey"/>.</summary>
+    public bool Busy(string plugin, string conversationKey)
+    {
+        lock (_admit)
+            return _lanes.TryGetValue($"{plugin}\n{conversationKey}", out var lane) && lane.Count > 0;
+    }
+
     /// <summary>Opens a turn, or answers with the one the message id already opened.</summary>
     public Admission Admit(
         string plugin, TurnRequest request, RegisteredProfile profile, IReadOnlyList<StoredAttachment>? attachments = null,
