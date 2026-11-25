@@ -62,6 +62,8 @@ A plugin acts on `error`; `message` and `problems` are for a log.
 | `profile-invalid` | 400 | the profile failed validation; `problems` names each fault, naming the tool or skill |
 | `profile-unknown` | 409 | the profile hash is not registered (the plugin registers its profile and tries again) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
+| `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation whose turns have all ended |
+| `turn-running` | 409 | a resume (§5.6) asked for a conversation a turn is running or waiting on |
 | `turn-unknown` | 404 | |
 | `call-unknown` | 404 | the turn has no such call |
 | `call-closed` | 409 | the call is no longer waiting: answered, timed out, or its turn ended; or it already waits on an ask |
@@ -407,6 +409,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "conversationId": "the plugin's id for the conversation",
   "person": { "subject": "<tks-auth subject>", "displayName": "Una" },
   "prompt": "what the person asked",
+  "resume": false,
   "attachments": ["a_4f0c…", "a_91d2…"],
   "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "context": [ { "name": "servers", "text": "terraria: up, 2 players" } ],
@@ -419,7 +422,10 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 ```
 
 - `messageId`, `profileHash`, `conversationId` and `person.subject` are required, and so is `prompt`
-  unless `answers` (§5.5) or `attachments` is given. A missing one is `400 bad-request`.
+  unless `answers` (§5.5), `attachments` or `resume` is given. A missing one is `400 bad-request`.
+- `resume: true` continues the conversation's unfinished turn instead of starting one (§5.6). The request then
+  carries no `prompt`, `answers` or `attachments`, which would be `400 bad-request`: the turn has its own. Absent or
+  false starts a turn.
 - `attachments` names the person's uploads (§9.4) by id, in the order attached. Each must be the
   person's own, uploaded through this plugin, and named by no other conversation, and none may be named
   twice: otherwise `400 bad-request`. More images than `maxImages`, any image to a model that reads none,
@@ -562,6 +568,57 @@ On the next turn of that conversation:
 - Only the conversation's latest turn can be answered; when it asked through several calls, the answers go
   to the first plugin tool that asked. A `tool.called` that carries `answers` is never re-run on a replay
   whose pending state cannot be confirmed.
+
+### 5.6 Steps, unfinished turns and resuming
+
+A turn that calls tools writes its steps to the conversation as they complete, so what it has done outlives
+the process and the connection that ran it. All of them carry the turn's key:
+
+- **the head**, written before the first round: the prompt, the attachments and the rest of the record that is
+  known before the turn ends;
+- **a step**, written when a model response that called tools arrives: the calls it made, as the loop repaired
+  them and with the ids the model reads them by, and the reasoning written since the previous step;
+- **a result**, written for each call once its round has answered, in the order of the calls, with everything
+  the record of a call holds (§9);
+- **the end**, written when the turn ends: the reply, usage, outcome and the reasoning not yet written. It names
+  the steps by the key and holds none of them, so a result is stored once. A turn that calls no tool writes the end
+  alone, and a turn whose steps could not all be written ends with its whole trajectory instead.
+
+Entries never change once written. A conversation's history and the replay the model reads put a finished turn
+together from its end and its steps and show it as the one turn it was; they are the same bytes as for a turn
+written whole.
+
+**An unfinished turn** is a turn with a head and no end. It is what remains when the harness stops in the middle of
+a turn, and when a turn is abandoned after it wrote steps: with no listener left when the disconnect grace passes
+(§7), or when the harness shuts down. A turn the person cancels (`DELETE /turns/{turnId}`) ends as `cancelled`
+instead. The history shows an unfinished turn (§9) as an entry whose turn has outcome `unfinished`: its prompt,
+the calls that have a result and no reply; its `recordId` is 0, because it has no record to rate or branch from. A
+call of its last round that has no result is not listed. The model's replay holds the turns that ended, so an
+unfinished turn stands outside it until it is resumed or ended.
+
+**Resuming.** A request with `resume: true` on a conversation that holds an unfinished turn continues that turn
+as one turn under the same key, from its steps:
+
+- the request is `409 nothing-to-resume` when every turn of the conversation has ended, and `409 turn-running`
+  when a turn is running or waiting on it;
+- the model is given the prompt and the rounds as the loop wrote them: each response's calls, then each call's
+  result as the model read it. **A call that has a result does not run again**, and the person is not asked again;
+- **a call with no recorded result** (the turn was cut between the call and its answer) is not run again either. It
+  is answered with an error result that says the turn was cut off before the call answered, so it may or may not
+  have run, and that the model should check what it was meant to change before repeating it, or tell the person.
+  That answer is written as the call's result, so a turn cut off once more reads the same;
+- the stream carries the frames of the work the resumed turn does from there, and none for the steps it already
+  holds; the turn counts its earlier rounds toward its `steps` limit; the end is written under the unfinished
+  turn's key and the turn's start time;
+- the reply review and the figures check count the results the turn holds as what the turn read and did.
+
+**A turn that is not a resume** (a prompt, answers or attachments) on a conversation that holds an unfinished
+turn first ends it as `interrupted`: every call of it without a result gets the cut-off answer above, an end is
+written, and the turn then replays like any other turn that ended without a reply, with its calls and results.
+A harness that restarts in the middle of a turn leaves the same unfinished state and treats it the same way.
+
+Both transports take the same request: `turns.start` of the native interface (`docs/native-interface.md`)
+carries the `TurnRequest` with `resume`, and a plugin relays it from its own turn route.
 
 ### Reattaching and replay
 
@@ -793,7 +850,8 @@ never shown it, and `GET /turns/{turnId}/pending` does not list it.
   kept busy for a turn nobody is waiting on.
 - A turn runs whether or not a stream is attached. When its last listener goes away, the turn is kept
   for `Harness:DisconnectGrace` (30 s by default); a reattach within it keeps the turn alive for as long
-  as the new stream stays. With no listener when the grace passes, the turn is cancelled.
+  as the new stream stays. With no listener when the grace passes, the turn is cancelled; a turn that had written
+  steps then stays unfinished and can be resumed (§5.6).
 
 ## 8 · Completion
 
@@ -831,7 +889,7 @@ own, `title` is the first prompt with words in it, shortened (`New chat` while t
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome }`. `confirmation` is the descriptor of
+arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome }`, where `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by the next message) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
 person and how they answered, `{ request, reply, message? }` (§6.2). A record may hold a `confirmation` of a
 kind this contract no longer names, which a reader shows as ended.

@@ -54,6 +54,14 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // the last turn it keeps. Bookkeeping about the conversation, not activity in it, so a branch lists
     // only once it holds a turn of its own.
     private const string KindBranched = "branched";
+    // The first entry of a turn that writes its steps as it runs: the turn's prompt, attachments and the rest of
+    // its record that is known before it ends, carrying the turn's key. A turn with a head and no end is
+    // unfinished.
+    private const string KindStarted = "started";
+    // A model response that called tools, and one call's result, each under the turn's key. The turn's end is
+    // a `turn` entry with the same key whose tools are the results written here.
+    private const string KindStep = "step";
+    private const string KindResult = "result";
 
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -112,6 +120,11 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             );
             CREATE INDEX IF NOT EXISTS ix_conversation
                 ON conversation_entries (plugin, conversation_id, id);
+            -- The entries that carry a turn's key, found by it. The kinds whose payload is not JSON stay out, so a
+            -- write of theirs never evaluates the key; a query that uses the index repeats the predicate.
+            CREATE INDEX IF NOT EXISTS ix_conversation_turn_key
+                ON conversation_entries (plugin, conversation_id, json_extract(payload, '$.turnKey'))
+                WHERE kind IN ('started', 'step', 'result', 'turn');
             CREATE TABLE IF NOT EXISTS attachments (
                 plugin          TEXT    NOT NULL,
                 id              TEXT    NOT NULL,
@@ -206,6 +219,33 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         Complete(cancellationToken, () => Insert(
             Required(plugin), turn.ConversationId, KindTurn, turn.CompletedAt,
             JsonSerializer.Serialize(turn, StoreJsonContext.Default.ConversationTurnRecord)));
+
+    public Task AppendTurnStartAsync(
+        string plugin, ConversationTurnRecord head, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Insert(
+            Required(plugin), head.ConversationId, KindStarted, head.StartedAt,
+            JsonSerializer.Serialize(
+                head with { Outcome = TurnOutcome.Unfinished, Tools = [], Final = null, Usage = null, Error = null },
+                StoreJsonContext.Default.ConversationTurnRecord)));
+
+    public Task AppendTurnStepAsync(string plugin, TurnStep step, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Insert(
+            Required(plugin), step.ConversationId, KindStep, step.At,
+            JsonSerializer.Serialize(step, StoreJsonContext.Default.TurnStep)));
+
+    public Task AppendTurnResultAsync(string plugin, TurnResult result, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Insert(
+            Required(plugin), result.ConversationId, KindResult, result.At,
+            JsonSerializer.Serialize(result, StoreJsonContext.Default.TurnResult)));
+
+    public Task<UnfinishedTurn?> GetUnfinishedAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetUnfinished(Required(plugin), conversationId));
+
+    public Task<int> InterruptUnfinishedAsync(
+        string plugin, string conversationId, string cutCallNote, string? exceptKey = null,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => InterruptUnfinished(Required(plugin), conversationId, cutCallNote, exceptKey));
 
     public Task AddCheckpointAsync(
         string plugin, string conversationId, string summary, CancellationToken cancellationToken = default) =>
@@ -391,7 +431,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                         FROM conversation_entries n
                         WHERE n.plugin = $plugin
                           AND n.conversation_id = conversation_entries.conversation_id
-                          AND n.kind = $turn
+                          AND n.kind IN ($turn, $started)
                           AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
                         ORDER BY n.id DESC LIMIT 1) AS display,
                        {StandingSwitch("think")} AS think
@@ -403,6 +443,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 """;
             agg.Parameters.AddWithValue("$plugin", plugin);
             agg.Parameters.AddWithValue("$turn", KindTurn);
+            agg.Parameters.AddWithValue("$started", KindStarted);
             agg.Parameters.AddWithValue("$deleted", KindDeleted);
             agg.Parameters.AddWithValue("$feedback", KindFeedback);
             agg.Parameters.AddWithValue("$preference", KindPreference);
@@ -439,7 +480,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 JOIN (
                     SELECT conversation_id, MIN(id) AS first_turn_id
                     FROM conversation_entries
-                    WHERE kind = $turn AND plugin = $plugin
+                    WHERE kind IN ($turn, $started) AND plugin = $plugin
                       AND (conversation_id = $scope OR conversation_id LIKE $child)
                       AND TRIM(COALESCE(json_extract(payload, '$.userPrompt'), '')) <> ''
                     GROUP BY conversation_id
@@ -447,6 +488,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 """;
             firsts.Parameters.AddWithValue("$plugin", plugin);
             firsts.Parameters.AddWithValue("$turn", KindTurn);
+            firsts.Parameters.AddWithValue("$started", KindStarted);
             firsts.Parameters.AddWithValue("$scope", scopeKey);
             firsts.Parameters.AddWithValue("$child", childPattern);
             using var reader = firsts.ExecuteReader();
@@ -565,7 +607,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                     WHERE n.plugin = $plugin
                       AND (n.conversation_id = per_conversation.actor
                            OR n.conversation_id LIKE per_conversation.actor || ':%')
-                      AND n.kind = $turn
+                      AND n.kind IN ($turn, $started)
                       AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
                     ORDER BY n.id DESC LIMIT 1) AS display
             FROM per_conversation
@@ -574,6 +616,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             """;
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$turn", KindTurn);
+        cmd.Parameters.AddWithValue("$started", KindStarted);
         cmd.Parameters.AddWithValue("$deleted", KindDeleted);
         cmd.Parameters.AddWithValue("$feedback", KindFeedback);
         cmd.Parameters.AddWithValue("$preference", KindPreference);
@@ -703,15 +746,22 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                        json_extract(payload, '$.completedAt'),
                        json_extract(payload, '$.usage.usedTokens'),
                        json_extract(payload, '$.usage.contextWindow'),
-                       json_array_length(payload, '$.tools'),
+                       json_array_length(payload, '$.tools')
+                           + CASE WHEN json_extract(payload, '$.turnKey') IS NULL THEN 0 ELSE
+                               (SELECT COUNT(*) FROM conversation_entries r
+                                WHERE r.plugin = e.plugin AND r.conversation_id = e.conversation_id
+                                  AND r.kind IN ('started', 'step', 'result', 'turn') AND r.kind = $result
+                                  AND json_extract(r.payload, '$.turnKey') = json_extract(e.payload, '$.turnKey'))
+                             END,
                        id,
                        json_extract(payload, '$.userPrompt')
-                FROM conversation_entries
+                FROM conversation_entries e
                 WHERE kind = $turn AND plugin = $plugin
                   AND (conversation_id = $surface OR conversation_id LIKE $pattern);
                 """;
             perTurn.Parameters.AddWithValue("$plugin", plugin);
             perTurn.Parameters.AddWithValue("$turn", KindTurn);
+            perTurn.Parameters.AddWithValue("$result", KindResult);
             perTurn.Parameters.AddWithValue("$surface", surface);
             perTurn.Parameters.AddWithValue("$pattern", pattern);
             using var reader = perTurn.ExecuteReader();
@@ -726,6 +776,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                     case "error": error++; break;
                     case "capHit": capHit++; break;
                     case "cancelled": cancelled++; break;
+                    case "interrupted": cancelled++; break;
                     case "empty": empty++; break;
                     // Recorded before the field existed. Counted on its own rather than assumed to be a
                     // success — assuming would inflate the clean rate this whole view is judged on.
@@ -813,10 +864,25 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                        json_extract(t.value, '$.isError')
                 FROM conversation_entries e, json_each(e.payload, '$.tools') t
                 WHERE e.kind = $turn AND e.plugin = $plugin
-                  AND (e.conversation_id = $surface OR e.conversation_id LIKE $pattern);
+                  AND (e.conversation_id = $surface OR e.conversation_id LIKE $pattern)
+                UNION ALL
+                -- The calls of turns that wrote them as steps, the results of turns that have ended.
+                SELECT json_extract(r.payload, '$.call.name.name'),
+                       json_extract(r.payload, '$.call.durationMs'),
+                       json_extract(r.payload, '$.call.summary'),
+                       json_extract(r.payload, '$.call.isError')
+                FROM conversation_entries r
+                WHERE r.kind = $result AND r.plugin = $plugin
+                  AND (r.conversation_id = $surface OR r.conversation_id LIKE $pattern)
+                  AND EXISTS (
+                      SELECT 1 FROM conversation_entries e
+                      WHERE e.plugin = r.plugin AND e.conversation_id = r.conversation_id
+                        AND e.kind IN ('started', 'step', 'result', 'turn') AND e.kind = $turn
+                        AND json_extract(e.payload, '$.turnKey') = json_extract(r.payload, '$.turnKey'));
                 """;
             tools.Parameters.AddWithValue("$plugin", plugin);
             tools.Parameters.AddWithValue("$turn", KindTurn);
+            tools.Parameters.AddWithValue("$result", KindResult);
             tools.Parameters.AddWithValue("$surface", surface);
             tools.Parameters.AddWithValue("$pattern", pattern);
             using var reader = tools.ExecuteReader();
@@ -1069,7 +1135,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         // memory of what came before.
         return new ConversationReplay(
             string.IsNullOrWhiteSpace(summary) ? null : summary,
-            entries.Where(e => e.Kind == ConversationEntryKind.Turn).ToList());
+            entries.Where(e => e.Kind == ConversationEntryKind.Turn && e.Turn!.Outcome != TurnOutcome.Unfinished).ToList());
     }
 
     private bool SetTurnFeedback(
@@ -1245,6 +1311,11 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             WHERE e.plugin = $plugin AND e.conversation_id = $cid AND e.kind = 'turn'
               AND ($upTo IS NULL OR e.id <= $upTo)
               AND json_extract(t.value, '$.pending.handle') = $handle
+            UNION ALL
+            SELECT 1 FROM conversation_entries r
+            WHERE r.plugin = $plugin AND r.conversation_id = $cid AND r.kind = 'result'
+              AND ($upTo IS NULL OR r.id <= $upTo)
+              AND json_extract(r.payload, '$.call.pending.handle') = $handle
             LIMIT 1;
             """;
         cmd.Parameters.AddWithValue("$plugin", plugin);
@@ -1345,7 +1416,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         cmd.CommandText =
             """
             SELECT json_extract(payload, '$.userPrompt') FROM conversation_entries
-            WHERE plugin = $plugin AND conversation_id = $cid AND kind = 'turn' ORDER BY id;
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind IN ('turn', 'started') ORDER BY id;
             """;
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$cid", conversationId);
@@ -1497,6 +1568,9 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         var feedback = new Dictionary<long, TurnFeedback?>();
         // How each change ended, by handle, latest-wins for the same reason.
         var settled = new Dictionary<string, ConfirmationResolution>(StringComparer.Ordinal);
+        // The steps of the turns that wrote them, by turn key, as they pass; and the keys of the turns that ended.
+        var passed = new Dictionary<string, List<(string Kind, string Payload)>>(StringComparer.Ordinal);
+        var ended = new HashSet<string>(StringComparer.Ordinal);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -1505,7 +1579,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             var createdAt = DateTimeOffset.Parse(reader.GetString(2));
             var payload = reader.GetString(3);
 
-            if (upTo is { } cut && id > cut && kind is KindTurn or KindCheckpoint)
+            if (upTo is { } cut && id > cut && kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult)
                 continue;
 
             if (kind == KindDeleted || kind == KindBranched)
@@ -1527,9 +1601,9 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             }
             if (kind == KindConfirmation)
             {
-                var ended = JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConfirmationPayload);
-                if (ended is not null)
-                    settled[ended.Handle] = new ConfirmationResolution(ended.Status, ended.Result, createdAt);
+                var resolved = JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConfirmationPayload);
+                if (resolved is not null)
+                    settled[resolved.Handle] = new ConfirmationResolution(resolved.Status, resolved.Result, createdAt);
                 continue;
             }
             if (kind == KindPreference || kind == KindCreated)
@@ -1537,6 +1611,18 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 // Neither is a thing that was said. They carry their own payload shapes, so they must
                 // not reach the turn deserializer in the else-branch below, which would read one as a
                 // turn with every field defaulted and put an empty bubble in the transcript.
+                continue;
+            }
+            if (kind == KindStep || kind == KindResult)
+            {
+                // Read with the turn they belong to, below.
+                if (TurnKeyOf(payload) is { } stepKey)
+                {
+                    if (!passed.TryGetValue(stepKey, out var held))
+                        passed[stepKey] = held = [];
+                    held.Add((kind, payload));
+                }
+
                 continue;
             }
             if (kind == KindCheckpoint)
@@ -1547,10 +1633,18 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             else
             {
                 var turn = JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord);
-                if (turn is not null)
-                    entries.Add(ConversationEntry.ForTurn(turn) with { Id = id });
+                if (turn is null)
+                    continue;
+
+                // A head stands for its turn until the turn's end is read; the end replaces it.
+                if (kind == KindTurn && turn.TurnKey is { } endedKey)
+                    ended.Add(endedKey);
+                entries.Add(ConversationEntry.ForTurn(turn) with { Id = id });
             }
         }
+
+        entries.RemoveAll(e => e.Turn is { Outcome: TurnOutcome.Unfinished, TurnKey: { } key } && ended.Contains(key));
+        HydrateSteps(plugin, conversationId, entries, fromLastCheckpoint ? null : passed);
 
         if (feedback.Count == 0 && settled.Count == 0)
             return entries;
@@ -1568,6 +1662,208 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         }
 
         return entries;
+    }
+
+    // ---- steps --------------------------------------------------------------------------------
+
+    private static string? TurnKeyOf(string payload) =>
+        JsonSerializer.Deserialize(payload, StoreJsonContext.Default.KeyedPayload)?.TurnKey;
+
+    // Puts back, on the turns that wrote steps, what the steps recorded: an end whose tools are empty reads the
+    // results of its key, and a turn with no end reads as unfinished, with the calls and results it has.
+    // <paramref name="passed"/> holds the steps a full read went past; a narrowed read asks for them by key.
+    private void HydrateSteps(
+        string plugin, string conversationId, List<ConversationEntry> entries,
+        Dictionary<string, List<(string Kind, string Payload)>>? passed)
+    {
+        var needed = new List<string>();
+        foreach (var entry in entries)
+            if (entry.Turn is { TurnKey: { } key } turn && (turn.Outcome == TurnOutcome.Unfinished || turn.Tools.Count == 0))
+                needed.Add(key);
+        if (needed.Count == 0)
+            return;
+
+        var logs = passed ?? GatherSteps(plugin, conversationId, needed);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Turn is not { TurnKey: { } key } turn || !(turn.Outcome == TurnOutcome.Unfinished || turn.Tools.Count == 0))
+                continue;
+
+            var assembled = Assemble(turn, logs.GetValueOrDefault(key));
+            entries[i] = entries[i] with
+            {
+                Turn = assembled.Record,
+                CreatedAt = turn.Outcome == TurnOutcome.Unfinished ? assembled.Record.CompletedAt : entries[i].CreatedAt,
+            };
+        }
+    }
+
+    private static (ConversationTurnRecord Record, List<TurnStep> Steps, List<TurnResult> Results) Assemble(
+        ConversationTurnRecord record, IReadOnlyList<(string Kind, string Payload)>? log)
+    {
+        var steps = new List<TurnStep>();
+        var results = new List<TurnResult>();
+        foreach (var (kind, payload) in log ?? [])
+        {
+            if (kind == KindStep)
+            {
+                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnStep) is { } step)
+                    steps.Add(step);
+            }
+            else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result)
+            {
+                results.Add(result);
+            }
+        }
+
+        var unfinished = record.Outcome == TurnOutcome.Unfinished;
+        var last = steps.Select(s => s.At).Concat(results.Select(r => r.At)).DefaultIfEmpty(record.StartedAt).Max();
+        var thinking = string.Concat(steps.Select(s => s.Thinking)) + record.Thinking;
+        return (
+            record with
+            {
+                Tools = record.Tools.Count > 0 ? record.Tools : [.. results.Select(r => r.Call)],
+                Thinking = record.Tools.Count > 0 ? record.Thinking : thinking.Length == 0 ? null : thinking,
+                Iterations = unfinished ? steps.Count : record.Iterations,
+                CompletedAt = unfinished ? last : record.CompletedAt,
+            },
+            steps, results);
+    }
+
+    // The steps and results of the given turn keys of one conversation, in the order they were written.
+    private Dictionary<string, List<(string Kind, string Payload)>> GatherSteps(
+        string plugin, string conversationId, IReadOnlyList<string> keys)
+    {
+        var gathered = new Dictionary<string, List<(string Kind, string Payload)>>(StringComparer.Ordinal);
+        using var connection = Open();
+        foreach (var chunk in keys.Distinct(StringComparer.Ordinal).Chunk(400))
+        {
+            using var cmd = connection.CreateCommand();
+            var names = chunk.Select((_, i) => $"$k{i}").ToList();
+            cmd.CommandText =
+                "SELECT kind, payload, json_extract(payload, '$.turnKey') FROM conversation_entries "
+                // The kind comes first: a checkpoint's payload is text, and its key is never read.
+                + "WHERE plugin = $plugin AND conversation_id = $cid AND kind IN ($step, $result) "
+                + "AND json_extract(payload, '$.turnKey') IN (" + string.Join(", ", names) + ") ORDER BY id ASC;";
+            cmd.Parameters.AddWithValue("$plugin", plugin);
+            cmd.Parameters.AddWithValue("$cid", conversationId);
+            cmd.Parameters.AddWithValue("$step", KindStep);
+            cmd.Parameters.AddWithValue("$result", KindResult);
+            for (var i = 0; i < chunk.Length; i++)
+                cmd.Parameters.AddWithValue(names[i], chunk[i]);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var key = reader.GetString(2);
+                if (!gathered.TryGetValue(key, out var held))
+                    gathered[key] = held = [];
+                held.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        return gathered;
+    }
+
+    private UnfinishedTurn? GetUnfinished(string plugin, string conversationId)
+    {
+        var open = ReadUnfinished(plugin, conversationId);
+        if (open.Count == 0)
+            return null;
+
+        var (id, head) = open[^1];
+        var key = head.TurnKey!;
+        var log = GatherSteps(plugin, conversationId, [key]).GetValueOrDefault(key);
+        var (record, steps, results) = Assemble(head, log);
+        var rounds = Rounds(steps, results);
+        var attachments = new List<StoredAttachment>();
+        foreach (var reference in head.Attachments ?? [])
+            if (ReadAttachment(plugin, reference.Id) is { } stored)
+                attachments.Add(stored);
+
+        var entry = ConversationEntry.ForTurn(record) with { Id = id };
+        return new UnfinishedTurn(key, entry, rounds, attachments);
+    }
+
+    // The results of each step: those whose call id the step's calls name, in the order they were written.
+    private static List<TurnRound> Rounds(List<TurnStep> steps, List<TurnResult> results)
+    {
+        var rounds = new List<TurnRound>(steps.Count);
+        var taken = new HashSet<int>();
+        foreach (var step in steps)
+        {
+            var ids = step.Calls.Select(c => c.Id).Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
+            var mine = new List<RecordedToolCall>();
+            for (var i = 0; i < results.Count; i++)
+                if (!taken.Contains(i) && results[i].Call.CallId is { } callId && ids.Contains(callId))
+                {
+                    taken.Add(i);
+                    mine.Add(results[i].Call);
+                }
+
+            rounds.Add(new TurnRound(step.Calls, mine, step.Thinking));
+        }
+
+        return rounds;
+    }
+
+    // The conversation's own turns with a head and no end, oldest first.
+    private List<(long Id, ConversationTurnRecord Head)> ReadUnfinished(string plugin, string conversationId)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT h.id, h.payload FROM conversation_entries h
+            WHERE h.plugin = $plugin AND h.conversation_id = $cid AND h.kind IN ('started', 'step', 'result', 'turn')
+              AND h.kind = $started AND json_extract(h.payload, '$.turnKey') IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM conversation_entries t
+                  WHERE t.plugin = h.plugin AND t.conversation_id = h.conversation_id
+                    AND t.kind IN ('started', 'step', 'result', 'turn') AND t.kind = $turn
+                    AND json_extract(t.payload, '$.turnKey') = json_extract(h.payload, '$.turnKey'))
+            ORDER BY h.id ASC;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$started", KindStarted);
+        cmd.Parameters.AddWithValue("$turn", KindTurn);
+        var open = new List<(long, ConversationTurnRecord)>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            if (JsonSerializer.Deserialize(reader.GetString(1), StoreJsonContext.Default.ConversationTurnRecord) is { TurnKey: not null } head)
+                open.Add((reader.GetInt64(0), head));
+        return open;
+    }
+
+    private int InterruptUnfinished(string plugin, string conversationId, string cutCallNote, string? exceptKey)
+    {
+        var count = 0;
+        foreach (var (_, head) in ReadUnfinished(plugin, conversationId))
+        {
+            if (head.TurnKey == exceptKey)
+                continue;
+
+            var key = head.TurnKey!;
+            var (_, steps, results) = Assemble(head, GatherSteps(plugin, conversationId, [key]).GetValueOrDefault(key));
+
+            // A call the turn made and never saw answered replays as one that was cut off, not as one never made.
+            foreach (var round in Rounds(steps, results))
+                foreach (var call in round.Calls.Where(c => round.Results.All(r => r.CallId != c.Id)))
+                    Insert(plugin, conversationId, KindResult, DateTimeOffset.UtcNow, JsonSerializer.Serialize(
+                        new TurnResult(key, conversationId, DateTimeOffset.UtcNow,
+                            new RecordedToolCall(call.Name, call.Arguments, cutCallNote, 0, IsError: true, CallId: call.Id)),
+                        StoreJsonContext.Default.TurnResult));
+
+            // The end names the steps by key and holds none of them, so the results are stored once.
+            var now = DateTimeOffset.UtcNow;
+            Insert(plugin, conversationId, KindTurn, now, JsonSerializer.Serialize(
+                head with { Outcome = TurnOutcome.Interrupted, CompletedAt = now, Iterations = steps.Count, Tools = [] },
+                StoreJsonContext.Default.ConversationTurnRecord));
+            count++;
+        }
+
+        return count;
     }
 
     // Every turn of the plugin completed in [from, until), oldest first, each with the verdict that
@@ -1602,6 +1898,16 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 continue;
             if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
                 turns.Add(ConversationEntry.ForTurn(turn) with { Id = id, CreatedAt = createdAt });
+        }
+
+        var stepped = Enumerable.Range(0, turns.Count)
+            .Where(i => turns[i].Turn is { TurnKey: not null, Tools.Count: 0 })
+            .GroupBy(i => turns[i].Turn!.ConversationId, StringComparer.Ordinal);
+        foreach (var conversation in stepped)
+        {
+            var logs = GatherSteps(plugin, conversation.Key, [.. conversation.Select(i => turns[i].Turn!.TurnKey!)]);
+            foreach (var i in conversation)
+                turns[i] = turns[i] with { Turn = Assemble(turns[i].Turn!, logs.GetValueOrDefault(turns[i].Turn!.TurnKey!)).Record };
         }
 
         for (var i = 0; i < turns.Count; i++)

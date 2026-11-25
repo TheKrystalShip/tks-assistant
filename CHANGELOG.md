@@ -3,6 +3,22 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.6.0, TheKrystalShip.Harness.Native 2.6.0, TheKrystalShip.Llm 10.4.0, TheKrystalShip.Agent.Contracts 3.2.0
+
+- **A turn's steps are written as they complete**: a turn that calls tools writes its head (prompt and attachments),
+  each model response with its calls and each call's result (`started`, `step` and `result` entries under one turn
+  key) and ends with a record that names the steps by the key and holds none of them, so a result is stored once. The
+  store reads the steps back as the turn's tools and reasoning: a finished turn's history and replay are the same
+  bytes as before, and a turn that calls no tool writes only its record.
+- **An unfinished turn resumes**: a turn with a head and no end (the harness stopped mid-turn, or the turn was
+  abandoned after its steps when nobody listened for the disconnect grace or the harness shut down) reads in the
+  history with outcome `unfinished` (prompt and the calls that have a result, no reply, `recordId` 0) and stays out
+  of the model's replay. `TurnRequest.Resume` continues it from its steps on both transports: a call with a result
+  does not run again, a call without one is answered to the model as cut off, and the end is written under the same
+  key. Any other turn ends it first as `interrupted`, giving each call without a result the same answer. `409
+  nothing-to-resume` and `409 turn-running` refuse a resume that has nothing to continue or whose conversation is busy.
+  A turn the person cancels still ends as `cancelled`.
+
 ## TheKrystalShip.Harness 3.5.0, TheKrystalShip.Harness.Native 2.5.0, TheKrystalShip.Llm 10.3.0
 
 - **Approvals are a log**: a person's saved approvals are entries per (plugin, person, permission, pattern), each
@@ -10,6 +26,12 @@ a heading names the package it belongs to.
   derives from its plugin, permission and pattern, so it is the same on every harness. A database holding the
   `permission_approvals` row table has its approvals carried into the log, in one transaction, when the store
   opens; approvals keep their time and title and take the derived id.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.46
+
+- **`POST /turn` takes `resume`**: `{ "resume": true, conversationId, profileHash? }` continues the conversation's
+  unfinished turn from its steps (`TurnRequest.Resume`) and carries no prompt, answers or attachments (`400`
+  otherwise). The harness's `409 nothing-to-resume` and `409 turn-running` reach the caller under those codes.
 
 ## TheKrystalShip.Agent.Plugin 1.0.0-dev.45
 

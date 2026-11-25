@@ -32,6 +32,12 @@ internal static class Refusals
                 return (StatusCodes.Status409Conflict, new RefusalWire(
                     "Too many turns are already waiting on this conversation. Wait for one to finish, or cancel one.",
                     HarnessErrors.QueueFull));
+            case HarnessErrors.NothingToResume:
+                return (StatusCodes.Status409Conflict, new RefusalWire(
+                    "There is no unfinished turn to resume in this conversation.", HarnessErrors.NothingToResume));
+            case HarnessErrors.TurnRunning:
+                return (StatusCodes.Status409Conflict, new RefusalWire(
+                    "A turn is running on this conversation. Wait for it to end, or cancel it.", HarnessErrors.TurnRunning));
             case HarnessErrors.BadRequest:
                 return (StatusCodes.Status400BadRequest, new RefusalWire(
                     ex.Problems.Count > 0 ? string.Join("; ", ex.Problems) : ex.Detail ?? "The request is not valid.",

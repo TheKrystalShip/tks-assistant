@@ -143,6 +143,21 @@ public sealed record AgentTurn
     public IReadOnlyList<LlmToolCall> OpeningCalls { get; init; } = [];
 
     /// <summary>
+    /// The unfinished turn this turn continues (<see cref="Interfaces.IConversationStore.GetUnfinishedAsync"/>): the
+    /// loop starts from its prompt and the rounds it finished, runs no call that has a result again, tells the model
+    /// of one that has none, and ends the turn under the same key. <see cref="UserPrompt"/> and
+    /// <see cref="Attachments"/> are the unfinished turn's. Null starts a turn of its own.
+    /// </summary>
+    public UnfinishedTurn? Resume { get; init; }
+
+    /// <summary>
+    /// Whether the host has abandoned the turn rather than ended it (nobody is listening any more, or the host is
+    /// shutting down), asked when the turn is cancelled. A turn abandoned after it wrote steps ends with no record,
+    /// so it stays unfinished and can be resumed; one the person cancelled ends as cancelled. Null is never abandoned.
+    /// </summary>
+    public Func<bool>? Abandoned { get; init; }
+
+    /// <summary>
     /// Tools the model may call this turn. This set IS the whitelist — the host
     /// decides what to offer (e.g. read-only vs. full) per caller.
     /// </summary>

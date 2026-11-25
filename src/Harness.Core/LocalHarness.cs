@@ -133,6 +133,18 @@ public sealed class LocalHarness
         if (_registry.Find(plugin, request.ProfileHash) is not { } profile)
             return Answer<HarnessTurn>.Refused(HarnessErrors.ProfileUnknown);
 
+        if (request.Resume)
+        {
+            var unfinished = await _conversations.GetUnfinishedAsync(
+                plugin, ConversationKeys.Of(request.Person.Subject, request.ConversationId), cancellationToken);
+            if (unfinished is null)
+                return Answer<HarnessTurn>.Refused(HarnessErrors.NothingToResume);
+
+            // The turn's files were claimed when it began, and its prompt is the one it has.
+            var resumed = _turns.Admit(plugin, request, profile, resumedPrompt: unfinished.Entry.Turn!.UserPrompt);
+            return resumed.Busy ? Answer<HarnessTurn>.Refused(HarnessErrors.TurnRunning) : Answer<HarnessTurn>.Of(resumed.Turn!);
+        }
+
         var attached = await AttachmentAdmission.ClaimAsync(
             plugin, request, _attachments, _conversations, _images, _calibration, _options.Attachments, cancellationToken);
         if (attached.Refusal is { } refusal)
@@ -503,9 +515,17 @@ public sealed class LocalHarness
             problems.Add("person.subject is required");
         else if (request.Person.Subject.Contains('/'))
             problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
-        if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 }
+        if (request.Resume)
+        {
+            if (!string.IsNullOrWhiteSpace(request.Prompt) || request.Answers is { Count: > 0 } || request.Attachments is { Count: > 0 })
+                problems.Add("a request that resumes a turn carries no prompt, answers or attachments: the turn has its own");
+        }
+        else if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 }
             && request.Attachments is not { Count: > 0 })
+        {
             problems.Add("prompt is required unless answers or attachments are given");
+        }
+
         problems.AddRange(AnswerText.Problems(request.Answers));
         if (request.Rules is { Count: > 500 })
             problems.Add("rules: at most 500");

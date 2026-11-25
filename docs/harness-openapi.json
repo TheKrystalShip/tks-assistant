@@ -4186,7 +4186,7 @@
           },
           "recordId": {
             "type": "integer",
-            "description": "The id the entry is recorded under: the \u0060recordId\u0060 of the turn\u0027s \u0060turn.final\u0060 frame, and what feedback names. 0 on a checkpoint.",
+            "description": "The id the entry is recorded under: the \u0060recordId\u0060 of the turn\u0027s \u0060turn.final\u0060 frame, and what feedback names. 0 on a checkpoint and on a turn whose outcome is \u0060unfinished\u0060.",
             "format": "int64"
           },
           "conversationId": {
@@ -4344,10 +4344,10 @@
           },
           "outcome": {
             "type": "string",
-            "description": "\u0060ok\u0060, \u0060error\u0060, \u0060capHit\u0060, \u0060cancelled\u0060 or \u0060empty\u0060."
+            "description": "\u0060ok\u0060, \u0060error\u0060, \u0060capHit\u0060, \u0060cancelled\u0060, \u0060empty\u0060, \u0060interrupted\u0060 (cut off after it wrote steps, and ended when the next message arrived) or \u0060unfinished\u0060 (steps and no end yet, so no \u0060final\u0060)."
           }
         },
-        "description": "One completed turn as recorded."
+        "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."
       },
       "ImageAccepted": {
         "type": "object",
@@ -7322,7 +7322,11 @@
           },
           "prompt": {
             "type": "string",
-            "description": "What was asked. Empty is allowed when IReadOnlyList\u0026lt;QuestionAnswer\u0026gt;? TurnRequest.Answers carries the message."
+            "description": "What was asked. Empty is allowed when \u0060answers\u0060 or \u0060attachments\u0060 carries the message, and on a request that resumes a turn, which has its prompt already."
+          },
+          "resume": {
+            "type": "boolean",
+            "description": "Continues the conversation\u0027s unfinished turn (a turn that has steps and no end) from its steps instead of starting a turn: the prompt, answers and attachments are the unfinished turn\u0027s and the request carries none of its own. A call that has a recorded result does not run again; a call without one is reported to the model as cut off. A conversation with no unfinished turn is \u0060409 nothing-to-resume\u0060, and one a turn runs on is \u0060409 turn-running\u0060. Absent or false starts a turn, which ends an unfinished one as interrupted."
           },
           "answers": {
             "type": "array",

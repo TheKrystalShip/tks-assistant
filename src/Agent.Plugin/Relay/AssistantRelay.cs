@@ -180,12 +180,18 @@ internal sealed class AssistantRelay(
             return;
 
         var body = await ReadAsync(http, RelayJsonContext.Default.TurnBody);
+        var resume = body?.Resume == true;
         if (body is null
-            || (string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 } && body.Attachments is not { Count: > 0 }))
+            || (resume
+                ? !string.IsNullOrWhiteSpace(body.Prompt) || body.Answers is { Count: > 0 } || body.Attachments is { Count: > 0 }
+                : string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 } && body.Attachments is not { Count: > 0 }))
         {
             await Refusals.WriteAsync(
                 http.Response, StatusCodes.Status400BadRequest,
-                "prompt is required unless answers or attachments are given.", HarnessErrors.BadRequest);
+                resume
+                    ? "a resume carries no prompt, answers or attachments: the turn has its own."
+                    : "prompt is required unless answers or attachments are given.",
+                HarnessErrors.BadRequest);
             return;
         }
 
@@ -248,7 +254,8 @@ internal sealed class AssistantRelay(
                     clientProfile,
                     clientProfile is null ? null : body.Context,
                     clientProfile is null ? null : body.Rules,
-                    clientProfile is null ? null : body.Switches?.Think),
+                    clientProfile is null ? null : body.Switches?.Think,
+                    resume),
                 ct);
         }
         catch (HarnessException ex) when (clientProfile is not null && ex.IsProfileUnknown)

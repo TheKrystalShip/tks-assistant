@@ -225,6 +225,12 @@ public static class HarnessErrors
     /// <summary>Too many turns already wait on the conversation.</summary>
     public const string QueueFull = "queue-full";
 
+    /// <summary>A resume asked for a conversation whose last turn has ended: it holds no unfinished turn.</summary>
+    public const string NothingToResume = "nothing-to-resume";
+
+    /// <summary>A resume asked for a conversation a turn is running or waiting on.</summary>
+    public const string TurnRunning = "turn-running";
+
     /// <summary>No such turn, or the turn belongs to another plugin.</summary>
     public const string TurnUnknown = "turn-unknown";
 
@@ -370,9 +376,20 @@ public sealed record TurnRequest
     public TurnPerson Person { get; set; } = new();
 
     /// <summary>
-    /// What was asked. Empty is allowed when <see cref="Answers"/> carries the message.
+    /// What was asked. Empty is allowed when <c>answers</c> or <c>attachments</c> carries the message, and on a
+    /// request that resumes a turn, which has its prompt already.
     /// </summary>
     public string Prompt { get; set; } = "";
+
+    /// <summary>
+    /// Continues the conversation's unfinished turn (a turn that has steps and no end) from its steps instead of
+    /// starting a turn: the prompt, answers and attachments are the unfinished turn's and the request carries none
+    /// of its own. A call that has a recorded result does not run again; a call
+    /// without one is reported to the model as cut off. A conversation with no unfinished turn is
+    /// <c>409 nothing-to-resume</c>, and one a turn runs on is <c>409 turn-running</c>. Absent or false starts a
+    /// turn, which ends an unfinished one as interrupted.
+    /// </summary>
+    public bool Resume { get; set; }
 
     /// <summary>
     /// The person's answers to the questions the previous turn asked (<see cref="QuestionFrame"/>). The

@@ -18,6 +18,7 @@ using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
@@ -29,7 +30,8 @@ namespace TheKrystalShip.Harness.Turns;
 /// <param name="Turn">The turn, new or the one the message id had already opened; null when refused.</param>
 /// <param name="Created">Whether this request started the turn.</param>
 /// <param name="QueueFull">Whether the turn was refused because too many already wait on its conversation.</param>
-internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool QueueFull);
+/// <param name="Busy">Whether a resume was refused because a turn already runs or waits on its conversation.</param>
+internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool QueueFull, bool Busy = false);
 
 /// <summary>
 /// The turns of every plugin: admitting them, running them and keeping their logs for a while after.
@@ -53,6 +55,7 @@ internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool 
 internal sealed class TurnManager : IDisposable
 {
     private readonly HarnessOptions _options;
+    private readonly LlmAgentOptions _agentOptions;
     private readonly ILlmAgent _agent;
     private readonly IConversationStore _store;
     private readonly TurnReminder _reminder;
@@ -84,6 +87,7 @@ internal sealed class TurnManager : IDisposable
 
     public TurnManager(
         IOptions<HarnessOptions> options,
+        IOptions<LlmAgentOptions> agentOptions,
         ILlmAgent agent,
         IConversationStore store,
         TurnReminder reminder,
@@ -115,6 +119,7 @@ internal sealed class TurnManager : IDisposable
         _imageInput = imageInput;
         _events = events;
         _options = options.Value;
+        _agentOptions = agentOptions.Value;
         _agent = agent;
         _store = store;
         _reminder = reminder;
@@ -163,7 +168,8 @@ internal sealed class TurnManager : IDisposable
 
     /// <summary>Opens a turn, or answers with the one the message id already opened.</summary>
     public Admission Admit(
-        string plugin, TurnRequest request, RegisteredProfile profile, IReadOnlyList<StoredAttachment>? attachments = null)
+        string plugin, TurnRequest request, RegisteredProfile profile, IReadOnlyList<StoredAttachment>? attachments = null,
+        string? resumedPrompt = null)
     {
         HarnessTurn turn;
         Lane lane;
@@ -175,6 +181,9 @@ internal sealed class TurnManager : IDisposable
             var laneKey = $"{plugin}\n{ConversationKeys.Of(request.Person.Subject, request.ConversationId)}";
             if (!_lanes.TryGetValue(laneKey, out lane!))
                 _lanes[laneKey] = lane = new Lane();
+            // A resume continues a turn nothing else is running: a turn on the conversation holds its steps too.
+            if (request.Resume && lane.Count > 0)
+                return new Admission(null, false, false, Busy: true);
             if (lane.Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
             {
                 if (lane.Count == 0)
@@ -201,7 +210,7 @@ internal sealed class TurnManager : IDisposable
         {
             ConversationId = request.ConversationId,
             TurnId = turn.Id,
-            Prompt = AnswerText.Of(request.Prompt, request.Answers),
+            Prompt = resumedPrompt ?? AnswerText.Of(request.Prompt, request.Answers),
             StartedBy = request.Person.DisplayName,
             StartedAt = turn.StartedAt,
             QueuedBehind = turn.QueuedBehind,
@@ -419,6 +428,20 @@ internal sealed class TurnManager : IDisposable
         // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
         // a stub) and the deferred tools described (they stay on offer).
         var conversation = turn.ConversationKey;
+        // An unfinished turn is continued by a resume and ended as interrupted by any other turn, so the replay
+        // below holds every turn that has steps and the turn about to run holds only its own.
+        UnfinishedTurn? resumed = null;
+        if (request.Resume)
+        {
+            resumed = await _store.GetUnfinishedAsync(turn.Plugin, conversation, token);
+            if (resumed is null)
+            {
+                turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The conversation holds no unfinished turn." });
+                return;
+            }
+        }
+
+        await _store.InterruptUnfinishedAsync(turn.Plugin, conversation, _agentOptions.CutCallNote, resumed?.TurnKey, token);
         var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
         // A branch is told what happened in the conversation it was made from after its cut, and still holds.
@@ -471,7 +494,7 @@ internal sealed class TurnManager : IDisposable
         // The conversation's own switch applies when the turn does not set one.
         var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);
 
-        var userText = AnswerText.Of(request.Prompt, request.Answers);
+        var userText = resumed is null ? AnswerText.Of(request.Prompt, request.Answers) : resumed.Entry.Turn!.UserPrompt;
         var gate = new ProfileGate(registered.Profile);
         var review = ProfileReplyReview.Create(
             registered.Profile, userText, gate,
@@ -482,6 +505,13 @@ internal sealed class TurnManager : IDisposable
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, registered.Prompt.SystemPrompt);
+
+        // A resumed turn's earlier results back what its reply may state, and its earlier calls are what the turn did.
+        foreach (var done in resumed?.Rounds.SelectMany(r => r.Results) ?? [])
+        {
+            MeasuredValues.Note(done.Summary);
+            gate.Observe(done.Name.Name, done.IsError, done.Pending is not null);
+        }
 
         // What backs a claim beside the tools' results: the live context, and what the conversation said
         // before (the model reads it as its history, and each reply in it passed the same review).
@@ -497,7 +527,7 @@ internal sealed class TurnManager : IDisposable
             Plugin = turn.Plugin,
             ConversationId = conversation,
             UserPrompt = userText,
-            Attachments = turn.Attachments,
+            Attachments = resumed?.Attachments ?? turn.Attachments,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,
             Preamble = preamble,
@@ -510,6 +540,8 @@ internal sealed class TurnManager : IDisposable
             Reminder = reminder,
             Dispatcher = dispatcher,
             OpeningCalls = opening,
+            Resume = resumed,
+            Abandoned = () => turn.Abandoned,
             Steps = registered.Profile.Steps,
             BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
             Verify = registered.Profile.Verifies == true ? plugin.VerifyAsync : null,
@@ -656,7 +688,8 @@ internal sealed class TurnManager : IDisposable
         _shutdown.Dispose();
         foreach (var turn in _byId.Values)
         {
-            turn.Cancel();
+            // A turn the host stops is one nobody continues here: it stays resumable wherever the conversation goes on.
+            turn.CancelAbandoned();
             turn.Dispose();
         }
     }

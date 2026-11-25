@@ -80,7 +80,8 @@ public interface IConversationStore
 
     /// <summary>
     /// The full conversation history (turns and checkpoints), oldest first — for display and analysis.
-    /// Empty when the conversation is unknown to this plugin.
+    /// A turn that has steps and no end is a turn entry of outcome <see cref="TurnOutcome.Unfinished"/>, at the
+    /// place its first step was written. Empty when the conversation is unknown to this plugin.
     /// </summary>
     Task<IReadOnlyList<ConversationEntry>> GetHistoryAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
@@ -89,7 +90,9 @@ public interface IConversationStore
     /// The messages the model should replay as context: the latest checkpoint's summary (if any) as a
     /// leading assistant message behind its lead-in, then the turns the checkpoint keeps and every turn
     /// after it (or the whole conversation when there is no checkpoint), each projected by <see cref="Conversation.ModelContextProjection"/> — prompt, tool
-    /// calls, reply. A past call's output and the model's thinking are never replayed.
+    /// calls, reply. A past call's output and the model's thinking are never replayed. A turn that has not ended
+    /// is not part of it: it is the running turn's own or one to resume (<see cref="GetUnfinishedAsync"/>), and
+    /// ending it as interrupted (<see cref="InterruptUnfinishedAsync"/>) makes it a turn the replay holds.
     /// <para>
     /// <paramref name="attributeSpeakers"/> prefixes each replayed user message with the display name
     /// recorded against that turn (<see cref="SpeakerAttribution"/>) — for a conversation several
@@ -113,6 +116,39 @@ public interface IConversationStore
     /// </summary>
     Task<long> AppendTurnAsync(
         string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Opens a turn that writes its steps as they complete: appends the turn's head (its prompt, attachments and
+    /// the rest of the record that is known before it ends), which carries <see cref="ConversationTurnRecord.TurnKey"/>.
+    /// The turn is unfinished until <see cref="AppendTurnAsync"/> writes a record with the same key.
+    /// </summary>
+    Task AppendTurnStartAsync(
+        string plugin, ConversationTurnRecord head, CancellationToken cancellationToken = default);
+
+    /// <summary>Appends one model response that called tools to its turn (<see cref="TurnStep"/>).</summary>
+    Task AppendTurnStepAsync(string plugin, TurnStep step, CancellationToken cancellationToken = default);
+
+    /// <summary>Appends one tool call's result to its turn (<see cref="TurnResult"/>).</summary>
+    Task AppendTurnResultAsync(string plugin, TurnResult result, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The conversation's newest turn that has steps and no end, with the rounds it finished; null when every
+    /// turn has ended. A conversation with a turn running reads that turn here, so a caller resumes only a
+    /// conversation it knows nothing runs on.
+    /// </summary>
+    Task<UnfinishedTurn?> GetUnfinishedAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ends every unfinished turn of the conversation as <see cref="TurnOutcome.Interrupted"/>, except the one
+    /// whose key is <paramref name="exceptKey"/>, each with an end entry that refers to the steps it wrote. A call
+    /// that has no result gets one first, an error that says <paramref name="cutCallNote"/>, so the turn replays
+    /// with every call it made. Returns how many it ended. The steps stay in the history, and the turns replay
+    /// with them as turns that ended without a reply.
+    /// </summary>
+    Task<int> InterruptUnfinishedAsync(
+        string plugin, string conversationId, string cutCallNote, string? exceptKey = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Appends a compaction checkpoint carrying <paramref name="summary"/>. Non-destructive: prior

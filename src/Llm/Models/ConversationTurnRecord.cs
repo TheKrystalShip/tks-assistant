@@ -8,7 +8,10 @@ namespace TheKrystalShip.Llm.Models;
 /// How a recorded turn ended. <see cref="Ok"/> reached a final reply; <see cref="Error"/> failed in
 /// the backend; <see cref="CapHit"/> was ended by a guard rather than the model (the step limit or the loop guard);
 /// <see cref="Cancelled"/> was abandoned mid-turn (e.g. Ctrl-C / client disconnect);
-/// <see cref="Empty"/> ran to completion but produced no answer.
+/// <see cref="Empty"/> ran to completion but produced no answer;
+/// <see cref="Interrupted"/> was cut off after it had written steps and ended when the next message of the
+/// conversation arrived; <see cref="Unfinished"/> is a turn that has steps and no end yet: it is read as
+/// such and is never written.
 /// <para>
 /// <see cref="Empty"/> is separate from <see cref="Ok"/> because a turn that answers nothing is not a
 /// success, and separate from <see cref="Error"/> because nothing failed — the backend returned
@@ -24,7 +27,9 @@ public enum TurnOutcome
     Error,
     CapHit,
     Cancelled,
-    Empty
+    Empty,
+    Interrupted,
+    Unfinished
 }
 
 /// <summary>
@@ -138,4 +143,39 @@ public sealed record ConversationTurnRecord
 
     /// <summary>The failure message for an <see cref="TurnOutcome.Error"/> turn.</summary>
     public string? Error { get; init; }
+
+    /// <summary>
+    /// The key the turn's step entries carry, set on a turn that wrote steps as it ran
+    /// (<see cref="TurnStep"/>, <see cref="TurnResult"/>). An end record whose <see cref="Tools"/> is empty
+    /// and whose key names steps holds the calls and the reasoning those steps recorded; the store puts
+    /// them back when it reads the turn, so a reader sees one record. Null for a turn that wrote none.
+    /// </summary>
+    public string? TurnKey { get; init; }
 }
+
+/// <summary>
+/// A model response that called tools, written to the conversation when it happens, under the turn's key.
+/// The calls are the repaired ones the loop dispatched, with the ids the model read them by.
+/// <see cref="Thinking"/> is the reasoning written since the previous step.
+/// </summary>
+public sealed record TurnStep(
+    string TurnKey, string ConversationId, DateTimeOffset At, IReadOnlyList<LlmToolCall> Calls, string? Thinking = null);
+
+/// <summary>One tool call's recorded result, written when the call's round has answered, under the turn's key.</summary>
+public sealed record TurnResult(string TurnKey, string ConversationId, DateTimeOffset At, RecordedToolCall Call);
+
+/// <summary>One round of an unfinished turn: the calls a response made and the results recorded for them.</summary>
+/// <param name="Calls">The calls of the response, in order.</param>
+/// <param name="Results">The results recorded for them; a call with no entry here did not answer before the turn stopped.</param>
+/// <param name="Thinking">The reasoning written with the response.</param>
+public sealed record TurnRound(IReadOnlyList<LlmToolCall> Calls, IReadOnlyList<RecordedToolCall> Results, string? Thinking);
+
+/// <summary>
+/// A turn that has steps and no end: its prompt and attachments, the rounds it finished and the one it was in.
+/// </summary>
+/// <param name="TurnKey">The key its entries carry.</param>
+/// <param name="Entry">The turn as a history reads it: <see cref="TurnOutcome.Unfinished"/>, no reply, the calls and results so far.</param>
+/// <param name="Rounds">The rounds in order.</param>
+/// <param name="Attachments">The prompt's attachments, with their bytes, in the order attached.</param>
+public sealed record UnfinishedTurn(
+    string TurnKey, ConversationEntry Entry, IReadOnlyList<TurnRound> Rounds, IReadOnlyList<StoredAttachment> Attachments);

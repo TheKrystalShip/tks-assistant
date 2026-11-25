@@ -26,6 +26,9 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
     JsonSerializerDefaults.Web,
     Converters = [typeof(CamelCaseEnumConverter<TurnOutcome>), typeof(CamelCaseEnumConverter<TurnFeedbackRating>)])]
 [JsonSerializable(typeof(ConversationTurnRecord))]
+[JsonSerializable(typeof(TurnStep))]
+[JsonSerializable(typeof(TurnResult))]
+[JsonSerializable(typeof(KeyedPayload))]
 [JsonSerializable(typeof(FeedbackPayload))]
 [JsonSerializable(typeof(ConfirmationPayload))]
 [JsonSerializable(typeof(PreferencePayload))]
@@ -67,3 +70,6 @@ internal sealed record PersonFactPayload(string? Value, IReadOnlyList<PersonEntr
 /// keeps, absent when it keeps none.
 /// </summary>
 internal sealed record BranchPayload(string Parent, long? ThroughRecordId);
+
+/// <summary>Reads only the turn key of a step, a result or a turn's record.</summary>
+internal sealed record KeyedPayload(string? TurnKey);

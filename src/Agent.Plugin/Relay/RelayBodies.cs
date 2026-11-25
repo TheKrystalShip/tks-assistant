@@ -78,8 +78,14 @@ internal sealed record RefusalWire(string Error, string Code);
 /// <summary>The body of <c>POST /turn</c>.</summary>
 internal sealed record TurnBody
 {
-    /// <summary>The message. Optional when <see cref="Answers"/> or <see cref="Attachments"/> is given.</summary>
+    /// <summary>The message. Optional when <see cref="Answers"/> or <see cref="Attachments"/> is given, and absent on a <see cref="Resume"/>.</summary>
     public string? Prompt { get; set; }
+
+    /// <summary>
+    /// Continues the conversation's unfinished turn from its steps instead of starting one (<see cref="TurnRequest.Resume"/>).
+    /// The body then carries no prompt, answers or attachments: the turn has its own.
+    /// </summary>
+    public bool? Resume { get; set; }
 
     /// <summary>The person's answers to the questions the previous turn asked, in the shape of <see cref="QuestionAnswer"/>.</summary>
     public IReadOnlyList<QuestionAnswer>? Answers { get; set; }

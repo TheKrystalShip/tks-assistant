@@ -120,7 +120,7 @@ public sealed record HistoryEntry
 
     /// <summary>
     /// The id the entry is recorded under: the <c>recordId</c> of the turn's <c>turn.final</c> frame, and
-    /// what feedback names. 0 on a checkpoint.
+    /// what feedback names. 0 on a checkpoint and on a turn whose outcome is <c>unfinished</c>.
     /// </summary>
     public long RecordId { get; set; }
 
@@ -138,7 +138,10 @@ public sealed record HistoryEntry
     public HistoryFeedback? Feedback { get; set; }
 }
 
-/// <summary>One completed turn as recorded.</summary>
+/// <summary>
+/// One turn as recorded: a completed one, or one that has steps and no end (outcome <c>unfinished</c>), which
+/// holds its prompt and the calls with the results it has and no reply.
+/// </summary>
 public sealed record HistoryTurn
 {
     public string Prompt { get; set; } = "";
@@ -158,7 +161,11 @@ public sealed record HistoryTurn
     /// <summary>The producing call's token accounting; absent when the backend reported none.</summary>
     public TurnUsage? Usage { get; set; }
 
-    /// <summary><c>ok</c>, <c>error</c>, <c>capHit</c>, <c>cancelled</c> or <c>empty</c>.</summary>
+    /// <summary>
+    /// <c>ok</c>, <c>error</c>, <c>capHit</c>, <c>cancelled</c>, <c>empty</c>, <c>interrupted</c> (cut off after it
+    /// wrote steps, and ended when the next message arrived) or <c>unfinished</c> (steps and no end yet, so no
+    /// <c>final</c>).
+    /// </summary>
     public string Outcome { get; set; } = "";
 }
 

@@ -158,9 +158,77 @@ internal sealed class TestConversationStore : IConversationStore
         return new ConversationReplay(string.IsNullOrWhiteSpace(summary) ? null : summary, turns);
     }
 
+    /// <summary>The heads of turns that write their steps, by key, in the order they began.</summary>
+    public Dictionary<string, ConversationTurnRecord> Heads { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Every step written, in order.</summary>
+    public List<TurnStep> Steps { get; } = new();
+
+    /// <summary>Every result written, in order.</summary>
+    public List<TurnResult> Results { get; } = new();
+
+    /// <summary>The keys of the turns that ended, in order.</summary>
+    public List<string> Ended { get; } = new();
+
+    public Task AppendTurnStartAsync(string plugin, ConversationTurnRecord head, CancellationToken cancellationToken = default)
+    {
+        Heads[head.TurnKey!] = head with { Outcome = TurnOutcome.Unfinished, Tools = [] };
+        return Task.CompletedTask;
+    }
+
+    public Task AppendTurnStepAsync(string plugin, TurnStep step, CancellationToken cancellationToken = default)
+    {
+        Steps.Add(step);
+        return Task.CompletedTask;
+    }
+
+    public Task AppendTurnResultAsync(string plugin, TurnResult result, CancellationToken cancellationToken = default)
+    {
+        Results.Add(result);
+        return Task.CompletedTask;
+    }
+
+    public Task<UnfinishedTurn?> GetUnfinishedAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default)
+    {
+        var open = Heads.Values.LastOrDefault(h => h.ConversationId == conversationId && !Ended.Contains(h.TurnKey!));
+        if (open is null)
+            return Task.FromResult<UnfinishedTurn?>(null);
+
+        var steps = Steps.Where(x => x.TurnKey == open.TurnKey).ToList();
+        var results = Results.Where(x => x.TurnKey == open.TurnKey).Select(x => x.Call).ToList();
+        var rounds = steps.Select(step => new TurnRound(
+            step.Calls, results.Where(r => step.Calls.Any(c => c.Id == r.CallId)).ToList(), step.Thinking)).ToList();
+        var record = open with { Tools = results, Iterations = steps.Count };
+        return Task.FromResult<UnfinishedTurn?>(new UnfinishedTurn(
+            open.TurnKey!, ConversationEntry.ForTurn(record) with { Id = -1 }, rounds, []));
+    }
+
+    public Task<int> InterruptUnfinishedAsync(
+        string plugin, string conversationId, string cutCallNote, string? exceptKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        var count = 0;
+        foreach (var head in Heads.Values.Where(h => h.ConversationId == conversationId && !Ended.Contains(h.TurnKey!) && h.TurnKey != exceptKey).ToList())
+        {
+            AppendTurnAsync(plugin, head with { Outcome = TurnOutcome.Interrupted, CompletedAt = DateTimeOffset.UtcNow }, cancellationToken);
+            count++;
+        }
+
+        return Task.FromResult(count);
+    }
+
     public Task<long> AppendTurnAsync(
         string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default)
     {
+        // The real store reads the steps back as the end's tools; the double does the same when it is written.
+        if (turn.TurnKey is { } key)
+        {
+            Ended.Add(key);
+            if (turn.Tools.Count == 0)
+                turn = turn with { Tools = [.. Results.Where(r => r.TurnKey == key).Select(r => r.Call)] };
+        }
+
         Turns.Add(turn);
         // Ids ascend across the whole log, like the real store's rowid — enough for a caller to tell one
         // turn from another, which is all the agent tests observe.

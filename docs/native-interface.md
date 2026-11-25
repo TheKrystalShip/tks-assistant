@@ -39,7 +39,7 @@ request could not be read.
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
 | `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | `PUT /profiles/{plugin}` |
-| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId }` | `POST /turns` |
+| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId }` | `POST /turns`; a request with `resume` continues the conversation's unfinished turn (`docs/harness-protocol.md` §5.6) |
 | `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
 | `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
 | `turns.close` | `{ reader }` | `{}` | the stream closed |

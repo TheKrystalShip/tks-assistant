@@ -367,7 +367,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         }
 
         _logger.LogInformation("Turn {Turn} of {Plugin} has had no listener for {Grace}; cancelling it", Id, Plugin, _options.DisconnectGrace);
-        Cancel();
+        CancelAbandoned();
     }
 
     private sealed class Listener(HarnessTurn turn) : IDisposable
@@ -382,6 +382,21 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     }
 
     // ---- ending -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Whether the turn was stopped because nobody is listening or the harness is shutting down, not because
+    /// its person asked. An abandoned turn that wrote steps stays unfinished (it can be resumed).
+    /// </summary>
+    public volatile bool Abandoned;
+
+    /// <summary>Stops the turn because nobody listens to it any more, or the harness is stopping.</summary>
+    public void CancelAbandoned()
+    {
+        // A person's cancel that came first stands.
+        if (!CancelRequested)
+            Abandoned = true;
+        Cancel();
+    }
 
     /// <summary>Asks the turn to stop. Idempotent.</summary>
     public void Cancel()

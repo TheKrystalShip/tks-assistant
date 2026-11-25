@@ -94,6 +94,27 @@ public class ClientTurnTermsTests
         return (await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync(asked.Content, Contracts.PermissionDecision))!;
     }
 
+    [Fact]
+    public async Task A_resume_is_forwarded_to_the_harness_and_carries_no_prompt()
+    {
+        await using var fx = await new PluginFixture(services: ClientsAllowed).StartAsync();
+        using var phone = fx.Browser();
+        var hash = await RegisterAsync(phone);
+        var more = new Dictionary<string, object?> { ["resume"] = true };
+
+        // The conversation holds no unfinished turn, which only the harness can say: the refusal is its own.
+        await using (var nothing = await fx.TurnAsync(phone, null, profileHash: hash, more: more))
+        {
+            nothing.Response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await nothing.Response.Content.ReadAsStringAsync()).Should().Contain(HarnessErrors.NothingToResume);
+        }
+
+        await using var withPrompt = await fx.TurnAsync(phone, "monday?", profileHash: hash, more: more);
+
+        withPrompt.Response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await withPrompt.Response.Content.ReadAsStringAsync()).Should().Contain("resume carries no prompt");
+    }
+
     [Theory]
     [InlineData(PermissionActions.Allow)]
     [InlineData(PermissionActions.Ask)]
