@@ -90,9 +90,9 @@ public interface IConversationStore
     /// The messages the model should replay as context: the latest checkpoint's summary (if any) as a
     /// leading assistant message behind its lead-in, then the turns the checkpoint keeps and every turn
     /// after it (or the whole conversation when there is no checkpoint), each projected by <see cref="Conversation.ModelContextProjection"/> — prompt, tool
-    /// calls, reply. A past call's output and the model's thinking are never replayed. A turn that has not ended
-    /// is not part of it: it is the running turn's own or one to resume (<see cref="GetUnfinishedAsync"/>), and
-    /// ending it as interrupted (<see cref="InterruptUnfinishedAsync"/>) makes it a turn the replay holds.
+    /// calls, reply. A past call's output and the model's thinking are never replayed. The unfinished turn this harness
+    /// runs or resumes is not part of it (<see cref="GetUnfinishedAsync"/>); any other unfinished turn is, as it stands
+    /// (<see cref="GetReplayAsync"/>).
     /// <para>
     /// <paramref name="attributeSpeakers"/> prefixes each replayed user message with the display name
     /// recorded against that turn (<see cref="SpeakerAttribution"/>) — for a conversation several
@@ -132,23 +132,30 @@ public interface IConversationStore
     Task AppendTurnResultAsync(string plugin, TurnResult result, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The conversation's newest turn that has steps and no end, with the rounds it finished; null when every
-    /// turn has ended. A conversation with a turn running reads that turn here, so a caller resumes only a
-    /// conversation it knows nothing runs on.
+    /// The conversation's newest turn that has steps and no end, when this harness started it and no turn follows it,
+    /// with the rounds it finished; null otherwise. A conversation with a turn running reads that turn here, so a
+    /// caller resumes only a conversation it knows nothing runs on.
     /// </summary>
     Task<UnfinishedTurn?> GetUnfinishedAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Ends every unfinished turn of the conversation as <see cref="TurnOutcome.Interrupted"/>, except the one
-    /// whose key is <paramref name="exceptKey"/>, each with an end entry that refers to the steps it wrote. A call
-    /// that has no result gets one first, an error that says <paramref name="cutCallNote"/>, so the turn replays
-    /// with every call it made. Returns how many it ended. The steps stay in the history, and the turns replay
-    /// with them as turns that ended without a reply.
+    /// Ends the unfinished turns this store's harness started, except the one whose key is <paramref name="exceptKey"/>,
+    /// as <see cref="TurnOutcome.Interrupted"/>, each with an end entry that refers to the steps it wrote. A call that
+    /// has no result gets one first, the cut-off answer (<see cref="TheKrystalShip.Llm.Conversation.ConversationOptions.CutCallNote"/>), so the turn
+    /// replays with every call it made. An unfinished turn another harness started, or one a later turn follows, is
+    /// left as it is. Returns how many it ended.
     /// </summary>
     Task<int> InterruptUnfinishedAsync(
-        string plugin, string conversationId, string cutCallNote, string? exceptKey = null,
+        string plugin, string conversationId, string? exceptKey = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The conversation's last turn, when a continuation may pick it up from there: an interrupted turn, or an unfinished
+    /// turn another harness started. Null when the last turn is any other, or the conversation has none.
+    /// </summary>
+    Task<ConversationEntry?> GetContinuationAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Appends a compaction checkpoint carrying <paramref name="summary"/>. Non-destructive: prior
@@ -170,7 +177,9 @@ public interface IConversationStore
     /// <summary>
     /// What the conversation replays, as turn entries with their ids: the latest checkpoint's summary
     /// and the turns after it, including the verbatim tail the checkpoint keeps.
-    /// <see cref="GetModelContextAsync"/> is the projection of this.
+    /// <see cref="GetModelContextAsync"/> is the projection of this. An unfinished turn another harness started, or one
+    /// a later turn follows, is in it as it stands (its calls without a result read as cut off); the unfinished turn
+    /// this harness runs or resumes is not.
     /// </summary>
     Task<ConversationReplay> GetReplayAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);

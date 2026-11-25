@@ -268,14 +268,14 @@ public sealed class LlmAgentResumeTests : IDisposable
         var sent = client.Sent.Single();
         sent.Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().Equal("how is terraria");
         sent.Single(m => m.ToolCalls is { Count: > 0 }).ToolCalls!.Single().Id.Should().Be("tc_0");
-        ToolMessages(sent).Single().Content.Should().Be(new LlmAgentOptions().CutCallNote);
+        ToolMessages(sent).Single().Content.Should().Be(new ConversationOptions().CutCallNote);
         events.Last().Kind.Should().Be(AgentEventKind.Final);
 
         var turn = (await reopened.GetHistoryAsync(Plugin, Conversation)).Should().ContainSingle().Which.Turn!;
         turn.Outcome.Should().Be(TurnOutcome.Ok);
         turn.Final.Should().Be("I could not tell whether it ran.");
         turn.Tools.Single().IsError.Should().BeTrue();
-        turn.Tools.Single().Summary.Should().Be(new LlmAgentOptions().CutCallNote);
+        turn.Tools.Single().Summary.Should().Be(new ConversationOptions().CutCallNote);
         turn.Iterations.Should().Be(2);
         turn.StartedAt.Should().Be(unfinished.Entry.Turn.StartedAt);
         (await reopened.GetUnfinishedAsync(Plugin, Conversation)).Should().BeNull();
@@ -311,7 +311,7 @@ public sealed class LlmAgentResumeTests : IDisposable
         await DrainAsync(AgentOver(store, client).RunStreamAsync(Turn(resume: unfinished)));
 
         _dispatched.Should().BeEmpty();
-        var note = new LlmAgentOptions().CutCallNote;
+        var note = new ConversationOptions().CutCallNote;
         ToolMessages(client.Sent.Single()).Select(m => (m.ToolCallId, m.Content)).Should().Equal(("tc_0", note), ("tc_1", note));
         (await store.GetHistoryAsync(Plugin, Conversation)).Single().Turn!.Tools.Select(t => t.CallId).Should().Equal("tc_0", "tc_1");
     }
@@ -328,7 +328,7 @@ public sealed class LlmAgentResumeTests : IDisposable
 
         _dispatched.Should().BeEmpty();
         ToolMessages(client.Sent.Single()).Select(m => (m.ToolCallId, m.Content)).Should().Equal(
-            ("tc_0", "running 27015"), ("tc_1", new LlmAgentOptions().CutCallNote));
+            ("tc_0", "running 27015"), ("tc_1", new ConversationOptions().CutCallNote));
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public sealed class LlmAgentResumeTests : IDisposable
         sent.Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().Equal("how is terraria", "never mind, are you there");
         sent.Single(m => m.ToolCalls is { Count: > 0 }).ToolCalls!.Select(c => c.Id).Should().Equal("tc_0", "tc_1");
         // The call that never answered replays as cut off, with the call that did as it answered.
-        ToolMessages(sent).Select(m => (m.ToolCallId, m.Content)).Should().Equal(("tc_0", "running 27015"), ("tc_1", new LlmAgentOptions().CutCallNote));
+        ToolMessages(sent).Select(m => (m.ToolCallId, m.Content)).Should().Equal(("tc_0", "running 27015"), ("tc_1", new ConversationOptions().CutCallNote));
         var history = await store.GetHistoryAsync(Plugin, Conversation);
         history.Select(e => e.Turn!.Outcome).Should().Equal(TurnOutcome.Interrupted, TurnOutcome.Ok);
         history[0].Turn!.Final.Should().BeNull();

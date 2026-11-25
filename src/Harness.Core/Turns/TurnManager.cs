@@ -189,7 +189,7 @@ internal sealed class TurnManager : IDisposable
             if (!_lanes.TryGetValue(laneKey, out lane!))
                 _lanes[laneKey] = lane = new Lane();
             // A resume continues a turn nothing else is running: a turn on the conversation holds its steps too.
-            if (request.Resume && lane.Count > 0)
+            if ((request.Resume || request.Continue) && lane.Count > 0)
                 return new Admission(null, false, false, Busy: true);
             if (lane.Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
             {
@@ -435,9 +435,11 @@ internal sealed class TurnManager : IDisposable
         // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
         // a stub) and the deferred tools described (they stay on offer).
         var conversation = turn.ConversationKey;
-        // An unfinished turn is continued by a resume and ended as interrupted by any other turn, so the replay
-        // below holds every turn that has steps and the turn about to run holds only its own.
+        // An unfinished turn this harness started is continued by a resume and ended as interrupted by any other turn, so
+        // the replay below holds every turn that has steps and the turn about to run holds only its own. A continuation
+        // picks up the conversation's last turn, which it reads as it stands.
         UnfinishedTurn? resumed = null;
+        ConversationEntry? continued = null;
         if (request.Resume)
         {
             resumed = await _store.GetUnfinishedAsync(turn.Plugin, conversation, token);
@@ -447,8 +449,17 @@ internal sealed class TurnManager : IDisposable
                 return;
             }
         }
+        else if (request.Continue)
+        {
+            continued = await _store.GetContinuationAsync(turn.Plugin, conversation, token);
+            if (continued is null)
+            {
+                turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The conversation holds no turn to continue." });
+                return;
+            }
+        }
 
-        await _store.InterruptUnfinishedAsync(turn.Plugin, conversation, _agentOptions.CutCallNote, resumed?.TurnKey, token);
+        await _store.InterruptUnfinishedAsync(turn.Plugin, conversation, resumed?.TurnKey, token);
         var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
         // A branch is told what happened in the conversation it was made from after its cut, and still holds.
@@ -501,7 +512,8 @@ internal sealed class TurnManager : IDisposable
         // The conversation's own switch applies when the turn does not set one.
         var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);
 
-        var userText = resumed is null ? AnswerText.Of(request.Prompt, request.Answers) : resumed.Entry.Turn!.UserPrompt;
+        // What the reply answers: a continuation answers the turn it picks up after.
+        var userText = resumed?.Entry.Turn!.UserPrompt ?? continued?.Turn!.UserPrompt ?? AnswerText.Of(request.Prompt, request.Answers);
         var gate = new ProfileGate(registered.Profile);
         var review = ProfileReplyReview.Create(
             registered.Profile, userText, gate,
@@ -533,7 +545,9 @@ internal sealed class TurnManager : IDisposable
         {
             Plugin = turn.Plugin,
             ConversationId = conversation,
-            UserPrompt = userText,
+            UserPrompt = continued is null ? userText : "",
+            Continuation = continued is not null,
+            ContinuesKey = continued?.Turn!.TurnKey,
             Attachments = resumed?.Attachments ?? turn.Attachments,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,
@@ -673,6 +687,11 @@ internal sealed class TurnManager : IDisposable
         {
             Code = "assistant_failed",
             Message = agentEvent.ErrorMessage ?? "The assistant failed.",
+        },
+        AgentEventKind.Interrupted => new TurnErrorFrame
+        {
+            Code = "interrupted",
+            Message = agentEvent.ErrorMessage ?? "The turn was interrupted.",
         },
         _ => null,
     };

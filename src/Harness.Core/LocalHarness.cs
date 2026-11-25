@@ -135,10 +135,10 @@ public sealed class LocalHarness
         if (_registry.Find(plugin, request.ProfileHash) is not { } profile)
             return Answer<HarnessTurn>.Refused(HarnessErrors.ProfileUnknown);
 
-        // A conversation runs on one harness. This one starts no turn, and resumes none, on a conversation whose
+        // A conversation runs on one harness. This one starts no turn, and resumes or continues none, on a conversation whose
         // newest move names another; a conversation with no move yet is placed here by its first turn.
         var key = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
-        var home = request.Resume
+        var home = request.Resume || request.Continue
             ? await _conversations.GetHomeAsync(plugin, key, cancellationToken)
             : await _conversations.PlaceAsync(plugin, key, Home, cancellationToken);
         if (home is not null && home != Home)
@@ -153,6 +153,16 @@ public sealed class LocalHarness
             // The turn's files were claimed when it began, and its prompt is the one it has.
             var resumed = _turns.Admit(plugin, request, profile, resumedPrompt: unfinished.Entry.Turn!.UserPrompt);
             return resumed.Busy ? Answer<HarnessTurn>.Refused(HarnessErrors.TurnRunning) : Answer<HarnessTurn>.Of(resumed.Turn!);
+        }
+
+        if (request.Continue)
+        {
+            // The turn it picks up is read as it stands, and the turn has no prompt of its own.
+            if (await _conversations.GetContinuationAsync(plugin, key, cancellationToken) is null)
+                return Answer<HarnessTurn>.Refused(HarnessErrors.NothingToContinue);
+
+            var continued = _turns.Admit(plugin, request, profile, resumedPrompt: "");
+            return continued.Busy ? Answer<HarnessTurn>.Refused(HarnessErrors.TurnRunning) : Answer<HarnessTurn>.Of(continued.Turn!);
         }
 
         var attached = await AttachmentAdmission.ClaimAsync(
@@ -735,10 +745,17 @@ public sealed class LocalHarness
             problems.Add("person.subject is required");
         else if (request.Person.Subject.Contains('/'))
             problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
+        if (request.Resume && request.Continue)
+            problems.Add("a request either resumes a turn or continues one, not both");
         if (request.Resume)
         {
             if (!string.IsNullOrWhiteSpace(request.Prompt) || request.Answers is { Count: > 0 } || request.Attachments is { Count: > 0 })
                 problems.Add("a request that resumes a turn carries no prompt, answers or attachments: the turn has its own");
+        }
+        else if (request.Continue)
+        {
+            if (!string.IsNullOrWhiteSpace(request.Prompt) || request.Answers is { Count: > 0 } || request.Attachments is { Count: > 0 })
+                problems.Add("a request that continues a turn carries no prompt, answers or attachments: the turn has its own");
         }
         else if (string.IsNullOrWhiteSpace(request.Prompt) && request.Answers is not { Count: > 0 }
             && request.Attachments is not { Count: > 0 })

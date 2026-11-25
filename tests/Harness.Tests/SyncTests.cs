@@ -33,10 +33,10 @@ public class SyncTests
         PersonFields = [new PersonField { Key = "games", Label = "Plays", Type = PersonFieldTypes.Text }],
     };
 
-    private static string KeyOf(string person, string conversation) => Uri.EscapeDataString(person) + ":" + conversation;
+    internal static string KeyOf(string person, string conversation) => Uri.EscapeDataString(person) + ":" + conversation;
 
     /// <summary>One whole sync in one direction: every store, in pages of three, written to the other side.</summary>
-    private static async Task<List<SyncWriteResult>> SyncAsync(HarnessFixture from, string fromPerson, HarnessFixture to, string toPerson)
+    internal static async Task<List<SyncWriteResult>> SyncAsync(HarnessFixture from, string fromPerson, HarnessFixture to, string toPerson)
     {
         var results = new List<SyncWriteResult>();
         using var source = from.Client();

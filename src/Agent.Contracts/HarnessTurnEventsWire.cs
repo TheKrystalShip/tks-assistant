@@ -15,6 +15,9 @@ public static class TurnEndOutcomes
 
     /// <summary>It was cancelled, whether it was running or still waiting.</summary>
     public const string Cancelled = "cancelled";
+
+    /// <summary>It was cut off by a tool call that got no answer, on a profile that interrupts (<c>toolTimeout</c>), and ends unfinished.</summary>
+    public const string Interrupted = "interrupted";
 }
 
 /// <summary>Where a turn stands, in <see cref="RunningTurn.State"/>.</summary>

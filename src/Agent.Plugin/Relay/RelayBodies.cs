@@ -90,6 +90,12 @@ internal sealed record TurnBody
     /// </summary>
     public bool? Resume { get; set; }
 
+    /// <summary>
+    /// Continues the conversation's last turn with a turn of its own, which carries no prompt (<see cref="TurnRequest.Continue"/>).
+    /// The body then carries no prompt, answers or attachments.
+    /// </summary>
+    public bool? Continue { get; set; }
+
     /// <summary>The person's answers to the questions the previous turn asked, in the shape of <see cref="QuestionAnswer"/>.</summary>
     public IReadOnlyList<QuestionAnswer>? Answers { get; set; }
 

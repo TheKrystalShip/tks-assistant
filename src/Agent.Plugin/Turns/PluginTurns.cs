@@ -25,7 +25,8 @@ internal sealed record StartTurn(
     IReadOnlyList<ContextBlock>? ClientContext = null,
     IReadOnlyList<PermissionRule>? ClientRules = null,
     bool? Think = null,
-    bool Resume = false);
+    bool Resume = false,
+    bool Continue = false);
 
 /// <summary>A turn the plugin opened and holds the stream of.</summary>
 internal sealed class ActiveTurn(PluginPerson person, string conversationId, (string Subject, string MessageId) key)
@@ -151,6 +152,7 @@ internal sealed class PluginTurns
             Person = new TurnPerson { Subject = start.Person.Subject, DisplayName = start.Person.DisplayName },
             Prompt = start.Prompt,
             Resume = start.Resume,
+            Continue = start.Continue,
             Answers = start.Answers,
             Attachments = start.Attachments,
             // A client's rules come last and are deny rules only, so they narrow what the plugin and the person decide.

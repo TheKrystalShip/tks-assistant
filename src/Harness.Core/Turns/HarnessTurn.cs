@@ -253,6 +253,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             _terminal = frame is TurnFinalFrame or TurnErrorFrame;
             if (_terminal)
                 Outcome = frame is TurnErrorFrame { Code: "cancelled" } ? TurnEndOutcomes.Cancelled
+                    : frame is TurnErrorFrame { Code: "interrupted" } ? TurnEndOutcomes.Interrupted
                     : frame is TurnErrorFrame ? TurnEndOutcomes.Error
                     : TurnEndOutcomes.Ok;
             frame.Seq = _nextSeq++;

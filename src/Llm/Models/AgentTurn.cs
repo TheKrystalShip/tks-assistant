@@ -151,6 +151,16 @@ public sealed record AgentTurn
     public UnfinishedTurn? Resume { get; init; }
 
     /// <summary>
+    /// Whether the turn continues the conversation's last turn (an interrupted turn, or an unfinished one another harness
+    /// started) with no prompt of its own: <see cref="UserPrompt"/> is empty and the turn is opened with the reminder
+    /// alone. <see cref="ContinuesKey"/> names the turn it picks up after.
+    /// </summary>
+    public bool Continuation { get; init; }
+
+    /// <summary>The <see cref="ConversationTurnRecord.TurnKey"/> of the turn a continuation picks up after; null when that turn has none.</summary>
+    public string? ContinuesKey { get; init; }
+
+    /// <summary>
     /// Whether the host has abandoned the turn rather than ended it (nobody is listening any more, or the host is
     /// shutting down), asked when the turn is cancelled. A turn abandoned after it wrote steps ends with no record,
     /// so it stays unfinished and can be resumed; one the person cancelled ends as cancelled. Null is never abandoned.

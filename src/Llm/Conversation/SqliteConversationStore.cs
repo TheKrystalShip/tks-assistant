@@ -68,6 +68,11 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     private const string KindMoved = "moved";
 
     private readonly string _connectionString;
+
+    // The harness this store belongs to, named on the turns it writes, and the answer a call that was never seen
+    // answered is read as (ConversationOptions).
+    private readonly string? _home;
+    private readonly string _cutCallNote;
     private readonly string _databasePath;
     // SQLite is single-writer; serialise writes so concurrent turns never hit "database is locked".
     private readonly object _writeGate = new();
@@ -75,6 +80,8 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     public SqliteConversationStore(IOptions<ConversationOptions> options)
     {
         var value = options.Value;
+        _home = value.Home;
+        _cutCallNote = value.CutCallNote;
 
         _databasePath = DatabasePathOf(value);
 
@@ -227,14 +234,14 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Insert(
             Required(plugin), turn.ConversationId, KindTurn, turn.CompletedAt,
-            JsonSerializer.Serialize(turn, StoreJsonContext.Default.ConversationTurnRecord)));
+            JsonSerializer.Serialize(turn with { Writer = turn.Writer ?? _home }, StoreJsonContext.Default.ConversationTurnRecord)));
 
     public Task AppendTurnStartAsync(
         string plugin, ConversationTurnRecord head, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Insert(
             Required(plugin), head.ConversationId, KindStarted, head.StartedAt,
             JsonSerializer.Serialize(
-                head with { Outcome = TurnOutcome.Unfinished, Tools = [], Final = null, Usage = null, Error = null },
+                head with { Outcome = TurnOutcome.Unfinished, Tools = [], Final = null, Usage = null, Error = null, Writer = head.Writer ?? _home },
                 StoreJsonContext.Default.ConversationTurnRecord)));
 
     public Task AppendTurnStepAsync(string plugin, TurnStep step, CancellationToken cancellationToken = default) =>
@@ -252,9 +259,13 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         Complete(cancellationToken, () => GetUnfinished(Required(plugin), conversationId));
 
     public Task<int> InterruptUnfinishedAsync(
-        string plugin, string conversationId, string cutCallNote, string? exceptKey = null,
+        string plugin, string conversationId, string? exceptKey = null,
         CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => InterruptUnfinished(Required(plugin), conversationId, cutCallNote, exceptKey));
+        Complete(cancellationToken, () => InterruptUnfinished(Required(plugin), conversationId, exceptKey));
+
+    public Task<ConversationEntry?> GetContinuationAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Continuation(Required(plugin), conversationId));
 
     public Task AddCheckpointAsync(
         string plugin, string conversationId, string summary, CancellationToken cancellationToken = default) =>
@@ -1160,9 +1171,17 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
 
         // A checkpoint carrying nothing is a RESET: the conversation continues from here with no
         // memory of what came before.
-        return new ConversationReplay(
-            string.IsNullOrWhiteSpace(summary) ? null : summary,
-            entries.Where(e => e.Kind == ConversationEntryKind.Turn && e.Turn!.Outcome != TurnOutcome.Unfinished).ToList());
+        var turns = new List<ConversationEntry>();
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Kind != ConversationEntryKind.Turn)
+                continue;
+            if (entries[i].Turn!.Outcome == TurnOutcome.Unfinished && IsRunnable(entries, i))
+                continue;
+            turns.Add(entries[i]);
+        }
+
+        return new ConversationReplay(string.IsNullOrWhiteSpace(summary) ? null : summary, turns);
     }
 
     private bool SetTurnFeedback(
@@ -1767,13 +1786,43 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 continue;
 
             var assembled = Assemble(turn, logs.GetValueOrDefault(key));
+            var record = assembled.Record;
+            // A turn another harness started, or one a later turn follows, is read as it stands: a call without a
+            // result is cut off in what is read, and nothing is written into the turn.
+            if (turn.Outcome == TurnOutcome.Unfinished && !IsRunnable(entries, i))
+                record = record with { Tools = Answered(assembled.Steps, assembled.Results) };
             entries[i] = entries[i] with
             {
-                Turn = assembled.Record,
-                CreatedAt = turn.Outcome == TurnOutcome.Unfinished ? assembled.Record.CompletedAt : entries[i].CreatedAt,
+                Turn = record,
+                CreatedAt = turn.Outcome == TurnOutcome.Unfinished ? record.CompletedAt : entries[i].CreatedAt,
             };
         }
     }
+
+    // The calls of a turn's rounds, each with the result recorded for it, or with the cut-off answer when none was: the
+    // results as the model reads them.
+    private List<RecordedToolCall> Answered(List<TurnStep> steps, List<TurnResult> results) =>
+        [.. Rounds(steps, results).SelectMany(round => round.Calls.Select(call =>
+            round.Results.FirstOrDefault(r => r.CallId == call.Id)
+            ?? new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id)))];
+
+    // Whether a turn was started by this store's harness, or by none that its record names.
+    private bool IsOwn(ConversationTurnRecord turn) => turn.Writer is null || turn.Writer == _home;
+
+    // Whether a turn of the entries has a turn after it, of another key.
+    private static bool HasLaterTurn(IReadOnlyList<ConversationEntry> entries, int index)
+    {
+        var key = entries[index].Turn!.TurnKey;
+        for (var j = index + 1; j < entries.Count; j++)
+            if (entries[j].Kind == ConversationEntryKind.Turn && entries[j].Turn!.TurnKey != key)
+                return true;
+        return false;
+    }
+
+    // An unfinished turn this harness started with no turn after it is the one a turn runs on or resumes: its steps
+    // are not replayed, and a turn that starts ends it. Every other unfinished turn is read as it stands.
+    private bool IsRunnable(IReadOnlyList<ConversationEntry> entries, int index) =>
+        IsOwn(entries[index].Turn!) && !HasLaterTurn(entries, index);
 
     private static (ConversationTurnRecord Record, List<TurnStep> Steps, List<TurnResult> Results) Assemble(
         ConversationTurnRecord record, IReadOnlyList<(string Kind, string Payload)>? log)
@@ -1849,6 +1898,8 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             return null;
 
         var (id, head) = open[^1];
+        if (!IsOwn(head))
+            return null;
         var key = head.TurnKey!;
         var log = GatherSteps(plugin, conversationId, [key]).GetValueOrDefault(key);
         var (record, steps, results) = Assemble(head, log);
@@ -1899,6 +1950,11 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                   WHERE t.plugin = h.plugin AND t.conversation_id = h.conversation_id
                     AND t.kind IN ('started', 'step', 'result', 'turn') AND t.kind = $turn
                     AND json_extract(t.payload, '$.turnKey') = json_extract(h.payload, '$.turnKey'))
+              AND NOT EXISTS (
+                  SELECT 1 FROM conversation_entries l
+                  WHERE l.plugin = h.plugin AND l.conversation_id = h.conversation_id
+                    AND l.id > h.id AND l.kind IN ($started, $turn)
+                    AND json_extract(l.payload, '$.turnKey') IS NOT json_extract(h.payload, '$.turnKey'))
             ORDER BY h.id ASC;
             """;
         cmd.Parameters.AddWithValue("$plugin", plugin);
@@ -1913,12 +1969,30 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         return open;
     }
 
-    private int InterruptUnfinished(string plugin, string conversationId, string cutCallNote, string? exceptKey)
+    // The conversation's last turn, when a continuation may pick it up: an interrupted turn, or an unfinished turn that
+    // another harness started. Null when the last turn is any other, or there is none.
+    private ConversationEntry? Continuation(string plugin, string conversationId)
+    {
+        var entries = LoadEntries(plugin, conversationId, fromLastCheckpoint: false);
+        var last = entries.Count - 1;
+        while (last >= 0 && entries[last].Kind != ConversationEntryKind.Turn)
+            last--;
+        if (last < 0)
+            return null;
+
+        var turn = entries[last].Turn!;
+        return turn.Outcome == TurnOutcome.Interrupted || (turn.Outcome == TurnOutcome.Unfinished && !IsOwn(turn))
+            ? entries[last]
+            : null;
+    }
+
+    private int InterruptUnfinished(string plugin, string conversationId, string? exceptKey)
     {
         var count = 0;
         foreach (var (_, head) in ReadUnfinished(plugin, conversationId))
         {
-            if (head.TurnKey == exceptKey)
+            // Another harness's turn is ended by that harness; this one ends only its own.
+            if (!IsOwn(head) || head.TurnKey == exceptKey)
                 continue;
 
             var key = head.TurnKey!;
@@ -1929,7 +2003,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                 foreach (var call in round.Calls.Where(c => round.Results.All(r => r.CallId != c.Id)))
                     Insert(plugin, conversationId, KindResult, DateTimeOffset.UtcNow, JsonSerializer.Serialize(
                         new TurnResult(key, conversationId, DateTimeOffset.UtcNow,
-                            new RecordedToolCall(call.Name, call.Arguments, cutCallNote, 0, IsError: true, CallId: call.Id)),
+                            new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id)),
                         StoreJsonContext.Default.TurnResult));
 
             // The end names the steps by key and holds none of them, so the results are stored once.

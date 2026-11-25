@@ -876,8 +876,9 @@ routes below answer `404` and a `profileHash` in a turn is `400`.
 | Route | Takes → answers |
 |---|---|
 | `PUT /profiles` | a `PluginProfile` (`harness-protocol.md` §3; its `id` is replaced by the plugin's) → `200 { hash, personRoutes }`; a profile the harness refuses is `400 profile-invalid` naming each fault |
-| `POST /turn` with `profileHash` | the turn runs under that profile; a hash the plugin does not hold for the caller, or the harness no longer holds, is `409 profile-unknown`: the caller registers the profile again and retries |
+| `POST /turn` with `profileHash` | the turn runs under that profile; a hash the plugin does not hold for the caller, or the harness no longer holds, is `409 profile-unknown`: the caller registers the profile again and retries. A profile the caller registers interrupts its turn when a tool call of it does not answer in time: the turn ends with `turn.error` `code: "interrupted"` and the call recorded as cut off (`harness-protocol.md` §5.6) |
 | `POST /turn` with `context`, `rules`, `switches` | what the turn adds under that profile, below; the same fields on any other turn are `400` naming the field |
+| `POST /turn` with `continue: true` | picks up the conversation's last turn when it was interrupted, or an unfinished turn another harness started, with no prompt of its own (`harness-protocol.md` §5.6); `409 nothing-to-continue` when the last turn is any other, and a prompt, answers or attachments with it are `400` |
 | `POST /conversations/{id}/compact` with `profileHash` | compacts under that profile; a hash the plugin does not hold for the caller is `409 profile-unknown` |
 | `POST /conversations/{id}/move` | takes the caller's conversation to the server's harness, whatever profile it runs under (`harness-protocol.md` §9.6); a later turn under the caller's profile runs there, and `409 conversation-elsewhere` with `home` answers a turn on a conversation that runs on a phone (the body is `{ error, code, home }`) |
 | `DELETE /conversations/{id}` | hides the conversation on the server's harness; `204` |

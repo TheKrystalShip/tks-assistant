@@ -239,6 +239,9 @@ public static class HarnessErrors
     /// <summary>A resume asked for a conversation whose last turn has ended: it holds no unfinished turn.</summary>
     public const string NothingToResume = "nothing-to-resume";
 
+    /// <summary>A continuation asked for a conversation whose last turn is neither interrupted nor another harness's unfinished turn.</summary>
+    public const string NothingToContinue = "nothing-to-continue";
+
     /// <summary>A resume asked for a conversation a turn is running or waiting on.</summary>
     public const string TurnRunning = "turn-running";
 
@@ -402,14 +405,23 @@ public sealed record TurnRequest
     public string Prompt { get; set; } = "";
 
     /// <summary>
-    /// Continues the conversation's unfinished turn (a turn that has steps and no end) from its steps instead of
-    /// starting a turn: the prompt, answers and attachments are the unfinished turn's and the request carries none
-    /// of its own. A call that has a recorded result does not run again; a call
-    /// without one is reported to the model as cut off. A conversation with no unfinished turn is
+    /// Continues the conversation's unfinished turn (a turn that has steps and no end, which this harness started and
+    /// which no turn follows) from its steps instead of starting a turn: the prompt, answers and attachments are the
+    /// unfinished turn's and the request carries none of its own. A call that has a recorded result does not run again;
+    /// a call without one is reported to the model as cut off. A conversation with no such turn is
     /// <c>409 nothing-to-resume</c>, and one a turn runs on is <c>409 turn-running</c>. Absent or false starts a
-    /// turn, which ends an unfinished one as interrupted.
+    /// turn, which ends the unfinished turn this harness started as interrupted, when it is the conversation's last.
     /// </summary>
     public bool Resume { get; set; }
+
+    /// <summary>
+    /// Continues the conversation's last turn with a turn of its own, which has no prompt: the last turn is an interrupted
+    /// turn, or an unfinished turn another harness started. The turn is written by this harness under its own key and
+    /// names the turn it continues (<c>continues</c>). The conversation's last turn being any other is
+    /// <c>409 nothing-to-continue</c>, and one a turn runs on is <c>409 turn-running</c>. The prompt, answers and
+    /// attachments are empty on a continuation, and it may not be sent with <see cref="Resume"/>.
+    /// </summary>
+    public bool Continue { get; set; }
 
     /// <summary>
     /// The person's answers to the questions the previous turn asked (<see cref="QuestionFrame"/>). The

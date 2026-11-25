@@ -1,3 +1,4 @@
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -16,6 +17,10 @@ namespace TheKrystalShip.Harness.Turns;
 /// the model is then given an error result. A plugin that answers late is told the call is closed.
 /// </para>
 /// <para>
+/// On a profile whose <c>toolTimeout</c> is <c>interrupt</c>, a timed-out call is returned as an interrupting output
+/// (<see cref="ToolOutput.Interrupts"/>), which ends the turn as interrupted instead of going on with the model.
+/// </para>
+/// <para>
 /// A cancelled turn abandons its waiting calls by throwing, as a dispatcher does for a cancellation.
 /// </para>
 /// </remarks>
@@ -32,10 +37,11 @@ internal sealed class PluginToolDispatcher(
             : defaultTimeout;
         var delivers = resume is not null && call.Id == resume.CallId ? resume : null;
         var pending = turn.OpenCall(call.Id ?? Guid.NewGuid().ToString("N"), call.Name.Name, call.Arguments, timeout, delivers);
+        var interrupts = turn.Profile.Profile.ToolTimeout == ToolTimeouts.Interrupt;
 
         try
         {
-            var output = await WaitAsync(pending, cancellationToken);
+            var output = await WaitAsync(pending, cancellationToken, interrupts);
             return delivers is null ? output : Delivered(call, delivers, output);
         }
         catch
@@ -68,7 +74,7 @@ internal sealed class PluginToolDispatcher(
         var pending = turn.OpenVerify(asked, defaultTimeout);
         try
         {
-            var output = await WaitAsync(pending, cancellationToken);
+            var output = await WaitAsync(pending, cancellationToken, interrupts: false);
             return output.IsError || string.IsNullOrWhiteSpace(output.Summary) ? null : output.Summary.Trim();
         }
         catch
@@ -78,7 +84,7 @@ internal sealed class PluginToolDispatcher(
         }
     }
 
-    private async Task<ToolOutput> WaitAsync(ToolCall pending, CancellationToken cancellationToken)
+    private async Task<ToolOutput> WaitAsync(ToolCall pending, CancellationToken cancellationToken, bool interrupts)
     {
         while (true)
         {
@@ -103,6 +109,6 @@ internal sealed class PluginToolDispatcher(
         return new ToolOutput(ToolHeadline.Lead(
             $"Error: The {pending.Tool} tool did not answer within {Math.Max(1, (int)pending.Timeout.TotalSeconds)} seconds, "
             + "so the call was abandoned. Tell the user it did not respond, or try something else.",
-            isError: true, pending: null), IsError: true);
+            isError: true, pending: null), IsError: true, Interrupts: interrupts);
     }
 }

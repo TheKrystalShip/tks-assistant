@@ -22,7 +22,7 @@ public sealed class TurnStepsStoreTests : IDisposable
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"kgsm-steps-{Guid.NewGuid():N}.db");
 
     private SqliteConversationStore Open() =>
-        new(Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
+        new(Options.Create(new ConversationOptions { DatabasePath = _dbPath, CutCallNote = CutNote }));
 
     public void Dispose()
     {
@@ -235,8 +235,8 @@ public sealed class TurnStepsStoreTests : IDisposable
         await Step(store, "u_1", Call("tc_0"));
         await Result(store, "u_1", Recorded("tc_0", "running", read: "running"));
 
-        (await store.InterruptUnfinishedAsync(Plugin, Conversation, CutNote)).Should().Be(1);
-        (await store.InterruptUnfinishedAsync(Plugin, Conversation, CutNote)).Should().Be(0);
+        (await store.InterruptUnfinishedAsync(Plugin, Conversation)).Should().Be(1);
+        (await store.InterruptUnfinishedAsync(Plugin, Conversation)).Should().Be(0);
         await TestTurns.AppendAsync(store, Conversation, "next", "Next reply.");
 
         var history = await store.GetHistoryAsync(Plugin, Conversation);
@@ -262,7 +262,7 @@ public sealed class TurnStepsStoreTests : IDisposable
         await Step(store, "u_1", Call("tc_0"), Call("tc_1", "list_servers"));
         await Result(store, "u_1", Recorded("tc_0", "running"));
 
-        await store.InterruptUnfinishedAsync(Plugin, Conversation, CutNote);
+        await store.InterruptUnfinishedAsync(Plugin, Conversation);
 
         var turn = (await store.GetHistoryAsync(Plugin, Conversation)).Single().Turn!;
         turn.Outcome.Should().Be(TurnOutcome.Interrupted);
@@ -271,7 +271,7 @@ public sealed class TurnStepsStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task EndingTheUnfinishedTurns_SparesTheOneNamed()
+    public async Task EndingTheUnfinishedTurns_LeavesATurnThatALaterTurnFollows_AndSparesTheOneNamed()
     {
         var store = Open();
         await store.AppendTurnStartAsync(Plugin, Head("u_old", "old"));
@@ -279,9 +279,14 @@ public sealed class TurnStepsStoreTests : IDisposable
         await store.AppendTurnStartAsync(Plugin, Head("u_new", "new"));
         await Step(store, "u_new", Call("tc_1"));
 
-        (await store.InterruptUnfinishedAsync(Plugin, Conversation, CutNote, exceptKey: "u_new")).Should().Be(1);
-
+        // u_old has a turn after it, so it is read as it stands and cannot be resumed; u_new is the one named, so nothing ends.
+        (await store.InterruptUnfinishedAsync(Plugin, Conversation, exceptKey: "u_new")).Should().Be(0);
         (await store.GetUnfinishedAsync(Plugin, Conversation))!.TurnKey.Should().Be("u_new");
+
+        (await store.InterruptUnfinishedAsync(Plugin, Conversation)).Should().Be(1);
+        var history = await store.GetHistoryAsync(Plugin, Conversation);
+        history.Select(e => e.Turn!.Outcome).Should().Equal(TurnOutcome.Unfinished, TurnOutcome.Interrupted);
+        (await store.GetUnfinishedAsync(Plugin, Conversation)).Should().BeNull();
     }
 
     [Fact]

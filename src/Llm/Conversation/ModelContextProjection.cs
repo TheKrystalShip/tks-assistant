@@ -101,9 +101,11 @@ public static class ModelContextProjection
         Func<string, StoredAttachment?>? attachment = null, bool unanswered = false)
     {
         var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, turn.UserPrompt) : turn.UserPrompt;
+        // A continuation has no prompt of its own (it picks up after the turn before it), so it adds no user message.
         if (turn.Attachments is not { Count: > 0 } attached)
         {
-            messages.Add(LlmMessage.User(prompt));
+            if (turn.UserPrompt.Length > 0)
+                messages.Add(LlmMessage.User(prompt));
         }
         else
         {

@@ -54,7 +54,7 @@ internal sealed class TestContext
     public LlmAgent Agent(
         IBackendScheduler scheduler, IToolDispatcher dispatcher, IConversationStore store,
         IOptions<LlmAgentOptions> options) =>
-        new(scheduler, dispatcher, store, Fitter, Calibration, Images, options, NullLogger<LlmAgent>.Instance);
+        new(scheduler, dispatcher, store, Fitter, Calibration, Images, options, Options.Create(new ConversationOptions()), NullLogger<LlmAgent>.Instance);
 
     /// <summary>An agent over a roomy window, for tests that are not about the budget.</summary>
     public static LlmAgent RoomyAgent(

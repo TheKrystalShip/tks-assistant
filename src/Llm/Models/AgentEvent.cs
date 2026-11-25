@@ -51,7 +51,13 @@ public enum AgentEventKind
     Final,
 
     /// <summary>The turn failed; <see cref="AgentEvent.ErrorMessage"/> explains why. Terminal.</summary>
-    Error
+    Error,
+
+    /// <summary>
+    /// The turn was cut off by a call that got no answer on a profile that interrupts (<see cref="ToolOutput.Interrupts"/>);
+    /// <see cref="AgentEvent.ErrorMessage"/> says so. Terminal, and the turn is recorded as interrupted.
+    /// </summary>
+    Interrupted
 }
 
 /// <summary>
@@ -115,4 +121,7 @@ public sealed record AgentEvent(
     public static AgentEvent Final(string text, LlmUsage? usage = null, long turnId = 0) =>
         new(AgentEventKind.Final, Text: text, Usage: usage, TurnId: turnId);
     public static AgentEvent Error(string error) => new(AgentEventKind.Error, ErrorMessage: error);
+
+    /// <summary>The turn was interrupted; <paramref name="message"/> says why.</summary>
+    public static AgentEvent Interrupted(string message) => new(AgentEventKind.Interrupted, ErrorMessage: message);
 }

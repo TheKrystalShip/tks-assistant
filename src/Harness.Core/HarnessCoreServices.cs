@@ -16,6 +16,7 @@ using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Extensions;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -33,6 +34,9 @@ public static class HarnessCoreServices
     public static IServiceCollection AddHarnessCore(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.Section));
+
+        // The store names the turns it starts with this harness's home, the same name a conversation's moves carry.
+        services.AddSingleton<IPostConfigureOptions<ConversationOptions>, ConversationHomePostConfigure>();
 
         services.Configure<SpeechOptions>(configuration.GetSection(SpeechOptions.Section));
         services.TryAddSingleton<ISpeechBackend, NoSpeechBackend>();

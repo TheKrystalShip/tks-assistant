@@ -37,6 +37,15 @@ public sealed class ProfileValidatorTests
     }
 
     [Fact]
+    public void AToolTimeout_IsErrorOrInterrupt()
+    {
+        Validate(TestProfile.Sample() with { ToolTimeout = ToolTimeouts.Interrupt }).Should().BeEmpty();
+        Validate(TestProfile.Sample() with { ToolTimeout = ToolTimeouts.Error }).Should().BeEmpty();
+        Validate(TestProfile.Sample() with { ToolTimeout = "retry" })
+            .Should().ContainSingle(e => e.Contains("toolTimeout must be error or interrupt"));
+    }
+
+    [Fact]
     public void EveryProblem_IsReported_NamingTheToolAtFault()
     {
         var profile = TestProfile.Sample(tools:

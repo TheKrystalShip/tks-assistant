@@ -187,8 +187,18 @@ internal sealed class AssistantRelay(
 
         var body = await ReadAsync(http, RelayJsonContext.Default.TurnBody);
         var resume = body?.Resume == true;
+        var continuing = body?.Continue == true;
+        if (body is null || (resume && continuing))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                "a turn either resumes or continues, not both.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        var bare = resume || continuing;
         if (body is null
-            || (resume
+            || (bare
                 ? !string.IsNullOrWhiteSpace(body.Prompt) || body.Answers is { Count: > 0 } || body.Attachments is { Count: > 0 }
                 : string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 } && body.Attachments is not { Count: > 0 }))
         {
@@ -196,7 +206,9 @@ internal sealed class AssistantRelay(
                 http.Response, StatusCodes.Status400BadRequest,
                 resume
                     ? "a resume carries no prompt, answers or attachments: the turn has its own."
-                    : "prompt is required unless answers or attachments are given.",
+                    : continuing
+                        ? "a continuation carries no prompt, answers or attachments: the turn has its own."
+                        : "prompt is required unless answers or attachments are given.",
                 HarnessErrors.BadRequest);
             return;
         }
@@ -261,7 +273,8 @@ internal sealed class AssistantRelay(
                     clientProfile is null ? null : body.Context,
                     clientProfile is null ? null : body.Rules,
                     clientProfile is null ? null : body.Switches?.Think,
-                    resume),
+                    resume,
+                    continuing),
                 ct);
         }
         catch (HarnessException ex) when (clientProfile is not null && ex.IsProfileUnknown)
@@ -444,7 +457,9 @@ internal sealed class AssistantRelay(
 
         try
         {
-            var registered = await harness.RegisterProfileAsync(profile with { Id = pluginOptions.Value.PluginId }, http.RequestAborted);
+            // A client's profile interrupts its turn when a tool call of it does not answer, rather than telling the model.
+            var registered = await harness.RegisterProfileAsync(
+                profile with { Id = pluginOptions.Value.PluginId, ToolTimeout = ToolTimeouts.Interrupt }, http.RequestAborted);
             clientProfiles.Add(person.Subject, registered.Hash, pluginOptions.Value.MaxClientProfilesPerPerson);
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = "application/json";

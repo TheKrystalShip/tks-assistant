@@ -87,14 +87,6 @@ public class LlmAgentOptions
     public int VerifyStopNudges { get; set; } = 3;
 
     /// <summary>
-    /// The result of a call a resumed turn finds with no recorded result: the turn was cut off between the call and
-    /// its answer, so the call may or may not have run. The model reads it as that call's result and decides.
-    /// </summary>
-    public string CutCallNote { get; set; } =
-        "The turn was cut off before this call answered, so it did not complete as far as is recorded. It may or may "
-        + "not have run: check what it was meant to change before repeating it, or tell the person.";
-
-    /// <summary>
     /// What the model is told, once a turn, when it writes nothing right after tool results. It reads as
     /// the harness's (<c>&lt;reply-review&gt;</c>), never as the person.
     /// </summary>

@@ -55,6 +55,8 @@ public static partial class ProfileValidator
 
         if (profile.Steps is <= 0)
             errors.Add("profile: steps must be positive");
+        if (profile.ToolTimeout is not null && profile.ToolTimeout is not (ToolTimeouts.Error or ToolTimeouts.Interrupt))
+            errors.Add($"profile: toolTimeout must be {ToolTimeouts.Error} or {ToolTimeouts.Interrupt}");
         if (profile.BudgetWarningRatio is { } ratio && !(ratio > 0 && ratio < 1))
             errors.Add("profile: budgetWarningRatio must be strictly between 0 and 1");
         else if (profile.BudgetWarningRatio is not null && profile.Steps is null)

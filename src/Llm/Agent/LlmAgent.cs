@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -73,6 +74,7 @@ public class LlmAgent : ILlmAgent
     private readonly TokenCalibration _calibration;
     private readonly ILlmImageInput _images;
     private readonly LlmAgentOptions _options;
+    private readonly string _cutCallNote;
     private readonly ILogger<LlmAgent> _logger;
 
     public LlmAgent(
@@ -83,6 +85,7 @@ public class LlmAgent : ILlmAgent
         TokenCalibration calibration,
         ILlmImageInput images,
         IOptions<LlmAgentOptions> options,
+        IOptions<ConversationOptions> conversation,
         ILogger<LlmAgent> logger)
     {
         _scheduler = scheduler;
@@ -92,6 +95,7 @@ public class LlmAgent : ILlmAgent
         _calibration = calibration;
         _images = images;
         _options = options.Value;
+        _cutCallNote = conversation.Value.CutCallNote;
         _logger = logger;
     }
 
@@ -126,7 +130,7 @@ public class LlmAgent : ILlmAgent
     {
         var startedAt = turn.Resume?.Entry.Turn?.StartedAt ?? DateTimeOffset.UtcNow;
         var trajectory = new List<RecordedToolCall>();
-        var log = new TurnLog(_conversationStore, turn, startedAt, turn.Resume?.TurnKey, _options.CutCallNote, _logger);
+        var log = new TurnLog(_conversationStore, turn, startedAt, turn.Resume?.TurnKey, _logger);
         var iterationsRun = 0;
         // The model's reasoning across the WHOLE turn (every round), captured for the record only —
         // never replayed into the model's context.
@@ -357,6 +361,19 @@ public class LlmAgent : ILlmAgent
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
                             outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments);
+                    }
+
+                    // A call that got no answer on a profile that interrupts (ToolOutput.Interrupts) ends the turn: the model
+                    // does not go on without it, and the turn is ended as interrupted with what it wrote.
+                    if (outputs.Any(o => o.Interrupts))
+                    {
+                        var stopped = streamed.ToString().Trim();
+                        await PersistTurnAsync(
+                            turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
+                            stopped.Length == 0 ? null : stopped, usage, null, thinking.ToString());
+                        recorded = true;
+                        yield return AgentEvent.Interrupted("A tool did not answer, so the turn was interrupted.");
+                        yield break;
                     }
 
                     // Pictures a tool hands the model stand in one message after the round's results.
@@ -891,11 +908,11 @@ public class LlmAgent : ILlmAgent
             var started = Stopwatch.GetTimestamp();
             var output = await dispatcher.ExecuteAsync(call, cancellationToken);
             return new ToolExecution(
-                output.Summary,
+                output.Interrupts ? _cutCallNote : output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
                 Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission,
-                Repeat: output.Repeat);
+                Repeat: output.Repeat, Interrupts: output.Interrupts);
         }));
     }
 
@@ -928,6 +945,14 @@ public class LlmAgent : ILlmAgent
         // message, as Hermes shows it after compression.
         var reminder = string.Join("\n\n", new[] { turn.Reminder, TodoSnapshotDue(working, todos) }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
+        // A continuation has no prompt of its own: what it says is what the unfinished turn it picks up has already said.
+        if (turn.Continuation)
+        {
+            if (reminder.Length > 0)
+                working.Add(LlmMessage.User(reminder));
+            return (working, turnStart);
+        }
+
         var message = SpeakerAttribution.Compose(turn.Speaker, turn.UserPrompt);
         working.Add(AttachmentMessage.User(
             reminder.Length == 0 ? message : $"{message}\n\n{reminder}", turn.Attachments));
@@ -976,7 +1001,7 @@ public class LlmAgent : ILlmAgent
     /// <summary>
     /// Brings an unfinished turn's rounds into the request as the live loop wrote them: each response's calls, then
     /// one result per call, as the model read it. A call with no recorded result is answered with
-    /// <see cref="LlmAgentOptions.CutCallNote"/>, and that answer is written as the call's result, so the call is
+    /// <see cref="ConversationOptions.CutCallNote"/>, and that answer is written as the call's result, so the call is
     /// not asked about again by a turn that is cut off once more. Nothing runs again.
     /// </summary>
     private async Task ResumeAsync(
@@ -991,7 +1016,7 @@ public class LlmAgent : ILlmAgent
                 var result = round.Results.FirstOrDefault(r => r.CallId == call.Id);
                 if (result is null)
                 {
-                    result = new RecordedToolCall(call.Name, call.Arguments, _options.CutCallNote, 0, IsError: true, CallId: call.Id);
+                    result = new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id);
                     await log.ResultAsync(result);
                 }
 
@@ -1009,7 +1034,7 @@ public class LlmAgent : ILlmAgent
     /// nothing a reader needs is missing from the end.
     /// </summary>
     private sealed class TurnLog(
-        IConversationStore store, AgentTurn turn, DateTimeOffset startedAt, string? resumedKey, string cutCallNote, ILogger logger)
+        IConversationStore store, AgentTurn turn, DateTimeOffset startedAt, string? resumedKey, ILogger logger)
     {
         private int _thinkingWritten;
 
@@ -1029,7 +1054,7 @@ public class LlmAgent : ILlmAgent
         {
             try
             {
-                await store.InterruptUnfinishedAsync(turn.Plugin, turn.ConversationId, cutCallNote, resumedKey, CancellationToken.None);
+                await store.InterruptUnfinishedAsync(turn.Plugin, turn.ConversationId, resumedKey, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -1098,6 +1123,7 @@ public class LlmAgent : ILlmAgent
             Outcome = TurnOutcome.Unfinished,
             Think = turn.Think,
             TurnKey = Key,
+            Continues = turn.ContinuesKey,
         };
     }
 
@@ -1131,6 +1157,7 @@ public class LlmAgent : ILlmAgent
                 Think = turn.Think,
                 Thinking = log.Unwritten(thinking ?? "") is { Length: > 0 } unwritten ? unwritten : null,
                 TurnKey = log.Opened ? log.Key : null,
+                Continues = turn.ContinuesKey,
                 Final = final,
                 Usage = usage,
                 Error = error,
@@ -1160,7 +1187,7 @@ public class LlmAgent : ILlmAgent
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
         ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
-        bool Repeat = false);
+        bool Repeat = false, bool Interrupts = false);
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;

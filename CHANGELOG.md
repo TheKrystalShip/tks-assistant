@@ -3,6 +3,29 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.9.0, TheKrystalShip.Harness.Native 2.9.0, TheKrystalShip.Llm 10.7.0, TheKrystalShip.Agent.Contracts 3.5.0
+
+- **A turn has one writer.** A turn's head names the harness that started it (`writer`, the harness's home); only that
+  harness ends or resumes it. An unfinished turn another harness started, or one a later turn follows, is replayed and
+  shown as it stands, with each call without a result read as cut off; nothing is written into it. A prompt on such a
+  conversation runs its turn after it.
+- **A continuation** (`TurnRequest.continue`, `docs/harness-protocol.md` §5.6): a turn with no prompt that picks up the
+  conversation's last turn when it was interrupted or is another harness's unfinished turn. Its head names this harness
+  and `continues` the turn's key. `409 nothing-to-continue` when the last turn is any other. Both transports take it.
+- **`toolTimeout`** on the profile (`error` by default, or `interrupt`): a call that does not answer in time ends its
+  turn as `interrupted` with the call recorded as cut off. `turn.error` carries the code `interrupted`, and the turn
+  outcome `interrupted`.
+- **The store's home and cut-off answer** are `ConversationOptions.Home` and `ConversationOptions.CutCallNote`; the
+  agent's `LlmAgentOptions.CutCallNote` moved there.
+
+## TheKrystalShip.Agent 8.2.0
+
+- **`toolTimeout`** is a profile field, `error` or `interrupt`, and an unknown value is a `profile-invalid` fault.
+
+## TheKrystalShip.Agent.Plugin 1.0.0-dev.49
+
+- **A profile a client registers interrupts** (`toolTimeout: interrupt`), and the relay takes `continue` on `POST /turn`.
+
 ## TheKrystalShip.Harness 3.8.0, TheKrystalShip.Harness.Native 2.8.0, TheKrystalShip.Llm 10.6.0, TheKrystalShip.Agent.Contracts 3.4.0
 
 - **The sync of two harnesses' stores** (`docs/harness-protocol.md` §10.2): `GET` and `POST

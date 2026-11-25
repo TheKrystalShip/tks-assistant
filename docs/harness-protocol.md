@@ -62,7 +62,8 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `profile-invalid` | 400 | the profile failed validation; `problems` names each fault, naming the tool or skill |
 | `profile-unknown` | 409 | the profile hash is not registered (the plugin registers its profile and tries again) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
-| `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation whose turns have all ended |
+| `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn this harness started, or whose unfinished turn is followed by another |
+| `nothing-to-continue` | 409 | a continuation (§5.6) asked for a conversation whose last turn is neither interrupted nor an unfinished turn another harness started |
 | `turn-running` | 409 | a resume (§5.6) asked for a conversation a turn is running or waiting on; or a move (§9.6) asked for a conversation whose turn still runs here |
 | `conversation-elsewhere` | 409 | the conversation runs on another harness (§9.6); `home` names it |
 | `turn-unknown` | 404 | |
@@ -414,6 +415,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "person": { "subject": "<tks-auth subject>", "displayName": "Una" },
   "prompt": "what the person asked",
   "resume": false,
+  "continue": false,
   "attachments": ["a_4f0c…", "a_91d2…"],
   "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "context": [ { "name": "servers", "text": "terraria: up, 2 players" } ],
@@ -426,10 +428,12 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 ```
 
 - `messageId`, `profileHash`, `conversationId` and `person.subject` are required, and so is `prompt`
-  unless `answers` (§5.5), `attachments` or `resume` is given. A missing one is `400 bad-request`.
+  unless `answers` (§5.5), `attachments`, `resume` or `continue` is given. A missing one is `400 bad-request`.
 - `resume: true` continues the conversation's unfinished turn instead of starting one (§5.6). The request then
   carries no `prompt`, `answers` or `attachments`, which would be `400 bad-request`: the turn has its own. Absent or
   false starts a turn.
+- `continue: true` starts a turn with no prompt that picks up the conversation's last turn (§5.6), with the same
+  rule for what it carries. It and `resume` are not sent together.
 - `attachments` names the person's uploads (§9.4) by id, in the order attached. Each must be the
   person's own, uploaded through this plugin, and named by no other conversation, and none may be named
   twice: otherwise `400 bad-request`. More images than `maxImages`, any image to a model that reads none,
@@ -497,7 +501,7 @@ line and its in-band `type`, which are equal.
 | `image.ready` | `imageId`, `conversationId`, `image` | the picture is drawn and kept, undecided; `image` is a `ConversationImage`. Precedes the `tool.success` of its call |
 | `image.failed` | `imageId`, `conversationId`, `reason`, `message` | the job produced no picture; `reason` is `invalid-job`, `unknown-preset`, `busy`, `unavailable`, `failed` or `cancelled` |
 | `turn.final` | `text`, `usage?`, `recordId` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded |
-| `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed` or `cancelled` |
+| `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed`, `cancelled` or `interrupted` (a tool did not answer on an interrupting profile, §5.6) |
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
 | `log.gap` | `firstSeq` | a reattach asked for frames the log no longer holds (§5.3) |
 
@@ -597,8 +601,63 @@ a turn, and when a turn is abandoned after it wrote steps: with no listener left
 (§7), or when the harness shuts down. A turn the person cancels (`DELETE /turns/{turnId}`) ends as `cancelled`
 instead. The history shows an unfinished turn (§9) as an entry whose turn has outcome `unfinished`: its prompt,
 the calls that have a result and no reply; its `recordId` is 0, because it has no record to rate or branch from. A
-call of its last round that has no result is not listed. The model's replay holds the turns that ended, so an
-unfinished turn stands outside it until it is resumed or ended.
+call of its last round that has no result is not listed.
+
+**The writer of a turn.** The head of a turn names the harness that started it, `writer`: the harness's home
+(`Harness:Home`). A head that names none is read as written by the harness holding it. Every entry of a turn is
+written by its writer, and only the writer ends the turn or resumes it. Another harness never writes into a turn it
+did not start, so two copies of a conversation never hold two versions of one turn.
+
+**Replaying an unfinished turn.** The model's replay, and the history, hold an unfinished turn as it stands unless it
+is the turn this harness is running or resumes. Its prompt and its steps are there, and each call without a result
+reads as cut off, with the cut-off answer (`ConversationOptions.CutCallNote`). The answer is read, never written: the
+turn's entries are not changed. An unfinished turn is read this way when another harness wrote it, and when a later
+turn follows it, since no later turn can end it or resume it.
+
+**Resuming.** A request with `resume: true` on a conversation whose last turn is an unfinished turn this harness
+started continues that turn as one turn under the same key, from its steps:
+
+- the request is `409 nothing-to-resume` when the conversation has no such turn, and `409 turn-running` when a turn
+  is running or waiting on it;
+- the model is given the prompt and the rounds as the loop wrote them: each response's calls, then each call's
+  result as the model read it. **A call that has a result does not run again**, and the person is not asked again;
+- **a call with no recorded result** (the turn was cut between the call and its answer) is not run again either. It
+  is answered with an error result that says the turn was cut off before the call answered, so it may or may not
+  have run, and that the model should check what it was meant to change before repeating it, or tell the person.
+  That answer is written as the call's result, so a turn cut off once more reads the same;
+- the stream carries the frames of the work the resumed turn does from there, and none for the steps it already
+  holds; the turn counts its earlier rounds toward its `steps` limit; the end is written under the unfinished
+  turn's key and the turn's start time;
+- the reply review and the figures check count the results the turn holds as what the turn read and did.
+
+**A turn that is not a resume** (a prompt, answers or attachments) first ends the unfinished turn this harness
+started, when it is the conversation's last turn: every call of it without a result gets the cut-off answer above,
+an end is written, and the turn then replays like any other turn that ended without a reply, with its calls and
+results. An unfinished turn another harness started is left as it is: the new turn runs after it, reads it as
+above, and nothing is written into it. A harness that restarts in the middle of a turn leaves the same unfinished
+state and treats it the same way.
+
+**Continuing.** A request with `continue: true` runs a turn with no prompt on a conversation whose last turn is
+interrupted, or is an unfinished turn another harness started. The turn picks that last turn up, which the model reads
+as it stands (§5.6 above: its prompt, its calls with their results, and each call without one as cut off):
+
+- a call with a result does not run again, and the person is not asked again; the model carries on from there, and
+  answers or calls tools again as it decides;
+- the continuation is written by this harness under its own key: its head names this harness as writer, has an empty
+  prompt, and `continues` names the key of the turn it picks up. Its steps and its end are written like any turn's;
+- nothing is written into the turn it continues. The turn stays as it was, so the other harness reads it the same way
+  when the conversations are synced;
+- the request is `409 nothing-to-continue` when the last turn is any other, or the conversation has none, and
+  `409 turn-running` while a turn is running or waiting on it.
+
+**A tool that does not answer on an interrupting profile** ends its turn. On a profile whose `toolTimeout` is
+`interrupt` (§6), a call that does not answer in time is answered with the cut-off answer, recorded as the call's
+result, and the turn ends as `interrupted` without a further request to the model. The end is written by this
+harness under the turn's key, so the turn replays as a turn that ended without a reply, and the stream's last frame is
+`turn.error` with `code` `interrupted`. A continuation picks it up.
+
+Both transports take the same request: `turns.start` of the native interface (`docs/native-interface.md`)
+carries the `TurnRequest` with `resume` or `continue`, and a plugin relays either from its own turn route.
 
 **Resuming.** A request with `resume: true` on a conversation that holds an unfinished turn continues that turn
 as one turn under the same key, from its steps:
@@ -682,7 +741,9 @@ the call's idle clock.
 **Timeouts are idle-based.** A call waits for its tool's `timeoutSeconds` from the profile, or
 `Harness:DefaultToolTimeout` (60 s) when the profile names none, counted from the call and again from
 each progress report and each ask settling; a call waiting on the person's answer to its ask never times out. On expiry the model is given an error result saying the tool did not answer, the
-frame is `tool.failed`, and the call is closed.
+frame is `tool.failed`, and the call is closed. On a profile whose `toolTimeout` is `interrupt`, the expiry instead
+ends the turn as `interrupted` (§5.6). The profile field is `toolTimeout: "error" | "interrupt"`, `error` when absent;
+the client-registered profiles of the plugin's people carry `interrupt` and the plugin's own profiles carry none.
 
 `GET /turns/{turnId}/pending` answers `{ "calls": [ { callId, tool, arguments, secondsRemaining } ] }`:
 the calls the turn is waiting on, so a plugin that restarted mid-turn can answer them.
@@ -909,7 +970,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 | Frame | Fields | Raised when |
 |---|---|---|
 | `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait |
-| `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error` or `cancelled`. It is raised before the turn behind it begins |
+| `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`. It is raised before the turn behind it begins |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `moved` (the conversation was moved to the harness that answers, §9.6) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |

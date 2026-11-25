@@ -82,6 +82,14 @@ public sealed record PluginProfile
     public bool? Verifies { get; set; }
 
     /// <summary>
+    /// What a tool call that does not answer in time does to its turn: <see cref="ToolTimeouts.Error"/> (the default when
+    /// absent) tells the model the tool did not answer and the turn goes on; <see cref="ToolTimeouts.Interrupt"/> ends the
+    /// turn as interrupted, with the call recorded as cut off, so the model does not go on without the call's answer.
+    /// The client-registered profiles of a plugin's people are registered with the second; the plugin's own are not.
+    /// </summary>
+    public string? ToolTimeout { get; set; }
+
+    /// <summary>
     /// The profile's default permission rules, OpenCode's agent permissions: what a tool's ask comes to when
     /// neither the plugin's rules for the person nor their saved approvals say otherwise. A permission with
     /// no rule asks.
@@ -118,6 +126,16 @@ public sealed record PluginProfile
 }
 
 /// <summary>The classes a tool is declared as; the gate counts and limits calls per class.</summary>
+/// <summary>The values of a profile's <see cref="PluginProfile.ToolTimeout"/>.</summary>
+public static class ToolTimeouts
+{
+    /// <summary>A call that does not answer in time is an error result; the turn goes on.</summary>
+    public const string Error = "error";
+
+    /// <summary>A call that does not answer in time ends the turn as interrupted.</summary>
+    public const string Interrupt = "interrupt";
+}
+
 public static class ToolClasses
 {
     /// <summary>Reads state and changes nothing. Not limited unless the profile limits it.</summary>

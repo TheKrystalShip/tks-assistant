@@ -205,7 +205,7 @@ internal sealed class TestConversationStore : IConversationStore
     }
 
     public Task<int> InterruptUnfinishedAsync(
-        string plugin, string conversationId, string cutCallNote, string? exceptKey = null,
+        string plugin, string conversationId, string? exceptKey = null,
         CancellationToken cancellationToken = default)
     {
         var count = 0;
@@ -216,6 +216,16 @@ internal sealed class TestConversationStore : IConversationStore
         }
 
         return Task.FromResult(count);
+    }
+
+    // The double keeps no writer, so only an interrupted last turn is a continuation here; the store's own tests cover the rest.
+    public Task<ConversationEntry?> GetContinuationAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default)
+    {
+        var last = _byConversation.TryGetValue((plugin, conversationId), out var entries)
+            ? entries.LastOrDefault(e => e.Kind == ConversationEntryKind.Turn)
+            : null;
+        return Task.FromResult(last is { Turn.Outcome: TurnOutcome.Interrupted } ? last : null);
     }
 
     public Task<long> AppendTurnAsync(
