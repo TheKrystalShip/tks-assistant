@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.10.0, TheKrystalShip.Harness.Native 2.10.0
+
+- **One conversation's history is read in-process too.** The native call `conversations.read` answers the history
+  `GET /people/{subject}/conversations/{id}` answers, from the same read in the harness core.
+
 ## TheKrystalShip.Harness 3.9.0, TheKrystalShip.Harness.Native 2.9.0, TheKrystalShip.Llm 10.7.0, TheKrystalShip.Agent.Contracts 3.5.0
 
 - **A turn has one writer.** A turn's head names the harness that started it (`writer`, the harness's home); only that

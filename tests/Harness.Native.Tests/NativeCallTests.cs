@@ -322,6 +322,31 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
+    public async Task AConversation_IsReadAsItsHistory_WithItsHome_AndAnUnknownOne_IsEmpty()
+    {
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+
+        var read = Read(
+            await CallAsync("conversations.read", new ReadConversationCall(Plugin, "owner", "c1"), NativeJsonContext.Default.ReadConversationCall),
+            NativeJsonContext.Default.ReadConversationReply);
+        read.Error.Should().BeNull();
+        read.Conversation!.Id.Should().Be("c1");
+        read.Conversation.Home.Should().Be(PhoneHome);
+        read.Conversation.Entries.Should().ContainSingle().Which.Turn!.Prompt.Should().Be("turn on the flashlight");
+
+        var unknown = Read(
+            await CallAsync("conversations.read", new ReadConversationCall(Plugin, "owner", "nope"), NativeJsonContext.Default.ReadConversationCall),
+            NativeJsonContext.Default.ReadConversationReply);
+        unknown.Error.Should().BeNull();
+        unknown.Conversation!.Entries.Should().BeEmpty();
+
+        Read(
+            await CallAsync("conversations.read", new ReadConversationCall(Plugin, "", "c1"), NativeJsonContext.Default.ReadConversationCall),
+            NativeJsonContext.Default.ReadConversationReply)
+            .Error!.Error.Should().Be(HarnessErrors.BadRequest);
+    }
+
+    [Fact]
     public async Task TheSyncCalls_ReadTheStoresAfterACursor_AndWritingWhatIsHeldAddsNothing()
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");

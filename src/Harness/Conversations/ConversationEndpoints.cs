@@ -190,42 +190,17 @@ internal static class ConversationEndpoints
         string subject,
         string id,
         HttpContext http,
-        [FromServices] IConversationStore store,
         [FromServices] LocalHarness harness,
-        [FromServices] TimeProvider clock,
-        [FromServices] IOptions<LlmBackendOptions> backend)
+        [FromServices] TimeProvider clock)
     {
         if (Blank(subject))
             return NoSubject();
 
-        var plugin = PluginAuthentication.PluginOf(http);
-        var key = ConversationKeys.Of(subject, id);
-        var home = await store.GetHomeAsync(plugin, key, http.RequestAborted);
-        var entries = await store.GetHistoryAsync(plugin, key, http.RequestAborted);
-        var preferences = await store.GetPreferencesAsync(plugin, key, http.RequestAborted);
-        var origin = await store.GetBranchSourceAsync(plugin, key, http.RequestAborted);
-        var branches = await store.ListBranchesAsync(plugin, key, http.RequestAborted);
-        var now = clock.GetUtcNow();
-
-        return Results.Json(
-            new ConversationHistory
-            {
-                Id = id,
-                Entries = [.. entries.Select(e => EntryOf(e, now, subject))],
-                Think = preferences.Think ?? backend.Value.Think,
-                Home = home ?? harness.Home,
-                BranchedFrom = origin is null ? null : OriginOf(origin, subject),
-                Branches =
-                [
-                    .. branches.Select(b => new BranchLink
-                    {
-                        ConversationId = ConversationKeys.IdOf(subject, b.ConversationId),
-                        Title = b.Title,
-                        ThroughRecordId = b.ThroughRecordId,
-                    }),
-                ],
-            },
-            AgentContractsJsonContext.Default.ConversationHistory);
+        var read = await harness.ReadConversationAsync(
+            PluginAuthentication.PluginOf(http), subject, id, clock.GetUtcNow(), http.RequestAborted);
+        return read.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(read.Value!, AgentContractsJsonContext.Default.ConversationHistory);
     }
 
     // The plugin's own read of what waits on the person: the changes of the conversation nobody decided,

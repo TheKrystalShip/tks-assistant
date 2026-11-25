@@ -285,6 +285,42 @@ public sealed class LocalHarness
     }
 
     /// <summary>
+    /// Reads one of a person's conversations as its history: every turn and compaction checkpoint, oldest first,
+    /// with its home, its branch origin and its branches. An id with no history reads as an empty one. <paramref name="now"/>
+    /// is the time the entries' ages are stated from.
+    /// </summary>
+    public async Task<Answer<ConversationHistory>> ReadConversationAsync(
+        string plugin, string subject, string id, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<ConversationHistory>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        var key = ConversationKeys.Of(subject, id);
+        var home = await _conversations.GetHomeAsync(plugin, key, cancellationToken);
+        var entries = await _conversations.GetHistoryAsync(plugin, key, cancellationToken);
+        var preferences = await _conversations.GetPreferencesAsync(plugin, key, cancellationToken);
+        var origin = await _conversations.GetBranchSourceAsync(plugin, key, cancellationToken);
+        var branches = await _conversations.ListBranchesAsync(plugin, key, cancellationToken);
+
+        return Answer<ConversationHistory>.Of(new ConversationHistory
+        {
+            Id = id,
+            Entries = [.. entries.Select(e => ConversationShapes.EntryOf(e, now, subject))],
+            Think = preferences.Think ?? _thinkDefault,
+            Home = home ?? Home,
+            BranchedFrom = origin is null ? null : ConversationShapes.OriginOf(origin, subject),
+            Branches =
+            [
+                .. branches.Select(b => new BranchLink
+                {
+                    ConversationId = ConversationKeys.IdOf(subject, b.ConversationId),
+                    Title = b.Title,
+                    ThroughRecordId = b.ThroughRecordId,
+                }),
+            ],
+        });
+    }
+
+    /// <summary>
     /// Hides a person's conversation: a <c>deleted</c> entry that takes it out of their list while every entry
     /// stays. Hiding what is hidden, or what never existed, is the state asked for.
     /// </summary>
