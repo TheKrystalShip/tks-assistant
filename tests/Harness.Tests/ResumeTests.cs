@@ -188,4 +188,19 @@ public class ResumeTests
                 try { File.Delete(database + suffix); } catch { /* best-effort temp cleanup */ }
         }
     }
+
+    [Fact]
+    public async Task A_resumed_turn_keeps_the_message_id_of_the_request_that_started_it()
+    {
+        await using var fx = new HarnessFixture(QuickGrace);
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await CutAtTheCallAsync(fx, hash);
+        (await HistoryAsync(fx)).Entries.Should().ContainSingle().Which.Turn!.MessageId.Should().Be("m1");
+
+        fx.Scheduler.Enqueue(Steps.Say("I do not know whether it ran."));
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true))
+            await stream.ReadToEndAsync();
+
+        (await HistoryAsync(fx)).Entries.Should().ContainSingle().Which.Turn!.MessageId.Should().Be("m1");
+    }
 }

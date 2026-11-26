@@ -548,6 +548,7 @@ internal sealed class TurnManager : IDisposable
             UserPrompt = continued is null ? userText : "",
             Continuation = continued is not null,
             ContinuesKey = continued?.Turn!.TurnKey,
+            MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
             Attachments = resumed?.Attachments ?? turn.Attachments,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,

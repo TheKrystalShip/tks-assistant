@@ -955,7 +955,7 @@ own, `title` is the first prompt with words in it, shortened (`New chat` while t
 next turn would use; `home` is the harness the conversation runs on (§9.6). A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, writer?, continues? }`, where `writer` is the
+arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, writer?, continues?, messageId? }`, where `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `writer` is the
 harness that started the turn (its home; absent on a turn written before harnesses named their homes, which reads as written by the
 harness that holds the history) and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by the next message) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the

@@ -165,6 +165,13 @@ public sealed record ConversationTurnRecord
     /// up after that turn. Null on a turn that is not a continuation.
     /// </summary>
     public string? Continues { get; init; }
+
+    /// <summary>
+    /// The message id the turn was started with, as its plugin's request named it (<c>TurnRequest.MessageId</c>). A
+    /// resumed turn carries the id of the request that started it; a continuation carries its own request's. Null on a
+    /// turn no plugin request started, such as an image the harness generated from a form.
+    /// </summary>
+    public string? MessageId { get; init; }
 }
 
 /// <summary>

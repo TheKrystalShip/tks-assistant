@@ -191,6 +191,12 @@ public sealed record HistoryTurn
 
     /// <summary>The turn this one continues, by its key; absent on a turn that is not a continuation.</summary>
     public string? Continues { get; set; }
+
+    /// <summary>
+    /// The message id the turn was started with, as its plugin's request named it. A resumed turn carries the id of the
+    /// request that started it; absent on a turn no plugin request started.
+    /// </summary>
+    public string? MessageId { get; set; }
 }
 
 /// <summary>One tool call of a recorded turn, with the field names of the live tool frames.</summary>

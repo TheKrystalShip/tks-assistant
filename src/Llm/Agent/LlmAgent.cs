@@ -1124,6 +1124,7 @@ public class LlmAgent : ILlmAgent
             Think = turn.Think,
             TurnKey = Key,
             Continues = turn.ContinuesKey,
+            MessageId = turn.MessageId,
         };
     }
 
@@ -1158,6 +1159,7 @@ public class LlmAgent : ILlmAgent
                 Thinking = log.Unwritten(thinking ?? "") is { Length: > 0 } unwritten ? unwritten : null,
                 TurnKey = log.Opened ? log.Key : null,
                 Continues = turn.ContinuesKey,
+                MessageId = turn.MessageId,
                 Final = final,
                 Usage = usage,
                 Error = error,

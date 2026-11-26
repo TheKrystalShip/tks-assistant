@@ -253,4 +253,30 @@ public class ContinueTests
         fx.Scheduler.Requests.Should().HaveCount(2);
         (await OutcomesAsync(fx, ServerPerson)).Should().Equal("ok");
     }
+
+    [Fact]
+    public async Task A_continuation_carries_the_message_id_of_its_own_request_beside_the_turn_it_picks_up()
+    {
+        await using var server = new HarnessFixture(QuickGrace);
+        await using var phone = new HarnessFixture(OnAPhone);
+        var serverHash = await server.RegisterAsync(Profiles.Kgsm());
+        var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
+        await CutAsync(server, serverHash, ServerPerson);
+        await SyncTests.SyncAsync(server, ServerPerson, phone, PhonePerson);
+        await MoveAsync(phone, PhonePerson);
+
+        phone.Scheduler.Enqueue(Steps.Say("I do not know whether it ran."));
+        await using (var stream = await phone.OpenTurnAsync(
+            phoneHash, "p1", "", "c1", shape: r =>
+            {
+                r.Continue = true;
+                r.Person = Person(PhonePerson);
+            }))
+            await stream.ReadToEndAsync();
+
+        using var client = phone.Client();
+        var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation(PhonePerson, "c1"), Json.ConversationHistory);
+        history!.Entries.Select(e => e.Turn!.MessageId).Should().Equal("m1", "p1");
+        history.Entries[1].Turn!.Continues.Should().NotBeNull();
+    }
 }

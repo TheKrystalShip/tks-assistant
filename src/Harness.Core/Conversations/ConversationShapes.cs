@@ -96,6 +96,7 @@ internal static class ConversationShapes
         },
         Writer = turn.Writer,
         Continues = turn.Continues,
+        MessageId = turn.MessageId,
     };
 
     /// <summary>The wire form of a recorded change, with how it ended when it has.</summary>

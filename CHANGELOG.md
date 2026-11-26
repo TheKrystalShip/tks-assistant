@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.13.0, TheKrystalShip.Harness.Native 2.12.0, TheKrystalShip.Llm 10.8.0, TheKrystalShip.Agent.Contracts 3.8.0
+
+- **A turn carries the message id it started with.** The turn's record (`ConversationTurnRecord.MessageId`) and its head
+  hold the `messageId` of the request that started it, and a history turn exposes it as `messageId`. A resumed turn carries
+  the id of the request that started the turn it resumes; a continuation carries its own request's id. A turn no plugin
+  request started has none, and the field is absent from its history entry.
+
 ## TheKrystalShip.Harness 3.12.0, TheKrystalShip.Harness.Native 2.11.0, TheKrystalShip.Agent.Contracts 3.7.0
 
 - **A person's conversations are listed in-process.** The native call `conversations.list` answers the list

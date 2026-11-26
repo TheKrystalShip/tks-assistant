@@ -161,6 +161,12 @@ public sealed record AgentTurn
     public string? ContinuesKey { get; init; }
 
     /// <summary>
+    /// The message id the turn is recorded under (<see cref="ConversationTurnRecord.MessageId"/>): the id of the request
+    /// that started the turn, or, for a resume, of the request that started the turn it resumes. Null when the host has none.
+    /// </summary>
+    public string? MessageId { get; init; }
+
+    /// <summary>
     /// Whether the host has abandoned the turn rather than ended it (nobody is listening any more, or the host is
     /// shutting down), asked when the turn is cancelled. A turn abandoned after it wrote steps ends with no record,
     /// so it stays unfinished and can be resumed; one the person cancelled ends as cancelled. Null is never abandoned.

@@ -5037,6 +5037,11 @@
             "type": "string",
             "description": "The turn this one continues, by its key; absent on a turn that is not a continuation.",
             "nullable": true
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message id the turn was started with, as its plugin\u0027s request named it. A resumed turn carries the id of the request that started it; absent on a turn no plugin request started.",
+            "nullable": true
           }
         },
         "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."
