@@ -226,6 +226,12 @@ internal static class NativeCalls
                 var answer = await harness.MoveConversationHereAsync(call.Plugin, call.Subject, call.ConversationId, none);
                 return Reply(new MoveReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MoveReply);
             }
+            case "conversations.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.ListConversationsCall);
+                var answer = await harness.ListConversationsAsync(call.Plugin, call.Subject, includeHidden: true, none);
+                return Reply(new ListConversationsReply(answer.Value, answer.Refusal), NativeJsonContext.Default.ListConversationsReply);
+            }
             case "conversations.read":
             {
                 var call = Read(json, NativeJsonContext.Default.ReadConversationCall);

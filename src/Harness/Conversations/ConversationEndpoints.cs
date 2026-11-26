@@ -104,18 +104,16 @@ internal static class ConversationEndpoints
     private static async Task<IResult> ListAsync(
         string subject,
         HttpContext http,
-        [FromServices] IConversationStore store,
-        [FromServices] LocalHarness harness,
-        [FromServices] IOptions<LlmBackendOptions> backend)
+        [FromServices] LocalHarness harness)
     {
         if (Blank(subject))
             return NoSubject();
 
-        var plugin = PluginAuthentication.PluginOf(http);
-        var rows = await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted);
-        return Results.Json(
-            new ConversationList { Conversations = [.. rows.Select(r => InfoOf(r, subject, backend.Value.Think, harness.Home))] },
-            AgentContractsJsonContext.Default.ConversationList);
+        var list = await harness.ListConversationsAsync(
+            PluginAuthentication.PluginOf(http), subject, includeHidden: false, http.RequestAborted);
+        return list.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(list.Value!, AgentContractsJsonContext.Default.ConversationList);
     }
 
     private static async Task<IResult> StartAsync(

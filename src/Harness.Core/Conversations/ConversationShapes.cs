@@ -28,6 +28,7 @@ internal static class ConversationShapes
         BranchedFrom = row.BranchedFrom is { } origin ? OriginOf(origin, subject) : null,
         // A conversation with no move reads as the harness that holds it.
         Home = row.Home ?? here,
+        Hidden = row.Deleted,
     };
 
     // The parent of a branch as the wire gives it. A deleted parent is named by nothing: its id and title are

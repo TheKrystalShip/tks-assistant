@@ -285,6 +285,23 @@ public sealed class LocalHarness
     }
 
     /// <summary>
+    /// Lists a person's conversations under the plugin, each with its home. A hidden conversation is left out unless
+    /// <paramref name="includeHidden"/> is set, and then it is listed with <see cref="ConversationInfo.Hidden"/> set.
+    /// </summary>
+    public async Task<Answer<ConversationList>> ListConversationsAsync(
+        string plugin, string subject, bool includeHidden, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<ConversationList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        var rows = await _conversations.ListConversationsAsync(
+            plugin, ConversationKeys.ScopeOf(subject), includeDeleted: includeHidden, cancellationToken);
+        return Answer<ConversationList>.Of(new ConversationList
+        {
+            Conversations = [.. rows.Select(r => ConversationShapes.InfoOf(r, subject, _thinkDefault, Home))],
+        });
+    }
+
+    /// <summary>
     /// Reads one of a person's conversations as its history: every turn and compaction checkpoint, oldest first,
     /// with its home, its branch origin and its branches. An id with no history reads as an empty one. <paramref name="now"/>
     /// is the time the entries' ages are stated from.

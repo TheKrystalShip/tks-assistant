@@ -3,7 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
-## TheKrystalShip.Harness 3.11.0, TheKrystalShip.Agent.Contracts 3.6.0
+## TheKrystalShip.Harness 3.12.0, TheKrystalShip.Harness.Native 2.11.0, TheKrystalShip.Agent.Contracts 3.7.0
+
+- **A person's conversations are listed in-process.** The native call `conversations.list` answers the list
+  `GET /people/{subject}/conversations` answers, from the same read in the harness core, and it includes the hidden
+  conversations, each marked `hidden` (`ConversationInfo.Hidden`). The HTTP list still leaves hidden conversations out.
 
 - **A history turn names its writer and what it continues.** `HistoryTurn` carries `writer`, the harness that started the
   turn, and `continues`, the turn a continuation carries on from. Both are absent on turns that do not have them, and a

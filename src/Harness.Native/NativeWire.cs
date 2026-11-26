@@ -109,6 +109,10 @@ public sealed record ReadConversationCall(string Plugin, string Subject, string 
 
 public sealed record ReadConversationReply(ConversationHistory? Conversation, HarnessError? Error);
 
+public sealed record ListConversationsCall(string Plugin, string Subject);
+
+public sealed record ListConversationsReply(ConversationList? Conversations, HarnessError? Error);
+
 /// <summary>The cursor and page size of a sync read; <paramref name="Plugin"/> is the plugin the entries are of.</summary>
 public sealed record SyncPullCall(string Plugin, string Subject, long After, int? Limit);
 
@@ -174,6 +178,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(HideCall))]
 [JsonSerializable(typeof(ReadConversationCall))]
 [JsonSerializable(typeof(ReadConversationReply))]
+[JsonSerializable(typeof(ListConversationsCall))]
+[JsonSerializable(typeof(ListConversationsReply))]
 [JsonSerializable(typeof(SyncPullCall))]
 [JsonSerializable(typeof(SyncConversationsReply))]
 [JsonSerializable(typeof(SyncKeyedReply))]

@@ -33,6 +33,12 @@ public sealed record ConversationInfo
     /// conversation is refused by any other harness (<see cref="HarnessErrors.ConversationElsewhere"/>).
     /// </summary>
     public string Home { get; set; } = "";
+
+    /// <summary>
+    /// Whether the person hid the conversation. A listing that leaves hidden conversations out never sets it; the
+    /// native listing that includes them does, so a surface can take a hidden conversation off its own list.
+    /// </summary>
+    public bool Hidden { get; set; }
 }
 
 /// <summary>

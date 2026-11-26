@@ -322,6 +322,31 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
+    public async Task TheConversationsAreListed_AndAHiddenOneIsListedAsHidden_WhenTheListIncludesHidden()
+    {
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+        await TurnAsync("c2", "m2", "set a timer", "Set.");
+        Read(await CallAsync("conversations.hide", new HideCall(Plugin, "owner", "c2"), NativeJsonContext.Default.HideCall), NativeJsonContext.Default.DoneReply)
+            .Error.Should().BeNull();
+
+        var list = Read(
+            await CallAsync("conversations.list", new ListConversationsCall(Plugin, "owner"), NativeJsonContext.Default.ListConversationsCall),
+            NativeJsonContext.Default.ListConversationsReply);
+        list.Error.Should().BeNull();
+        var listed = list.Conversations!.Conversations.OrderBy(c => c.Id).ToList();
+        listed.Select(c => c.Id).Should().Equal("c1", "c2");
+        listed[0].Hidden.Should().BeFalse();
+        listed[0].Home.Should().Be(PhoneHome);
+        listed[0].Title.Should().Be("turn on the flashlight");
+        listed[1].Hidden.Should().BeTrue();
+
+        var blank = Read(
+            await CallAsync("conversations.list", new ListConversationsCall(Plugin, ""), NativeJsonContext.Default.ListConversationsCall),
+            NativeJsonContext.Default.ListConversationsReply);
+        blank.Error!.Error.Should().Be(HarnessErrors.BadRequest);
+    }
+
+    [Fact]
     public async Task AConversation_IsReadAsItsHistory_WithItsHome_AndAnUnknownOne_IsEmpty()
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
