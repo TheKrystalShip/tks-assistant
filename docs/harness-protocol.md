@@ -944,7 +944,7 @@ and person.
 | `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
 | `DELETE /people/{subject}/conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
-| `POST .../conversations/{id}/move` | `{}` → `ConversationInfo`. Moves the conversation to this harness (§9.6). `404 not-found` for a conversation the person does not have, `409 turn-running` while a turn of it still runs here |
+| `POST .../conversations/{id}/move` | `{}` → `ConversationInfo`. Moves the conversation to this harness (§9.6), also one this harness holds nothing of; `409 turn-running` while a turn of it still runs here |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
 | `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
@@ -1133,8 +1133,9 @@ does not count as a turn or move the conversation up the list, and it does not b
   conversation is untouched. A message id already opened is still answered from its turn.
 - **`POST /people/{subject}/conversations/{id}/move`** takes the conversation here: the harness that answers
   writes a `moved` naming itself and answers the conversation as a `ConversationInfo`. A conversation that is
-  home here is answered unchanged and nothing is written. A conversation the person does not have is `404
-  not-found`. A conversation whose home is elsewhere but which still has a turn running or waiting here (a turn
+  home here is answered unchanged and nothing is written. A conversation this harness holds nothing of, or holds
+  only as another harness's `moved` (its turns not synced here yet), is taken here the same way: the caller names a
+  conversation it knows, and its next turn here is its first on this harness. A conversation whose home is elsewhere but which still has a turn running or waiting here (a turn
   that began before the conversation moved away) is `409 turn-running`: a move never cuts a turn off, and the
   caller moves again once the turn has ended or been cancelled (`DELETE /turns/{turnId}`). The harness answering
   is the one that takes the conversation; there is no call that moves a conversation to a named harness.

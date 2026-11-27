@@ -254,11 +254,13 @@ public sealed class LocalHarness
 
     /// <summary>
     /// Moves a person's conversation here: writes a <c>moved</c> entry naming this harness, so its next turn runs
-    /// here and every other harness refuses one. A conversation that already runs here is answered unchanged. A
-    /// conversation that lives elsewhere while a turn of it still runs or waits on this harness (a turn that
-    /// began before the conversation moved away) is refused with <c>turn-running</c>: a move never cuts a turn
-    /// off, and the caller moves it again once the turn has ended or been cancelled. A hidden conversation moves
-    /// and stays hidden.
+    /// here and every other harness refuses one. A conversation that already runs here is answered unchanged. One
+    /// this harness holds nothing of, or holds only the move that names another harness (its turns not yet synced
+    /// here), is taken here all the same: the client names a conversation it knows, and its next turn here is the
+    /// conversation's first on this harness. A conversation that lives elsewhere while a turn of it still runs or
+    /// waits on this harness (a turn that began before the conversation moved away) is refused with
+    /// <c>turn-running</c>: a move never cuts a turn off, and the caller moves it again once the turn has ended or
+    /// been cancelled. A hidden conversation moves and stays hidden.
     /// </summary>
     public async Task<Answer<ConversationInfo>> MoveConversationHereAsync(
         string plugin, string subject, string id, CancellationToken cancellationToken)
@@ -269,7 +271,17 @@ public sealed class LocalHarness
         var row = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), includeDeleted: true, cancellationToken))
             .FirstOrDefault(r => r.ConversationId == key);
         if (row is null)
-            return Answer<ConversationInfo>.Refused(HarnessErrors.NotFound, "There is no such conversation.");
+        {
+            if (await _conversations.MoveAsync(plugin, key, Home, cancellationToken))
+                _events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Moved });
+            return Answer<ConversationInfo>.Of(new ConversationInfo
+            {
+                Id = id,
+                Title = ConversationTitle.NewConversation,
+                Think = _thinkDefault,
+                Home = Home,
+            });
+        }
 
         if ((row.Home ?? Home) != Home)
         {

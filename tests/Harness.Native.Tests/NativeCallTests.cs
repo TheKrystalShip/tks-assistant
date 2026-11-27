@@ -273,7 +273,7 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
-    public async Task AConversation_NamesTheInstallsIdAsItsHome_RefusesATurnOnceItMovedAway_AndTakesItBackWhenMovedHere()
+    public async Task AConversation_NamesTheInstallsIdAsItsHome_RefusesATurnOnceItMovedAway_AndTakesItBackWhenMovedHere_EvenOneItHoldsNothingOf()
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
         var store = _services.GetRequiredService<IConversationStore>();
@@ -301,8 +301,9 @@ public sealed class NativeCallTests : IDisposable
         moved.Conversation!.Home.Should().Be(PhoneHome);
         await TurnAsync("c1", "m3", "and again", "Yes.");
 
+        // One the install holds nothing of (the server's turns never reached it) is taken here all the same.
         Read(await CallAsync("conversations.move", new MoveCall(Plugin, "owner", "nope"), NativeJsonContext.Default.MoveCall), NativeJsonContext.Default.MoveReply)
-            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+            .Conversation!.Home.Should().Be(PhoneHome);
     }
 
     [Fact]

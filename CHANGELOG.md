@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.15.0, TheKrystalShip.Harness.Native 2.14.0
+
+- **A move takes a conversation this harness holds nothing of.** `POST .../conversations/{id}/move` (and
+  `conversations.move`) writes the `moved` naming this harness for a conversation it has no turns of, or holds only as
+  another harness's move, instead of answering `404`: a phone that went offline before the server's turns reached it
+  continues the conversation it knows from its own first turn.
+
 ## TheKrystalShip.Harness 3.14.0, TheKrystalShip.Harness.Native 2.13.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.50
 
 - **A message id is scoped to its person by the harness.** A turn is keyed by its plugin, its person and its message id,

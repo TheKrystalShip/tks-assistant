@@ -69,7 +69,7 @@ public class MovedRelayTests
     }
 
     [Fact]
-    public async Task A_move_of_a_conversation_that_does_not_exist_is_not_found_through_the_relay()
+    public async Task A_move_of_a_conversation_the_harness_holds_nothing_of_takes_it_there_through_the_relay()
     {
         await using var fx = await new PluginFixture(services: ClientsAllowed).StartAsync();
         using var phone = fx.Browser();
@@ -77,7 +77,7 @@ public class MovedRelayTests
 
         using var moved = await phone.PostAsync("/assistant/conversations/never/move", new StringContent("{}", Encoding.UTF8, "application/json"));
 
-        moved.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        moved.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

@@ -225,16 +225,30 @@ public class MovedTests
     }
 
     [Fact]
-    public async Task Moving_a_conversation_that_does_not_exist_is_not_found()
+    public async Task Moving_a_conversation_this_harness_holds_nothing_of_takes_it_here()
     {
         await using var fx = new HarnessFixture();
         await fx.RegisterAsync(Profiles.Kgsm());
 
         var moved = await MoveAsync(fx, "never");
 
-        moved.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await ErrorOfAsync(moved)).Error.Should().Be(HarnessErrors.NotFound);
-        (await StoreOf(fx).GetHomeAsync(Plugin, Key("never"))).Should().BeNull();
+        moved.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await moved.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ConversationInfo))!.Home.Should().Be("server");
+        (await StoreOf(fx).GetHomeAsync(Plugin, Key("never"))).Should().Be("server");
+    }
+
+    [Fact]
+    public async Task Moving_a_conversation_held_only_as_another_harnesss_move_takes_it_here_and_its_turn_runs()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await StoreOf(fx).MoveAsync(Plugin, Key("c1"), Phone);
+
+        (await MoveAsync(fx)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await SpeakAsync(fx, hash);
+
+        (await StoreOf(fx).GetHomeAsync(Plugin, Key("c1"))).Should().Be("server");
+        (await HistoryAsync(fx)).Entries.Should().HaveCount(1);
     }
 
     [Fact]
