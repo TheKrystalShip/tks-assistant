@@ -144,10 +144,7 @@ internal sealed class PluginTurns
 
         var request = new TurnRequest
         {
-            // The harness scopes a message id to the plugin, so two people could collide on one; scoping it
-            // to the person here keeps one person's retry from reaching another's turn.
-            MessageId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(start.Person.Subject + "\n" + start.MessageId))),
+            MessageId = start.MessageId,
             ConversationId = start.ConversationId,
             Person = new TurnPerson { Subject = start.Person.Subject, DisplayName = start.Person.DisplayName },
             Prompt = start.Prompt,

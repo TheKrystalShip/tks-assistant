@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 3.14.0, TheKrystalShip.Harness.Native 2.13.0, TheKrystalShip.Agent.Plugin 1.0.0-dev.50
+
+- **A message id is scoped to its person by the harness.** A turn is keyed by its plugin, its person and its message id,
+  so two people's turns never share an id. The plugin passes the id it was sent unchanged, so the history's `messageId`
+  is the id the client named: a relayed turn no longer carries a digest of it.
+
 ## TheKrystalShip.Harness 3.13.0, TheKrystalShip.Harness.Native 2.12.0, TheKrystalShip.Llm 10.8.0, TheKrystalShip.Agent.Contracts 3.8.0
 
 - **A turn carries the message id it started with.** The turn's record (`ConversationTurnRecord.MessageId`) and its head

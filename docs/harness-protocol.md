@@ -443,9 +443,9 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 - `rules` are what this person may do, as the plugin's authorization writes them (§6.2): permission rules
   evaluated with the profile's rules and the person's saved approvals whenever a tool of the turn asks.
   `generate_image` runs only on a turn whose rules allow it outright, and is refused otherwise (§13). Absent adds none.
-- **`messageId` makes the request idempotent.** A message id the plugin has already used does not start
+- **`messageId` makes the request idempotent.** A message id the plugin has already used for the person does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
-  as long as the turn's log is (§5.4) and is scoped to the plugin.
+  as long as the turn's log is (§5.4) and is scoped to the plugin and the person.
 - An unknown `profileHash` is `409 profile-unknown`.
 - `switches.think` absent uses the conversation's own switch (set by the `think` command, §11), and
   after that the harness's default. `voiceStyle` asks for a reply meant to be spoken.

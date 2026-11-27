@@ -34,6 +34,27 @@ public class MessageIdTests
     }
 
     [Fact]
+    public async Task A_message_id_opens_one_turn_for_each_person()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Say("For one."));
+        await using (var first = await fx.OpenTurnAsync(hash, messageId: "same"))
+            await first.ReadToEndAsync();
+        fx.Scheduler.Enqueue(Steps.Say("For two."));
+        await using (var second = await fx.OpenTurnAsync(
+            hash, messageId: "same", shape: r => r.Person = new TurnPerson { Subject = "user-2", DisplayName = "Dos" }))
+            await second.ReadToEndAsync();
+
+        using var client = fx.Client();
+        var one = await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), Json.ConversationHistory);
+        var two = await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-2", "c1"), Json.ConversationHistory);
+        one!.Entries.Should().ContainSingle().Which.Turn!.Final.Should().Be("For one.");
+        two!.Entries.Should().ContainSingle().Which.Turn!.Final.Should().Be("For two.");
+        two.Entries.Single().Turn!.MessageId.Should().Be("same");
+    }
+
+    [Fact]
     public async Task A_turn_written_without_a_message_id_has_none_in_its_history_and_none_on_the_wire()
     {
         await using var fx = new HarnessFixture();

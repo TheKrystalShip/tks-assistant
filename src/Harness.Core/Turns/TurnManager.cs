@@ -38,7 +38,7 @@ internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool 
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A message id opens one turn.</b> Asking again with the id of a turn still held answers with that
+/// <b>A message id opens one turn per person.</b> Asking again with the id of a turn of that person still held answers with that
 /// turn. The ids are held as long as the turn's log, <see cref="HarnessOptions.LogRetention"/> after the
 /// turn ends.
 /// </para>
@@ -156,9 +156,9 @@ internal sealed class TurnManager : IDisposable
             .OrderBy(t => t.StartedAt),
     ];
 
-    /// <summary>The turn <paramref name="plugin"/> opened with <paramref name="messageId"/>, if its log is still held.</summary>
-    public HarnessTurn? FindByMessage(string plugin, string messageId) =>
-        _byMessage.GetValueOrDefault(MessageKey(plugin, messageId));
+    /// <summary>The turn <paramref name="plugin"/> opened for <paramref name="subject"/> with <paramref name="messageId"/>, if its log is still held.</summary>
+    public HarnessTurn? FindByMessage(string plugin, string subject, string messageId) =>
+        _byMessage.GetValueOrDefault(MessageKey(plugin, subject, messageId));
 
     /// <summary>The turn <paramref name="turnId"/> of <paramref name="plugin"/>; a turn of another plugin is not found.</summary>
     public HarnessTurn? Find(string plugin, string turnId) =>
@@ -182,7 +182,7 @@ internal sealed class TurnManager : IDisposable
         Lane lane;
         lock (_admit)
         {
-            if (_byMessage.TryGetValue(MessageKey(plugin, request.MessageId), out var existing))
+            if (_byMessage.TryGetValue(MessageKey(plugin, request.Person.Subject, request.MessageId), out var existing))
                 return new Admission(existing, false, false);
 
             var laneKey = $"{plugin}\n{ConversationKeys.Of(request.Person.Subject, request.ConversationId)}";
@@ -207,7 +207,7 @@ internal sealed class TurnManager : IDisposable
             };
             lane.Order.Add(turn.Id);
             _byId[turn.Id] = turn;
-            _byMessage[MessageKey(plugin, request.MessageId)] = turn;
+            _byMessage[MessageKey(plugin, request.Person.Subject, request.MessageId)] = turn;
         }
 
         // The first frame is written before the run starts, so a stream attached from the start of the
@@ -237,7 +237,7 @@ internal sealed class TurnManager : IDisposable
         return true;
     }
 
-    private static string MessageKey(string plugin, string messageId) => $"{plugin}\n{messageId}";
+    private static string MessageKey(string plugin, string subject, string messageId) => $"{plugin}\n{subject}\n{messageId}";
 
     // ---- asks ---------------------------------------------------------------------------------
 
@@ -386,7 +386,8 @@ internal sealed class TurnManager : IDisposable
     private void Forget(HarnessTurn turn)
     {
         _byId.TryRemove(new KeyValuePair<string, HarnessTurn>(turn.Id, turn));
-        _byMessage.TryRemove(new KeyValuePair<string, HarnessTurn>(MessageKey(turn.Plugin, turn.Request.MessageId), turn));
+        _byMessage.TryRemove(new KeyValuePair<string, HarnessTurn>(
+            MessageKey(turn.Plugin, turn.Request.Person.Subject, turn.Request.MessageId), turn));
         lock (_audio)
             _spoken.Remove(turn);
         turn.Dispose();

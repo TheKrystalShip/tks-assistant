@@ -129,7 +129,7 @@ public sealed class LocalHarness
             return Answer<HarnessTurn>.Refused(HarnessErrors.BadRequest, problems: problems);
 
         // A message id already opened is answered from its log, whatever has become of its profile.
-        if (_turns.FindByMessage(plugin, request.MessageId) is { } opened)
+        if (_turns.FindByMessage(plugin, request.Person.Subject, request.MessageId) is { } opened)
             return Answer<HarnessTurn>.Of(opened);
 
         if (_registry.Find(plugin, request.ProfileHash) is not { } profile)
