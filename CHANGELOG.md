@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.0.0, TheKrystalShip.Agent.Plugin.Testing 1.0.0
+
+- **The plugin package and its test kit are released.** `1.0.0` is the API of `1.0.0-dev.50` and
+  `1.0.0-dev.20` on wire contract 4.0, with nothing changed.
+
 ## TheKrystalShip.Harness 3.15.0, TheKrystalShip.Harness.Native 2.14.0
 
 - **A move takes a conversation this harness holds nothing of.** `POST .../conversations/{id}/move` (and
