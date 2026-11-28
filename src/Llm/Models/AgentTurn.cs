@@ -20,6 +20,18 @@ public sealed record ToolGate(bool Allowed, string? RefusalMessage)
     public static ToolGate Refuse(string message) => new(false, message);
 }
 
+/// <summary>A message the person sent while the turn ran, to be delivered into it (Hermes's steer).</summary>
+/// <param name="Id">The id the host holds it under.</param>
+/// <param name="Text">What the person wrote.</param>
+/// <param name="MessageId">The message id it was sent with.</param>
+public sealed record SteerInput(string Id, string Text, string? MessageId);
+
+/// <summary>
+/// Takes the messages steered into a turn and not yet delivered, oldest first. With <paramref name="closing"/> the turn is
+/// about to end: when nothing is pending, the source closes, and a message sent after it is no longer the turn's.
+/// </summary>
+public delegate ValueTask<IReadOnlyList<SteerInput>> SteerSource(bool closing, CancellationToken cancellationToken);
+
 /// <summary>
 /// Everything the host supplies for one agent turn. The library owns the
 /// model↔tool loop; the host owns the policy: which tools are offered this turn,
@@ -256,6 +268,14 @@ public sealed record AgentTurn
     /// turn simply records no name.
     /// </summary>
     public string? UserDisplay { get; init; }
+
+    /// <summary>
+    /// Where the person's messages sent while the turn runs come from: each is delivered before the turn's next model call,
+    /// right after the latest tool results, wrapped in <see cref="Agent.SteerMarker"/>, and a delivery resets the step
+    /// budget once, as OpenCode's does. One still pending when the model writes its reply goes on in the same turn. Null
+    /// takes none.
+    /// </summary>
+    public SteerSource? Steers { get; init; }
 }
 
 /// <summary>What <see cref="AgentTurn.Verify"/> is asked with.</summary>

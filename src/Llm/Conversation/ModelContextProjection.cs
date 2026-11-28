@@ -142,6 +142,10 @@ public static class ModelContextProjection
             }
         }
 
+        // What the person steered into the turn stands after its calls, as each was delivered after the results it followed.
+        foreach (var steer in turn.Steers ?? [])
+            messages.Add(LlmMessage.User(Agent.SteerMarker.Wrap(steer.Text)));
+
         if (!string.IsNullOrWhiteSpace(turn.Final))
             messages.Add(LlmMessage.Assistant(turn.Final!));
     }

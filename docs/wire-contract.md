@@ -83,6 +83,7 @@ Request body:
 | `speak` | `true` to have the reply read aloud as it is written: the stream carries `audio.delta` frames (§10). Honoured only for a caller reading the stream; a buffered request is never read to |
 | `speechFormat` | `"wav"` (the default; a browser decodes it as it is) or `"pcm"` (24 kHz mono signed 16-bit, for a voice channel). Any other value reads as `"wav"` |
 | `profileHash` | the hash of a profile the caller registered (§13); absent runs the plugin's own profile |
+| `delivery` | `"steer"` (the default) or `"queue"`: how the message reaches a conversation a turn runs on, below. Any other value, or one on a resume or a continuation, is `400` |
 
 **`style` describes the surface, not the person**: one assistant serves both, and a bot sends `"voice"`
 from a voice channel and nothing from a text channel under the same identity. It fails open: an
@@ -94,9 +95,13 @@ system prompt only; the tools offered and the caller's authority are identical i
 what it is set to. The one exception is a turn under a profile the caller registered, which may carry
 `switches.think` for that turn alone (§13).
 
-A conversation runs **one turn at a time**. A second prompt waits behind the first: its stream shows
-`turn.admitted` and nothing more until its turn comes. Past the queue's bound the answer is
-`409 queue-full`.
+A conversation runs **one turn at a time**, and every message reaches it through its inbox
+(`harness-protocol.md` §5.7). A message sent while a turn runs there is held: the answer is one `input.held` frame
+(`inputId`, `delivery`, `conversationId`, `turnId`) and nothing more, or `202` with that object for a buffered caller.
+A **steer** reaches the running turn before its next step, shown on that turn's stream as `input.delivered` at that
+point, and the turn's reply answers it; a **queued** message waits for the turn to end and the plugin then starts a
+turn of its own for it, as the person, announced by `turn.started` like any other. A message with attachments or
+answers is queued whatever `delivery` says. Past what the inbox holds the answer is `409 queue-full`.
 
 ### Frames
 
@@ -111,8 +116,8 @@ A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows 
 connection to the assistant mid-turn the stream ends with a `turn.error` whose `code` is `assistant_failed`.
 `seq` is the harness's; a frame the plugin writes itself for that loss takes the next one.
 
-A conversation runs **one turn at a time**, and a turn waiting behind another shows `turn.admitted` with
-`queuedBehind` and `ahead` and nothing more until its turn comes.
+A turn that opens while another is still ending on its conversation shows `turn.admitted` with `queuedBehind` and
+`ahead`, and nothing more until that one ends.
 
 A client that leaves a stream ends nothing: the turn runs on and can be reattached to.
 
@@ -373,10 +378,13 @@ A person can have the assistant open in several places, and a turn opened in one
   wherever it joined. It works for a turn opened before the plugin restarted, too. `DELETE /turns/{turnId}`
   cancels it from any surface. Both are the person's own turns only; another person's answers `404
   turn-unknown`.
-- A prompt sent to a conversation that is already answering a turn **queues**: its own `turn.admitted`
-  names the turn it waits behind, and so does its `turn.started` event on the other surfaces. A surface
-  draws it as waiting and learns it began from the `turn.ended` of the turn ahead. Cancelling a queued turn
-  ends it `cancelled` without the assistant having read it.
+- A message sent to a conversation that is already answering a turn **is held in its inbox**, and every surface
+  sees it there: the event stream carries `inbox.updated` with the whole inbox whenever it changes, and
+  `GET /conversations/{id}/inbox` answers `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt }] }`,
+  oldest first. `PATCH /conversations/{id}/inbox/{inputId}` with `{ delivery }` switches one between steer and queue
+  (one with attachments or answers stays queued), and `DELETE` cancels it; both answer `204`, and cancelling what is
+  no longer held changes nothing. Stopping the running turn leaves the inbox as it is. A delivered steer is in the
+  turn's record as `steers` (§4), drawn as the person's message within the answer it reached.
 
 ---
 
@@ -415,7 +423,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `turn.final` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome }`.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, steers: [{ text, messageId?, at, after }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the product's `result` as `card`. A tool that
@@ -758,6 +766,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 |---|---|---|
 | `turn.started` | `{ conversationId, turnId, prompt, startedBy, startedAt, queuedBehind? }` | a turn of the person's was opened, from this surface or another (§3.1). `prompt` is the message as the assistant read it, answers to questions included; `queuedBehind` is the turn ahead when this one waits. The turn's own stream opens with `turn.admitted` |
 | `turn.ended` | `{ conversationId, turnId, outcome }` | that turn ended; `outcome` is `ok`, `error` or `cancelled`. It comes before the turn behind it begins |
+| `inbox.updated` | `{ conversationId, inputs }` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET /conversations/{id}/inbox` answers it (§3.1) |
 | `conversation.started` | `{ conversationId, branchedFrom? }` | a conversation exists and is listable; a branch carries `branchedFrom` (§4.1) |
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |

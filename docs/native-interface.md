@@ -41,7 +41,7 @@ request could not be read.
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
 | `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | `PUT /profiles/{plugin}` |
-| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId }` | `POST /turns`; a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6) |
+| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`; a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7) |
 | `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
 | `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
 | `turns.close` | `{ reader }` | `{}` | the stream closed |
@@ -65,6 +65,9 @@ request could not be read.
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
 | `work` | `{ plugin }` | `{ work: PluginWork }` | `GET /work` |
+| `inbox.list` | `{ plugin, subject, conversationId }` | `{ inbox: ConversationInbox }` | `GET /people/{subject}/conversations/{id}/inbox` |
+| `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown` |
+| `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
 | `sync.conversations.pull` | `{ plugin, subject, after, limit? }` | `{ page: ConversationSyncPage }` | `GET /people/{subject}/sync/conversations?after=&limit=` (`docs/harness-protocol.md` §10.2) |

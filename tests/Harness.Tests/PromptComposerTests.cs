@@ -9,6 +9,7 @@ using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Agent;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -62,18 +63,19 @@ public sealed class PromptComposerTests : IDisposable
 
         var composed = Composer().Compose(profile);
 
-        composed.SystemPrompt.Should().StartWith("GEMMA BASE\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>\n\n");
+        composed.SystemPrompt.Should().StartWith(
+            "GEMMA BASE\n\n" + SteerMarker.Note + "\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>\n\n");
         composed.SystemPrompt.Should().EndWith("</available_skills>");
         composed.SystemPrompt.IndexOf("alpha", StringComparison.Ordinal)
             .Should().BeLessThan(composed.SystemPrompt.IndexOf("zeta", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void A_profile_without_an_appendix_or_skills_is_the_base_alone()
+    public void A_profile_without_an_appendix_or_skills_is_the_base_and_the_steering_note_alone()
     {
         var composed = Composer().Compose(Profile() with { PromptAppendix = "  " });
 
-        composed.SystemPrompt.Should().Be("GEMMA BASE");
+        composed.SystemPrompt.Should().Be("GEMMA BASE\n\n" + SteerMarker.Note);
     }
 
     [Theory]

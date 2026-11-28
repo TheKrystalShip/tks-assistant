@@ -48,33 +48,37 @@ public class TurnPresenceTests
     }
 
     [Fact]
-    public async Task A_prompt_on_a_busy_conversation_is_told_it_is_queued_and_the_stream_event_says_so()
+    public async Task A_message_on_a_busy_conversation_is_held_and_a_queued_one_runs_as_its_own_turn_once_the_turn_ends()
     {
         await using var fx = await new PluginFixture().StartAsync();
         using var tab = fx.Browser();
         using var other = fx.Browser();
         await using var events = await BrowserSse.OpenAsync(other, new HttpRequestMessage(HttpMethod.Get, "/assistant/events"));
-        fx.Scheduler.Enqueue(Steps.Hang(), Steps.Say("Second."));
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fx.Scheduler.Enqueue(Steps.SayAfter(gate.Task, "First."), Steps.Say("Second."));
 
         await using var first = await fx.TurnAsync(tab, "long", "c1", "m1");
         var firstId = (await first.NextAsync())!.Str("turnId")!;
         await fx.Scheduler.WaitForRequestsAsync(1);
-        await using var second = await fx.TurnAsync(tab, "next", "c1", "m2");
 
-        var queued = (await second.NextAsync())!;
-        queued.Event.Should().Be("turn.admitted");
-        queued.Str("queuedBehind").Should().Be(firstId);
-        queued.Data.GetProperty("ahead").GetInt32().Should().Be(1);
+        await using (var queued = await fx.TurnAsync(tab, "next", "c1", "m2", more: new Dictionary<string, object?> { ["delivery"] = "queue" }))
+        {
+            var held = (await queued.ReadToEndAsync()).Should().ContainSingle().Subject;
+            held.Event.Should().Be("input.held");
+            (held.Str("delivery"), held.Str("turnId")).Should().Be(("queue", firstId));
+        }
 
-        var announced = await UntilAsync(events, "turn.started", f => f.Str("prompt") == "next");
-        announced.Str("queuedBehind").Should().Be(firstId);
+        var inbox = await UntilAsync(events, "inbox.updated");
+        inbox.Data.GetProperty("inputs").GetArrayLength().Should().Be(1);
 
-        using var list = await other.GetAsync("/assistant/turns");
-        var running = (await ReadAsync(list)).GetProperty("turns").EnumerateArray().ToList();
-        running.Select(t => t.GetProperty("state").GetString()).Should().Equal("running", "queued");
+        gate.SetResult();
+        (await first.ReadToEndAsync()).Last().Str("text").Should().Be("First.");
 
-        (await other.DeleteAsync($"/assistant/turns/{firstId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await second.ReadToEndAsync()).Last().Str("text").Should().Be("Second.");
+        // The plugin starts the queued message's turn itself once the first ends, as the person.
+        var started = await UntilAsync(events, "turn.started", f => f.Str("prompt") == "next");
+        var ended = await UntilAsync(events, "turn.ended", f => f.Str("turnId") == started.Str("turnId"));
+        ended.Str("outcome").Should().Be("ok");
+        fx.Scheduler.Requests.Should().HaveCount(2);
     }
 
     [Fact]

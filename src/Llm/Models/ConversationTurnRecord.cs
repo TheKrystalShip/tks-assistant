@@ -172,15 +172,31 @@ public sealed record ConversationTurnRecord
     /// turn no plugin request started, such as an image the harness generated from a form.
     /// </summary>
     public string? MessageId { get; init; }
+
+    /// <summary>
+    /// The messages the person steered into the turn while it ran (<see cref="TurnSteer"/>), in the order they were
+    /// delivered; null on a turn that took none. A turn whose steps are written holds them in its steps, and the store
+    /// puts them back here when it reads the turn.
+    /// </summary>
+    public IReadOnlyList<TurnSteer>? Steers { get; init; }
 }
+
+/// <summary>
+/// A message the person sent while the turn ran, delivered into it before its next model call (Hermes's steer).
+/// <see cref="After"/> is how many of the turn's calls had answered when it was delivered, which places it among the
+/// turn's <see cref="ConversationTurnRecord.Tools"/>.
+/// </summary>
+public sealed record TurnSteer(string Text, string? MessageId, DateTimeOffset At, int After);
 
 /// <summary>
 /// A model response that called tools, written to the conversation when it happens, under the turn's key.
 /// The calls are the repaired ones the loop dispatched, with the ids the model read them by.
-/// <see cref="Thinking"/> is the reasoning written since the previous step.
+/// <see cref="Thinking"/> is the reasoning written since the previous step. A step that carries a
+/// <see cref="Steer"/> is the person's message delivered into the turn, and has no calls.
 /// </summary>
 public sealed record TurnStep(
-    string TurnKey, string ConversationId, DateTimeOffset At, IReadOnlyList<LlmToolCall> Calls, string? Thinking = null);
+    string TurnKey, string ConversationId, DateTimeOffset At, IReadOnlyList<LlmToolCall> Calls, string? Thinking = null,
+    TurnSteer? Steer = null);
 
 /// <summary>One tool call's recorded result, written when the call's round has answered, under the turn's key.</summary>
 public sealed record TurnResult(string TurnKey, string ConversationId, DateTimeOffset At, RecordedToolCall Call);
@@ -189,7 +205,9 @@ public sealed record TurnResult(string TurnKey, string ConversationId, DateTimeO
 /// <param name="Calls">The calls of the response, in order.</param>
 /// <param name="Results">The results recorded for them; a call with no entry here did not answer before the turn stopped.</param>
 /// <param name="Thinking">The reasoning written with the response.</param>
-public sealed record TurnRound(IReadOnlyList<LlmToolCall> Calls, IReadOnlyList<RecordedToolCall> Results, string? Thinking);
+/// <param name="Steer">The person's message delivered at this point of the turn; a round that carries one has no calls.</param>
+public sealed record TurnRound(
+    IReadOnlyList<LlmToolCall> Calls, IReadOnlyList<RecordedToolCall> Results, string? Thinking, TurnSteer? Steer = null);
 
 /// <summary>A conversation whose newest turn is unfinished and this harness's to resume, named by its store key.</summary>
 public sealed record UnfinishedConversation(string ConversationId, string TurnKey, string? MessageId, string? UserDisplay, DateTimeOffset StartedAt);

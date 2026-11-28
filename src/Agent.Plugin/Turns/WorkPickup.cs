@@ -7,14 +7,19 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Agent.Plugin;
 
 /// <summary>
-/// Picks up the plugin's work at the harness whenever the plugin registers there: its first registration, and each one
-/// after the harness lost the profile, which is a harness that restarted (<c>GET /work</c>).
+/// Picks up the plugin's work at the harness whenever the plugin registers there (its first registration, and each one
+/// after the harness lost the profile, which is a harness that restarted) and whenever a turn of its own ends
+/// (<c>GET /work</c>).
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>A running turn the plugin holds no reader of</b> started before this process did, so nothing runs its tools: it is
 /// read again (<see cref="PluginTurns.Adopt"/>) as its person, whose token comes from the session the assistant holds for
 /// them. A turn under a profile a client registered is the client's to read, and is left to it.
+/// </para>
+/// <para>
+/// <b>A queued message whose turn is due</b> is the oldest its conversation's inbox holds once nothing there takes input:
+/// its turn is started as its person, through the assistant's session, with the context built then, naming the input.
 /// </para>
 /// <para>
 /// <b>An unfinished conversation</b> is one the harness stopped mid-turn: the turn is resumed as its person, from the
@@ -52,6 +57,7 @@ internal sealed class WorkPickup : IHostedService
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _registration.Registered += Request;
+        _turns.TurnEnded += Request;
         if (_registration.Hash is not null)
             Request();
         return Task.CompletedTask;
@@ -60,6 +66,7 @@ internal sealed class WorkPickup : IHostedService
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _registration.Registered -= Request;
+        _turns.TurnEnded -= Request;
         await _stopping.CancelAsync();
     }
 
@@ -102,6 +109,35 @@ internal sealed class WorkPickup : IHostedService
             if (_turns.Holds(running.TurnId) || running.ProfileHash != own)
                 continue;
             _turns.Adopt(running, await _credentials.HeldAsync(running.Subject, running.DisplayName, cancellationToken));
+        }
+
+        // A queued message's turn is due: started as its person, with context built now, as a resume is. One sent under a
+        // profile a client registered is the client's to start.
+        foreach (var queued in work.Queued)
+        {
+            if (queued.ProfileHash != own)
+                continue;
+            if (await _credentials.HeldAsync(queued.Subject, queued.DisplayName, cancellationToken) is not { } sender)
+            {
+                _logger.LogInformation(
+                    "Conversation {Conversation} of {Subject} has a queued message and the assistant holds no session for them; it waits for them",
+                    queued.ConversationId, queued.Subject);
+                continue;
+            }
+
+            try
+            {
+                var context = await _context.BuildAsync(sender, queued.ConversationId, cancellationToken);
+                await _turns.StartAsync(
+                    new StartTurn(sender, queued.ConversationId, queued.MessageId, "", VoiceStyle: false, context, InputId: queued.InputId),
+                    cancellationToken);
+                _logger.LogInformation("Started the queued message of conversation {Conversation} of {Subject}", queued.ConversationId, queued.Subject);
+            }
+            catch (HarnessException ex)
+            {
+                _logger.LogWarning("Starting the queued message of conversation {Conversation} of {Subject} failed: {Error}",
+                    queued.ConversationId, queued.Subject, ex.Error);
+            }
         }
 
         if (_options.ClientProfiles)

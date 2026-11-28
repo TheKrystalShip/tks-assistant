@@ -150,9 +150,16 @@ internal static class HarnessEndpoints
         if (admitted.Refusal is { } refusal)
             return Refusal(refusal);
 
+        // A message the conversation's inbox holds is answered with that alone; the turn that takes it is followed by its id.
+        if (admitted.Value!.Held is { } held)
+        {
+            await TurnStream.WriteOnlyAsync(http, held);
+            return Results.Empty;
+        }
+
         // `reader=plugin` is the plugin reading the turn to run its tools; any other reader is a person's surface.
         var surface = http.Request.Query["reader"].ToString() != "plugin";
-        await TurnStream.WriteAsync(http, admitted.Value!, after: 0, options.Value.Heartbeat, surface);
+        await TurnStream.WriteAsync(http, admitted.Value!.Turn, after: 0, options.Value.Heartbeat, surface);
         return Results.Empty;
     }
 
@@ -325,7 +332,7 @@ internal static class HarnessEndpoints
             => StatusCodes.Status404NotFound,
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
             or HarnessErrors.MemoryFull or HarnessErrors.NothingToResume or HarnessErrors.NothingToContinue or HarnessErrors.TurnRunning
-            or HarnessErrors.ConversationElsewhere => StatusCodes.Status409Conflict,
+            or HarnessErrors.ConversationElsewhere or HarnessErrors.InputUnknown => StatusCodes.Status409Conflict,
         HarnessErrors.PromptUnavailable => StatusCodes.Status500InternalServerError,
         HarnessErrors.BackendUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,

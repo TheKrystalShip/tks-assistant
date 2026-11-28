@@ -213,6 +213,14 @@ internal sealed class AssistantRelay(
             return;
         }
 
+        if (body.Delivery is { } delivery && (!InputDeliveries.IsKnown(delivery) || bare))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                bare ? "a resume or continuation is delivered as it is." : "delivery is steer or queue.", HarnessErrors.BadRequest);
+            return;
+        }
+
         var conversationId = string.IsNullOrWhiteSpace(body.ConversationId) ? DefaultConversation : body.ConversationId;
         var ct = http.RequestAborted;
 
@@ -274,7 +282,8 @@ internal sealed class AssistantRelay(
                     clientProfile is null ? null : body.Rules,
                     clientProfile is null ? null : body.Switches?.Think,
                     resume,
-                    continuing),
+                    continuing,
+                    body.Delivery),
                 ct);
         }
         catch (HarnessException ex) when (clientProfile is not null && ex.IsProfileUnknown)
@@ -291,6 +300,23 @@ internal sealed class AssistantRelay(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            return;
+        }
+
+        // The conversation's inbox holds the message, for the turn running there or one after it: the caller is told so,
+        // and follows that turn as it already does. A steer's answer is the running turn's reply.
+        if (turn.Held is { } held)
+        {
+            if (WantsStream(http))
+            {
+                await SurfaceStream.StartAsync(http);
+                await SurfaceStream.WriteTextAsync(http.Response, SurfaceStream.Encode(held), ct);
+            }
+            else
+            {
+                await WriteJsonAsync(http.Response, StatusCodes.Status202Accepted, held, Contracts.InputHeldFrame);
+            }
+
             return;
         }
 

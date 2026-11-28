@@ -140,6 +140,13 @@ public static class HarnessRoutes
     public const string ReviewUsage = "/review/usage";
 
     /// <summary><c>GET</c>: the person's turns that have not ended.</summary>
+    /// <summary>A conversation's inbox: the messages it holds, not yet delivered.</summary>
+    public static string Inbox(string subject, string conversationId) => Conversation(subject, conversationId) + "/inbox";
+
+    /// <summary>One input of a conversation's inbox, changed between steer and queue or cancelled.</summary>
+    public static string InboxInput(string subject, string conversationId, string inputId) =>
+        Inbox(subject, conversationId) + "/" + Uri.EscapeDataString(inputId);
+
     public static string PersonTurns(string subject) => $"/people/{Uri.EscapeDataString(subject)}/turns";
 
     /// <summary><c>GET</c>: follows one of the person's turns, replaying the frames after <paramref name="after"/>.</summary>
@@ -248,7 +255,7 @@ public static class HarnessErrors
     /// <summary>The request body is missing a required field or holds an unusable one.</summary>
     public const string BadRequest = "bad-request";
 
-    /// <summary>Too many turns already wait on the conversation.</summary>
+    /// <summary>The conversation's inbox holds as many inputs as it may.</summary>
     public const string QueueFull = "queue-full";
 
     /// <summary>A resume asked for a conversation whose last turn has ended: it holds no unfinished turn.</summary>
@@ -256,6 +263,9 @@ public static class HarnessErrors
 
     /// <summary>A continuation asked for a conversation whose last turn is neither interrupted nor another harness's unfinished turn.</summary>
     public const string NothingToContinue = "nothing-to-continue";
+
+    /// <summary>A queued input's turn was asked for, and the inbox no longer holds the input.</summary>
+    public const string InputUnknown = "input-unknown";
 
     /// <summary>A resume asked for a conversation a turn is running or waiting on.</summary>
     public const string TurnRunning = "turn-running";
@@ -483,6 +493,34 @@ public sealed record TurnRequest
     /// harness does not know is <c>400 bad-request</c>.
     /// </summary>
     public string? TimeZone { get; set; }
+
+    /// <summary>
+    /// How the message reaches a conversation a turn runs on, one of <see cref="InputDeliveries"/>: <c>steer</c> delivers
+    /// it into the running turn before its next model call, <c>queue</c> holds it for a turn of its own after the running
+    /// one. Absent steers. A message with attachments or answers is queued whatever this says. On a conversation nothing
+    /// runs on, the message starts its turn at once and this changes nothing.
+    /// </summary>
+    public string? Delivery { get; set; }
+
+    /// <summary>
+    /// Starts the turn of a queued input (<see cref="QueuedWork"/>), which the conversation's inbox holds: the prompt,
+    /// answers, attachments, switches and time zone are the input's, the context and rules the request's. The message id
+    /// is the input's. An input the inbox no longer holds is <c>409 input-unknown</c>.
+    /// </summary>
+    public string? InputId { get; set; }
+}
+
+/// <summary>How an input reaches a conversation that a turn runs on, in <see cref="TurnRequest.Delivery"/>.</summary>
+public static class InputDeliveries
+{
+    /// <summary>Into the running turn, before its next model call (Hermes's steer, OpenCode's default).</summary>
+    public const string Steer = "steer";
+
+    /// <summary>A turn of its own after the running one (OpenCode's queue).</summary>
+    public const string Queue = "queue";
+
+    /// <summary>Whether <paramref name="delivery"/> is one of the deliveries.</summary>
+    public static bool IsKnown(string? delivery) => delivery is Steer or Queue;
 }
 
 /// <summary>Token accounting for a model call, in tokens.</summary>
@@ -508,6 +546,8 @@ public sealed record TurnUsage
 public static class FrameTypes
 {
     public const string TurnAdmitted = "turn.admitted";
+    public const string InputHeld = "input.held";
+    public const string InputDelivered = "input.delivered";
     public const string TextDelta = "text.delta";
     public const string TextReset = "text.reset";
     public const string AudioDelta = "audio.delta";
@@ -540,6 +580,7 @@ public static class FrameTypes
     public const string ConversationSwitches = "conversation.switches";
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";
+    public const string InboxUpdated = "inbox.updated";
 
     // The frames of a picture's job, on a turn's stream when the model asked for it and on the person's event
     // stream when the person did; kept and discarded are always on the person's.
@@ -587,6 +628,44 @@ public sealed record TurnAdmittedFrame : HarnessFrame
 
     /// <summary>How many turns of the conversation are ahead of this one; 0 when it runs at once.</summary>
     public int Ahead { get; set; }
+}
+
+/// <summary>
+/// <c>input.held</c> — the only frame of <c>POST /turns</c> for a message sent while a turn runs on its conversation: the
+/// conversation's inbox holds it. A steer is delivered into <see cref="TurnId"/>, which a surface follows to see it
+/// answered; a queued input waits for that turn to end and has a turn of its own, told on the person's event stream.
+/// </summary>
+public sealed record InputHeldFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.InputHeld;
+
+    /// <summary>The input's id in the inbox: what it is changed and cancelled by.</summary>
+    public string InputId { get; set; } = "";
+
+    /// <summary>One of <see cref="InputDeliveries"/>.</summary>
+    public string Delivery { get; set; } = "";
+
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>The turn running on the conversation.</summary>
+    public string TurnId { get; set; } = "";
+}
+
+/// <summary>
+/// <c>input.delivered</c> — a message the person steered into the turn was delivered, before the turn's next model call;
+/// a surface shows it as the person's message at this point of the turn.
+/// </summary>
+public sealed record InputDeliveredFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.InputDelivered;
+
+    public string InputId { get; set; } = "";
+
+    /// <summary>What the person wrote.</summary>
+    public string Text { get; set; } = "";
+
+    /// <summary>The message id it was sent with.</summary>
+    public string? MessageId { get; set; }
 }
 
 /// <summary><c>text.delta</c> — one slice of the reply.</summary>

@@ -22,6 +22,9 @@ using TurnAttachment = TheKrystalShip.Llm.Models.TurnAttachment;
 
 namespace TheKrystalShip.Harness;
 
+/// <summary>What taking a message came to: the turn it started, or the turn that takes it when the inbox holds it (<paramref name="Held"/>).</summary>
+public sealed record TurnStart(string TurnId, InputHeldFrame? Held);
+
 /// <summary>
 /// What a plugin does with the harness (<c>docs/harness-protocol.md</c>), called in process: register a
 /// profile, start a turn, follow its frames, answer its calls and their asks, cancel it, compact a
@@ -116,24 +119,61 @@ public sealed class LocalHarness
 
     // ---- turns --------------------------------------------------------------------------------
 
-    /// <summary>Starts a turn, or finds the one its message id already started; answers the turn's id.</summary>
-    public async Task<Answer<string>> StartTurnAsync(string plugin, TurnRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Takes a message: answers the turn it started or its message id already started, or, when its conversation's inbox
+    /// holds it, the turn that takes input there and what holds it.
+    /// </summary>
+    public async Task<Answer<TurnStart>> StartTurnAsync(string plugin, TurnRequest request, CancellationToken cancellationToken)
     {
         var admitted = await AdmitAsync(plugin, request, cancellationToken);
-        return admitted.Refusal is { } refusal ? Answer<string>.Refused(refusal) : Answer<string>.Of(admitted.Value!.Id);
+        return admitted.Refusal is { } refusal
+            ? Answer<TurnStart>.Refused(refusal)
+            : Answer<TurnStart>.Of(new TurnStart(admitted.Value!.Turn.Id, admitted.Value.Held));
     }
 
-    internal async Task<Answer<HarnessTurn>> AdmitAsync(string plugin, TurnRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Takes a message into its conversation's inbox, the one way into a conversation: on a conversation a turn takes input
+    /// on it is held there (<see cref="Admittance.Held"/>) for that turn or the next; on any other it is delivered at once,
+    /// and starts its turn.
+    /// </summary>
+    internal async Task<Answer<Admittance>> AdmitAsync(string plugin, TurnRequest request, CancellationToken cancellationToken)
     {
         if (TurnProblems(request) is { Count: > 0 } problems)
-            return Answer<HarnessTurn>.Refused(HarnessErrors.BadRequest, problems: problems);
+            return Answer<Admittance>.Refused(HarnessErrors.BadRequest, problems: problems);
 
-        // A message id already opened is answered from its log, whatever has become of its profile.
+        // A message id already opened, or already answered by a turn it was steered into, is answered with that turn.
         if (_turns.FindByMessage(plugin, request.Person.Subject, request.MessageId) is { } opened)
-            return Answer<HarnessTurn>.Of(opened);
+            return Answer<Admittance>.Of(new Admittance(opened));
 
         if (_registry.Find(plugin, request.ProfileHash) is not { } profile)
-            return Answer<HarnessTurn>.Refused(HarnessErrors.ProfileUnknown);
+            return Answer<Admittance>.Refused(HarnessErrors.ProfileUnknown);
+
+        // A queued input's turn is the input's message, with the context and rules of the request that starts it.
+        InboxRow? queued = null;
+        if (request.InputId is { } inputId)
+        {
+            if (_turns.QueuedInput(plugin, inputId) is not { } input)
+                return Answer<Admittance>.Refused(HarnessErrors.InputUnknown);
+            queued = input.Row;
+            request = input.Request with
+            {
+                ProfileHash = request.ProfileHash,
+                Context = request.Context,
+                Rules = request.Rules,
+                Delivery = null,
+                InputId = null,
+            };
+        }
+
+        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken);
+        if (queued is not null && started.Value is { Held: null })
+            _turns.Delivered(plugin, queued);
+        return started;
+    }
+
+    private async Task<Answer<Admittance>> StartAsync(
+        string plugin, TurnRequest request, RegisteredProfile profile, bool fromPerson, CancellationToken cancellationToken)
+    {
 
         // A conversation runs on one harness. This one starts no turn, and resumes or continues none, on a conversation whose
         // newest move names another; a conversation with no move yet is placed here by its first turn.
@@ -142,37 +182,68 @@ public sealed class LocalHarness
             ? await _conversations.GetHomeAsync(plugin, key, cancellationToken)
             : await _conversations.PlaceAsync(plugin, key, Home, cancellationToken);
         if (home is not null && home != Home)
-            return Answer<HarnessTurn>.Refused(Elsewhere(home));
+            return Answer<Admittance>.Refused(Elsewhere(home));
 
         if (request.Resume)
         {
             var unfinished = await _conversations.GetUnfinishedAsync(plugin, key, cancellationToken);
             if (unfinished is null)
-                return Answer<HarnessTurn>.Refused(HarnessErrors.NothingToResume);
+                return Answer<Admittance>.Refused(HarnessErrors.NothingToResume);
 
             // The turn's files were claimed when it began, and its prompt is the one it has.
             var resumed = _turns.Admit(plugin, request, profile, resumedPrompt: unfinished.Entry.Turn!.UserPrompt);
-            return resumed.Busy ? Answer<HarnessTurn>.Refused(HarnessErrors.TurnRunning) : Answer<HarnessTurn>.Of(resumed.Turn!);
+            return resumed.Busy ? Answer<Admittance>.Refused(HarnessErrors.TurnRunning) : Answer<Admittance>.Of(new Admittance(resumed.Turn!));
         }
 
         if (request.Continue)
         {
             // The turn it picks up is read as it stands, and the turn has no prompt of its own.
             if (await _conversations.GetContinuationAsync(plugin, key, cancellationToken) is null)
-                return Answer<HarnessTurn>.Refused(HarnessErrors.NothingToContinue);
+                return Answer<Admittance>.Refused(HarnessErrors.NothingToContinue);
 
             var continued = _turns.Admit(plugin, request, profile, resumedPrompt: "");
-            return continued.Busy ? Answer<HarnessTurn>.Refused(HarnessErrors.TurnRunning) : Answer<HarnessTurn>.Of(continued.Turn!);
+            return continued.Busy ? Answer<Admittance>.Refused(HarnessErrors.TurnRunning) : Answer<Admittance>.Of(new Admittance(continued.Turn!));
+        }
+
+        // A turn takes input on the conversation: the message waits in its inbox, for that turn or the next. A queued
+        // input's turn is the inbox delivering it, and is held no further.
+        if (fromPerson && _turns.Hold(plugin, request, request.Attachments?.Count ?? 0) is { } hold)
+            return HeldAnswer(request, hold);
+
+        // A message to a conversation whose turn this harness left unfinished resumes it, the message steered in.
+        if (fromPerson && request.Attachments is not { Count: > 0 } && request.Answers is not { Count: > 0 }
+            && await _conversations.GetUnfinishedAsync(plugin, key, cancellationToken) is { } left
+            && _turns.Hold(plugin, request, 0, steer: true) is { Row: not null } steered)
+        {
+            var resume = request with { Resume = true, Prompt = "", Delivery = null };
+            var resumed = _turns.Admit(plugin, resume, profile, resumedPrompt: left.Entry.Turn!.UserPrompt);
+            if (resumed.Turn is { } running)
+                return Answer<Admittance>.Of(new Admittance(running));
+            // A turn took the conversation meanwhile: the steer is its.
+            return HeldAnswer(request, steered with { Taking = _turns.Hold(plugin, request, 0)?.Taking });
         }
 
         var attached = await AttachmentAdmission.ClaimAsync(
             plugin, request, _attachments, _conversations, _images, _calibration, _options.Attachments, cancellationToken);
         if (attached.Refusal is { } refusal)
-            return Answer<HarnessTurn>.Refused(refusal);
+            return Answer<Admittance>.Refused(refusal);
 
         var admission = _turns.Admit(plugin, request, profile, attached.Value!);
-        return admission.QueueFull ? Answer<HarnessTurn>.Refused(HarnessErrors.QueueFull) : Answer<HarnessTurn>.Of(admission.Turn!);
+        return admission.QueueFull ? Answer<Admittance>.Refused(HarnessErrors.QueueFull) : Answer<Admittance>.Of(new Admittance(admission.Turn!));
     }
+
+    private static Answer<Admittance> HeldAnswer(TurnRequest request, HoldOutcome hold) =>
+        hold.Full || hold.Row is null
+            ? Answer<Admittance>.Refused(HarnessErrors.QueueFull)
+            : Answer<Admittance>.Of(new Admittance(
+                hold.Taking!,
+                new InputHeldFrame
+                {
+                    InputId = hold.Row.Id,
+                    Delivery = hold.Row.Delivery,
+                    ConversationId = request.ConversationId,
+                    TurnId = hold.Taking?.Id ?? "",
+                }));
 
     /// <summary>
     /// Follows a turn's frames from after <paramref name="after"/>. The reader keeps the turn alive until it is
@@ -191,8 +262,10 @@ public sealed class LocalHarness
     {
         var running = _turns.OpenTurns(plugin);
         var unfinished = new List<UnfinishedWork>();
+        var leftUnfinished = new HashSet<string>(StringComparer.Ordinal);
         foreach (var left in (await _conversations.ListUnfinishedAsync(plugin, cancellationToken)).OrderBy(u => u.StartedAt))
         {
+            leftUnfinished.Add(left.ConversationId);
             if (_turns.Busy(plugin, left.ConversationId) || ConversationKeys.Split(left.ConversationId) is not { } split)
                 continue;
             unfinished.Add(new UnfinishedWork
@@ -219,8 +292,33 @@ public sealed class LocalHarness
                 }),
             ],
             Unfinished = unfinished,
+            // A conversation with an unfinished turn resumes it first; what is queued on it is due after.
+            Queued =
+            [
+                .. _turns.Due(plugin, leftUnfinished).Select(r => new QueuedWork
+                {
+                    InputId = r.Id,
+                    Subject = r.Subject,
+                    DisplayName = r.DisplayName,
+                    ConversationId = r.ConversationId,
+                    MessageId = r.MessageId,
+                    ProfileHash = r.ProfileHash,
+                }),
+            ],
         };
     }
+
+    /// <summary>What a person's conversation's inbox holds, oldest first.</summary>
+    public ConversationInbox InboxOf(string plugin, string subject, string conversationId) =>
+        new() { Inputs = _turns.InboxOf(plugin, subject, conversationId) };
+
+    /// <summary>Changes an input between steer and queue; false when the inbox no longer holds it.</summary>
+    public bool ChangeInput(string plugin, string subject, string conversationId, string inputId, string delivery) =>
+        _turns.ChangeInput(plugin, subject, conversationId, inputId, delivery);
+
+    /// <summary>Cancels an input; false when the inbox no longer held it.</summary>
+    public bool CancelInput(string plugin, string subject, string conversationId, string inputId) =>
+        _turns.CancelInput(plugin, subject, conversationId, inputId);
 
     /// <summary>Cancels a turn; false when it is not <paramref name="plugin"/>'s.</summary>
     public bool Cancel(string plugin, string turnId) => _turns.Cancel(plugin, turnId);
@@ -851,7 +949,16 @@ public sealed class LocalHarness
             problems.Add("person.subject may not contain '/', because the person routes carry it in the path");
         if (request.Resume && request.Continue)
             problems.Add("a request either resumes a turn or continues one, not both");
-        if (request.Resume)
+        if (request.Delivery is { } delivery && !InputDeliveries.IsKnown(delivery))
+            problems.Add("delivery is steer or queue");
+        if (request.InputId is not null)
+        {
+            if (request.Resume || request.Continue)
+                problems.Add("a queued input's turn neither resumes nor continues one");
+            if (!string.IsNullOrWhiteSpace(request.Prompt) || request.Answers is { Count: > 0 } || request.Attachments is { Count: > 0 })
+                problems.Add("a queued input's turn carries no prompt, answers or attachments: the input has its own");
+        }
+        else if (request.Resume)
         {
             if (!string.IsNullOrWhiteSpace(request.Prompt) || request.Answers is { Count: > 0 } || request.Attachments is { Count: > 0 })
                 problems.Add("a request that resumes a turn carries no prompt, answers or attachments: the turn has its own");

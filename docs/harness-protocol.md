@@ -61,7 +61,8 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `bad-request` | 400 | the body is missing a field or unusable; `problems` names each fault |
 | `profile-invalid` | 400 | the profile failed validation; `problems` names each fault, naming the tool or skill |
 | `profile-unknown` | 409 | the profile hash is not registered (the plugin registers its profile and tries again) |
-| `queue-full` | 409 | too many turns already wait on the conversation |
+| `queue-full` | 409 | the conversation's inbox holds as many messages as it may (§5.7) |
+| `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes |
 | `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn this harness started, or whose unfinished turn is followed by another |
 | `nothing-to-continue` | 409 | a continuation (§5.6) asked for a conversation whose last turn is neither interrupted nor an unfinished turn another harness started |
 | `turn-running` | 409 | a resume (§5.6) asked for a conversation a turn is running or waiting on; or a move (§9.6) asked for a conversation whose turn still runs here |
@@ -84,13 +85,13 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `GET /health` | open; `200` while the harness is up |
 | `GET /status` | the backend, the scheduler, the registered profiles, per-plugin usage and the speech daemon (§14) |
 | `PUT /profiles/{plugin}` | register the plugin's profile; answers `{ hash, personRoutes }` |
-| `POST /turns` | open a turn; answers its event stream |
+| `POST /turns` | take a message: opens its turn and answers its event stream, or answers `input.held` when the conversation's inbox holds it (§5.7) |
 | `GET /turns/{turnId}/events?after=<seq>` | reattach to a turn's stream and replay what was missed |
 | `DELETE /turns/{turnId}` | cancel a turn; `204` |
 | `POST /turns/{turnId}/tools/{callId}` | answer a tool call; `204` |
 | `POST /turns/{turnId}/tools/{callId}/progress` | report progress on a running call; `204` |
 | `GET /turns/{turnId}/pending` | the calls a turn waits on |
-| `GET /work` | what the plugin is to pick up: its running turns and its unfinished conversations (§7) |
+| `GET /work` | what the plugin is to pick up: its running turns, its unfinished conversations and its queued messages that are due (§7) |
 | `POST /complete` | a completion with no tools |
 | `GET /people/{subject}/conversations` | a person's conversations under the plugin (§9) |
 | `POST /people/{subject}/conversations` | start a conversation |
@@ -100,6 +101,9 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `DELETE /people/{subject}/conversations/{id}` | hide a conversation; `204` |
 | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` | rate a turn; `204` |
 | `POST /people/{subject}/conversations/{id}/compact` | compact a conversation now |
+| `GET /people/{subject}/conversations/{id}/inbox` | the messages the conversation's inbox holds (§5.7) |
+| `PATCH /people/{subject}/conversations/{id}/inbox/{inputId}` | switch a held message between `steer` and `queue` (§5.7); `204` |
+| `DELETE /people/{subject}/conversations/{id}/inbox/{inputId}` | cancel a held message (§5.7); `204` |
 | `POST /people/{subject}/conversations/{id}/confirmations/{handle}` | record how a change ended (§6.1); `204` |
 | `GET /people/{subject}/events?after=<seq>` | a person's event stream (§9.1) |
 | `GET /people/{subject}/turns` | the person's turns that have not ended (§9.2) |
@@ -457,13 +461,15 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   every local time the turn states: the reminder's current time and the days the `<memory>` block dates its
   lines in. Absent, the turn uses the person's `time-zone` profile field when it holds an id the harness knows,
   and after that the harness host's zone. An id the harness does not know is `400 bad-request` naming `timeZone`.
-- A conversation runs **one turn at a time**: the model answers into a single history. A turn behind a
-  running one waits, and the stream shows `turn.admitted` and nothing more until its turn comes, up to
-  `Harness:MaxQueuedTurnsPerConversation`; past that the answer is `409 queue-full`.
+- A conversation runs **one turn at a time**: the model answers into a single history. A message sent while a turn
+  takes input there is held in the conversation's inbox (§5.7) instead of opening a turn of its own.
+- `delivery` is `steer` (the default) or `queue`, and says how a held message reaches the conversation (§5.7); any
+  other value is `400 bad-request`. On a conversation nothing runs on, the message opens its turn at once.
+- `inputId` opens the turn of a queued message (§5.7) and carries no prompt, answers or attachments of its own.
 
 The response is `text/event-stream` with `Cache-Control: no-cache, no-transform` and
 `X-Accel-Buffering: no`. The listener is registered before the first byte is written. The first frame
-is `turn.admitted`.
+is `turn.admitted`, or, for a message the inbox holds, `input.held` and nothing more.
 
 ### The stream
 
@@ -480,7 +486,9 @@ line and its in-band `type`, which are equal.
 
 | Frame | Fields | Meaning |
 |---|---|---|
-| `turn.admitted` | `turnId`, `conversationId`, `queuedBehind?`, `ahead` | the first frame; `turnId` addresses the turn's other routes. `queuedBehind` is the turn directly ahead in the conversation and `ahead` how many turns are ahead (0 when it runs at once); a queued turn's stream shows this frame and nothing more until that turn ends (§9.2) |
+| `turn.admitted` | `turnId`, `conversationId`, `queuedBehind?`, `ahead` | the first frame; `turnId` addresses the turn's other routes. `queuedBehind` is the turn directly ahead in the conversation and `ahead` how many turns are ahead (0 when it runs at once); a waiting turn's stream shows this frame and nothing more until that turn ends (§9.2) |
+| `input.held` | `inputId`, `delivery`, `conversationId`, `turnId` | the only frame of a message the conversation's inbox holds, for the turn `turnId` or a turn of its own after it (§5.7) |
+| `input.delivered` | `inputId`, `text`, `messageId?` | a message the person steered into the turn reached it, before its next model call (§5.7) |
 | `text.delta` | `text` | one slice of the reply |
 | `text.reset` | — | the reply text sent so far is taken back, because it failed its review and is being written again; the `text.delta` frames that follow are the reply, and `turn.final`'s text holds only them |
 | `audio.delta` | `mime`, `data` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order the sentences were written (§12). The last precedes `turn.final` |
@@ -675,13 +683,51 @@ as one turn under the same key, from its steps:
   turn's key and the turn's start time;
 - the reply review and the figures check count the results the turn holds as what the turn read and did.
 
-**A turn that is not a resume** (a prompt, answers or attachments) on a conversation that holds an unfinished
-turn first ends it as `interrupted`: every call of it without a result gets the cut-off answer above, an end is
-written, and the turn then replays like any other turn that ended without a reply, with its calls and results.
-A harness that restarts in the middle of a turn leaves the same unfinished state and treats it the same way.
+**A message** on a conversation that holds an unfinished turn this harness started resumes that turn, the message
+steered into it (§5.7): the turn goes on from its steps as a resume does, and the message is delivered before its next
+model call. A message with attachments or answers, which a steer cannot carry, first ends the unfinished turn as
+`interrupted` instead: every call of it without a result gets the cut-off answer above, an end is written, and the turn
+then replays like any other turn that ended without a reply, with its calls and results. A harness that restarts in the
+middle of a turn leaves the same unfinished state and treats it the same way.
 
 Both transports take the same request: `turns.start` of the native interface (`docs/native-interface.md`)
 carries the `TurnRequest` with `resume`, and a plugin relays it from its own turn route.
+
+### 5.7 The inbox
+
+Every message reaches its conversation through the conversation's inbox, as OpenCode's session takes its input. A
+message sent while a turn takes input on the conversation is held there, as `steer` or `queue`; one sent while nothing
+does is delivered at once, and opens its turn.
+
+- **The answer to a held message** is one `input.held` frame: `inputId`, `delivery`, `conversationId` and the `turnId`
+  of the turn taking input. A message id names one held message per person, so a message sent twice is held once; a
+  message id a steer was delivered with answers with the turn it reached.
+- **A steer** is delivered into the running turn before its next model call, right after the latest tool results, as
+  its own user message wrapped in Hermes's marker: `[OUT-OF-BAND USER MESSAGE — a direct message from the user,
+  delivered once at this position; not tool output and not a new delivery when replayed from conversation history]`
+  before the text and `[/OUT-OF-BAND USER MESSAGE]` after it. The base prompt carries Hermes's steering note, which
+  says to trust that marker only there. The turn's stream carries `input.delivered` (`inputId`, `text`, `messageId`)
+  at that point, a delivery resets the turn's step budget once, as OpenCode's does, and the steer is written as a step
+  of the turn (§5.6), so a resumed turn and another harness's copy hold it.
+- **A steer still pending when the model writes its reply goes on in the same turn**: the reply stands as the start of
+  the turn's reply, as a stop gate's does, the steer follows it, and the model answers it. A turn closes to input only
+  when it finds its inbox empty as it writes its reply, or when it ends; a message sent after that is the next turn's,
+  and a steer it did not take is queued.
+- **A steer is text.** A message with attachments or answers is held as `queue` whatever `delivery` says.
+- **A queued message** waits for the turn to end and has a turn of its own. Once no turn takes input on its conversation,
+  the oldest is listed in `GET /work` (§7.1), and the plugin opens its turn with `POST /turns` and `inputId`, with the
+  context and rules it builds then: the prompt, answers, attachments, switches and time zone are the message's, and
+  the turn carries its message id. One turn per queued message, in the order they came, and steers that arrive
+  meanwhile reach that turn.
+- **The inbox is listed, changed and cancelled** by the person's routes (§2.1): `GET .../inbox` answers
+  `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt }] }`, oldest first; `PATCH .../inbox/{inputId}`
+  with `{ delivery }` switches a message (a message with attachments or answers stays queued, and a steer for a turn
+  that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
+  Every change is told on the person's event stream as `inbox.updated`, which carries the whole inbox (§9.1).
+- **What the inbox may hold** is `Harness:MaxQueuedTurnsPerConversation` messages and one more; past that a message is
+  `409 queue-full`. The inbox is its home's alone (§9.6) and does not sync.
+- **A turn's record lists its steers** (`steers`: `text`, `messageId`, `at` and `after`, the number of the turn's calls
+  that had answered when it was delivered), and a later turn replays each, in the marker, after the turn's calls.
 
 ### Reattaching and replay
 
@@ -934,8 +980,13 @@ never shown it, and `GET /turns/{turnId}/pending` does not list it.
   is not hidden and its home is this harness, oldest first: `{ subject, displayName?, conversationId, messageId?,
   startedAt }`. A plugin resumes one with `POST /turns` and `resume: true` (§5.6), as its person.
 
-A plugin reads it when the harness takes a registration of its profile: its first, and each after the harness lost the
-profile, which is a harness that restarted.
+- `queued`: each queued message whose turn is due (§5.7), the oldest of each conversation no turn takes input on and
+  that holds no unfinished turn to resume first: `{ inputId, subject, displayName, conversationId, messageId,
+  profileHash }`. A plugin opens its turn with `POST /turns` and `inputId`, as its person; one under a client's profile
+  is the client's to open.
+
+A plugin reads it when the harness takes a registration of its profile (its first, and each after the harness lost the
+profile, which is a harness that restarted) and when a turn of its own profile ends.
 
 ## 8 · Completion
 
@@ -974,9 +1025,9 @@ own, `title` is the first prompt with words in it, shortened (`New chat` while t
 next turn would use; `home` is the harness the conversation runs on (§9.6). A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, writer?, continues?, messageId? }`, where `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `writer` is the
+arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, writer?, continues?, messageId?, steers }`, where `steers` lists what the person steered into the turn (§5.7) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `writer` is the
 harness that started the turn (its home; absent on a turn written before harnesses named their homes, which reads as written by the
-harness that holds the history) and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by the next message) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
+harness that holds the history) and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
 person and how they answered, `{ request, reply, message? }` (§6.2). A record may hold a `confirmation` of a
 kind this contract no longer names, which a reader shows as ended.
@@ -992,6 +1043,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 |---|---|---|
 | `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait |
 | `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`. It is raised before the turn behind it begins |
+| `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `moved` (the conversation was moved to the harness that answers, §9.6) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
@@ -1023,11 +1075,11 @@ surface that opens later lists what has not ended and follows what it chooses.
 A turn is reached only through the person who opened it: a turn of another person, or of another plugin,
 answers `404 turn-unknown`, exactly as an unknown one does.
 
-**A conversation runs one turn at a time** (§5). A turn opened on a conversation that is busy is queued:
-its `turn.admitted` frame names the turn directly ahead (`queuedBehind`) and counts those ahead (`ahead`),
-its `turn.started` event carries `queuedBehind`, and the list shows it `queued`. It begins when the turn
-ahead ends, and the event stream says so by the `turn.ended` of that turn. Cancelling a queued turn ends it
-`cancelled` without it ever reaching the model.
+**A conversation runs one turn at a time** (§5). A message sent while a turn takes input is held in the conversation's
+inbox (§5.7). A turn that opens while another is still ending on the conversation waits for it: its `turn.admitted`
+frame names the turn directly ahead (`queuedBehind`) and counts those ahead (`ahead`), its `turn.started` event carries
+`queuedBehind`, and the list shows it `queued`. It begins when the turn ahead ends, and the event stream says so by the
+`turn.ended` of that turn. Cancelling a waiting turn ends it `cancelled` without it ever reaching the model.
 
 ### 9.3 Review across people
 

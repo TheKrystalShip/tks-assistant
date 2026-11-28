@@ -156,6 +156,15 @@
                       "$ref": "#/components/schemas/ImageReadyFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/InboxUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputDeliveredFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputHeldFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
@@ -310,6 +319,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/ImageReadyFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InboxUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputDeliveredFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputHeldFrame"
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
@@ -1241,6 +1259,15 @@
                       "$ref": "#/components/schemas/ImageReadyFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/InboxUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputDeliveredFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputHeldFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
@@ -1513,6 +1540,15 @@
                       "$ref": "#/components/schemas/ImageReadyFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/InboxUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputDeliveredFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InputHeldFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
@@ -1627,6 +1663,150 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/inbox": {
+      "get": {
+        "tags": [
+          "inbox"
+        ],
+        "operationId": "conversationInbox",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationInbox"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/inbox/{inputId}": {
+      "patch": {
+        "tags": [
+          "inbox"
+        ],
+        "operationId": "changeInput",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "inputId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxDeliveryPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "inbox"
+        ],
+        "operationId": "cancelInput",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "inputId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -4519,6 +4699,18 @@
         },
         "description": "A picture the harness holds for a conversation, without its bytes (\u0060GET\u0060 the image route for those)."
       },
+      "ConversationInbox": {
+        "type": "object",
+        "properties": {
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingInput"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /people/{subject}/conversations/{id}/inbox\u0060: what the conversation\u0027s inbox holds, oldest first."
+      },
       "ConversationInfo": {
         "type": "object",
         "properties": {
@@ -4940,6 +5132,28 @@
         },
         "description": "A person\u0027s verdict on one recorded turn."
       },
+      "HistorySteer": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "after": {
+            "type": "integer",
+            "description": "How many of the turn\u0027s calls had answered when it was delivered.",
+            "format": "int32"
+          }
+        },
+        "description": "A message the person steered into a recorded turn."
+      },
       "HistoryTool": {
         "type": "object",
         "properties": {
@@ -5062,6 +5276,13 @@
             "type": "string",
             "description": "The message id the turn was started with, as its plugin\u0027s request named it. A resumed turn carries the id of the request that started it; absent on a turn no plugin request started.",
             "nullable": true
+          },
+          "steers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySteer"
+            },
+            "description": "The messages the person steered into the turn while it ran, in the order delivered; a surface shows each as the person\u0027s message after the first after of IReadOnlyList\u0026lt;HistoryTool\u0026gt; HistoryTurn.Tools. Empty when it took none."
           }
         },
         "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."
@@ -5534,6 +5755,129 @@
         },
         "description": "A width and a height in pixels."
       },
+      "InboxDeliveryPatch": {
+        "type": "object",
+        "properties": {
+          "delivery": {
+            "type": "string",
+            "description": "One of InputDeliveries."
+          }
+        },
+        "description": "The body of \u0060PATCH /people/{subject}/conversations/{id}/inbox/{inputId}\u0060."
+      },
+      "InboxUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "inbox.updated"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "inputId": {
+                  "type": "string"
+                },
+                "delivery": {
+                  "type": "string",
+                  "description": "One of InputDeliveries."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "What the person wrote, with their answers to questions rendered into it."
+                },
+                "messageId": {
+                  "type": "string"
+                },
+                "attachments": {
+                  "type": "integer",
+                  "description": "How many files came with it.",
+                  "format": "int32"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "description": "A message a conversation\u0027s inbox holds, not yet delivered."
+            }
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060inbox.updated\u0060 on a person\u0027s event stream \u2014 what a conversation\u0027s inbox holds changed: an input arrived, was changed between steer and queue, was cancelled or was delivered. It carries the whole inbox."
+      },
+      "InputDeliveredFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "input.delivered"
+            ],
+            "type": "string"
+          },
+          "inputId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "What the person wrote."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message id it was sent with.",
+            "nullable": true
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060input.delivered\u0060 \u2014 a message the person steered into the turn was delivered, before the turn\u0027s next model call; a surface shows it as the person\u0027s message at this point of the turn."
+      },
+      "InputHeldFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "input.held"
+            ],
+            "type": "string"
+          },
+          "inputId": {
+            "type": "string",
+            "description": "The input\u0027s id in the inbox: what it is changed and cancelled by."
+          },
+          "delivery": {
+            "type": "string",
+            "description": "One of InputDeliveries."
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn running on the conversation."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060input.held\u0060 \u2014 the only frame of \u0060POST /turns\u0060 for a message sent while a turn runs on its conversation: the conversation\u0027s inbox holds it. A steer is delivered into turnId, which a surface follows to see it answered; a queued input waits for that turn to end and has a turn of its own, told on the person\u0027s event stream."
+      },
       "JsonElement": {},
       "KeyedSyncEntry": {
         "type": "object",
@@ -5756,6 +6100,35 @@
           }
         },
         "description": "A change a tool made, which the person may undo. The harness records the descriptor and its payload with the call that made it; the plugin reverses it from the payload when the person undoes it."
+      },
+      "PendingInput": {
+        "type": "object",
+        "properties": {
+          "inputId": {
+            "type": "string"
+          },
+          "delivery": {
+            "type": "string",
+            "description": "One of InputDeliveries."
+          },
+          "text": {
+            "type": "string",
+            "description": "What the person wrote, with their answers to questions rendered into it."
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "integer",
+            "description": "How many files came with it.",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A message a conversation\u0027s inbox holds, not yet delivered."
       },
       "PendingToolCall": {
         "type": "object",
@@ -6384,6 +6757,13 @@
             "items": {
               "$ref": "#/components/schemas/UnfinishedWork"
             }
+          },
+          "queued": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueuedWork"
+            },
+            "description": "The queued inputs whose turn is due, each the oldest of a conversation whose turn has closed to input or that nothing runs on: the plugin starts each with string? TurnRequest.InputId."
           }
         },
         "description": "The answer to \u0060GET /work\u0060: what the plugin is to pick up at the harness, every person\u0027s. Its turns running or waiting, which it reads again when it holds no reader of them, and the conversations this harness left unfinished, which it resumes."
@@ -6657,6 +7037,33 @@
           }
         },
         "description": "One choice of a question."
+      },
+      "QueuedWork": {
+        "type": "object",
+        "properties": {
+          "inputId": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string",
+            "description": "The person who sent it."
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message id it was sent with, which its turn carries."
+          },
+          "profileHash": {
+            "type": "string",
+            "description": "The hash of the profile it was sent under: the plugin\u0027s own, or one a client registered through it."
+          }
+        },
+        "description": "A queued input whose turn is due, for the plugin to start."
       },
       "ReviewConversation": {
         "type": "object",
@@ -8215,6 +8622,16 @@
             "type": "string",
             "description": "The IANA time zone id (\u0060Europe/Madrid\u0060) of the person\u0027s clock, the one their device\u0027s tools write times in. The reminder states the time, and the person\u0027s block dates a memory, in this zone. Absent uses the person\u0027s \u0060time-zone\u0060 profile field when it names a zone, and after that the harness host\u0027s. An id the harness does not know is \u0060400 bad-request\u0060.",
             "nullable": true
+          },
+          "delivery": {
+            "type": "string",
+            "description": "How the message reaches a conversation a turn runs on, one of InputDeliveries: \u0060steer\u0060 delivers it into the running turn before its next model call, \u0060queue\u0060 holds it for a turn of its own after the running one. Absent steers. A message with attachments or answers is queued whatever this says. On a conversation nothing runs on, the message starts its turn at once and this changes nothing.",
+            "nullable": true
+          },
+          "inputId": {
+            "type": "string",
+            "description": "Starts the turn of a queued input (QueuedWork), which the conversation\u0027s inbox holds: the prompt, answers, attachments, switches and time zone are the input\u0027s, the context and rules the request\u0027s. The message id is the input\u0027s. An input the inbox no longer holds is \u0060409 input-unknown\u0060.",
+            "nullable": true
           }
         },
         "description": "The body of \u0060POST /turns\u0060."
@@ -8448,6 +8865,9 @@
     },
     {
       "name": "events"
+    },
+    {
+      "name": "inbox"
     },
     {
       "name": "review"

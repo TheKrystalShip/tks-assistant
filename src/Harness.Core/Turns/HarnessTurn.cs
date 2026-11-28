@@ -198,6 +198,15 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>Whether the turn has the conversation: it is being answered, not waiting behind another.</summary>
     public volatile bool Running;
 
+    /// <summary>
+    /// Whether the turn takes no more steered messages: it found its inbox empty as it wrote its reply, or it ended. A
+    /// message sent after this is the next turn's.
+    /// </summary>
+    public volatile bool InputClosed;
+
+    /// <summary>Called once, before the turn's terminal frame is written, to close it to input.</summary>
+    public Action? ClosingInput { get; init; }
+
     /// <summary>How the turn ended (<see cref="TurnEndOutcomes"/>); null while it has not.</summary>
     public string? Outcome { get; private set; }
 
@@ -267,6 +276,10 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// </summary>
     public long Publish(HarnessFrame frame)
     {
+        // Input closes before the end is written, so whoever reads the end finds what the turn left queued.
+        if (frame is TurnFinalFrame or TurnErrorFrame && !InputClosed)
+            ClosingInput?.Invoke();
+
         lock (_gate)
         {
             if (_finished || _terminal)

@@ -153,7 +153,8 @@ internal static class NativeCalls
             {
                 var call = Read(json, NativeJsonContext.Default.StartTurnCall);
                 var answer = await harness.StartTurnAsync(call.Plugin, call.Request, none);
-                return Reply(new StartTurnReply(answer.Value, answer.Refusal), NativeJsonContext.Default.StartTurnReply);
+                return Reply(
+                    new StartTurnReply(answer.Value?.TurnId, answer.Refusal, answer.Value?.Held), NativeJsonContext.Default.StartTurnReply);
             }
             case "turns.follow":
             {
@@ -336,6 +337,24 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.SyncPushApprovalsCall);
                 var answer = await harness.PushApprovalsAsync(call.Plugin, call.Subject, call.Push, none);
                 return Reply(new SyncWriteReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncWriteReply);
+            }
+            case "inbox.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.InboxCall);
+                return Reply(new InboxReply(harness.InboxOf(call.Plugin, call.Subject, call.ConversationId), null), NativeJsonContext.Default.InboxReply);
+            }
+            case "inbox.change":
+            {
+                var call = Read(json, NativeJsonContext.Default.InboxCall);
+                var changed = InputDeliveries.IsKnown(call.Delivery)
+                    && harness.ChangeInput(call.Plugin, call.Subject, call.ConversationId, call.InputId ?? "", call.Delivery!);
+                return Reply(new DoneReply(changed ? null : Refusal(HarnessErrors.InputUnknown)), NativeJsonContext.Default.DoneReply);
+            }
+            case "inbox.cancel":
+            {
+                var call = Read(json, NativeJsonContext.Default.InboxCall);
+                harness.CancelInput(call.Plugin, call.Subject, call.ConversationId, call.InputId ?? "");
+                return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
             }
             case "work":
             {

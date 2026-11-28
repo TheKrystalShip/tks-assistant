@@ -136,6 +136,79 @@ public sealed record PluginWork
     public IReadOnlyList<WorkTurn> Running { get; set; } = [];
 
     public IReadOnlyList<UnfinishedWork> Unfinished { get; set; } = [];
+
+    /// <summary>
+    /// The queued inputs whose turn is due, each the oldest of a conversation whose turn has closed to input or that
+    /// nothing runs on: the plugin starts each with <see cref="TurnRequest.InputId"/>.
+    /// </summary>
+    public IReadOnlyList<QueuedWork> Queued { get; set; } = [];
+}
+
+/// <summary>A queued input whose turn is due, for the plugin to start.</summary>
+public sealed record QueuedWork
+{
+    public string InputId { get; set; } = "";
+
+    /// <summary>The person who sent it.</summary>
+    public string Subject { get; set; } = "";
+
+    public string DisplayName { get; set; } = "";
+
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>The message id it was sent with, which its turn carries.</summary>
+    public string MessageId { get; set; } = "";
+
+    /// <summary>The hash of the profile it was sent under: the plugin's own, or one a client registered through it.</summary>
+    public string ProfileHash { get; set; } = "";
+}
+
+/// <summary>A message a conversation's inbox holds, not yet delivered.</summary>
+public sealed record PendingInput
+{
+    public string InputId { get; set; } = "";
+
+    /// <summary>One of <see cref="InputDeliveries"/>.</summary>
+    public string Delivery { get; set; } = "";
+
+    /// <summary>What the person wrote, with their answers to questions rendered into it.</summary>
+    public string Text { get; set; } = "";
+
+    public string MessageId { get; set; } = "";
+
+    /// <summary>How many files came with it.</summary>
+    public int Attachments { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// The answer to <c>GET /people/{subject}/conversations/{id}/inbox</c>: what the conversation's inbox holds, oldest
+/// first.
+/// </summary>
+public sealed record ConversationInbox
+{
+    public IReadOnlyList<PendingInput> Inputs { get; set; } = [];
+}
+
+/// <summary>The body of <c>PATCH /people/{subject}/conversations/{id}/inbox/{inputId}</c>.</summary>
+public sealed record InboxDeliveryPatch
+{
+    /// <summary>One of <see cref="InputDeliveries"/>.</summary>
+    public string Delivery { get; set; } = "";
+}
+
+/// <summary>
+/// <c>inbox.updated</c> on a person's event stream — what a conversation's inbox holds changed: an input arrived, was
+/// changed between steer and queue, was cancelled or was delivered. It carries the whole inbox.
+/// </summary>
+public sealed record InboxUpdatedEvent : HarnessFrame
+{
+    public override string Type => FrameTypes.InboxUpdated;
+
+    public string ConversationId { get; set; } = "";
+
+    public IReadOnlyList<PendingInput> Inputs { get; set; } = [];
 }
 
 /// <summary>The answer to <c>GET /people/{subject}/turns</c>: the person's turns that have not ended, oldest first.</summary>

@@ -160,6 +160,8 @@ public class LlmAgent : ILlmAgent
         var todoNudges = 0;
         var verifyNudges = 0;
         var gated = new StringBuilder();
+        // Where the step budget was last reset: a delivery of steered messages resets it once, as OpenCode's does.
+        var budgetStart = 0;
 
         // A turn begins on a conversation whose earlier unfinished turns have ended.
         await log.EndOthersAsync();
@@ -207,10 +209,22 @@ public class LlmAgent : ILlmAgent
         {
             // With a step limit, the requests before the last may call tools; the last is the closing step
             // below. Without one, the turn runs until the model answers or the loop guard ends it.
-            for (var iteration = turn.Resume?.Rounds.Count ?? 0; turn.Steps is not { } stepLimit || iteration < stepLimit - 1; iteration++)
+            for (var iteration = turn.Resume?.Rounds.Count(r => r.Steer is null) ?? 0;
+                 turn.Steps is not { } stepLimit || iteration - budgetStart < stepLimit - 1;
+                 iteration++)
             {
                 iterationsRun = iteration + 1;
                 tools = OfferedTools(turn);
+
+                // What the person sent while the last round ran stands right after its results, before the next request.
+                var delivered = await TakeSteersAsync(turn, closing: false, log, working, trajectory, thinking, cancellationToken);
+                foreach (var steer in delivered)
+                    yield return AgentEvent.Steered(steer);
+                if (delivered.Count > 0)
+                {
+                    budgetStart = iteration;
+                    budgetWarned = false;
+                }
 
                 // Checked before the turn's first request and again before each round that follows a
                 // tool round, so a turn that gathers a lot is fitted as it grows.
@@ -317,7 +331,7 @@ public class LlmAgent : ILlmAgent
                     // Hermes's checkpoint: once per turn, at the configured share of the step limit, on the
                     // round's newest result.
                     var warnBudget = !budgetWarned && turn.Steps is { } steps && turn.BudgetWarningRatio is { } ratio
-                        && iterationsRun >= Math.Ceiling(ratio * steps);
+                        && iterationsRun - budgetStart >= Math.Ceiling(ratio * steps);
                     for (int i = 0; i < calls.Count; i++)
                     {
                         var limit = prepared[i].Tool?.ResultLimit ?? _options.MaxToolOutputChars;
@@ -344,7 +358,7 @@ public class LlmAgent : ILlmAgent
                         {
                             budgetWarned = true;
                             read += "\n\n" + _options.BudgetWarningNote
-                                .Replace("{used}", iterationsRun.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                                .Replace("{used}", (iterationsRun - budgetStart).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                                 .Replace("{maximum}", turn.Steps!.Value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
                         }
 
@@ -553,6 +567,24 @@ public class LlmAgent : ILlmAgent
                     yield return AgentEvent.Token(_options.EmptyReplyReply);
                     yield return AgentEvent.Final(_options.EmptyReplyReply, usage, emptyTurnId);
                     yield break;
+                }
+
+                // A message the person sent while the reply was written goes on in the same turn, as OpenCode's loop takes
+                // the next input: the reply stands as the start of the turn's reply, as a stop gate's does, and the model
+                // answers the message after it. With nothing pending the turn closes to input and ends.
+                var late = await TakeSteersAsync(turn, closing: true, log, working, trajectory, thinking, cancellationToken,
+                    before: LlmMessage.Assistant(content.ToString().Trim()));
+                if (late.Count > 0)
+                {
+                    gated.Clear().Append(text).Append(GatedBreak);
+                    continued.Clear();
+                    streamed.Append(GatedBreak);
+                    yield return AgentEvent.Token(GatedBreak);
+                    foreach (var steer in late)
+                        yield return AgentEvent.Steered(steer);
+                    budgetStart = iteration + 1;
+                    budgetWarned = false;
+                    continue;
                 }
 
                 // Usage of the producing (final) call — the turn's context occupancy.
@@ -1010,6 +1042,13 @@ public class LlmAgent : ILlmAgent
     {
         foreach (var round in resumed.Rounds)
         {
+            if (round.Steer is { } steer)
+            {
+                log.Steers.Add(steer);
+                working.Add(LlmMessage.User(SteerMarker.Wrap(steer.Text)));
+                continue;
+            }
+
             working.Add(LlmMessage.AssistantToolCalls([.. round.Calls]));
             foreach (var call in round.Calls)
             {
@@ -1026,6 +1065,32 @@ public class LlmAgent : ILlmAgent
                 working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id));
             }
         }
+    }
+
+    // Delivers what the person steered into the turn: each message stands as its own user message in the marker, after
+    // `before` when the turn is past its reply, and is written as a step of the turn.
+    private async Task<IReadOnlyList<SteerInput>> TakeSteersAsync(
+        AgentTurn turn, bool closing, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
+        StringBuilder thinking, CancellationToken cancellationToken, LlmMessage? before = null)
+    {
+        if (turn.Steers is not { } source)
+            return [];
+
+        var taken = await source(closing, cancellationToken);
+        if (taken.Count == 0)
+            return taken;
+
+        if (before is { Content.Length: > 0 })
+            working.Add(before);
+        foreach (var input in taken)
+        {
+            var steer = new TurnSteer(input.Text, input.MessageId, DateTimeOffset.UtcNow, trajectory.Count);
+            working.Add(LlmMessage.User(SteerMarker.Wrap(input.Text)));
+            await log.SteerAsync(steer, thinking);
+        }
+
+        _logger.LogInformation("Conversation {Conversation} took {Count} steered message(s)", turn.ConversationId, taken.Count);
+        return taken;
     }
 
     /// <summary>
@@ -1083,6 +1148,34 @@ public class LlmAgent : ILlmAgent
             {
                 _failed++;
                 logger.LogWarning(ex, "Failed to write a step of conversation {Conversation}", turn.ConversationId);
+            }
+        }
+
+        /// <summary>The steers the turn took, in the order delivered.</summary>
+        public List<TurnSteer> Steers { get; } = [];
+
+        public async Task SteerAsync(TurnSteer steer, StringBuilder thinking)
+        {
+            Steers.Add(steer);
+            try
+            {
+                if (!Opened)
+                {
+                    await store.AppendTurnStartAsync(turn.Plugin, Head(), CancellationToken.None);
+                    Opened = true;
+                }
+
+                var written = thinking.ToString(_thinkingWritten, thinking.Length - _thinkingWritten);
+                await store.AppendTurnStepAsync(
+                    turn.Plugin,
+                    new TurnStep(Key, turn.ConversationId, steer.At, [], written.Length == 0 ? null : written, steer),
+                    CancellationToken.None);
+                _thinkingWritten = thinking.Length;
+            }
+            catch (Exception ex)
+            {
+                _failed++;
+                logger.LogWarning(ex, "Failed to write a steered message of conversation {Conversation}", turn.ConversationId);
             }
         }
 
@@ -1153,6 +1246,7 @@ public class LlmAgent : ILlmAgent
                 SystemPromptHash = turn.SystemPromptHash ?? PromptHash.Short(turn.SystemPrompt),
                 // A turn whose steps are all written ends with none of them: the store reads them back by the key.
                 Tools = log.Covers ? [] : trajectory,
+                Steers = log.Covers || log.Steers.Count == 0 ? null : [.. log.Steers],
                 Iterations = iterations,
                 Outcome = outcome,
                 Think = turn.Think,

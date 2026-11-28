@@ -32,7 +32,11 @@ public sealed record RegisterProfileReply(string? Hash, HarnessError? Error);
 
 public sealed record StartTurnCall(string Plugin, TurnRequest Request);
 
-public sealed record StartTurnReply(string? TurnId, HarnessError? Error);
+/// <summary>
+/// The turn the message started, or, when its conversation's inbox holds it (<paramref name="Held"/>), the turn that takes
+/// input there.
+/// </summary>
+public sealed record StartTurnReply(string? TurnId, HarnessError? Error, InputHeldFrame? Held = null);
 
 public sealed record FollowCall(string Plugin, string TurnId, long After);
 
@@ -93,6 +97,11 @@ public sealed record ApprovalsReply(PermissionList? Permissions, HarnessError? E
 
 public sealed record WorkCall(string Plugin);
 
+/// <summary>A person's conversation's inbox: listed, or one input changed between steer and queue or cancelled.</summary>
+public sealed record InboxCall(string Plugin, string Subject, string ConversationId, string? InputId = null, string? Delivery = null);
+
+public sealed record InboxReply(ConversationInbox? Inbox, HarnessError? Error);
+
 public sealed record WorkReply(PluginWork? Work, HarnessError? Error);
 
 public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
@@ -148,6 +157,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(StartTurnReply))]
 [JsonSerializable(typeof(FollowCall))]
 [JsonSerializable(typeof(WorkCall))]
+[JsonSerializable(typeof(InboxCall))]
+[JsonSerializable(typeof(InboxReply))]
 [JsonSerializable(typeof(WorkReply))]
 [JsonSerializable(typeof(FollowReply))]
 [JsonSerializable(typeof(NextCall))]

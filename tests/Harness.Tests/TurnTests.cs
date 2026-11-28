@@ -113,7 +113,7 @@ public class TurnTests
             "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "get_status", "stop_server");
         request.Messages[0].Role.Should().Be(LlmRole.System);
         request.Messages[0].Content.Should().Be(
-            "BASE-DEFAULT\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>");
+            "BASE-DEFAULT\n\n" + TheKrystalShip.Llm.Agent.SteerMarker.Note + "\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>");
         var user = request.Messages[^1];
         user.Role.Should().Be(LlmRole.User);
         user.Content.Should().StartWith("status?\n\n<system-reminder>");
@@ -239,55 +239,6 @@ public class TurnTests
             yield break;
 #pragma warning restore CS0162
         }
-    }
-
-    [Fact]
-    public async Task Turns_on_one_conversation_run_one_at_a_time()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        var firstCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        fx.Scheduler.Enqueue(Steps.Hang(firstCancelled), Steps.Say("Second."));
-
-        await using var first = await fx.OpenTurnAsync(hash, messageId: "m1");
-        var firstId = (await first.NextAsync())!.Str("turnId")!;
-        await using var second = await fx.OpenTurnAsync(hash, messageId: "m2");
-        (await second.NextAsync())!.Type.Should().Be("turn.admitted");
-
-        await fx.Scheduler.WaitForRequestsAsync(1);
-        await Task.Delay(200);
-        fx.Scheduler.Requests.Should().HaveCount(1, "the second turn waits for the first");
-
-        using var client = fx.Client();
-        (await client.DeleteAsync(HarnessRoutes.Turn(firstId))).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        var rest = await second.ReadToEndAsync();
-
-        rest.Last().Str("text").Should().Be("Second.");
-        fx.Scheduler.Requests.Should().HaveCount(2);
-    }
-
-    [Fact]
-    public async Task A_conversation_refuses_turns_past_its_queue()
-    {
-        await using var fx = new HarnessFixture(new Dictionary<string, string?>
-        {
-            ["Harness:MaxQueuedTurnsPerConversation"] = "1",
-        });
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        fx.Scheduler.Enqueue(Steps.Hang());
-
-        await using var running = await fx.OpenTurnAsync(hash, messageId: "m1");
-        await running.NextAsync();
-        await using var queued = await fx.OpenTurnAsync(hash, messageId: "m2");
-        await queued.NextAsync();
-        await using var refused = await fx.OpenTurnAsync(hash, messageId: "m3");
-
-        refused.Status.Should().Be(HttpStatusCode.Conflict);
-        var body = await refused.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
-        body!.Error.Should().Be(HarnessErrors.QueueFull);
-
-        await using var elsewhere = await fx.OpenTurnAsync(hash, messageId: "m4", conversation: "other");
-        elsewhere.Status.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

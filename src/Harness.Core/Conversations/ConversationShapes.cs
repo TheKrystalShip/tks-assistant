@@ -89,6 +89,9 @@ internal static class ConversationShapes
             }),
         ],
         Usage = TurnManager.UsageOf(turn.Usage),
+        Steers = turn.Steers is { } steered
+            ? [.. steered.Select(s => new HistorySteer { Text = s.Text, MessageId = s.MessageId, At = s.At, After = s.After })]
+            : [],
         Outcome = turn.Outcome switch
         {
             TurnOutcome.CapHit => "capHit",

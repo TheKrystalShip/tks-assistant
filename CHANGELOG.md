@@ -3,6 +3,38 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 5.0.0, TheKrystalShip.Harness.Native 2.17.0, TheKrystalShip.Llm 10.11.0, TheKrystalShip.Agent.Contracts 3.11.0, TheKrystalShip.Agent.Plugin 1.4.0
+
+- **Every message reaches its conversation through the conversation's inbox.** A message sent while a turn takes input
+  on the conversation no longer opens a turn waiting behind it: it is held in the inbox (`inbox_entries`, in the
+  conversation database) and `POST /turns` answers one `input.held` frame (`inputId`, `delivery`, `conversationId`,
+  `turnId`). `TurnRequest.Delivery` is `steer` (the default) or `queue`; a message with attachments or answers is
+  queued. A message id names one held message per person. `Harness:MaxQueuedTurnsPerConversation` bounds what the
+  inbox holds, past which a message is `409 queue-full`. Breaking for a caller that relied on a second message opening
+  a turn of its own.
+- **A steer is delivered into the running turn before its next model call**, right after the latest tool results, as
+  its own user message in Hermes's marker (`SteerMarker`), and the base prompt carries Hermes's steering note. The
+  turn's stream carries `input.delivered`; a delivery resets the step budget once. It is written as a step of the turn
+  (`TurnStep.Steer`), listed in the turn's record (`ConversationTurnRecord.Steers`, `HistoryTurn.Steers`) and replayed
+  to later turns in the marker. `AgentTurn.Steers` is the loop's source of them (`SteerSource`).
+- **A steer still pending when the model writes its reply goes on in the same turn**: the reply stands as the start of
+  the turn's reply and the model answers the steer after it. A turn closes to input when it finds its inbox empty as
+  it writes its reply, or when it ends; a steer it did not take is queued.
+- **A queued message has a turn of its own** once no turn takes input on its conversation: `GET /work` lists it in
+  `queued` (`QueuedWork`), and `POST /turns` with `TurnRequest.InputId` opens its turn with the message's prompt,
+  answers, attachments, switches and time zone and the request's context and rules; an input no longer held is
+  `409 input-unknown`.
+- **A message on a conversation whose turn this harness left unfinished resumes that turn**, the message steered in,
+  instead of ending it as interrupted; one with attachments or answers still ends it as interrupted.
+- **The inbox is the person's to see and change**: `GET`, `PATCH` (`{ delivery }`) and `DELETE` on
+  `/people/{subject}/conversations/{id}/inbox[/{inputId}]`, relayed by the plugin, and `inbox.list`, `inbox.change`
+  and `inbox.cancel` on the native interface. Every change is told on the person's event stream as `inbox.updated`.
+  `turns.start` answers `held` beside `turnId`; `LocalHarness.StartTurnAsync` answers `TurnStart`.
+- **The plugin starts a queued message's turn itself**, as its person through the assistant's session, with context it
+  builds then, on every pickup; it runs a pickup whenever a turn of its own profile ends as well as on every
+  registration. Its turn route takes `delivery` and answers a held message with its `input.held` frame, or `202` with
+  it for a buffered caller.
+
 ## TheKrystalShip.Harness 4.1.0, TheKrystalShip.Harness.Native 2.16.0, TheKrystalShip.Llm 10.10.0, TheKrystalShip.Agent.Contracts 3.10.0, TheKrystalShip.Agent.Plugin 1.3.0
 
 - **A plugin picks up its work at the harness.** `GET /work` (and `work` on the native interface,

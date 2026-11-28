@@ -7,6 +7,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Prompts;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Models;
 
@@ -88,7 +89,8 @@ public sealed class PromptComposer
     public ComposedPrompt Compose(PluginProfile profile, string modelId)
     {
         var file = BasePromptFileFor(modelId);
-        var prompt = new StringBuilder(_prompts.Require(file));
+        // Hermes's steering note stands with the base prompt's guidance: every profile has tools, so every turn can be steered.
+        var prompt = new StringBuilder(_prompts.Require(file)).Append("\n\n").Append(SteerMarker.Note);
 
         var appendix = profile.PromptAppendix.Trim();
         if (appendix.Length > 0)

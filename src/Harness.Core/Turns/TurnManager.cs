@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -31,6 +32,18 @@ namespace TheKrystalShip.Harness.Turns;
 /// <param name="Created">Whether this request started the turn.</param>
 /// <param name="QueueFull">Whether the turn was refused because too many already wait on its conversation.</param>
 /// <param name="Busy">Whether a resume was refused because a turn already runs or waits on its conversation.</param>
+/// <summary>
+/// What taking a message came to: the turn it started, or, when its conversation's inbox holds it (<see cref="Held"/>),
+/// the turn that takes input there.
+/// </summary>
+internal sealed record Admittance(HarnessTurn Turn, InputHeldFrame? Held = null);
+
+/// <summary>What holding a message in its conversation's inbox came to.</summary>
+/// <param name="Row">The row that holds it, new or the one its message id already named; null when the inbox is full.</param>
+/// <param name="Taking">The turn that takes input on the conversation, which a steer is delivered into.</param>
+/// <param name="Full">Whether the inbox holds as many inputs as it may.</param>
+internal sealed record HoldOutcome(InboxRow? Row, HarnessTurn? Taking, bool Full);
+
 internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool QueueFull, bool Busy = false);
 
 /// <summary>
@@ -75,6 +88,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IImageStore _imageStore;
     private readonly ILlmImageInput _imageInput;
     private readonly IApprovalStore _approvals;
+    private readonly InboxStore _inbox;
     private readonly TimeProvider _clock;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
@@ -107,11 +121,13 @@ internal sealed class TurnManager : IDisposable
         IImageStore imageStore,
         ILlmImageInput imageInput,
         IApprovalStore approvals,
+        InboxStore inbox,
         TimeProvider clock,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger)
     {
         _approvals = approvals;
+        _inbox = inbox;
         _clock = clock;
         _speech = speech;
         _images = images;
@@ -208,9 +224,11 @@ internal sealed class TurnManager : IDisposable
 
             lane.Count++;
             var subject = request.Person.Subject;
-            turn = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger)
+            HarnessTurn? created = null;
+            turn = created = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger)
             {
                 PersonFollows = () => _events.Followed(plugin, subject),
+                ClosingInput = () => CloseInput(created!),
                 Attachments = attachments ?? [],
                 QueuedBehind = lane.Order.Count > 0 ? lane.Order[^1] : null,
                 Ahead = lane.Order.Count,
@@ -235,6 +253,198 @@ internal sealed class TurnManager : IDisposable
         _ = Task.Run(() => RunAsync(turn, lane));
         return new Admission(turn, true, false);
     }
+
+    // ---- the inbox ----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Holds a message in its conversation's inbox when a turn there takes input, as OpenCode's session holds input while
+    /// it runs; null when none does, and the message starts its own turn. <paramref name="steer"/> holds it as a steer for a
+    /// turn about to start (a resume it is delivered into).
+    /// </summary>
+    public HoldOutcome? Hold(string plugin, TurnRequest request, int attachments, bool steer = false)
+    {
+        var key = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
+        lock (_admit)
+        {
+            var taking = TakingInput(plugin, key);
+            if (taking is null && !steer)
+                return null;
+
+            // A steer is text: what comes with files or answers is a message of its own.
+            var delivery = steer ? InputDeliveries.Steer
+                : attachments > 0 || request.Answers is { Count: > 0 } ? InputDeliveries.Queue
+                : request.Delivery ?? InputDeliveries.Steer;
+            if (_inbox.Of(plugin, key).Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
+                return new HoldOutcome(null, taking, Full: true);
+
+            var stored = request with { Context = [], Rules = null, Delivery = null, InputId = null };
+            var (row, added) = _inbox.Add(new InboxRow
+            {
+                Id = "in_" + Guid.NewGuid().ToString("N"),
+                Plugin = plugin,
+                Subject = request.Person.Subject,
+                ConversationKey = key,
+                ConversationId = request.ConversationId,
+                MessageId = request.MessageId,
+                Delivery = delivery,
+                Text = AnswerText.Of(request.Prompt, request.Answers),
+                DisplayName = request.Person.DisplayName,
+                ProfileHash = request.ProfileHash,
+                Attachments = attachments,
+                Request = JsonSerializer.Serialize(stored, AgentContractsJsonContext.Default.TurnRequest),
+                CreatedAt = _clock.GetUtcNow(),
+            });
+            if (added)
+                InboxChanged(plugin, request.Person.Subject, request.ConversationId, key);
+            return new HoldOutcome(row, taking, Full: false);
+        }
+    }
+
+    /// <summary>The inbox of a person's conversation, oldest first.</summary>
+    public IReadOnlyList<PendingInput> InboxOf(string plugin, string subject, string conversationId) =>
+        [.. _inbox.Of(plugin, ConversationKeys.Of(subject, conversationId)).Select(PendingOf)];
+
+    /// <summary>Changes an input of a person's conversation between steer and queue; false when the inbox no longer holds it.</summary>
+    public bool ChangeInput(string plugin, string subject, string conversationId, string inputId, string delivery)
+    {
+        lock (_admit)
+        {
+            if (_inbox.Get(plugin, inputId) is not { } row || row.Subject != subject || row.ConversationId != conversationId)
+                return false;
+            // A queued message that carries files or answers stays queued: a steer is text.
+            if (delivery == InputDeliveries.Steer && (row.Attachments > 0 || row.Text != PromptOf(row)))
+                return true;
+            if (row.Delivery == delivery || !_inbox.SetDelivery(plugin, inputId, delivery))
+                return row.Delivery == delivery;
+
+            // A steer for a turn that no longer takes input waits as a queued message.
+            if (delivery == InputDeliveries.Steer && TakingInput(plugin, row.ConversationKey) is null)
+                _inbox.SetDelivery(plugin, inputId, InputDeliveries.Queue);
+            InboxChanged(plugin, subject, conversationId, row.ConversationKey);
+            return true;
+        }
+    }
+
+    /// <summary>Cancels an input of a person's conversation; false when the inbox no longer holds it.</summary>
+    public bool CancelInput(string plugin, string subject, string conversationId, string inputId)
+    {
+        lock (_admit)
+        {
+            if (_inbox.Get(plugin, inputId) is not { } row || row.Subject != subject || row.ConversationId != conversationId
+                || !_inbox.Remove(plugin, inputId))
+                return false;
+            InboxChanged(plugin, subject, conversationId, row.ConversationKey);
+            return true;
+        }
+    }
+
+    /// <summary>The queued input <paramref name="inputId"/> of the plugin, with the request it came with.</summary>
+    public (InboxRow Row, TurnRequest Request)? QueuedInput(string plugin, string inputId) =>
+        _inbox.Get(plugin, inputId) is { } row
+        && JsonSerializer.Deserialize(row.Request, AgentContractsJsonContext.Default.TurnRequest) is { } request
+            ? (row, request)
+            : null;
+
+    /// <summary>Removes a queued input whose turn was admitted.</summary>
+    public void Delivered(string plugin, InboxRow row)
+    {
+        lock (_admit)
+            if (_inbox.Remove(plugin, row.Id))
+                InboxChanged(plugin, row.Subject, row.ConversationId, row.ConversationKey);
+    }
+
+    /// <summary>
+    /// The plugin's queued inputs whose turn is due: the oldest of each conversation that no turn takes input on, and that
+    /// is not <paramref name="skip"/> (a conversation with an unfinished turn to resume first).
+    /// </summary>
+    public IReadOnlyList<InboxRow> Due(string plugin, IReadOnlySet<string> skip)
+    {
+        var due = new List<InboxRow>();
+        lock (_admit)
+            foreach (var conversation in _inbox.All(plugin).GroupBy(r => r.ConversationKey))
+            {
+                if (skip.Contains(conversation.Key) || TakingInput(plugin, conversation.Key) is not null)
+                    continue;
+                if (conversation.FirstOrDefault(r => r.Delivery == InputDeliveries.Queue) is { } next)
+                    due.Add(next);
+            }
+
+        return due;
+    }
+
+    // The turn of the conversation that takes steered messages: the newest that has not closed to input.
+    private HarnessTurn? TakingInput(string plugin, string conversationKey)
+    {
+        if (!_lanes.TryGetValue($"{plugin}\n{conversationKey}", out var lane))
+            return null;
+        for (var i = lane.Order.Count - 1; i >= 0; i--)
+            if (_byId.TryGetValue(lane.Order[i], out var turn) && !turn.InputClosed && !turn.Finished)
+                return turn;
+        return null;
+    }
+
+    // The messages steered into the turn, taken from its conversation's inbox as the turn is about to ask the model.
+    private IReadOnlyList<SteerInput> TakeSteers(HarnessTurn turn, bool closing)
+    {
+        lock (_admit)
+        {
+            if (turn.InputClosed)
+                return [];
+            var taken = _inbox.TakeSteers(turn.Plugin, turn.ConversationKey);
+            if (taken.Count == 0)
+            {
+                if (closing)
+                    turn.InputClosed = true;
+                return [];
+            }
+
+            foreach (var row in taken)
+            {
+                // The message id names the turn that answered it, as a message that opened a turn names that one.
+                _byMessage[MessageKey(turn.Plugin, row.Subject, row.MessageId)] = turn;
+                turn.Publish(new InputDeliveredFrame { InputId = row.Id, Text = row.Text, MessageId = row.MessageId });
+            }
+
+            InboxChanged(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.ConversationKey);
+            return [.. taken.Select(r => new SteerInput(r.Id, r.Text, r.MessageId))];
+        }
+    }
+
+    // A turn closes to input before its end is written: a steer it did not take waits as a queued message, unless a
+    // turn behind it on the conversation takes input.
+    private void CloseInput(HarnessTurn turn)
+    {
+        lock (_admit)
+        {
+            if (turn.InputClosed)
+                return;
+            turn.InputClosed = true;
+            if (TakingInput(turn.Plugin, turn.ConversationKey) is null
+                && _inbox.QueueSteers(turn.Plugin, turn.ConversationKey) > 0)
+                InboxChanged(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.ConversationKey);
+        }
+    }
+
+    private void InboxChanged(string plugin, string subject, string conversationId, string key) =>
+        _events.Publish(plugin, subject, new InboxUpdatedEvent
+        {
+            ConversationId = conversationId,
+            Inputs = [.. _inbox.Of(plugin, key).Select(PendingOf)],
+        });
+
+    private static PendingInput PendingOf(InboxRow row) => new()
+    {
+        InputId = row.Id,
+        Delivery = row.Delivery,
+        Text = row.Text,
+        MessageId = row.MessageId,
+        Attachments = row.Attachments,
+        CreatedAt = row.CreatedAt,
+    };
+
+    // The prompt a row was sent with, without the answers rendered into its text.
+    private static string PromptOf(InboxRow row) =>
+        JsonSerializer.Deserialize(row.Request, AgentContractsJsonContext.Default.TurnRequest)?.Prompt ?? "";
 
     /// <summary>Asks the turn to stop; true when the plugin has such a turn.</summary>
     public bool Cancel(string plugin, string turnId)
@@ -579,6 +789,7 @@ internal sealed class TurnManager : IDisposable
             Steps = registered.Profile.Steps,
             BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
             Verify = registered.Profile.Verifies == true ? plugin.VerifyAsync : null,
+            Steers = (closing, _) => ValueTask.FromResult(TakeSteers(turn, closing)),
         };
 
         // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is

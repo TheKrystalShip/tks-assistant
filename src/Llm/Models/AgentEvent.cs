@@ -57,7 +57,13 @@ public enum AgentEventKind
     /// The turn was cut off by a call that got no answer on a profile that interrupts (<see cref="ToolOutput.Interrupts"/>);
     /// <see cref="AgentEvent.ErrorMessage"/> says so. Terminal, and the turn is recorded as interrupted.
     /// </summary>
-    Interrupted
+    Interrupted,
+
+    /// <summary>
+    /// A message the person sent while the turn ran was delivered into it; <see cref="AgentEvent.Text"/> is what they
+    /// wrote and <see cref="AgentEvent.ToolCallId"/> the id the host held it under.
+    /// </summary>
+    Steered
 }
 
 /// <summary>
@@ -89,6 +95,8 @@ public sealed record AgentEvent(
     public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
     public static AgentEvent TextReset() => new(AgentEventKind.TextReset);
+
+    public static AgentEvent Steered(SteerInput steer) => new(AgentEventKind.Steered, Text: steer.Text, ToolCallId: steer.Id);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);
     public static AgentEvent Compacting(string stage) => new(AgentEventKind.Compacting, Text: stage);
     // `title` is the call as a surface names it (the tool's title pattern filled from `arguments`) and

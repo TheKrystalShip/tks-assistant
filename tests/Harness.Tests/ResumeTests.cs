@@ -8,7 +8,7 @@ namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
 /// A turn the harness gave up after it called a tool, as it does when it shuts down, stays unfinished. A request that resumes it continues
-/// from its steps, a message ends it as interrupted, and a restart of the harness leaves the same state.
+/// from its steps, a message resumes it with the message steered in, and a restart of the harness leaves the same state.
 /// </summary>
 public class ResumeTests
 {
@@ -142,7 +142,7 @@ public class ResumeTests
     }
 
     [Fact]
-    public async Task A_message_on_an_unfinished_conversation_ends_the_turn_as_interrupted_and_the_model_reads_its_steps()
+    public async Task A_message_on_an_unfinished_conversation_resumes_the_turn_with_the_message_steered_in()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
@@ -150,15 +150,16 @@ public class ResumeTests
         fx.Scheduler.Enqueue(Steps.Say("Yes."));
 
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "never mind, are you there?"))
-            await stream.ReadToEndAsync();
+            (await stream.ReadToEndAsync()).Should().Contain(f => f.Type == FrameTypes.InputDelivered);
 
-        var entries = (await HistoryAsync(fx)).Entries;
-        entries.Select(e => e.Turn!.Outcome).Should().Equal("interrupted", "ok");
-        entries[0].Turn!.Final.Should().BeNull();
-        entries[0].RecordId.Should().BeGreaterThan(0);
+        var turn = (await HistoryAsync(fx)).Entries.Should().ContainSingle().Subject.Turn!;
+        turn.Outcome.Should().Be("ok");
+        turn.Prompt.Should().Be("how is terraria");
+        turn.Steers.Should().ContainSingle().Which.Text.Should().Be("never mind, are you there?");
         var sent = fx.Scheduler.Requests.Last().Messages;
-        sent.Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().HaveCount(2);
         sent.Should().Contain(m => m.ToolCalls != null && m.ToolCalls.Count > 0 && m.ToolCalls[0].Name.Name == "get_status");
+        sent[^1].Role.Should().Be(LlmRole.User);
+        sent[^1].Content.Should().Be(TheKrystalShip.Llm.Agent.SteerMarker.Wrap("never mind, are you there?"));
     }
 
     [Fact]

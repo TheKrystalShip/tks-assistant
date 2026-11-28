@@ -1848,12 +1848,14 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         var unfinished = record.Outcome == TurnOutcome.Unfinished;
         var last = steps.Select(s => s.At).Concat(results.Select(r => r.At)).DefaultIfEmpty(record.StartedAt).Max();
         var thinking = string.Concat(steps.Select(s => s.Thinking)) + record.Thinking;
+        var steered = steps.Where(s => s.Steer is not null).Select(s => s.Steer!).ToList();
         return (
             record with
             {
                 Tools = record.Tools.Count > 0 ? record.Tools : [.. results.Select(r => r.Call)],
                 Thinking = record.Tools.Count > 0 ? record.Thinking : thinking.Length == 0 ? null : thinking,
-                Iterations = unfinished ? steps.Count : record.Iterations,
+                Steers = record.Steers ?? (steered.Count > 0 ? steered : null),
+                Iterations = unfinished ? steps.Count(s => s.Steer is null) : record.Iterations,
                 CompletedAt = unfinished ? last : record.CompletedAt,
             },
             steps, results);
@@ -1923,6 +1925,12 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         var taken = new HashSet<int>();
         foreach (var step in steps)
         {
+            if (step.Steer is { } steer)
+            {
+                rounds.Add(new TurnRound([], [], step.Thinking, steer));
+                continue;
+            }
+
             var ids = step.Calls.Select(c => c.Id).Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
             var mine = new List<RecordedToolCall>();
             for (var i = 0; i < results.Count; i++)
@@ -2069,7 +2077,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             // The end names the steps by key and holds none of them, so the results are stored once.
             var now = DateTimeOffset.UtcNow;
             Insert(plugin, conversationId, KindTurn, now, JsonSerializer.Serialize(
-                head with { Outcome = TurnOutcome.Interrupted, CompletedAt = now, Iterations = steps.Count, Tools = [] },
+                head with { Outcome = TurnOutcome.Interrupted, CompletedAt = now, Iterations = steps.Count(s => s.Steer is null), Tools = [] },
                 StoreJsonContext.Default.ConversationTurnRecord));
             count++;
         }

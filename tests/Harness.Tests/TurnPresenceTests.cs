@@ -5,7 +5,7 @@ using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Harness.Tests;
 
-/// <summary>A running turn seen from the person's other surfaces: started and ended events, queued prompts, attaching.</summary>
+/// <summary>A running turn seen from the person's other surfaces: started and ended events, attaching.</summary>
 public class TurnPresenceTests
 {
     private const string Una = "user-1";
@@ -84,77 +84,6 @@ public class TurnPresenceTests
     }
 
     // ---- queued -------------------------------------------------------------------------------
-
-    [Fact]
-    public async Task A_prompt_on_a_busy_conversation_is_told_it_is_queued_behind_the_running_turn()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await using var other = await FollowAsync(fx);
-        fx.Scheduler.Enqueue(Steps.Hang(), Steps.Say("Second answer."));
-
-        await using var first = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "long one", conversation: "c1");
-        var firstId = (await first.NextAsync())!.Str("turnId")!;
-        await fx.Scheduler.WaitForRequestsAsync(1);
-        await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "and another", conversation: "c1");
-
-        var admitted = (await second.NextAsync())!;
-        admitted.Type.Should().Be(FrameTypes.TurnAdmitted);
-        admitted.Str("queuedBehind").Should().Be(firstId);
-        admitted.Data.GetProperty("ahead").GetInt32().Should().Be(1);
-        admitted.Str("conversationId").Should().Be("c1");
-
-        var events = new List<Frame>();
-        while (events.Count(f => f.Type == FrameTypes.TurnStarted) < 2 && await other.NextAsync() is { } frame)
-            events.Add(frame);
-        var started = events.Where(f => f.Type == FrameTypes.TurnStarted).ToList();
-        started[0].Data.TryGetProperty("queuedBehind", out _).Should().BeFalse();
-        started[1].Str("queuedBehind").Should().Be(firstId);
-        started[1].Str("prompt").Should().Be("and another");
-
-        var running = await RunningAsync(fx);
-        running.Turns.Select(t => (t.TurnId, t.State)).Should().Equal(
-            (firstId, TurnStates.Running), (started[1].Str("turnId")!, TurnStates.Queued));
-        running.Turns[1].QueuedBehind.Should().Be(firstId);
-        running.Turns[1].Prompt.Should().Be("and another");
-        fx.Scheduler.Requests.Should().HaveCount(1, "the queued prompt waits for the running turn");
-
-        using var client = fx.Client();
-        (await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, firstId))).StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-        (await second.ReadToEndAsync()).Last().Str("text").Should().Be("Second answer.");
-        var ended = new List<Frame>();
-        while (ended.Count < 2)
-            ended.Add(await NextOfAsync(other, FrameTypes.TurnEnded));
-        ended.Select(f => (f.Str("turnId"), f.Str("outcome"))).Should().Equal(
-            (firstId, "cancelled"), (started[1].Str("turnId"), "ok"));
-        (await RunningAsync(fx)).Turns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_queued_turn_can_be_cancelled_before_it_ever_runs()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await using var other = await FollowAsync(fx);
-        fx.Scheduler.Enqueue(Steps.Hang());
-
-        await using var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1");
-        var firstId = (await first.NextAsync())!.Str("turnId")!;
-        await fx.Scheduler.WaitForRequestsAsync(1);
-        await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1");
-        var secondId = (await second.NextAsync())!.Str("turnId")!;
-
-        using var client = fx.Client();
-        (await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, secondId))).StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-        (await second.ReadToEndAsync()).Last().Str("code").Should().Be("cancelled");
-        var ended = await NextOfAsync(other, FrameTypes.TurnEnded);
-        (ended.Str("turnId"), ended.Str("outcome")).Should().Be((secondId, "cancelled"));
-        fx.Scheduler.Requests.Should().HaveCount(1, "the cancelled turn never reached the model");
-        (await RunningAsync(fx)).Turns.Should().ContainSingle().Which.TurnId.Should().Be(firstId);
-        await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, firstId));
-    }
 
     [Fact]
     public async Task Turns_of_different_conversations_do_not_queue_behind_each_other()

@@ -30,6 +30,20 @@ namespace TheKrystalShip.Harness.Turns;
 /// </remarks>
 internal static class TurnStream
 {
+    /// <summary>Writes one frame as the whole stream: what <c>POST /turns</c> answers for a message the inbox holds.</summary>
+    public static async Task WriteOnlyAsync(HttpContext http, InputHeldFrame frame)
+    {
+        var response = http.Response;
+        response.StatusCode = StatusCodes.Status200OK;
+        response.ContentType = "text/event-stream";
+        response.Headers[HeaderNames.CacheControl] = "no-cache, no-transform";
+        frame.Seq = 1;
+        await WriteFrameAsync(
+            response, frame.Type, frame.Seq, JsonSerializer.Serialize(frame, AgentContractsJsonContext.Default.InputHeldFrame),
+            http.RequestAborted);
+        await response.Body.FlushAsync(http.RequestAborted);
+    }
+
     public static async Task WriteAsync(HttpContext http, IFrameLog turn, long after, TimeSpan heartbeat, bool surface = true)
     {
         var ct = http.RequestAborted;

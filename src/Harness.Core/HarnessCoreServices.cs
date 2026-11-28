@@ -65,6 +65,7 @@ public static class HarnessCoreServices
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<TurnZone>();
         services.AddSingleton<PersonEvents>();
+        services.AddSingleton<InboxStore>();
         services.AddSingleton<TurnManager>();
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),

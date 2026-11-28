@@ -105,6 +105,12 @@ internal sealed record TurnBody
     public string? MessageId { get; set; }
     public string? Style { get; set; }
 
+    /// <summary>
+    /// <c>steer</c> (the default) or <c>queue</c>: how the message reaches a conversation a turn runs on
+    /// (<see cref="TurnRequest.Delivery"/>).
+    /// </summary>
+    public string? Delivery { get; set; }
+
     /// <summary>Whether the reply is read aloud as it is written, as <c>audio.delta</c> frames.</summary>
     public bool? Speak { get; set; }
 

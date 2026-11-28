@@ -197,6 +197,25 @@ public sealed record HistoryTurn
     /// request that started it; absent on a turn no plugin request started.
     /// </summary>
     public string? MessageId { get; set; }
+
+    /// <summary>
+    /// The messages the person steered into the turn while it ran, in the order delivered; a surface shows each as the
+    /// person's message after the first <see cref="HistorySteer.After"/> of <see cref="Tools"/>. Empty when it took none.
+    /// </summary>
+    public IReadOnlyList<HistorySteer> Steers { get; set; } = [];
+}
+
+/// <summary>A message the person steered into a recorded turn.</summary>
+public sealed record HistorySteer
+{
+    public string Text { get; set; } = "";
+
+    public string? MessageId { get; set; }
+
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>How many of the turn's calls had answered when it was delivered.</summary>
+    public int After { get; set; }
 }
 
 /// <summary>One tool call of a recorded turn, with the field names of the live tool frames.</summary>

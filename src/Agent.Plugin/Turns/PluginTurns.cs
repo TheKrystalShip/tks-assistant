@@ -26,7 +26,9 @@ internal sealed record StartTurn(
     IReadOnlyList<PermissionRule>? ClientRules = null,
     bool? Think = null,
     bool Resume = false,
-    bool Continue = false);
+    bool Continue = false,
+    string? Delivery = null,
+    string? InputId = null);
 
 /// <summary>A turn the plugin opened and holds the stream of.</summary>
 internal sealed class ActiveTurn(PluginPerson person, string conversationId, (string Subject, string MessageId) key)
@@ -60,6 +62,12 @@ internal sealed class ActiveTurn(PluginPerson person, string conversationId, (st
 
     /// <summary>The harness's id for the turn; empty until <c>turn.admitted</c>.</summary>
     public string TurnId { get; set; } = "";
+
+    /// <summary>
+    /// Set when the message opened no turn: the conversation's inbox holds it (<c>input.held</c>), for the running turn
+    /// named there, or for a turn of its own after it. Nothing of the plugin's runs for it until that turn does.
+    /// </summary>
+    public InputHeldFrame? Held { get; set; }
 
     /// <summary>Cancelled when the turn is over, however it ended; every running tool of the turn runs under it.</summary>
     public CancellationTokenSource Lifetime { get; } = new();
@@ -173,6 +181,8 @@ internal sealed class PluginTurns
             Speak = start.Speak,
             SpeechFormat = start.SpeechFormat,
             TimeZone = start.TimeZone,
+            Delivery = start.Delivery,
+            InputId = start.InputId,
         };
 
         var opened = false;
@@ -224,6 +234,9 @@ internal sealed class PluginTurns
             throw;
         }
     }
+
+    /// <summary>Raised when a turn of the plugin's own profile ends, which is when its conversation's queued input is due.</summary>
+    public event Action? TurnEnded;
 
     /// <summary>Whether this process holds a reader of turn <paramref name="turnId"/>.</summary>
     public bool Holds(string turnId) => _byId.ContainsKey(turnId);
@@ -306,6 +319,13 @@ internal sealed class PluginTurns
                         cursor = Math.Max(cursor, frame.Seq);
                         switch (frame)
                         {
+                            case InputHeldFrame held:
+                                // The message opened no turn: the turn it waits for is read by whoever opened that one, and
+                                // its message id is free for the turn that delivers it, which the inbox holds it for.
+                                turn.Held = held;
+                                Forget(turn);
+                                turn.Admitted.TrySetResult(held.TurnId);
+                                return;
                             case TurnAdmittedFrame admitted:
                                 turn.TurnId = admitted.TurnId;
                                 _byId[admitted.TurnId] = turn;
@@ -382,8 +402,15 @@ internal sealed class PluginTurns
                 pending = [.. running];
             await Task.WhenAll(pending);
             await stream.DisposeAsync();
-            // Told before the turn counts as over, so whoever waits on it finds the notice made.
-            await _ended.EndedAsync(turn);
+            if (turn.Held is null)
+            {
+                // Told before the turn counts as over, so whoever waits on it finds the notice made.
+                await _ended.EndedAsync(turn);
+                // A turn's end is when what its conversation queued comes due.
+                if (!turn.ClientTools)
+                    TurnEnded?.Invoke();
+            }
+
             turn.End(_clock.GetUtcNow());
         }
     }
