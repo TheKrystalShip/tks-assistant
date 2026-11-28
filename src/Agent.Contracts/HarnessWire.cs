@@ -16,6 +16,12 @@ public static class HarnessRoutes
     /// <summary><c>POST</c>: opens a turn and answers with its event stream.</summary>
     public const string Turns = "/turns";
 
+    /// <summary>
+    /// <c>POST</c>: opens a turn, read by the plugin to run its tools; the harness does not count that reader as a
+    /// person following the turn.
+    /// </summary>
+    public const string TurnsForPlugin = "/turns?reader=plugin";
+
     /// <summary><c>POST</c>: a completion with no tools.</summary>
     public const string Complete = "/complete";
 
@@ -25,6 +31,12 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: reattaches to a turn's stream, replaying the frames after <paramref name="after"/>.</summary>
     public static string Events(string turnId, long after = 0) =>
         $"/turns/{Uri.EscapeDataString(turnId)}/events?after={after}";
+
+    /// <summary>
+    /// <c>GET</c>: reattaches to a turn's stream as the plugin, to run the turn's tools; the harness does not count this
+    /// reader as a person following the turn.
+    /// </summary>
+    public static string PluginEvents(string turnId, long after = 0) => Events(turnId, after) + "&reader=plugin";
 
     /// <summary><c>DELETE</c>: cancels a turn.</summary>
     public static string Turn(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}";

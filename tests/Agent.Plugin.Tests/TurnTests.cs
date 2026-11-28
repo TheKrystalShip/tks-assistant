@@ -411,4 +411,31 @@ public class TurnTests
     private static Task<BrowserSse> Reattach(HttpClient browser, string turnId, long after) =>
         BrowserSse.OpenAsync(
             browser, new HttpRequestMessage(HttpMethod.Get, $"/assistant/turns/{turnId}/events?after={after}"));
+
+    [Fact]
+    public async Task A_caller_waiting_for_a_buffered_reply_that_goes_away_leaves_the_turn_running_to_its_end()
+    {
+        await using var fx = await new PluginFixture().StartAsync();
+        using var browser = fx.Browser();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fx.Scheduler.Enqueue(Steps.SayAfter(release.Task, "Done after you left."));
+
+        using (var leaving = new CancellationTokenSource())
+        {
+            var waiting = browser.PostAsync(
+                "/assistant/turn",
+                new StringContent("""{"prompt":"go","conversationId":"c1","messageId":"m-b"}""", Encoding.UTF8, "application/json"),
+                leaving.Token);
+            await fx.Scheduler.WaitForRequestsAsync(1);
+            await leaving.CancelAsync();
+            await FluentActions.Awaiting(() => waiting).Should().ThrowAsync<OperationCanceledException>();
+        }
+
+        release.SetResult();
+        await Eventually.Holds(async () =>
+        {
+            var history = await browser.GetStringAsync("/assistant/conversations/c1");
+            return history.Contains("Done after you left.", StringComparison.Ordinal);
+        }, "the reply lands in the conversation");
+    }
 }

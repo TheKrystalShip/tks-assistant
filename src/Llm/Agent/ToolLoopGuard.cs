@@ -75,7 +75,7 @@ internal static class ToolKinds
 /// the turn.
 /// </para>
 /// <para>
-/// Hard stops are off for a turn a person is attending, as in Hermes; warnings never stop a call.
+/// Hard stops are off for a turn a person follows, as for one a person attends in Hermes; warnings never stop a call.
 /// </para>
 /// </remarks>
 internal sealed class ToolLoopGuard
@@ -88,6 +88,7 @@ internal sealed class ToolLoopGuard
 
     private readonly ToolLoopOptions _options;
     private readonly Func<string, ToolTraits> _traits;
+    private readonly Func<bool>? _hardStopWhen;
 
     private readonly Dictionary<string, int> _exactFailures = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _sameToolFailures = new(StringComparer.Ordinal);
@@ -100,11 +101,17 @@ internal sealed class ToolLoopGuard
     private string _streakFirstCallId = "";
     private readonly LinkedList<(string Signature, string Hash, bool Repeatable)> _history = new();
 
-    public ToolLoopGuard(ToolLoopOptions options, Func<string, ToolTraits> traits)
+    /// <param name="options">The thresholds, and whether hard stops are on throughout.</param>
+    /// <param name="traits">What each tool is: its class, and whether it repeats or tolerates failure.</param>
+    /// <param name="hardStopWhen">Asked at each decision whether hard stops apply now, beside the options' own switch.</param>
+    public ToolLoopGuard(ToolLoopOptions options, Func<string, ToolTraits> traits, Func<bool>? hardStopWhen = null)
     {
         _options = options;
         _traits = traits;
+        _hardStopWhen = hardStopWhen;
     }
+
+    private bool HardStop => _options.HardStop || _hardStopWhen?.Invoke() == true;
 
     /// <summary>The decision that ends the turn, once one was made.</summary>
     public LoopDecision? Halt { get; private set; }
@@ -113,7 +120,7 @@ internal sealed class ToolLoopGuard
     public LoopDecision BeforeCall(LlmToolCall call)
     {
         var tool = call.Name.Name;
-        if (!_options.HardStop)
+        if (!HardStop)
             return LoopDecision.Allow(tool);
 
         var signature = Signature(call);
@@ -149,7 +156,7 @@ internal sealed class ToolLoopGuard
             var same = _sameToolFailures[tool] = _sameToolFailures.GetValueOrDefault(tool) + 1;
             _noProgress.Remove(signature);
 
-            if (_options.HardStop && !traits.FailureTolerant && same >= _options.SameToolFailureHaltAfter)
+            if (HardStop && !traits.FailureTolerant && same >= _options.SameToolFailureHaltAfter)
                 return Decide(LoopAction.Halt, "same_tool_failure_halt", tool, same,
                     $"Stopped {tool}: it failed {same} times this turn. "
                     + "Stop retrying the same failing tool path and choose a different approach.");
@@ -228,7 +235,7 @@ internal sealed class ToolLoopGuard
             notice = $"[note: this is the {Ordinal(_streakCount)} consecutive identical call to {tool} with identical "
                      + "arguments returning the same result. Do not repeat it — change arguments, use a different "
                      + "tool, or proceed with what you have.]";
-            if (_options.HardStop && _streakCount >= _options.NoProgressBlockAfter && Halt is null)
+            if (HardStop && _streakCount >= _options.NoProgressBlockAfter && Halt is null)
                 Decide(LoopAction.Halt, "identical_call_streak_halt", tool, _streakCount,
                     $"Stopped {tool}: the same call with identical arguments returned the same result "
                     + $"{_streakCount} times in a row. Stop repeating it unchanged; use the result already provided "
@@ -244,7 +251,7 @@ internal sealed class ToolLoopGuard
             notice = $"[note: the last {cycle.Laps} rounds repeated the same cycle of {cycle.Period} tool calls "
                      + $"(ending with {tool}) with identical arguments and identical results. Do not repeat the batch — "
                      + "change arguments, use a different tool, or proceed with what you have.]";
-            if (_options.HardStop && cycle.Laps >= _options.NoProgressBlockAfter && Halt is null)
+            if (HardStop && cycle.Laps >= _options.NoProgressBlockAfter && Halt is null)
                 Decide(LoopAction.Halt, "identical_cycle_halt", tool, cycle.Laps,
                     $"Stopped {tool}: the same repeating cycle of tool calls (period {cycle.Period}) with identical "
                     + $"arguments and identical results has run {cycle.Laps} times. Repeating the batch unchanged is "

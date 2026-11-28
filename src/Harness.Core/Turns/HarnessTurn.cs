@@ -66,8 +66,11 @@ internal enum CallOutcome
 /// </summary>
 internal interface IFrameLog
 {
-    /// <summary>Registers a reader; disposing it detaches.</summary>
-    IDisposable Attach();
+    /// <summary>
+    /// Registers a reader; disposing it detaches. A person's surface follows the log; the plugin reading a turn to
+    /// run its tools does not (<paramref name="surface"/> false).
+    /// </summary>
+    IDisposable Attach(bool surface = true);
 
     /// <summary>The frames after <paramref name="after"/>, with a gap when some were dropped.</summary>
     LogRead Read(long after);
@@ -147,8 +150,9 @@ internal enum ReplyOutcome
 /// nothing.
 /// </para>
 /// <para>
-/// <b>Listeners keep the turn alive.</b> A running turn with none is cancelled once the disconnect
-/// grace passes; attaching again within it keeps the turn.
+/// <b>A turn outlives its readers.</b> It runs to its end whoever reads it, and only a stop ends it early: its
+/// person's, or the harness shutting down. Whether a person follows it, through a surface reading the turn or their
+/// event stream, decides what exists only for a reader (speech) and whether the loop guard's hard stops apply.
 /// </para>
 /// </remarks>
 internal sealed class HarnessTurn : IFrameLog, IDisposable
@@ -166,8 +170,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private bool _finished;
     private bool _terminal;
     private int _listeners;
+    private int _surfaces;
     private long _audioBytes;
-    private CancellationTokenSource? _grace;
 
     public HarnessTurn(string id, string plugin, TurnRequest request, RegisteredProfile profile, HarnessOptions options, ILogger logger)
     {
@@ -209,7 +213,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>The files the message carries, claimed for its conversation when it was admitted, in the order attached.</summary>
     public IReadOnlyList<StoredAttachment> Attachments { get; init; } = [];
 
-    /// <summary>Cancelled when the turn is to stop: asked for, or abandoned by every listener.</summary>
+    /// <summary>Cancelled when the turn is to stop: its person asked, or the harness is shutting down.</summary>
     public CancellationToken Token => _cts.Token;
 
     public bool CancelRequested => _cts.IsCancellationRequested;
@@ -228,6 +232,24 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     public int Listeners
     {
         get { lock (_gate) return _listeners; }
+    }
+
+    /// <summary>Whether the person's event stream has a reader; set by the manager, never by default.</summary>
+    public Func<bool> PersonFollows { get; init; } = static () => false;
+
+    /// <summary>
+    /// Whether a person follows the turn now: a surface reads its log, or one of theirs reads their event stream. The
+    /// plugin reading the turn to run its tools is not a person following it.
+    /// </summary>
+    public bool Followed
+    {
+        get
+        {
+            lock (_gate)
+                if (_surfaces > 0)
+                    return true;
+            return PersonFollows();
+        }
     }
 
     /// <summary>
@@ -300,97 +322,49 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
     // ---- listeners ----------------------------------------------------------------------------
 
-    /// <summary>Registers a listener and holds the turn open for as long as it is not disposed.</summary>
-    public IDisposable Attach()
+    /// <summary>Registers a listener until it is disposed; a surface's counts as a person following the turn.</summary>
+    public IDisposable Attach(bool surface = true)
     {
         lock (_gate)
         {
             _listeners++;
-            DisarmGrace();
+            if (surface)
+                _surfaces++;
         }
 
-        return new Listener(this);
+        return new Listener(this, surface);
     }
 
-    /// <summary>Starts the clock on a turn nobody has attached to yet.</summary>
-    public void Start()
-    {
-        lock (_gate)
-        {
-            if (_listeners == 0 && !_finished)
-                ArmGrace();
-        }
-    }
-
-    private void Detach()
+    private void Detach(bool surface)
     {
         lock (_gate)
         {
             _listeners--;
-            if (_listeners == 0 && !_finished)
-                ArmGrace();
+            if (surface)
+                _surfaces--;
         }
     }
 
-    // Called under the lock.
-    private void ArmGrace()
-    {
-        DisarmGrace();
-        var grace = new CancellationTokenSource();
-        _grace = grace;
-        _ = ExpireGraceAsync(grace);
-    }
-
-    // Called under the lock.
-    private void DisarmGrace()
-    {
-        var grace = _grace;
-        _grace = null;
-        grace?.Cancel();
-    }
-
-    private async Task ExpireGraceAsync(CancellationTokenSource grace)
-    {
-        try
-        {
-            await Task.Delay(_options.DisconnectGrace, grace.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        lock (_gate)
-        {
-            if (!ReferenceEquals(_grace, grace) || _listeners > 0 || _finished)
-                return;
-            _grace = null;
-        }
-
-        _logger.LogInformation("Turn {Turn} of {Plugin} has had no listener for {Grace}; cancelling it", Id, Plugin, _options.DisconnectGrace);
-        CancelAbandoned();
-    }
-
-    private sealed class Listener(HarnessTurn turn) : IDisposable
+    private sealed class Listener(HarnessTurn turn, bool surface) : IDisposable
     {
         private int _disposed;
 
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
-                turn.Detach();
+                turn.Detach(surface);
         }
     }
 
     // ---- ending -------------------------------------------------------------------------------
 
     /// <summary>
-    /// Whether the turn was stopped because nobody is listening or the harness is shutting down, not because
-    /// its person asked. An abandoned turn that wrote steps stays unfinished (it can be resumed).
+    /// Whether the turn was stopped because the harness is shutting down, not because its person asked. An abandoned
+    /// turn that wrote steps stays unfinished (it can be resumed).
     /// </summary>
     public volatile bool Abandoned;
 
-    /// <summary>Stops the turn because nobody listens to it any more, or the harness is stopping.</summary>
+    /// <summary>Stops the turn because the harness is stopping.</summary>
     public void CancelAbandoned()
     {
         // A person's cancel that came first stands.
@@ -420,7 +394,6 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             if (_finished)
                 return;
             _finished = true;
-            DisarmGrace();
             waiting = [.. _calls.Values.Where(c => c.State == CallState.Pending)];
             foreach (var call in waiting)
                 call.State = CallState.Cancelled;
@@ -433,12 +406,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             call.Result.TrySetCanceled();
     }
 
-    public void Dispose()
-    {
-        lock (_gate)
-            DisarmGrace();
-        _cts.Dispose();
-    }
+    public void Dispose() => _cts.Dispose();
 
     // ---- tool calls ---------------------------------------------------------------------------
 

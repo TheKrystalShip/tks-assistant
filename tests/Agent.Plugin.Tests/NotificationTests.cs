@@ -99,6 +99,50 @@ public class NotificationTests
     }
 
     [Fact]
+    public async Task A_turn_that_ends_after_its_person_left_tells_them_what_it_answered()
+    {
+        await using var fx = await new PluginFixture(services: WithPush(new RecordingPushService())).StartAsync();
+        using var browser = fx.Browser();
+        var (turnId, requestId) = await AskAndLeaveAsync(fx, browser);
+        await WhenGoneAsync(fx);
+
+        (await AllowInChatAsync(browser, turnId, requestId)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var row = await RowAsync(browser, "Done while you were away");
+        row.GetProperty("kind").GetString().Should().Be("finished");
+        row.GetProperty("text").GetString().Should().Be("Your notebook is clear.");
+        row.GetProperty("data").GetProperty("conversationId").GetString().Should().Be("c1");
+    }
+
+    [Fact]
+    public async Task A_turn_that_ends_while_its_person_watches_tells_nothing()
+    {
+        // The clock stands still, so a person whose stream closed with the reply is still within the presence grace.
+        var clock = new ManualClock();
+        await using var fx = await new PluginFixture(services: services =>
+        {
+            WithPush(new RecordingPushService())(services);
+            services.AddSingleton<TimeProvider>(clock);
+            services.Configure<AssistantPluginOptions>(o => o.Push.PresenceGraceSeconds = 20);
+        }).StartAsync();
+        using var browser = fx.Browser();
+        fx.Scheduler.Enqueue(Steps.Say("Hello."));
+
+        string turnId;
+        await using (var stream = await fx.TurnAsync(browser, "hi"))
+        {
+            var frames = await stream.ReadToEndAsync();
+            frames.Last().Event.Should().Be("turn.final");
+            turnId = frames.First().Str("turnId")!;
+        }
+
+        await fx.PluginServices.GetRequiredService<PluginTurns>().Find(turnId, "u1")!.Completion;
+
+        JsonDocument.Parse(await browser.GetStringAsync("/assistant/notifications")).RootElement
+            .GetProperty("items").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_person_watching_has_nothing_recorded_until_they_walk_away()
     {
         await using var fx = await new PluginFixture(services: WithPush(new RecordingPushService())).StartAsync();

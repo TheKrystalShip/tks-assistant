@@ -300,7 +300,8 @@ internal sealed class AssistantRelay(
             return;
         }
 
-        // A caller that cannot stream is the only one watching: if it goes away the turn has no reader.
+        // A caller that cannot stream waits for the reply; if it goes away the turn runs on, and its reply lands in
+        // the conversation.
         using var present = presence.Enter(person.Subject);
         try
         {
@@ -308,7 +309,6 @@ internal sealed class AssistantRelay(
         }
         catch (OperationCanceledException)
         {
-            await turns.CancelAsync(turn);
             return;
         }
 

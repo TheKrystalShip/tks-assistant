@@ -62,12 +62,6 @@ public sealed class HarnessOptions
     /// </summary>
     public long AudioRetentionBytes { get; set; } = 32L * 1024 * 1024;
 
-    /// <summary>
-    /// How long a running turn with nobody attached to its stream is kept before it is cancelled. A
-    /// reattach within it keeps the turn alive.
-    /// </summary>
-    public TimeSpan DisconnectGrace { get; set; } = TimeSpan.FromSeconds(30);
-
     /// <summary>What a message may carry, and how long an upload no turn named is kept.</summary>
     public Attachments.AttachmentOptions Attachments { get; set; } = new();
 

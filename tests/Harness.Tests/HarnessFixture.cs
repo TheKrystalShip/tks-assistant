@@ -94,7 +94,6 @@ internal sealed class HarnessFixture : IAsyncDisposable
             ["Harness:PluginKeysPath"] = KeysPath,
             ["Harness:PromptsDirectory"] = PromptsDirectory,
             ["Harness:BackendCheckInterval"] = "00:00:00",
-            ["Harness:DisconnectGrace"] = "00:00:20",
             ["Harness:Heartbeat"] = "00:00:20",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = model,
@@ -178,7 +177,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
         string prompt = "hello",
         string conversation = "c1",
         string? key = KgsmKey,
-        Action<TurnRequest>? shape = null)
+        Action<TurnRequest>? shape = null,
+        bool asPlugin = false)
     {
         var request = new TurnRequest
         {
@@ -191,7 +191,7 @@ internal sealed class HarnessFixture : IAsyncDisposable
         shape?.Invoke(request);
         return SseStream.OpenAsync(
             Client(key),
-            new HttpRequestMessage(HttpMethod.Post, HarnessRoutes.Turns)
+            new HttpRequestMessage(HttpMethod.Post, asPlugin ? HarnessRoutes.TurnsForPlugin : HarnessRoutes.Turns)
             {
                 Content = JsonContent.Create(request, AgentContractsJsonContext.Default.TurnRequest),
             });
@@ -222,6 +222,13 @@ internal sealed class HarnessFixture : IAsyncDisposable
         using var client = Client(key);
         return (await client.GetFromJsonAsync(HarnessRoutes.Pending(turnId), AgentContractsJsonContext.Default.PendingToolCalls))!;
     }
+
+    /// <summary>
+    /// Stops a running turn as a harness shutting down stops it, the one way a turn is given up without its person
+    /// stopping it: a turn that wrote steps stays unfinished.
+    /// </summary>
+    public void Abandon(string turnId, string plugin = "kgsm") =>
+        Services.GetRequiredService<TheKrystalShip.Harness.LocalHarness>().Find(plugin, turnId)!.CancelAbandoned();
 
     public async ValueTask DisposeAsync()
     {

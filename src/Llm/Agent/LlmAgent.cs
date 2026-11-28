@@ -193,7 +193,7 @@ public class LlmAgent : ILlmAgent
                 NoProgressWarnAfter = loopOptions.NoProgressWarnAfter,
                 NoProgressBlockAfter = loopOptions.NoProgressBlockAfter,
             };
-        var guard = new ToolLoopGuard(loopOptions, name => ToolTraits.Of(tools.FirstOrDefault(t => t.Name == name)));
+        var guard = new ToolLoopGuard(loopOptions, name => ToolTraits.Of(tools.FirstOrDefault(t => t.Name == name)), turn.HardStopWhen);
         // A call is named tc_N, N counting on from the calls the conversation already replays, so one id names
         // one call in what the model reads.
         foreach (var message in working)
@@ -634,7 +634,7 @@ public class LlmAgent : ILlmAgent
             // and a stopped turn holding nothing would make them describe two different things.
             if (!recorded && log.Opened && cancellationToken.IsCancellationRequested && turn.Abandoned?.Invoke() == true)
             {
-                // Nobody is waiting for the turn and it wrote steps: it stays unfinished, so the conversation
+                // The host is stopping and the turn wrote steps: it stays unfinished, so the conversation
                 // can go on from them wherever it is continued.
                 _logger.LogInformation(
                     "Conversation {Conversation} abandoned its turn after {Rounds} step(s); the turn stays unfinished",

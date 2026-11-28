@@ -167,8 +167,8 @@ public sealed record AgentTurn
     public string? MessageId { get; init; }
 
     /// <summary>
-    /// Whether the host has abandoned the turn rather than ended it (nobody is listening any more, or the host is
-    /// shutting down), asked when the turn is cancelled. A turn abandoned after it wrote steps ends with no record,
+    /// Whether the host has abandoned the turn rather than ended it (the host is shutting down), asked when the turn
+    /// is cancelled. A turn abandoned after it wrote steps ends with no record,
     /// so it stays unfinished and can be resumed; one the person cancelled ends as cancelled. Null is never abandoned.
     /// </summary>
     public Func<bool>? Abandoned { get; init; }
@@ -234,6 +234,12 @@ public sealed record AgentTurn
 
     /// <summary>Whether the loop guard may refuse calls and end the turn; null takes the configured default.</summary>
     public bool? HardStop { get; init; }
+
+    /// <summary>
+    /// Asked at each of the loop guard's decisions whether hard stops apply now, beside <see cref="HardStop"/>: a host
+    /// turns them on while nobody follows the turn. Null asks nothing.
+    /// </summary>
+    public Func<bool>? HardStopWhen { get; init; }
 
     /// <summary>
     /// Names the prompt this turn runs: every turn with the same system prompt and tool catalog passes

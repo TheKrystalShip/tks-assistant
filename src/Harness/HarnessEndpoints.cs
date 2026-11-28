@@ -146,7 +146,9 @@ internal static class HarnessEndpoints
         if (admitted.Refusal is { } refusal)
             return Refusal(refusal);
 
-        await TurnStream.WriteAsync(http, admitted.Value!, after: 0, options.Value.Heartbeat);
+        // `reader=plugin` is the plugin reading the turn to run its tools; any other reader is a person's surface.
+        var surface = http.Request.Query["reader"].ToString() != "plugin";
+        await TurnStream.WriteAsync(http, admitted.Value!, after: 0, options.Value.Heartbeat, surface);
         return Results.Empty;
     }
 
@@ -165,7 +167,9 @@ internal static class HarnessEndpoints
             named = http.Request.Headers["Last-Event-ID"].ToString();
         var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
 
-        await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat);
+        // `reader=plugin` is the plugin reading the turn again to run its tools; any other reader is a surface it relays.
+        var surface = http.Request.Query["reader"].ToString() != "plugin";
+        await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat, surface);
         return Results.Empty;
     }
 

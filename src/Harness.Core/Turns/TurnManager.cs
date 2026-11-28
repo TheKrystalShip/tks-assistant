@@ -199,8 +199,10 @@ internal sealed class TurnManager : IDisposable
             }
 
             lane.Count++;
+            var subject = request.Person.Subject;
             turn = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger)
             {
+                PersonFollows = () => _events.Followed(plugin, subject),
                 Attachments = attachments ?? [],
                 QueuedBehind = lane.Order.Count > 0 ? lane.Order[^1] : null,
                 Ahead = lane.Order.Count,
@@ -222,7 +224,6 @@ internal sealed class TurnManager : IDisposable
             StartedAt = turn.StartedAt,
             QueuedBehind = turn.QueuedBehind,
         });
-        turn.Start();
         _ = Task.Run(() => RunAsync(turn, lane));
         return new Admission(turn, true, false);
     }
@@ -565,6 +566,8 @@ internal sealed class TurnManager : IDisposable
             OpeningCalls = opening,
             Resume = resumed,
             Abandoned = () => turn.Abandoned,
+            // Hermes's hard stops end a turn that runs away; a person following it stops it themselves.
+            HardStopWhen = () => !turn.Followed,
             Steps = registered.Profile.Steps,
             BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
             Verify = registered.Profile.Verifies == true ? plugin.VerifyAsync : null,
@@ -594,7 +597,8 @@ internal sealed class TurnManager : IDisposable
 
             // Before the frame is published, so the sentence is on its way to the speech daemon while the
             // words are on their way to the reader.
-            if (spoken is not null && frame is TextDeltaFrame spokenText)
+            // Speech is made only for someone to hear it: a reply nobody follows is not read aloud.
+            if (spoken is not null && frame is TextDeltaFrame spokenText && turn.Followed)
                 spoken.Take(spokenText.Text);
             else if (spoken is not null && frame is TextResetFrame)
                 spoken.Discard();

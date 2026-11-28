@@ -35,6 +35,13 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
         Prune();
     }
 
+    /// <summary>Whether a surface of the person reads their log now.</summary>
+    public bool Followed(string plugin, string subject)
+    {
+        lock (_gate)
+            return _logs.TryGetValue((plugin, subject), out var log) && log.Followed;
+    }
+
     /// <summary>The person's log, made on first use.</summary>
     public IFrameLog Follow(string plugin, string subject) => Open(plugin, subject);
 
@@ -109,7 +116,12 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
             }
         }
 
-        public IDisposable Attach()
+        public bool Followed
+        {
+            get { lock (_gate) return _readers > 0; }
+        }
+
+        public IDisposable Attach(bool surface = true)
         {
             lock (_gate)
             {

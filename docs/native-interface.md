@@ -77,8 +77,8 @@ request could not be read.
 
 **The sync calls** carry the entries one harness holds after a cursor and write the ones another lacks: the install's harness is the phone's side of the exchange, the server's the other, and `subject` is each side's own person for it (the install's fixed person here, the signed-in person's tks-auth subject on the server). `after` is a row id of the install's database and a caller keeps, per server, the last `next` it has written to the server.
 
-**A reader is a listener.** While a turn has a reader open it counts as followed, as it counts an open stream,
-and a turn left with none is cancelled once the disconnect grace passes. `turns.next` answers every frame after
+**A reader is the person following.** While a turn has a reader open it counts as followed, as it counts an open
+stream; a turn runs to its end whether or not it has one. `turns.next` answers every frame after
 the last one read, waiting up to `waitMs` when there is none yet; each frame is its event name (its `type`), its
 position and its JSON, exactly as the stream would send it. `finished` says the turn has ended and nothing more
 will come. A gap in the log (frames dropped past its bound) comes first as a `log.gap` frame.

@@ -7,7 +7,7 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
-/// A turn whose listener went away after it called a tool stays unfinished. A request that resumes it continues
+/// A turn the harness gave up after it called a tool, as it does when it shuts down, stays unfinished. A request that resumes it continues
 /// from its steps, a message ends it as interrupted, and a restart of the harness leaves the same state.
 /// </summary>
 public class ResumeTests
@@ -15,18 +15,16 @@ public class ResumeTests
     private const string Una = "user-1";
     private const string Call = """{"name":"terraria-1"}""";
 
-    private static readonly IReadOnlyDictionary<string, string?> QuickGrace =
-        new Dictionary<string, string?> { ["Harness:DisconnectGrace"] = "00:00:00.3" };
-
     /// <summary>
-    /// Opens a turn that calls a tool, then goes away before the tool answers; returns once the harness has given
-    /// up the turn, so the conversation holds a turn with its call and no end.
+    /// Opens a turn that calls a tool, and stops it as a harness shutting down does before the tool answers; returns once
+    /// the harness has given up the turn, so the conversation holds a turn with its call and no end.
     /// </summary>
     private static async Task CutAtTheCallAsync(HarnessFixture fx, string hash, string conversation = "c1")
     {
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
         var stream = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "how is terraria", conversation: conversation);
-        await stream.UntilAsync(FrameTypes.ToolCalled);
+        var (_, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        fx.Abandon(before.First().Str("turnId")!);
         await stream.DisposeAsync();
 
         using var client = fx.Client();
@@ -51,7 +49,7 @@ public class ResumeTests
     [Fact]
     public async Task A_turn_abandoned_after_its_call_is_in_the_history_as_unfinished_with_its_prompt_and_no_reply()
     {
-        await using var fx = new HarnessFixture(QuickGrace);
+        await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await CutAtTheCallAsync(fx, hash);
@@ -67,7 +65,7 @@ public class ResumeTests
     [Fact]
     public async Task A_resume_continues_the_turn_without_running_its_call_again_and_tells_the_model_it_was_cut_off()
     {
-        await using var fx = new HarnessFixture(QuickGrace);
+        await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await CutAtTheCallAsync(fx, hash);
         fx.Scheduler.Enqueue(Steps.Say("I do not know whether it ran."));
@@ -146,7 +144,7 @@ public class ResumeTests
     [Fact]
     public async Task A_message_on_an_unfinished_conversation_ends_the_turn_as_interrupted_and_the_model_reads_its_steps()
     {
-        await using var fx = new HarnessFixture(QuickGrace);
+        await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await CutAtTheCallAsync(fx, hash);
         fx.Scheduler.Enqueue(Steps.Say("Yes."));
@@ -167,7 +165,7 @@ public class ResumeTests
     public async Task A_harness_restarted_in_the_middle_of_a_turn_leaves_the_turn_unfinished_and_resumable()
     {
         var database = Path.Combine(Path.GetTempPath(), "harness-restart-" + Guid.NewGuid().ToString("N") + ".db");
-        var settings = new Dictionary<string, string?>(QuickGrace) { ["Conversation:DatabasePath"] = database };
+        var settings = new Dictionary<string, string?> { ["Conversation:DatabasePath"] = database };
         try
         {
             await using (var before = new HarnessFixture(settings))
@@ -192,7 +190,7 @@ public class ResumeTests
     [Fact]
     public async Task A_resumed_turn_keeps_the_message_id_of_the_request_that_started_it()
     {
-        await using var fx = new HarnessFixture(QuickGrace);
+        await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await CutAtTheCallAsync(fx, hash);
         (await HistoryAsync(fx)).Entries.Should().ContainSingle().Which.Turn!.MessageId.Should().Be("m1");

@@ -98,13 +98,15 @@ internal sealed class PluginTurns
     private readonly PluginAsks _asks;
     private readonly AskNotifier _askNotifier;
     private readonly ITurnRules _rules;
+    private readonly TurnEndNotifier _ended;
 
     public PluginTurns(
         HarnessClient harness, PluginRegistration registration, IEnumerable<IPluginTool> tools,
         IOptions<AssistantPluginOptions> options, ConfirmationBook confirmations, TimeProvider clock,
         ILogger<PluginTurns> logger, IEnumerable<CardContext> cardContexts, IEnumerable<ITurnVerifier> verifiers,
-        PluginAsks asks, AskNotifier askNotifier, ITurnRules rules)
+        PluginAsks asks, AskNotifier askNotifier, ITurnRules rules, TurnEndNotifier ended)
     {
+        _ended = ended;
         _asks = asks;
         _askNotifier = askNotifier;
         _rules = rules;
@@ -161,6 +163,7 @@ internal sealed class PluginTurns
             TimeZone = start.TimeZone,
         };
 
+        var opened = false;
         try
         {
             // A profile the person registered is theirs to keep registered: a harness that no longer holds it
@@ -182,15 +185,20 @@ internal sealed class PluginTurns
                     cancellationToken);
             }
 
+            opened = true;
             _ = Task.Run(() => PumpAsync(turn, stream), CancellationToken.None);
             await turn.Admitted.Task.WaitAsync(cancellationToken);
             return turn;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            turn.Admitted.TrySetCanceled(cancellationToken);
-            await CancelAsync(turn);
-            Forget(turn);
+            // A caller that goes away leaves an opened turn running: it belongs to its conversation, not the caller.
+            if (!opened)
+            {
+                turn.Admitted.TrySetCanceled(cancellationToken);
+                Forget(turn);
+            }
+
             throw;
         }
         catch (Exception ex)
@@ -287,7 +295,7 @@ internal sealed class PluginTurns
                 try
                 {
                     await Task.Delay(_options.ReattachDelay * Math.Pow(2, attempts - 1), turn.Lifetime.Token);
-                    stream = await _harness.ReattachAsync(turn.TurnId, cursor, turn.Lifetime.Token);
+                    stream = await _harness.ReattachForToolsAsync(turn.TurnId, cursor, turn.Lifetime.Token);
                 }
                 catch (OperationCanceledException) when (turn.Lifetime.IsCancellationRequested)
                 {
@@ -312,6 +320,8 @@ internal sealed class PluginTurns
                 pending = [.. running];
             await Task.WhenAll(pending);
             await stream.DisposeAsync();
+            // Told before the turn counts as over, so whoever waits on it finds the notice made.
+            await _ended.EndedAsync(turn);
             turn.End(_clock.GetUtcNow());
         }
     }

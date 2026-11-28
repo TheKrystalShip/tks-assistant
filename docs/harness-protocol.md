@@ -597,8 +597,7 @@ together from its end and its steps and show it as the one turn it was; they are
 written whole.
 
 **An unfinished turn** is a turn with a head and no end. It is what remains when the harness stops in the middle of
-a turn, and when a turn is abandoned after it wrote steps: with no listener left when the disconnect grace passes
-(§7), or when the harness shuts down. A turn the person cancels (`DELETE /turns/{turnId}`) ends as `cancelled`
+a turn, when it shuts down after the turn wrote steps (§7). A turn the person cancels (`DELETE /turns/{turnId}`) ends as `cancelled`
 instead. The history shows an unfinished turn (§9) as an entry whose turn has outcome `unfinished`: its prompt,
 the calls that have a result and no reply; its `recordId` is 0, because it has no record to rate or branch from. A
 call of its last round that has no result is not listed.
@@ -858,7 +857,8 @@ the turn.
   characters or more is replaced in what the model reads by a reference to the first. A call the schema
   rejects, or the profile's limits refuse, counts as a failure; a successful call of a `write` or
   `reversible` tool makes the next retry of every failed call a new experiment.
-- **Hard stops** (`LlmAgent:LoopGuard:HardStop`, off): the guard refuses a call that failed
+- **Hard stops** (`LlmAgent:LoopGuard:HardStop`, off, and on for a turn nobody follows: no surface reads its stream
+  and no surface of its person reads their event stream; the plugin reading it to run its tools is not one): the guard refuses a call that failed
   `ExactFailureBlockAfter` (5) times unchanged or answered the same `NoProgressBlockAfter` (5) times, and
   ends the turn after a round in which it refused one, in which a streak or cycle of identical calls reached
   five, or in which one tool failed `SameToolFailureHaltAfter` (8) times, unless the profile declares it
@@ -913,10 +913,13 @@ never shown it, and `GET /turns/{turnId}/pending` does not list it.
 - A model request the harness gives up on, cancelled, gone silent past `Llm:IdleTimeout` or past its
   timeout, has its connection closed, and the model server stops generating for it, so a slot is never
   kept busy for a turn nobody is waiting on.
-- A turn runs whether or not a stream is attached. When its last listener goes away, the turn is kept
-  for `Harness:DisconnectGrace` (30 s by default); a reattach within it keeps the turn alive for as long
-  as the new stream stays. With no listener when the grace passes, the turn is cancelled; a turn that had written
-  steps then stays unfinished and can be resumed (§5.6).
+- A turn runs to its end whether or not a stream is attached: a reader leaving detaches it and nothing more, and a
+  reader may come back at any point and read the turn from where it left. Only `DELETE /turns/{turnId}` and the
+  harness shutting down stop a turn early; a turn the harness stops after it wrote steps stays unfinished and can be
+  resumed (§5.6).
+- A reader is a person's surface unless it says it is the plugin reading the turn to run its tools: `POST /turns?reader=plugin`
+  and `GET /turns/{turnId}/events?reader=plugin`. While no surface reads the turn and no surface of its person reads
+  their event stream, nobody follows the turn: the loop guard's hard stops apply (§6) and a reply is not read aloud.
 
 ## 8 · Completion
 

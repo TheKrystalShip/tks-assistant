@@ -919,7 +919,7 @@ public sealed record Answer<T>(T? Value, HarnessError? Refusal)
 
 /// <summary>
 /// A reader of one turn's frames, each as its event name, its position and its JSON. While it is open the turn
-/// counts it as a listener, as it counts an open stream.
+/// counts it as a person's surface following it, as it counts an open stream.
 /// </summary>
 public sealed class TurnReader : IDisposable
 {

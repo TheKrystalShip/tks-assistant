@@ -43,14 +43,24 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
     /// </summary>
     public async Task<HarnessFrameStream> OpenTurnAsync(TurnRequest turn, CancellationToken cancellationToken = default)
     {
-        var request = Request(HttpMethod.Post, HarnessRoutes.Turns, JsonContent.Create(turn, Contracts.TurnRequest));
+        var request = Request(HttpMethod.Post, HarnessRoutes.TurnsForPlugin, JsonContent.Create(turn, Contracts.TurnRequest));
         return await OpenStreamAsync(request, cancellationToken);
     }
 
-    /// <summary>Reattaches to a turn's stream, replaying the frames after <paramref name="after"/>.</summary>
+    /// <summary>Reattaches to a turn's stream for a surface the plugin relays, replaying the frames after <paramref name="after"/>.</summary>
     public async Task<HarnessFrameStream> ReattachAsync(string turnId, long after, CancellationToken cancellationToken = default)
     {
         var request = Request(HttpMethod.Get, HarnessRoutes.Events(turnId, after));
+        return await OpenStreamAsync(request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reattaches to a turn's stream for the plugin itself, to run the turn's tools, replaying the frames after
+    /// <paramref name="after"/>; the harness does not count it as a person following the turn.
+    /// </summary>
+    public async Task<HarnessFrameStream> ReattachForToolsAsync(string turnId, long after, CancellationToken cancellationToken = default)
+    {
+        var request = Request(HttpMethod.Get, HarnessRoutes.PluginEvents(turnId, after));
         return await OpenStreamAsync(request, cancellationToken);
     }
 

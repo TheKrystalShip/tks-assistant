@@ -119,6 +119,7 @@ public static class TurnClient
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         authenticate(request);
 
+        string? turnId = null;
         try
         {
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
@@ -133,7 +134,6 @@ public static class TurnClient
             await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             string? name = null;
-            string? turnId = null;
             var data = new StringBuilder();
             var deltas = new StringBuilder();
             while (await reader.ReadLineAsync(limit.Token) is { } line)
@@ -175,9 +175,32 @@ public static class TurnClient
         {
             result.Error = ex.Message;
         }
+        finally
+        {
+            // A turn outlives its reader, so one the suite stops reading (out of time, interrupted, or its stream
+            // broken) is stopped here, and makes no change after the suite has moved on.
+            if (turnId is not null && result.Frames is not [.., { Event: "turn.final" or "turn.error" }])
+                await CancelAsync(http, path, turnId, authenticate);
+        }
 
         result.Seconds = clock.Elapsed.TotalSeconds;
         return result;
+    }
+
+    private static async Task CancelAsync(HttpClient http, string turnPath, string turnId, Action<HttpRequestMessage> authenticate)
+    {
+        var root = turnPath.EndsWith("/turn", StringComparison.Ordinal) ? turnPath[..^"/turn".Length] : turnPath;
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{root}/turns/{Uri.EscapeDataString(turnId)}");
+        authenticate(request);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            using var _ = await http.SendAsync(request, limit.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            // Best effort: the suite reports the turn it could not read either way.
+        }
     }
 
     // The person's answer, on the plugin's route beside the turn's own.

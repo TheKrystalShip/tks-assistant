@@ -327,8 +327,8 @@ Without `Accept: text/event-stream` the answer is one object once the turn ends:
 ```
 
 A turn that fails is `502` with `{ "error": "<message>", "code": "assistant_failed" }`, and one that was
-cancelled is `409` with code `cancelled`. A buffered caller that goes away cancels its turn: nobody is
-left to read it.
+cancelled is `409` with code `cancelled`. A buffered caller that goes away leaves its turn running, and the
+reply lands in the conversation as any other.
 
 ---
 

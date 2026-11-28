@@ -24,15 +24,16 @@ namespace TheKrystalShip.Harness.Turns;
 /// </para>
 /// <para>
 /// The reader is attached to the turn before the headers are written. Leaving detaches it and nothing
-/// more: the turn belongs to the plugin that opened it, and goes on for the disconnect grace.
+/// more: the turn belongs to its conversation and runs to its end. A reader is a person's surface unless it is the
+/// plugin reading the turn to run its tools.
 /// </para>
 /// </remarks>
 internal static class TurnStream
 {
-    public static async Task WriteAsync(HttpContext http, IFrameLog turn, long after, TimeSpan heartbeat)
+    public static async Task WriteAsync(HttpContext http, IFrameLog turn, long after, TimeSpan heartbeat, bool surface = true)
     {
         var ct = http.RequestAborted;
-        using var listener = turn.Attach();
+        using var listener = turn.Attach(surface);
 
         var response = http.Response;
         response.StatusCode = StatusCodes.Status200OK;
@@ -97,7 +98,7 @@ internal static class TurnStream
         }
         catch (OperationCanceledException)
         {
-            // The reader went away. The turn is not ours to end; it stays for the disconnect grace.
+            // The reader went away. The turn is not ours to end; it runs on.
         }
         catch (IOException)
         {

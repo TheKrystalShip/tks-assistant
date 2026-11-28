@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 4.0.0, TheKrystalShip.Harness.Native 2.15.0, TheKrystalShip.Llm 10.9.0, TheKrystalShip.Agent.Contracts 3.9.0, TheKrystalShip.Agent.Plugin 1.1.0, TheKrystalShip.Agent.Plugin.Testing 1.1.0
+
+- **A turn outlives its client.** A turn runs to its end whoever reads its stream; only `DELETE /turns/{turnId}` and the
+  harness shutting down stop it early. `Harness:DisconnectGrace` is deleted: a turn whose readers all left is no
+  longer cancelled, and a reader that comes back reads it from where it left. Breaking for a host that set the
+  option, or relied on a turn ending when its readers left.
+- **The harness tells a person following a turn from the plugin reading it.** `POST /turns?reader=plugin` and
+  `GET /turns/{turnId}/events?reader=plugin` (`HarnessRoutes.TurnsForPlugin`, `HarnessRoutes.PluginEvents`) name the
+  plugin's own reader; any other reader is a surface. A person follows a turn while a surface reads it or one of theirs
+  reads their event stream. While nobody does, the loop guard's hard stops apply (`AgentTurn.HardStopWhen`, asked at
+  each decision) and a reply is not read aloud.
+- **The plugin leaves a turn running when its caller goes away**, whether the caller was waiting for admission or
+  for a buffered reply. Its own reader reattaches with `reader=plugin` (`HarnessClient.ReattachForToolsAsync`).
+- **A turn that ends with every surface of its person closed is told to them**: the plugin records a notification of
+  kind `finished` ("Work done while you were away") with the reply's first line and the conversation id. A turn the
+  person stopped tells nothing.
+- **The suite stops a turn it stops reading** (out of time, interrupted, or its stream broken), so a run cut short
+  changes nothing after it.
+
 ## TheKrystalShip.Agent.Plugin 1.0.0, TheKrystalShip.Agent.Plugin.Testing 1.0.0
 
 - **The plugin package and its test kit are released.** `1.0.0` is the API of `1.0.0-dev.50` and

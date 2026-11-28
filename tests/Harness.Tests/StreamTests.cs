@@ -148,33 +148,26 @@ public class StreamTests
     }
 
     [Fact]
-    public async Task A_turn_without_a_listener_is_cancelled_after_the_grace_unless_one_reattaches()
+    public async Task A_turn_whose_readers_all_left_runs_to_its_end_and_a_reader_back_later_reads_it_whole()
     {
-        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:DisconnectGrace"] = "00:00:00.8" });
+        await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        fx.Scheduler.Enqueue(Steps.Hang(cancelled));
+        fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria-1"}""")));
+        fx.Scheduler.Enqueue(Steps.Say("It is running."));
 
         var live = await fx.OpenTurnAsync(hash);
-        var turnId = await TurnIdOfAsync(live);
-        await fx.Scheduler.WaitForRequestsAsync(1);
+        var (called, before) = await live.UntilAsync(FrameTypes.ToolCalled);
+        var turnId = before.First().Str("turnId")!;
         await live.DisposeAsync();
 
-        // Back within the grace: the turn is kept, and stays kept for as long as the reader stays.
-        await Task.Delay(300);
-        await using (var again = await fx.ReattachAsync(turnId, after: 1))
-        {
-            again.Status.Should().Be(HttpStatusCode.OK);
-            await Task.Delay(1400);
-            cancelled.Task.IsCompleted.Should().BeFalse("a listener is attached");
-        }
+        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "running" }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await using var back = await fx.ReattachAsync(turnId, after: 0);
+        var frames = await back.ReadToEndAsync();
 
-        // Gone for longer than the grace: the turn is cancelled.
-        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await using var after = await fx.ReattachAsync(turnId, after: 0);
-        var frames = await after.ReadToEndAsync();
-        frames.Select(f => f.Type).Should().Equal("turn.admitted", "turn.error");
-        frames.Last().Str("code").Should().Be("cancelled");
+        frames.First().Type.Should().Be("turn.admitted");
+        frames.Last().Type.Should().Be("turn.final");
+        frames.Last().Str("text").Should().Be("It is running.");
     }
 
     [Fact]

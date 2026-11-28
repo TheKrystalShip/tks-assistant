@@ -24,9 +24,6 @@ public class ContinueTests
     private const string Call = """{"name":"terraria-1"}""";
     private const string Second = """{"name":"terraria-2"}""";
 
-    private static readonly IReadOnlyDictionary<string, string?> QuickGrace =
-        new Dictionary<string, string?> { ["Harness:DisconnectGrace"] = "00:00:00.3" };
-
     private static readonly IReadOnlyDictionary<string, string?> OnAPhone =
         new Dictionary<string, string?> { ["Harness:Home"] = Phone };
 
@@ -40,14 +37,17 @@ public class ContinueTests
     private static TurnPerson Person(string subject) => new() { Subject = subject, DisplayName = "P" };
 
     /// <summary>
-    /// Opens a turn that calls a tool and goes away before the tool answers; returns once the harness has given the turn up,
-    /// so the conversation holds a turn with its call and no end.
+    /// Opens a turn that calls a tool and stops it as a harness shutting down does before the tool answers; returns once the
+    /// harness has given the turn up, so the conversation holds a turn with its call and no end.
     /// </summary>
     private static async Task CutAsync(HarnessFixture fx, string hash, string person)
     {
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
         await using (var stream = await fx.OpenTurnAsync(hash, "m1", "how is terraria", "c1", shape: r => r.Person = Person(person)))
-            await stream.UntilAsync(FrameTypes.ToolCalled);
+        {
+            var (_, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+            fx.Abandon(before.First().Str("turnId")!);
+        }
         await WhenNothingRunsAsync(fx, person);
     }
 
@@ -84,7 +84,7 @@ public class ContinueTests
     [Fact]
     public async Task A_continuation_on_another_harness_reads_the_unfinished_turn_and_writes_nothing_into_it()
     {
-        await using var server = new HarnessFixture(QuickGrace);
+        await using var server = new HarnessFixture();
         await using var phone = new HarnessFixture(OnAPhone);
         var serverHash = await server.RegisterAsync(Profiles.Kgsm());
         var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
@@ -118,7 +118,7 @@ public class ContinueTests
     [Fact]
     public async Task A_prompt_on_a_conversation_whose_last_turn_another_harness_left_unfinished_writes_nothing_into_it()
     {
-        await using var server = new HarnessFixture(QuickGrace);
+        await using var server = new HarnessFixture();
         await using var phone = new HarnessFixture(OnAPhone);
         var serverHash = await server.RegisterAsync(Profiles.Kgsm());
         var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
@@ -167,7 +167,7 @@ public class ContinueTests
     [Fact]
     public async Task A_continuation_does_not_run_a_call_that_has_a_result_and_shows_a_cut_call_as_cut()
     {
-        await using var server = new HarnessFixture(QuickGrace);
+        await using var server = new HarnessFixture();
         await using var phone = new HarnessFixture(OnAPhone);
         var serverHash = await server.RegisterAsync(Profiles.Kgsm());
         var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
@@ -180,6 +180,7 @@ public class ContinueTests
             (await server.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "running" }))
                 .StatusCode.Should().Be(HttpStatusCode.NoContent);
             await stream.UntilAsync(FrameTypes.ToolCalled);
+            server.Abandon(before.First().Str("turnId")!);
         }
         await WhenNothingRunsAsync(server, ServerPerson);
         await SyncTests.SyncAsync(server, ServerPerson, phone, PhonePerson);
@@ -257,7 +258,7 @@ public class ContinueTests
     [Fact]
     public async Task A_continuation_carries_the_message_id_of_its_own_request_beside_the_turn_it_picks_up()
     {
-        await using var server = new HarnessFixture(QuickGrace);
+        await using var server = new HarnessFixture();
         await using var phone = new HarnessFixture(OnAPhone);
         var serverHash = await server.RegisterAsync(Profiles.Kgsm());
         var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());

@@ -88,6 +88,8 @@ public class LoopGuardTests
         HardStop = hardStop,
     };
 
+    private static AgentTurn TurnWhen(Func<bool> hardStopWhen) => Turn() with { HardStopWhen = hardStopWhen };
+
     private static async Task<List<AgentEvent>> DrainAsync(IAsyncEnumerable<AgentEvent> events)
     {
         var collected = new List<AgentEvent>();
@@ -156,6 +158,36 @@ public class LoopGuardTests
         var reply = events[^1].Text;
         events[^2].Should().Match<AgentEvent>(e => e.Kind == AgentEventKind.Token && e.Text == reply);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
+    }
+
+    [Fact]
+    public async Task HardStopsTheHostTurnsOnMidTurn_EndTheTurnFromThatDecisionOn()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var rounds = Enumerable.Range(0, 12).Select(i => Call("lookup", $"n{i}")).Append(Text("Gave up.")).ToArray();
+        var script = new Script(rounds);
+        var followed = true;
+        var calls = 0;
+        _tools.When(t => t.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()))
+            .Do(_ => followed = ++calls < 3);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(TurnWhen(() => !followed)));
+
+        await _tools.Received(8).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
+        events[^1].Text.Should().StartWith("I stopped retrying");
+    }
+
+    [Fact]
+    public async Task HardStopsTheHostLeavesOff_EndNothing()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var rounds = Enumerable.Range(0, 12).Select(i => Call("lookup", $"n{i}")).Append(Text("Gave up.")).ToArray();
+        var script = new Script(rounds);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(TurnWhen(() => false)));
+
+        events[^1].Text.Should().Be("Gave up.");
     }
 
     [Fact]

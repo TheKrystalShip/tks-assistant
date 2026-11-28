@@ -85,6 +85,23 @@ public class SpeechTests
     }
 
     [Fact]
+    public async Task A_spoken_turn_nobody_follows_is_not_read_aloud()
+    {
+        var speech = new FakeSpeechBackend();
+        await using var fx = new HarnessFixture(speech: speech);
+        var hash = await fx.RegisterAsync(WithSpeech(voice: "af_sky"));
+        fx.Scheduler.Enqueue(Steps.Say(TwoSentences, pieces: 8));
+
+        // Only the plugin reads the turn, to run its tools: no person follows it.
+        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true, asPlugin: true);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Should().NotContain(f => f.Type == "audio.delta");
+        frames.Last().Str("text").Should().Be(TwoSentences);
+        speech.Said.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task The_final_frame_is_held_until_the_last_sentence_has_been_emitted()
     {
         var speech = new FakeSpeechBackend();

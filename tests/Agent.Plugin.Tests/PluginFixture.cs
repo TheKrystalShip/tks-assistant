@@ -120,7 +120,6 @@ internal sealed class PluginFixture : IAsyncDisposable
             ["Harness:PluginKeysPath"] = keys,
             ["Harness:PromptsDirectory"] = prompts,
             ["Harness:BackendCheckInterval"] = "00:00:00",
-            ["Harness:DisconnectGrace"] = "00:00:20",
             ["Harness:Heartbeat"] = "00:00:20",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = "test-model",

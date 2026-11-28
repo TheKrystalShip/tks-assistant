@@ -36,6 +36,9 @@ internal static class Steps
             null, [.. calls.Select(c => new LlmToolCall(new Tool(c.Tool), ToolArguments.Parse(c.Json)))], false),
             new LlmStreamChunk(null, null, true, usage ?? Usage));
 
+    /// <summary>A reply written once <paramref name="gate"/> completes, so a test acts while the model is still writing.</summary>
+    public static ModelStep SayAfter(Task gate, string text) => (_, ct) => SayAfterAsync(gate, text, ct);
+
     /// <summary>A model that never answers; <paramref name="cancelled"/> is set when the request is cancelled.</summary>
     public static ModelStep Hang(TaskCompletionSource? cancelled = null) => (_, ct) => HangAsync(cancelled, ct);
 
@@ -46,6 +49,14 @@ internal static class Steps
             yield return new LlmStreamChunk(text.Substring(at, Math.Min(size, text.Length - at)), null, false);
         yield return new LlmStreamChunk(null, null, true, usage);
         await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<LlmStreamChunk> SayAfterAsync(
+        Task gate, string text, [EnumeratorCancellation] CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        await foreach (var chunk in SayAsync(text, 1, Usage))
+            yield return chunk;
     }
 
     private static async IAsyncEnumerable<LlmStreamChunk> One(params LlmStreamChunk[] chunks)

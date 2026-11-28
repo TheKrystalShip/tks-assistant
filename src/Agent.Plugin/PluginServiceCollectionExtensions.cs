@@ -162,6 +162,7 @@ public static class PluginServiceCollectionExtensions
         services.TryAddSingleton<ConfirmationService>();
         services.TryAddSingleton<INotificationActionHandler, AskActions>();
         services.TryAddSingleton<AskPushWorker>();
+        services.TryAddSingleton<TurnEndNotifier>();
         services.TryAddSingleton<PluginTurns>();
         services.TryAddSingleton<PluginSpeech>();
         services.TryAddSingleton<AssistantRelay>();
@@ -247,7 +248,7 @@ public static class PluginServiceCollectionExtensions
 
             // A plugin that keeps nothing tells nothing, so it declares no kind and a client offers no
             // notification settings.
-            o.Kinds = string.IsNullOrWhiteSpace(o.StateDirectory) ? [] : [AskNotice.Kind];
+            o.Kinds = string.IsNullOrWhiteSpace(o.StateDirectory) ? [] : [AskNotice.Kind, TurnEndNotice.Kind];
             o.VapidKeysPath = value.Push.VapidKeysPath;
             o.PushSubject = value.Push.Subject;
             o.ActionBaseUrl = string.IsNullOrWhiteSpace(value.PublicBaseUrl) ? null : value.PublicBaseUrl.TrimEnd('/') + "/push/actions";
