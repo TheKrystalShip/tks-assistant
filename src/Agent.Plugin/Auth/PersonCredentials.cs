@@ -22,9 +22,19 @@ internal interface IPersonCredentials
 
     /// <summary>The person to run a call as: <paramref name="person"/>, or the same person with a fresh token.</summary>
     ValueTask<PluginPerson> CurrentAsync(PluginPerson person, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The person <paramref name="subject"/> to act as for work no request of theirs is carrying (a turn read again, a
+    /// turn resumed): with a token renewed from the assistant's session for them; null when the plugin needs one and
+    /// holds none.
+    /// </summary>
+    ValueTask<PluginPerson?> HeldAsync(string subject, string displayName, CancellationToken cancellationToken);
 }
 
-/// <summary>A plugin that holds no credential: every call runs with the token its turn started with.</summary>
+/// <summary>
+/// A plugin whose people carry no token (they are who the plugin says): every call runs as the turn's person, and a
+/// person is acted for by their subject and name alone.
+/// </summary>
 internal sealed class NoPersonCredentials : IPersonCredentials
 {
     public void Started(PluginPerson person)
@@ -32,6 +42,25 @@ internal sealed class NoPersonCredentials : IPersonCredentials
     }
 
     public ValueTask<PluginPerson> CurrentAsync(PluginPerson person, CancellationToken cancellationToken) => ValueTask.FromResult(person);
+
+    public ValueTask<PluginPerson?> HeldAsync(string subject, string displayName, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<PluginPerson?>(new PluginPerson(subject, displayName));
+}
+
+/// <summary>
+/// A plugin that signs people in with the identity provider and names no assistant client: every call runs with the
+/// token its turn started with, and work no request carries cannot act for anyone.
+/// </summary>
+internal sealed class NoHeldCredentials : IPersonCredentials
+{
+    public void Started(PluginPerson person)
+    {
+    }
+
+    public ValueTask<PluginPerson> CurrentAsync(PluginPerson person, CancellationToken cancellationToken) => ValueTask.FromResult(person);
+
+    public ValueTask<PluginPerson?> HeldAsync(string subject, string displayName, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<PluginPerson?>(null);
 }
 
 /// <summary>
@@ -98,20 +127,33 @@ internal sealed class TksAuthCredentials : IPersonCredentials
         if (!Active || person.Principal is not TksPrincipal principal || principal.ExpiresAt - _clock.GetUtcNow() > Margin)
             return person;
 
-        var gate = _gates.GetOrAdd(principal.Subject, _ => new SemaphoreSlim(1, 1));
+        return await RenewAsync(principal.Subject, principal.TimeZone, cancellationToken) is { } renewed
+            ? person with { Principal = renewed }
+            : person;
+    }
+
+    public async ValueTask<PluginPerson?> HeldAsync(string subject, string displayName, CancellationToken cancellationToken) =>
+        Active && await RenewAsync(subject, timeZone: null, cancellationToken) is { } renewed
+            ? new PluginPerson(renewed.Subject, renewed.DisplayName, renewed)
+            : null;
+
+    /// <summary>A token for <paramref name="subject"/> with time left, from the session held for them; null when none is held.</summary>
+    private async Task<TksPrincipal?> RenewAsync(string subject, string? timeZone, CancellationToken cancellationToken)
+    {
+        var gate = _gates.GetOrAdd(subject, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try
         {
             HeldCredential? held;
             lock (_storeGate)
-                held = _held.GetValueOrDefault(principal.Subject);
+                held = _held.GetValueOrDefault(subject);
             if (held is null)
-                return person;
+                return null;
 
             // A call before this one renewed it already.
             if (held.Access is { } access && held.AccessExpiresAt - _clock.GetUtcNow() > Margin
-                && PrincipalOf(access, principal.TimeZone) is { } current)
-                return person with { Principal = current };
+                && PrincipalOf(access, timeZone) is { } current)
+                return current;
 
             (TokenAnswer? answer, string? refused) = await PostAsync(new Dictionary<string, string>
             {
@@ -124,17 +166,17 @@ internal sealed class TksAuthCredentials : IPersonCredentials
                 // turn. Anything else (the provider down, the network) leaves it held for the next call.
                 if (refused == "invalid_grant")
                 {
-                    _logger.LogInformation("The assistant's session for {Subject} has ended; their next turn takes another", principal.Subject);
-                    Forget(principal.Subject);
+                    _logger.LogInformation("The assistant's session for {Subject} has ended; their next turn takes another", subject);
+                    Forget(subject);
                 }
 
-                return person;
+                return null;
             }
 
-            if (PrincipalOf(token, principal.TimeZone) is not { } renewed)
-                return person;
-            Keep(principal.Subject, held with { RefreshToken = rotated, Access = token, AccessExpiresAt = renewed.ExpiresAt });
-            return person with { Principal = renewed };
+            if (PrincipalOf(token, timeZone) is not { } renewed)
+                return null;
+            Keep(subject, held with { RefreshToken = rotated, Access = token, AccessExpiresAt = renewed.ExpiresAt });
+            return renewed;
         }
         finally
         {

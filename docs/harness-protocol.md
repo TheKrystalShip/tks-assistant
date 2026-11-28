@@ -90,6 +90,7 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `POST /turns/{turnId}/tools/{callId}` | answer a tool call; `204` |
 | `POST /turns/{turnId}/tools/{callId}/progress` | report progress on a running call; `204` |
 | `GET /turns/{turnId}/pending` | the calls a turn waits on |
+| `GET /work` | what the plugin is to pick up: its running turns and its unfinished conversations (§7) |
 | `POST /complete` | a completion with no tools |
 | `GET /people/{subject}/conversations` | a person's conversations under the plugin (§9) |
 | `POST /people/{subject}/conversations` | start a conversation |
@@ -920,6 +921,21 @@ never shown it, and `GET /turns/{turnId}/pending` does not list it.
 - A reader is a person's surface unless it says it is the plugin reading the turn to run its tools: `POST /turns?reader=plugin`
   and `GET /turns/{turnId}/events?reader=plugin`. While no surface reads the turn and no surface of its person reads
   their event stream, nobody follows the turn: the loop guard's hard stops apply (§6) and a reply is not read aloud.
+
+### 7.1 · Work a plugin picks up
+
+`GET /work` answers `PluginWork`, every person's, for the plugin the key names:
+
+- `running`: each turn running or waiting, `{ turnId, subject, displayName, conversationId, profileHash }`. A plugin
+  that holds no reader of one (it started after the turn did) reads it again with
+  `GET /turns/{turnId}/events?reader=plugin&after=0` to run its tools; a call already answered is not pending and
+  is not run again.
+- `unfinished`: each conversation whose newest turn is an unfinished one this harness started, nothing runs on it, it
+  is not hidden and its home is this harness, oldest first: `{ subject, displayName?, conversationId, messageId?,
+  startedAt }`. A plugin resumes one with `POST /turns` and `resume: true` (§5.6), as its person.
+
+A plugin reads it when the harness takes a registration of its profile: its first, and each after the harness lost the
+profile, which is a harness that restarted.
 
 ## 8 · Completion
 

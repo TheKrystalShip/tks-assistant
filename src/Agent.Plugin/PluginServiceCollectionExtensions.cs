@@ -171,6 +171,8 @@ public static class PluginServiceCollectionExtensions
         services.TryAddSingleton<ITurnRules, NoTurnRules>();
         AddNotifications(services);
         services.AddHostedService<PluginRegistrationService>();
+        // After registration: each registration the harness takes is a moment to pick up the work it holds.
+        services.AddHostedService<WorkPickup>();
         services.AddHostedService<ProfileTuner>();
         services.AddHostedService(provider => provider.GetRequiredService<AskPushWorker>());
         return new Builder(services, declarations);

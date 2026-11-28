@@ -52,6 +52,12 @@ internal sealed class ActiveTurn(PluginPerson person, string conversationId, (st
     /// <summary>Whether the turn's tools run on the person's surface.</summary>
     public bool ClientTools => ClientProfileHash is not null;
 
+    /// <summary>
+    /// Whether the plugin read the turn again from the harness (after it restarted, say) for a person it holds no
+    /// session for, so its calls cannot act as them and are answered as failures.
+    /// </summary>
+    public bool Unheld { get; init; }
+
     /// <summary>The harness's id for the turn; empty until <c>turn.admitted</c>.</summary>
     public string TurnId { get; set; } = "";
 
@@ -217,6 +223,52 @@ internal sealed class PluginTurns
             Forget(turn);
             throw;
         }
+    }
+
+    /// <summary>Whether this process holds a reader of turn <paramref name="turnId"/>.</summary>
+    public bool Holds(string turnId) => _byId.ContainsKey(turnId);
+
+    /// <summary>
+    /// Reads a running turn of the plugin's again, one this process holds no reader of (it started after the turn did),
+    /// and runs its tools as <paramref name="person"/>. With no person held, the turn's calls are answered as failures
+    /// the model reads, saying the assistant cannot act for them until they come back.
+    /// </summary>
+    public void Adopt(WorkTurn work, PluginPerson? person)
+    {
+        Prune();
+        var key = (work.Subject, "read-again:" + work.TurnId);
+        var turn = new ActiveTurn(person ?? new PluginPerson(work.Subject, work.DisplayName), work.ConversationId, key)
+        {
+            TurnId = work.TurnId,
+            Unheld = person is null,
+        };
+        if (!_byId.TryAdd(work.TurnId, turn))
+        {
+            turn.Lifetime.Dispose();
+            return;
+        }
+
+        _byMessage[key] = turn;
+        turn.Admitted.TrySetResult(work.TurnId);
+        _ = Task.Run(async () =>
+        {
+            HarnessFrameStream stream;
+            try
+            {
+                stream = await _harness.ReattachForToolsAsync(work.TurnId, 0, turn.Lifetime.Token);
+            }
+            catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+            {
+                _logger.LogWarning("Reading turn {Turn} again failed: {Reason}", work.TurnId, ex.Message);
+                Forget(turn);
+                turn.End(_clock.GetUtcNow());
+                return;
+            }
+
+            _logger.LogInformation("Reading turn {Turn} of {Subject} again{Unheld}", work.TurnId, work.Subject,
+                person is null ? ", holding no session to act for them" : "");
+            await PumpAsync(turn, stream);
+        }, CancellationToken.None);
     }
 
     /// <summary>Ends a turn at the harness and cancels the tools it is running. A turn already over is left as it is.</summary>
@@ -393,7 +445,14 @@ internal sealed class PluginTurns
         try
         {
             turn.Person = await _credentials.CurrentAsync(turn.Person, token);
-            if (!_tools.TryGetValue(call.Tool, out var tool))
+            if (turn.Unheld)
+                post = new ToolResultPost
+                {
+                    Text = $"The {call.Tool} call cannot act for {turn.Person.DisplayName}: the assistant holds no sign-in of "
+                        + "theirs. Nothing was done. Tell them it will go on when they write again.",
+                    IsError = true,
+                };
+            else if (!_tools.TryGetValue(call.Tool, out var tool))
             {
                 post = new ToolResultPost { Text = $"The {call.Tool} tool is not available.", IsError = true };
             }

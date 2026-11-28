@@ -93,6 +93,51 @@ public sealed record RunningTurn
     public string? QueuedBehind { get; set; }
 }
 
+/// <summary>A turn of the plugin's that is running or waiting at the harness, which the plugin reads to run its tools.</summary>
+public sealed record WorkTurn
+{
+    public string TurnId { get; set; } = "";
+
+    /// <summary>The person the turn acts for.</summary>
+    public string Subject { get; set; } = "";
+
+    public string DisplayName { get; set; } = "";
+
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>The hash of the profile the turn runs under: the plugin's own, or one a client registered through it.</summary>
+    public string ProfileHash { get; set; } = "";
+}
+
+/// <summary>A conversation whose newest turn this harness started and left unfinished, for the plugin to resume.</summary>
+public sealed record UnfinishedWork
+{
+    /// <summary>The person the conversation belongs to.</summary>
+    public string Subject { get; set; } = "";
+
+    /// <summary>What the person is called, as the turn's head recorded it; absent when it recorded none.</summary>
+    public string? DisplayName { get; set; }
+
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>The message id the unfinished turn was started with; absent when it was started with none.</summary>
+    public string? MessageId { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+}
+
+/// <summary>
+/// The answer to <c>GET /work</c>: what the plugin is to pick up at the harness, every person's. Its turns running or
+/// waiting, which it reads again when it holds no reader of them, and the conversations this harness left unfinished,
+/// which it resumes.
+/// </summary>
+public sealed record PluginWork
+{
+    public IReadOnlyList<WorkTurn> Running { get; set; } = [];
+
+    public IReadOnlyList<UnfinishedWork> Unfinished { get; set; } = [];
+}
+
 /// <summary>The answer to <c>GET /people/{subject}/turns</c>: the person's turns that have not ended, oldest first.</summary>
 public sealed record RunningTurns
 {

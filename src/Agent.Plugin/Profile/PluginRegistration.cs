@@ -112,6 +112,12 @@ public sealed class PluginRegistration
     public string? Hash => _hash;
 
     /// <summary>
+    /// Raised after each registration the harness took: the plugin's first, and each one after the harness lost the
+    /// profile, which is a harness that restarted and holds the plugin's work only in its store.
+    /// </summary>
+    internal event Action? Registered;
+
+    /// <summary>
     /// Fails when the catalog and the tools the plugin can run disagree. A tool in the catalog with no
     /// handler is offered to the model and fails the turn it is called on; a handler no catalog entry
     /// names is a tool the model is never offered.
@@ -160,6 +166,7 @@ public sealed class PluginRegistration
             _hash = hash;
             _personRoutes = PersonRouteTable.Of(registered.PersonRoutes);
             _logger.LogInformation("Registered the profile of {Plugin} as {Hash}", Profile.Id, hash);
+            Registered?.Invoke();
             return hash;
         }
         finally

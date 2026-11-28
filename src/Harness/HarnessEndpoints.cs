@@ -86,6 +86,10 @@ internal static class HarnessEndpoints
             .Produces<PendingToolCalls>()
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapGet(HarnessRoutes.Work, GetWorkAsync)
+            .WithName("work").WithTags("turns")
+            .Produces<PluginWork>();
+
         routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync)
             .WithName("complete").WithTags("completion")
             .Accepts<CompleteRequest>(Json)
@@ -172,6 +176,9 @@ internal static class HarnessEndpoints
         await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat, surface);
         return Results.Empty;
     }
+
+    private static async Task<IResult> GetWorkAsync(HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(await harness.WorkAsync(PluginAuthentication.PluginOf(http), http.RequestAborted), AgentContractsJsonContext.Default.PluginWork);
 
     private static IResult DeleteTurn(string turnId, HttpContext http, [FromServices] LocalHarness harness) =>
         harness.Cancel(PluginAuthentication.PluginOf(http), turnId)

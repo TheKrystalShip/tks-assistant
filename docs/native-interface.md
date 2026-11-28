@@ -64,6 +64,7 @@ request could not be read.
 | `person.read` | `{ plugin, subject }` | `{ person: PersonProfile }` | `GET /people/{subject}/profile` |
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
+| `work` | `{ plugin }` | `{ work: PluginWork }` | `GET /work` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
 | `sync.conversations.pull` | `{ plugin, subject, after, limit? }` | `{ page: ConversationSyncPage }` | `GET /people/{subject}/sync/conversations?after=&limit=` (`docs/harness-protocol.md` §10.2) |

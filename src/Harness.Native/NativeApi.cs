@@ -337,6 +337,11 @@ internal static class NativeCalls
                 var answer = await harness.PushApprovalsAsync(call.Plugin, call.Subject, call.Push, none);
                 return Reply(new SyncWriteReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncWriteReply);
             }
+            case "work":
+            {
+                var call = Read(json, NativeJsonContext.Default.WorkCall);
+                return Reply(new WorkReply(await harness.WorkAsync(call.Plugin, none), null), NativeJsonContext.Default.WorkReply);
+            }
             case "approvals.list":
             {
                 var call = Read(json, NativeJsonContext.Default.ApprovalsCall);

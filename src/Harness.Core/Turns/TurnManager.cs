@@ -147,6 +147,14 @@ internal sealed class TurnManager : IDisposable
         public readonly List<string> Order = [];
     }
 
+    /// <summary>Every turn of <paramref name="plugin"/> that has not ended, oldest first.</summary>
+    public IReadOnlyList<HarnessTurn> OpenTurns(string plugin) =>
+    [
+        .. _byId.Values
+            .Where(t => !t.Finished && string.Equals(t.Plugin, plugin, StringComparison.Ordinal))
+            .OrderBy(t => t.StartedAt),
+    ];
+
     /// <summary>The person's turns of <paramref name="plugin"/> that have not ended, oldest first.</summary>
     public IReadOnlyList<HarnessTurn> OpenTurnsOf(string plugin, string subject) =>
     [

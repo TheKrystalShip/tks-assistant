@@ -188,6 +188,9 @@ internal sealed class TestConversationStore : IConversationStore
         return Task.CompletedTask;
     }
 
+    public Task<IReadOnlyList<UnfinishedConversation>> ListUnfinishedAsync(string plugin, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<UnfinishedConversation>>([]);
+
     public Task<UnfinishedTurn?> GetUnfinishedAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default)
     {

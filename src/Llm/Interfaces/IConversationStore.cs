@@ -140,6 +140,13 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Every conversation of <paramref name="plugin"/> whose newest turn is an unfinished one this harness started, as
+    /// <see cref="GetUnfinishedAsync"/> finds it, on a conversation whose home is this harness and that is not hidden:
+    /// the work a harness that stopped mid-turn left to resume.
+    /// </summary>
+    Task<IReadOnlyList<UnfinishedConversation>> ListUnfinishedAsync(string plugin, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Ends the unfinished turns this store's harness started, except the one whose key is <paramref name="exceptKey"/>,
     /// as <see cref="TurnOutcome.Interrupted"/>, each with an end entry that refers to the steps it wrote. A call that
     /// has no result gets one first, the cut-off answer (<see cref="TheKrystalShip.Llm.Conversation.ConversationOptions.CutCallNote"/>), so the turn

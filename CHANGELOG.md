@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 4.1.0, TheKrystalShip.Harness.Native 2.16.0, TheKrystalShip.Llm 10.10.0, TheKrystalShip.Agent.Contracts 3.10.0, TheKrystalShip.Agent.Plugin 1.3.0
+
+- **A plugin picks up its work at the harness.** `GET /work` (and `work` on the native interface,
+  `LocalHarness.WorkAsync`) answers `PluginWork`: the plugin's turns running or waiting, every person's, each with its
+  person and profile hash, and the conversations whose newest turn this harness left unfinished, with nothing running on
+  them, not hidden and at home here (`IConversationStore.ListUnfinishedAsync`).
+- **The plugin reads it whenever the harness takes its registration**: the first, and each after the harness lost the
+  profile (`PluginRegistration.Registered`). A running turn under its own profile that this process holds no reader of
+  is read again and its tools run as its person (`PluginTurns.Adopt`); one under a client's profile is left to the
+  client. An unfinished conversation is resumed as its person, with the plugin's rules and context. A person is acted
+  for through the session the assistant holds for them (`IPersonCredentials.HeldAsync`); a plugin whose people carry no
+  token acts for them by name. With none held, a turn read again answers its calls as failures saying the assistant
+  cannot act for the person, and an unfinished one waits for them to write. A plugin that relays client profiles resumes
+  nothing.
+
 ## TheKrystalShip.Agent.Plugin 1.2.0
 
 - **The assistant acts for a person after the token their turn started with runs out.** A plugin whose sign-in names

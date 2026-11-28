@@ -191,6 +191,9 @@ public sealed record TurnResult(string TurnKey, string ConversationId, DateTimeO
 /// <param name="Thinking">The reasoning written with the response.</param>
 public sealed record TurnRound(IReadOnlyList<LlmToolCall> Calls, IReadOnlyList<RecordedToolCall> Results, string? Thinking);
 
+/// <summary>A conversation whose newest turn is unfinished and this harness's to resume, named by its store key.</summary>
+public sealed record UnfinishedConversation(string ConversationId, string TurnKey, string? MessageId, string? UserDisplay, DateTimeOffset StartedAt);
+
 /// <summary>
 /// A turn that has steps and no end: its prompt and attachments, the rounds it finished and the one it was in.
 /// </summary>

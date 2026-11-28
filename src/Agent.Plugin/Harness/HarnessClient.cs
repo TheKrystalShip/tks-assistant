@@ -47,6 +47,14 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         return await OpenStreamAsync(request, cancellationToken);
     }
 
+    /// <summary>What the plugin is to pick up at the harness: its running turns, and the conversations left unfinished.</summary>
+    public async Task<PluginWork> WorkAsync(CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Get, HarnessRoutes.Work);
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.PluginWork, cancellationToken);
+    }
+
     /// <summary>Reattaches to a turn's stream for a surface the plugin relays, replaying the frames after <paramref name="after"/>.</summary>
     public async Task<HarnessFrameStream> ReattachAsync(string turnId, long after, CancellationToken cancellationToken = default)
     {

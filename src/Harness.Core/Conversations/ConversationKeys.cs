@@ -23,6 +23,13 @@ internal static class ConversationKeys
     public static string Of(string subject, string conversationId) =>
         ScopeOf(subject) + Separator + conversationId;
 
+    /// <summary>The subject a stored key is scoped to, and the plugin's id within it; null for a key that names none.</summary>
+    public static (string Subject, string ConversationId)? Split(string key)
+    {
+        var at = key.IndexOf(Separator, StringComparison.Ordinal);
+        return at > 0 ? (Uri.UnescapeDataString(key[..at]), key[(at + 1)..]) : null;
+    }
+
     /// <summary>The plugin's id for a stored key of <paramref name="subject"/>; the key itself when it is not one of theirs.</summary>
     public static string IdOf(string subject, string key)
     {

@@ -19,10 +19,10 @@ public class ResumeTests
     /// Opens a turn that calls a tool, and stops it as a harness shutting down does before the tool answers; returns once
     /// the harness has given up the turn, so the conversation holds a turn with its call and no end.
     /// </summary>
-    private static async Task CutAtTheCallAsync(HarnessFixture fx, string hash, string conversation = "c1")
+    private static async Task CutAtTheCallAsync(HarnessFixture fx, string hash, string conversation = "c1", string messageId = "m1")
     {
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
-        var stream = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "how is terraria", conversation: conversation);
+        var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: "how is terraria", conversation: conversation);
         var (_, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
         fx.Abandon(before.First().Str("turnId")!);
         await stream.DisposeAsync();
@@ -200,5 +200,50 @@ public class ResumeTests
             await stream.ReadToEndAsync();
 
         (await HistoryAsync(fx)).Entries.Should().ContainSingle().Which.Turn!.MessageId.Should().Be("m1");
+    }
+
+    private static async Task<PluginWork> WorkAsync(HarnessFixture fx)
+    {
+        using var client = fx.Client();
+        return (await client.GetFromJsonAsync(HarnessRoutes.Work, AgentContractsJsonContext.Default.PluginWork))!;
+    }
+
+    [Fact]
+    public async Task Work_lists_a_running_turn_with_its_person_and_profile_and_an_unfinished_conversation_to_resume()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await CutAtTheCallAsync(fx, hash, conversation: "c-left");
+        fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
+        await using var running = await fx.OpenTurnAsync(hash, messageId: "m-run", conversation: "c-run");
+        await running.UntilAsync(FrameTypes.ToolCalled);
+
+        var work = await WorkAsync(fx);
+
+        var turn = work.Running.Should().ContainSingle().Subject;
+        turn.ConversationId.Should().Be("c-run");
+        turn.Subject.Should().Be(Una);
+        turn.DisplayName.Should().Be("Una");
+        turn.ProfileHash.Should().Be(hash);
+        var left = work.Unfinished.Should().ContainSingle().Subject;
+        left.ConversationId.Should().Be("c-left");
+        left.Subject.Should().Be(Una);
+        left.MessageId.Should().Be("m1");
+    }
+
+    [Fact]
+    public async Task Work_leaves_out_a_conversation_whose_unfinished_turn_was_resumed_or_hidden()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await CutAtTheCallAsync(fx, hash, conversation: "c-a");
+        await CutAtTheCallAsync(fx, hash, conversation: "c-b", messageId: "m-b");
+        fx.Scheduler.Enqueue(Steps.Say("Back."));
+        await using (var resumed = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", conversation: "c-a", shape: r => r.Resume = true))
+            await resumed.ReadToEndAsync();
+        using (var client = fx.Client())
+            (await client.DeleteAsync(HarnessRoutes.Conversation(Una, "c-b"))).IsSuccessStatusCode.Should().BeTrue();
+
+        (await WorkAsync(fx)).Unfinished.Should().BeEmpty();
     }
 }

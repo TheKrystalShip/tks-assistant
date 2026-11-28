@@ -137,7 +137,7 @@ public static class TksAuthPeopleExtensions
                 provider.GetRequiredService<IOptions<TksAuthPeopleOptions>>(),
                 provider.GetService<TimeProvider>() ?? TimeProvider.System,
                 provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TksAuthCredentials>>());
-            return credentials.Active ? credentials : new NoPersonCredentials();
+            return credentials.Active ? credentials : new NoHeldCredentials();
         });
 
         services.RemoveAll<IPluginPeople>();

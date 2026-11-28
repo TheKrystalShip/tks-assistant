@@ -183,6 +183,45 @@ public sealed class LocalHarness
 
     internal HarnessTurn? Find(string plugin, string turnId) => _turns.Find(plugin, turnId);
 
+    /// <summary>
+    /// What <paramref name="plugin"/> is to pick up here: its turns running or waiting, and the conversations this harness
+    /// left with an unfinished turn and nothing running on them, oldest first (<c>GET /work</c>).
+    /// </summary>
+    public async Task<PluginWork> WorkAsync(string plugin, CancellationToken cancellationToken = default)
+    {
+        var running = _turns.OpenTurns(plugin);
+        var unfinished = new List<UnfinishedWork>();
+        foreach (var left in (await _conversations.ListUnfinishedAsync(plugin, cancellationToken)).OrderBy(u => u.StartedAt))
+        {
+            if (_turns.Busy(plugin, left.ConversationId) || ConversationKeys.Split(left.ConversationId) is not { } split)
+                continue;
+            unfinished.Add(new UnfinishedWork
+            {
+                Subject = split.Subject,
+                DisplayName = left.UserDisplay,
+                ConversationId = split.ConversationId,
+                MessageId = left.MessageId,
+                StartedAt = left.StartedAt,
+            });
+        }
+
+        return new PluginWork
+        {
+            Running =
+            [
+                .. running.Select(t => new WorkTurn
+                {
+                    TurnId = t.Id,
+                    Subject = t.Request.Person.Subject,
+                    DisplayName = t.Request.Person.DisplayName,
+                    ConversationId = t.Request.ConversationId,
+                    ProfileHash = t.Request.ProfileHash,
+                }),
+            ],
+            Unfinished = unfinished,
+        };
+    }
+
     /// <summary>Cancels a turn; false when it is not <paramref name="plugin"/>'s.</summary>
     public bool Cancel(string plugin, string turnId) => _turns.Cancel(plugin, turnId);
 

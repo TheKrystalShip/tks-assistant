@@ -22,6 +22,9 @@ public static class HarnessRoutes
     /// </summary>
     public const string TurnsForPlugin = "/turns?reader=plugin";
 
+    /// <summary><c>GET</c>: what the plugin is to pick up: its turns running at the harness, and the conversations left unfinished.</summary>
+    public const string Work = "/work";
+
     /// <summary><c>POST</c>: a completion with no tools.</summary>
     public const string Complete = "/complete";
 

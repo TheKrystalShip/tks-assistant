@@ -91,6 +91,10 @@ public sealed record ApprovalsCall(string Plugin, string Subject);
 
 public sealed record ApprovalsReply(PermissionList? Permissions, HarnessError? Error);
 
+public sealed record WorkCall(string Plugin);
+
+public sealed record WorkReply(PluginWork? Work, HarnessError? Error);
+
 public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
 
 public sealed record BranchCall(string Plugin, string Subject, string ConversationId, BranchConversationRequest Branch);
@@ -143,6 +147,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(StartTurnCall))]
 [JsonSerializable(typeof(StartTurnReply))]
 [JsonSerializable(typeof(FollowCall))]
+[JsonSerializable(typeof(WorkCall))]
+[JsonSerializable(typeof(WorkReply))]
 [JsonSerializable(typeof(FollowReply))]
 [JsonSerializable(typeof(NextCall))]
 [JsonSerializable(typeof(NextReply))]

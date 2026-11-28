@@ -258,6 +258,9 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => GetUnfinished(Required(plugin), conversationId));
 
+    public Task<IReadOnlyList<UnfinishedConversation>> ListUnfinishedAsync(string plugin, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListUnfinished(Required(plugin)));
+
     public Task<int> InterruptUnfinishedAsync(
         string plugin, string conversationId, string? exceptKey = null,
         CancellationToken cancellationToken = default) =>
@@ -1933,6 +1936,63 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         }
 
         return rounds;
+    }
+
+    // Every conversation whose newest turn head has no end, read conversation by conversation as GetUnfinished reads one.
+    private IReadOnlyList<UnfinishedConversation> ListUnfinished(string plugin)
+    {
+        var candidates = new List<string>();
+        using (var connection = Open())
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText =
+                """
+                SELECT DISTINCT h.conversation_id FROM conversation_entries h
+                WHERE h.plugin = $plugin AND h.kind = $started AND json_extract(h.payload, '$.turnKey') IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM conversation_entries t
+                      WHERE t.plugin = h.plugin AND t.conversation_id = h.conversation_id AND t.kind = $turn
+                        AND json_extract(t.payload, '$.turnKey') = json_extract(h.payload, '$.turnKey'));
+                """;
+            cmd.Parameters.AddWithValue("$plugin", plugin);
+            cmd.Parameters.AddWithValue("$started", KindStarted);
+            cmd.Parameters.AddWithValue("$turn", KindTurn);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                candidates.Add(reader.GetString(0));
+        }
+
+        var found = new List<UnfinishedConversation>();
+        foreach (var conversationId in candidates)
+        {
+            using (var connection = Open())
+                if (HomeOf(connection, plugin, conversationId) is { } home && home != _home)
+                    continue;
+            if (IsHidden(plugin, conversationId) || ReadUnfinished(plugin, conversationId) is not [.., (_, var head)] || !IsOwn(head))
+                continue;
+            found.Add(new UnfinishedConversation(conversationId, head.TurnKey!, head.MessageId, head.UserDisplay, head.StartedAt));
+        }
+
+        return found;
+    }
+
+    // Whether the conversation's newest marker hides it: a deleted entry no turn has followed.
+    private bool IsHidden(string plugin, string conversationId)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT kind FROM conversation_entries
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind IN ($deleted, $started, $turn)
+            ORDER BY id DESC LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$deleted", KindDeleted);
+        cmd.Parameters.AddWithValue("$started", KindStarted);
+        cmd.Parameters.AddWithValue("$turn", KindTurn);
+        return cmd.ExecuteScalar() as string == KindDeleted;
     }
 
     // The conversation's own turns with a head and no end, oldest first.

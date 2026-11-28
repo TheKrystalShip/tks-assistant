@@ -584,6 +584,26 @@
         }
       }
     },
+    "/work": {
+      "get": {
+        "tags": [
+          "turns"
+        ],
+        "operationId": "work",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginWork"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/complete": {
       "post": {
         "tags": [
@@ -6350,6 +6370,24 @@
         },
         "description": "What a plugin registers with the harness: the prompt text it adds to the base assistant, the tools it runs, the skills it offers and the data the harness\u0027s reply guards need. A profile is static between turns; the harness keys it by plugin id and contentHash()."
       },
+      "PluginWork": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkTurn"
+            }
+          },
+          "unfinished": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnfinishedWork"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /work\u0060: what the plugin is to pick up at the harness, every person\u0027s. Its turns running or waiting, which it reads again when it holds no reader of them, and the conversations this harness left unfinished, which it resumes."
+      },
       "ProfileGuards": {
         "type": "object",
         "properties": {
@@ -8274,6 +8312,33 @@
         },
         "description": "Token accounting for a model call, in tokens."
       },
+      "UnfinishedWork": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "The person the conversation belongs to."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "What the person is called, as the turn\u0027s head recorded it; absent when it recorded none.",
+            "nullable": true
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message id the unfinished turn was started with; absent when it was started with none.",
+            "nullable": true
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A conversation whose newest turn this harness started and left unfinished, for the plugin to resume."
+      },
       "VerifyCalledFrame": {
         "type": "object",
         "properties": {
@@ -8324,6 +8389,29 @@
           }
         },
         "description": "\u0060verify.called\u0060 \u2014 the model stopped on a turn that changed something, and the plugin, whose profile bool? PluginProfile.Verifies, is asked whether the work needs verifying first: Hermes Agent\u0027s \u0060pre_verify\u0060 hook. The plugin answers on the call\u0027s route with text, the note the model is sent back to the work with, or with no text to let the turn end. An answer that fails, or none within the default tool timeout, lets the turn end."
+      },
+      "WorkTurn": {
+        "type": "object",
+        "properties": {
+          "turnId": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string",
+            "description": "The person the turn acts for."
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "profileHash": {
+            "type": "string",
+            "description": "The hash of the profile the turn runs under: the plugin\u0027s own, or one a client registered through it."
+          }
+        },
+        "description": "A turn of the plugin\u0027s that is running or waiting at the harness, which the plugin reads to run its tools."
       }
     },
     "securitySchemes": {
