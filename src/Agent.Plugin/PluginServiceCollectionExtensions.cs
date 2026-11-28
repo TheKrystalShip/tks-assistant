@@ -163,6 +163,7 @@ public static class PluginServiceCollectionExtensions
         services.TryAddSingleton<INotificationActionHandler, AskActions>();
         services.TryAddSingleton<AskPushWorker>();
         services.TryAddSingleton<TurnEndNotifier>();
+        services.TryAddSingleton<IPersonCredentials, NoPersonCredentials>();
         services.TryAddSingleton<PluginTurns>();
         services.TryAddSingleton<PluginSpeech>();
         services.TryAddSingleton<AssistantRelay>();

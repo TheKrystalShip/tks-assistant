@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.2.0
+
+- **The assistant acts for a person after the token their turn started with runs out.** A plugin whose sign-in names
+  its assistant client (`AssistantClientId` and `AssistantClientSecret` in the identity provider's section, a
+  confidential client registered as the application's assistant) takes a session for each person when one of their
+  turns starts, unless it holds one taken within `CredentialRenewal` (a day), by exchanging their access token at the
+  provider. A tool call or verification whose person's token expires within a minute runs with a token that session
+  is renewed into, which names the assistant in `act`. A person's renewals run one at a time and each rotated refresh
+  token is kept before it is used. A session the provider refuses with `invalid_grant` is forgotten until the person's
+  next turn; one it could not be asked about is kept. The sessions are kept in `CredentialStore`, mode 0600, or in
+  memory when it names no file.
+
 ## TheKrystalShip.Harness 4.0.0, TheKrystalShip.Harness.Native 2.15.0, TheKrystalShip.Llm 10.9.0, TheKrystalShip.Agent.Contracts 3.9.0, TheKrystalShip.Agent.Plugin 1.1.0, TheKrystalShip.Agent.Plugin.Testing 1.1.0
 
 - **A turn outlives its client.** A turn runs to its end whoever reads its stream; only `DELETE /turns/{turnId}` and the

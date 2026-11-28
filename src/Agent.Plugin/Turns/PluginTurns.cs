@@ -33,7 +33,11 @@ internal sealed class ActiveTurn(PluginPerson person, string conversationId, (st
 {
     private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public PluginPerson Person { get; } = person;
+    /// <summary>
+    /// The person the turn acts for: the one who started it, renewed with a fresh token when the one it started with
+    /// runs out (<see cref="IPersonCredentials"/>).
+    /// </summary>
+    public PluginPerson Person { get; set; } = person;
 
     public string ConversationId { get; } = conversationId;
 
@@ -99,14 +103,16 @@ internal sealed class PluginTurns
     private readonly AskNotifier _askNotifier;
     private readonly ITurnRules _rules;
     private readonly TurnEndNotifier _ended;
+    private readonly IPersonCredentials _credentials;
 
     public PluginTurns(
         HarnessClient harness, PluginRegistration registration, IEnumerable<IPluginTool> tools,
         IOptions<AssistantPluginOptions> options, ConfirmationBook confirmations, TimeProvider clock,
         ILogger<PluginTurns> logger, IEnumerable<CardContext> cardContexts, IEnumerable<ITurnVerifier> verifiers,
-        PluginAsks asks, AskNotifier askNotifier, ITurnRules rules, TurnEndNotifier ended)
+        PluginAsks asks, AskNotifier askNotifier, ITurnRules rules, TurnEndNotifier ended, IPersonCredentials credentials)
     {
         _ended = ended;
+        _credentials = credentials;
         _asks = asks;
         _askNotifier = askNotifier;
         _rules = rules;
@@ -187,6 +193,10 @@ internal sealed class PluginTurns
 
             opened = true;
             _ = Task.Run(() => PumpAsync(turn, stream), CancellationToken.None);
+            // The person's own token is the proof they handed the work over: the assistant's session for them is taken
+            // or renewed with it, so the turn can act for them after it runs out.
+            if (start.ClientProfileHash is null)
+                _credentials.Started(start.Person);
             await turn.Admitted.Task.WaitAsync(cancellationToken);
             return turn;
         }
@@ -382,6 +392,7 @@ internal sealed class PluginTurns
         ToolResultPost post;
         try
         {
+            turn.Person = await _credentials.CurrentAsync(turn.Person, token);
             if (!_tools.TryGetValue(call.Tool, out var tool))
             {
                 post = new ToolResultPost { Text = $"The {call.Tool} tool is not available.", IsError = true };
@@ -465,8 +476,11 @@ internal sealed class PluginTurns
         try
         {
             if (_verifier is not null && !turn.ClientTools)
+            {
+                turn.Person = await _credentials.CurrentAsync(turn.Person, token);
                 note = await _verifier.VerifyAsync(
                     new TurnVerificationRequest(turn.Person, turn.ConversationId, verify.Calls, verify.Reply, verify.Attempt), token);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {

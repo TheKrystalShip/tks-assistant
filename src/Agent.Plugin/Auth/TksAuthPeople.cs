@@ -52,6 +52,26 @@ public sealed class TksAuthPeopleOptions
     public bool IssuerRequired { get; set; } = true;
 
     /// <summary>
+    /// The client id of the plugin's assistant at the provider: a confidential client registered as its application's
+    /// assistant, which holds a session for each person so the plugin acts for them after the token their turn started
+    /// with runs out (<c>systems/identity/sessions.md</c>). Read from <c>AssistantClientId</c> in the section. Blank holds
+    /// none, and a call runs with the turn's token.
+    /// </summary>
+    public string AssistantClientId { get; set; } = "";
+
+    /// <summary>The assistant client's secret. Read from <c>AssistantClientSecret</c> in the section, which a host sets from its secrets.</summary>
+    public string AssistantClientSecret { get; set; } = "";
+
+    /// <summary>
+    /// The file the assistant's sessions are kept in, written mode 0600, so they outlive a restart. Read from
+    /// <c>CredentialStore</c> in the section. Blank holds them in memory.
+    /// </summary>
+    public string CredentialStore { get; set; } = "";
+
+    /// <summary>How old the session held for a person may be before their next turn takes a new one with their token.</summary>
+    public TimeSpan CredentialRenewal { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>
     /// Turns the principal read off the token into the plugin's own, when it carries more than the token
     /// holds (the person's time zone off a header). The result must derive from <see cref="TksPrincipal"/>
     /// and be built from the one it is given. Called once per request.
@@ -93,6 +113,9 @@ public static class TksAuthPeopleExtensions
                 o.Issuer = read[nameof(TksAuthPeopleOptions.Issuer)] ?? o.Issuer;
                 o.Audience = read[nameof(TksAuthPeopleOptions.Audience)] ?? o.Audience;
                 o.ActionsClaim = read[nameof(TksAuthPeopleOptions.ActionsClaim)] ?? o.ActionsClaim;
+                o.AssistantClientId = read[nameof(TksAuthPeopleOptions.AssistantClientId)] ?? o.AssistantClientId;
+                o.AssistantClientSecret = read[nameof(TksAuthPeopleOptions.AssistantClientSecret)] ?? o.AssistantClientSecret;
+                o.CredentialStore = read[nameof(TksAuthPeopleOptions.CredentialStore)] ?? o.CredentialStore;
             })
             .Validate(
                 o => o.Issuer.Length == 0 ? !o.IssuerRequired : Uri.TryCreate(o.Issuer, UriKind.Absolute, out _),
@@ -103,6 +126,19 @@ public static class TksAuthPeopleExtensions
 
         services.AddAuthentication().AddJwtBearer(Scheme, _ => { });
         services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<TksAuthPeopleOptions>>((jwt, options) => Configure(jwt, options.Value));
+
+        // A plugin that names its assistant client holds a session for each person, kept beside its state.
+        services.AddHttpClient(nameof(TksAuthCredentials));
+        services.RemoveAll<IPersonCredentials>();
+        services.AddSingleton<IPersonCredentials>(provider =>
+        {
+            var credentials = new TksAuthCredentials(
+                provider.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(TksAuthCredentials)),
+                provider.GetRequiredService<IOptions<TksAuthPeopleOptions>>(),
+                provider.GetService<TimeProvider>() ?? TimeProvider.System,
+                provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TksAuthCredentials>>());
+            return credentials.Active ? credentials : new NoPersonCredentials();
+        });
 
         services.RemoveAll<IPluginPeople>();
         services.AddSingleton<IPluginPeople>(provider => new TksAuthPeople(provider.GetRequiredService<IOptions<TksAuthPeopleOptions>>().Value));

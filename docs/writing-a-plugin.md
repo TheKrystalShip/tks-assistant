@@ -207,6 +207,16 @@ o.Specialise = (read, http) => new Caller(read, http.Request.Headers["X-Time-Zon
 
 A product that admits people some other way implements `IPluginPeople` and registers it with `AddPeople<T>()`.
 
+**Acting for a person while they are away.** A turn runs on after its person leaves, and its tools act with the token
+it started with, which lives minutes. A product registers a confidential client as its application's assistant at the
+provider (`tks-auth app client add <application> --client-id <id> --confidential --assistant`) and names it in the
+section: `AssistantClientId`, `AssistantClientSecret` (from the host's secrets) and `CredentialStore`, a file in a
+directory only the plugin writes. When a person's turn starts, the plugin exchanges their token for a session its
+assistant holds for them, at most once a day (`CredentialRenewal`); a tool call or verification whose token expires
+within a minute then runs as the same person with a token renewed from that session, whose `Via` is the assistant
+client. The person sees the session among their sessions at the provider and ends it there. A plugin that sets
+`Specialise`, or names no client, runs every call with the turn's token.
+
 - **Pictures.** When the host has an image daemon, the harness draws for every plugin's assistant, and the plugin
   decides who may. With `Assistant:ImagesAction` (`AssistantPluginOptions.ImagesAction`) blank every signed-in
   person may; with an action id, only a person whose `TksPrincipal` lists it (any other principal is refused). The
