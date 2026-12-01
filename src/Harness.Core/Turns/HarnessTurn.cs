@@ -220,6 +220,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
     public RegisteredProfile Profile { get; }
 
+    /// <summary>What the turn asked the model with, once it has; the memory review asks with the same prompt, tools and history.</summary>
+    public AgentTurn? ReviewBasis { get; set; }
+
     /// <summary>The files the message carries, claimed for its conversation when it was admitted, in the order attached.</summary>
     public IReadOnlyList<StoredAttachment> Attachments { get; init; } = [];
 

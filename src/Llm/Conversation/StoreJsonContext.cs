@@ -38,6 +38,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(ScheduleRemovedPayload))]
 [JsonSerializable(typeof(EventSubscriptionRecord))]
 [JsonSerializable(typeof(MemoryPayload))]
+[JsonSerializable(typeof(MemoryReviewPayload))]
 [JsonSerializable(typeof(PersonFactPayload))]
 [JsonSerializable(typeof(BranchPayload))]
 [JsonSerializable(typeof(AttachmentsPayload))]
@@ -73,7 +74,10 @@ internal sealed record ScheduleRemovedPayload(string ScheduleId, string By);
 
 /// <summary>The stored shape of a memory write. A tombstone carries an empty payload — its kind and
 /// position are all that matter.</summary>
-internal sealed record MemoryPayload(string Summary, string Body, string? Origin);
+internal sealed record MemoryPayload(string Summary, string Body, string? Origin, MemorySource? Source = null);
+
+/// <summary>The stored shape of a memory review of a conversation.</summary>
+internal sealed record MemoryReviewPayload(IReadOnlyList<ReviewedMemory> Remembered, IReadOnlyList<ReviewedMemory> Forgotten);
 
 /// <summary>The stored shape of a profile field's write: one value or a list's entries. A clearing entry carries an empty payload.</summary>
 internal sealed record PersonFactPayload(string? Value, IReadOnlyList<PersonEntryRecord>? Entries, string? Origin);

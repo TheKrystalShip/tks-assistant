@@ -11,8 +11,15 @@ namespace TheKrystalShip.Harness.Person;
 /// person's profile fields are theirs to set, through the plugin's own screens; the model reads them in the person
 /// block and never writes one.
 /// </summary>
-internal sealed class RememberTools(string subject, MemoryTools memory, MemoryToolNames names)
+internal sealed class RememberTools(string subject, MemoryTools memory, MemoryToolNames names, MemorySource? source = null)
 {
+    // The same on both tools, so the catalog is the same bytes whether a turn or a review of the conversation calls them.
+    private static LlmToolParameter Quote { get; } = new(
+        "quote",
+        "Leave it out when you answer the person. When you are reviewing the conversation: a short exact quote, from a message "
+        + "of the person or a tool result in it, that shows this.",
+        Required: false);
+
     /// <summary>The definition of <c>remember</c>.</summary>
     public static LlmToolDefinition Remember(MemoryOptions limits) => new(
         new Tool(BaseTools.Remember),
@@ -21,7 +28,10 @@ internal sealed class RememberTools(string subject, MemoryTools memory, MemoryTo
         + "- Only what they said: never the time, the reminder, or what a tool returned.\n"
         + "- Not what the memory or the person block already holds.\n"
         + "- Write it as you would tell someone else: \"Their sister Ana's birthday is 2 May.\"",
-        [new LlmToolParameter("text", $"The thing to keep, as one short sentence about the person; at most {limits.MaxSummaryLength} characters.")])
+        [
+            new LlmToolParameter("text", $"The thing to keep, as one short sentence about the person; at most {limits.MaxSummaryLength} characters."),
+            Quote,
+        ])
     {
         Title = "Remember",
         Kind = ToolClasses.Write,
@@ -32,7 +42,7 @@ internal sealed class RememberTools(string subject, MemoryTools memory, MemoryTo
         new Tool(BaseTools.Forget),
         "Fails and lists the saved lines when none, or several, hold the words.\n"
         + "Removes a saved line from the memory, when the person says it is wrong or no longer holds.",
-        [new LlmToolParameter("text", "Words from the saved line to remove.")])
+        [new LlmToolParameter("text", "Words from the saved line to remove."), Quote])
     {
         Title = "Forget",
         Kind = ToolClasses.Write,
@@ -42,12 +52,12 @@ internal sealed class RememberTools(string subject, MemoryTools memory, MemoryTo
     public async Task<ToolOutput> RememberAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
         using (MemoryOwner.BeginTurn(subject))
-            return await memory.RememberAsync(call, names, cancellationToken);
+            return await memory.RememberAsync(call, names, source, null, cancellationToken);
     }
 
     public async Task<ToolOutput> ForgetAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
         using (MemoryOwner.BeginTurn(subject))
-            return await memory.ForgetAsync(call, names, cancellationToken);
+            return await memory.ForgetAsync(call, names, source, null, cancellationToken);
     }
 }

@@ -267,6 +267,24 @@ public interface IConversationStore
     Task<IReadOnlyList<ConversationRuleState>> GetRulesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Records what one memory review of the conversation did (<see cref="MemoryReviewRecord"/>), as an append, whether it
+    /// wrote anything or not. It is bookkeeping about the conversation, not activity in it.
+    /// </summary>
+    Task RecordMemoryReviewAsync(
+        string plugin, string conversationId, MemoryReviewRecord review, CancellationToken cancellationToken = default);
+
+    /// <summary>The memory reviews recorded on the conversation itself (a branch holds none of its parent's), oldest first.</summary>
+    Task<IReadOnlyList<MemoryReviewRecord>> ListMemoryReviewsAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// How many turns the person started and that ended with a reply (<see cref="TurnOutcome.Ok"/>) the conversation holds since
+    /// its last recorded memory review; all of them when it has none. A turn nobody started, or one that was cut off, is not counted.
+    /// </summary>
+    Task<int> CountAttendedTurnsSinceReviewAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
     /// <summary>Adds a schedule to the conversation (<see cref="ScheduleSpec"/>), as an append.</summary>
     Task AddScheduleAsync(string plugin, string conversationId, ScheduleSpec schedule, CancellationToken cancellationToken = default);
 

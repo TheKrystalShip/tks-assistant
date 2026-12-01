@@ -4985,7 +4985,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "\u0060turn\u0060, \u0060checkpoint\u0060 or \u0060notice\u0060 (HistoryEntryKinds)."
+            "description": "\u0060turn\u0060, \u0060checkpoint\u0060, \u0060notice\u0060 or \u0060review\u0060 (HistoryEntryKinds)."
           },
           "createdAt": {
             "type": "string",
@@ -5026,6 +5026,15 @@
             "description": "The line the harness tells the person, on a notice.",
             "nullable": true
           },
+          "review": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HistoryReview"
+              }
+            ],
+            "nullable": true
+          },
           "feedback": {
             "type": "object",
             "oneOf": [
@@ -5036,7 +5045,7 @@
             "nullable": true
           }
         },
-        "description": "An entry of a conversation\u0027s history: a turn, a checkpoint a compaction wrote, or a notice."
+        "description": "An entry of a conversation\u0027s history: a turn, a checkpoint a compaction wrote, a notice, or a memory review."
       },
       "HistoryFeedback": {
         "type": "object",
@@ -5096,6 +5105,24 @@
           }
         },
         "description": "A recorded turn picking up after a restart of the harness."
+      },
+      "HistoryReview": {
+        "type": "object",
+        "properties": {
+          "remembered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewedLine"
+            }
+          },
+          "forgotten": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewedLine"
+            }
+          }
+        },
+        "description": "What one memory review of a conversation did; at least one of the lists holds a line."
       },
       "HistorySteer": {
         "type": "object",
@@ -5970,6 +5997,15 @@
           "plugin": {
             "type": "string",
             "description": "The agent that wrote it."
+          },
+          "from": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemorySourceInfo"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "One thing the assistant remembers about a person."
@@ -6004,6 +6040,37 @@
           }
         },
         "description": "A person\u0027s memories under one agent, most recently written first."
+      },
+      "MemorySourceInfo": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "\u0060message\u0060 or \u0060result\u0060."
+          },
+          "at": {
+            "type": "string",
+            "description": "When the message was sent, or the result was written.",
+            "format": "date-time"
+          },
+          "recordId": {
+            "type": "integer",
+            "description": "The conversation history entry (recordId) that holds it; absent when it is the turn still running.",
+            "format": "int64",
+            "nullable": true
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The id the message was sent with, when it had one.",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the call a result is of (its tool\u0027s title, or its name); absent on a message.",
+            "nullable": true
+          }
+        },
+        "description": "Where a memory line came from: the message of the person, or the tool result, that shows what it says. A surface draws it as \u0022From your message at 8:04 PM\u0022 or \u0022From the result of string? MemorySourceInfo.Title at 8:04 PM\u0022."
       },
       "MemoryWrite": {
         "type": "object",
@@ -7045,6 +7112,24 @@
           }
         },
         "description": "The answer to \u0060GET /review/usage\u0060: the plugin\u0027s turns completed in a window."
+      },
+      "ReviewedLine": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "from": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemorySourceInfo"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "One memory line a review wrote or removed, with where it came from."
       },
       "RunningTurn": {
         "type": "object",

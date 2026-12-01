@@ -170,4 +170,18 @@ internal static class ConversationShapes
         MimeType = attachment.MimeType,
         Size = attachment.Size,
     };
+
+    /// <summary>A memory line's source as the wire tells it; null when the line names none.</summary>
+    internal static MemorySourceInfo? SourceOf(MemorySource? source) => source is null
+        ? null
+        : new MemorySourceInfo
+        {
+            Kind = source.Kind,
+            At = source.At,
+            RecordId = source.RecordId,
+            MessageId = source.MessageId,
+            Title = source.Title,
+        };
+
+    internal static ReviewedLine LineOf(ReviewedMemory line) => new() { Text = line.Text, From = SourceOf(line.Source) };
 }

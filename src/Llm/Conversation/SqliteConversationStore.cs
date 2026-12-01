@@ -54,6 +54,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     private const string KindSchedule = "schedule";
     private const string KindScheduleRemoved = "schedule-removed";
     private const string KindScheduleRun = "schedule-run";
+    // What one memory review of the conversation did, written whether it wrote anything or not: the count of turns
+    // that start the next one runs from the latest. Bookkeeping about the conversation, as a rule is.
+    private const string KindReview = "review";
     // A conversation brought into being before it holds a turn, so "start a fresh conversation" is
     // something the leaf DID rather than an id a client is holding on to. Content, not bookkeeping: it
     // is what makes an empty conversation exist and list.
@@ -386,7 +389,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'review')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -1706,7 +1709,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                     settled[resolved.Handle] = new ConfirmationResolution(resolved.Status, resolved.Result, createdAt);
                 continue;
             }
-            if (kind is KindPreference or KindCreated or KindRule or KindSchedule or KindScheduleRemoved or KindScheduleRun)
+            if (kind is KindPreference or KindCreated or KindRule or KindSchedule or KindScheduleRemoved or KindScheduleRun or KindReview)
             {
                 // Neither is a thing that was said. They carry their own payload shapes, so they must
                 // not reach the turn deserializer in the else-branch below, which would read one as a

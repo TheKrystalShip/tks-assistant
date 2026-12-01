@@ -426,11 +426,15 @@ conversation that holds no turn yet is called **`New chat`**. Naming is the assi
 because a null is a word each surface has to invent and they invent different ones. A client renders
 `title` as given and shortens nothing.
 
-A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, checkpointSummary?, notice?, feedback? }`:
+A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, checkpointSummary?, notice?, review?, feedback? }`:
 
-- `kind` is `turn`, `checkpoint` (a compaction wrote it) or `notice` (one line the assistant tells the person in the
-  conversation: a schedule or subscription of theirs that is suspended, as `notice`). `recordId` is the id a `turn.final`
-  frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint and a notice.
+- `kind` is `turn`, `checkpoint` (a compaction wrote it), `notice` (one line the assistant tells the person in the
+  conversation: a schedule or subscription of theirs that is suspended, as `notice`) or `review` (what a memory review of the
+  conversation remembered and forgot, §5). `recordId` is the id a `turn.final`
+  frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint, a notice and a review.
+- A `review` entry carries `review: { remembered: [ReviewedLine], forgotten: [ReviewedLine] }`, a `ReviewedLine` being `{ text, from? }`
+  and `from` the memory source `{ kind, at, recordId?, messageId?, title? }` (§5). `createdAt` is when the review ended. A review that wrote
+  nothing leaves no entry. A surface draws one as an event line ("Remembered 3 things and forgot 1") that opens the lines with their sources.
 - A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
@@ -483,7 +487,7 @@ this route lists those. The person's core profile (§5.1) is the one thing the a
 
 | Route | Answers |
 |---|---|
-| `GET /memories` | `{ memories: [{ key, summary, body, writtenAt, source, plugin }] }`, newest first |
+| `GET /memories` | `{ memories: [{ key, summary, body, writtenAt, source, plugin, from? }] }`, newest first |
 | `GET /memories/limits` | `{ maxPerPerson, maxSummaryLength, maxBodyLength }` |
 | `PUT /memories/{key}` | takes `{ summary, body? }`; answers the memory as written |
 | `DELETE /memories/{key}` | `204`, whether or not there was one |
@@ -496,6 +500,21 @@ this route lists those. The person's core profile (§5.1) is the one thing the a
   and either one over its limit, is a `400` naming the limit.
 - **`source`** is `person` for a memory a person wrote or rewrote by hand and `conversation` for one the
   assistant drew out of a chat. `plugin` is the id of the agent that wrote it.
+- **`from`** is where a line the assistant saved came from, `{ kind, at, recordId?, messageId?, title? }`: `kind` is `message`
+  (a message of the person) or `result` (the result of a tool call, `title` naming the call), `at` is when it was sent or
+  written, `recordId` is the history entry that holds it (§4, absent while that turn is still running) and `messageId` the id the
+  message was sent with. A surface draws it as "From your message at 8:04 PM" or "From the result of <title> at 8:04 PM".
+  It is absent on a line written by hand, on one a turn nobody started saved, and on one saved before lines named a source.
+- **The memory review.** After every tenth turn the person started in a conversation (one that ended with a reply; a turn
+  nobody started neither counts nor is reviewed), once its answer is delivered, the harness asks the model in the background what the
+  conversation shows that is worth remembering, on the conversation's own prompt (the same system prompt, tools and
+  history) with at most 16 requests, and nothing it says is written to the conversation. It may call only `remember` and
+  `forget`; every other call is refused. Both name a short exact `quote` from a message of the person or a tool result in the
+  conversation, and the line records the entry that holds it as its `from`; a quote the conversation does not hold is refused.
+  In a turn the person is talking to, `quote` is left out and a line records the turn's own message. The review never writes the
+  person's profile. A review that remembered or forgot something leaves one `review` entry in the conversation's history (§4)
+  and a `conversation.updated` event with `change: "reviewed"`; the review count starts again from every review, whether it wrote
+  or not. A host may withhold a conversation from review.
 - **The cap counts memories, not writes.** A new one past `maxPerPerson` is `409 memory-full`;
   rewriting one at the cap is accepted, so somebody full can still correct a memory that is wrong.
 - **The limits describe the assistant**, so an editor reads its counters from here rather than
@@ -820,7 +839,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `turn.ended` | `{ conversationId, turnId, outcome, silent?, notifyAfter? }` | that turn ended; `outcome` is `ok`, `error`, `cancelled` or `interrupted` (a tool call got no answer on a profile that interrupts, and the turn ends unfinished). `silent` is `true` on a turn nobody started whose whole reply was `[SILENT]`, which tells the person nothing; `notifyAfter` is when a notification of the end may be sent, the end of the person's quiet hours, on a turn nobody started that ended inside them. It comes before the turn behind it begins |
 | `inbox.updated` | `{ conversationId, inputs }` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET /conversations/{id}/inbox` answers it (§3.1) |
 | `conversation.started` | `{ conversationId, branchedFrom? }` | a conversation exists and is listable; a branch carries `branchedFrom` (§4.1) |
-| `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
+| `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted`, `feedback` or `reviewed` (a memory review wrote something, so the conversation holds a `review` entry). A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
 | `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |

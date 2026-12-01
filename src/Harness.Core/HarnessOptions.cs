@@ -65,6 +65,12 @@ public sealed class HarnessOptions
     /// </summary>
     public TimeSpan DefaultToolTimeout { get; set; } = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// After how many turns the person started in a conversation its memory is reviewed in the background; zero turns the
+    /// review off.
+    /// </summary>
+    public int MemoryReviewEvery { get; set; } = 10;
+
     /// <summary>How many turns may wait behind the running one on a conversation before a new one is refused.</summary>
     public int MaxQueuedTurnsPerConversation { get; set; } = 3;
 

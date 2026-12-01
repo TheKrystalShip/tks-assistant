@@ -591,7 +591,8 @@ public class LlmAgent : ILlmAgent
                 var turnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Ok, text, usage, null, thinking.ToString());
                 recorded = true;
                 // A conversation near its budget has its next summary written while it is idle.
-                _ = _fitter.PrepareAheadAsync(turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage);
+                if (!turn.Ephemeral)
+                    _ = _fitter.PrepareAheadAsync(turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage);
                 yield return AgentEvent.Final(text, usage, turnId);
                 yield break;
             }
@@ -763,7 +764,7 @@ public class LlmAgent : ILlmAgent
             TurnStart = turnStart,
             AttributeSpeakers = turn.Speaker is not null,
             Overflowed = overflowed,
-            AllowSummary = allowSummary,
+            AllowSummary = allowSummary && !turn.Ephemeral,
         };
 
         // The summary is a model call a surface would otherwise wait on in silence, so it is announced
@@ -1084,6 +1085,9 @@ public class LlmAgent : ILlmAgent
         /// <summary>Ends the conversation's unfinished turns other than the one this turn continues.</summary>
         public async Task EndOthersAsync()
         {
+            if (turn.Ephemeral)
+                return;
+
             try
             {
                 await store.InterruptUnfinishedAsync(turn.Plugin, turn.ConversationId, resumedKey, CancellationToken.None);
@@ -1096,6 +1100,9 @@ public class LlmAgent : ILlmAgent
 
         public async Task StepAsync(IReadOnlyList<LlmToolCall> calls, StringBuilder thinking)
         {
+            if (turn.Ephemeral)
+                return;
+
             try
             {
                 if (!Opened)
@@ -1130,6 +1137,9 @@ public class LlmAgent : ILlmAgent
         public async Task SteerAsync(TurnSteer steer, StringBuilder thinking)
         {
             Steers.Add(steer);
+            if (turn.Ephemeral)
+                return;
+
             try
             {
                 if (!Opened)
@@ -1154,6 +1164,9 @@ public class LlmAgent : ILlmAgent
 
         public async Task ResultAsync(RecordedToolCall call)
         {
+            if (turn.Ephemeral)
+                return;
+
             if (!Opened)
             {
                 _failed++;
@@ -1206,6 +1219,9 @@ public class LlmAgent : ILlmAgent
         AgentTurn turn, TurnLog log, DateTimeOffset startedAt, IReadOnlyList<RecordedToolCall> trajectory,
         int iterations, TurnOutcome outcome, string? final, LlmUsage? usage, string? error, string? thinking)
     {
+        if (turn.Ephemeral)
+            return 0;
+
         try
         {
             return await _conversationStore.AppendTurnAsync(turn.Plugin, new ConversationTurnRecord
