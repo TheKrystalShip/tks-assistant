@@ -148,7 +148,11 @@ public static class FrontHost
                 held[id] = null;
         }
 
+        // The agent asked after: named by `?agent=`, or else the one whose site the request comes from, which is how a
+        // product's chat asks after its own agent. A request from no configured site asks after every agent.
         var asked = http.Request.Query["agent"].ToString();
+        if (asked.Length == 0 && http.Request.Headers.Origin.ToString() is { Length: > 0 } origin)
+            asked = options.Agents.FirstOrDefault(a => string.Equals(a.Value.Origin.TrimEnd('/'), origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)).Key ?? "";
         var registered = asked.Length > 0
             ? held.TryGetValue(asked, out var one) && one is not null
             : held.Count > 0 && held.Values.All(h => h is not null);

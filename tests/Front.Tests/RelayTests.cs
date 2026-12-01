@@ -346,6 +346,20 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task Health_asked_from_a_site_answers_for_that_sites_agent_alone()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.KgsmProfileHash = null;
+
+        async Task<bool> Registered(string? origin) =>
+            (await (await fx.Client(origin: origin).GetAsync("/health")).Content.ReadFromJsonAsync(FrontJsonContext.Default.HealthBody))!.Registered;
+
+        (await Registered(FrontFixture.GalleyOrigin)).Should().BeTrue();
+        (await Registered(FrontFixture.KgsmOrigin)).Should().BeFalse();
+        (await Registered(null)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task An_upload_is_relayed_as_the_file_it_is_and_one_past_the_bound_is_refused_unread()
     {
         await using var fx = new FrontFixture();

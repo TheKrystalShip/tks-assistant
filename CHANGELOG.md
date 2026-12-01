@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-assistant front 1.0.0-dev.4
+
+- **`GET /health` asked from a product's site answers for that site's agent.** With no `?agent=`, the request's
+  `Origin` names the agent whose configured origin it is, so a chat sees its own assistant as available while
+  another product's agent is down. A request from no configured site still asks after every agent.
+
 ## TheKrystalShip.Harness 7.0.0-dev.3
 
 - **A skill's `allowed-tools` reads as a space- or comma-separated list**, as the plugins' skills write it, when an

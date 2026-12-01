@@ -131,6 +131,9 @@ internal sealed class FakeHarness : HttpMessageHandler
 
     public string? ProfileHash { get; set; } = "hash";
 
+    /// <summary>The kgsm agent's definition hash; the same as galley's unless set.</summary>
+    public string? KgsmProfileHash { get; set; } = "hash";
+
     public IReadOnlyList<HarnessCall> Calls
     {
         get { lock (_gate) return [.. _calls]; }
@@ -175,7 +178,7 @@ internal sealed class FakeHarness : HttpMessageHandler
         {
             case ("GET", "/agents"):
                 return Json(JsonSerializer.Serialize(
-                    new AgentList { Agents = [new AgentInfo { Id = "galley", ProfileHash = ProfileHash }, new AgentInfo { Id = "kgsm", ProfileHash = ProfileHash }] },
+                    new AgentList { Agents = [new AgentInfo { Id = "galley", ProfileHash = ProfileHash }, new AgentInfo { Id = "kgsm", ProfileHash = KgsmProfileHash }] },
                     AgentContractsJsonContext.Default.AgentList));
         }
 
