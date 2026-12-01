@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- A recipe agent served over MCP the way a product serves its own: one read tool, a write tool that asks, a
+       reversible tool with its hidden undo, a tool that asks a question, and one skill. It publishes Native AOT, and
+       its conformance suite runs in Agent.Mcp.Sample.Tests. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TheKrystalShip.Agent.Mcp.Sample</RootNamespace>
+    <AssemblyName>agent-mcp-sample</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Agent.Mcp\TheKrystalShip.Agent.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Agent.Mcp.Generator\TheKrystalShip.Agent.Mcp.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\Agent.Mcp\build\TheKrystalShip.Agent.Mcp.targets" />
+
+</Project>

@@ -1,0 +1,257 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Auth.Sessions;
+
+namespace TheKrystalShip.Agent.Mcp;
+
+/// <summary>
+/// What a tool call knows and can do: the person it runs as, the call's provenance, and the means to ask them
+/// before changing anything, to question them, to report a change and its undo, and to report progress.
+/// </summary>
+/// <remarks>
+/// An ask or a question ends the call with an input-required result, and the harness sends the call again with the
+/// answer. The tool then runs again from its start, so nothing before an ask or a question may change the world.
+/// </remarks>
+public sealed class ToolContext
+{
+    private readonly RequestContext<CallToolRequestParams> _request;
+    private readonly AgentMcpRuntime _runtime;
+    private readonly string _argumentsHash;
+    private readonly AnsweredInput[] _answers;
+    private int _next;
+
+    internal ToolContext(
+        RequestContext<CallToolRequestParams> request, AgentMcpRuntime runtime, string tool, SessionPerson person,
+        CallMeta call, string argumentsHash, AnsweredInput[] answers, CancellationToken cancellationToken)
+    {
+        _request = request;
+        _runtime = runtime;
+        ToolName = tool;
+        Person = person;
+        Call = call;
+        _argumentsHash = argumentsHash;
+        _answers = answers;
+        CancellationToken = cancellationToken;
+    }
+
+    /// <summary>The tool being called.</summary>
+    public string ToolName { get; }
+
+    /// <summary>The person the call runs as: their subject and the actions their token lists.</summary>
+    public SessionPerson Person { get; }
+
+    /// <summary>The call's provenance: the conversation, the turn, the call, whether a person started the turn, and their time zone.</summary>
+    public CallMeta Call { get; }
+
+    /// <summary>The services of the request.</summary>
+    public IServiceProvider Services => _request.Services ?? throw new InvalidOperationException("The request has no services.");
+
+    /// <summary>Ends with the call.</summary>
+    public CancellationToken CancellationToken { get; }
+
+    /// <summary>The clock.</summary>
+    public TimeProvider Time => _runtime.Time;
+
+    /// <summary>The product's JSON options, for types its context registers.</summary>
+    public AgentJson Json => _runtime.Json;
+
+    /// <summary>Whether the person's token lists <paramref name="action"/>.</summary>
+    public bool Holds(string action) => Person.Holds(action);
+
+    /// <summary>Ends the call as a refusal naming what the person lacks, unless their token lists <paramref name="action"/>.</summary>
+    public void Require(string action, string? lacks = null)
+    {
+        if (!Person.Holds(action))
+            throw new ToolRefusal(lacks ?? $"You are not allowed to do this: it needs the action {action}.");
+    }
+
+    /// <summary>
+    /// Asks the person's leave. Answered, it returns their reply; before that it ends the call with the ask, and
+    /// the call runs again with the answer.
+    /// </summary>
+    public ValueTask<AskReply> AskAsync(PermissionAskPost ask)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        var key = NextKey();
+        if (Answered(key) is { } answered)
+            return ValueTask.FromResult(ReplyOf(answered));
+
+        var withPermission = string.IsNullOrWhiteSpace(ask.Permission) ? ask with { Permission = ToolName } : ask;
+        var parameters = new ElicitRequestParams
+        {
+            Message = string.IsNullOrWhiteSpace(ask.Summary) ? ask.Title : ask.Summary!,
+            RequestedSchema = new()
+            {
+                Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>
+                {
+                    [McpKeys.ReplyProperty] = new ElicitRequestParams.UntitledSingleSelectEnumSchema
+                    {
+                        Title = "Reply",
+                        Enum = [ReplyText(AskReply.Once), ReplyText(AskReply.Always), ReplyText(AskReply.Reject)],
+                    },
+                },
+                Required = [McpKeys.ReplyProperty],
+            },
+            Meta = new JsonObject
+            {
+                [McpKeys.Permission] = JsonSerializer.SerializeToNode(withPermission, AgentMcpJsonContext.Default.PermissionAskPost),
+            },
+        };
+        throw InputRequired(key, parameters);
+    }
+
+    /// <summary>
+    /// Questions the person, drawn as the chat's question card: one to four properties, each a single choice or a
+    /// multiple choice of two to six options, or free text. Never for a secret. Returns null when the person
+    /// dismissed the question.
+    /// </summary>
+    public ValueTask<QuestionAnswer?> AskQuestionAsync(string message, params QuestionField[] fields)
+    {
+        QuestionLimits.Check(message, fields);
+        var key = NextKey();
+        if (Answered(key) is { } answered)
+        {
+            return ValueTask.FromResult<QuestionAnswer?>(
+                answered is { Action: "accept", Content: { } content } ? new QuestionAnswer(content) : null);
+        }
+
+        var properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>();
+        foreach (var field in fields)
+        {
+            properties[field.Key] = field switch
+            {
+                ChoiceQuestion c => new ElicitRequestParams.TitledSingleSelectEnumSchema
+                {
+                    Title = c.Title,
+                    OneOf = [.. c.Options.Select(o => new ElicitRequestParams.EnumSchemaOption { Const = o.Value, Title = o.Title })],
+                },
+                MultiChoiceQuestion m => new ElicitRequestParams.TitledMultiSelectEnumSchema
+                {
+                    Title = m.Title,
+                    Items = new ElicitRequestParams.TitledEnumItemsSchema
+                    {
+                        AnyOf = [.. m.Options.Select(o => new ElicitRequestParams.EnumSchemaOption { Const = o.Value, Title = o.Title })],
+                    },
+                },
+                _ => new ElicitRequestParams.StringSchema { Title = field.Title },
+            };
+        }
+
+        throw InputRequired(key, new ElicitRequestParams
+        {
+            Message = message,
+            RequestedSchema = new() { Properties = properties, Required = [.. fields.Select(f => f.Key)] },
+        });
+    }
+
+    /// <summary>The undo call for a change: the hidden tool <paramref name="tool"/> and its arguments, through the product's context.</summary>
+    public UndoCall Undo<TArgs>(string tool, TArgs arguments)
+        where TArgs : class
+    {
+        var element = JsonSerializer.SerializeToElement(arguments, _runtime.Json.Of<TArgs>());
+        var flat = new Dictionary<string, JsonElement>();
+        foreach (var property in element.EnumerateObject())
+            flat[property.Name] = property.Value.Clone();
+        return new UndoCall { Tool = tool, Arguments = flat };
+    }
+
+    /// <summary>
+    /// The result of a reversible call: the text the model reads and, in <c>com.thekrystalship/result</c>, the change
+    /// and the call that reverses it.
+    /// </summary>
+    public ToolOutcome Changed(
+        string verb, string subject, string summary, UndoCall undo,
+        string? target = null, IReadOnlyList<ChangeEdit>? edits = null, string? text = null) =>
+        ToolOutcome.Text(text ?? summary).WithChange(new Change
+        {
+            Verb = verb,
+            Subject = subject,
+            Target = target,
+            Summary = summary,
+            Edits = edits is null ? null : [.. edits],
+            Undo = undo,
+        });
+
+    /// <summary>A result whose text is <paramref name="value"/> as JSON, with the value as the call's structured content.</summary>
+    public ToolOutcome Ok<T>(T value)
+    {
+        var info = _runtime.Json.Of<T>();
+        var element = JsonSerializer.SerializeToElement(value, info);
+        return ToolOutcome.Text(JsonSerializer.Serialize(value, info)).WithStructured(element);
+    }
+
+    /// <summary>A card for <see cref="ToolOutcome.WithCard"/>, from a type the product's context registers.</summary>
+    public JsonElement Card<T>(T value) => JsonSerializer.SerializeToElement(value, _runtime.Json.Of<T>());
+
+    /// <summary>Reports progress of a long call: each report resets the call's timeout and reaches the person as its progress line.</summary>
+    public async ValueTask ReportProgressAsync(float progress, float? total = null, string? message = null)
+    {
+        if (_request.Params?.ProgressToken is not { } token)
+            return;
+        await _request.Server.NotifyProgressAsync(
+            token, new ProgressNotificationValue { Progress = progress, Total = total, Message = message },
+            cancellationToken: CancellationToken).ConfigureAwait(false);
+    }
+
+    private string NextKey() => "input-" + _next++.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private AnsweredInput? Answered(string key)
+    {
+        var index = _next - 1;
+        if (index >= _answers.Length)
+            return null;
+        // A call that asks in a different order than the state recorded is not the call the state was sealed for.
+        return _answers[index].Key == key ? _answers[index] : throw AskExpired("The state does not match the call.");
+    }
+
+    private static AskReply ReplyOf(AnsweredInput answered)
+    {
+        if (answered.Action != "accept" || answered.Content is null
+            || !answered.Content.TryGetValue(McpKeys.ReplyProperty, out var reply) || reply.ValueKind != JsonValueKind.String)
+            return AskReply.Reject;
+        return reply.GetString() switch
+        {
+            "once" => AskReply.Once,
+            "always" => AskReply.Always,
+            _ => AskReply.Reject,
+        };
+    }
+
+    private static string ReplyText(AskReply reply) => reply switch
+    {
+        AskReply.Once => PermissionReplies.Once,
+        AskReply.Always => PermissionReplies.Always,
+        _ => PermissionReplies.Reject,
+    };
+
+    private Exception InputRequired(string key, ElicitRequestParams parameters)
+    {
+        if (!_request.Server.IsMrtrSupported)
+            return new ToolRefusal("This client cannot answer the person's ask, so nothing was done.");
+
+        var state = new RequestState
+        {
+            Subject = Person.Subject,
+            Tool = ToolName,
+            ArgumentsHash = _argumentsHash,
+            Answers = _answers,
+            ExpiresAt = _runtime.Time.GetUtcNow() + _runtime.Options.StateLifetime,
+        };
+        return new InputRequiredException(
+            new Dictionary<string, InputRequest> { [key] = InputRequest.ForElicitation(parameters) },
+            RequestStateSealer.Seal(state, _runtime.StateKey));
+    }
+
+    internal static McpProtocolException AskExpired(string message)
+    {
+        var exception = new McpProtocolException(message, McpErrorCode.InvalidParams);
+        exception.Data[McpKeys.AskExpired] = JsonSerializer.SerializeToElement(true, AgentMcpJsonContext.Default.Boolean);
+        return exception;
+    }
+}

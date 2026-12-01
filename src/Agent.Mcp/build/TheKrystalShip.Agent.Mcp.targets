@@ -1,0 +1,24 @@
+<Project>
+
+  <!-- An agent's skills directory holds one folder per skill, each with a SKILL.md. It is copied beside the
+       binary, where the server reads it from, and its skills are handed to the tool generator, which fails
+       the build when one lists in allowed-tools a tool no type declares. AgentSkillsDirectory names the
+       directory when it is not "skills" beside the project; AgentCopySkills=false leaves the copy to the
+       project. -->
+  <PropertyGroup>
+    <AgentSkillsDirectory Condition="'$(AgentSkillsDirectory)' == ''">$(MSBuildProjectDirectory)/skills</AgentSkillsDirectory>
+    <AgentCopySkills Condition="'$(AgentCopySkills)' == ''">true</AgentCopySkills>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(AgentSkillsDirectory)')">
+    <AdditionalFiles Include="$(AgentSkillsDirectory)/**/SKILL.md" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(AgentCopySkills)' == 'true' And Exists('$(AgentSkillsDirectory)')">
+    <Content Include="$(AgentSkillsDirectory)/**"
+             Link="skills/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

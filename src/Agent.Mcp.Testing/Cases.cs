@@ -1,0 +1,61 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+
+namespace TheKrystalShip.Agent.Mcp.Testing;
+
+/// <summary>Flat tool arguments, the way the harness sends them.</summary>
+public static class ToolArguments
+{
+    /// <summary>The arguments of a call from names and values: strings, numbers, booleans, null or a <see cref="JsonElement"/>.</summary>
+    public static Dictionary<string, JsonElement> Of(params (string Name, object? Value)[] arguments)
+    {
+        var flat = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var (name, value) in arguments)
+        {
+            JsonNode? node = value switch
+            {
+                JsonElement element => JsonNode.Parse(element.GetRawText()),
+                string text => JsonValue.Create(text),
+                bool flag => JsonValue.Create(flag),
+                int number => JsonValue.Create(number),
+                long number => JsonValue.Create(number),
+                double number => JsonValue.Create(number),
+                null => null,
+                _ => throw new ArgumentException($"A tool argument is a string, a number, a boolean, null or a JsonElement, not {value.GetType().Name}."),
+            };
+            using var document = JsonDocument.Parse(node?.ToJsonString() ?? "null");
+            flat[name] = document.RootElement.Clone();
+        }
+
+        return flat;
+    }
+}
+
+/// <summary>A read call and what its result must show.</summary>
+/// <param name="Tool">The tool's name.</param>
+/// <param name="Arguments">The call's arguments.</param>
+/// <param name="Verify">Asserts what the result holds.</param>
+public sealed record ReadCase(string Tool, Dictionary<string, JsonElement> Arguments, Action<CallToolResult> Verify);
+
+/// <summary>A call that asks the person before it changes anything.</summary>
+/// <param name="Tool">The tool's name.</param>
+/// <param name="Arguments">The call's arguments.</param>
+/// <param name="Ran">Whether the call's change happened, read from the running server's services.</param>
+public sealed record AskCase(string Tool, Dictionary<string, JsonElement> Arguments, Func<IServiceProvider, bool> Ran);
+
+/// <summary>A call that questions the person.</summary>
+/// <param name="Tool">The tool's name.</param>
+/// <param name="Arguments">The call's arguments.</param>
+/// <param name="Answer">What an accepted answer holds, by the question's property keys.</param>
+/// <param name="VerifyAnswered">Asserts what the result holds once the question is answered.</param>
+public sealed record QuestionCase(
+    string Tool, Dictionary<string, JsonElement> Arguments, Dictionary<string, JsonElement> Answer, Action<CallToolResult> VerifyAnswered);
+
+/// <summary>A reversible call.</summary>
+/// <param name="Tool">The tool's name.</param>
+/// <param name="Arguments">The call's arguments.</param>
+/// <param name="Changed">Whether the call's change is in place, read from the running server's services.</param>
+public sealed record ChangeCase(string Tool, Dictionary<string, JsonElement> Arguments, Func<IServiceProvider, bool> Changed);

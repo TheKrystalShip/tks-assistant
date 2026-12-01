@@ -3,6 +3,33 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Mcp 1.0.0-dev.1, TheKrystalShip.Agent.Mcp.Testing 1.0.0-dev.1
+
+- **An agent's MCP server, on the official MCP C# SDK.** `AddAgentMcp` and `MapAgentMcp` serve MCP revision
+  2026-07-28, stateless Streamable HTTP, at `POST /mcp`, with the conventions of `kgsm-docs/reference/assistant-mcp.md`:
+  - `server/discover` answers the agent's instructions and `com.thekrystalship/agent`, with `ttlMs` 300000 and
+    `cacheScope` "private";
+  - every tool carries its annotations and `com.thekrystalship/tool`;
+  - skills come from `skills/**/SKILL.md` through the skills extension.
+- **Tokens.** A bearer is checked with `TheKrystalShip.Auth.Sessions`, then sorted by kind. A token with
+  `tks_principal: "client"` is the assistant's own: it opens only the definition's methods, and its `sub` is never
+  read as a person. A person's token names the assistant in `act`. Anything else is 403.
+- **Tools are declared in code.** `[AgentTool]` on a partial `AgentTool<TArgs>` with flat arguments in the product's
+  own context. The generator writes a hand-written `McpServerTool` and the only registration, `AddGeneratedTools()`.
+  There is no path that registers a tool by type or assembly, or without the product's options.
+- **The tool context:**
+  - `AskAsync`: a permission ask as an elicitation carrying `com.thekrystalship/permission`;
+  - `AskQuestionAsync`, held to the question card's limits;
+  - `Changed` with a hidden undo tool;
+  - progress;
+  - a card, an outcome, and ending the turn.
+
+  Request state is sealed with HMAC-SHA256 under the server's key. It binds the person, the tool and a digest of
+  the arguments, and expires after 24 hours. A tampered, foreign or expired state is refused with
+  `com.thekrystalship/ask-expired`.
+- **`TheKrystalShip.Agent.Mcp.Testing`** is the conformance suite a product's server passes, with
+  `AgentMcpConformance<T>`, a fake issuer and a harness-side client.
+
 ## TheKrystalShip.Agent.Plugin.Testing 1.2.0
 
 - **Built against `TheKrystalShip.Agent.Plugin` 1.8.0**, whose `PluginToolContext.ForTesting` takes whether the turn is

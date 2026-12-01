@@ -1,0 +1,107 @@
+using System.ComponentModel;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Agent.Mcp.Sample;
+
+/// <summary>The actions the sample's people may hold.</summary>
+public static class SampleActions
+{
+    public const string Edit = "sample:recipes.edit";
+}
+
+[AgentTool("list_recipes", ToolClass.Search, Title = "Recipes about {query}")]
+[Description("Searches the recipe book by title and returns the matches.")]
+public sealed partial class ListRecipesTool : AgentTool<ListRecipesArgs>
+{
+    protected override async ValueTask<ToolOutcome> RunAsync(ListRecipesArgs args, ToolContext context)
+    {
+        var found = context.Services.GetRequiredService<SampleWorld>().Search(args.Query, args.Limit);
+        await context.ReportProgressAsync(1, 1, "Searched the book");
+        return context.Ok(new RecipeList([.. found], found.Count));
+    }
+}
+
+[AgentTool("delete_recipe", ToolClass.Write, Title = "Delete {id}", Permission = ToolPermission.Ask, RuleTitle = "Delete recipes")]
+[Description("Deletes a recipe from the book for good. Asks the person first.")]
+public sealed partial class DeleteRecipeTool : AgentTool<DeleteRecipeArgs>
+{
+    protected override async ValueTask<ToolOutcome> RunAsync(DeleteRecipeArgs args, ToolContext context)
+    {
+        context.Require(SampleActions.Edit, "Deleting a recipe needs the right to edit the book.");
+        var world = context.Services.GetRequiredService<SampleWorld>();
+        if (world.Find(args.Id) is not { } recipe)
+            return ToolOutcome.Error($"There is no recipe '{args.Id}'.");
+
+        var reply = await context.AskAsync(new PermissionAskPost
+        {
+            Patterns = [args.Id],
+            Title = $"Delete {recipe.Title}",
+            Summary = $"Delete the recipe {recipe.Title} from the book.",
+        });
+        if (reply == AskReply.Reject)
+            return ToolOutcome.Error($"The person did not allow deleting {recipe.Title}, so nothing was done.");
+
+        world.Delete(args.Id);
+        return ToolOutcome.Text($"Deleted {recipe.Title}.").WithOutcome("Deleted");
+    }
+}
+
+[AgentTool("rename_recipe", ToolClass.Reversible, Title = "Rename {id}")]
+[Description("Gives a recipe a new title. The person can undo it.")]
+public sealed partial class RenameRecipeTool : AgentTool<RenameRecipeArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(RenameRecipeArgs args, ToolContext context)
+    {
+        context.Require(SampleActions.Edit, "Renaming a recipe needs the right to edit the book.");
+        var before = context.Services.GetRequiredService<SampleWorld>().Rename(args.Id, args.Title);
+        if (before is null)
+            return ValueTask.FromResult(ToolOutcome.Error($"There is no recipe '{args.Id}'."));
+
+        return ValueTask.FromResult(context.Changed(
+            verb: "rename",
+            subject: before,
+            target: args.Title,
+            summary: $"Renamed {before} to {args.Title}.",
+            undo: context.Undo("undo_rename_recipe", new UndoRenameArgs(args.Id, before))));
+    }
+}
+
+[AgentTool("undo_rename_recipe", ToolClass.Write, Hidden = true)]
+[Description("Restores a recipe's earlier title. Called by the person's undo, never by the model.")]
+public sealed partial class UndoRenameRecipeTool : AgentTool<UndoRenameArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(UndoRenameArgs args, ToolContext context)
+    {
+        context.Require(SampleActions.Edit);
+        var before = context.Services.GetRequiredService<SampleWorld>().Rename(args.Id, args.Title);
+        return ValueTask.FromResult(before is null
+            ? ToolOutcome.Error($"There is no recipe '{args.Id}'.")
+            : ToolOutcome.Text($"Restored the title {args.Title}."));
+    }
+}
+
+[AgentTool("pick_cuisine", ToolClass.Read, Title = "Pick a cuisine")]
+[Description("Asks the person which cuisine they feel like and lists its recipes.")]
+public sealed partial class PickCuisineTool : AgentTool<PickCuisineArgs>
+{
+    protected override async ValueTask<ToolOutcome> RunAsync(PickCuisineArgs args, ToolContext context)
+    {
+        var answer = await context.AskQuestionAsync(
+            "Which cuisine do you feel like?",
+            new ChoiceQuestion("cuisine", "Cuisine",
+            [
+                new("american", "American"),
+                new("japanese", "Japanese"),
+                new("italian", "Italian"),
+            ]),
+            new TextQuestion("note", "Anything it must have?"));
+        if (answer?.Choice("cuisine") is not { } cuisine)
+            return ToolOutcome.Text("The person did not pick a cuisine.");
+
+        var found = context.Services.GetRequiredService<SampleWorld>().Cuisine(cuisine);
+        return context.Ok(new RecipeList([.. found], found.Count));
+    }
+}

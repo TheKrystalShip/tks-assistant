@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Agent.Mcp</RootNamespace>
+    <AssemblyName>TheKrystalShip.Agent.Mcp</AssemblyName>
+
+    <!-- Tools enter the server only as generated McpServerTool classes built with the product's own
+         source-generated JSON context, so nothing here reflects over a type. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+
+    <PackageId>TheKrystalShip.Agent.Mcp</PackageId>
+    <Version>1.0.0-dev.1</Version>
+    <Authors>Heisenberg</Authors>
+    <Description>What a product serves its assistant agent over MCP with: stateless Streamable HTTP at /mcp, the agent's definition (instructions, settings, tools, skills), bearer validation through TheKrystalShip.Auth.Sessions for a person's token and the assistant's own, permission asks and questions as elicitations with sealed request state, changes with their undo, and a source generator that turns declared tools into server tools built with the product's own JSON context.</Description>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
+    <RepositoryType>GitHub</RepositoryType>
+    <NeutralLanguage>en</NeutralLanguage>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Skills" Version="2.4.0" />
+    <PackageReference Include="TheKrystalShip.Auth.Sessions" Version="1.0.0-dev.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
+
+    <!-- The generator is built beside the package and carried in it as an analyzer; this project does not
+         use it. -->
+    <ProjectReference Include="..\Agent.Mcp.Generator\TheKrystalShip.Agent.Mcp.Generator.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Agent.Mcp.Generator\bin\$(Configuration)\netstandard2.0\TheKrystalShip.Agent.Mcp.Generator.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="build\TheKrystalShip.Agent.Mcp.targets" Pack="true" PackagePath="build" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp.Testing" />
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp.Sample.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,78 @@
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+
+using TheKrystalShip.Auth.Sessions.Testing;
+
+namespace TheKrystalShip.Agent.Mcp.Testing;
+
+/// <summary>
+/// A product's server running in-process, trusting a fake issuer and keeping time by a fake clock, with the tokens
+/// and clients a test needs to call it as the harness does.
+/// </summary>
+/// <typeparam name="TEntryPoint">A type of the product's server assembly, its <c>Program</c>.</typeparam>
+public sealed class AgentMcpHost<TEntryPoint> : IDisposable
+    where TEntryPoint : class
+{
+    private const string StateKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+    private readonly WebApplicationFactory<TEntryPoint> _factory;
+    private readonly string _subject;
+    private readonly IReadOnlyList<string> _actions;
+
+    /// <param name="audience">The product's application: the audience its tokens are minted for.</param>
+    /// <param name="subject">The person the calls run as.</param>
+    /// <param name="actions">The actions the person's token lists.</param>
+    /// <param name="configureServices">Adds to the server's services before it starts.</param>
+    public AgentMcpHost(
+        string audience, string subject, IReadOnlyList<string> actions, Action<IServiceCollection>? configureServices = null)
+    {
+        _subject = subject;
+        _actions = actions;
+        Issuer = new TestIssuer(audience);
+        _factory = new WebApplicationFactory<TEntryPoint>().WithWebHostBuilder(host =>
+        {
+            host.UseSetting("Sessions:Issuer", Issuer.Issuer);
+            host.UseSetting("Sessions:Audience", audience);
+            host.UseSetting("AgentMcp:StateKey", StateKey);
+            host.ConfigureTestServices(services =>
+            {
+                Issuer.UseTestIssuer(services);
+                services.AddSingleton<TimeProvider>(Time);
+                configureServices?.Invoke(services);
+            });
+        });
+    }
+
+    /// <summary>The fake issuer whose keys the server trusts.</summary>
+    public TestIssuer Issuer { get; }
+
+    /// <summary>The server's clock.</summary>
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 7, 28, 9, 0, 0, TimeSpan.Zero));
+
+    /// <summary>The running server's services.</summary>
+    public IServiceProvider Services => _factory.Services;
+
+    /// <summary>A person's token: the person, the assistant as actor, and the person's actions.</summary>
+    public string PersonToken(string? subject = null) =>
+        Issuer.Mint(subject ?? _subject, actions: _actions, actor: AgentMcpOptions.DefaultAssistantClientId);
+
+    /// <summary>The assistant's own token: no person, the assistant client's credentials.</summary>
+    public string AssistantToken() =>
+        Issuer.Mint(
+            AgentMcpOptions.DefaultAssistantClientId, clientId: AgentMcpOptions.DefaultAssistantClientId,
+            claims: new Dictionary<string, string> { ["tks_principal"] = "client" });
+
+    /// <summary>An HTTP client to the server, through <paramref name="handlers"/>.</summary>
+    public HttpClient Http(params DelegatingHandler[] handlers) => _factory.CreateDefaultClient(handlers);
+
+    /// <summary>A fake harness holding the person's token.</summary>
+    public Task<HarnessClient> ConnectPersonAsync(ElicitationScript? script = null, params DelegatingHandler[] handlers) =>
+        HarnessClient.ConnectAsync(Http(handlers), PersonToken(), script);
+
+    /// <summary>A fake harness holding the assistant's own token.</summary>
+    public Task<HarnessClient> ConnectAssistantAsync() => HarnessClient.ConnectAsync(Http(), AssistantToken());
+
+    public void Dispose() => _factory.Dispose();
+}

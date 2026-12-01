@@ -1,6 +1,9 @@
 <Solution>
   <Project Path="src/Agent/TheKrystalShip.Agent.csproj" />
   <Project Path="src/Agent.Contracts/TheKrystalShip.Agent.Contracts.csproj" />
+  <Project Path="src/Agent.Mcp.Generator/TheKrystalShip.Agent.Mcp.Generator.csproj" />
+  <Project Path="src/Agent.Mcp.Testing/TheKrystalShip.Agent.Mcp.Testing.csproj" />
+  <Project Path="src/Agent.Mcp/TheKrystalShip.Agent.Mcp.csproj" />
   <Project Path="src/Agent.Plugin.Generator/TheKrystalShip.Agent.Plugin.Generator.csproj" />
   <Project Path="src/Agent.Plugin/TheKrystalShip.Agent.Plugin.csproj" />
   <Project Path="src/Agent.Plugin.Testing/TheKrystalShip.Agent.Plugin.Testing.csproj" />
@@ -9,6 +12,9 @@
   <Project Path="src/Harness.Core/TheKrystalShip.Harness.Core.csproj" />
   <Project Path="src/Harness.Native/TheKrystalShip.Harness.Native.csproj" />
   <Project Path="src/Llm/TheKrystalShip.Llm.csproj" />
+  <Project Path="tests/Agent.Mcp.Generator.Tests/Agent.Mcp.Generator.Tests.csproj" />
+  <Project Path="tests/Agent.Mcp.Sample.Tests/Agent.Mcp.Sample.Tests.csproj" />
+  <Project Path="tests/Agent.Mcp.Sample/Agent.Mcp.Sample.csproj" />
   <Project Path="tests/Agent.Plugin.Generator.Tests/Agent.Plugin.Generator.Tests.csproj" />
   <Project Path="tests/Agent.Plugin.SampleTools/Agent.Plugin.SampleTools.csproj" />
   <Project Path="tests/Agent.Plugin.Tests/Agent.Plugin.Tests.csproj" />
