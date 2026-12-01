@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Mcp.Testing 1.1.0: the conformance suite gives one verdict under load
+
+- **A call's progress reaches its log** however late the transport dispatches the notification: one handler serves the
+  client's life and routes by a token per call.
+- **The stream case waits for the server's heartbeat timer** and moves the clock one beat, instead of moving it blindly
+  until the beat arrives. `AgentMcpHost.TimerArmedAsync(due)` completes when the server's clock holds a timer due then.
+
 ## TheKrystalShip.Harness 7.3.0, Harness.Native 4.3.0, Llm 14.0.0, Agent.Contracts 4.3.0, front 1.3.0: what the harness owes a person, where an answer came from, rule changes in the history
 
 - **Notices** (decision 0148). The harness keeps a notice for each ask waiting on a person and each end of a run with
