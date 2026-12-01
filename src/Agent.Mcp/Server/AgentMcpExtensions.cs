@@ -56,6 +56,7 @@ public static class AgentMcpExtensions
         foreach (var duplicate in events.GroupBy(e => e.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
             throw new InvalidOperationException($"The event type '{duplicate.Key}' is declared twice.");
 
+        services.AddHttpContextAccessor();
         services.AddSingleton(options);
         services.AddSingleton(provider => new AgentMcpRuntime(
             options, json, StateKeyOf(provider.GetService<IConfiguration>(), section, options),

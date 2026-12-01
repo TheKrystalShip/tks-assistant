@@ -76,6 +76,15 @@ internal abstract class AgentEventType
     public abstract JsonElement Pack(object payload);
 
     public abstract Type PayloadType { get; }
+
+    /// <summary>Whether the type's occurrences are read by the product on each poll, as the person, rather than published to the hub.</summary>
+    public virtual bool Polled => false;
+
+    /// <summary>Reads a polled type's occurrences as <paramref name="person"/>.</summary>
+    public virtual ValueTask<PolledResult> PollAsync(
+        SessionPerson person, string bearer, object arguments, EventPollRequest read, int max, IServiceProvider services,
+        TimeProvider time, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException($"The event type {Name} is published to the hub; it is not polled upstream.");
 }
 
 internal sealed class AgentEventType<TArgs, TPayload> : AgentEventType

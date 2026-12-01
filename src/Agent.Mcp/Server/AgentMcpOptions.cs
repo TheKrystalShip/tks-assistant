@@ -74,4 +74,17 @@ public sealed class AgentMcpOptions
         _events.Add(json => AgentEventType<TArgs, TPayload>.Create(json, declaration));
         return this;
     }
+
+    /// <summary>
+    /// Offers a poll-only event type whose occurrences the product reads from its upstream, as the polling person, each time
+    /// they poll. Nothing is published to it.
+    /// </summary>
+    public AgentMcpOptions AddEvent<TArgs, TPayload>(AgentPollEventDeclaration<TArgs, TPayload> declaration)
+        where TArgs : class
+        where TPayload : class
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        _events.Add(json => AgentPolledEventType<TArgs, TPayload>.Create(json, declaration));
+        return this;
+    }
 }

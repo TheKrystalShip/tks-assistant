@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Mcp 1.0.0-dev.4, Agent.Mcp.Testing 1.0.0-dev.4: event types read as the polling person
+
+- **A poll-function event type.** `AgentMcpOptions.AddEvent(new AgentPollEventDeclaration<TArgs, TPayload> { Name, Description,
+  Title, Permitted, Poll })` offers a poll-only event type whose occurrences the product reads from its upstream when a person
+  polls. `Poll` receives an `EventPollContext<TArgs>` (the person, the bearer token the poll arrived with, the arguments, the
+  cursor, `MaxEvents`, `MaxAgeMs`, the request's services) and answers an `EventPollOutcome<TPayload>` (occurrences with their
+  stable ids, the next cursor, `Truncated`, `HasMore`). `events/stream` refuses such a type as an unsupported mode, `Permitted`
+  applies at every poll, and publishing to it through `AgentEventHub` throws. Hub-published types are unchanged.
+- **Conformance.** The kit gains the case that a stream of a poll-only event type is refused as unsupported; the sample serves
+  `recipe.cooked` as a poll-function type and the sample's suite runs the events cases over it.
+
 ## TheKrystalShip.Harness 7.0.0-dev.4, Harness.Native 4.0.0-dev.3, Llm 11.0.0-dev.3, Agent.Contracts 4.0.0-dev.3, Agent.Mcp 1.0.0-dev.3, Agent.Mcp.Testing 1.0.0-dev.3, front 1.0.0-dev.5: events from outside
 
 - **Agent.Mcp serves MCP Events.** A product declares event types in code (`AgentMcpOptions.AddEvent`: name, description,

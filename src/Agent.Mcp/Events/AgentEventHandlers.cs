@@ -2,6 +2,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol;
@@ -30,7 +31,7 @@ internal static class AgentEventHandlers
     public static IEnumerable<McpServerRequestHandler> For(AgentMcpRuntime runtime)
     {
         yield return new McpServerRequestHandler { Method = EventProtocol.List, Handler = (request, _) => List(runtime) };
-        yield return new McpServerRequestHandler { Method = EventProtocol.Poll, RoutingNameParameter = "name", Handler = (request, _) => Poll(runtime, request) };
+        yield return new McpServerRequestHandler { Method = EventProtocol.Poll, RoutingNameParameter = "name", Handler = (request, ct) => Poll(runtime, request, ct) };
         yield return new McpServerRequestHandler { Method = EventProtocol.Stream, RoutingNameParameter = "name", Handler = (request, ct) => StreamAsync(runtime, request, ct) };
     }
 
@@ -38,21 +39,50 @@ internal static class AgentEventHandlers
         ValueTask.FromResult<JsonNode?>(JsonSerializer.SerializeToNode(
             new EventsListResult { Events = [.. runtime.Events.Select(e => e.Descriptor)] }, AgentMcpJsonContext.Default.EventsListResult));
 
-    private static ValueTask<JsonNode?> Poll(AgentMcpRuntime runtime, RequestContext<JsonNode?> request)
+    private static async ValueTask<JsonNode?> Poll(AgentMcpRuntime runtime, RequestContext<JsonNode?> request, CancellationToken cancellationToken)
     {
         var (person, hub, type, arguments, read) = Open(runtime, request, EventDelivery.Poll);
-        var batch = hub.Read(
-            type.Name, read.Cursor, read.MaxAgeMs, Math.Clamp(read.MaxEvents ?? DefaultMaxEvents, 1, MostEvents),
-            held => type.Permits(person, arguments) && type.Matches(person, arguments, held.Payload));
-        var result = new EventPollResult
+        var max = Math.Clamp(read.MaxEvents ?? DefaultMaxEvents, 1, MostEvents);
+        EventPollResult result;
+        if (type.Polled)
         {
-            Events = [.. batch.Events.Select(e => Occurrence(type, e, null))],
-            Cursor = batch.Cursor,
-            Truncated = batch.Truncated,
-            HasMore = batch.HasMore,
-            NextPollMs = (long)runtime.Options.EventPollInterval.TotalMilliseconds,
-        };
-        return ValueTask.FromResult<JsonNode?>(JsonSerializer.SerializeToNode(result, AgentMcpJsonContext.Default.EventPollResult));
+            var polled = await type.PollAsync(
+                person, BearerOf(request), arguments, read, max, request.Services!, runtime.Time, cancellationToken);
+            result = new EventPollResult
+            {
+                Events = [.. polled.Events],
+                Cursor = polled.Cursor,
+                Truncated = polled.Truncated,
+                HasMore = polled.HasMore,
+                NextPollMs = (long)runtime.Options.EventPollInterval.TotalMilliseconds,
+            };
+        }
+        else
+        {
+            var batch = hub.Read(
+                type.Name, read.Cursor, read.MaxAgeMs, max,
+                held => type.Permits(person, arguments) && type.Matches(person, arguments, held.Payload));
+            result = new EventPollResult
+            {
+                Events = [.. batch.Events.Select(e => Occurrence(type, e, null))],
+                Cursor = batch.Cursor,
+                Truncated = batch.Truncated,
+                HasMore = batch.HasMore,
+                NextPollMs = (long)runtime.Options.EventPollInterval.TotalMilliseconds,
+            };
+        }
+
+        return JsonSerializer.SerializeToNode(result, AgentMcpJsonContext.Default.EventPollResult);
+    }
+
+    // The bearer token the request arrived with: what the product's upstream accepts as the person's own.
+    private static string BearerOf(RequestContext<JsonNode?> request)
+    {
+        const string scheme = "Bearer ";
+        var header = request.Services?.GetService<IHttpContextAccessor>()?.HttpContext?.Request.Headers.Authorization.ToString() ?? "";
+        if (!header.StartsWith(scheme, StringComparison.OrdinalIgnoreCase))
+            throw new McpProtocolException("Events are subscribed to with a person's token.", McpErrorCode.InvalidRequest);
+        return header[scheme.Length..].Trim();
     }
 
     private static async ValueTask<JsonNode?> StreamAsync(AgentMcpRuntime runtime, RequestContext<JsonNode?> request, CancellationToken cancellationToken)

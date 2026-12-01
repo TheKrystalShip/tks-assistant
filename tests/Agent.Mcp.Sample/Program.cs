@@ -23,6 +23,25 @@ builder.Services.AddAgentMcp(o =>
         Permitted = (person, _) => person.Holds(SampleActions.Edit),
         Matches = (_, args, recipe) => args.Cuisine is null || string.Equals(args.Cuisine, recipe.Cuisine, StringComparison.OrdinalIgnoreCase),
     });
+    o.AddEvent(new AgentPollEventDeclaration<RecipeCookedArgs, RecipeCooked>
+    {
+        Name = "recipe.cooked",
+        Title = "Recipe cooked",
+        Description = "A recipe is cooked in the kitchen, read from the kitchen's log as the person asking, optionally of one recipe.",
+        Permitted = (person, _) => person.Holds(SampleActions.Edit),
+        Poll = context =>
+        {
+            var world = context.Services.GetRequiredService<SampleWorld>();
+            var after = context.Cursor is { } c && c.StartsWith("k.", StringComparison.Ordinal) && long.TryParse(c[2..], out var n) ? n : (long?)null;
+            var (entries, head, more) = world.ReadKitchenLog(context.Bearer, context.Person.Holds(SampleActions.Edit), after, context.MaxEvents);
+            var truncated = context.Cursor is not null && after is null;
+            var matching = entries
+                .Where(e => context.Arguments.Recipe is null || e.Recipe == context.Arguments.Recipe)
+                .Select(e => new PolledEvent<RecipeCooked>("cooked-" + e.Seq, new RecipeCooked(e.Recipe, e.Cook)))
+                .ToList();
+            return ValueTask.FromResult(new EventPollOutcome<RecipeCooked>(matching, "k." + head, truncated, more));
+        },
+    });
     o.AddEvent(new AgentEventDeclaration<RecipeDeletedArgs, RecipeDeleted>
     {
         Name = "recipe.deleted",

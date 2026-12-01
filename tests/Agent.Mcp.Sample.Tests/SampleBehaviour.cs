@@ -175,4 +175,60 @@ public sealed class SampleBehaviour
         Assert.Equal(RequestStateSealer.HashArguments(one), RequestStateSealer.HashArguments(two));
         Assert.NotEqual(RequestStateSealer.HashArguments(one), RequestStateSealer.HashArguments(three));
     }
+
+    [Fact]
+    public async Task A_polled_event_type_reads_as_the_polling_person_and_resumes_after_its_cursor()
+    {
+        using var host = Host(SampleActions.Edit);
+        await using var person = await host.ConnectPersonAsync();
+        var world = host.Services.GetRequiredService<SampleWorld>();
+        var arguments = ToolArguments.Of();
+
+        var start = await person.PollEventAsync("recipe.cooked", arguments);
+        Assert.Empty(start.Events);
+        world.Cook("ramen", "person-1");
+        world.Cook("pancakes", "person-1");
+
+        var first = await person.PollEventAsync("recipe.cooked", arguments, start.Cursor, maxEvents: 1);
+        Assert.Equal("cooked-1", Assert.Single(first.Events).EventId);
+        Assert.True(first.HasMore);
+        // The upstream saw the person's own bearer token: three dotted parts whose claims name the person.
+        var parts = Assert.IsType<string>(world.LastReader).Split('.');
+        Assert.Equal(3, parts.Length);
+        var payload = System.Text.Encoding.UTF8.GetString(Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlDecode(parts[1]));
+        Assert.Contains("\"sub\":\"person-1\"", payload);
+
+        var rest = await person.PollEventAsync("recipe.cooked", arguments, first.Cursor);
+        Assert.Equal("cooked-2", Assert.Single(rest.Events).EventId);
+        Assert.Empty((await person.PollEventAsync("recipe.cooked", arguments, rest.Cursor)).Events);
+    }
+
+    [Fact]
+    public async Task A_polled_event_type_is_not_streamed_and_nothing_is_published_to_it()
+    {
+        using var host = Host(SampleActions.Edit);
+        await using var person = await host.ConnectPersonAsync();
+
+        var stream = person.StreamEvents("recipe.cooked");
+        var refused = await Assert.ThrowsAsync<McpProtocolException>(() => stream.Completion.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        Assert.Equal(EventProtocol.Unsupported, (int)refused.ErrorCode);
+        Assert.Throws<InvalidOperationException>(
+            () => host.Services.GetRequiredService<AgentEventHub>().Publish("recipe.cooked", new RecipeCooked("ramen", "x")));
+        var listed = Assert.Single((await person.ListEventsAsync()).Events, e => e.Name == "recipe.cooked");
+        Assert.Equal([EventProtocol.PollMode], listed.Delivery);
+    }
+
+    [Fact]
+    public async Task A_person_who_may_not_subscribe_to_a_polled_event_type_is_forbidden()
+    {
+        using var host = Host();
+        await using var person = await host.ConnectPersonAsync();
+        host.Services.GetRequiredService<SampleWorld>().Cook("ramen", "someone");
+
+        // Without the action, subscribing is forbidden before the upstream is asked.
+        var forbidden = await Assert.ThrowsAsync<McpProtocolException>(() => person.PollEventAsync("recipe.cooked"));
+        Assert.Equal(EventProtocol.Forbidden, (int)forbidden.ErrorCode);
+    }
 }
+

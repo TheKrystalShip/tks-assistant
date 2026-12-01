@@ -34,6 +34,9 @@ public sealed class AgentEventHub
     {
         var type = _runtime.Events.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"The event type {name} is not declared.");
+        if (type.Polled)
+            throw new InvalidOperationException($"The event type {name} is read when a person polls; nothing is published to it.");
+
         if (type.PayloadType != typeof(TPayload))
             throw new InvalidOperationException($"The event type {name} carries {type.PayloadType.Name}, not {typeof(TPayload).Name}.");
 

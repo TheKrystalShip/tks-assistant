@@ -27,6 +27,11 @@ public sealed record RecipeDeletedArgs();
 
 public sealed record RecipeDeleted(string Id);
 
+/// <summary>The arguments of <c>recipe.cooked</c>: only one recipe's, when it is named.</summary>
+public sealed record RecipeCookedArgs(string? Recipe = null);
+
+public sealed record RecipeCooked(string Recipe, string Cook);
+
 /// <summary>The sample's types, with the naming both sides of an MCP call need.</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ListRecipesArgs))]
@@ -40,4 +45,6 @@ public sealed record RecipeDeleted(string Id);
 [JsonSerializable(typeof(RecipeAdded))]
 [JsonSerializable(typeof(RecipeDeletedArgs))]
 [JsonSerializable(typeof(RecipeDeleted))]
+[JsonSerializable(typeof(RecipeCookedArgs))]
+[JsonSerializable(typeof(RecipeCooked))]
 public sealed partial class SampleJsonContext : JsonSerializerContext;

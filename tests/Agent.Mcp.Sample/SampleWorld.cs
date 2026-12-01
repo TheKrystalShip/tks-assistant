@@ -4,6 +4,7 @@ namespace TheKrystalShip.Agent.Mcp.Sample;
 public sealed class SampleWorld(AgentEventHub events)
 {
     private readonly object _gate = new();
+    private readonly List<(long Seq, string Recipe, string Cook)> _kitchenLog = [];
     private readonly Dictionary<string, Recipe> _recipes = new(StringComparer.Ordinal)
     {
         ["pancakes"] = new("pancakes", "Pancakes", "american"),
@@ -39,6 +40,36 @@ public sealed class SampleWorld(AgentEventHub events)
     {
         lock (_gate)
             return _recipes.GetValueOrDefault(id);
+    }
+
+    /// <summary>The bearer token the last read of the kitchen log arrived with, which the upstream took as the reader's own.</summary>
+    public string? LastReader { get; private set; }
+
+    /// <summary>Records that a recipe was cooked. The kitchen log is read by a poll, never published.</summary>
+    public void Cook(string recipe, string cook)
+    {
+        lock (_gate)
+            _kitchenLog.Add((_kitchenLog.Count + 1, recipe, cook));
+    }
+
+    /// <summary>
+    /// The kitchen log after <paramref name="after"/>, read as the holder of <paramref name="bearer"/>. A reader who may not
+    /// edit is refused by the upstream: it answers nothing, and the position it was asked after.
+    /// </summary>
+    public (IReadOnlyList<(long Seq, string Recipe, string Cook)> Entries, long Head, bool More) ReadKitchenLog(
+        string bearer, bool mayRead, long? after, int max)
+    {
+        lock (_gate)
+        {
+            LastReader = bearer;
+            if (!mayRead)
+                return ([], after ?? _kitchenLog.Count, false);
+            var head = _kitchenLog.Count;
+            if (after is null)
+                return ([], head, false);
+            var found = _kitchenLog.Where(e => e.Seq > after).Take(max).ToList();
+            return (found, found.Count == 0 ? Math.Min(after.Value, head) : found[^1].Seq, found.Count > 0 && found[^1].Seq < head);
+        }
     }
 
     /// <summary>Adds a recipe and publishes <c>recipe.added</c>; the recipe's id is the occurrence's event id.</summary>

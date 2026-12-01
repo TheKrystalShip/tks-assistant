@@ -9,7 +9,7 @@ using TheKrystalShip.Agent.Mcp.Testing;
 namespace TheKrystalShip.Agent.Mcp.Sample.Tests;
 
 /// <summary>The sample server held to the assistant's MCP conventions: the whole suite, from one class.</summary>
-public sealed class SampleConformance : AgentMcpConformance<Program>
+public class SampleConformance : AgentMcpConformance<Program>
 {
     protected override string Audience => "sample";
 

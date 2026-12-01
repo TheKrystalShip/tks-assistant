@@ -509,6 +509,19 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_stream_of_an_event_type_that_is_only_polled_is_refused_as_unsupported()
+    {
+        if (Events is not { } events || events.Delivery.HasFlag(EventDelivery.Push))
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var stream = person.StreamEvents(events.Name, events.Arguments);
+
+        var refused = await Assert.ThrowsAsync<McpProtocolException>(() => stream.Completion.WaitAsync(Guard));
+        Assert.Equal(EventProtocol.Unsupported, (int)refused.ErrorCode);
+    }
+
+    [Fact]
     public async Task A_stream_confirms_delivers_each_occurrence_with_its_cursor_and_ends_with_the_persons_token()
     {
         if (Events is not { } events || !StreamsOrSkip(events))
