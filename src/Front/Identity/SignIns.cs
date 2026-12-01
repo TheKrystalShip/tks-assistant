@@ -29,10 +29,8 @@ internal sealed class Caller
 
     public required IReadOnlySet<string> AssistantActions { get; init; }
 
-    public required string DrawAction { get; init; }
-
     /// <summary>Whether the <c>assistant</c> token lists the drawing action.</summary>
-    public bool MayDraw => AssistantActions.Contains(DrawAction);
+    public bool MayDraw => AssistantActions.Contains(AssistantApplication.Draw);
 
     /// <summary>Whether the site's token lists the agent's application's review action.</summary>
     public bool MayReview => SiteActions.Contains(AgentOptions.ReviewAction);
@@ -144,7 +142,6 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
             AssistantToken = exchanged.AssistantToken,
             SiteActions = new HashSet<string>(site.Actions ?? [], StringComparer.Ordinal),
             AssistantActions = new HashSet<string>(assistant.Actions ?? [], StringComparer.Ordinal),
-            DrawAction = _options.DrawAction,
         }, until);
     }
 

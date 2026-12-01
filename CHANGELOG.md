@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-assistant front 1.0.0-dev.3
+
+- **The `assistant` application's action manifest** is served at `/.well-known/tks-actions.json`, with no sign-in.
+  It declares `assistant:images`, the action a person's `assistant` token lists when they may draw. The front checks
+  drawing against that same constant, so the provider's catalog and the check never disagree.
+
 ## TheKrystalShip.Harness 7.0.0-dev.2, TheKrystalShip.Harness.Native 4.0.0-dev.2, TheKrystalShip.Llm 11.0.0-dev.2, TheKrystalShip.Agent 9.0.0-dev.2, TheKrystalShip.Agent.Contracts 4.0.0-dev.2
 
 - **One MCP connection per agent.** The harness opens a connection to an agent's server once, discovers once, and serves

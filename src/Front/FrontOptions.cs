@@ -32,9 +32,6 @@ public sealed class FrontOptions
     /// </summary>
     public string PublicBaseUrl { get; set; } = "";
 
-    /// <summary>The action the <c>assistant</c> token must list for a person to draw pictures.</summary>
-    public string DrawAction { get; set; } = "assistant:images";
-
     /// <summary>How long before an exchanged token expires the front stops using it and exchanges the site's token again.</summary>
     public TimeSpan ExchangeSkew { get; set; } = TimeSpan.FromSeconds(30);
 

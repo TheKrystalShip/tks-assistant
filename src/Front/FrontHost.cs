@@ -126,6 +126,8 @@ public static class FrontHost
         app.MapNotificationActions("/push/actions");
 
         app.MapGet("/health", HealthAsync);
+        app.MapGet("/.well-known/tks-actions.json", (HttpContext http) =>
+            Results.Json(AssistantApplication.Manifest(), FrontJsonContext.Default.ActionManifest));
     }
 
     // Open, and no person's: whether the front is up, and whether the harness holds each agent's definition, which is what

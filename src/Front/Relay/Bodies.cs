@@ -120,4 +120,5 @@ internal sealed record HealthBody(string Status, bool Registered, IReadOnlyDicti
 [JsonSerializable(typeof(TurnBody))]
 [JsonSerializable(typeof(CommandBody))]
 [JsonSerializable(typeof(HealthBody))]
+[JsonSerializable(typeof(TheKrystalShip.Assistant.Front.Identity.ActionManifest))]
 internal sealed partial class FrontJsonContext : JsonSerializerContext;
