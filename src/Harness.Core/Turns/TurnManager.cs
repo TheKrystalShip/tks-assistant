@@ -1045,7 +1045,7 @@ internal sealed class TurnManager : IDisposable
             Continuation = continued is not null,
             ContinuesKey = continued?.Turn!.TurnKey,
             Unattended = !turn.Attended,
-            Source = turn.Source is { } source ? new TurnSource(source.Kind, source.Id, source.Title, source.Told) : null,
+            Source = turn.Source is { } source ? new TurnSource(source.Kind, source.Id, source.Title, source.Told, source.Text) : null,
             MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
             Attachments = resumed?.Attachments ?? turn.Attachments,
             UserDisplay = request.Person.DisplayName,

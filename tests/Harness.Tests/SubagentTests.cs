@@ -92,6 +92,29 @@ public class SubagentTests
     }
 
     [Fact]
+    public async Task The_parents_report_turn_keeps_the_childs_answer_on_its_source_in_history()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        var childId = (await ParentAsync(fx, hash, Spawn())).Single(f => f.Type == FrameTypes.ToolSuccess).Data
+            .GetProperty("card").GetProperty("id").GetString()!;
+        fx.Scheduler.Enqueue(Steps.Say("Two servers have no backup."));
+        await RunChildAsync(fx, hash, childId);
+        await Eventually.Holds(() => Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count == 1, "the report is held");
+
+        var report = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == "c1");
+        fx.Scheduler.Enqueue(Steps.Say("Noted."));
+        await using (var stream = await fx.OpenTurnAsync(
+            hash, messageId: report.MessageId, prompt: "", conversation: "c1", shape: r => r.InputId = report.InputId))
+            await stream.ReadToEndAsync();
+
+        using var client = fx.Client();
+        var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), Json.ConversationHistory))!;
+        var source = history.Entries.Select(e => e.Turn?.Source).Last(x => x is not null)!;
+        (source.Kind, source.Id, source.Text).Should().Be((InputSources.SubagentReport, childId, "Two servers have no backup."));
+    }
+
+    [Fact]
     public async Task A_follow_up_goes_to_a_child_of_this_conversation_and_to_no_other_session()
     {
         await using var fx = new HarnessFixture();

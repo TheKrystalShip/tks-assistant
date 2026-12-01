@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.1.1, Harness.Native 4.1.1, Llm 12.0.1: a turn's stored source keeps its text
+
+- **A sub-agent's report and task keep their `text` in the history.** The turn record's `TurnSource` carries it, so the
+  chat draws a report from its answer on reading the conversation again, not only while the turn is live.
+
 ## TheKrystalShip.Harness 7.1.0, Harness.Native 4.1.0, Llm 12.0.0, Agent 9.1.0, Agent.Contracts 4.1.0, front 1.1.0: sub-agents and the memory review
 
 - **Sub-agents.** The harness runs OpenCode's `subagent` tool for every agent (`agent`, `description`, `prompt`,

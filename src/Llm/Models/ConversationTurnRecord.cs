@@ -190,7 +190,8 @@ public sealed record ConversationTurnRecord
 /// <param name="Id">The schedule's id in the conversation.</param>
 /// <param name="Title">The schedule's title.</param>
 /// <param name="Told">On a sub-agent's report: what the person wrote to the sub-agent since its last report.</param>
-public sealed record TurnSource(string Kind, string Id, string Title, IReadOnlyList<string>? Told = null);
+/// <param name="Text">On a sub-agent's task, its prompt; on its report, its whole last answer, or why it failed or stopped.</param>
+public sealed record TurnSource(string Kind, string Id, string Title, IReadOnlyList<string>? Told = null, string? Text = null);
 
 /// <summary>
 /// A stop gate that sent the reply back and kept the turn going: <see cref="Gate"/> is one of <see cref="TurnGates"/>,
