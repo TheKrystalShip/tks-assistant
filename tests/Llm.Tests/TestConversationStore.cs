@@ -343,6 +343,43 @@ internal sealed class TestConversationStore : IConversationStore
         }
     }
 
+    private readonly List<(string Plugin, string ParentKey, SubagentSpec Spec)> _subagents = [];
+    private readonly List<(string Plugin, string ChildKey, SubagentReport Report)> _subagentReports = [];
+
+    public Task AddSubagentAsync(string plugin, string parentId, SubagentSpec spec, CancellationToken cancellationToken = default)
+    {
+        lock (_subagents) _subagents.Add((plugin, parentId, spec));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<SubagentLink>> ListSubagentsAsync(
+        string plugin, string? parentId, string? scopeKey, CancellationToken cancellationToken = default)
+    {
+        lock (_subagents)
+            return Task.FromResult<IReadOnlyList<SubagentLink>>(
+            [
+                .. _subagents
+                    .Where(e => e.Plugin == plugin && (parentId is null || e.ParentKey == parentId)
+                        && (scopeKey is null || e.ParentKey.StartsWith(scopeKey + ":", StringComparison.Ordinal)))
+                    .Select(e => new SubagentLink(e.ParentKey, e.Spec)),
+            ]);
+    }
+
+    public async Task<SubagentLink?> FindSubagentAsync(string plugin, string childId, CancellationToken cancellationToken = default) =>
+        (await ListSubagentsAsync(plugin, null, null, cancellationToken)).FirstOrDefault(l => l.Spec.ChildKey == childId);
+
+    public Task RecordSubagentReportAsync(string plugin, string childId, SubagentReport report, CancellationToken cancellationToken = default)
+    {
+        lock (_subagents) _subagentReports.Add((plugin, childId, report));
+        return Task.CompletedTask;
+    }
+
+    public Task<SubagentReport?> GetSubagentReportAsync(string plugin, string childId, CancellationToken cancellationToken = default)
+    {
+        lock (_subagents)
+            return Task.FromResult<SubagentReport?>(_subagentReports.LastOrDefault(r => r.Plugin == plugin && r.ChildKey == childId).Report);
+    }
+
     /// <summary>The conversations' own rules, newest change per permission, by conversation.</summary>
     public Dictionary<string, List<ConversationRuleState>> Rules { get; } = new();
 

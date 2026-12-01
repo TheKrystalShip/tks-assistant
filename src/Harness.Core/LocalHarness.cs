@@ -1,5 +1,6 @@
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
+using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -47,6 +48,7 @@ public sealed class LocalHarness
     private readonly TurnManager _turns;
     private readonly ScheduleBook _schedules;
     private readonly EventBook _eventBook;
+    private readonly SubagentBook _subagents;
     private readonly IAttachmentStore _attachments;
     private readonly IConversationStore _conversations;
     private readonly ILlmImageInput _images;
@@ -69,12 +71,13 @@ public sealed class LocalHarness
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, ILogger<LocalHarness> logger,
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, ILogger<LocalHarness> logger,
         IAgentTools? agents = null)
     {
         _agents = agents;
         _schedules = schedules;
         _eventBook = eventBook;
+        _subagents = subagents;
         _personStore = personStore;
         _person = person;
         _personLimits = personLimits.Value;
@@ -402,9 +405,26 @@ public sealed class LocalHarness
             return Answer<ConversationList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var rows = await _conversations.ListConversationsAsync(
             plugin, ConversationKeys.ScopeOf(subject), includeDeleted: includeHidden, cancellationToken);
+        var children = (await _subagents.OfPersonAsync(plugin, subject, cancellationToken)).ToList();
         return Answer<ConversationList>.Of(new ConversationList
         {
-            Conversations = [.. rows.Select(r => ConversationShapes.InfoOf(r, subject, _thinkDefault))],
+            Conversations =
+            [
+                .. rows.Select(r =>
+                {
+                    var info = ConversationShapes.InfoOf(r, subject, _thinkDefault);
+                    if (children.FirstOrDefault(c => c.Id == info.Id) is { } child)
+                    {
+                        info.Subagent = child;
+                        info.Title = child.Description;
+                    }
+
+                    var mine = children.Where(c => c.ParentId == info.Id).ToList();
+                    info.SubagentsWorking = mine.Count(c => c.State is SubagentStates.Working or SubagentStates.Waiting);
+                    info.SubagentAsking = mine.Any(c => c.State == SubagentStates.Waiting);
+                    return info;
+                }),
+            ],
         });
     }
 
@@ -430,9 +450,19 @@ public sealed class LocalHarness
             .Concat(notices.Select(n => new HistoryEntry { Kind = HistoryEntryKinds.Notice, CreatedAt = n.At, Notice = n.Text }))
             .OrderBy(e => e.CreatedAt);
 
+        var child = await _subagents.OfChildAsync(plugin, subject, id, cancellationToken);
+        if (child is not null)
+            child = child with
+            {
+                ParentTitle = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: cancellationToken))
+                    .FirstOrDefault(r => ConversationKeys.IdOf(subject, r.ConversationId) == child.ParentId)?.Title,
+            };
+
         return Answer<ConversationHistory>.Of(new ConversationHistory
         {
             Id = id,
+            Subagent = child,
+            Subagents = await _subagents.InfosAsync(plugin, key, cancellationToken),
             Entries = [.. told],
             Think = preferences.Think ?? _thinkDefault,
             BranchedFrom = origin is null ? null : ConversationShapes.OriginOf(origin, subject),

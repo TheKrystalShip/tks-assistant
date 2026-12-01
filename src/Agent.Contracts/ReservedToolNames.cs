@@ -28,6 +28,7 @@ public static class ReservedToolNames
         "event_subscribe",
         "event_list",
         "event_remove",
+        "subagent",
         "question",
     ];
 

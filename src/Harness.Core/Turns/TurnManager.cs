@@ -15,6 +15,7 @@ using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
+using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
@@ -238,7 +239,7 @@ internal sealed class TurnManager : IDisposable
                 QueuedBehind = lane.Order.Count > 0 ? lane.Order[^1] : null,
                 Ahead = lane.Order.Count,
                 Source = source,
-                Attended = source is null,
+                Attended = source is null || source.Attended == true,
             };
             lane.Order.Add(turn.Id);
             _byId[turn.Id] = turn;
@@ -264,6 +265,7 @@ internal sealed class TurnManager : IDisposable
             Unattended = turn.Attended ? null : true,
             Source = turn.Source,
         });
+        Subagents?.Notify(plugin, turn.ConversationKey);
         _ = Task.Run(() => RunAsync(turn, lane));
         return new Admission(turn, true, false);
     }
@@ -398,6 +400,69 @@ internal sealed class TurnManager : IDisposable
                 InboxChanged(plugin, subscription.Subject, conversationId, key);
         }
     }
+
+    /// <summary>
+    /// Puts an input of the sub-agent machinery in a conversation's inbox: a sub-agent's task or follow-up, or the report
+    /// that wakes its parent. It is queued, whether or not a turn runs there, unless <paramref name="joinsRun"/> and a turn
+    /// of the conversation takes input, which steers it into that run. The message id names the input, so one is held once.
+    /// </summary>
+    internal void HoldInput(
+        string plugin, SubagentSpec spec, string conversationId, string messageId, string text, InputSource source,
+        string profileHash, bool joinsRun, IReadOnlyList<string>? told = null)
+    {
+        var key = ConversationKeys.Of(spec.Subject, conversationId);
+        var request = new TurnRequest
+        {
+            MessageId = messageId,
+            ProfileHash = profileHash,
+            ConversationId = conversationId,
+            Person = new TurnPerson { Subject = spec.Subject, DisplayName = spec.DisplayName },
+            Prompt = text,
+            TimeZone = spec.Zone,
+        };
+        lock (_admit)
+        {
+            var (_, added) = _inbox.Add(new InboxRow
+            {
+                Id = "in_" + Guid.NewGuid().ToString("N"),
+                Plugin = plugin,
+                Subject = spec.Subject,
+                ConversationKey = key,
+                ConversationId = conversationId,
+                MessageId = messageId,
+                Delivery = joinsRun && TakingInput(plugin, key) is not null ? InputDeliveries.Steer : InputDeliveries.Queue,
+                Text = text,
+                DisplayName = spec.DisplayName,
+                ProfileHash = profileHash,
+                Attachments = 0,
+                Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
+                CreatedAt = _clock.GetUtcNow(),
+                Source = source,
+            });
+            if (added)
+                InboxChanged(plugin, spec.Subject, conversationId, key);
+        }
+
+        WorkChanged?.Invoke(plugin);
+    }
+
+    /// <summary>Removes every input a conversation's inbox holds, delivered to nobody.</summary>
+    internal void ClearInbox(string plugin, string subject, string conversationId)
+    {
+        var key = ConversationKeys.Of(subject, conversationId);
+        lock (_admit)
+        {
+            var rows = _inbox.Of(plugin, key);
+            foreach (var row in rows)
+                _inbox.Remove(plugin, row.Id);
+            if (rows.Count > 0)
+                InboxChanged(plugin, subject, conversationId, key);
+        }
+    }
+
+    /// <summary>Whether a turn of the conversation runs or waits, or its inbox holds an input.</summary>
+    internal bool Occupied(string plugin, string conversationKey) =>
+        Busy(plugin, conversationKey) || _inbox.Of(plugin, conversationKey).Count > 0;
 
     /// <summary>Whether a wake of the schedule still waits in its conversation's inbox.</summary>
     public bool WakeWaiting(string plugin, string conversationKey, string scheduleId) =>
@@ -557,6 +622,7 @@ internal sealed class TurnManager : IDisposable
             return false;
 
         turn.Cancel();
+        Subagents?.StopChildren(turn);
         return true;
     }
 
@@ -574,6 +640,8 @@ internal sealed class TurnManager : IDisposable
         var approvals = await ApprovalsAsync(turn.Plugin, turn.Request.Person.Subject, cancellationToken);
         var here = await HereAsync(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, cancellationToken);
         var (outcome, decision, asked) = turn.Ask(callId, post, approvals, here);
+        if (asked is not null)
+            Subagents?.Notify(turn.Plugin, turn.ConversationKey);
         if (asked is not null)
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionAskedFrame
             {
@@ -622,6 +690,9 @@ internal sealed class TurnManager : IDisposable
     /// <summary>The people's event subscriptions, which a turn's event tools act on; set by the book itself.</summary>
     internal EventBook? Events { get; set; }
 
+    /// <summary>The conversations' sub-agents, which a turn's <c>subagent</c> tool acts on; set by the book itself.</summary>
+    internal SubagentBook? Subagents { get; set; }
+
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _clock.GetUtcNow();
 
@@ -648,6 +719,8 @@ internal sealed class TurnManager : IDisposable
 
     private void Replied(HarnessTurn turn, IReadOnlyList<SettledAsk> settled)
     {
+        if (settled.Count > 0)
+            Subagents?.Notify(turn.Plugin, turn.ConversationKey);
         foreach (var answered in settled)
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
             {
@@ -712,6 +785,8 @@ internal sealed class TurnManager : IDisposable
             _usage.TurnEnded(turn.Plugin);
             turn.Finish();
             ReleaseLane(turn, lane);
+            if (Subagents is { } subagents)
+                await subagents.TurnEndedAsync(turn);
             WorkChanged?.Invoke(turn.Plugin);
             RetainAudio(turn);
             _ = RetireAsync(turn);
@@ -725,6 +800,9 @@ internal sealed class TurnManager : IDisposable
     /// </summary>
     private async Task<(bool Silent, DateTimeOffset? NotifyAfter)> ReachOfAsync(HarnessTurn turn)
     {
+        // A sub-agent's end is told to its parent, in a report, and not to the person.
+        if (turn.Source?.Kind == InputSources.Subagent)
+            return (true, null);
         if (turn.Attended)
             return (false, null);
 
@@ -873,7 +951,7 @@ internal sealed class TurnManager : IDisposable
 
         if (DecisionsSince.Block(replayed, conversation, afterCut) is { } decided)
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
-        if (!turn.Attended)
+        if (!turn.Attended && turn.Source?.Kind != InputSources.Subagent)
             reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
 
@@ -890,7 +968,11 @@ internal sealed class TurnManager : IDisposable
                 && PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions).Effect != PermissionActions.Deny,
             turn.Publish,
             Schedules,
-            new ScheduleScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
+            new ScheduleScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
+            Subagents,
+            new SubagentScope(
+                turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
+                turn.Attended, Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token)));
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;
@@ -950,7 +1032,7 @@ internal sealed class TurnManager : IDisposable
             Continuation = continued is not null,
             ContinuesKey = continued?.Turn!.TurnKey,
             Unattended = !turn.Attended,
-            Source = turn.Source is { } source ? new TurnSource(source.Kind, source.Id, source.Title) : null,
+            Source = turn.Source is { } source ? new TurnSource(source.Kind, source.Id, source.Title, source.Told) : null,
             MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
             Attachments = resumed?.Attachments ?? turn.Attachments,
             UserDisplay = request.Person.DisplayName,
@@ -992,7 +1074,10 @@ internal sealed class TurnManager : IDisposable
         {
             var frame = FrameOf(agentEvent);
             if (frame is StepEndedFrame step)
+            {
                 _usage.Step(turn.Plugin, step.Usage);
+                Subagents?.Notify(turn.Plugin, turn.ConversationKey);
+            }
 
             // Before the frame is published, so the sentence is on its way to the speech daemon while the
             // words are on their way to the reader.

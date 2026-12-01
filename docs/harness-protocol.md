@@ -706,8 +706,8 @@ the person reads it before their next words change it, and the person sends it n
   message's, and the turn carries its message id. One turn per queued message, in the order they came, and steers that arrive
   meanwhile reach that turn.
 - **The inbox is listed, changed and cancelled** by the person's routes (§2.1): `GET .../inbox` answers
-  `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the schedule
-  that put a wake there, §5.8), oldest first; `PATCH .../inbox/{inputId}`
+  `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the schedule, event or sub-agent
+  that put the input there, §5.8, §5.10), oldest first; `PATCH .../inbox/{inputId}`
   with `{ delivery }` switches a message (a message with attachments or answers stays queued, and a steer for a turn
   that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
   Every change is told on the person's event stream as `inbox.updated`, which carries the whole inbox (§9.1).
@@ -868,6 +868,53 @@ notification. The same holds for every unattended turn, a schedule's wake includ
 notification of an unattended turn: `turn.ended` and `permission.asked` carry `notifyAfter` when the turn's moment falls
 inside the hours, and the front sends nothing before it. A turn a person started is never held.
 
+### 5.10 Sub-agents
+
+After OpenCode's `subagent` tool, the harness runs `subagent` for every agent: `agent` (`general`, the only one),
+`description` (three to five words), `prompt` and an optional `sessionID`. It returns at once with OpenCode's text, which
+names the child's conversation id as `sessionID`, and a `card` that is the child as a `SubagentInfo` (below), with `asked`
+set to the prompt on a follow-up. A call that is refused is a failed call whose text says why.
+
+- **The child is a conversation** of the same person and agent, under the parent's profile, so it runs on the parent's
+  prompt family and slot, and its title is the call's `description`. A `subagent` entry of the parent names it, so the link
+  survives a restart. Its first input is held in its inbox (§5.7), queued, with
+  `source: { kind: "subagent", id: <the parent's conversation id>, title: <description>, attended? }` and the text
+  `You are a subagent spawned by another session.` and the prompt on the next line; the plugin starts its turn (§7.1) as
+  it starts a wake's. A `sessionID` sends the prompt as a follow-up to a child of this conversation: held with the same
+  source, steered into the child's running turn when one takes input and queued otherwise. A `sessionID` of no child of
+  this conversation is refused (`Subagent session not found: ...`).
+- **Rules.** The child copies its parent's conversation rules (§6.2) when it is made, so it never holds more permission
+  than its parent. It runs attended when the parent's run that started it did and unattended otherwise (`source.attended`
+  is absent for an unattended run); its reports wake the parent the same way. Its step budget is the profile's `steps`.
+  Depth is 1, and at most 10 children of one conversation work or wait on the person at once; the eleventh is a failed call
+  saying so. `subagent`, `ask_question`, `remember` and `forget` stay in a child's tool list, so its prompt prefix is the
+  parent's, and a call of one in a child is a failed call whose text says the child may not.
+- **A report** is held in the parent's inbox, queued, each time the child goes idle (no turn of it runs or waits and its
+  inbox is empty): the turn ended, failed or was stopped. Its text is OpenCode's
+  `<background-result kind="subagent" sessionID="..." state="completed|error|cancelled" description="...">` message holding
+  the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.`,
+  `Subagent failed` or `Subagent cancelled` when it has none; when the person wrote to the child since its last report, the
+  text opens with those messages. Its source is
+  `{ kind: "subagent-report", id: <the child's conversation id>, title: <description>, attended?, told? }`, where `told` lists
+  what the person wrote to the child since its last report, each message as they wrote it, apart from the child's answer
+  (a surface draws it as "You told it"). A report reaches a parent that runs as an input of its next turn and wakes one
+  that does not. The parent's turn carries `source` as a wake's does (§5.8).
+- **Stopping.** `DELETE /turns/{turnId}` on a parent's turn stops its running children, whose parent is not told
+  (`parentTold` is absent); on a child's turn it stops that child alone, and the parent is told in a report with state
+  `cancelled`. A child's end is never notified to the person: its turn ends with `silent: true`.
+- **A child as a surface draws it** is a `SubagentInfo`: `{ id, parentId, parentTitle?, description, prompt?, state, step?,
+  maxSteps?, followUp?, turnId?, ask?, reason?, createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }`.
+  `state` is `working` (`step` of up to `maxSteps`, and `followUp` while it works again after a report or a stop),
+  `waiting` (`ask` is the permission request a call of its run waits on, answered on `turnId` by the permission route, §6.2,
+  from the parent's chat or the child's; either answer ends the ask for both), `reported` (`reportedAt`), `failed`
+  (`reason`) or `stopped` (`stoppedAt`; `parentTold` when the person stopped the child alone). `prompt` and `parentTitle`
+  are present only on the child's own history.
+- **Where a surface reads them.** `GET .../conversations/{id}` answers `subagents` (a conversation's children, oldest first)
+  and, on a child, `subagent` with its `prompt` and `parentTitle`. `GET .../conversations` carries `subagent` on each child's
+  row, titled by its description, and on a parent's row `subagentsWorking` (children working or waiting) and `subagentAsking`
+  (a child has an ask waiting). A child's turns carry `source` in its history, so its first turn reads as the parent's task.
+  Every change of a child's state (started, a step, an ask, its answer, a report, a stop) is told on the person's event
+  stream as `subagents.updated` (`conversationId`, the parent; `subagents`, as the history answers them).
 ### 6.1 Changes
 
 A reversible tool makes a change at once and returns it with what the person is shown and how to reverse it:
@@ -1110,9 +1157,9 @@ that agent and person.
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
 | `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot; `profileHash` is one of `GET /agents`' `profileHash` values, and blank is the agent's current profile. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
-`GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches }`.
+`GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches, subagent?, subagents }` (§5.10).
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden }`, where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice", createdAt, startedAt?, recordId,
 conversationId?, turn?, checkpointSummary?, notice?, feedback? }`, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, where `recordId` is what `turn.final` reported and what feedback
@@ -1145,6 +1192,7 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
 | `schedules.updated` | `conversationId`, `schedules` | a conversation's schedules changed or one fired (§5.8) |
+| `subagents.updated` | `conversationId`, `subagents` | one of a conversation's sub-agents started, took a step, asked, was answered, went idle or was stopped (§5.10); `conversationId` is the parent |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
 | `events.updated` | `conversationId?`, `subscriptions` | a conversation's event subscriptions changed: one was made, removed, suspended, or an occurrence came (§5.9); without `conversationId`, the person's standing subscriptions that belong to no conversation |

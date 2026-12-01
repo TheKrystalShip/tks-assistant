@@ -33,6 +33,19 @@ public sealed record ConversationInfo
     /// native listing that includes them does, so a surface can take a hidden conversation off its own list.
     /// </summary>
     public bool Hidden { get; set; }
+
+    /// <summary>
+    /// What the conversation is when it is a sub-agent of another: its parent, its state now and its description, which is
+    /// also its <see cref="Title"/>. A surface nests it under <see cref="SubagentInfo.ParentId"/>. Absent on a conversation
+    /// that is not a sub-agent. Its <see cref="SubagentInfo.Prompt"/> is left out; the history carries it.
+    /// </summary>
+    public SubagentInfo? Subagent { get; set; }
+
+    /// <summary>How many of this conversation's sub-agents are working or waiting on the person; 0 when it has none.</summary>
+    public int SubagentsWorking { get; set; }
+
+    /// <summary>Whether one of this conversation's sub-agents has an ask waiting on the person, which marks the row.</summary>
+    public bool SubagentAsking { get; set; }
 }
 
 /// <summary>
@@ -111,6 +124,15 @@ public sealed record ConversationHistory
 
     /// <summary>This conversation's own branches that are not deleted and hold a turn of their own, oldest first.</summary>
     public IReadOnlyList<BranchLink> Branches { get; set; } = [];
+
+    /// <summary>
+    /// What this conversation is when it is a sub-agent of another: its parent's id and title, the prompt it was given,
+    /// its state and when it last reported. Absent on a conversation that is not a sub-agent.
+    /// </summary>
+    public SubagentInfo? Subagent { get; set; }
+
+    /// <summary>The sub-agents this conversation started, oldest first, as they stand now.</summary>
+    public IReadOnlyList<SubagentInfo> Subagents { get; set; } = [];
 }
 
 /// <summary>The kinds of <see cref="HistoryEntry.Kind"/>.</summary>

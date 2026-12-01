@@ -1,4 +1,5 @@
 using TheKrystalShip.Harness.Schedules;
+using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
@@ -41,6 +42,8 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly bool _mayDraw;
     private readonly ScheduleBook? _schedules;
     private readonly ScheduleScope? _scheduleScope;
+    private readonly SubagentBook? _subagents;
+    private readonly SubagentScope? _subagentScope;
 
     /// <param name="imageContext">Whose pictures the turn's image tools draw and show, and for which conversation.</param>
     /// <param name="mayDraw">Whether the plugin vouched that this person may draw pictures.</param>
@@ -71,8 +74,12 @@ internal sealed class BaseToolHost : IToolDispatcher
         bool mayDraw,
         Func<HarnessFrame, long> publish,
         ScheduleBook? schedules = null,
-        ScheduleScope? scheduleScope = null)
+        ScheduleScope? scheduleScope = null,
+        SubagentBook? subagents = null,
+        SubagentScope? subagentScope = null)
     {
+        _subagents = subagents;
+        _subagentScope = subagentScope;
         _schedules = schedules;
         _scheduleScope = scheduleScope;
         _images = images;
@@ -97,10 +104,15 @@ internal sealed class BaseToolHost : IToolDispatcher
             or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
             or BaseTools.GenerateImage or BaseTools.ViewImage
         || ScheduleTools.Handles(tool)
+        || SubagentTools.Handles(tool)
         || tool == SkillTools.Tool;
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
+        // The catalog offers a sub-agent the same tools, so its prompt prefix stays warm; these are refused when called.
+        if (_subagentScope is { IsSubagent: true } && SubagentBook.RefusalInSubagent(call.Name.Name) is { } refusal)
+            return ToolOutput.Failure(refusal);
+
         switch (call.Name.Name)
         {
             // The person is the turn's, set when the host is built and never taken from the model's arguments.
@@ -138,6 +150,11 @@ internal sealed class BaseToolHost : IToolDispatcher
                 return _schedules is null || _scheduleScope is null
                     ? ToolOutput.Failure("This assistant keeps no schedules.")
                     : await _schedules.RunAsync(call, _scheduleScope, cancellationToken);
+
+            case SubagentTools.Name:
+                return _subagents is null || _subagentScope is null
+                    ? ToolOutput.Failure("This assistant starts no subagents.")
+                    : await _subagents.RunAsync(call, _subagentScope, cancellationToken);
 
             default:
                 return await _skills.ExecuteAsync(call, cancellationToken);

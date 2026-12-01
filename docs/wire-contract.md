@@ -410,13 +410,13 @@ route of this contract is `404 not-found`, whoever asks.
 |---|---|
 | `GET /conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
 | `POST /conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the caller already had it. Without an id one is minted |
-| `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..] }`, oldest first |
+| `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..], subagent?, subagents: [..] }`, oldest first (§4.2) |
 | `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `DELETE /conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
 | `POST /conversations/{id}/compact` | `{}` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the agent's current profile. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom? }`. `think` is the
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, subagent?, subagentsWorking, subagentAsking }` (the last three are §4.2's). `think` is the
 switch the next turn would use, already resolved against the assistant's default, so what a client
 shows is what the next turn will run on. A surface displaying it states what it read, never what it
 last remembered, since any other surface may have moved it since.
@@ -474,6 +474,40 @@ the conversation at the turn before the message and sends it to the branch as an
   the same from every conversation that holds them.
 
 ---
+
+### 4.2 Sub-agents
+
+The assistant hands part of its work to a sub-agent: a conversation of the same assistant, started by a `subagent` tool call
+of its parent, with the parent's rules, one level deep and at most ten working at once. The call returns at once; each
+time the sub-agent goes idle its parent receives its whole last answer as a report, which waits for the parent's running
+turn to end and starts a turn of its own otherwise. A sub-agent is a conversation like any other: the person opens it, messages it and stops it
+(`DELETE /turns/{turnId}`); stopping its parent's turn stops it too.
+
+A sub-agent is a `SubagentInfo`:
+
+```
+{ id, parentId, parentTitle?, description, prompt?, state, step?, maxSteps?, followUp?, turnId?, ask?, reason?,
+  createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }
+```
+
+- `id` is its conversation id. `description` is its label and, in the list, its `title`; `prompt` and `parentTitle` are
+  present on its own history only, for "From the assistant in <parent>" and its quoted task.
+- `state` is `working` (`step` of up to `maxSteps`; `followUp` while it works again after a report or a stop), `waiting`
+  (`ask` is the permission request of a call of its run; it is answered with `turnId` and `ask.requestId` on the route of
+  an ask, §7.1, from the parent's chat or the sub-agent's own, and either answer ends it in both), `reported`
+  (`reportedAt`), `failed` (`reason`) or `stopped` (`stoppedAt`; `parentTold` when the person stopped it alone, so its
+  thread reads "Stopped by you; the parent is told").
+- The call's tool card in the parent's turn is the sub-agent as it stood then; a follow-up's card carries `asked`, what the
+  assistant asked it again. A call refused at the cap, or a `sessionID` that is no child of the conversation, is a failed
+  tool call whose `summary` is the reason. The card's live state is the entry of `subagents` with the same `id`, kept in step
+  by `subagents.updated`.
+- A report is the parent's next turn, with `source: { kind: "subagent-report", id, title, told? }`: `id` and `title` are the
+  sub-agent's and its description, and `told` is what the person wrote to the sub-agent since its last report, each message
+  as they wrote it, apart from the answer, which is the turn's `prompt`. A sub-agent's own turns carry
+  `source: { kind: "subagent", id, title }`, `id` being the parent's conversation id, so its first turn reads as the task
+  it was given.
+- The list nests each sub-agent under `subagent.parentId`. A parent's row carries `subagentsWorking`, the sub-agents working
+  or waiting on the person, and `subagentAsking`, true while one has an ask waiting.
 
 ## 5 · Memory: `/memories`
 
@@ -825,6 +859,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
 | `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
 | `schedules.updated` | `{ conversationId, schedules }` | a conversation's schedules as they now stand, after a change or a fire |
+| `subagents.updated` | `{ conversationId, subagents }` | a conversation's sub-agents as they now stand, after one started, took a step, asked, was answered, went idle or was stopped; `conversationId` is the parent (§4.2) |
 | `events.updated` | `{ conversationId?, subscriptions }` | a conversation's event subscriptions as they now stand, after one was made, removed, suspended, or an occurrence came; without `conversationId`, the person's standing subscriptions that belong to no conversation |
 | `permission.asked` | `{ request, conversationId, turnId, notifyAfter? }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream, `reasked` included. A surface not on the turn answers it by `turnId` and `request.requestId`; `notifyAfter` is when a notification of the ask may be sent, the end of the person's quiet hours, for an ask of a turn nobody started that came inside them |
 | `permission.replied` | `{ requestId, callId, reply, message?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |

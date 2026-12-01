@@ -203,6 +203,19 @@ public sealed record InputSource
 
     /// <summary>Its name as a person reads it: the schedule's title.</summary>
     public string Title { get; set; } = "";
+
+    /// <summary>
+    /// True when a person follows the work this input starts, set by a sub-agent's task and report, whose run is
+    /// attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs
+    /// unattended.
+    /// </summary>
+    public bool? Attended { get; set; }
+
+    /// <summary>
+    /// On a sub-agent's report: what the person wrote to the sub-agent since its last report, each message as they wrote
+    /// it, apart from the sub-agent's answer. Absent when they wrote nothing.
+    /// </summary>
+    public IReadOnlyList<string>? Told { get; set; }
 }
 
 /// <summary>The kinds of <see cref="InputSource"/>.</summary>
@@ -213,6 +226,18 @@ public static class InputSources
 
     /// <summary>An occurrence of an event the person subscribed to woke it, or opened it.</summary>
     public const string Event = "event";
+
+    /// <summary>
+    /// The assistant of another conversation gave a sub-agent this conversation's task: its first input, and each
+    /// follow-up. <see cref="InputSource.Id"/> is the parent conversation's id.
+    /// </summary>
+    public const string Subagent = "subagent";
+
+    /// <summary>
+    /// A sub-agent of this conversation went idle: the report that wakes it. <see cref="InputSource.Id"/> is the
+    /// sub-agent's conversation id and <see cref="InputSource.Title"/> its description.
+    /// </summary>
+    public const string SubagentReport = "subagent-report";
 }
 
 /// <summary>A call of one of the profile's read tools a plugin makes before it starts a wake's turn.</summary>

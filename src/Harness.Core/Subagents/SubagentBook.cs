@@ -1,0 +1,422 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+
+using Microsoft.Extensions.Logging;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Subagents;
+
+/// <summary>Where a turn's <c>subagent</c> tool acts: its plugin, person and conversation, and the run that called it.</summary>
+/// <param name="ProfileHash">The profile the calling turn runs under, which the sub-agent's turns run under.</param>
+/// <param name="Attended">Whether a person follows the calling run: the sub-agent and its reports are attended as it is.</param>
+/// <param name="IsSubagent">Whether the conversation is itself a sub-agent, which may start none.</param>
+internal sealed record SubagentScope(
+    string Plugin, string Subject, string DisplayName, string ConversationId, string ProfileHash, string Zone, bool Attended,
+    bool IsSubagent);
+
+/// <summary>
+/// The conversations' sub-agents (decision 0146, after OpenCode's): started by the model with <c>subagent</c>, each a
+/// conversation of the same person and agent whose first input is its task. Each time its run goes idle its parent's inbox
+/// gains a report holding its whole last answer, which wakes the parent when no turn of it runs. The person opens, messages
+/// and stops a sub-agent like any conversation; stopping a parent's turn stops its sub-agents.
+/// </summary>
+internal sealed class SubagentBook
+{
+    private readonly IConversationStore _store;
+    private readonly PersonEvents _events;
+    private readonly TurnManager _turns;
+    private readonly ProfileRegistry _registry;
+    private readonly TimeProvider _clock;
+    private readonly ILogger<SubagentBook> _logger;
+    private readonly SemaphoreSlim _spawn = new(1, 1);
+
+    // A conversation is a sub-agent from the moment it is made, so a conversation known not to be one stays so.
+    private readonly ConcurrentDictionary<string, SubagentLink?> _links = new(StringComparer.Ordinal);
+
+    // The sub-agents whose stop came with their parent's turn, which is not told of it.
+    private readonly ConcurrentDictionary<string, bool> _stoppedWithParent = new(StringComparer.Ordinal);
+
+    internal SubagentBook(
+        IConversationStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
+        ILogger<SubagentBook> logger)
+    {
+        _store = store;
+        _events = events;
+        _turns = turns;
+        _registry = registry;
+        _clock = clock;
+        _logger = logger;
+        turns.Subagents = this;
+    }
+
+    // ---- the model's tool ---------------------------------------------------------------------
+
+    /// <summary>
+    /// What the model reads when a tool a sub-agent may not use is called in one; null for a tool it may. The tool stays in
+    /// the catalog, so the prompt prefix a sub-agent shares with its parent stays warm.
+    /// </summary>
+    internal static string? RefusalInSubagent(string tool) => tool switch
+    {
+        SubagentTools.Name =>
+            $"Subagent depth limit reached ({SubagentTools.MaxDepth}). A subagent cannot start subagents; do the work yourself.",
+        Profiles.BaseTools.AskQuestion =>
+            "A subagent cannot ask the person questions. Finish with what you can, and say in your answer what is missing.",
+        Profiles.BaseTools.Remember or Profiles.BaseTools.Forget =>
+            "A subagent cannot write memory. Say in your answer what is worth remembering.",
+        _ => null,
+    };
+
+    /// <summary>Whether the conversation is a sub-agent of another.</summary>
+    public async Task<bool> IsSubagentAsync(string plugin, string conversationKey, CancellationToken cancellationToken) =>
+        await LinkAsync(plugin, conversationKey, cancellationToken) is not null;
+
+    /// <summary>Runs <c>subagent</c> for the turn's conversation.</summary>
+    internal async Task<ToolOutput> RunAsync(LlmToolCall call, SubagentScope scope, CancellationToken cancellationToken)
+    {
+        SubagentArgs? args;
+        try
+        {
+            args = call.Arguments.ValueKind == JsonValueKind.Object ? call.Arguments.Deserialize(SubagentJson.Default.SubagentArgs) : null;
+        }
+        catch (JsonException)
+        {
+            args = null;
+        }
+
+        if (args is null)
+            return ToolOutput.Failure("subagent takes an object with agent, description and prompt.");
+        if (scope.IsSubagent)
+            return ToolOutput.Failure(RefusalInSubagent(SubagentTools.Name)!);
+        if (!string.Equals(args.Agent?.Trim(), SubagentTools.General, StringComparison.OrdinalIgnoreCase))
+            return ToolOutput.Failure($"Unknown agent: {args.Agent}. The only agent is \"{SubagentTools.General}\".");
+        var description = args.Description?.Trim() ?? "";
+        var prompt = args.Prompt?.Trim() ?? "";
+        if (description.Length is 0 or > 80)
+            return ToolOutput.Failure("description is required: a short label of 3 to 5 words.");
+        if (prompt.Length == 0)
+            return ToolOutput.Failure("prompt is required: the task for the subagent.");
+
+        var parentKey = ConversationKeys.Of(scope.Subject, scope.ConversationId);
+        var followUp = args.SessionID?.Trim() is { Length: > 0 } id ? id : null;
+        SubagentLink link;
+        if (followUp is not null)
+        {
+            var found = await LinkAsync(scope.Plugin, ConversationKeys.Of(scope.Subject, followUp), cancellationToken);
+            if (found is null)
+                return ToolOutput.Failure($"Subagent session not found: {followUp}");
+            if (found.ParentKey != parentKey)
+                return ToolOutput.Failure($"Session {followUp} is not a child of the current session");
+            link = found;
+        }
+        else
+        {
+            link = null!;
+        }
+
+        // The count and the start are one step, so calls made at once cannot together pass the limit.
+        await _spawn.WaitAsync(cancellationToken);
+        SubagentSpec spec;
+        string childId;
+        var first = followUp is null;
+        try
+        {
+            var running = (await InfosAsync(scope.Plugin, parentKey, cancellationToken))
+                .Count(i => i.State is SubagentStates.Working or SubagentStates.Waiting && i.Id != followUp);
+            if (running >= SubagentTools.MaxRunning)
+                return ToolOutput.Failure(
+                    $"Could not ask a sub-agent: {SubagentTools.MaxRunning} are already running in this conversation. "
+                    + "Wait for a report before starting another.");
+
+            var now = _clock.GetUtcNow();
+            spec = link?.Spec!;
+            if (spec is null)
+            {
+                childId = "sa_" + Guid.NewGuid().ToString("N");
+                var childKey = ConversationKeys.Of(scope.Subject, childId);
+                spec = new SubagentSpec(
+                    childKey, description, prompt, scope.Attended, scope.ProfileHash, scope.Subject, scope.DisplayName, scope.Zone, now);
+                await _store.CreateConversationAsync(scope.Plugin, childKey, cancellationToken);
+                // A sub-agent never holds more permission than its parent: it starts with the conversation's rules.
+                foreach (var rule in await _store.GetRulesAsync(scope.Plugin, parentKey, cancellationToken))
+                    await _store.SetRuleAsync(scope.Plugin, childKey, rule.Permission, rule.Title, rule.Allowed, now, cancellationToken);
+                await _store.AddSubagentAsync(scope.Plugin, parentKey, spec, cancellationToken);
+                _links[Cache(scope.Plugin, childKey)] = new SubagentLink(parentKey, spec);
+            }
+            else
+            {
+                childId = followUp!;
+            }
+
+            _turns.HoldInput(
+                scope.Plugin, spec, childId, "sub_" + Guid.NewGuid().ToString("N"),
+                first ? SubagentTools.TaskOpening + "\n" + prompt : prompt,
+                new InputSource { Kind = InputSources.Subagent, Id = scope.ConversationId, Title = spec.Description, Attended = spec.Attended },
+                scope.ProfileHash, joinsRun: !first);
+
+
+        }
+        finally
+        {
+            _spawn.Release();
+        }
+
+        var snapshot = (await InfosAsync(scope.Plugin, parentKey, cancellationToken)).FirstOrDefault(i => i.Id == childId)
+            ?? InfoOf(new SubagentLink(parentKey, spec), null, null, null, null);
+        snapshot = snapshot with { Asked = first ? null : prompt };
+        await PublishAsync(scope.Plugin, spec.Subject, parentKey, cancellationToken);
+        return ToolOutput.Card(SubagentTools.Started(childId), snapshot, SubagentJson.Default.SubagentInfo)
+            with { Outcome = first ? "started" : "asked again" };
+    }
+
+    // ---- what a sub-agent is now ----------------------------------------------------------------
+
+    private static string Cache(string plugin, string key) => plugin + "\n" + key;
+
+    private async Task<SubagentLink?> LinkAsync(string plugin, string conversationKey, CancellationToken cancellationToken)
+    {
+        if (_links.TryGetValue(Cache(plugin, conversationKey), out var known))
+            return known;
+        var found = await _store.FindSubagentAsync(plugin, conversationKey, cancellationToken);
+        _links[Cache(plugin, conversationKey)] = found;
+        return found;
+    }
+
+    /// <summary>A conversation's sub-agents as they stand now, oldest first.</summary>
+    public async Task<IReadOnlyList<SubagentInfo>> InfosAsync(string plugin, string parentKey, CancellationToken cancellationToken) =>
+        await InfosOfAsync(plugin, await _store.ListSubagentsAsync(plugin, parentKey, null, cancellationToken), cancellationToken);
+
+    /// <summary>Every sub-agent of a person's conversations, as they stand now.</summary>
+    public async Task<IReadOnlyList<SubagentInfo>> OfPersonAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        await InfosOfAsync(plugin, await _store.ListSubagentsAsync(plugin, null, ConversationKeys.ScopeOf(subject), cancellationToken), cancellationToken);
+
+    /// <summary>The conversation as a sub-agent, with the prompt it was given; null when it is not one.</summary>
+    public async Task<SubagentInfo?> OfChildAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken)
+    {
+        var key = ConversationKeys.Of(subject, conversationId);
+        if (await LinkAsync(plugin, key, cancellationToken) is not { } link)
+            return null;
+        return (await InfosOfAsync(plugin, [link], cancellationToken))[0] with { Prompt = link.Spec.Prompt };
+    }
+
+    private async Task<IReadOnlyList<SubagentInfo>> InfosOfAsync(
+        string plugin, IReadOnlyList<SubagentLink> links, CancellationToken cancellationToken)
+    {
+        var open = _turns.OpenTurns(plugin);
+        var infos = new List<SubagentInfo>();
+        foreach (var link in links)
+        {
+            var turn = open.FirstOrDefault(t => t.ConversationKey == link.Spec.ChildKey);
+            var report = await _store.GetSubagentReportAsync(plugin, link.Spec.ChildKey, cancellationToken);
+            var childId = ConversationKeys.IdOf(link.Spec.Subject, link.Spec.ChildKey);
+            var waits = _turns.InboxOf(plugin, link.Spec.Subject, childId).Count > 0;
+            infos.Add(InfoOf(link, turn, report, waits ? true : null, null));
+        }
+
+        return infos;
+    }
+
+    private static SubagentInfo InfoOf(SubagentLink link, HarnessTurn? turn, SubagentReport? report, bool? inputWaits, string? asked)
+    {
+        var spec = link.Spec;
+        var info = new SubagentInfo
+        {
+            Id = ConversationKeys.IdOf(spec.Subject, spec.ChildKey),
+            ParentId = ConversationKeys.IdOf(spec.Subject, link.ParentKey),
+            Description = spec.Description,
+            CreatedAt = spec.CreatedAt,
+            Unattended = spec.Attended ? null : true,
+            Asked = asked,
+        };
+        if (turn is { Finished: false })
+        {
+            var ask = turn.WaitingAsks().FirstOrDefault();
+            return info with
+            {
+                State = ask is null ? SubagentStates.Working : SubagentStates.Waiting,
+                Step = turn.StepsEnded + 1,
+                MaxSteps = turn.Profile.Profile.Steps,
+                TurnId = turn.Id,
+                Ask = ask,
+                FollowUp = report is null ? null : true,
+            };
+        }
+
+        if (report is null || inputWaits == true)
+            return info with { State = SubagentStates.Working, FollowUp = report is null ? null : true };
+
+        return report.State switch
+        {
+            SubagentReportStates.Completed => info with { State = SubagentStates.Reported, ReportedAt = report.At },
+            SubagentReportStates.Stopped => info with
+            {
+                State = SubagentStates.Stopped, StoppedAt = report.At, ParentTold = report.ParentTold ? true : null,
+            },
+            _ => info with { State = SubagentStates.Failed, Reason = report.Reason, ReportedAt = report.ParentTold ? report.At : null },
+        };
+    }
+
+    // Tells the person's surfaces where the parent's sub-agents stand.
+    private async Task PublishAsync(string plugin, string subject, string parentKey, CancellationToken cancellationToken) =>
+        _events.Publish(plugin, subject, new SubagentsUpdatedEvent
+        {
+            ConversationId = ConversationKeys.IdOf(subject, parentKey),
+            Subagents = await InfosAsync(plugin, parentKey, cancellationToken),
+        });
+
+    /// <summary>
+    /// Tells the person's surfaces that the conversation, when it is a sub-agent, changed: its run started, took a step,
+    /// asked, was answered or ended. Nothing waits on it.
+    /// </summary>
+    internal void Notify(string plugin, string conversationKey) =>
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (await LinkAsync(plugin, conversationKey, CancellationToken.None) is { } link)
+                    await PublishAsync(plugin, link.Spec.Subject, link.ParentKey, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not tell the person how the sub-agents of {Conversation} stand", conversationKey);
+            }
+        });
+
+    // ---- reports ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Called when a turn has ended and left its lane. A sub-agent with nothing running or waiting is idle: its end is
+    /// recorded, and its parent's inbox gains the report, unless the stop came with the parent's own turn.
+    /// </summary>
+    internal async Task TurnEndedAsync(HarnessTurn turn)
+    {
+        try
+        {
+            if (await LinkAsync(turn.Plugin, turn.ConversationKey, CancellationToken.None) is not { } link)
+                return;
+
+            // A turn that follows has its own end; the report is for the last of them.
+            if (_turns.Occupied(turn.Plugin, turn.ConversationKey))
+            {
+                await PublishAsync(turn.Plugin, link.Spec.Subject, link.ParentKey, CancellationToken.None);
+                return;
+            }
+
+            await ReportAsync(turn, link);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not report the end of sub-agent turn {Turn}", turn.Id);
+        }
+    }
+
+    private async Task ReportAsync(HarnessTurn turn, SubagentLink link)
+    {
+        var spec = link.Spec;
+        var plugin = turn.Plugin;
+        var childId = ConversationKeys.IdOf(spec.Subject, spec.ChildKey);
+        var last = await _store.GetSubagentReportAsync(plugin, spec.ChildKey, CancellationToken.None);
+        var history = await _store.GetHistoryAsync(plugin, spec.ChildKey, CancellationToken.None);
+
+        // What the person wrote to the sub-agent themselves since its last report.
+        var through = history.Count > 0 ? history.Max(e => e.Id) : 0;
+        var told = new List<string>();
+        foreach (var entry in history.Where(e => e.Id > (last?.ThroughRecordId ?? 0) && e.Turn is { Source: null }))
+        {
+            if (entry.Turn!.UserPrompt.Trim() is { Length: > 0 } wrote)
+                told.Add(wrote);
+            told.AddRange(entry.Turn.Steers?.Select(s => s.Text.Trim()).Where(t => t.Length > 0) ?? []);
+        }
+
+        var outcome = turn.Outcome;
+        var (state, wire, body) = outcome switch
+        {
+            TurnEndOutcomes.Ok => (SubagentReportStates.Completed, "completed",
+                string.IsNullOrWhiteSpace(turn.FinalText) ? SubagentTools.NoText : turn.FinalText),
+            TurnEndOutcomes.Cancelled => (SubagentReportStates.Stopped, "cancelled",
+                string.IsNullOrWhiteSpace(turn.FinalText) ? "Subagent cancelled" : turn.FinalText),
+            _ => (SubagentReportStates.Failed, "error", string.IsNullOrWhiteSpace(turn.FailedWith) ? "Subagent failed" : turn.FailedWith),
+        };
+
+        var withParent = state == SubagentReportStates.Stopped && _stoppedWithParent.TryRemove(spec.ChildKey, out _);
+        var now = _clock.GetUtcNow();
+        await _store.RecordSubagentReportAsync(
+            plugin, spec.ChildKey,
+            new SubagentReport(state, now, through, state == SubagentReportStates.Failed ? body : null, !withParent),
+            CancellationToken.None);
+
+        if (!withParent)
+        {
+            var text = new StringBuilder();
+            if (told.Count > 0)
+            {
+                text.Append("The person wrote to this subagent since its last report:\n");
+                foreach (var wrote in told)
+                    text.Append("- ").Append(wrote.ReplaceLineEndings(" ")).Append('\n');
+                text.Append('\n');
+            }
+
+            text.Append(body);
+            var parentId = ConversationKeys.IdOf(spec.Subject, link.ParentKey);
+            _turns.HoldInput(
+                plugin, spec, parentId, $"report_{childId}_{now.ToUnixTimeMilliseconds()}",
+                SubagentTools.Report(childId, wire, spec.Description, text.ToString()),
+                new InputSource
+                {
+                    Kind = InputSources.SubagentReport, Id = childId, Title = spec.Description, Attended = spec.Attended,
+                    Told = told.Count > 0 ? told : null,
+                },
+                spec.ProfileHash, joinsRun: false);
+        }
+
+        await PublishAsync(plugin, spec.Subject, link.ParentKey, CancellationToken.None);
+    }
+
+    // ---- stopping -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Called when a turn is stopped: the sub-agents of its conversation stop with it, and their parent is not told of it,
+    /// since it asked for it.
+    /// </summary>
+    internal void StopChildren(HarnessTurn parent) =>
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var plugin = parent.Plugin;
+                foreach (var link in await _store.ListSubagentsAsync(plugin, parent.ConversationKey, null, CancellationToken.None))
+                {
+                    var key = link.Spec.ChildKey;
+                    var childId = ConversationKeys.IdOf(link.Spec.Subject, key);
+                    var running = _turns.OpenTurns(plugin).Where(t => t.ConversationKey == key).ToList();
+                    var info = (await InfosOfAsync(plugin, [link], CancellationToken.None))[0];
+                    if (info.State is not (SubagentStates.Working or SubagentStates.Waiting))
+                        continue;
+
+                    _stoppedWithParent[key] = true;
+                    _turns.ClearInbox(plugin, link.Spec.Subject, childId);
+                    foreach (var turn in running)
+                        turn.Cancel();
+                    if (running.Count == 0)
+                    {
+                        _stoppedWithParent.TryRemove(key, out _);
+                        await _store.RecordSubagentReportAsync(
+                            plugin, key, new SubagentReport(SubagentReportStates.Stopped, _clock.GetUtcNow(), 0, null, false),
+                            CancellationToken.None);
+                    }
+                }
+
+                await PublishAsync(plugin, parent.Request.Person.Subject, parent.ConversationKey, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not stop the sub-agents of {Conversation}", parent.ConversationKey);
+            }
+        });
+}

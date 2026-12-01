@@ -45,7 +45,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
     {
         Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "fetch_url", "web_search", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove");
+            .Should().Equal("remember", "forget", "fetch_url", "web_search", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -65,7 +65,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "fetch_url", "read_result", "schedule_create", "schedule_list", "schedule_remove");
+            .Should().Equal("remember", "forget", "fetch_url", "read_result", "schedule_create", "schedule_list", "schedule_remove", "subagent");
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class BaseToolTests
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "tool_search", "tool_describe", "use_skill");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill");
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class BaseToolTests
             BaseTools.Remember, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
             BaseTools.AskQuestion, BaseTools.ReadResult, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Remove,
-            Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove,
+            Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove, Subagents.SubagentTools.Name,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",
         ];
 
@@ -257,7 +257,7 @@ public class BaseToolTests
         await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "tool_search", "tool_describe", "get_status");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "get_status");
     }
 
     [Fact]

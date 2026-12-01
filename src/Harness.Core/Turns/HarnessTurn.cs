@@ -272,6 +272,12 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>What started the turn when it was not the person: a schedule's wake. Null on a person's message.</summary>
     public InputSource? Source { get; init; }
 
+    /// <summary>How many model calls of the turn have ended.</summary>
+    public int StepsEnded { get; private set; }
+
+    /// <summary>What the turn's error frame said; null while it runs or when it did not fail.</summary>
+    public string? FailedWith { get; private set; }
+
     /// <summary>The reply the turn ended with; null while it runs or when it ended without one.</summary>
     public string? FinalText { get; private set; }
 
@@ -301,6 +307,10 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                     : TurnEndOutcomes.Ok;
             if (frame is TurnFinalFrame final)
                 FinalText = final.Text;
+            if (frame is TurnErrorFrame failed)
+                FailedWith = failed.Message;
+            if (frame is StepEndedFrame)
+                StepsEnded++;
             frame.Seq = _nextSeq++;
             var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
             var audio = frame is AudioDeltaFrame spoken ? spoken.Data.Length : 0;

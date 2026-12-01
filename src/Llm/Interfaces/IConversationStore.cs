@@ -285,6 +285,26 @@ public interface IConversationStore
     Task<IReadOnlyList<ScheduleState>> ListSchedulesAsync(
         string? plugin, string? conversationId, CancellationToken cancellationToken = default);
 
+    /// <summary>Records that <paramref name="spec"/>'s conversation is a sub-agent of <paramref name="parentId"/>, as an append to the parent.</summary>
+    Task AddSubagentAsync(string plugin, string parentId, SubagentSpec spec, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The sub-agents of <paramref name="parentId"/>, or, with <paramref name="scopeKey"/>, of every conversation of that
+    /// scope (<c>surface:user</c>), oldest first.
+    /// </summary>
+    Task<IReadOnlyList<SubagentLink>> ListSubagentsAsync(
+        string plugin, string? parentId, string? scopeKey, CancellationToken cancellationToken = default);
+
+    /// <summary>The link of <paramref name="childId"/> to its parent; null when it is not a sub-agent.</summary>
+    Task<SubagentLink?> FindSubagentAsync(string plugin, string childId, CancellationToken cancellationToken = default);
+
+    /// <summary>Records that the sub-agent went idle or was stopped, as an append to its own conversation.</summary>
+    Task RecordSubagentReportAsync(
+        string plugin, string childId, SubagentReport report, CancellationToken cancellationToken = default);
+
+    /// <summary>The sub-agent's latest report; null when it has made none.</summary>
+    Task<SubagentReport?> GetSubagentReportAsync(string plugin, string childId, CancellationToken cancellationToken = default);
+
     /// <summary>Records that the conversation allows <paramref name="permission"/>, or no longer does, as an append.</summary>
     Task SetRuleAsync(
         string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,

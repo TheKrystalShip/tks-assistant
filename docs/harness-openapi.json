@@ -129,6 +129,9 @@
                       "$ref": "#/components/schemas/StepEndedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/TextDeltaFrame"
                     },
                     {
@@ -304,6 +307,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/TextDeltaFrame"
@@ -1046,6 +1052,9 @@
                       "$ref": "#/components/schemas/StepEndedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/TextDeltaFrame"
                     },
                     {
@@ -1337,6 +1346,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/TextDeltaFrame"
@@ -4315,6 +4327,22 @@
               "$ref": "#/components/schemas/BranchLink"
             },
             "description": "This conversation\u0027s own branches that are not deleted and hold a turn of their own, oldest first."
+          },
+          "subagent": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SubagentInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "subagents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubagentInfo"
+            },
+            "description": "The sub-agents this conversation started, oldest first, as they stand now."
           }
         },
         "description": "One conversation\u0027s history: every turn and compaction checkpoint, oldest first."
@@ -4412,6 +4440,24 @@
           "hidden": {
             "type": "boolean",
             "description": "Whether the person hid the conversation. A listing that leaves hidden conversations out never sets it; the native listing that includes them does, so a surface can take a hidden conversation off its own list."
+          },
+          "subagent": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SubagentInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "subagentsWorking": {
+            "type": "integer",
+            "description": "How many of this conversation\u0027s sub-agents are working or waiting on the person; 0 when it has none.",
+            "format": "int32"
+          },
+          "subagentAsking": {
+            "type": "boolean",
+            "description": "Whether one of this conversation\u0027s sub-agents has an ask waiting on the person, which marks the row."
           }
         },
         "description": "One conversation of a person under the calling agent, as a history list shows it."
@@ -5826,6 +5872,19 @@
                     "title": {
                       "type": "string",
                       "description": "Its name as a person reads it: the schedule\u0027s title."
+                    },
+                    "attended": {
+                      "type": "boolean",
+                      "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
+                      "nullable": true
+                    },
+                    "told": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
+                      "nullable": true
                     }
                   },
                   "description": "Where an input came from when a person did not send it."
@@ -5917,6 +5976,19 @@
           "title": {
             "type": "string",
             "description": "Its name as a person reads it: the schedule\u0027s title."
+          },
+          "attended": {
+            "type": "boolean",
+            "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
+            "nullable": true
+          },
+          "told": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
+            "nullable": true
           }
         },
         "description": "Where an input came from when a person did not send it."
@@ -7767,6 +7839,294 @@
         },
         "description": "\u0060step.ended\u0060 \u2014 one model request of the turn finished. A turn has one for every request it made, ending in a tool round or in the reply; a request whose backend reported no usage has none."
       },
+      "SubagentInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The sub-agent\u0027s conversation id: the \u0060sessionID\u0060 the model follows it up by."
+          },
+          "parentId": {
+            "type": "string",
+            "description": "The conversation that started it."
+          },
+          "parentTitle": {
+            "type": "string",
+            "description": "The parent\u0027s title, on a sub-agent\u0027s own history; absent elsewhere.",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "description": "A short label of the task the model gave: \u0060Backups\u0060. The sub-agent\u0027s conversation is titled by it."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The task as the model wrote it, on a sub-agent\u0027s own history; absent elsewhere.",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "description": "One of SubagentStates."
+          },
+          "step": {
+            "type": "integer",
+            "description": "The step its run is on, while it works or waits.",
+            "format": "int32",
+            "nullable": true
+          },
+          "maxSteps": {
+            "type": "integer",
+            "description": "The most steps a run may take: the agent\u0027s \u0060steps\u0060.",
+            "format": "int32",
+            "nullable": true
+          },
+          "followUp": {
+            "type": "boolean",
+            "description": "True while it works again after a report or a stop: a follow-up woke it.",
+            "nullable": true
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn of its running call, which answers PermissionRequest? SubagentInfo.Ask on the turn\u0027s reply route.",
+            "nullable": true
+          },
+          "ask": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PermissionRequest"
+              }
+            ],
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it failed, on \u0060failed\u0060.",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reportedAt": {
+            "type": "string",
+            "description": "When it last went idle and reported its answer.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "stoppedAt": {
+            "type": "string",
+            "description": "When it was stopped, on \u0060stopped\u0060.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "parentTold": {
+            "type": "boolean",
+            "description": "Whether the parent was told of the stop: true when the person stopped the sub-agent alone, absent when it was stopped with its parent\u0027s turn.",
+            "nullable": true
+          },
+          "unattended": {
+            "type": "boolean",
+            "description": "True when the run that started it was nobody\u0027s: a schedule\u0027s wake or an event.",
+            "nullable": true
+          },
+          "asked": {
+            "type": "string",
+            "description": "On the card of a follow-up call: what the model asked it again. Absent elsewhere.",
+            "nullable": true
+          }
+        },
+        "description": "A sub-agent of a conversation, as a surface draws its card, its row in the list and its own conversation."
+      },
+      "SubagentsUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "subagents.updated"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The parent conversation."
+          },
+          "subagents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The sub-agent\u0027s conversation id: the \u0060sessionID\u0060 the model follows it up by."
+                },
+                "parentId": {
+                  "type": "string",
+                  "description": "The conversation that started it."
+                },
+                "parentTitle": {
+                  "type": "string",
+                  "description": "The parent\u0027s title, on a sub-agent\u0027s own history; absent elsewhere.",
+                  "nullable": true
+                },
+                "description": {
+                  "type": "string",
+                  "description": "A short label of the task the model gave: \u0060Backups\u0060. The sub-agent\u0027s conversation is titled by it."
+                },
+                "prompt": {
+                  "type": "string",
+                  "description": "The task as the model wrote it, on a sub-agent\u0027s own history; absent elsewhere.",
+                  "nullable": true
+                },
+                "state": {
+                  "type": "string",
+                  "description": "One of SubagentStates."
+                },
+                "step": {
+                  "type": "integer",
+                  "description": "The step its run is on, while it works or waits.",
+                  "format": "int32",
+                  "nullable": true
+                },
+                "maxSteps": {
+                  "type": "integer",
+                  "description": "The most steps a run may take: the agent\u0027s \u0060steps\u0060.",
+                  "format": "int32",
+                  "nullable": true
+                },
+                "followUp": {
+                  "type": "boolean",
+                  "description": "True while it works again after a report or a stop: a follow-up woke it.",
+                  "nullable": true
+                },
+                "turnId": {
+                  "type": "string",
+                  "description": "The turn of its running call, which answers PermissionRequest? SubagentInfo.Ask on the turn\u0027s reply route.",
+                  "nullable": true
+                },
+                "ask": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "callId": {
+                      "type": "string",
+                      "description": "The call that asked."
+                    },
+                    "tool": {
+                      "type": "string",
+                      "description": "The tool that asked."
+                    },
+                    "permission": {
+                      "type": "string"
+                    },
+                    "patterns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "always": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "edits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "What was edited: for a game server, the file relative to the server\u0027s directory."
+                          },
+                          "before": {
+                            "type": "string",
+                            "description": "The text before the change."
+                          },
+                          "after": {
+                            "type": "string",
+                            "description": "The text after the change."
+                          },
+                          "startLine": {
+                            "type": "integer",
+                            "description": "The line number of the first line of before and of after, when they are a region cut from a longer text; absent means they start at line 1.",
+                            "format": "int32",
+                            "nullable": true
+                          }
+                        },
+                        "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
+                      },
+                      "nullable": true
+                    },
+                    "notification": {
+                      "type": "boolean",
+                      "description": "Whether a push notification\u0027s buttons may answer it."
+                    },
+                    "reasked": {
+                      "type": "boolean",
+                      "description": "True when the ask is put again because what the person was shown changed since they answered it."
+                    }
+                  },
+                  "description": "An ask put to the person, as every frame and record carries it."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why it failed, on \u0060failed\u0060.",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reportedAt": {
+                  "type": "string",
+                  "description": "When it last went idle and reported its answer.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "stoppedAt": {
+                  "type": "string",
+                  "description": "When it was stopped, on \u0060stopped\u0060.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "parentTold": {
+                  "type": "boolean",
+                  "description": "Whether the parent was told of the stop: true when the person stopped the sub-agent alone, absent when it was stopped with its parent\u0027s turn.",
+                  "nullable": true
+                },
+                "unattended": {
+                  "type": "boolean",
+                  "description": "True when the run that started it was nobody\u0027s: a schedule\u0027s wake or an event.",
+                  "nullable": true
+                },
+                "asked": {
+                  "type": "string",
+                  "description": "On the card of a follow-up call: what the model asked it again. Absent elsewhere.",
+                  "nullable": true
+                }
+              },
+              "description": "A sub-agent of a conversation, as a surface draws its card, its row in the list and its own conversation."
+            }
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060subagents.updated\u0060 \u2014 on a person\u0027s event stream: one of a conversation\u0027s sub-agents started, took a step, asked, was answered, went idle or was stopped. It carries the conversation\u0027s sub-agents as they now stand."
+      },
       "TextDeltaFrame": {
         "type": "object",
         "properties": {
@@ -8214,6 +8574,19 @@
               "title": {
                 "type": "string",
                 "description": "Its name as a person reads it: the schedule\u0027s title."
+              },
+              "attended": {
+                "type": "boolean",
+                "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
+                "nullable": true
+              },
+              "told": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
+                "nullable": true
               }
             },
             "description": "Where an input came from when a person did not send it."
@@ -8548,6 +8921,19 @@
               "title": {
                 "type": "string",
                 "description": "Its name as a person reads it: the schedule\u0027s title."
+              },
+              "attended": {
+                "type": "boolean",
+                "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
+                "nullable": true
+              },
+              "told": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
+                "nullable": true
               }
             },
             "description": "Where an input came from when a person did not send it."

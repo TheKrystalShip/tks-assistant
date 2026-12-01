@@ -1,0 +1,92 @@
+using System.Text.Json.Serialization;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Subagents;
+
+/// <summary>
+/// OpenCode's <c>subagent</c> tool, run by the harness for the conversation a turn is in: it starts a sub-agent, or
+/// sends a follow-up to one of this conversation's own, and returns at once. The general sub-agent is the only one.
+/// </summary>
+public static class SubagentTools
+{
+    public const string Name = "subagent";
+
+    /// <summary>The one sub-agent there is: the conversation's own agent, on its prompt and rules.</summary>
+    public const string General = "general";
+
+    /// <summary>The most sub-agents of one conversation that run at once.</summary>
+    public const int MaxRunning = 10;
+
+    /// <summary>The deepest a sub-agent may be started: a sub-agent starts none.</summary>
+    public const int MaxDepth = 1;
+
+    /// <summary>What a sub-agent's first input says before the task.</summary>
+    public const string TaskOpening = "You are a subagent spawned by another session.";
+
+    /// <summary>Whether the harness runs <paramref name="tool"/> as the subagent tool.</summary>
+    public static bool Handles(Tool tool) => tool.Name == Name;
+
+    public static LlmToolDefinition Definition { get; } = LlmToolDefinition.FromSchema(
+        new Tool(Name),
+        string.Join(
+            '\n',
+            "Fails, and says why, when a sessionID is not a child of this conversation, "
+            + $"{MaxRunning} children already run, or this conversation is itself a subagent.",
+            "Spawns a subagent in a child session and returns at once with its sessionID; you receive a "
+            + "`<background-result kind=\"subagent\">` message each time it goes idle.",
+            "It starts with fresh context: include everything it needs. Pass a sessionID to send that child a follow-up.",
+            "Do not sleep, poll or check on it: work on something else, or end your response."),
+        $$"""
+        {
+          "type": "object",
+          "properties": {
+            "agent": { "type": "string", "enum": ["{{General}}"], "description": "The type of specialized agent to use for this task." },
+            "description": { "type": "string", "description": "A short 3-5 word label for the task, displayed to the user" },
+            "prompt": { "type": "string", "description": "The task for the subagent to perform" },
+            "sessionID": { "type": "string", "description": "Send a follow-up to an existing subagent, running or finished. Omit to start a new one." }
+          },
+          "required": ["agent", "description", "prompt"]
+        }
+        """)
+        with { Title = "Subagent \"{description}\"", Kind = ToolClasses.Write };
+
+    /// <summary>OpenCode's answer to a call that started or continued a sub-agent.</summary>
+    public static string Started(string sessionId) =>
+        string.Join(
+            '\n',
+            $"The subagent is working in the background (sessionID: {sessionId}). You will receive a <background-result kind=\"subagent\"> "
+            + "message when it goes idle, and again after each later round of work.",
+            "DO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.",
+            "Work on non-overlapping tasks, or briefly tell the user what you launched and end your response.",
+            "To send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.");
+
+    /// <summary>OpenCode's text for a sub-agent that went idle without writing a reply.</summary>
+    public const string NoText = "Subagent completed without a text response.";
+
+    /// <summary>The report the parent reads, in OpenCode's form.</summary>
+    public static string Report(string sessionId, string state, string description, string body) =>
+        $"<background-result kind=\"subagent\" sessionID=\"{sessionId}\" state=\"{state}\" description=\"{Attribute(description)}\">\n{body}\n</background-result>";
+
+    // A description sits inside a quoted attribute.
+    private static string Attribute(string text) =>
+        text.ReplaceLineEndings(" ").Replace('"', '\'');
+}
+
+/// <summary>The arguments of <c>subagent</c>, as the model writes them.</summary>
+internal sealed record SubagentArgs
+{
+    public string? Agent { get; init; }
+    public string? Description { get; init; }
+    public string? Prompt { get; init; }
+    public string? SessionID { get; init; }
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(SubagentArgs))]
+[JsonSerializable(typeof(SubagentInfo))]
+internal sealed partial class SubagentJson : JsonSerializerContext;
