@@ -31,7 +31,7 @@ public static class ServiceCollectionExtensions
     ///
     /// The host MUST additionally register an <see cref="IToolDispatcher"/>
     /// (the application's tool implementations); the agent depends on it. Tools,
-    /// system prompt, and per-call policy are supplied per turn via
+    /// system prompt, and reply review are supplied per turn via
     /// <see cref="Models.AgentTurn"/>.
     /// </summary>
     public static IServiceCollection AddLocalLlm(
@@ -106,8 +106,6 @@ public static class ServiceCollectionExtensions
         // The person's profile and situations: keyed to the person as memory is, in the same file.
         services.AddSingleton<IPersonStore, SqlitePersonStore>();
         services.AddSingleton<IApprovalStore, SqliteApprovalStore>();
-        // The sync of all of those stores' entries with another harness's.
-        services.AddSingleton<ISyncStore, SqliteSyncStore>();
 
         // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt
         // sizes, and the fitter that keeps a request inside its slot's window.

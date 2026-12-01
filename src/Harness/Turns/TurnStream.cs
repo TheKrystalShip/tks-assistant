@@ -24,8 +24,8 @@ namespace TheKrystalShip.Harness.Turns;
 /// </para>
 /// <para>
 /// The reader is attached to the turn before the headers are written. Leaving detaches it and nothing
-/// more: the turn belongs to its conversation and runs to its end. A reader is a person's surface unless it is the
-/// plugin reading the turn to run its tools.
+/// more: the turn belongs to its conversation and runs to its end. A reader is a person's surface unless it says it only
+/// watches.
 /// </para>
 /// </remarks>
 internal static class TurnStream

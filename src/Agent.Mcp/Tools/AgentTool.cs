@@ -23,6 +23,7 @@ public abstract class AgentTool : McpServerTool
 
     private readonly Tool _tool;
     private readonly string[] _required;
+    private readonly HashSet<string> _nullable;
 
     private protected AgentTool(AgentJson json, AgentToolDeclaration declaration, Type argumentsType)
     {
@@ -38,6 +39,11 @@ public abstract class AgentTool : McpServerTool
         _required = schema.TryGetProperty("required", out var required) && required.ValueKind == JsonValueKind.Array
             ? [.. required.EnumerateArray().Select(e => e.GetString()!)]
             : [];
+        _nullable = new HashSet<string>(StringComparer.Ordinal);
+        if (schema.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object)
+            foreach (var property in properties.EnumerateObject())
+                if (AllowsNull(property.Value))
+                    _nullable.Add(property.Name);
 
         var (readOnly, destructive) = declaration.Annotations;
         _tool = new Tool
@@ -86,7 +92,8 @@ public abstract class AgentTool : McpServerTool
         var context = new ToolContext(request, runtime, Declaration.Name, person, call, hash, answers, cancellationToken);
         try
         {
-            if (_required.FirstOrDefault(name => !arguments.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) is { } missing)
+            if (_required.FirstOrDefault(name => !arguments.TryGetProperty(name, out var value)
+                    || (value.ValueKind == JsonValueKind.Null && !_nullable.Contains(name))) is { } missing)
                 return Render(ToolOutcome.Error($"The argument '{missing}' is required. You sent: {Sent(arguments)}"), runtime);
 
             return Render(await RunAsync(arguments, context).ConfigureAwait(false), runtime);
@@ -102,6 +109,13 @@ public abstract class AgentTool : McpServerTool
             return Render(ToolOutcome.Error($"{Declaration.Name} could not finish."), runtime);
         }
     }
+
+    // A member typed to take null is present when sent as null: an undo call carries every member of the arguments it was made from.
+    private static bool AllowsNull(JsonElement property) =>
+        property.TryGetProperty("type", out var type)
+        && (type.ValueKind == JsonValueKind.Array
+            ? type.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "null")
+            : type.ValueKind == JsonValueKind.String && type.GetString() == "null");
 
     private static CallMeta ReadCall(RequestContext<CallToolRequestParams> request, AgentMcpRuntime runtime)
     {
@@ -147,6 +161,7 @@ public abstract class AgentTool : McpServerTool
                 Key = key,
                 Action = result?.Action ?? "cancel",
                 Content = result?.Content is { } content ? new Dictionary<string, JsonElement>(content) : null,
+                AskDigest = state.PendingKey == key ? state.PendingDigest : null,
             });
         }
 

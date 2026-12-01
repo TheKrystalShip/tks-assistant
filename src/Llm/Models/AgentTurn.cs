@@ -2,24 +2,6 @@ using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Llm.Models;
 
-/// <summary>
-/// A gate decision returned by the host for a single tool call, evaluated by the
-/// agent loop immediately before dispatch. This is how an application enforces
-/// its own policy (authorization, rate/blast-radius caps, confirmation) without
-/// the library needing to know anything about what the tools mean.
-/// </summary>
-public sealed record ToolGate(bool Allowed, string? RefusalMessage)
-{
-    /// <summary>Allow the call to be dispatched.</summary>
-    public static ToolGate Allow { get; } = new(true, null);
-
-    /// <summary>
-    /// Refuse the call. The <paramref name="message"/> is fed back to the model
-    /// as the tool result (in place of execution) so it can adapt or explain.
-    /// </summary>
-    public static ToolGate Refuse(string message) => new(false, message);
-}
-
 /// <summary>A message the person sent while the turn ran, to be delivered into it (Hermes's steer).</summary>
 /// <param name="Id">The id the host holds it under.</param>
 /// <param name="Text">What the person wrote.</param>
@@ -35,7 +17,7 @@ public delegate ValueTask<IReadOnlyList<SteerInput>> SteerSource(bool closing, C
 /// <summary>
 /// Everything the host supplies for one agent turn. The library owns the
 /// model↔tool loop; the host owns the policy: which tools are offered this turn,
-/// the system prompt, and the per-call <see cref="Gate"/>.
+/// and the system prompt.
 /// </summary>
 public sealed record AgentTurn
 {
@@ -93,28 +75,6 @@ public sealed record AgentTurn
     public string? SystemPromptHash { get; init; }
 
     /// <summary>
-    /// What is true at the moment this turn runs — the state a request is about and the list it picks
-    /// from — for the model to read this turn and never again. Sent as a system message after the
-    /// replayed history, immediately before the prompt, and never recorded. Null sends nothing.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Its position is the point of it.</b> A backend reuses the computed prefix of a request up to
-    /// the first token that differs from the previous request, and a chat template renders the tool
-    /// catalog after the system prompt. State written into the system prompt therefore changes the
-    /// request ahead of the catalog and the whole conversation, and every turn prefills all of it
-    /// again. Placed here, everything before it is the same bytes as last turn plus the turn that
-    /// was appended.
-    /// </para>
-    /// <para>
-    /// <b>Never recorded, because it is a reading.</b> Replayed into a later turn it would present the
-    /// state of an earlier moment as current, which is the same reason a past tool call's output is
-    /// not replayed.
-    /// </para>
-    /// </remarks>
-    public string? Context { get; init; }
-
-    /// <summary>
     /// A system message that stands between the system prompt and the conversation: what the host knows of the
     /// person the turn is for. Null adds none.
     /// </summary>
@@ -131,11 +91,10 @@ public sealed record AgentTurn
     /// a host's live blocks. Null appends nothing.
     /// </summary>
     /// <remarks>
-    /// Like <see cref="Context"/>, it follows the replayed history so the cached prefix survives, and it
+    /// It follows the replayed history so the cached prefix survives, and it
     /// is never recorded: the turn is stored with <see cref="UserPrompt"/> as written, so a later turn
-    /// does not replay a reading that stopped being true. Unlike <see cref="Context"/> it travels in
-    /// the user message and not in a system message, for chat templates that accept a system message
-    /// only first.
+    /// does not replay a reading that stopped being true. It travels in the user message and not in
+    /// a system message, for chat templates that accept a system message only first.
     /// </remarks>
     public string? Reminder { get; init; }
 
@@ -163,8 +122,7 @@ public sealed record AgentTurn
     public UnfinishedTurn? Resume { get; init; }
 
     /// <summary>
-    /// Whether the turn continues the conversation's last turn (an interrupted turn, or an unfinished one another harness
-    /// started) with no prompt of its own: <see cref="UserPrompt"/> is empty and the turn is opened with the reminder
+    /// Whether the turn continues the conversation's last turn (an interrupted turn) with no prompt of its own: <see cref="UserPrompt"/> is empty and the turn is opened with the reminder
     /// alone. <see cref="ContinuesKey"/> names the turn it picks up after.
     /// </summary>
     public bool Continuation { get; init; }
@@ -206,18 +164,9 @@ public sealed record AgentTurn
     public Func<IReadOnlyList<LlmToolDefinition>>? ExtraTools { get; init; }
 
     /// <summary>
-    /// Optional per-call gate evaluated before each dispatch. Return
-    /// <see cref="ToolGate.Allow"/> to execute, or <see cref="ToolGate.Refuse"/>
-    /// to feed a refusal back to the model without executing. A closure created
-    /// per turn can hold mutable state (e.g. an action counter) to implement caps.
-    /// When null, every requested tool call is dispatched.
-    /// </summary>
-    public Func<LlmToolCall, ToolGate>? Gate { get; init; }
-
-    /// <summary>
     /// Optional review of the model's reply, evaluated once per candidate reply before the turn is
     /// recorded. The host answers with <see cref="ReplyReview"/>: accept it, amend it, or re-prompt
-    /// once. Like <see cref="Gate"/>, a closure created per turn can hold the state the verdict
+    /// once. A closure created per turn can hold the state the verdict
     /// needs (what this turn actually did, whether it has already been re-prompted). When null,
     /// every reply is accepted as written.
     /// </summary>

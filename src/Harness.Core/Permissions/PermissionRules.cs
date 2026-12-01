@@ -104,24 +104,4 @@ internal static class PermissionRules
             w++;
         return w == wildcard.Length;
     }
-
-    /// <summary>The problems of rules a profile or a turn sends: an empty permission or pattern, or an unknown action.</summary>
-    public static IEnumerable<string> Problems(string field, IReadOnlyList<PermissionRule>? rules)
-    {
-        if (rules is null)
-            yield break;
-
-        for (var i = 0; i < rules.Count; i++)
-        {
-            var rule = rules[i];
-            if (string.IsNullOrWhiteSpace(rule.Permission) || rule.Permission.Length > 200)
-                yield return $"{field}[{i}].permission is required and at most 200 characters";
-            if (string.IsNullOrEmpty(rule.Pattern) || rule.Pattern.Length > 500)
-                yield return $"{field}[{i}].pattern is required and at most 500 characters";
-            if (!PermissionActions.All.Contains(rule.Action))
-                yield return $"{field}[{i}].action is one of {string.Join(", ", PermissionActions.All)}";
-            if (rule.Title is { Length: > 80 })
-                yield return $"{field}[{i}].title is at most 80 characters";
-        }
-    }
 }

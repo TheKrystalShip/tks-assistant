@@ -132,7 +132,7 @@ public interface IConversationStore
     Task AppendTurnResultAsync(string plugin, TurnResult result, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The conversation's newest turn that has steps and no end, when this harness started it and no turn follows it,
+    /// The conversation's newest turn that has steps and no end, when no turn follows it,
     /// with the rounds it finished; null otherwise. A conversation with a turn running reads that turn here, so a
     /// caller resumes only a conversation it knows nothing runs on.
     /// </summary>
@@ -140,26 +140,24 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Every conversation of <paramref name="plugin"/> whose newest turn is an unfinished one this harness started, as
-    /// <see cref="GetUnfinishedAsync"/> finds it, on a conversation whose home is this harness and that is not hidden:
-    /// the work a harness that stopped mid-turn left to resume.
+    /// Every conversation of <paramref name="plugin"/> whose newest turn is an unfinished one, as
+    /// <see cref="GetUnfinishedAsync"/> finds it, and that is not hidden: the work a harness that stopped mid-turn left
+    /// to resume.
     /// </summary>
     Task<IReadOnlyList<UnfinishedConversation>> ListUnfinishedAsync(string plugin, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Ends the unfinished turns this store's harness started, except the one whose key is <paramref name="exceptKey"/>,
+    /// Ends the unfinished turns, except the one whose key is <paramref name="exceptKey"/>,
     /// as <see cref="TurnOutcome.Interrupted"/>, each with an end entry that refers to the steps it wrote. A call that
     /// has no result gets one first, the cut-off answer (<see cref="TheKrystalShip.Llm.Conversation.ConversationOptions.CutCallNote"/>), so the turn
-    /// replays with every call it made. An unfinished turn another harness started, or one a later turn follows, is
-    /// left as it is. Returns how many it ended.
+    /// replays with every call it made. An unfinished turn a later turn follows is left as it is. Returns how many it ended.
     /// </summary>
     Task<int> InterruptUnfinishedAsync(
         string plugin, string conversationId, string? exceptKey = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The conversation's last turn, when a continuation may pick it up from there: an interrupted turn, or an unfinished
-    /// turn another harness started. Null when the last turn is any other, or the conversation has none.
+    /// The conversation's last turn, when a continuation may pick it up from there: an interrupted turn. Null when the last turn is any other, or the conversation has none.
     /// </summary>
     Task<ConversationEntry?> GetContinuationAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
@@ -184,9 +182,8 @@ public interface IConversationStore
     /// <summary>
     /// What the conversation replays, as turn entries with their ids: the latest checkpoint's summary
     /// and the turns after it, including the verbatim tail the checkpoint keeps.
-    /// <see cref="GetModelContextAsync"/> is the projection of this. An unfinished turn another harness started, or one
-    /// a later turn follows, is in it as it stands (its calls without a result read as cut off); the unfinished turn
-    /// this harness runs or resumes is not.
+    /// <see cref="GetModelContextAsync"/> is the projection of this. An unfinished turn a later turn follows is in it
+    /// as it stands (its calls without a result read as cut off); the unfinished turn that runs or resumes is not.
     /// </summary>
     Task<ConversationReplay> GetReplayAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
@@ -220,26 +217,6 @@ public interface IConversationStore
     Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The harness <paramref name="conversationId"/> runs on, as its newest <c>moved</c> entry names it; <c>null</c>
-    /// when none was written, which reads as the harness that holds the conversation.
-    /// </summary>
-    Task<string?> GetHomeAsync(string plugin, string conversationId, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Names <paramref name="home"/> as the conversation's home unless one stands, and answers the home that
-    /// stands: the one it found, or the one it wrote. The read and the write are one step, so two callers
-    /// placing the same conversation write one entry.
-    /// </summary>
-    Task<string> PlaceAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Appends a <c>moved</c> entry naming <paramref name="home"/>, unless the newest one already names it.
-    /// Answers whether it appended. A move is bookkeeping about the conversation: it is not activity in it, and
-    /// it does not un-hide a hidden conversation.
-    /// </summary>
-    Task<bool> MoveAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Records the owner's verdict on one turn, or clears it when <paramref name="rating"/> is
     /// <c>null</c>. Append-only and latest-wins, like the soft-delete tombstone: re-rating appends,
     /// it never rewrites the turn, and the turn record itself is untouched either way.
@@ -265,6 +242,13 @@ public interface IConversationStore
     Task RecordConfirmationAsync(
         string plugin, string conversationId, string handle, string status, string? result,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The conversation whose recorded call made the change named by <paramref name="handle"/>, in any person's
+    /// conversations under <paramref name="plugin"/>; null when no recorded call carries it. A handle is 32 random hex
+    /// characters, so a hit is the one change that holds it.
+    /// </summary>
+    Task<string?> FindChangeConversationAsync(string plugin, string handle, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The switches standing on <paramref name="conversationId"/>, resolved latest-wins per field. A

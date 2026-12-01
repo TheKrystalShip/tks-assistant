@@ -128,6 +128,22 @@ public class CommandTests
         result.Message.Should().StartWith("Compacted");
     }
 
+    [Fact]
+    public async Task Compact_without_a_profile_hash_runs_on_the_current_profiles_family()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        for (var i = 0; i < 2; i++)
+            await using (var stream = await fx.OpenTurnAsync(hash, messageId: $"m{i}", conversation: "c1"))
+                await stream.ReadToEndAsync();
+        fx.Scheduler.CompletionText = "## Objective\nTalk.";
+
+        var result = await ResultAsync(await RunAsync(fx, "compact", new CommandRequest { Subject = Una, ConversationId = "c1" }));
+
+        result.Compaction!.Compacted.Should().BeTrue();
+        fx.Scheduler.Completions.Last().Family.Should().Be($"kgsm:{hash}");
+    }
+
     [Theory]
     [InlineData("compact", HttpStatusCode.BadRequest)]
     [InlineData("think", HttpStatusCode.BadRequest)]

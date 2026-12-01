@@ -154,6 +154,7 @@ internal sealed class FakeIdentity(AgentMcpHost<SampleProgram> server) : HttpMes
 internal sealed class WireTap : DelegatingHandler
 {
     private readonly List<string> _bodies = [];
+    private readonly List<(string Body, string? Bearer)> _sent = [];
 
     /// <summary>Changes what the server answered; null leaves it.</summary>
     public Func<string, string>? Respond { get; set; }
@@ -161,9 +162,18 @@ internal sealed class WireTap : DelegatingHandler
     /// <summary>Changes a request body as it leaves, as a faulty client would; null leaves it.</summary>
     public Func<string, string>? Rewrite { get; set; }
 
+    /// <summary>Held, when set, before each request goes on, with its body; a test orders concurrent calls with it.</summary>
+    public Func<string, Task>? Before { get; set; }
+
     public IReadOnlyList<string> Bodies
     {
         get { lock (_bodies) return [.. _bodies]; }
+    }
+
+    /// <summary>Every request's body with the bearer it carried.</summary>
+    public IReadOnlyList<(string Body, string? Bearer)> Sent
+    {
+        get { lock (_bodies) return [.. _sent]; }
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -178,7 +188,13 @@ internal sealed class WireTap : DelegatingHandler
             }
 
             lock (_bodies)
+            {
                 _bodies.Add(body);
+                _sent.Add((body, request.Headers.Authorization?.Parameter));
+            }
+
+            if (Before is { } before)
+                await before(body);
         }
 
         var response = await base.SendAsync(request, cancellationToken);

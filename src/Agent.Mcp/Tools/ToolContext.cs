@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -75,14 +76,20 @@ public sealed class ToolContext
     /// Asks the person's leave. Answered, it returns their reply; before that it ends the call with the ask, and
     /// the call runs again with the answer.
     /// </summary>
+    /// <remarks>
+    /// An answer is bound to the content the person was shown (permission, patterns, always, title, summary and
+    /// edits). When the call runs again and asks something else, because the world changed between the ask and the
+    /// answer, the old answer is not used: the person is asked again, shown what now runs.
+    /// </remarks>
     public ValueTask<AskReply> AskAsync(PermissionAskPost ask)
     {
         ArgumentNullException.ThrowIfNull(ask);
         var key = NextKey();
-        if (Answered(key) is { } answered)
+        var withPermission = string.IsNullOrWhiteSpace(ask.Permission) ? ask with { Permission = ToolName } : ask;
+        var digest = DigestOf(withPermission);
+        if (Answered(key) is { } answered && string.Equals(answered.AskDigest, digest, StringComparison.Ordinal))
             return ValueTask.FromResult(ReplyOf(answered));
 
-        var withPermission = string.IsNullOrWhiteSpace(ask.Permission) ? ask with { Permission = ToolName } : ask;
         var parameters = new ElicitRequestParams
         {
             Message = string.IsNullOrWhiteSpace(ask.Summary) ? ask.Title : ask.Summary!,
@@ -103,7 +110,7 @@ public sealed class ToolContext
                 [McpKeys.Permission] = JsonSerializer.SerializeToNode(withPermission, AgentMcpJsonContext.Default.PermissionAskPost),
             },
         };
-        throw InputRequired(key, parameters);
+        throw InputRequired(key, parameters, digest);
     }
 
     /// <summary>
@@ -147,7 +154,7 @@ public sealed class ToolContext
         {
             Message = message,
             RequestedSchema = new() { Properties = properties, Required = [.. fields.Select(f => f.Key)] },
-        });
+        }, digest: null);
     }
 
     /// <summary>The undo call for a change: the hidden tool <paramref name="tool"/> and its arguments, through the product's context.</summary>
@@ -230,7 +237,24 @@ public sealed class ToolContext
         _ => PermissionReplies.Reject,
     };
 
-    private Exception InputRequired(string key, ElicitRequestParams parameters)
+    private static string DigestOf(PermissionAskPost ask)
+    {
+        var content = new AskContent
+        {
+            Permission = ask.Permission ?? "",
+            Patterns = [.. ask.Patterns],
+            Always = [.. ask.Always ?? ask.Patterns],
+            Title = ask.Title,
+            Summary = ask.Summary,
+            Edits = ask.Edits is null ? null : [.. ask.Edits],
+        };
+        return Convert.ToHexStringLower(
+            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content, AgentMcpJsonContext.Default.AskContent)));
+    }
+
+    // The state keeps the answers given before this input request, which is the call's next: an answer to an ask
+    // that no longer matches is dropped with every answer after it.
+    private Exception InputRequired(string key, ElicitRequestParams parameters, string? digest)
     {
         if (!_request.Server.IsMrtrSupported)
             return new ToolRefusal("This client cannot answer the person's ask, so nothing was done.");
@@ -240,7 +264,9 @@ public sealed class ToolContext
             Subject = Person.Subject,
             Tool = ToolName,
             ArgumentsHash = _argumentsHash,
-            Answers = _answers,
+            Answers = [.. _answers.Take(_next - 1)],
+            PendingKey = key,
+            PendingDigest = digest,
             ExpiresAt = _runtime.Time.GetUtcNow() + _runtime.Options.StateLifetime,
         };
         return new InputRequiredException(

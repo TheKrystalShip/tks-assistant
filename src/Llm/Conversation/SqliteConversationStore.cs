@@ -70,16 +70,12 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // a `turn` entry with the same key whose tools are the results written here.
     private const string KindStep = "step";
     private const string KindResult = "result";
-    // Where the conversation runs: the harness it now lives on, carried as {home}. The newest one stands.
-    // Bookkeeping about the conversation, not activity in it, so moving a conversation neither lists it
-    // among the recent nor un-hides it.
+    // A `moved` entry is bookkeeping, never activity: a read skips it and a listing does not count it.
     private const string KindMoved = "moved";
 
     private readonly string _connectionString;
 
-    // The harness this store belongs to, named on the turns it writes, and the answer a call that was never seen
-    // answered is read as (ConversationOptions).
-    private readonly string? _home;
+    // The answer a call that was never seen answered is read as (ConversationOptions).
     private readonly string _cutCallNote;
     private readonly string _databasePath;
     // SQLite is single-writer; serialise writes so concurrent turns never hit "database is locked".
@@ -88,7 +84,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     public SqliteConversationStore(IOptions<ConversationOptions> options)
     {
         var value = options.Value;
-        _home = value.Home;
         _cutCallNote = value.CutCallNote;
 
         _databasePath = DatabasePathOf(value);
@@ -168,7 +163,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                 ON attachments (created_at) WHERE conversation_id IS NULL;
             """;
         cmd.ExecuteNonQuery();
-        SyncHashes.CreateTable(connection);
     }
 
     // A conversation belongs to a plugin; an empty one would file a transcript under nobody, where
@@ -245,14 +239,14 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Insert(
             Required(plugin), turn.ConversationId, KindTurn, turn.CompletedAt,
-            JsonSerializer.Serialize(turn with { Writer = turn.Writer ?? _home }, StoreJsonContext.Default.ConversationTurnRecord)));
+            JsonSerializer.Serialize(turn, StoreJsonContext.Default.ConversationTurnRecord)));
 
     public Task AppendTurnStartAsync(
         string plugin, ConversationTurnRecord head, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Insert(
             Required(plugin), head.ConversationId, KindStarted, head.StartedAt,
             JsonSerializer.Serialize(
-                head with { Outcome = TurnOutcome.Unfinished, Tools = [], Final = null, Usage = null, Error = null, Writer = head.Writer ?? _home },
+                head with { Outcome = TurnOutcome.Unfinished, Tools = [], Final = null, Usage = null, Error = null },
                 StoreJsonContext.Default.ConversationTurnRecord)));
 
     public Task AppendTurnStepAsync(string plugin, TurnStep step, CancellationToken cancellationToken = default) =>
@@ -309,15 +303,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         Complete(cancellationToken, () =>
             Insert(Required(plugin), conversationId, KindDeleted, DateTimeOffset.UtcNow, string.Empty));
 
-    public Task<string?> GetHomeAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => { using var connection = Open(); return HomeOf(connection, Required(plugin), conversationId); });
-
-    public Task<string> PlaceAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Place(Required(plugin), conversationId, RequiredHome(home), moving: false).Home);
-
-    public Task<bool> MoveAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Place(Required(plugin), conversationId, RequiredHome(home), moving: true).Wrote);
-
     public Task<bool> SetTurnFeedbackAsync(
         string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default) =>
@@ -333,6 +318,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             Required(plugin), HomeOfHandle(plugin, conversationId, handle, upTo: null) ?? conversationId,
             KindConfirmation, DateTimeOffset.UtcNow,
             JsonSerializer.Serialize(new ConfirmationPayload(handle, status, result), StoreJsonContext.Default.ConfirmationPayload)));
+
+    public Task<string?> FindChangeConversationAsync(string plugin, string handle, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => FindChangeConversation(Required(plugin), handle));
 
     public Task<ConversationPreferences> GetPreferencesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
@@ -438,7 +426,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         // migration is needed for a field it already carries). Ordered most-recently-active first so
         // the surface's list reads newest-down.
         var summaries = new List<(string Id, DateTimeOffset Created, DateTimeOffset Last, int Turns,
-            bool Deleted, int Errors, int CapHits, int Empties, string? Display, bool? Think, string? Home)>();
+            bool Deleted, int Errors, int CapHits, int Empties, string? Display, bool? Think)>();
         using (var agg = connection.CreateCommand())
         {
             // The newest entry that said anything about one switch — the same latest-non-null-wins fold
@@ -490,14 +478,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                           AND n.kind IN ($turn, $started)
                           AND json_extract(n.payload, '$.userDisplay') IS NOT NULL
                         ORDER BY n.id DESC LIMIT 1) AS display,
-                       {StandingSwitch("think")} AS think,
-                       -- Where the conversation runs: the newest move; null when none was written.
-                       (SELECT json_extract(m.payload, '$.home')
-                        FROM conversation_entries m
-                        WHERE m.plugin = $plugin
-                          AND m.conversation_id = conversation_entries.conversation_id
-                          AND m.kind = 'moved'
-                        ORDER BY m.id DESC LIMIT 1) AS home
+                       {StandingSwitch("think")} AS think
                 FROM conversation_entries
                 WHERE plugin = $plugin AND (conversation_id = $scope OR conversation_id LIKE $child)
                 GROUP BY conversation_id
@@ -526,8 +507,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                     reader.GetInt32(6),
                     reader.GetInt32(7),
                     reader.IsDBNull(8) ? null : reader.GetString(8),
-                    reader.IsDBNull(9) ? null : reader.GetInt64(9) != 0,
-                    reader.IsDBNull(10) ? null : reader.GetString(10)));
+                    reader.IsDBNull(9) ? null : reader.GetInt64(9) != 0));
             }
         }
 
@@ -628,7 +608,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             NegativeTurns = negatives.TryGetValue(s.Id, out var n) ? n : 0,
             PositiveTurns = positives.TryGetValue(s.Id, out var p) ? p : 0,
             Preferences = new ConversationPreferences(s.Think),
-            Home = s.Home,
         }).ToList();
     }
 
@@ -1296,45 +1275,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             JsonSerializer.Serialize(new PreferencePayload(delta.Think), StoreJsonContext.Default.PreferencePayload));
     }
 
-    private static string RequiredHome(string home) =>
-        string.IsNullOrWhiteSpace(home)
-            ? throw new ArgumentException("A conversation's home needs the name of a harness.", nameof(home))
-            : home;
-
-    // The home the newest move names; null when the conversation was never moved.
-    private static string? HomeOf(SqliteConnection connection, string plugin, string conversationId)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText =
-            "SELECT payload FROM conversation_entries "
-            + "WHERE plugin = $plugin AND conversation_id = $cid AND kind = $moved ORDER BY id DESC LIMIT 1;";
-        cmd.Parameters.AddWithValue("$plugin", plugin);
-        cmd.Parameters.AddWithValue("$cid", conversationId);
-        cmd.Parameters.AddWithValue("$moved", KindMoved);
-        return cmd.ExecuteScalar() is string payload
-            ? JsonSerializer.Deserialize(payload, StoreJsonContext.Default.MovedPayload)?.Home
-            : null;
-    }
-
-    // Names the conversation's home. With moving false the home that stands is kept and answered, and the
-    // given one is written only when none does; with moving true the given one is written unless it stands
-    // already. The read and the write are one step under the write gate.
-    private (string Home, bool Wrote) Place(string plugin, string conversationId, string home, bool moving)
-    {
-        lock (_writeGate)
-        {
-            string? standing;
-            using (var connection = Open())
-                standing = HomeOf(connection, plugin, conversationId);
-            if (standing is not null && (!moving || standing == home))
-                return (standing, false);
-
-            Insert(plugin, conversationId, KindMoved, DateTimeOffset.UtcNow,
-                JsonSerializer.Serialize(new MovedPayload(home), StoreJsonContext.Default.MovedPayload));
-            return (home, true);
-        }
-    }
-
     private bool CreateConversation(string plugin, string conversationId)
     {
         lock (_writeGate)
@@ -1364,8 +1304,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", KindCreated);
             cmd.Parameters.AddWithValue("$createdAt", DateTimeOffset.UtcNow.ToString("O"));
-            cmd.CommandText += "SELECT last_insert_rowid();";
-            RecordHash(connection2, Convert.ToInt64(cmd.ExecuteScalar()));
+            cmd.ExecuteNonQuery();
             return true;
         }
     }
@@ -1441,6 +1380,24 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             upTo = CutOf(branch, upTo);
             current = branch.Parent;
         }
+    }
+
+    private string? FindChangeConversation(string plugin, string handle)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT e.conversation_id FROM conversation_entries e, json_each(e.payload, '$.tools') t
+            WHERE e.plugin = $plugin AND e.kind = 'turn' AND json_extract(t.value, '$.pending.handle') = $handle
+            UNION ALL
+            SELECT r.conversation_id FROM conversation_entries r
+            WHERE r.plugin = $plugin AND r.kind = 'result' AND json_extract(r.payload, '$.call.pending.handle') = $handle
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$handle", handle);
+        return cmd.ExecuteScalar() as string;
     }
 
     private static bool HoldsHandle(SqliteConnection connection, string plugin, string conversationId, string handle, long? upTo)
@@ -1626,19 +1583,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             cmd.Parameters.AddWithValue("$payload", payload);
             // Read back under the same lock as the insert — last_insert_rowid() is per-connection, and
             // the connection is this call's own, so it can only ever name the row just written.
-            var id = Convert.ToInt64(cmd.ExecuteScalar());
-            RecordHash(connection, id);
-            return id;
+            return Convert.ToInt64(cmd.ExecuteScalar());
         }
     }
-
-    private static void RecordHash(SqliteConnection connection, long rowId) =>
-        SyncHashes.Record(() =>
-        {
-            var ctx = new HashContext(connection);
-            SyncConversations.HashOf(ctx, rowId);
-            ctx.Flush();
-        });
 
     /// <summary>
     /// The conversation's entries, oldest first. <paramref name="fromLastCheckpoint"/> narrows the read
@@ -1842,7 +1789,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
             var assembled = Assemble(turn, logs.GetValueOrDefault(key));
             var record = assembled.Record;
-            // A turn another harness started, or one a later turn follows, is read as it stands: a call without a
+            // A turn a later turn follows is read as it stands: a call without a
             // result is cut off in what is read, and nothing is written into the turn.
             if (turn.Outcome == TurnOutcome.Unfinished && !IsRunnable(entries, i))
                 record = record with { Tools = Answered(assembled.Steps, assembled.Results) };
@@ -1861,9 +1808,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             round.Results.FirstOrDefault(r => r.CallId == call.Id)
             ?? new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id)))];
 
-    // Whether a turn was started by this store's harness, or by none that its record names.
-    private bool IsOwn(ConversationTurnRecord turn) => turn.Writer is null || turn.Writer == _home;
-
     // Whether a turn of the entries has a turn after it, of another key.
     private static bool HasLaterTurn(IReadOnlyList<ConversationEntry> entries, int index)
     {
@@ -1874,10 +1818,10 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         return false;
     }
 
-    // An unfinished turn this harness started with no turn after it is the one a turn runs on or resumes: its steps
-    // are not replayed, and a turn that starts ends it. Every other unfinished turn is read as it stands.
-    private bool IsRunnable(IReadOnlyList<ConversationEntry> entries, int index) =>
-        IsOwn(entries[index].Turn!) && !HasLaterTurn(entries, index);
+    // An unfinished turn with no turn after it is the one a turn runs on or resumes: its steps are not replayed, and a
+    // turn that starts ends it. Every other unfinished turn is read as it stands.
+    private static bool IsRunnable(IReadOnlyList<ConversationEntry> entries, int index) =>
+        !HasLaterTurn(entries, index);
 
     private static (ConversationTurnRecord Record, List<TurnStep> Steps, List<TurnResult> Results) Assemble(
         ConversationTurnRecord record, IReadOnlyList<(string Kind, string Payload)>? log)
@@ -1955,8 +1899,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             return null;
 
         var (id, head) = open[^1];
-        if (!IsOwn(head))
-            return null;
         var key = head.TurnKey!;
         var log = GatherSteps(plugin, conversationId, [key]).GetValueOrDefault(key);
         var (record, steps, results) = Assemble(head, log);
@@ -2025,10 +1967,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         var found = new List<UnfinishedConversation>();
         foreach (var conversationId in candidates)
         {
-            using (var connection = Open())
-                if (HomeOf(connection, plugin, conversationId) is { } home && home != _home)
-                    continue;
-            if (IsHidden(plugin, conversationId) || ReadUnfinished(plugin, conversationId) is not [.., (_, var head)] || !IsOwn(head))
+            if (IsHidden(plugin, conversationId) || ReadUnfinished(plugin, conversationId) is not [.., (_, var head)])
                 continue;
             found.Add(new UnfinishedConversation(conversationId, head.TurnKey!, head.MessageId, head.UserDisplay, head.StartedAt));
         }
@@ -2089,8 +2028,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         return open;
     }
 
-    // The conversation's last turn, when a continuation may pick it up: an interrupted turn, or an unfinished turn that
-    // another harness started. Null when the last turn is any other, or there is none.
+    // The conversation's last turn, when a continuation may pick it up: an interrupted turn. Null when the last turn is any other, or there is none.
     private ConversationEntry? Continuation(string plugin, string conversationId)
     {
         var entries = LoadEntries(plugin, conversationId, fromLastCheckpoint: false);
@@ -2101,7 +2039,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             return null;
 
         var turn = entries[last].Turn!;
-        return turn.Outcome == TurnOutcome.Interrupted || (turn.Outcome == TurnOutcome.Unfinished && !IsOwn(turn))
+        return turn.Outcome == TurnOutcome.Interrupted
             ? entries[last]
             : null;
     }
@@ -2111,8 +2049,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         var count = 0;
         foreach (var (_, head) in ReadUnfinished(plugin, conversationId))
         {
-            // Another harness's turn is ended by that harness; this one ends only its own.
-            if (!IsOwn(head) || head.TurnKey == exceptKey)
+            if (head.TurnKey == exceptKey)
                 continue;
 
             var key = head.TurnKey!;

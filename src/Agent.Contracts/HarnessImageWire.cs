@@ -4,16 +4,6 @@ namespace TheKrystalShip.Agent.Contracts;
 // form), keeps them with the conversation, and tells every surface how a job is going. A picture is the
 // person's to keep or discard; one they leave undecided is removed after a while.
 
-/// <summary>
-/// What a person may be given by the harness beyond chatting, as the tokens the front checks before it relays a
-/// route; on a turn the front says it in <see cref="TurnRequest.MayDraw"/>.
-/// </summary>
-public static class HarnessCapabilities
-{
-    /// <summary>Drawing pictures: the routes that submit a job, and the model's <c>generate_image</c> tool on a turn.</summary>
-    public const string Images = "images";
-}
-
 /// <summary>The shapes a picture is asked for in, in <see cref="ImageJobBody.Aspect"/>.</summary>
 public static class ImageAspects
 {

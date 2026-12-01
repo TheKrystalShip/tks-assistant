@@ -139,16 +139,13 @@ internal static class ConversationEndpoints
         var key = ConversationKeys.Of(subject, id);
         var created = await store.CreateConversationAsync(plugin, key, http.RequestAborted);
         if (created)
-        {
-            await harness.PlaceAsync(plugin, key, http.RequestAborted);
             events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
-        }
 
         var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
             .FirstOrDefault(r => r.ConversationId == key);
         var info = row is null
-            ? new ConversationInfo { Id = id, Title = ConversationTitle.NewConversation, Think = backend.Value.Think, Home = harness.Home }
-            : InfoOf(row, subject, backend.Value.Think, harness.Home);
+            ? new ConversationInfo { Id = id, Title = ConversationTitle.NewConversation, Think = backend.Value.Think }
+            : InfoOf(row, subject, backend.Value.Think);
 
         return Results.Json(
             info,
@@ -304,8 +301,10 @@ internal static class ConversationEndpoints
             named = http.Request.Headers["Last-Event-ID"].ToString();
         var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
 
+        // A reader that sends watch=1 only watches the log; the front keeps one open for each person it serves.
+        var watching = http.Request.Query["watch"].ToString() is "1" or "true";
         await TurnStream.WriteAsync(
-            http, events.Follow(FrontAuthentication.AgentOf(http), subject), after, options.Value.Heartbeat);
+            http, events.Follow(FrontAuthentication.AgentOf(http), subject), after, options.Value.Heartbeat, surface: !watching);
     }
 
     private static async Task<IResult> CompactAsync(

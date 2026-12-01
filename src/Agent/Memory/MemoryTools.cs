@@ -39,12 +39,6 @@ public sealed record MemoryToolNames(string Remember, string Forget);
 /// <param name="clock">What a line is dated by; the system's clock when none is given.</param>
 public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, string plugin, TimeProvider? clock = null)
 {
-    /// <summary>The capability <c>remember</c> implements.</summary>
-    public const string WriteCapability = "memory.write";
-
-    /// <summary>The capability <c>forget</c> implements.</summary>
-    public const string ForgetCapability = "memory.forget";
-
     // A turn whose conversation resolved to nothing has no owner, and the only safe reading of that is "no
     // memory", never a namespace shared by everyone in the same position.
     private static bool TryOwner(out string owner, out string refusal)

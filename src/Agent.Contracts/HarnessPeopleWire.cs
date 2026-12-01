@@ -29,12 +29,6 @@ public sealed record ConversationInfo
     public BranchOrigin? BranchedFrom { get; set; }
 
     /// <summary>
-    /// The harness the conversation runs on: <c>server</c> on a host, one install's id on a phone. A turn on the
-    /// conversation is refused by any other harness (<see cref="HarnessErrors.ConversationElsewhere"/>).
-    /// </summary>
-    public string Home { get; set; } = "";
-
-    /// <summary>
     /// Whether the person hid the conversation. A listing that leaves hidden conversations out never sets it; the
     /// native listing that includes them does, so a surface can take a hidden conversation off its own list.
     /// </summary>
@@ -117,9 +111,6 @@ public sealed record ConversationHistory
 
     /// <summary>This conversation's own branches that are not deleted and hold a turn of their own, oldest first.</summary>
     public IReadOnlyList<BranchLink> Branches { get; set; } = [];
-
-    /// <summary>The harness the conversation runs on, as <see cref="ConversationInfo.Home"/>.</summary>
-    public string Home { get; set; } = "";
 }
 
 /// <summary>An entry of a conversation's history: a turn, or a checkpoint a compaction wrote.</summary>
@@ -183,12 +174,6 @@ public sealed record HistoryTurn
     /// </summary>
     public string Outcome { get; set; } = "";
 
-    /// <summary>
-    /// The harness that started the turn, by its home. Absent on a turn written before harnesses named their homes, which
-    /// reads as written by the harness that holds it. Only the writer ends or resumes an unfinished turn.
-    /// </summary>
-    public string? Writer { get; set; }
-
     /// <summary>The turn this one continues, by its key; absent on a turn that is not a continuation.</summary>
     public string? Continues { get; set; }
 
@@ -223,10 +208,10 @@ public sealed record HistoryTurn
 /// <summary>A stop gate that sent a recorded turn's reply back.</summary>
 public sealed record HistoryGate
 {
-    /// <summary><c>todo</c> or <c>verify</c>.</summary>
+    /// <summary>The gate: <c>todo</c>.</summary>
     public string Gate { get; set; } = "";
 
-    /// <summary>What it found still open: the todo items' text; empty for the verification.</summary>
+    /// <summary>What it found still open: the todo items' text.</summary>
     public IReadOnlyList<string> Open { get; set; } = [];
 
     /// <summary>How many of the turn's calls had answered then.</summary>
@@ -321,8 +306,8 @@ public sealed record FeedbackRequest
 public sealed record CompactRequest
 {
     /// <summary>
-    /// The profile the conversation's turns run under. The summary is written on that profile's slot, so
-    /// the only cached prompt it can disturb is the conversation's own.
+    /// The profile the conversation's turns run under; blank is the agent's current one. The summary is written on
+    /// that profile's slot, so the only cached prompt it can disturb is the conversation's own.
     /// </summary>
     public string ProfileHash { get; set; } = "";
 }
@@ -431,7 +416,7 @@ public sealed record CommandRequest
     /// <summary>The conversation the command acts on; required by the commands that act on one.</summary>
     public string? ConversationId { get; set; }
 
-    /// <summary>The profile the conversation's turns run under; required by <c>compact</c>.</summary>
+    /// <summary>The profile the conversation's turns run under, for <c>compact</c>; blank is the agent's current one.</summary>
     public string? ProfileHash { get; set; }
 
     /// <summary>A switch's state, <c>on</c> or <c>off</c>; absent toggles.</summary>

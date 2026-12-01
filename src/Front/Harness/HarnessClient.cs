@@ -32,9 +32,13 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
     public Task<HarnessFrameStream> FollowTurnAsync(string agent, string subject, string turnId, long after, CancellationToken cancellationToken) =>
         OpenStreamAsync(Request(agent, HttpMethod.Get, HarnessRoutes.PersonTurnEvents(subject, turnId, after)), cancellationToken);
 
-    /// <summary>A person's event stream, from the events after <paramref name="after"/>.</summary>
-    public Task<HarnessFrameStream> FollowPersonAsync(string agent, string subject, long after, CancellationToken cancellationToken) =>
-        OpenStreamAsync(Request(agent, HttpMethod.Get, HarnessRoutes.PersonEvents(subject, after)), cancellationToken);
+    /// <summary>
+    /// A person's event stream, from the events after <paramref name="after"/>. A <paramref name="watch"/> reader only
+    /// watches: the harness does not count it as the person following their turns.
+    /// </summary>
+    public Task<HarnessFrameStream> FollowPersonAsync(
+        string agent, string subject, long after, bool watch, CancellationToken cancellationToken) =>
+        OpenStreamAsync(Request(agent, HttpMethod.Get, HarnessRoutes.PersonEvents(subject, after, watch)), cancellationToken);
 
     /// <summary>Where a person's grant stands.</summary>
     public async Task<GrantState> GrantAsync(string subject, CancellationToken cancellationToken)

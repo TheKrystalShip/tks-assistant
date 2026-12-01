@@ -44,7 +44,12 @@ public sealed record ReadCase(string Tool, Dictionary<string, JsonElement> Argum
 /// <param name="Tool">The tool's name.</param>
 /// <param name="Arguments">The call's arguments.</param>
 /// <param name="Ran">Whether the call's change happened, read from the running server's services.</param>
-public sealed record AskCase(string Tool, Dictionary<string, JsonElement> Arguments, Func<IServiceProvider, bool> Ran);
+/// <param name="ChangeWorld">
+/// Changes what the ask shows (a setting or file the tool reads) through the running server's services, as the world
+/// may between the ask and the answer.
+/// </param>
+public sealed record AskCase(
+    string Tool, Dictionary<string, JsonElement> Arguments, Func<IServiceProvider, bool> Ran, Action<IServiceProvider> ChangeWorld);
 
 /// <summary>A call that questions the person.</summary>
 /// <param name="Tool">The tool's name.</param>

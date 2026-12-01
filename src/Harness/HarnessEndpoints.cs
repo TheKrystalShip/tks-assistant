@@ -247,10 +247,11 @@ internal static class HarnessEndpoints
         HarnessErrors.AgentUnavailable or HarnessErrors.IdentityUnavailable => StatusCodes.Status503ServiceUnavailable,
         HarnessErrors.AgentUnknown => StatusCodes.Status400BadRequest,
         HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown or HarnessErrors.PermissionUnknown or HarnessErrors.NotFound
-            => StatusCodes.Status404NotFound,
+            or HarnessErrors.ConfirmationUnknown => StatusCodes.Status404NotFound,
+        HarnessErrors.ConfirmationForeign => StatusCodes.Status403Forbidden,
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
             or HarnessErrors.MemoryFull or HarnessErrors.NothingToResume or HarnessErrors.NothingToContinue or HarnessErrors.TurnRunning
-            or HarnessErrors.ConversationElsewhere or HarnessErrors.InputUnknown => StatusCodes.Status409Conflict,
+            or HarnessErrors.ConfirmationHandled or HarnessErrors.InputUnknown => StatusCodes.Status409Conflict,
         HarnessErrors.PromptUnavailable => StatusCodes.Status500InternalServerError,
         HarnessErrors.BackendUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,

@@ -138,7 +138,7 @@ A client that leaves a stream ends nothing: the turn runs on and can be reattach
 `callId` pairs a call's frames. `tool.started` carries `arguments`, the JSON object the model sent, untouched.
 Every call has one, then a `tool.success` or a `tool.failed`: the assistant's own tools (`remember`, `forget`,
 `fetch_url`, `web_search`, `ask_question`, `read_result`, `todowrite`, `use_skill`, `tool_search`,
-`tool_describe`) and a call turned away before it ran (`refused: true` on its `tool.failed`) start like any other. A step a running tool reports is a `tool.progress`
+`tool_describe`) start like any other. A step a running tool reports is a `tool.progress`
 with the step's words in `text`, announced when it begins; there is no per-step completion frame, and the
 tool's own `tool.success` or `tool.failed` ends the series.
 
@@ -343,7 +343,7 @@ Without `Accept: text/event-stream` the answer is one object once the turn ends:
 ```
 
 A turn that fails is `502` with `{ "error": "<message>", "code": "assistant_failed" }`, and one that was
-cancelled is `409` with code `cancelled`. A buffered caller that goes away cancels its turn.
+cancelled is `409` with code `cancelled`. A buffered caller that goes away leaves its turn running.
 
 ---
 
@@ -416,7 +416,7 @@ route of this contract is `404 not-found`, whoever asks.
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
 | `POST /conversations/{id}/compact` | `{}` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the agent's current profile. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, home, branchedFrom? }`. `think` is the
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom? }`. `think` is the
 switch the next turn would use, already resolved against the assistant's default, so what a client
 shows is what the next turn will run on. A surface displaying it states what it read, never what it
 last remembered, since any other surface may have moved it since.
@@ -561,6 +561,12 @@ different one and names it, because "start a fresh conversation" cannot mean the
 The answer comes back as the whole listing row, including its **name**, so the surface that started it
 shows what every other surface will read.
 
+`GET /tools` answers the agent's tool catalog, the same for every person: `{ tools: [{ name, description, class,
+deferred, parameters }] }`, from the definition the assistant read, a tool the agent hides left out. A person who
+may not run a tool is refused when the model calls it, with a result that names what they lack. `GET /skills` answers
+`{ skills: [{ name, description }] }`, without the skills' instructions. Both are `503 assistant-unavailable` before the
+assistant has read the agent's definition.
+
 ---
 
 ## 7 · Asks and changes
@@ -648,12 +654,14 @@ that tool's name. It follows that call's `tool.success`. The `confirmation` is:
 conversation whose history holds the change; for a change a branch inherited it is the conversation that made it,
 the `conversationId` of the history entry that holds the call (§4.1). Any other decision, or no conversation, is
 `400` and consumes nothing. **Only the person it was made for can decide**: a change is looked up under the
-signed-in person, so another person's handle is one nobody holds. The harness runs an undo over MCP as the person who
+signed-in person. The harness runs an undo over MCP as the person who
 decides, and the agent's server checks what they may do at that moment:
 
 | Status | Code | Meaning |
 |---|---|---|
-| 404 | `confirmation-unknown` | no undecided change waits under that handle: it is unknown, somebody else's, or already decided |
+| 404 | `confirmation-unknown` | no change waits under that handle |
+| 403 | `forbidden` | somebody else's; the handle stays standing |
+| 409 | `confirmation-handled` | already decided |
 
 `keep` answers `200` with `{ handle, decision: "keep", status: "kept", success: true, text }`, as the stream's one
 `result` frame when the caller asks for a stream. `undo` reverses the change **once** and answers its outcome:
@@ -853,11 +861,12 @@ client shows as given, and `code` is what a client acts on.
 |---|---|---|
 | `unauthorized` | 401 | nobody is signed in |
 | `bad-request` | 400 | the body is missing a field or holds an unusable one; `error` names what |
-| `forbidden` | 403 | the caller is known and may not do this: they do not hold the agent's product's `assistant.use`, the site's token opens no agent, or the route needs an action their token does not list (drawing, review) |
+| `forbidden` | 403 | the caller is known and may not do this: they do not hold the agent's product's `assistant.use`, the site's token opens no agent, the route needs an action their token does not list (drawing, review), or the change is somebody else's (§7.2) |
 | `upstream-unavailable` | 502 | the identity provider could not be asked who is calling (checked before a token is judged bad) |
 | `not-found` | 404 | the conversation, turn record or command does not exist for this caller, or the address is not a route of the assistant |
 | `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
 | `confirmation-unknown` | 404 | no change waits under that handle (§7.2) |
+| `confirmation-handled` | 409 | the change was already decided (§7.2) |
 | `permission-unknown` | 404 | nothing of the caller's waits on that answer: an unknown ask, an answered one, or another person's (§7.1) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |

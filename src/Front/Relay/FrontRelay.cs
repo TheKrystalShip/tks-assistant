@@ -256,19 +256,15 @@ internal sealed class FrontRelay(
         }
     }
 
-    // A caller that cannot stream waits for the reply. If it goes away its turn is cancelled, as the contract says.
+    // A caller that cannot stream waits for the reply. If it goes away its turn goes on.
     private async Task AnswerBufferedAsync(HttpContext http, Caller caller, HarnessFrameStream stream)
     {
-        string? turnId = null;
         try
         {
             await foreach (var frame in stream.ReadAsync(http.RequestAborted))
             {
                 switch (frame)
                 {
-                    case TurnAdmittedFrame admitted:
-                        turnId = admitted.TurnId;
-                        break;
 
                     case InputHeldFrame held:
                         await WriteJsonAsync(http.Response, StatusCodes.Status202Accepted, held, Contracts.InputHeldFrame);
@@ -296,20 +292,8 @@ internal sealed class FrontRelay(
         }
         catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
         {
-            if (turnId is not null)
-                await CancelQuietlyAsync(caller, turnId);
-        }
-    }
-
-    private async Task CancelQuietlyAsync(Caller caller, string turnId)
-    {
-        try
-        {
-            await harness.CancelTurnAsync(caller.Agent, caller.Subject, turnId, CancellationToken.None);
-        }
-        catch (HarnessException ex)
-        {
-            logger.LogDebug("A turn its buffered caller left could not be cancelled: {Error}", ex.Error);
+            // A buffered caller that goes away leaves its turn running (decisions/0133): the work goes on, and the
+            // person finds its answer in the conversation.
         }
     }
 
@@ -404,8 +388,9 @@ internal sealed class FrontRelay(
                 if (await Task.WhenAny(work, Task.Delay(Keepalive, clock, ct)) != work)
                     await SurfaceStream.WriteTextAsync(http.Response, ": keepalive\n\n", ct);
 
-            var (status, result) = await work;
-            await SurfaceStream.WriteTextAsync(http.Response, status is 200 ? SurfaceStream.Encode(result!) : ErrorBlock(status), ct);
+            var decided = await work;
+            await SurfaceStream.WriteTextAsync(
+                http.Response, decided.Result is { } result ? SurfaceStream.Encode(result) : ErrorBlock(decided), ct);
         }
         catch (OperationCanceledException)
         {
@@ -416,16 +401,19 @@ internal sealed class FrontRelay(
         }
     }
 
-    private static string ErrorBlock(int status) =>
-        SurfaceStream.Encode(new ConfirmResultFrame { Status = ConfirmationStatuses.Failed, Text = $"The change could not be decided ({status})." });
+    private static string ErrorBlock(Decided decided) =>
+        SurfaceStream.Encode(new ConfirmResultFrame { Status = ConfirmationStatuses.Failed, Text = decided.Refusal!.Error });
 
-    private async Task<(int Status, ConfirmResultFrame? Result)> DecideAsync(Caller caller, string conversationId, string handle, string decision)
+    // What the harness answered to a decision: the result, or the refusal with its status.
+    private sealed record Decided(int Status, ConfirmResultFrame? Result, RefusalBody? Refusal);
+
+    private async Task<Decided> DecideAsync(Caller caller, string conversationId, string handle, string decision)
     {
         try
         {
             var resolution = await harness.DecideChangeAsync(caller.Agent, caller.Subject, conversationId, handle, decision, CancellationToken.None);
             var undone = resolution.Status == ConfirmationStatuses.Undone;
-            return (200, new ConfirmResultFrame
+            return new Decided(StatusCodes.Status200OK, new ConfirmResultFrame
             {
                 Handle = handle,
                 Decision = decision,
@@ -434,28 +422,34 @@ internal sealed class FrontRelay(
                 Text = resolution.Result is { Length: > 0 } said ? said
                     : decision == ConfirmationDecisions.Keep ? "Kept."
                     : undone ? "Undone." : "The change could not be undone.",
-            });
+            }, null);
         }
-        catch (HarnessException ex) when (ex.Error == HarnessErrors.NotFound)
+        catch (HarnessException ex) when (ex.Error == HarnessErrors.ConfirmationUnknown)
         {
-            return (StatusCodes.Status404NotFound, null);
+            return new Decided(StatusCodes.Status404NotFound, null, new RefusalBody("There is nothing waiting under that handle.", "confirmation-unknown"));
+        }
+        catch (HarnessException ex) when (ex.Error == HarnessErrors.ConfirmationHandled)
+        {
+            return new Decided(StatusCodes.Status409Conflict, null, new RefusalBody("That change was already decided.", "confirmation-handled"));
+        }
+        catch (HarnessException ex) when (ex.Error == HarnessErrors.ConfirmationForeign)
+        {
+            return new Decided(StatusCodes.Status403Forbidden, null, new RefusalBody("That change is not yours to decide.", HarnessErrors.Forbidden));
         }
         catch (HarnessException ex)
         {
             logger.LogWarning("A change could not be decided: {Error}", ex.Error);
-            return (Refusals.Describe(ex).Status, null);
+            var (status, body) = Refusals.Describe(ex);
+            return new Decided(status, null, body);
         }
     }
 
-    private static async Task WriteConfirmationAsync(HttpContext http, (int Status, ConfirmResultFrame? Result) decided)
+    private static async Task WriteConfirmationAsync(HttpContext http, Decided decided)
     {
         if (decided.Result is { } result)
             await WriteJsonAsync(http.Response, StatusCodes.Status200OK, result, FrontJsonContext.Default.ConfirmResultFrame);
         else
-            await Refusals.WriteAsync(
-                http.Response, decided.Status,
-                decided.Status == StatusCodes.Status404NotFound ? "There is nothing waiting under that handle." : "The assistant could not do that.",
-                decided.Status == StatusCodes.Status404NotFound ? "confirmation-unknown" : Refusals.Unavailable);
+            await Refusals.WriteAsync(http.Response, decided.Status, decided.Refusal!);
     }
 
     // ---- person events ------------------------------------------------------------------------
@@ -464,7 +458,7 @@ internal sealed class FrontRelay(
     {
         var ct = http.RequestAborted;
         using var present = presence.Enter(caller.Agent, caller.Subject);
-        var stream = await harness.FollowPersonAsync(caller.Agent, caller.Subject, AfterOf(http), ct);
+        var stream = await harness.FollowPersonAsync(caller.Agent, caller.Subject, AfterOf(http), watch: false, ct);
         await using (stream)
         {
             using var follower = hub.Follow(caller.Agent, caller.Subject);

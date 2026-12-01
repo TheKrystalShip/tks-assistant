@@ -72,17 +72,6 @@ public static class PersonFieldTypes
     public static bool IsList(string type) => type is People or Places or Pets;
 }
 
-/// <summary>
-/// A plugin's <c>person.json</c>: the groups of base fields it reads and its own fields, as its profile directory
-/// holds them (<see cref="PluginProfile.PersonGroups"/>, <see cref="PluginProfile.PersonFields"/>).
-/// </summary>
-public sealed record ProfilePerson
-{
-    public IReadOnlyList<string>? Groups { get; set; }
-
-    public IReadOnlyList<PersonField>? Fields { get; set; }
-}
-
 /// <summary>The groups of the base fields that are not a plugin's to choose.</summary>
 public static class PersonGroups
 {

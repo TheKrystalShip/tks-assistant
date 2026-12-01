@@ -67,10 +67,6 @@ public static partial class FabricatedFigureClaim
     private static string Describe(IReadOnlyList<string> figures) =>
         figures.Count == 1 ? $"the figure {figures[0]}" : "the figures " + string.Join(", ", figures);
 
-    /// <summary>Whether <paramref name="reply"/> already carries the correction, which is never appended twice.</summary>
-    public static bool CorrectionIsPresentIn(string? reply) =>
-        reply is not null && reply.Contains(Correction, StringComparison.Ordinal);
-
     /// <summary>A maximal run of digits, bounded so it cannot match part of a longer number.</summary>
     [GeneratedRegex(@"(?<!\d)\d+(?!\d)")]
     private static partial Regex DigitRun();

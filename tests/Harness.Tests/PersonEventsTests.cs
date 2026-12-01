@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -17,6 +20,22 @@ public class PersonEventsTests
             HarnessRoutes.Conversations(subject),
             JsonContent.Create(new StartConversationRequest { ConversationId = id }, AgentContractsJsonContext.Default.StartConversationRequest));
         response.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task A_reader_that_only_watches_does_not_make_the_person_followed_and_a_surface_does()
+    {
+        await using var fx = new HarnessFixture();
+        var events = fx.Services.GetRequiredService<PersonEvents>();
+
+        await using (var watching = await SseStream.OpenAsync(
+            fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1", watch: true))))
+        {
+            events.Followed("kgsm", "user-1").Should().BeFalse("the front's permanent reader is no person following");
+
+            await using var surface = await FollowAsync(fx);
+            events.Followed("kgsm", "user-1").Should().BeTrue();
+        }
     }
 
     [Fact]

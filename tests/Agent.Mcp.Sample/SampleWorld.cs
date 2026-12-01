@@ -29,6 +29,12 @@ public sealed class SampleWorld
             return [.. _recipes.Values.Where(r => r.Cuisine == cuisine).OrderBy(r => r.Id, StringComparer.Ordinal)];
     }
 
+    public int Count()
+    {
+        lock (_gate)
+            return _recipes.Count;
+    }
+
     public Recipe? Find(string id)
     {
         lock (_gate)

@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Profiles;
 
 namespace TheKrystalShip.Harness.Assistant;
 
@@ -21,6 +23,16 @@ internal static class AssistantEndpoints
             .WithName("agents").WithTags(Tag)
             .Produces<AgentList>();
 
+        routes.MapGet(HarnessRoutes.Tools, ToolsAsync)
+            .WithName("agentTools").WithTags(Tag)
+            .Produces<ToolList>()
+            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
+
+        routes.MapGet(HarnessRoutes.Skills, SkillsAsync)
+            .WithName("agentSkills").WithTags(Tag)
+            .Produces<SkillList>()
+            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
+
         routes.MapPut("/grants/{subject}", StartGrantAsync)
             .WithName("startGrant").WithTags(Tag)
             .Accepts<GrantStart>("application/json")
@@ -36,6 +48,35 @@ internal static class AssistantEndpoints
 
     private static IResult AgentsAsync([FromServices] AgentDefinitions definitions) =>
         Results.Json(new AgentList { Agents = definitions.All() }, AgentContractsJsonContext.Default.AgentList);
+
+    // The agent's catalog is its definition, which never varies by person: the profile the agent's turns run under now.
+    // A tool the server marks hidden never reached the profile, so it is not listed.
+    private static IResult ToolsAsync(HttpContext http, [FromServices] ProfileRegistry registry) =>
+        registry.Current(FrontAuthentication.AgentOf(http)) is not { } current
+            ? HarnessEndpoints.Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.AgentUnavailable, "The agent's definition has not been read.")
+            : Results.Json(
+                new ToolList
+                {
+                    Tools =
+                    [
+                        .. current.Profile.Tools.Select(t => new ToolInfo
+                        {
+                            Name = t.Name,
+                            Description = t.Description,
+                            Class = t.Class,
+                            Deferred = t.Deferred,
+                            Parameters = t.Parameters,
+                        }),
+                    ],
+                },
+                AgentContractsJsonContext.Default.ToolList);
+
+    private static IResult SkillsAsync(HttpContext http, [FromServices] ProfileRegistry registry) =>
+        registry.Current(FrontAuthentication.AgentOf(http)) is not { } current
+            ? HarnessEndpoints.Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.AgentUnavailable, "The agent's definition has not been read.")
+            : Results.Json(
+                new SkillList { Skills = [.. current.Profile.Skills.Select(s => new SkillInfo { Name = s.Name, Description = s.Description })] },
+                AgentContractsJsonContext.Default.SkillList);
 
     // Starts the person's grant from their live assistant token, or renews the one they hold. The token must be theirs.
     private static async Task<IResult> StartGrantAsync(

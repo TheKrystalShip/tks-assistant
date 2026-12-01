@@ -32,8 +32,6 @@ public static class MeasuredValues
     {
         private readonly StringBuilder _text = new();
         private readonly StringBuilder _tools = new();
-        private readonly StringBuilder _context = new();
-        private readonly StringBuilder _history = new();
 
         public bool AnyToolReported;
 
@@ -54,10 +52,6 @@ public static class MeasuredValues
 
         public StringBuilder Tools => _tools;
 
-        public StringBuilder Context => _context;
-
-        public StringBuilder History => _history;
-
         public string Read()
         {
             lock (_text)
@@ -74,24 +68,18 @@ public static class MeasuredValues
     /// <summary>What the tools of this turn reported, and nothing else. Empty outside a turn.</summary>
     public static string ByTools => Current.Value is { } ledger ? ledger.Read(ledger.Tools) : string.Empty;
 
-    /// <summary>The live context the turn was sent with, as <see cref="NoteContext"/> recorded it.</summary>
-    public static string ContextGiven => Current.Value is { } ledger ? ledger.Read(ledger.Context) : string.Empty;
-
-    /// <summary>What earlier turns of the conversation said, as <see cref="NoteHistory"/> recorded it.</summary>
-    public static string HistoryGiven => Current.Value is { } ledger ? ledger.Read(ledger.History) : string.Empty;
-
     /// <summary>Records the live context blocks the turn was sent with. A no-op outside a turn.</summary>
     public static void NoteContext(string? context)
     {
         if (Current.Value is { } ledger && !string.IsNullOrEmpty(context))
-            ledger.AddTo(ledger.Context, context);
+            ledger.Add(context);
     }
 
     /// <summary>Records what the conversation's earlier turns said, which the model reads as its history. A no-op outside a turn.</summary>
     public static void NoteHistory(string? history)
     {
         if (Current.Value is { } ledger && !string.IsNullOrEmpty(history))
-            ledger.AddTo(ledger.History, history);
+            ledger.Add(history);
     }
 
     /// <summary>
@@ -100,9 +88,6 @@ public static class MeasuredValues
     /// figure in the reply.
     /// </summary>
     public static string Given => Current.Value?.Read() ?? string.Empty;
-
-    /// <summary>Whether a turn is open.</summary>
-    public static bool IsOpen => Current.Value is not null;
 
     /// <summary>
     /// Whether any tool reported anything this turn. A turn that called no tool is answering from the

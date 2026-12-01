@@ -3244,6 +3244,66 @@
         }
       }
     },
+    "/tools": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "agentTools",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolList"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skills": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "agentSkills",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillList"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/grants/{subject}": {
       "put": {
         "tags": [
@@ -3649,7 +3709,7 @@
           },
           "profileHash": {
             "type": "string",
-            "description": "The profile the conversation\u0027s turns run under; required by \u0060compact\u0060.",
+            "description": "The profile the conversation\u0027s turns run under, for \u0060compact\u0060; blank is the agent\u0027s current one.",
             "nullable": true
           },
           "argument": {
@@ -3732,7 +3792,7 @@
         "properties": {
           "profileHash": {
             "type": "string",
-            "description": "The profile the conversation\u0027s turns run under. The summary is written on that profile\u0027s slot, so the only cached prompt it can disturb is the conversation\u0027s own."
+            "description": "The profile the conversation\u0027s turns run under; blank is the agent\u0027s current one. The summary is written on that profile\u0027s slot, so the only cached prompt it can disturb is the conversation\u0027s own."
           }
         },
         "description": "The body of the request that compacts a conversation."
@@ -4074,10 +4134,6 @@
               "$ref": "#/components/schemas/BranchLink"
             },
             "description": "This conversation\u0027s own branches that are not deleted and hold a turn of their own, oldest first."
-          },
-          "home": {
-            "type": "string",
-            "description": "The harness the conversation runs on, as home."
           }
         },
         "description": "One conversation\u0027s history: every turn and compaction checkpoint, oldest first."
@@ -4171,10 +4227,6 @@
               }
             ],
             "nullable": true
-          },
-          "home": {
-            "type": "string",
-            "description": "The harness the conversation runs on: \u0060server\u0060 on a host, one install\u0027s id on a phone. A turn on the conversation is refused by any other harness (conversationElsewhere)."
           },
           "hidden": {
             "type": "boolean",
@@ -4460,11 +4512,6 @@
             "type": "string",
             "description": "A sentence for a log; a plugin acts on error.",
             "nullable": true
-          },
-          "home": {
-            "type": "string",
-            "description": "The harness the conversation runs on; present on conversationElsewhere only.",
-            "nullable": true
           }
         },
         "description": "The body of every refusal the harness answers."
@@ -4619,14 +4666,14 @@
         "properties": {
           "gate": {
             "type": "string",
-            "description": "\u0060todo\u0060 or \u0060verify\u0060."
+            "description": "The gate: \u0060todo\u0060."
           },
           "open": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "What it found still open: the todo items\u0027 text; empty for the verification."
+            "description": "What it found still open: the todo items\u0027 text."
           },
           "after": {
             "type": "integer",
@@ -4790,11 +4837,6 @@
           "outcome": {
             "type": "string",
             "description": "\u0060ok\u0060, \u0060error\u0060, \u0060capHit\u0060, \u0060cancelled\u0060, \u0060empty\u0060, \u0060interrupted\u0060 (cut off after it wrote steps, and ended when the next message arrived) or \u0060unfinished\u0060 (steps and no end yet, so no \u0060final\u0060)."
-          },
-          "writer": {
-            "type": "string",
-            "description": "The harness that started the turn, by its home. Absent on a turn written before harnesses named their homes, which reads as written by the harness that holds it. Only the writer ends or resumes an unfinished turn.",
-            "nullable": true
           },
           "continues": {
             "type": "string",
@@ -6891,6 +6933,30 @@
         },
         "description": "\u0060schedules.updated\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s schedules changed or one fired."
       },
+      "SkillInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "description": "One skill of an agent\u0027s catalog, without its instructions."
+      },
+      "SkillList": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillInfo"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /skills\u0060: the skills of the agent\u0027s definition."
+      },
       "SpeechCapabilities": {
         "type": "object",
         "properties": {
@@ -7521,10 +7587,6 @@
             "type": "boolean",
             "description": "Whether the conversation\u0027s own rules let the call run without asking anyone."
           },
-          "refused": {
-            "type": "boolean",
-            "description": "Whether the call was turned away by the profile\u0027s per-message limits before it ran, rather than failing. The tool did not run, and no \u0060tool.called\u0060 precedes the frame."
-          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -7532,6 +7594,41 @@
           }
         },
         "description": "\u0060tool.failed\u0060 \u2014 a tool failed, was refused, or was not answered in time. The same fields as ToolSuccessFrame; text is the error the model read."
+      },
+      "ToolInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "description": "One of ToolClasses."
+          },
+          "deferred": {
+            "type": "boolean",
+            "description": "Whether the tool stays out of the model\u0027s catalog until it searches for it."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "One tool of an agent\u0027s catalog, as the chat\u0027s options menu lists it."
+      },
+      "ToolList": {
+        "type": "object",
+        "properties": {
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolInfo"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /tools\u0060: the tools of the agent\u0027s definition the model may be offered, hidden ones left out."
       },
       "ToolProgressFrame": {
         "type": "object",
@@ -7817,14 +7914,14 @@
           },
           "gate": {
             "type": "string",
-            "description": "\u0060todo\u0060 (the todo list still had open items) or \u0060verify\u0060 (the plugin\u0027s verification)."
+            "description": "The gate: \u0060todo\u0060, the todo list still had open items."
           },
           "open": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "What the gate found still open: the todo items\u0027 text; empty for the verification."
+            "description": "What the gate found still open: the todo items\u0027 text."
           },
           "seq": {
             "type": "integer",

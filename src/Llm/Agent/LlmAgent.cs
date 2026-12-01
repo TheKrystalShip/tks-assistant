@@ -17,8 +17,8 @@ namespace TheKrystalShip.Llm.Agent;
 
 /// <summary>
 /// Drives the model↔tool agent loop. Application-agnostic: the host supplies the
-/// tools, system prompt, and per-call gate via <see cref="AgentTurn"/>; this loop
-/// only knows how to call the model, gate-then-dispatch tool calls, feed results
+/// tools and system prompt via <see cref="AgentTurn"/>; this loop
+/// only knows how to call the model, dispatch tool calls, feed results
 /// back, and persist the conversation.
 ///
 /// One loop: <see cref="RunStreamAsync"/> is the implementation, and <see cref="RunAsync"/> reads the
@@ -178,7 +178,6 @@ public class LlmAgent : ILlmAgent
             await ResumeAsync(resumed, log, working, trajectory, held);
             log.Resumes.Add(new TurnResume(trajectory.Count, DateTimeOffset.UtcNow));
         }
-        var gate = turn.Gate;
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
         // stable one that pairs its tool.start with its tool.result.
         var toolCallSeq = 0;
@@ -329,7 +328,7 @@ public class LlmAgent : ILlmAgent
                         yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
 
                     var outputs = await DispatchRoundAsync(
-                        prepared, gate, turn.Dispatcher ?? _dispatcher, held,
+                        prepared, turn.Dispatcher ?? _dispatcher, held,
                         (id, ct) => RecalledAsync(turn, id, ct), () => KnownCalls(working), cancellationToken);
 
                     // Hermes's checkpoint: once per turn, at the configured share of the step limit, on the
@@ -348,7 +347,7 @@ public class LlmAgent : ILlmAgent
                             todos = (written, id);
 
                         // A call refused before it ran is reported as failed and judged no further.
-                        var failed = outputs[i].IsError || outputs[i].Refused;
+                        var failed = outputs[i].IsError;
                         if (prepared[i].Refusal is null)
                         {
                             var decision = guard.AfterCall(calls[i], output, failed);
@@ -378,7 +377,7 @@ public class LlmAgent : ILlmAgent
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
-                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments,
+                            outputs[i].DurationMs, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments,
                             outputs[i].Permission?.Reply == ToolPermission.Here);
                     }
 
@@ -484,8 +483,7 @@ public class LlmAgent : ILlmAgent
                     continue;
                 }
 
-                // The stop gates, Hermes's, in their order: the todo list, then the plugin's verification hook.
-                // One that fires keeps the reply as the fallback, sends its note and continues the turn.
+                // The stop gate, Hermes's: the todo list. One that fires keeps the reply as the fallback, sends its note and continues the turn.
                 if (text.Length > 0)
                 {
                     string? note = null;
@@ -893,11 +891,10 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>
     /// Dispatch one tool round concurrently and return one timed output per call, in input order. A call
-    /// that repair refused, or that the gate refuses, yields its refusal string instead of executing.
+    /// that repair refused yields its refusal string instead of executing.
     /// </summary>
     private async Task<ToolExecution[]> DispatchRoundAsync(
         IReadOnlyList<PreparedCall> toolCalls,
-        Func<LlmToolCall, ToolGate>? gate,
         IToolDispatcher dispatcher,
         IReadOnlyDictionary<string, HeldResult> held,
         Func<string, CancellationToken, Task<HeldResult?>> recall,
@@ -926,16 +923,6 @@ public class LlmAgent : ILlmAgent
                 return new ToolExecution(read.Summary, 0, IsError: read.IsError);
             }
 
-            var decision = gate?.Invoke(call) ?? ToolGate.Allow;
-            if (!decision.Allowed)
-            {
-                return new ToolExecution(
-                    decision.RefusalMessage
-                        ?? $"Refused: the '{call.Name}' tool is not permitted right now.",
-                    0,
-                    Refused: true);
-            }
-
             var started = Stopwatch.GetTimestamp();
             var output = await dispatcher.ExecuteAsync(call, cancellationToken);
             return new ToolExecution(
@@ -948,7 +935,7 @@ public class LlmAgent : ILlmAgent
     }
 
     /// <summary>
-    /// The messages a turn opens with: the system prompt, the preamble, the replayed history, the turn's context, and
+    /// The messages a turn opens with: the system prompt, the preamble, the replayed history, and
     /// the prompt with its attachments. The prompt is not yet in the store — it is persisted with the whole turn at
     /// completion.
     /// </summary>
@@ -967,10 +954,6 @@ public class LlmAgent : ILlmAgent
 
         // Where the turn's own messages begin: what stands before it is history a summary may replace.
         var turnStart = working.Count;
-
-        // After the history, so a request differs from the previous one no earlier than here.
-        if (!string.IsNullOrWhiteSpace(turn.Context))
-            working.Add(LlmMessage.System(turn.Context));
 
         // The todo list of a conversation whose summary folded the call that wrote it is shown beside the
         // message, as Hermes shows it after compression.
@@ -1274,7 +1257,7 @@ public class LlmAgent : ILlmAgent
     // input-order guarantee.
     private readonly record struct ToolExecution(
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
-        bool Refused = false, PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
+        PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
         ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
         bool Repeat = false, bool Interrupts = false);
 

@@ -113,10 +113,6 @@ public sealed class SkillTools : IToolDispatcher
             ? value.GetString()?.Trim() ?? ""
             : "";
 
-    /// <summary>The tools the skill named <paramref name="name"/> lists; empty for an unknown skill or one that lists none.</summary>
-    public IReadOnlyList<string> AllowedToolsOf(string name) =>
-        _skills.TryGetValue(name, out var skill) ? skill.AllowedTools ?? [] : [];
-
     public Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
         if (call.Name != Tool)

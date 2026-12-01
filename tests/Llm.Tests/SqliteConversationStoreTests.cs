@@ -54,6 +54,36 @@ public sealed class SqliteConversationStoreTests : IDisposable
         };
 
     [Fact]
+    public void AMovedEntryAnEarlierHarnessWrote_IsBookkeepingThatReadsWithoutError()
+    {
+        var store = Create();
+        store.AppendTurn(Turn("web:u1:c1", "is terraria up?", "Yes, it's running."));
+        var turnAt = store.GetHistory("web:u1:c1").Single().CreatedAt;
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText =
+                "INSERT INTO conversation_entries (plugin, conversation_id, kind, created_at, payload) "
+                + "VALUES ($plugin, 'web:u1:c1', 'moved', $at, '{\"home\":\"phone-a1b2c3\"}');";
+            cmd.Parameters.AddWithValue("$plugin", TestPlugin);
+            cmd.Parameters.AddWithValue("$at", turnAt.AddHours(1).ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+
+        var history = store.GetHistory("web:u1:c1");
+        var listed = store.ListConversations("web:u1").Single();
+
+        history.Should().ContainSingle().Which.Kind.Should().Be(ConversationEntryKind.Turn);
+        store.GetModelContext("web:u1:c1").Should().HaveCount(2, "the turn's prompt and reply; the move is no message");
+        listed.TurnCount.Should().Be(1);
+        listed.LastActivityAt.Should().Be(turnAt, "a move is not activity in the conversation");
+        var raw = Open();
+        raw.GetContinuationAsync(TestPlugin, "web:u1:c1").GetAwaiter().GetResult().Should().BeNull();
+        raw.GetUnfinishedAsync(TestPlugin, "web:u1:c1").GetAwaiter().GetResult().Should().BeNull();
+    }
+
+    [Fact]
     public void Empty_ReturnsNothing()
     {
         var store = Create();

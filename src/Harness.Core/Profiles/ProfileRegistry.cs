@@ -43,14 +43,12 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
     /// </summary>
     /// <param name="plugin">The plugin the key belongs to; the profile's id must be the same.</param>
     /// <param name="profile">The profile as the plugin sent it.</param>
-    /// <param name="extraProblems">Faults found outside the profile's own validation, such as a voice the speech daemon does not list.</param>
-    public Registration Register(string plugin, PluginProfile profile, IReadOnlyList<string>? extraProblems = null)
+    public Registration Register(string plugin, PluginProfile profile)
     {
         profile = Normalize(profile);
 
         var problems = new List<string>(ProfileValidator.Validate(profile, BaseTools.ReservedNames));
         problems.AddRange(Person.PersonFieldCatalog.Problems(profile));
-        problems.AddRange(extraProblems ?? []);
         if (!string.Equals(profile.Id, plugin, StringComparison.Ordinal))
             problems.Insert(0, $"profile: the id '{profile.Id}' must be the plugin id '{plugin}' the key belongs to");
         if (problems.Count > 0)

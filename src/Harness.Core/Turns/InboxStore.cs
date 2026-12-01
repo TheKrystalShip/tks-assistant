@@ -8,7 +8,7 @@ namespace TheKrystalShip.Harness.Turns;
 
 /// <summary>
 /// One message a conversation's inbox holds, not yet delivered. <see cref="Request"/> is the turn request it came
-/// with, serialized, without its context and rules: those are the turn's that delivers it.
+/// with, serialized.
 /// </summary>
 internal sealed record InboxRow
 {
@@ -39,8 +39,8 @@ internal sealed record InboxRow
 /// <summary>
 /// The inboxes of the plugins' conversations, in SQLite (<c>inbox_entries</c>) in the conversation store's database file,
 /// as OpenCode's <c>session_inbox</c> is a table of pending input only: a row is deleted when it is delivered or
-/// cancelled. A person's message id names one row, so a message sent twice is held once. The inbox is the conversation's
-/// home's alone and does not sync.
+/// cancelled. A person's message id names one row, so a message sent twice is held once. The inbox is this
+/// harness's alone.
 /// </summary>
 internal sealed class InboxStore
 {

@@ -2,9 +2,8 @@ namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
 /// The host's verdict on a reply the model has just produced, evaluated by the agent loop before
-/// the turn is recorded and handed over. The counterpart of <see cref="ToolGate"/> on the way out:
-/// the library owns the loop, the host owns the policy — only the host knows what the turn was
-/// supposed to do and what it actually did.
+/// the turn is recorded and handed over. The library owns the loop, the host owns the policy — only
+/// the host knows what the turn was supposed to do and what it actually did.
 /// </summary>
 /// <param name="Nudge">
 /// Model-facing instruction that runs the turn for another round with this reply and the nudge

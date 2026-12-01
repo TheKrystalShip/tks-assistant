@@ -16,12 +16,6 @@ public sealed record NativeOpen
 
     public required int ContextWindow { get; init; }
 
-    /// <summary>
-    /// The name this install gives itself in a conversation's <c>moved</c> entries (<c>Harness:Home</c>): its id,
-    /// which no other install and not the server shares.
-    /// </summary>
-    public required string Home { get; init; }
-
     /// <summary>Settings by their configuration key, as <c>appsettings.json</c> would give them (<c>Harness:…</c>, <c>LlmAgent:…</c>).</summary>
     public Dictionary<string, string>? Settings { get; init; }
 }

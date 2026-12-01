@@ -11,21 +11,15 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
-/// A turn has one writer, the harness that started it. Another harness continues the conversation's last turn with a
-/// continuation turn of its own, which reads that turn as it stands and writes nothing into it; a prompt on the same
-/// conversation runs after it the same way, and a tool that does not answer on an interrupting profile ends its turn.
+/// A continuation turn picks up the conversation's last turn when it was interrupted, reading it as it stands, and a tool that
+/// does not answer on an interrupting profile ends its turn.
 /// </summary>
 public class ContinueTests
 {
     private const string ServerPerson = "user-1";
-    private const string PhonePerson = "phone-person";
-    private const string Phone = "phone-test";
     private const string Plugin = "kgsm";
     private const string Call = """{"name":"terraria-1"}""";
     private const string Second = """{"name":"terraria-2"}""";
-
-    private static readonly IReadOnlyDictionary<string, string?> OnAPhone =
-        new Dictionary<string, string?> { ["Harness:Home"] = Phone };
 
     private static readonly IReadOnlyDictionary<string, string?> QuickToolTimeout =
         new Dictionary<string, string?> { ["Harness:DefaultToolTimeout"] = "00:00:00.3" };
@@ -119,7 +113,7 @@ public class ContinueTests
     }
 
     [Fact]
-    public async Task A_continuation_picks_up_an_interrupted_turn_on_the_same_harness()
+    public async Task A_continuation_picks_up_an_interrupted_turn()
     {
         await using var fx = new HarnessFixture(QuickToolTimeout);
         var hash = await fx.RegisterAsync(Profiles.Kgsm() with { ToolTimeout = ToolTimeouts.Interrupt });

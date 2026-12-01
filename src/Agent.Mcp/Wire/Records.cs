@@ -154,6 +154,28 @@ public sealed record AnsweredInput
 
     /// <summary>What an accepted answer holds: for an ask its <c>reply</c>, for a question each property's value.</summary>
     public Dictionary<string, JsonElement>? Content { get; init; }
+
+    /// <summary>
+    /// For an ask, the lowercase hex SHA-256 of the content the person was shown (<see cref="AskContent"/>); null for a
+    /// question. An answer holds only for an ask of the same content.
+    /// </summary>
+    public string? AskDigest { get; init; }
+}
+
+/// <summary>What a permission ask shows the person, which an answer is bound to: everything of it but its notification.</summary>
+public sealed record AskContent
+{
+    public string Permission { get; init; } = "";
+
+    public string[] Patterns { get; init; } = [];
+
+    public string[] Always { get; init; } = [];
+
+    public string Title { get; init; } = "";
+
+    public string? Summary { get; init; }
+
+    public ChangeEdit[]? Edits { get; init; }
 }
 
 /// <summary>What the server seals into the request state of an input-required result.</summary>
@@ -170,6 +192,12 @@ public sealed record RequestState
 
     /// <summary>The asks and questions already answered in this call, in order.</summary>
     public AnsweredInput[] Answers { get; init; } = [];
+
+    /// <summary>The key of the input request this state was sealed with, which the next round answers.</summary>
+    public string PendingKey { get; init; } = "";
+
+    /// <summary>The <see cref="AnsweredInput.AskDigest"/> of the pending input request when it is an ask; null for a question.</summary>
+    public string? PendingDigest { get; init; }
 
     /// <summary>When the state stops being usable.</summary>
     public DateTimeOffset ExpiresAt { get; init; }

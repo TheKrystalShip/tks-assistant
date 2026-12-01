@@ -86,6 +86,8 @@ internal static class RelayRoutes
         new("POST", "/conversations/{id}/images/{imageId}/discard", Conversation + "/images/{imageId}/discard", Shape: Shape.JsonOrEmpty),
 
         new("GET", "/commands", "/commands"),
+        new("GET", "/tools", "/tools"),
+        new("GET", "/skills", "/skills"),
 
         new("GET", "/review/people", "/review/people", Gate.Review),
         new("GET", "/review/conversations", "/review/conversations", Gate.Review),

@@ -26,7 +26,7 @@ namespace TheKrystalShip.Harness.Assistant;
 /// is never offered to the model. A read that fails leaves the profile registered before standing.
 /// </remarks>
 internal sealed class AgentDefinitions(
-    AuthClient auth, AgentHttp http, LocalHarness harness, IOptions<AssistantOptions> options, TimeProvider clock,
+    AuthClient auth, AgentLinks links, LocalHarness harness, IOptions<AssistantOptions> options, TimeProvider clock,
     ILogger<AgentDefinitions> logger)
 {
     private readonly Lock _gate = new();
@@ -110,8 +110,12 @@ internal sealed class AgentDefinitions(
     private async Task<(PluginProfile Profile, TimeSpan Ttl)> DefineAsync(string agent, AgentOptions configured, CancellationToken cancellationToken)
     {
         var token = await auth.ClientTokenAsync(configured.Audience, cancellationToken);
-        await using var client = await McpConnection.OpenAsync(http, configured, token.Token, handlers: null, questions: null, cancellationToken);
+        await using var link = await links.ConnectAsync(configured, token.Token, cancellationToken);
+        return await link.RunAsync(new CallScope(token.Token), client => ReadAsync(client, agent, cancellationToken));
+    }
 
+    private async Task<(PluginProfile Profile, TimeSpan Ttl)> ReadAsync(McpClient client, string agent, CancellationToken cancellationToken)
+    {
         var discovered = await client.SendRequestAsync<DiscoverRequestParams, DiscoverResult>(
             RequestMethods.ServerDiscover, new DiscoverRequestParams(), cancellationToken: cancellationToken);
         var settings = discovered.Meta?[McpKeys.Agent] is { } node

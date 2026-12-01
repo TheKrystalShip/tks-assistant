@@ -40,6 +40,7 @@ public class McpAgentTests
         profile.Tools.Select(t => (t.Name, t.Class)).Should().BeEquivalentTo(
         [
             ("list_recipes", ToolClasses.Search),
+            ("recipe_count", ToolClasses.Read),
             ("delete_recipe", ToolClasses.Write),
             ("rename_recipe", ToolClasses.Reversible),
             ("pick_cuisine", ToolClasses.Read),

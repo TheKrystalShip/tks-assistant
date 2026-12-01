@@ -241,18 +241,37 @@ public class ConversationRouteTests
     }
 
     [Fact]
-    public async Task Compacting_names_the_profile_it_needs_and_refuses_an_unknown_one()
+    public async Task Compacting_with_no_profile_hash_runs_under_the_agents_current_profile()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await SpeakAsync(fx, hash, "c1", "one");
+        await SpeakAsync(fx, hash, "c1", "two");
+        fx.Scheduler.CompletionText = "## Objective\nTalk.";
+        using var client = fx.Client();
+
+        var blank = await client.PostAsJsonAsync(
+            HarnessRoutes.Compact(Una, "c1"), new CompactRequest { ProfileHash = "  " },
+            AgentContractsJsonContext.Default.CompactRequest);
+
+        blank.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await blank.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.CompactionResult))!.Compacted.Should().BeTrue();
+        fx.Scheduler.Completions.Last().Family.Should().Be($"kgsm:{hash}");
+    }
+
+    [Fact]
+    public async Task Compacting_refuses_a_profile_the_harness_does_not_hold_and_an_agent_with_none()
     {
         await using var fx = new HarnessFixture();
         using var client = fx.Client();
 
-        var missing = await client.PostAsJsonAsync(
+        var none = await client.PostAsJsonAsync(
             HarnessRoutes.Compact(Una, "c1"), new CompactRequest(), AgentContractsJsonContext.Default.CompactRequest);
         var unknown = await client.PostAsJsonAsync(
             HarnessRoutes.Compact(Una, "c1"), new CompactRequest { ProfileHash = "nope" },
             AgentContractsJsonContext.Default.CompactRequest);
 
-        missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        none.StatusCode.Should().Be(HttpStatusCode.Conflict, "the agent has read no definition, so it has no current profile");
         unknown.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await unknown.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
             .Should().Be(HarnessErrors.ProfileUnknown);

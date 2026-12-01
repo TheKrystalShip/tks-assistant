@@ -37,9 +37,6 @@ public static class HarnessCoreServices
     {
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.Section));
 
-        // The store names the turns it starts with this harness's home, the same name a conversation's moves carry.
-        services.AddSingleton<IPostConfigureOptions<ConversationOptions>, ConversationHomePostConfigure>();
-
         services.Configure<SpeechOptions>(configuration.GetSection(SpeechOptions.Section));
         services.TryAddSingleton<ISpeechBackend, NoSpeechBackend>();
         services.AddSingleton<SpeechService>();
@@ -75,7 +72,6 @@ public static class HarnessCoreServices
             sp.GetRequiredService<TurnManager>(),
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<ILogger<ScheduleBook>>(),
             sp.GetService<IAgentGrants>()));
         services.AddSingleton(sp => new LocalHarness(

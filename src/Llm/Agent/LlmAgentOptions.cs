@@ -2,7 +2,7 @@ namespace TheKrystalShip.Llm.Agent;
 
 /// <summary>
 /// Tuning knobs for the agent loop. These are generic loop-safety concerns, not
-/// application policy (caps/authorization live in the host's per-turn gate).
+/// application policy (caps and authorization live in the host's dispatcher).
 /// </summary>
 public class LlmAgentOptions
 {

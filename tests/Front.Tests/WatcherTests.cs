@@ -18,6 +18,22 @@ public class WatcherTests
         await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/events"), "the front follows una");
         var follow = fx.Harness.Calls.First(c => c.PathOnly == "/people/una/events");
         (follow.Agent, follow.Authorization).Should().Be(("galley", "Bearer front-key"));
+        follow.Path.Should().Contain("watch=1", "the permanent reader only watches, so the person is not counted as following their turns");
+    }
+
+    [Fact]
+    public async Task A_surface_reading_the_persons_events_is_a_reader_that_does_not_only_watch()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        await client.GetAsync("/conversations");
+        await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/events"), "the front follows una");
+
+        using var surface = await client.GetAsync("/events", HttpCompletionOption.ResponseHeadersRead);
+
+        var reads = fx.Harness.Calls.Where(c => c.PathOnly == "/people/una/events").ToList();
+        reads.Should().HaveCount(2);
+        reads.Count(c => c.Path.Contains("watch=1", StringComparison.Ordinal)).Should().Be(1, "only the front's own reader says it watches");
     }
 
     [Fact]

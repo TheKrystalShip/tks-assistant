@@ -57,9 +57,7 @@ public class LlmAgentTests
     private static LlmToolCall Call(string name) =>
         new(new Tool(name), ToolArguments.Of(("instance_name", "x")));
 
-    private static AgentTurn Turn(
-        IReadOnlyList<LlmToolDefinition>? tools = null,
-        Func<LlmToolCall, ToolGate>? gate = null) =>
+    private static AgentTurn Turn(IReadOnlyList<LlmToolDefinition>? tools = null) =>
         new()
         {
             Plugin = Plugin,
@@ -67,7 +65,6 @@ public class LlmAgentTests
             UserPrompt = "do the thing",
             SystemPrompt = "system",
             Tools = tools ?? TestTools.Permissive,
-            Gate = gate,
         };
 
     /// <summary>
@@ -100,29 +97,6 @@ public class LlmAgentTests
         await CreateAgent().RunAsync(Turn());
 
         _seen[0].Last().Content.Should().Be("do the thing");
-    }
-
-    /// <summary>
-    /// A turn's context reaches the model after everything replayed and before the prompt, so a
-    /// request differs from the one before it no earlier than the state that changed. It is a reading
-    /// of the moment, and the record never keeps it.
-    /// </summary>
-    [Fact]
-    public async Task Context_SitsBetweenTheHistoryAndThePrompt_AndIsNeverRecorded()
-    {
-        ScriptLlm(Text("first"), Text("second"));
-        var agent = CreateAgent();
-
-        await agent.RunAsync(Turn() with { Context = "The room is paused." });
-        await agent.RunAsync(Turn() with { UserPrompt = "and now?", Context = "The room is playing." });
-
-        _seen[1].Select(m => (m.Role, m.Content)).Should().Equal(
-            (LlmRole.System, "system"),
-            (LlmRole.User, "do the thing"),
-            (LlmRole.Assistant, "first"),
-            (LlmRole.System, "The room is playing."),
-            (LlmRole.User, "and now?"));
-        _store.Turns.Select(t => t.UserPrompt).Should().Equal("do the thing", "and now?");
     }
 
     [Fact]
@@ -239,62 +213,6 @@ public class LlmAgentTests
 
         result.Value!.Text.Should().Be("I stopped it. [correction]");
         _store.Messages.Last().Content.Should().Be("I stopped it. [correction]");
-    }
-
-    [Fact]
-    public async Task NullGate_DispatchesEveryCall()
-    {
-        ScriptLlm(Tools(Call(ToolA)), Text("ok"));
-
-        await CreateAgent().RunAsync(Turn(gate: null));
-
-        await _dispatcher.Received(1).ExecuteAsync(
-            Arg.Is<LlmToolCall>(c => c.Name == new Tool(ToolA)), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task GateRefusal_SkipsDispatch_AndFeedsRefusalBackToModel()
-    {
-        ScriptLlm(Tools(Call(ToolA)), Text("understood"));
-
-        // Refuse ToolA with a specific message.
-        var gate = (LlmToolCall c) =>
-            c.Name == new Tool(ToolA) ? ToolGate.Refuse("nope, not allowed") : ToolGate.Allow;
-
-        var result = await CreateAgent().RunAsync(Turn(gate: gate));
-
-        result.IsSuccess.Should().BeTrue();
-        // The refused call must never reach the dispatcher.
-        await _dispatcher.DidNotReceive().ExecuteAsync(
-            Arg.Is<LlmToolCall>(c => c.Name == new Tool(ToolA)), Arg.Any<CancellationToken>());
-        // The refusal string must be fed back as a tool result on the next model call.
-        var lastCallMessages = _seen.Last();
-        lastCallMessages.Should().Contain(m =>
-            m.Role == LlmRole.Tool && m.ToolName == new Tool(ToolA) && m.Content == "nope, not allowed");
-    }
-
-    [Fact]
-    public async Task GateCounterClosure_EnforcesAHostDefinedCap()
-    {
-        // Six tool calls in one assistant turn; host gate caps allowed dispatches at 2.
-        // Each call differs, so the repeated-call guard has nothing to say and the gate decides.
-        var six = Enumerable.Range(0, 6)
-            .Select(i => new LlmToolCall(new Tool(ToolA), ToolArguments.Of(("instance_name", $"x{i}"))))
-            .ToArray();
-        ScriptLlm(Tools(six), Text("done"));
-
-        var allowed = 0;
-        var gate = (LlmToolCall _) =>
-        {
-            if (allowed >= 2) return ToolGate.Refuse("cap reached");
-            allowed++;
-            return ToolGate.Allow;
-        };
-
-        await CreateAgent().RunAsync(Turn(gate: gate));
-
-        await _dispatcher.Received(2).ExecuteAsync(
-            Arg.Is<LlmToolCall>(c => c.Name == new Tool(ToolA)), Arg.Any<CancellationToken>());
     }
 
     [Fact]

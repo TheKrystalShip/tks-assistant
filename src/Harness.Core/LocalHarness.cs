@@ -189,15 +189,7 @@ public sealed class LocalHarness
         InputSource? source = null)
     {
 
-        // A conversation runs on one harness. This one starts no turn, and resumes or continues none, on a conversation whose
-        // newest move names another; a conversation with no move yet is placed here by its first turn.
         var key = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
-        var home = request.Resume || request.Continue
-            ? await _conversations.GetHomeAsync(plugin, key, cancellationToken)
-            : await _conversations.PlaceAsync(plugin, key, Home, cancellationToken);
-        if (home is not null && home != Home)
-            return Answer<Admittance>.Refused(Elsewhere(home));
-
         if (request.Resume)
         {
             var unfinished = await _conversations.GetUnfinishedAsync(plugin, key, cancellationToken);
@@ -393,18 +385,8 @@ public sealed class LocalHarness
 
     // ---- conversations ------------------------------------------------------------------------
 
-    /// <summary>The name this harness gives itself in a conversation's <c>moved</c> entries.</summary>
-    public string Home => string.IsNullOrWhiteSpace(_options.Home) ? HarnessOptions.DefaultHome : _options.Home;
-
     /// <summary>
-    /// Names this harness the home of a conversation that has none yet, as a conversation's first entries are
-    /// written; one that already has a home keeps it.
-    /// </summary>
-    internal Task<string> PlaceAsync(string plugin, string conversationKey, CancellationToken cancellationToken) =>
-        _conversations.PlaceAsync(plugin, conversationKey, Home, cancellationToken);
-
-    /// <summary>
-    /// Lists a person's conversations under the plugin, each with its home. A hidden conversation is left out unless
+    /// Lists a person's conversations under the plugin. A hidden conversation is left out unless
     /// <paramref name="includeHidden"/> is set, and then it is listed with <see cref="ConversationInfo.Hidden"/> set.
     /// </summary>
     public async Task<Answer<ConversationList>> ListConversationsAsync(
@@ -416,13 +398,13 @@ public sealed class LocalHarness
             plugin, ConversationKeys.ScopeOf(subject), includeDeleted: includeHidden, cancellationToken);
         return Answer<ConversationList>.Of(new ConversationList
         {
-            Conversations = [.. rows.Select(r => ConversationShapes.InfoOf(r, subject, _thinkDefault, Home))],
+            Conversations = [.. rows.Select(r => ConversationShapes.InfoOf(r, subject, _thinkDefault))],
         });
     }
 
     /// <summary>
     /// Reads one of a person's conversations as its history: every turn and compaction checkpoint, oldest first,
-    /// with its home, its branch origin and its branches. An id with no history reads as an empty one. <paramref name="now"/>
+    /// with its branch origin and its branches. An id with no history reads as an empty one. <paramref name="now"/>
     /// is the time the entries' ages are stated from.
     /// </summary>
     public async Task<Answer<ConversationHistory>> ReadConversationAsync(
@@ -431,7 +413,6 @@ public sealed class LocalHarness
         if (string.IsNullOrWhiteSpace(subject))
             return Answer<ConversationHistory>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var key = ConversationKeys.Of(subject, id);
-        var home = await _conversations.GetHomeAsync(plugin, key, cancellationToken);
         var entries = await _conversations.GetHistoryAsync(plugin, key, cancellationToken);
         var preferences = await _conversations.GetPreferencesAsync(plugin, key, cancellationToken);
         var origin = await _conversations.GetBranchSourceAsync(plugin, key, cancellationToken);
@@ -442,7 +423,6 @@ public sealed class LocalHarness
             Id = id,
             Entries = [.. entries.Select(e => ConversationShapes.EntryOf(e, now, subject))],
             Think = preferences.Think ?? _thinkDefault,
-            Home = home ?? Home,
             BranchedFrom = origin is null ? null : ConversationShapes.OriginOf(origin, subject),
             Branches =
             [
@@ -469,23 +449,14 @@ public sealed class LocalHarness
         return null;
     }
 
-    /// <summary>The refusal of a turn on a conversation that runs on <paramref name="home"/>.</summary>
-    internal static HarnessError Elsewhere(string home) => new()
-    {
-        Error = HarnessErrors.ConversationElsewhere,
-        Message = $"The conversation runs on {home}. Move it here to continue it here.",
-        Home = home,
-    };
-
     /// <summary>Folds a person's conversation's earlier turns into a summary on its profile's slot.</summary>
     public async Task<Answer<CompactionResult>> CompactAsync(
         string plugin, string subject, string conversationId, string profileHash, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(subject))
             return Answer<CompactionResult>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
-        if (string.IsNullOrWhiteSpace(profileHash))
-            return Answer<CompactionResult>.Refused(HarnessErrors.BadRequest, "profileHash is required.");
-        if (_registry.Find(plugin, profileHash) is not { } profile)
+        // A compaction that names no profile runs under the agent's current one, as a turn does.
+        if ((string.IsNullOrWhiteSpace(profileHash) ? _registry.Current(plugin) : _registry.Find(plugin, profileHash)) is not { } profile)
             return Answer<CompactionResult>.Refused(HarnessErrors.ProfileUnknown);
 
         var result = await _compactor.CompactAsync(plugin, ConversationKeys.Of(subject, conversationId), profile.Family, cancellationToken);
@@ -528,9 +499,6 @@ public sealed class LocalHarness
                 return Answer<Branched>.Refused(HarnessErrors.BadRequest, "conversationId already names a conversation that is not this branch.");
         }
 
-        if (outcome == BranchOutcome.Created)
-            await PlaceAsync(plugin, branchKey, cancellationToken);
-
         var origin = await _conversations.GetBranchSourceAsync(plugin, branchKey, cancellationToken);
         var from = origin is null ? null : ConversationShapes.OriginOf(origin, subject);
         var created = outcome == BranchOutcome.Created;
@@ -540,8 +508,8 @@ public sealed class LocalHarness
         var row = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: cancellationToken))
             .FirstOrDefault(r => r.ConversationId == branchKey);
         var info = row is null
-            ? new ConversationInfo { Id = branchId, Title = ConversationTitle.NewConversation, Think = _thinkDefault, BranchedFrom = from, Home = Home }
-            : ConversationShapes.InfoOf(row, subject, _thinkDefault, Home);
+            ? new ConversationInfo { Id = branchId, Title = ConversationTitle.NewConversation, Think = _thinkDefault, BranchedFrom = from }
+            : ConversationShapes.InfoOf(row, subject, _thinkDefault);
         return Answer<Branched>.Of(new Branched(info, created));
     }
 
@@ -600,9 +568,18 @@ public sealed class LocalHarness
             .Where(e => e.Turn is not null)
             .SelectMany(e => e.Turn!.Tools)
             .Select(t => t.Pending)
-            .FirstOrDefault(p => p is { IsChange: true, Resolution: null } && p.Handle == handle);
+            .FirstOrDefault(p => p is { IsChange: true } && p.Handle == handle);
         if (held is null)
-            return Answer<ConfirmationResolution>.Refused(HarnessErrors.NotFound, "The conversation holds no undecided change by that handle.");
+        {
+            // A change another person made stays standing and is told apart from one nobody holds.
+            return await _conversations.FindChangeConversationAsync(plugin, handle, cancellationToken) is { } owner
+                && ConversationKeys.Split(owner) is { } scoped && scoped.Subject != subject
+                    ? Answer<ConfirmationResolution>.Refused(HarnessErrors.ConfirmationForeign, "That change is somebody else's.")
+                    : Answer<ConfirmationResolution>.Refused(HarnessErrors.ConfirmationUnknown, "The conversation holds no change by that handle.");
+        }
+
+        if (held.Resolution is not null)
+            return Answer<ConfirmationResolution>.Refused(HarnessErrors.ConfirmationHandled, "The change was already decided.");
 
         string status;
         string? result = null;

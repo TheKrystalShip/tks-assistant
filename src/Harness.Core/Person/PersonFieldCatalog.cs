@@ -45,15 +45,6 @@ public static partial class PersonFieldCatalog
         return fields;
     }
 
-    /// <summary>
-    /// Whether the profile field filed under <paramref name="storeKey"/> travels to another harness of the person's
-    /// as <paramref name="plugin"/>: a base field unless it stays on the device, and the plugin's own fields, never
-    /// another plugin's.
-    /// </summary>
-    public static bool Syncs(string plugin, string storeKey) =>
-        storeKey.StartsWith(plugin + ".", StringComparison.Ordinal)
-        || Base.Any(f => f.Key == storeKey && f.DeviceOnly != true);
-
     /// <summary>The problems with the person fields and groups of <paramref name="profile"/>; empty when there are none.</summary>
     public static IReadOnlyList<string> Problems(PluginProfile profile)
     {

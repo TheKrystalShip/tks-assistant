@@ -56,7 +56,7 @@ public sealed record PluginProfile
     /// </summary>
     public IReadOnlyList<PersonField>? PersonFields { get; set; }
 
-    /// <summary>The data the harness's reply guards and per-message gate are driven by.</summary>
+    /// <summary>The data the harness's reply guards are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 
     /// <summary>
@@ -117,7 +117,6 @@ public sealed record PluginProfile
         JsonSerializer.Deserialize(json, AgentContractsJsonContext.Default.PluginProfile);
 }
 
-/// <summary>The classes a tool is declared as; the gate counts and limits calls per class.</summary>
 /// <summary>The values of a profile's <see cref="PluginProfile.ToolTimeout"/>.</summary>
 public static class ToolTimeouts
 {
@@ -128,15 +127,16 @@ public static class ToolTimeouts
     public const string Interrupt = "interrupt";
 }
 
+/// <summary>The classes a tool is declared as.</summary>
 public static class ToolClasses
 {
-    /// <summary>Reads state and changes nothing. Not limited unless the profile limits it.</summary>
+    /// <summary>Reads state and changes nothing.</summary>
     public const string Read = "read";
 
-    /// <summary>Looks something up in a corpus or on the web; a query repeated within a message is refused.</summary>
+    /// <summary>Looks something up in a corpus or on the web.</summary>
     public const string Search = "search";
 
-    /// <summary>Fetches a document by address; an address repeated within a message is refused.</summary>
+    /// <summary>Fetches a document by address.</summary>
     public const string Fetch = "fetch";
 
     /// <summary>Changes something with no undo; an action that disturbs people asks first.</summary>

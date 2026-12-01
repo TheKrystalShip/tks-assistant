@@ -35,7 +35,10 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
         Prune();
     }
 
-    /// <summary>Whether a surface of the person reads their log now.</summary>
+    /// <summary>
+    /// Whether a surface of the person reads their log now. A reader that only watches (<c>watch=1</c> on the stream: the
+    /// front, which keeps one open for every person to learn what they would be told of) is no surface.
+    /// </summary>
     public bool Followed(string plugin, string subject)
     {
         lock (_gate)
@@ -76,6 +79,7 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
         private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private long _nextSeq = 1;
         private int _readers;
+        private int _surfaces;
         private DateTimeOffset _touched = clock.GetUtcNow();
 
         public long LastSeq
@@ -118,7 +122,7 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
 
         public bool Followed
         {
-            get { lock (_gate) return _readers > 0; }
+            get { lock (_gate) return _surfaces > 0; }
         }
 
         public IDisposable Attach(bool surface = true)
@@ -126,10 +130,12 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
             lock (_gate)
             {
                 _readers++;
+                if (surface)
+                    _surfaces++;
                 _touched = clock.GetUtcNow();
             }
 
-            return new Reader(this);
+            return new Reader(this, surface);
         }
 
         public bool IsIdle(DateTimeOffset cutoff)
@@ -138,23 +144,25 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
                 return _readers == 0 && _touched < cutoff;
         }
 
-        private void Detach()
+        private void Detach(bool surface)
         {
             lock (_gate)
             {
                 _readers--;
+                if (surface)
+                    _surfaces--;
                 _touched = clock.GetUtcNow();
             }
         }
 
-        private sealed class Reader(PersonLog log) : IDisposable
+        private sealed class Reader(PersonLog log, bool surface) : IDisposable
         {
             private int _disposed;
 
             public void Dispose()
             {
                 if (Interlocked.Exchange(ref _disposed, 1) == 0)
-                    log.Detach();
+                    log.Detach(surface);
             }
         }
     }

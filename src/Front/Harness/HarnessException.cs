@@ -28,9 +28,6 @@ internal sealed class HarnessException : Exception
 
     /// <summary>The error of a request that never reached the harness.</summary>
     public const string Unreachable = "unreachable";
-
-    /// <summary>Whether the request never reached the harness.</summary>
-    public bool IsUnreachable => Status == 0;
 }
 
 /// <summary>A harness answer carried as it came: the status and the body, unread, with the body's media type when it is not JSON.</summary>

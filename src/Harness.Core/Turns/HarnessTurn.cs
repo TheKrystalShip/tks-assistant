@@ -67,8 +67,8 @@ internal enum CallOutcome
 internal interface IFrameLog
 {
     /// <summary>
-    /// Registers a reader; disposing it detaches. A person's surface follows the log; the plugin reading a turn to
-    /// run its tools does not (<paramref name="surface"/> false).
+    /// Registers a reader; disposing it detaches. A person's surface follows the log; a reader that only watches it
+    /// does not (<paramref name="surface"/> false).
     /// </summary>
     IDisposable Attach(bool surface = true);
 
@@ -247,8 +247,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     public Func<bool> PersonFollows { get; init; } = static () => false;
 
     /// <summary>
-    /// Whether a person follows the turn now: a surface reads its log, or one of theirs reads their event stream. The
-    /// plugin reading the turn to run its tools is not a person following it.
+    /// Whether a person follows the turn now: a surface reads its log, or one of theirs reads their event stream. A
+    /// reader that only watches is not a person following it.
     /// </summary>
     public bool Followed
     {

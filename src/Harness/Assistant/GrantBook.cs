@@ -62,9 +62,6 @@ internal sealed class GrantBook : IAgentGrants
     /// <summary>Whether the person's grant is held and has not ended.</summary>
     public bool Holds(string subject) => _grants.TryGetValue(subject, out var grant) && grant.EndedAt is null;
 
-    /// <summary>The people whose grants stand.</summary>
-    public IReadOnlyList<string> Holders() => [.. _grants.Values.Where(g => g.EndedAt is null).Select(g => g.Subject)];
-
     /// <summary>Where the person's grant stands, which never carries the grant itself.</summary>
     public Agent.Contracts.GrantState StateOf(string subject) =>
         _grants.TryGetValue(subject, out var grant)

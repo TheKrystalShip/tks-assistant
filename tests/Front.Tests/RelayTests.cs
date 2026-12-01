@@ -278,19 +278,44 @@ public class RelayTests
         var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
         fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/h1", 200,
             """{"status":"undone","result":"Restored it","at":"2026-12-01T12:00:00+00:00"}""");
-        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/gone", 404, """{"error":"not-found"}""");
+        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/gone", 404, """{"error":"confirmation-unknown"}""");
+        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/done", 409, """{"error":"confirmation-handled"}""");
+        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/theirs", 403, """{"error":"confirmation-foreign"}""");
 
         var undone = await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"undo","conversationId":"c1"}"""));
         var result = await undone.Content.ReadFromJsonAsync(FrontJsonContext.Default.ConfirmResultFrame);
         (result!.Status, result.Success, result.Text, result.Decision).Should().Be(("undone", true, "Restored it", "undo"));
         fx.Harness.Calls.Single(c => c.PathOnly.EndsWith("/confirmations/h1")).Body.Should().Contain("\"decision\":\"undo\"");
 
-        (await client.PostAsync("/confirm", Json("""{"handle":"gone","decision":"keep","conversationId":"c1"}"""))).StatusCode
-            .Should().Be(HttpStatusCode.NotFound);
+        async Task<(HttpStatusCode, string)> DecideAsync(string handle)
+        {
+            var response = await client.PostAsync("/confirm", Json($$"""{"handle":"{{handle}}","decision":"keep","conversationId":"c1"}"""));
+            return (response.StatusCode, (await response.Content.ReadAsStringAsync()).Split("\"code\":\"")[1].Split('"')[0]);
+        }
+
+        (await DecideAsync("gone")).Should().Be((HttpStatusCode.NotFound, "confirmation-unknown"));
+        (await DecideAsync("done")).Should().Be((HttpStatusCode.Conflict, "confirmation-handled"));
+        (await DecideAsync("theirs")).Should().Be((HttpStatusCode.Forbidden, "forbidden"));
         (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"maybe","conversationId":"c1"}"""))).StatusCode
             .Should().Be(HttpStatusCode.BadRequest);
         (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"keep"}"""))).StatusCode
             .Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task The_catalog_of_tools_and_skills_is_the_harnesss_answer_for_the_callers_agent()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        fx.Harness.Answer("GET", "/tools", 200, """{"tools":[{"name":"list_recipes","description":"Searches.","class":"search","deferred":false,"parameters":{}}]}""");
+        fx.Harness.Answer("GET", "/skills", 200, """{"skills":[{"name":"weeknight-dinners","description":"Plan dinners."}]}""");
+
+        var tools = await client.GetStringAsync("/tools");
+        var skills = await client.GetStringAsync("/skills");
+
+        tools.Should().Contain("list_recipes").And.Contain("\"class\":\"search\"");
+        skills.Should().Contain("weeknight-dinners");
+        fx.Harness.Calls.Where(c => c.PathOnly is "/tools" or "/skills").Should().OnlyContain(c => c.Agent == "galley");
     }
 
     [Fact]

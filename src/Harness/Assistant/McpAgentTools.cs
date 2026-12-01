@@ -37,7 +37,7 @@ namespace TheKrystalShip.Harness.Assistant;
 /// </para>
 /// </remarks>
 internal sealed class McpAgentTools(
-    IOptions<AssistantOptions> options, GrantBook grants, AgentHttp http, ILogger<McpAgentTools> logger) : IAgentTools
+    IOptions<AssistantOptions> options, GrantBook grants, AgentLinks links, ILogger<McpAgentTools> logger) : IAgentTools
 {
     private const int MaxRounds = 3;
 
@@ -108,16 +108,14 @@ internal sealed class McpAgentTools(
                 return AgentCallResult.Failure("The identity provider could not be reached, so nothing was done. Try again shortly.");
             }
 
-            var questions = new QuestionCatch();
-            await using var client = await ConnectAsync(configured, token, session, questions, cancellationToken);
+            var link = await links.LinkAsync(agent, cancellationToken);
+            var scope = new CallScope(token, session, progressToken: CallScope.ProgressTokenOf(meta.CallId));
             try
             {
-                var progress = session is null ? null : RegisterProgress(client, session);
-                await using var _ = progress;
-                var result = await client.CallToolAsync(Request(tool, arguments, meta, state), cancellationToken);
+                var result = await link.RunAsync(scope, client => client.CallToolAsync(Request(tool, arguments, meta, state), cancellationToken).AsTask());
                 return Read(result);
             }
-            catch (McpException) when (questions.Question is { } asked)
+            catch (McpException) when (scope.Question is { } asked)
             {
                 return QuestionResult(asked, tool);
             }
@@ -145,54 +143,6 @@ internal sealed class McpAgentTools(
         return AgentCallResult.Failure($"The {tool} tool kept asking for a state it then refused, so nothing was done.");
     }
 
-    private async Task<McpClient> ConnectAsync(
-        AgentOptions agent, string token, IAgentCallSession? session, QuestionCatch questions, CancellationToken cancellationToken)
-    {
-        var handlers = new McpClientHandlers
-        {
-            ElicitationHandler = (request, ct) => AnswerAsync(request, session, ct),
-        };
-        return await McpConnection.OpenAsync(http, agent, token, handlers, questions, cancellationToken);
-    }
-
-    // An ask the harness answers: the rules or the person decide. With nobody to ask (an undo) it is refused.
-    private static async ValueTask<ElicitResult> AnswerAsync(ElicitRequestParams? request, IAgentCallSession? session, CancellationToken cancellationToken)
-    {
-        if (request?.Meta?[McpKeys.Permission] is not { } node
-            || JsonSerializer.Deserialize(node, AgentMcpJsonContext.Default.PermissionAskPost) is not { } ask)
-            return new ElicitResult { Action = "decline" };
-
-        var reply = session is null ? PermissionReplies.Reject : await session.AskAsync(ask, cancellationToken);
-        return new ElicitResult
-        {
-            Action = "accept",
-            Content = new Dictionary<string, JsonElement>
-            {
-                [McpKeys.ReplyProperty] = JsonSerializer.SerializeToElement(reply, AgentMcpJsonContext.Default.String),
-            },
-        };
-    }
-
-    private static IAsyncDisposable RegisterProgress(McpClient client, IAgentCallSession session) =>
-        client.RegisterNotificationHandler(
-            NotificationMethods.ProgressNotification,
-            (notification, _) =>
-            {
-                if (notification.Params?.Deserialize(ProgressInfo) is { } reported)
-                    session.Progress(TextOf(reported.Progress));
-                return default;
-            });
-
-    private static readonly System.Text.Json.Serialization.Metadata.JsonTypeInfo<ProgressNotificationParams> ProgressInfo =
-        (System.Text.Json.Serialization.Metadata.JsonTypeInfo<ProgressNotificationParams>)McpJsonUtilities.DefaultOptions.GetTypeInfo(typeof(ProgressNotificationParams));
-
-    private static string TextOf(ProgressNotificationValue progress) =>
-        progress.Message is { Length: > 0 } message
-            ? message
-            : progress.Total is { } total
-                ? $"{progress.Progress:0.##} of {total:0.##}"
-                : $"{progress.Progress:0.##}";
-
     private static CallToolRequestParams Request(string tool, JsonElement arguments, CallMeta meta, ResumeState? state)
     {
         var flat = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
@@ -206,7 +156,7 @@ internal sealed class McpAgentTools(
             Arguments = flat,
             Meta = new JsonObject
             {
-                ["progressToken"] = "progress-" + meta.CallId,
+                ["progressToken"] = CallScope.ProgressTokenOf(meta.CallId),
                 [McpKeys.Call] = JsonSerializer.SerializeToNode(meta, AgentMcpJsonContext.Default.CallMeta),
             },
         };

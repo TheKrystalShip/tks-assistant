@@ -410,21 +410,8 @@ internal sealed class TestConversationStore : IConversationStore
     public Task ResetAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         AddCheckpointAsync(plugin, conversationId, string.Empty, cancellationToken);
 
-    private readonly Dictionary<(string Plugin, string Id), string> _homes = new();
-
-    public Task<string?> GetHomeAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_homes.TryGetValue((plugin, conversationId), out var home) ? home : null);
-
-    public Task<string> PlaceAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_homes.TryGetValue((plugin, conversationId), out var standing) ? standing : _homes[(plugin, conversationId)] = home);
-
-    public Task<bool> MoveAsync(string plugin, string conversationId, string home, CancellationToken cancellationToken = default)
-    {
-        if (_homes.TryGetValue((plugin, conversationId), out var standing) && standing == home)
-            return Task.FromResult(false);
-        _homes[(plugin, conversationId)] = home;
-        return Task.FromResult(true);
-    }
+    public Task<string?> FindChangeConversationAsync(string plugin, string handle, CancellationToken cancellationToken = default) =>
+        Task.FromResult<string?>(null);
 
     public Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default)
     {

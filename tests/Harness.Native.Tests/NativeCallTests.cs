@@ -19,7 +19,6 @@ namespace TheKrystalShip.Harness.Native.Tests;
 public sealed class NativeCallTests : IDisposable
 {
     private const string Plugin = "pocket";
-    private const string PhoneHome = "phone-a1b2c3";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "native-" + Guid.NewGuid().ToString("N"));
     private readonly ScriptedEngine _engine = new();
@@ -33,7 +32,7 @@ public sealed class NativeCallTests : IDisposable
         File.WriteAllText(Path.Combine(prompts, "base.default.md"), "BASE");
         File.WriteAllText(Path.Combine(prompts, "base.gemma.md"), "BASE");
         _services = NativeCalls.Build(
-            new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192, Home = PhoneHome },
+            new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine);
         _harness = _services.GetRequiredService<LocalHarness>();
     }
@@ -303,7 +302,6 @@ public sealed class NativeCallTests : IDisposable
         var listed = list.Conversations!.Conversations.OrderBy(c => c.Id).ToList();
         listed.Select(c => c.Id).Should().Equal("c1", "c2");
         listed[0].Hidden.Should().BeFalse();
-        listed[0].Home.Should().Be(PhoneHome);
         listed[0].Title.Should().Be("turn on the flashlight");
         listed[1].Hidden.Should().BeTrue();
 
@@ -314,7 +312,7 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
-    public async Task AConversation_IsReadAsItsHistory_WithItsHome_AndAnUnknownOne_IsEmpty()
+    public async Task AConversation_IsReadAsItsHistory_AndAnUnknownOne_IsEmpty()
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
 
@@ -323,9 +321,7 @@ public sealed class NativeCallTests : IDisposable
             NativeJsonContext.Default.ReadConversationReply);
         read.Error.Should().BeNull();
         read.Conversation!.Id.Should().Be("c1");
-        read.Conversation.Home.Should().Be(PhoneHome);
         read.Conversation.Entries.Should().ContainSingle().Which.Turn!.Prompt.Should().Be("turn on the flashlight");
-        read.Conversation.Entries.Should().ContainSingle().Which.Turn!.Writer.Should().Be(PhoneHome);
 
         var unknown = Read(
             await CallAsync("conversations.read", new ReadConversationCall(Plugin, "owner", "nope"), NativeJsonContext.Default.ReadConversationCall),

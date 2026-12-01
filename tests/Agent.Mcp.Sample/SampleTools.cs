@@ -24,6 +24,14 @@ public sealed partial class ListRecipesTool : AgentTool<ListRecipesArgs>
     }
 }
 
+[AgentTool("recipe_count", ToolClass.Read, Title = "Count the recipes")]
+[Description("Says how many recipes the book holds. Asks nobody anything.")]
+public sealed partial class RecipeCountTool : AgentTool<RecipeCountArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(RecipeCountArgs args, ToolContext context) =>
+        ValueTask.FromResult(ToolOutcome.Text($"The book holds {context.Services.GetRequiredService<SampleWorld>().Count()} recipes."));
+}
+
 [AgentTool("delete_recipe", ToolClass.Write, Title = "Delete {id}", Permission = ToolPermission.Ask, RuleTitle = "Delete recipes")]
 [Description("Deletes a recipe from the book for good. Asks the person first.")]
 public sealed partial class DeleteRecipeTool : AgentTool<DeleteRecipeArgs>
@@ -65,7 +73,7 @@ public sealed partial class RenameRecipeTool : AgentTool<RenameRecipeArgs>
             subject: before,
             target: args.Title,
             summary: $"Renamed {before} to {args.Title}.",
-            undo: context.Undo("undo_rename_recipe", new UndoRenameArgs(args.Id, before))));
+            undo: context.Undo("undo_rename_recipe", new UndoRenameArgs(args.Id, before, null))));
     }
 }
 

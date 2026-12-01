@@ -89,6 +89,7 @@ internal static class AssistantServices
         services.AddSingleton(provider =>
             new AuthClient(new HttpClient(), provider.GetRequiredService<IOptions<AssistantOptions>>()));
         services.AddSingleton(_ => new AgentHttp(new HttpClient()));
+        services.AddSingleton<AgentLinks>();
         services.AddSingleton(provider =>
         {
             var configured = provider.GetRequiredService<IOptions<AssistantOptions>>().Value.GrantsPath;

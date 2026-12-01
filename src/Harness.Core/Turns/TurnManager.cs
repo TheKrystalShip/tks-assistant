@@ -975,7 +975,7 @@ internal sealed class TurnManager : IDisposable
             Title = agentEvent.ToolTitle,
             Class = agentEvent.ToolKind,
         },
-        AgentEventKind.ToolResult when agentEvent.ToolIsError || agentEvent.ToolRefused => new ToolFailedFrame
+        AgentEventKind.ToolResult when agentEvent.ToolIsError => new ToolFailedFrame
         {
             CallId = agentEvent.ToolCallId ?? "",
             Tool = agentEvent.ToolName?.Name ?? "",
@@ -984,7 +984,6 @@ internal sealed class TurnManager : IDisposable
             DurationMs = agentEvent.ToolDurationMs,
             Outcome = agentEvent.ToolOutcome,
             AllowedHere = agentEvent.ToolAllowedHere,
-            Refused = agentEvent.ToolRefused,
         },
         AgentEventKind.ToolResult => new ToolSuccessFrame
         {

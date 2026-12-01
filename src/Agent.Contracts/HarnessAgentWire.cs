@@ -62,3 +62,40 @@ public sealed record GrantState
     /// <summary>Why it ended, as the identity provider said; absent while it has not.</summary>
     public string? EndedBecause { get; set; }
 }
+
+/// <summary>One tool of an agent's catalog, as the chat's options menu lists it.</summary>
+public sealed record ToolInfo
+{
+    public string Name { get; set; } = "";
+
+    public string Description { get; set; } = "";
+
+    /// <summary>One of <see cref="ToolClasses"/>.</summary>
+    public string Class { get; set; } = ToolClasses.Read;
+
+    /// <summary>Whether the tool stays out of the model's catalog until it searches for it.</summary>
+    public bool Deferred { get; set; }
+
+    /// <summary>The JSON Schema of the tool's arguments.</summary>
+    public System.Text.Json.JsonElement Parameters { get; set; }
+}
+
+/// <summary>The answer to <c>GET /tools</c>: the tools of the agent's definition the model may be offered, hidden ones left out.</summary>
+public sealed record ToolList
+{
+    public IReadOnlyList<ToolInfo> Tools { get; set; } = [];
+}
+
+/// <summary>One skill of an agent's catalog, without its instructions.</summary>
+public sealed record SkillInfo
+{
+    public string Name { get; set; } = "";
+
+    public string Description { get; set; } = "";
+}
+
+/// <summary>The answer to <c>GET /skills</c>: the skills of the agent's definition.</summary>
+public sealed record SkillList
+{
+    public IReadOnlyList<SkillInfo> Skills { get; set; } = [];
+}

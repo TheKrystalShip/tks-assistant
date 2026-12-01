@@ -63,6 +63,12 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the commands the harness answers to.</summary>
     public const string Commands = "/commands";
 
+    /// <summary><c>GET</c>: the agent's tool catalog, the same for every person.</summary>
+    public const string Tools = "/tools";
+
+    /// <summary><c>GET</c>: the agent's skills without their instructions, the same for every person.</summary>
+    public const string Skills = "/skills";
+
     /// <summary><c>GET</c>: the bounds a memory is written within.</summary>
     public const string MemoryLimits = "/memories/limits";
 
@@ -158,9 +164,12 @@ public static class HarnessRoutes
     /// <summary><c>PUT</c>: sets a field of the person's profile; <c>DELETE</c>: clears it.</summary>
     public static string PersonFact(string subject, string key) => $"{Person(subject)}/{Uri.EscapeDataString(key)}";
 
-    /// <summary><c>GET</c>: a person's event stream, replaying the events after <paramref name="after"/>.</summary>
-    public static string PersonEvents(string subject, long after = 0) =>
-        $"/people/{Uri.EscapeDataString(subject)}/events?after={after}";
+    /// <summary>
+    /// <c>GET</c>: a person's event stream, replaying the events after <paramref name="after"/>. A reader that only watches
+    /// (<paramref name="watch"/>) is not counted as a surface of the person following their turns.
+    /// </summary>
+    public static string PersonEvents(string subject, long after = 0, bool watch = false) =>
+        $"/people/{Uri.EscapeDataString(subject)}/events?after={after}" + (watch ? "&watch=1" : "");
 
     /// <summary><c>GET</c>: the presets a picture may be drawn in and the bounds of a job.</summary>
     public static string ImagePresets(string subject) => $"/people/{Uri.EscapeDataString(subject)}/images/presets";
@@ -190,21 +199,6 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: a picture of a conversation under review, as its bytes.</summary>
     public static string ReviewImage(string subject, string conversationId, string imageId) =>
         $"{ReviewConversation(subject, conversationId)}/images/{Uri.EscapeDataString(imageId)}";
-
-    /// <summary><c>GET</c>: what a message may carry.</summary>
-    public const string AttachmentLimits = "/attachments/limits";
-
-    /// <summary><c>POST</c>: uploads one file of the person's under its <paramref name="name"/>; the body is the file itself.</summary>
-    public static string Attachments(string subject, string name) =>
-        $"/people/{Uri.EscapeDataString(subject)}/attachments?name={Uri.EscapeDataString(name)}";
-
-    /// <summary><c>GET</c>: an attachment of a turn of the person's conversation, as its bytes.</summary>
-    public static string Attachment(string subject, string conversationId, string attachmentId) =>
-        $"{Conversation(subject, conversationId)}/attachments/{Uri.EscapeDataString(attachmentId)}";
-
-    /// <summary><c>GET</c>: an attachment of a conversation under review, as its bytes.</summary>
-    public static string ReviewAttachment(string subject, string conversationId, string attachmentId) =>
-        $"{ReviewConversation(subject, conversationId)}/attachments/{Uri.EscapeDataString(attachmentId)}";
 
     /// <summary><c>GET</c> lists a person's memories, from every plugin.</summary>
     public static string Memories(string subject) => $"/people/{Uri.EscapeDataString(subject)}/memories";
@@ -252,7 +246,7 @@ public static class HarnessErrors
     /// <summary>A resume asked for a conversation whose last turn has ended: it holds no unfinished turn.</summary>
     public const string NothingToResume = "nothing-to-resume";
 
-    /// <summary>A continuation asked for a conversation whose last turn is neither interrupted nor another harness's unfinished turn.</summary>
+    /// <summary>A continuation asked for a conversation whose last turn is not interrupted.</summary>
     public const string NothingToContinue = "nothing-to-continue";
 
     /// <summary>A queued input's turn was asked for, and the inbox no longer holds the input.</summary>
@@ -261,11 +255,14 @@ public static class HarnessErrors
     /// <summary>A resume asked for a conversation a turn is running or waiting on.</summary>
     public const string TurnRunning = "turn-running";
 
-    /// <summary>
-    /// The conversation runs on another harness (its newest <c>moved</c> entry names it, <see cref="HarnessError.Home"/>),
-    /// so this one starts no turn on it. Moving it here (<c>POST /people/{subject}/conversations/{id}/move</c>) allows turns.
-    /// </summary>
-    public const string ConversationElsewhere = "conversation-elsewhere";
+    /// <summary>No undecided change waits under that handle in the person's conversation.</summary>
+    public const string ConfirmationUnknown = "confirmation-unknown";
+
+    /// <summary>The change was already decided.</summary>
+    public const string ConfirmationHandled = "confirmation-handled";
+
+    /// <summary>The change belongs to another person; it stays standing.</summary>
+    public const string ConfirmationForeign = "confirmation-foreign";
 
     /// <summary>No such turn, or the turn belongs to another plugin.</summary>
     public const string TurnUnknown = "turn-unknown";
@@ -321,9 +318,6 @@ public sealed record HarnessError
 
     /// <summary>A sentence for a log; a plugin acts on <see cref="Error"/>.</summary>
     public string? Message { get; set; }
-
-    /// <summary>The harness the conversation runs on; present on <see cref="HarnessErrors.ConversationElsewhere"/> only.</summary>
-    public string? Home { get; set; }
 }
 
 /// <summary>The person a turn is for, as the plugin has verified them.</summary>
@@ -625,10 +619,10 @@ public sealed record TurnGatedFrame : HarnessFrame
 {
     public override string Type => FrameTypes.TurnGated;
 
-    /// <summary><c>todo</c> (the todo list still had open items) or <c>verify</c> (the plugin's verification).</summary>
+    /// <summary>The gate: <c>todo</c>, the todo list still had open items.</summary>
     public string Gate { get; set; } = "";
 
-    /// <summary>What the gate found still open: the todo items' text; empty for the verification.</summary>
+    /// <summary>What the gate found still open: the todo items' text.</summary>
     public IReadOnlyList<string> Open { get; set; } = [];
 }
 
@@ -805,12 +799,6 @@ public sealed record ToolFailedFrame : HarnessFrame
 
     /// <summary>Whether the conversation's own rules let the call run without asking anyone.</summary>
     public bool AllowedHere { get; set; }
-
-    /// <summary>
-    /// Whether the call was turned away by the profile's per-message limits before it ran, rather than
-    /// failing. The tool did not run, and no <c>tool.called</c> precedes the frame.
-    /// </summary>
-    public bool Refused { get; set; }
 }
 
 /// <summary><c>turn.final</c> — the turn ended with a reply. Terminal.</summary>
@@ -901,13 +889,6 @@ public sealed record ToolResultPost
     /// resume payload with the call in the conversation. Not on a result that sets <see cref="IsError"/>.
     /// </summary>
     public ToolAsk? Ask { get; set; }
-}
-
-/// <summary>The body of <c>POST /turns/{turnId}/tools/{callId}/progress</c>.</summary>
-public sealed record ToolProgressPost
-{
-    /// <summary>The step, for a surface to show.</summary>
-    public string Text { get; set; } = "";
 }
 
 /// <summary>One message of a completion request.</summary>

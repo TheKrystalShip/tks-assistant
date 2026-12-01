@@ -121,13 +121,6 @@ public sealed class FabricatedFigureClaimTests
     }
 
     [Fact]
-    public void TheCorrection_IsDetectedSoItIsNeverAppendedTwice()
-    {
-        FabricatedFigureClaim.CorrectionIsPresentIn("answer" + FabricatedFigureClaim.Correction).Should().BeTrue();
-        FabricatedFigureClaim.CorrectionIsPresentIn("answer").Should().BeFalse();
-    }
-
-    [Fact]
     public void TheCorrection_ClaimsNoCorrectValue()
     {
         FabricatedFigureClaim.Correction.Should().Contain("not from any tool result")

@@ -124,7 +124,6 @@ internal static class NativeCalls
             ["Llm:ContextWindow"] = open.ContextWindow.ToString(CultureInfo.InvariantCulture),
             ["Conversation:DatabasePath"] = Path.Combine(open.StateDirectory, "harness.db"),
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
-            ["Harness:Home"] = open.Home,
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;

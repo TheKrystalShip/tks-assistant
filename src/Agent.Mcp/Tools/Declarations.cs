@@ -7,10 +7,10 @@ public enum ToolClass
     /// <summary>Reads state and changes nothing.</summary>
     Read,
 
-    /// <summary>Looks something up in a corpus or on the web; a query repeated within a message is refused.</summary>
+    /// <summary>Looks something up in a corpus or on the web.</summary>
     Search,
 
-    /// <summary>Fetches a document by address; an address repeated within a message is refused.</summary>
+    /// <summary>Fetches a document by address.</summary>
     Fetch,
 
     /// <summary>Changes something with no undo; an action that disturbs people asks first (<see cref="ToolContext.AskAsync"/>).</summary>

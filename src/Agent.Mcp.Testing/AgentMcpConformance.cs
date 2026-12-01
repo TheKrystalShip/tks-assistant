@@ -47,6 +47,9 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
     /// <summary>The person the calls run as.</summary>
     protected virtual string Subject => "person-1";
 
+    /// <summary>The configuration section the product's session options bind from.</summary>
+    protected virtual string SessionsSection => AgentMcpHost<TEntryPoint>.DefaultSessionsSection;
+
     /// <summary>The actions the person's token lists: what the cases' tools need.</summary>
     protected virtual IReadOnlyList<string> Actions => [];
 
@@ -69,7 +72,7 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
 
     public Task InitializeAsync()
     {
-        _host = new AgentMcpHost<TEntryPoint>(Audience, Subject, Actions, ConfigureServices);
+        _host = new AgentMcpHost<TEntryPoint>(Audience, Subject, Actions, ConfigureServices, SessionsSection);
         return Task.CompletedTask;
     }
 
@@ -218,6 +221,29 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_ask_whose_content_changed_before_it_was_answered_is_asked_again()
+    {
+        var round = 0;
+        var script = new ElicitationScript
+        {
+            Answer = _ => ElicitationScript.Replying(round++ == 0 ? "once" : "reject").Answer(null!),
+            Before = _ =>
+            {
+                if (round == 0)
+                    Ask.ChangeWorld(Services);
+            },
+        };
+        await using var person = await HarnessClient.ConnectAsync(Http(), PersonToken(), script);
+
+        await person.CallAsync(Ask.Tool, Ask.Arguments);
+
+        Assert.Equal(2, script.Seen.Count);
+        Assert.NotEqual(
+            script.Seen[0].Meta![McpKeys.Permission]!.ToJsonString(), script.Seen[1].Meta![McpKeys.Permission]!.ToJsonString());
+        Assert.False(Ask.Ran(Services), "A change the person was shown is not made under their answer to another.");
+    }
+
+    [Fact]
     public async Task An_ask_answered_always_runs_the_call()
     {
         var script = ElicitationScript.Replying("always");
@@ -329,7 +355,8 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
     [Fact]
     public async Task A_change_is_undone()
     {
-        await using var person = await HarnessClient.ConnectAsync(Http(), PersonToken());
+        // A tool that asks before it changes is answered once, so it can be made and undone.
+        await using var person = await HarnessClient.ConnectAsync(Http(), PersonToken(), ElicitationScript.Replying("once"));
 
         var result = await person.CallAsync(Change.Tool, Change.Arguments);
 
@@ -346,7 +373,12 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         Assert.True(HarnessClient.SettingsOf(undo)!.Hidden, "The undo tool is never offered to the model.");
 
         // The undo is a call of its own: it works after either side restarts, as another call of a new turn.
-        var undone = await person.CallAsync(change.Undo.Tool, change.Undo.Arguments, new CallMeta
+        // Every member of the arguments it was made from is sent, the ones that hold nothing as null.
+        var arguments = new Dictionary<string, JsonElement>(change.Undo.Arguments);
+        foreach (var name in NullableMembers(undo).Where(n => !arguments.ContainsKey(n)))
+            arguments[name] = ToolArguments.Of((name, null))[name];
+
+        var undone = await person.CallAsync(change.Undo.Tool, arguments, new CallMeta
         {
             ConversationId = "conversation-1",
             TurnId = "undo",
@@ -376,6 +408,19 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         Assert.Equal(["once", "always", "reject"], reply.Enum);
 
         Assert.False(Ask.Ran(Services), "Nothing before the ask changes the world.");
+    }
+
+    // The members of a tool's arguments its schema types to take null.
+    private static IEnumerable<string> NullableMembers(Tool tool)
+    {
+        if (!tool.InputSchema.TryGetProperty("properties", out var properties))
+            yield break;
+        foreach (var property in properties.EnumerateObject())
+        {
+            if (property.Value.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.Array
+                && type.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "null"))
+                yield return property.Name;
+        }
     }
 
     private static void AssertQuestionInTheCardsLimits(ElicitRequestParams request)

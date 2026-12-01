@@ -153,14 +153,6 @@ public sealed record ConversationTurnRecord
     public string? TurnKey { get; init; }
 
     /// <summary>
-    /// The harness that started the turn, by its home (<see cref="TheKrystalShip.Llm.Conversation.ConversationOptions.Home"/>)
-    /// as the store that wrote it knew it. Only the harness that started an unfinished turn ends it or resumes it; another
-    /// harness reads it as it stands. Null on a turn written before the field existed, which reads as written by the
-    /// harness that holds it.
-    /// </summary>
-    public string? Writer { get; init; }
-
-    /// <summary>
     /// The turn this one continues, by its <see cref="TurnKey"/>: a continuation carries no prompt of its own and picks
     /// up after that turn. Null on a turn that is not a continuation.
     /// </summary>

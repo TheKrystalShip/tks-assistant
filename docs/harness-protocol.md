@@ -68,8 +68,8 @@ front's to withhold from whoever may not call it.
 
 ### Refusals
 
-A refusal is a 4xx or 5xx whose body is `{ "error": "<code>", "problems"?: [..], "message"?: "<sentence>", "home"?: "<harness>" }`.
-The front acts on `error`; `message` and `problems` are for a log, and `home` accompanies `conversation-elsewhere` only.
+A refusal is a 4xx or 5xx whose body is `{ "error": "<code>", "problems"?: [..], "message"?: "<sentence>" }`.
+The front acts on `error`; `message` and `problems` are for a log.
 
 | `error` | Status | Meaning |
 |---|---|---|
@@ -84,10 +84,9 @@ The front acts on `error`; `message` and `problems` are for a log, and `home` ac
 | `profile-unknown` | 409 | the profile hash is not one the harness holds for the agent (§3) |
 | `queue-full` | 409 | the conversation's inbox holds as many messages as it may (§5.7) |
 | `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes |
-| `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn this harness started, or whose unfinished turn is followed by another |
-| `nothing-to-continue` | 409 | a continuation (§5.6) asked for a conversation whose last turn is neither interrupted nor an unfinished turn another harness started |
+| `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn, or whose unfinished turn is followed by another |
+| `nothing-to-continue` | 409 | a continuation (§5.6) asked for a conversation whose last turn is not interrupted |
 | `turn-running` | 409 | a resume or continuation (§5.6) asked for a conversation a turn is running or waiting on |
-| `conversation-elsewhere` | 409 | the conversation's home is another harness (§9.6); `home` names it |
 | `turn-unknown` | 404 | |
 | `call-unknown` | 404 | the turn has no such call (an in-process host's, §6) |
 | `call-closed` | 409 | the call is no longer waiting: answered, timed out, or its turn ended (an in-process host's, §6) |
@@ -160,6 +159,8 @@ The front acts on `error`; `message` and `problems` are for a log, and `home` ac
 | `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
 | `DELETE /people/{subject}/profile/{key}` | clear a field; `204` |
 | `GET /commands` | the commands the harness answers to (§11) |
+| `GET /tools` | the agent's tool catalog, from the definition the harness read: `{ tools: [{ name, description, class, deferred, parameters }] }`, a hidden tool left out; `503 agent-unavailable` before a definition is read |
+| `GET /skills` | the agent's skills without their instructions: `{ skills: [{ name, description }] }` |
 | `POST /commands/{name}` | run a command |
 | `GET /speech` | what speech can do now: hear, speak, scan (§12) |
 | `POST /speech/wake` | speech is about to be wanted; `204` |
@@ -504,7 +505,7 @@ line and its in-band `type`, which are equal.
 | `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the host is to run one of its own tools and post the result (§6). Follows the call's `tool.started`; only on a turn of an agent with no server (an app that embeds the harness). A surface of the front never sees it |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it; `allowedHere` says the conversation's own rules let it run without asking (§6.2) |
-| `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the call was turned away before it ran |
+| `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere` | a tool failed, was refused, or was not answered in time |
 | `tool.confirmation` | `callId`, `tool`, `confirmation` | the call made a change the person may undo (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the server sent |
 | `permission.asked` | `request` | a running call asks the person (§6.2): `request` is `{ requestId, callId, tool, permission, patterns, always, title, summary?, edits?, notification }`. The call waits, its timeout stopped |
 | `permission.replied` | `requestId`, `callId`, `reply`, `message?` | the ask was answered `once`, `always` or `reject`, or ended with its turn; on the turn's stream it is what the waiting call goes on from |
@@ -522,8 +523,7 @@ A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows 
 `turn.final` is written only after its last `audio.delta`.
 
 A call whose arguments break the tool's schema, or that a deny rule or the person's rejection turned away, is not
-sent to the agent's server: it has a `tool.started` and a `tool.failed`, and the model is told why. A call turned
-away for a rule carries `refused: true`, which a malformed call does not.
+sent to the agent's server: it has a `tool.started` and a `tool.failed`, and the model is told why.
 
 A sample of a turn with one tool call:
 
@@ -614,19 +614,14 @@ instead. The history shows an unfinished turn (§9) as an entry whose turn has o
 the calls that have a result and no reply; its `recordId` is 0, because it has no record to rate or branch from. A
 call of its last round that has no result is not listed.
 
-**The writer of a turn.** The head of a turn names the harness that started it, `writer`: the harness's home
-(`Harness:Home`). A head that names none is read as written by the harness holding it. Every entry of a turn is
-written by its writer, and only the writer ends the turn or resumes it. Another harness never writes into a turn it
-did not start, so two copies of a conversation never hold two versions of one turn.
-
 **Replaying an unfinished turn.** The model's replay, and the history, hold an unfinished turn as it stands unless it
 is the turn this harness is running or resumes. Its prompt and its steps are there, and each call without a result
 reads as cut off, with the cut-off answer (`ConversationOptions.CutCallNote`). The answer is read, never written: the
-turn's entries are not changed. An unfinished turn is read this way when another harness wrote it, and when a later
-turn follows it, since no later turn can end it or resume it.
+turn's entries are not changed. An unfinished turn is read this way when a later turn follows it, since no later turn
+can end it or resume it.
 
-**Resuming.** A request with `resume: true` on a conversation whose last turn is an unfinished turn this harness
-started continues that turn as one turn under the same key, from its steps:
+**Resuming.** A request with `resume: true` on a conversation whose last turn is an unfinished turn
+continues that turn as one turn under the same key, from its steps:
 
 - the request is `409 nothing-to-resume` when the conversation has no such turn, and `409 turn-running` when a turn
   is running or waiting on it;
@@ -641,22 +636,20 @@ started continues that turn as one turn under the same key, from its steps:
   turn's key and the turn's start time;
 - the reply review and the figures check count the results the turn holds as what the turn read and did.
 
-**A turn that is not a resume** (a prompt, answers or attachments) first ends the unfinished turn this harness
-started, when it is the conversation's last turn: every call of it without a result gets the cut-off answer above,
+**A turn that is not a resume** (a prompt, answers or attachments) first ends the unfinished turn, when it is the
+conversation's last turn: every call of it without a result gets the cut-off answer above,
 an end is written, and the turn then replays like any other turn that ended without a reply, with its calls and
-results. An unfinished turn another harness started is left as it is: the new turn runs after it, reads it as
-above, and nothing is written into it. A harness that restarts in the middle of a turn leaves the same unfinished
-state and treats it the same way.
+results. A harness that restarts in the middle of a turn leaves the same unfinished state and treats it the same way.
 
 **Continuing.** A request with `continue: true` runs a turn with no prompt on a conversation whose last turn is
-interrupted, or is an unfinished turn another harness started. The turn picks that last turn up, which the model reads
+interrupted. The turn picks that last turn up, which the model reads
 as it stands (§5.6 above: its prompt, its calls with their results, and each call without one as cut off):
 
 - a call with a result does not run again, and the person is not asked again; the model carries on from there, and
   answers or calls tools again as it decides;
-- the continuation is written by this harness under its own key: its head names this harness as writer, has an empty
+- the continuation is written under its own key: its head has an empty
   prompt, and `continues` names the key of the turn it picks up. Its steps and its end are written like any turn's;
-- nothing is written into the turn it continues. The turn stays as it was, so the harness that wrote it reads it the same way;
+- nothing is written into the turn it continues. The turn stays as it was;
 - the request is `409 nothing-to-continue` when the last turn is any other, or the conversation has none, and
   `409 turn-running` while a turn is running or waiting on it.
 
@@ -711,7 +704,7 @@ the person reads it before their next words change it, and the person sends it n
   that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
   Every change is told on the person's event stream as `inbox.updated`, which carries the whole inbox (§9.1).
 - **What the inbox may hold** is `Harness:MaxQueuedTurnsPerConversation` messages and one more; past that a message is
-  `409 queue-full`. The inbox is its home's alone (§9.6).
+  `409 queue-full`. The inbox is this harness's alone.
 - **A turn's record lists its steers** (`steers`: `text`, `messageId`, `at`, `after`, the number of the turn's calls
   that had answered when it was delivered, and `replyAt`, set on a steer taken while the reply was written: how many
   characters of the turn's reply stood before it). A surface draws a steer with `replyAt` between that part of the reply
@@ -803,8 +796,7 @@ agent, acting on the turn's own conversation alone. A schedule wakes that conver
   one: `{ tool, arguments, matches, says }`, a call of one of the profile's read tools, a case-insensitive regular
   expression matched against its result, and what a match means in the person's words. The harness evaluates it
   without the model, from the result of the call on the agent's server (§7.1); a check that fails wakes nobody.
-- **A schedule is an entry of its conversation** (`schedule`, `schedule-removed`, `schedule-run`), never changed, so
-  only the conversation's home fires it. A conversation holds 20 standing
+- **A schedule is an entry of its conversation** (`schedule`, `schedule-removed`, `schedule-run`), never changed. A conversation holds 20 standing
   schedules at most. A profile that interrupts (`toolTimeout: interrupt`, an in-process host's) runs only while the host is there, so
   `schedule_create` there is refused with the reason, which the model reads.
 - **A fire** puts a wake in the conversation's inbox, queued (§5.7), whether or not a turn runs there, with
@@ -862,7 +854,8 @@ What the harness does with a descriptor:
   moment (a person who no longer holds the product, or whose grant has ended, fails it). `status` is `undone` when it
   reversed the change, or `failed` when it could not (the undo touched nothing); `result` is what the person is told.
   The call runs to its end whether or not the caller waits.
-- A handle the conversation holds no undecided change under, or that was decided already, is `404 not-found`. A
+- A handle the person's conversation holds no change under is `404 confirmation-unknown`; a change that was decided
+  already is `409 confirmation-handled`; another person's change is `403 confirmation-foreign` and stays standing. A
   decision other than `keep` or `undo` and no `status` is `400 bad-request`.
 
 The history then shows `resolution: { status, result?, at }` on the call's `confirmation`, the latest ending
@@ -1026,8 +1019,8 @@ It looks when a conversation's work changes, when a grant starts, and every `Ass
   (`{ tool, arguments }`) is checked first: the harness calls that read tool on the agent's server as the person,
   outside any turn and refusing any ask, and the result says whether the turn starts. On a wake that does not
   start, the inbox no longer holds it.
-- **An unfinished turn** (§5.6): a conversation whose newest turn is an unfinished one this harness started, that
-  nothing runs on, is not hidden and whose home is this harness, oldest first. The harness resumes it with
+- **An unfinished turn** (§5.6): a conversation whose newest turn is an unfinished one, that
+  nothing runs on and is not hidden, oldest first. The harness resumes it with
   `resume: true`, as the person.
 
 A person whose grant has ended has nothing started for them. What waits for them stays, a schedule due meanwhile is
@@ -1062,18 +1055,16 @@ that agent and person.
 | `DELETE /people/{subject}/conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
-| `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot; `profileHash` is required, one of `GET /agents`' `profileHash` values. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
+| `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot; `profileHash` is one of `GET /agents`' `profileHash` values, and blank is the agent's current profile. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
-`GET .../conversations/{id}` answers `{ id, think, home, entries, branchedFrom?, branches }`.
+`GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches }`.
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, home, branchedFrom?, hidden }`, where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden }`, where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
-next turn would use; `home` is the harness the conversation runs on (§9.6). A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
+next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
 conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, writer?, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `writer` is the
-harness that started the turn (its home; absent on a turn written before harnesses named their homes, which reads as written by the
-harness that holds the history) and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
+arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
 person and how they answered, `{ request, reply, message? }` (§6.2). A record may hold a `confirmation` of a
 kind this contract does not name, which a reader shows as ended.
@@ -1085,13 +1076,18 @@ person under the calling agent, so the several surfaces of one person stay in st
 turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules, from the events after
 `?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves.
 
+A reader is a surface of the person unless it sends `watch=1`, which says it only watches: the front keeps one such
+reader open for every person it has signed in, to learn what they would be told of. A person is **followed** while a
+surface reads their stream or one of their turns; a watching reader is not one. The loop guard's hard stops apply to a
+turn nobody follows, and a reply nobody follows is not read aloud.
+
 | Frame | Fields | Raised when |
 |---|---|---|
 | `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?`, `unattended?`, `source?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait; `unattended` and `source` mark a schedule's wake (§5.8) |
 | `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`. It is raised before the turn behind it begins |
 | `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
-| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `moved` (the conversation's home changed, §9.6) |
+| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
@@ -1232,24 +1228,6 @@ conversation it keeps.
   deleting a branch leaves its original as it is.
 - **Memory is not branched.** It is the person's, and a branch reads it as it stands.
 
-### 9.6 Where a conversation runs
-
-A conversation runs on one harness at a time. Its **home** is the name that `moved` entries of the conversation
-give: the newest one stands. A `moved` entry is `{ "home": "<harness>" }`, written to the conversation's log like
-every other entry, and it is bookkeeping about the conversation, not activity in it: it is not in the history, it
-does not count as a turn or move the conversation up the list, and it does not bring a hidden conversation back.
-
-- **A harness knows its own name** from `Harness:Home`: `server` on a host (the default), and the install's id
-  on an app's own process (`NativeOpen.home`, `docs/native-interface.md`). It is the name the harness gives itself and no
-  other harness shares.
-- **A conversation names its home from its first entries.** The turn that first reaches a conversation, starting
-  one (`POST /people/{subject}/conversations`, the `new` command) and branching one write a `moved` naming this
-  harness when the conversation has none, in one step with the read, so two callers write one entry. `home` of
-  `ConversationInfo` and of a history is the newest `moved`, or this harness's name when there is none.
-- **A harness starts no turn on a conversation whose home is another**: `POST /turns` is `409
-  conversation-elsewhere` with `home` naming it, for a turn with a prompt and for a resume (§5.6) alike, and the
-  conversation is untouched. A message id already opened is still answered from its turn.
-
 ## 10 · Memory
 
 Memory is one set per person and agent: an agent reads and writes only the lines its own id wrote. It is keyed by
@@ -1325,7 +1303,7 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 |---|---|---|
 | `help` | | answers `commands` |
 | `new` | | starts a conversation: the offered `conversationId` when it holds no history, otherwise a fresh id; answers `conversationId` and `conversation` |
-| `compact` | `conversationId`, `profileHash` | compacts the conversation; answers `compaction` |
+| `compact` | `conversationId`; `profileHash` (blank: the agent's current one) | compacts the conversation; answers `compaction` |
 | `memory` | | answers what the assistant knows of the person: the saved lines, `memories`, and the fields the agent reads, `profile` (§10.1), both listed in `message` |
 | `think` | `conversationId` | sets the conversation's thinking switch to `argument` (`on` or `off`), or toggles it; answers `state` |
 

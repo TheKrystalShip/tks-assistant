@@ -93,12 +93,11 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 ON memory_entries (person, memory_key, id);
             """;
         cmd.ExecuteNonQuery();
-        SyncHashes.CreateTable(connection);
     }
 
     /// <summary>
     /// The row that stands for each of a person's keys: the newest entry per key by the writer's clock
-    /// (<c>created_at</c>, then the entry's hash, the same winner on every side that holds both), whatever its
+    /// (<c>created_at</c>, then the row id), whatever its
     /// kind and whichever plugin wrote it. A tombstone winning is how a forgotten memory disappears
     /// without anything being removed, and a write winning over a tombstone is how re-remembering
     /// works — one ordering, both behaviours. Expects a <c>$person</c> parameter.
@@ -108,9 +107,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
         SELECT m.memory_key, m.kind, m.created_at, m.payload, m.plugin,
                ROW_NUMBER() OVER (
                    PARTITION BY m.memory_key
-                   ORDER BY m.created_at DESC, COALESCE(h.hash, '') DESC, m.id DESC) AS rn
+                   ORDER BY m.created_at DESC, m.id DESC) AS rn
         FROM memory_entries m
-        LEFT JOIN sync_hashes h ON h.store = 'memory' AND h.row_id = m.id
         WHERE m.person = $person
         """;
 
@@ -186,9 +184,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
         cmd.CommandText =
             """
             SELECT m.kind, m.created_at, m.payload, m.plugin FROM memory_entries m
-            LEFT JOIN sync_hashes h ON h.store = 'memory' AND h.row_id = m.id
             WHERE m.person = $person AND m.memory_key = $key
-            ORDER BY m.created_at DESC, COALESCE(h.hash, '') DESC, m.id DESC LIMIT 1;
+            ORDER BY m.created_at DESC, m.id DESC LIMIT 1;
             """;
         cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$key", key);
@@ -293,17 +290,14 @@ public sealed class SqliteMemoryStore : IMemoryStore
             """
             INSERT INTO memory_entries (person, plugin, memory_key, kind, created_at, payload)
             VALUES ($person, $plugin, $key, $kind, $createdAt, $payload);
-            SELECT last_insert_rowid();
             """;
         cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$kind", kind);
-        var at = createdAt.ToUniversalTime().ToString("O");
-        cmd.Parameters.AddWithValue("$createdAt", at);
+        cmd.Parameters.AddWithValue("$createdAt", createdAt.ToUniversalTime().ToString("O"));
         cmd.Parameters.AddWithValue("$payload", payload);
-        var id = Convert.ToInt64(cmd.ExecuteScalar());
-        SyncHashes.RecordWritten(connection, SyncHash.MemoryTag, id, () => SyncHash.Memory(plugin, key, kind, at, payload));
+        cmd.ExecuteNonQuery();
     }
 
     private SqliteConnection Open()

@@ -16,16 +16,8 @@ public class ConversationOptions
     public string? DatabasePath { get; set; }
 
     /// <summary>
-    /// The name of the harness this store belongs to, written on every turn it starts (<c>Writer</c> of the turn record).
-    /// Null when the host names none: the turns written then carry no writer, and every unfinished turn reads as this
-    /// store's own.
-    /// </summary>
-    public string? Home { get; set; }
-
-    /// <summary>
     /// The answer written as the result of a call a turn never saw answered: the call may or may not have run. It is
-    /// written into the store's own turns when they are ended, and shown in place of the result of a call of another
-    /// harness's unfinished turn, which is never written there.
+    /// written into the turns when they are ended.
     /// </summary>
     public string CutCallNote { get; set; } =
         "The turn was cut off before this call answered, so it did not complete as far as is recorded. It may or may "

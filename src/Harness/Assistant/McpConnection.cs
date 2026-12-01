@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -7,7 +9,9 @@ using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Mcp;
+using TheKrystalShip.Harness.Tools;
 
 namespace TheKrystalShip.Harness.Assistant;
 
@@ -24,77 +28,284 @@ internal sealed class AgentHttp(HttpClient client)
 internal sealed record CapturedQuestion(string InputKey, ElicitRequestParams Request, string? RequestState);
 
 /// <summary>
-/// Where a connection leaves a question a tool put to the person. The SDK's client answers an input-required result itself
-/// with its elicitation handler, which can only answer at once; a question waits for the person's next message, maybe much
-/// later, so the harness keeps the server's state and sends the call again then.
+/// What one request over a shared connection is made as. The connection holds no person: each request names the product
+/// token it carries, the session that answers a permission ask during it, and where a question a tool puts is left.
 /// </summary>
-internal sealed class QuestionCatch
+/// <remarks>
+/// A scope is set for the duration of one call (<see cref="AgentLink.RunAsync{T}"/>) and read where the SDK's client, which
+/// has no per-request seams of its own, reaches the wire (<see cref="BearerHandler"/>), answers an elicitation, or sees a
+/// result (<see cref="QuestionEndsCallTransport"/>). It flows with the call's own asynchronous work and nowhere else, so
+/// concurrent calls of different people never see each other's.
+/// </remarks>
+internal sealed class CallScope(string token, IAgentCallSession? session = null, string? progressToken = null)
 {
-    public const string Marker = "tks-assistant:question";
+    /// <summary>The <c>progressToken</c> a call's progress notifications name.</summary>
+    public static string ProgressTokenOf(string callId) => "progress-" + callId;
 
-    /// <summary>The question the server put, when the call ended on one.</summary>
-    public CapturedQuestion? Question { get; set; }
+    /// <summary>The product token the request is sent with.</summary>
+    public string Token { get; } = token;
+
+    /// <summary>The call's session: it answers a permission ask and shows progress. Null for a call nobody watches.</summary>
+    public IAgentCallSession? Session { get; } = session;
+
+    /// <summary>The <c>progressToken</c> the call's progress notifications name.</summary>
+    public string? ProgressToken { get; } = progressToken;
+
+    /// <summary>The question the call ended on, when it did.</summary>
+    public CapturedQuestion? Question { get; internal set; }
 }
 
 /// <summary>
-/// Opens connections to an agent's MCP server: stateless Streamable HTTP, the bearer given, and the answer to every
-/// elicitation in the handlers given.
+/// One connection to an agent's MCP server, shared by every call to it. Stateless Streamable HTTP means the connection holds
+/// no person, so the first call's discovery serves them all and each request carries its own bearer.
 /// </summary>
-internal static class McpConnection
+internal sealed class AgentLink : IAsyncDisposable
 {
-    public static async Task<McpClient> OpenAsync(
-        AgentHttp http, AgentOptions agent, string token, McpClientHandlers? handlers, QuestionCatch? questions,
-        CancellationToken cancellationToken)
-    {
-        IClientTransport transport = new HttpClientTransport(
-            new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(agent.Url),
-                TransportMode = HttpTransportMode.StreamableHttp,
-                EnableStandaloneGetStream = false,
-                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + token },
-            },
-            http.Client,
-            ownsHttpClient: false);
-        if (questions is not null)
-            transport = new QuestionTransport(transport, questions);
+    private static readonly AsyncLocal<CallScope?> Ambient = new();
 
-        return await McpClient.CreateAsync(
-            transport,
-            new McpClientOptions
+    private static readonly JsonTypeInfo<ProgressNotificationParams> ProgressInfo =
+        (JsonTypeInfo<ProgressNotificationParams>)McpJsonUtilities.DefaultOptions.GetTypeInfo(typeof(ProgressNotificationParams));
+
+    private readonly HttpClient _http;
+    private readonly QuestionEndsCallTransport _transport;
+
+    private AgentLink(HttpClient http, QuestionEndsCallTransport transport, McpClient client)
+    {
+        _http = http;
+        _transport = transport;
+        Client = client;
+    }
+
+    /// <summary>The connection.</summary>
+    public McpClient Client { get; }
+
+    /// <summary>Whether the connection has closed and a call needs a new one.</summary>
+    public bool Closed => Client.Completion.IsCompleted;
+
+    /// <summary>
+    /// Connects, reading the server's <c>server/discover</c> with <paramref name="token"/>, which the connection's own
+    /// work then no longer holds on to.
+    /// </summary>
+    public static async Task<AgentLink> ConnectAsync(AgentHttp agentHttp, AgentOptions agent, string token, CancellationToken cancellationToken)
+    {
+        var http = new HttpClient(new BearerHandler(agentHttp.Client), disposeHandler: false);
+        var transport = new QuestionEndsCallTransport(
+            new HttpClientTransport(
+                new HttpClientTransportOptions
+                {
+                    Endpoint = new Uri(agent.Url),
+                    TransportMode = HttpTransportMode.StreamableHttp,
+                    EnableStandaloneGetStream = false,
+                },
+                http,
+                ownsHttpClient: false));
+
+        AgentLink? link = null;
+        var previous = Ambient.Value;
+        Ambient.Value = new CallScope(token);
+        try
+        {
+            var client = await McpClient.CreateAsync(
+                transport,
+                new McpClientOptions
+                {
+                    ClientInfo = new Implementation { Name = "tks-assistant", Version = "1" },
+                    Handlers = new McpClientHandlers
+                    {
+                        ElicitationHandler = (request, ct) => AnswerAsync(request, Ambient.Value?.Session, ct),
+                    },
+                },
+                cancellationToken: cancellationToken);
+            link = new AgentLink(http, transport, client);
+        }
+        finally
+        {
+            Ambient.Value = previous;
+            if (link is null)
+                http.Dispose();
+        }
+
+        return link!;
+    }
+
+    /// <summary>Runs <paramref name="work"/> on the connection as <paramref name="scope"/>, and only as it.</summary>
+    public async Task<T> RunAsync<T>(CallScope scope, Func<McpClient, Task<T>> work)
+    {
+        var previous = Ambient.Value;
+        Ambient.Value = scope;
+
+        // Every progress notification of the connection reaches each registration, so one takes only those naming its call's
+        // token. Disposing it waits for the handlers running, so the call's progress is told before its result is.
+        var progress = scope.ProgressToken is { } token && scope.Session is { } session
+            ? Client.RegisterNotificationHandler(
+                NotificationMethods.ProgressNotification,
+                (notification, _) =>
+                {
+                    if (notification.Params?.Deserialize(ProgressInfo) is { } reported
+                        && string.Equals(reported.ProgressToken.ToString(), token, StringComparison.Ordinal))
+                        session.Progress(TextOf(reported.Progress));
+                    return default;
+                })
+            : null;
+        try
+        {
+            return await work(Client);
+        }
+        finally
+        {
+            if (progress is not null)
+                await progress.DisposeAsync();
+            _transport.Forget(scope);
+            Ambient.Value = previous;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Client.DisposeAsync();
+        _http.Dispose();
+    }
+
+    // An ask the harness answers: the rules or the person decide. With nobody to ask (an undo) it is refused.
+    private static async ValueTask<ElicitResult> AnswerAsync(ElicitRequestParams? request, IAgentCallSession? session, CancellationToken cancellationToken)
+    {
+        if (request?.Meta?[McpKeys.Permission] is not { } node
+            || JsonSerializer.Deserialize(node, AgentMcpJsonContext.Default.PermissionAskPost) is not { } ask)
+            return new ElicitResult { Action = "decline" };
+
+        var reply = session is null ? PermissionReplies.Reject : await session.AskAsync(ask, cancellationToken);
+        return new ElicitResult
+        {
+            Action = "accept",
+            Content = new Dictionary<string, JsonElement>
             {
-                ClientInfo = new Implementation { Name = "tks-assistant", Version = "1" },
-                Handlers = handlers ?? new McpClientHandlers(),
+                [McpKeys.ReplyProperty] = JsonSerializer.SerializeToElement(reply, AgentMcpJsonContext.Default.String),
             },
-            cancellationToken: cancellationToken);
+        };
+    }
+
+    private static string TextOf(ProgressNotificationValue progress) =>
+        progress.Message is { Length: > 0 } message
+            ? message
+            : progress.Total is { } total
+                ? $"{progress.Progress:0.##} of {total:0.##}"
+                : $"{progress.Progress:0.##}";
+
+    /// <summary>The scope of the call in progress on this flow of work, if any.</summary>
+    internal static CallScope? Current => Ambient.Value;
+
+    /// <summary>
+    /// Puts the bearer of the call's scope on each request. A request made outside any scope is refused rather than sent
+    /// without one, or with another call's.
+    /// </summary>
+    private sealed class BearerHandler(HttpClient inner) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Ambient.Value is not { } scope)
+                throw new InvalidOperationException("A request to an agent's server is made inside a call's scope.");
+
+            // The client the SDK holds has sent this message; the route's own client sends its copy.
+            var forwarded = new HttpRequestMessage(request.Method, request.RequestUri)
+            {
+                Content = request.Content,
+                Version = request.Version,
+                VersionPolicy = request.VersionPolicy,
+            };
+            foreach (var header in request.Headers)
+                forwarded.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            forwarded.Headers.Authorization = new AuthenticationHeaderValue("Bearer", scope.Token);
+            return inner.SendAsync(forwarded, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
     }
 }
 
 /// <summary>
-/// A transport that turns a result asking the person a question into an error the caller reads, after leaving the
-/// question and its state in a <see cref="QuestionCatch"/>. A permission ask, and every other message, passes untouched.
+/// The harness's connections to the agents' servers: one for each agent, opened by the first call that needs it and
+/// reopened when it has closed.
 /// </summary>
-internal sealed class QuestionTransport(IClientTransport inner, QuestionCatch questions) : IClientTransport
+internal sealed class AgentLinks(AgentHttp http, AuthClient auth, Microsoft.Extensions.Options.IOptions<AssistantOptions> options) : IAsyncDisposable
 {
+    private readonly Dictionary<string, AgentLink> _links = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _opening = new(1, 1);
+
+    /// <summary>The agent's shared connection, connected with the assistant's own token when there is none open.</summary>
+    public async Task<AgentLink> LinkAsync(string agent, CancellationToken cancellationToken)
+    {
+        await _opening.WaitAsync(cancellationToken);
+        try
+        {
+            if (_links.TryGetValue(agent, out var open) && !open.Closed)
+                return open;
+
+            if (open is not null)
+                await open.DisposeAsync();
+            var configured = options.Value.Agents[agent];
+            var token = await auth.ClientTokenAsync(configured.Audience, cancellationToken);
+            return _links[agent] = await AgentLink.ConnectAsync(http, configured, token.Token, cancellationToken);
+        }
+        finally
+        {
+            _opening.Release();
+        }
+    }
+
+    /// <summary>A connection of its own, for reading a definition: its capabilities are those the server has now.</summary>
+    public Task<AgentLink> ConnectAsync(AgentOptions agent, string clientToken, CancellationToken cancellationToken) =>
+        AgentLink.ConnectAsync(http, agent, clientToken, cancellationToken);
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var link in _links.Values)
+            await link.DisposeAsync();
+        _links.Clear();
+        _opening.Dispose();
+    }
+}
+
+/// <summary>
+/// Ends a call on a question a tool put to the person. A tool that asks an elicitation without
+/// <c>com.thekrystalship/permission</c> is putting a question, which waits for the person's next message, maybe much later;
+/// the SDK's client answers an input-required result at once through its elicitation handler, which cannot wait. This
+/// transport reads the server's answer first: a result whose one input request is such a question is left, with the server's
+/// sealed request state, in the <see cref="CallScope"/> of the call that sent the request, and the caller is given an error
+/// to end the call on. The harness sends the call again when the person has answered, with the state and the answers.
+/// A permission ask, and every other message, passes untouched.
+/// </summary>
+internal sealed class QuestionEndsCallTransport(IClientTransport inner) : IClientTransport
+{
+    /// <summary>The message of the error a call ends on once its question is left.</summary>
+    public const string Marker = "tks-assistant:question";
+
     private static readonly JsonTypeInfo<InputRequiredResult> InputRequired =
         (JsonTypeInfo<InputRequiredResult>)McpJsonUtilities.DefaultOptions.GetTypeInfo(typeof(InputRequiredResult));
+
+    // The scope each request in flight was sent under, by the request's id, so its answer finds the call it belongs to.
+    private readonly ConcurrentDictionary<RequestId, CallScope> _sent = new();
 
     public string Name => inner.Name;
 
     public async Task<ITransport> ConnectAsync(CancellationToken cancellationToken = default) =>
-        new Catching(await inner.ConnectAsync(cancellationToken), questions);
+        new Reading(await inner.ConnectAsync(cancellationToken), this);
 
-    private sealed class Catching : ITransport
+    /// <summary>Drops the requests a call left without an answer.</summary>
+    public void Forget(CallScope scope)
+    {
+        foreach (var sent in _sent.Where(s => ReferenceEquals(s.Value, scope)))
+            _sent.TryRemove(sent.Key, out _);
+    }
+
+    private sealed class Reading : ITransport
     {
         private readonly ITransport _inner;
-        private readonly QuestionCatch _questions;
+        private readonly QuestionEndsCallTransport _owner;
         private readonly Channel<JsonRpcMessage> _channel = Channel.CreateUnbounded<JsonRpcMessage>();
         private readonly Task _pump;
 
-        public Catching(ITransport inner, QuestionCatch questions)
+        public Reading(ITransport inner, QuestionEndsCallTransport owner)
         {
             _inner = inner;
-            _questions = questions;
+            _owner = owner;
             _pump = Task.Run(PumpAsync);
         }
 
@@ -102,8 +313,12 @@ internal sealed class QuestionTransport(IClientTransport inner, QuestionCatch qu
 
         public ChannelReader<JsonRpcMessage> MessageReader => _channel.Reader;
 
-        public Task SendMessageAsync(JsonRpcMessage message, CancellationToken cancellationToken = default) =>
-            _inner.SendMessageAsync(message, cancellationToken);
+        public Task SendMessageAsync(JsonRpcMessage message, CancellationToken cancellationToken = default)
+        {
+            if (message is JsonRpcRequest request && AgentLink.Current is { } scope)
+                _owner._sent[request.Id] = scope;
+            return _inner.SendMessageAsync(message, cancellationToken);
+        }
 
         public async ValueTask DisposeAsync()
         {
@@ -116,7 +331,7 @@ internal sealed class QuestionTransport(IClientTransport inner, QuestionCatch qu
             try
             {
                 await foreach (var message in _inner.MessageReader.ReadAllAsync())
-                    await _channel.Writer.WriteAsync(Caught(message));
+                    await _channel.Writer.WriteAsync(Read(message));
                 _channel.Writer.TryComplete();
             }
             catch (Exception ex)
@@ -125,30 +340,24 @@ internal sealed class QuestionTransport(IClientTransport inner, QuestionCatch qu
             }
         }
 
-        private JsonRpcMessage Caught(JsonRpcMessage message)
+        // A result is the answer to the request of its id, which names the call it ends.
+        private JsonRpcMessage Read(JsonRpcMessage message)
         {
             if (message is not JsonRpcResponse { Result: JsonObject result } response
+                || !_owner._sent.TryRemove(response.Id, out var scope)
                 || result["resultType"]?.GetValue<string>() != "input_required"
-                || JsonSerializer.Deserialize(result, InputRequired) is not { InputRequests: { Count: > 0 } requests } required)
+                || JsonSerializer.Deserialize(result, InputRequired) is not { InputRequests: { Count: 1 } requests } required
+                || requests.Single() is not { Value.ElicitationParams: { } elicitation } entry
+                || elicitation.Meta?[McpKeys.Permission] is not null)
                 return message;
 
-            foreach (var entry in requests)
+            scope.Question = new CapturedQuestion(entry.Key, elicitation, required.RequestState);
+            return new JsonRpcError
             {
-                var (key, request) = (entry.Key, entry.Value);
-                if (request.ElicitationParams is not { } elicitation
-                    || elicitation.Meta?[McpKeys.Permission] is not null)
-                    return message;
-
-                _questions.Question = new CapturedQuestion(key, elicitation, required.RequestState);
-                return new JsonRpcError
-                {
-                    Id = response.Id,
-                    Error = new JsonRpcErrorDetail { Code = (int)McpErrorCode.InternalError, Message = QuestionCatch.Marker },
-                    Context = response.Context,
-                };
-            }
-
-            return message;
+                Id = response.Id,
+                Error = new JsonRpcErrorDetail { Code = (int)McpErrorCode.InternalError, Message = Marker },
+                Context = response.Context,
+            };
         }
     }
 }

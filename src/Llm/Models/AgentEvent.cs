@@ -104,7 +104,6 @@ public sealed record AgentEvent(
     long TurnId = 0,
     bool ToolIsError = false,
     long ToolDurationMs = 0,
-    bool ToolRefused = false,
     PendingConfirmation? ToolPending = null,
     string? ToolTitle = null,
     string? ToolKind = null,
@@ -129,17 +128,16 @@ public sealed record AgentEvent(
             ToolTitle: title, ToolKind: kind);
     // `data` is the dispatcher's optional surface-facing card (ToolOutput.Data), raw JSON carried untouched.
     // `isError` marks a call that failed or was not run (ToolOutput.IsError). `durationMs` is how long the
-    // dispatch took; 0 for a call that was refused without running. `refused` marks a call the turn's gate
-    // turned away: the model reads the refusal as the result, and it is not an error of the tool. `pending`
+    // dispatch took; 0 for a call that was refused without running. `pending`
     // is the change the call made that the person may undo (ToolOutput.Pending). `outcome` is the
     // line a surface shows beside the call (ToolOutput.Outcome). `arguments` are the arguments the call was
     // made with.
     public static AgentEvent ToolResult(
         Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false,
-        long durationMs = 0, bool refused = false, PendingConfirmation? pending = null, string? outcome = null,
+        long durationMs = 0, PendingConfirmation? pending = null, string? outcome = null,
         JsonElement? arguments = null, bool allowedHere = false) =>
         new(AgentEventKind.ToolResult, ToolName: tool, ToolArguments: arguments, ToolSummary: summary, ToolCallId: id, ToolData: data,
-            ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused, ToolPending: pending,
+            ToolIsError: isError, ToolDurationMs: durationMs, ToolPending: pending,
             ToolOutcome: outcome, ToolAllowedHere: allowedHere);
 
     /// <summary>

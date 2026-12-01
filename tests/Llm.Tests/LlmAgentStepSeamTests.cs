@@ -85,21 +85,7 @@ public class LlmAgentStepSeamTests
     }
 
     [Fact]
-    public async Task AGateRefusal_IsMarkedRefused_AndIsNotAnError()
-    {
-        var turn = Turn() with { Gate = _ => ToolGate.Refuse("Refused: over the limit.") };
-
-        var events = await DrainAsync(CreateAgent(new Rounds(Call("lookup"), Text("ok"))).RunStreamAsync(turn));
-
-        var result = events.Single(e => e.Kind == AgentEventKind.ToolResult);
-        result.ToolRefused.Should().BeTrue();
-        result.ToolIsError.Should().BeFalse();
-        result.ToolSummary.Should().Be("Refused: over the limit.");
-        await _dispatcher.DidNotReceive().ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task AToolsOwnFailure_IsAnErrorAndNotRefused()
+    public async Task AToolsOwnFailure_IsAnError()
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(ToolOutput.Failure("broke"));
 
@@ -107,7 +93,6 @@ public class LlmAgentStepSeamTests
 
         var result = events.Single(e => e.Kind == AgentEventKind.ToolResult);
         result.ToolIsError.Should().BeTrue();
-        result.ToolRefused.Should().BeFalse();
     }
 
     [Fact]

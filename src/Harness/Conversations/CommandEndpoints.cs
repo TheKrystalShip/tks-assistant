@@ -110,10 +110,7 @@ internal static class CommandEndpoints
 
                 var key = ConversationKeys.Of(subject, id);
                 if (await store.CreateConversationAsync(plugin, key, http.RequestAborted))
-                {
-                    await harness.PlaceAsync(plugin, key, http.RequestAborted);
                     events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
-                }
 
                 var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
                     .FirstOrDefault(r => r.ConversationId == key);
@@ -122,7 +119,7 @@ internal static class CommandEndpoints
                     Command = command.Name,
                     Message = "Started a fresh conversation.",
                     ConversationId = id,
-                    Conversation = row is null ? null : ConversationShapes.InfoOf(row, subject, backend.Value.Think, harness.Home),
+                    Conversation = row is null ? null : ConversationShapes.InfoOf(row, subject, backend.Value.Think),
                 });
             }
 
@@ -130,9 +127,8 @@ internal static class CommandEndpoints
             {
                 if (string.IsNullOrEmpty(conversationId))
                     return Bad("/compact needs the id of the conversation.");
-                if (string.IsNullOrWhiteSpace(request.ProfileHash))
-                    return Bad("/compact needs the profile hash the conversation runs under.");
-                if (registry.Find(plugin, request.ProfileHash) is not { } profile)
+                if ((string.IsNullOrWhiteSpace(request.ProfileHash) ? registry.Current(plugin) : registry.Find(plugin, request.ProfileHash))
+                    is not { } profile)
                     return HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
 
                 var result = await compactor.CompactAsync(

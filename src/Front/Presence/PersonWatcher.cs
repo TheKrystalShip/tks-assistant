@@ -179,7 +179,7 @@ internal sealed class PersonWatcher(
         {
             try
             {
-                await using var stream = await harness.FollowPersonAsync(agent, subject, after, ct);
+                await using var stream = await harness.FollowPersonAsync(agent, subject, after, watch: true, ct);
                 delay = TimeSpan.FromSeconds(1);
                 await foreach (var frame in stream.ReadAsync(ct))
                 {

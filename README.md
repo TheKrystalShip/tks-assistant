@@ -93,9 +93,7 @@ owns that loop and nothing about what the tools do:
   as the call's card, and the conversation's list is the one its newest successful call sent. When a summary
   has folded that call, the unfinished items are shown beside the next message under Hermes's header.
 - **Stop gates, Hermes's.** When the model stops calling tools, a todo list with items unfinished sends it back
-  (`LlmAgentOptions.TodoStopNote`, at most `TodoStopNudges` times), then the host's verification hook
-  (`AgentTurn.Verify`, Hermes's `pre_verify`, asked when the turn changed something, at most
-  `VerifyStopNudges` times), then the reply review. A gate that fires keeps the reply the model stopped on as
+  (`LlmAgentOptions.TodoStopNote`, at most `TodoStopNudges` times), then the reply review. A gate that fires keeps the reply the model stopped on as
   the start of the turn's reply, a paragraph before what the model writes next, and as the whole reply should
   the turn reach its step limit.
 - **Three backends behind `ILlmClient`.** `Llm:Provider` picks llama.cpp's `llama-server`, Ollama, or

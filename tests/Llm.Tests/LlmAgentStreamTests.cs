@@ -41,7 +41,6 @@ public class LlmAgentStreamTests
         UserPrompt = "do the thing",
         SystemPrompt = "system",
         Tools = TestTools.Permissive,
-        Gate = null,
     };
 
     private static LlmStreamChunk Content(string delta) => new(delta, null, false);

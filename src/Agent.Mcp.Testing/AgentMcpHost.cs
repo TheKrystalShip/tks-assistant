@@ -15,6 +15,9 @@ namespace TheKrystalShip.Agent.Mcp.Testing;
 public sealed class AgentMcpHost<TEntryPoint> : IDisposable
     where TEntryPoint : class
 {
+    /// <summary>The section the session options bind from unless the product names another.</summary>
+    public const string DefaultSessionsSection = "Sessions";
+
     private const string StateKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
     private readonly WebApplicationFactory<TEntryPoint> _factory;
@@ -25,17 +28,19 @@ public sealed class AgentMcpHost<TEntryPoint> : IDisposable
     /// <param name="subject">The person the calls run as.</param>
     /// <param name="actions">The actions the person's token lists.</param>
     /// <param name="configureServices">Adds to the server's services before it starts.</param>
+    /// <param name="sessionsSection">The configuration section the product's session options (<c>Issuer</c>, <c>Audience</c>) bind from.</param>
     public AgentMcpHost(
-        string audience, string subject, IReadOnlyList<string> actions, Action<IServiceCollection>? configureServices = null)
+        string audience, string subject, IReadOnlyList<string> actions, Action<IServiceCollection>? configureServices = null,
+        string sessionsSection = DefaultSessionsSection)
     {
         _subject = subject;
         _actions = actions;
         Issuer = new TestIssuer(audience);
         _factory = new WebApplicationFactory<TEntryPoint>().WithWebHostBuilder(host =>
         {
-            host.UseSetting("Sessions:Issuer", Issuer.Issuer);
-            host.UseSetting("Sessions:Audience", audience);
-            host.UseSetting("AgentMcp:StateKey", StateKey);
+            host.UseSetting(sessionsSection + ":Issuer", Issuer.Issuer);
+            host.UseSetting(sessionsSection + ":Audience", audience);
+            host.UseSetting(AgentMcpOptions.Section + ":StateKey", StateKey);
             host.ConfigureTestServices(services =>
             {
                 Issuer.UseTestIssuer(services);

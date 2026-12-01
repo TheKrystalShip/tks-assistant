@@ -28,7 +28,8 @@ public sealed class SampleConformance : AgentMcpConformance<Program>
     protected override AskCase Ask => new(
         "delete_recipe",
         ToolArguments.Of(("id", "pancakes")),
-        services => services.GetRequiredService<SampleWorld>().Find("pancakes") is null);
+        services => services.GetRequiredService<SampleWorld>().Find("pancakes") is null,
+        services => services.GetRequiredService<SampleWorld>().Rename("pancakes", "Crepes"));
 
     protected override QuestionCase Question => new(
         "pick_cuisine",

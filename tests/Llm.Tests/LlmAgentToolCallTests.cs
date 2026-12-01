@@ -220,24 +220,6 @@ public class LlmAgentToolCallTests
     }
 
     [Fact]
-    public async Task ARefusedCall_NeverReachesTheGate()
-    {
-        var client = new ScriptedClient(CallRound("nope", "{}"), TextRound("ok"));
-        var gated = 0;
-
-        await DrainAsync(CreateAgent(client).RunStreamAsync(Turn() with
-        {
-            Gate = _ =>
-            {
-                gated++;
-                return ToolGate.Allow;
-            },
-        }));
-
-        gated.Should().Be(0);
-    }
-
-    [Fact]
     public async Task ARefusalIsAResultOnTheBufferedPathToo_NotAFailure()
     {
         var client = new ScriptedClient(CallRound("nope", "{}"), TextRound("fine"));
@@ -467,19 +449,6 @@ public class LlmAgentToolCallTests
 
         events.Single(e => e.Kind == AgentEventKind.ToolResult).ToolIsError.Should().BeFalse();
         _store.Turns.Single().Tools.Single().IsError.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task AGateRefusal_IsNotMarkedAsAnError()
-    {
-        var client = new ScriptedClient(CallRound("list_servers", "{}"), TextRound("ok"));
-
-        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn() with { Gate = _ => ToolGate.Refuse("not today") }));
-
-        var result = events.Single(e => e.Kind == AgentEventKind.ToolResult);
-        result.ToolSummary.Should().Be("not today");
-        result.ToolIsError.Should().BeFalse();
     }
 
     [Fact]

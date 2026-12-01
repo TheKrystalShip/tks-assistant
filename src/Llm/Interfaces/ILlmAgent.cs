@@ -4,7 +4,7 @@ namespace TheKrystalShip.Llm.Interfaces;
 
 /// <summary>
 /// Runs a full agent turn: prepends the host-built system prompt, drives the
-/// model↔tool loop (honoring the per-call gate), persists the conversation, and
+/// model↔tool loop, persists the conversation, and
 /// returns the final reply text plus the producing call's token usage. Stateful
 /// only through the conversation store; safe to share as a singleton.
 /// </summary>

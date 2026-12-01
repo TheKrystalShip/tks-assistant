@@ -22,7 +22,7 @@ internal sealed record ScheduleScope(
 /// <summary>
 /// The conversations' schedules (decision 0138, after OpenCode's): made, listed and removed by the model for its own
 /// conversation and by the person for any of theirs, and fired by <see cref="ScheduleClock"/>. A schedule is an entry of
-/// its conversation; only the conversation's home fires it. A fire puts a wake in the conversation's inbox, which the
+/// its conversation. A fire puts a wake in the conversation's inbox, which the
 /// plugin starts as an unattended turn, after a check the schedule names when it names one.
 /// </summary>
 public sealed class ScheduleBook
@@ -42,13 +42,12 @@ public sealed class ScheduleBook
     private readonly TurnManager _turns;
     private readonly ProfileRegistry _registry;
     private readonly TimeProvider _clock;
-    private readonly HarnessOptions _options;
     private readonly ILogger<ScheduleBook> _logger;
     private readonly HashSet<string> _checked = [];
 
     internal ScheduleBook(
         IConversationStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
-        IOptions<HarnessOptions> options, ILogger<ScheduleBook> logger, IAgentGrants? grants = null)
+        ILogger<ScheduleBook> logger, IAgentGrants? grants = null)
     {
         _grants = grants;
         _store = store;
@@ -56,7 +55,6 @@ public sealed class ScheduleBook
         _turns = turns;
         _registry = registry;
         _clock = clock;
-        _options = options.Value;
         _logger = logger;
         turns.Schedules = this;
     }
@@ -65,8 +63,6 @@ public sealed class ScheduleBook
     private readonly IAgentGrants? _grants;
 
     internal event Action? Changed;
-
-    private string Home => string.IsNullOrWhiteSpace(_options.Home) ? HarnessOptions.DefaultHome : _options.Home;
 
     // ---- the model's tools --------------------------------------------------------------------
 
@@ -367,9 +363,6 @@ public sealed class ScheduleBook
     private async Task FireAsync(ScheduleState state, DateTimeOffset due, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var spec = state.Spec;
-        var home = await _store.GetHomeAsync(state.Plugin, state.ConversationKey, cancellationToken);
-        if (home is not null && home != Home)
-            return;
         // A plugin with no profile here has nothing to start the wake with; it fires once the plugin registers.
         if (_registry.Current(state.Plugin) is not { } registered)
             return;
