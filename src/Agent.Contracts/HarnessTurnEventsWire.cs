@@ -79,6 +79,18 @@ public sealed record TurnEndedEvent : HarnessFrame
 
     /// <summary>One of <see cref="TurnEndOutcomes"/>.</summary>
     public string Outcome { get; set; } = "";
+
+    /// <summary>
+    /// True on a turn nobody started whose whole reply was <c>[SILENT]</c>: it has nothing to tell the person, so nothing
+    /// notifies them of it. Absent otherwise.
+    /// </summary>
+    public bool? Silent { get; set; }
+
+    /// <summary>
+    /// When a notification of this turn's end may be sent: the end of the person's quiet hours, on a turn nobody started that
+    /// ended inside them. Absent when it may be sent now.
+    /// </summary>
+    public DateTimeOffset? NotifyAfter { get; set; }
 }
 
 /// <summary>A turn of a person that has not ended.</summary>
@@ -198,6 +210,9 @@ public static class InputSources
 {
     /// <summary>A schedule of the conversation woke it.</summary>
     public const string Schedule = "schedule";
+
+    /// <summary>An occurrence of an event the person subscribed to woke it, or opened it.</summary>
+    public const string Event = "event";
 }
 
 /// <summary>A call of one of the profile's read tools a plugin makes before it starts a wake's turn.</summary>

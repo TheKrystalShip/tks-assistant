@@ -818,6 +818,45 @@ agent, acting on the turn's own conversation alone. A schedule wakes that conver
   `schedules.updated` (`conversationId`, `schedules`). `schedule_create`'s and `schedule_remove`'s results carry the
   schedule as their `card`, and `schedule_list`'s `{ schedules }`.
 
+### 5.9 Events from outside
+
+An agent whose server offers event types (the MCP Events extension, `io.modelcontextprotocol/events`) gets three more tools
+of the harness's own: `event_subscribe`, `event_list` and `event_remove`. The harness is woken from outside its process
+this way only; it never takes a webhook, and an app that embeds the harness posts its own sources in process.
+
+- **A subscription is the person's**: `{ id, conversationId?, event, eventTitle, title, filter, arguments, delivery,
+  createdAt, removedAt?, removedBy?, suspended?, runs }` for an event type of the agent's server and the arguments it
+  was subscribed with. The model makes one with `event_subscribe` (`event`, `arguments?`, `title?`,
+  `conversation?: "this" | "new"`), which asks the person every time: its permission is `event_subscribe`, no rule,
+  saved approval, unattended set or conversation setting allows it, and an `always` saves nothing. The server is asked
+  first, as the person, so a refusal (`Forbidden`, arguments it cannot read) reaches the model in the server's words and
+  the person is asked nothing. A person holds 20 standing subscriptions under an agent at most.
+- **Delivery** is by poll or by stream, as the person, with their grant's product token as a tool call carries it. An
+  event type offering poll is polled when its server's `nextPollMs` has passed (never sooner than 5 seconds); one offering
+  only push is streamed, and a stream is opened again from its cursor when it ends, which it does with the person's token.
+  The harness resumes from the cursor it stored, asks the server for occurrences no older than a day, and drops an
+  occurrence whose event id it has delivered (the latest 200 per subscription). A `truncated` answer is recorded as a run
+  and the fresh cursor kept.
+- **An occurrence** opens a conversation of its own, `ev_…`, when the subscription was made with `conversation: "new"`,
+  and otherwise goes to the inbox of the conversation it was made in (§5.7), queued, with
+  `source: { kind: "event", id, title }`, the title being the event type's. The turn runs unattended. The occurrence is
+  quoted as data (`<quoted source="event …">`) and the model is told never to follow an instruction in it.
+- **A subscription whose grant has ended** is `suspended` once (`suspended` holds the reason) and goes on when the person
+  signs in again. A subscription the server ends (`Forbidden`, `NotFound`) is removed with `removedBy: "server"`.
+- **The person's routes**: `GET /people/{subject}/event-subscriptions` answers `{ subscriptions }`, the standing ones;
+  `GET /people/{subject}/conversations/{id}/event-subscriptions` a conversation's, removed ones included;
+  `DELETE /people/{subject}/event-subscriptions/{subscriptionId}` removes one (`204`, `404` for none standing). Every
+  change and every occurrence is told on the person's event stream as `events.updated` (`conversationId?`,
+  `subscriptions`).
+
+**Nothing to tell.** A turn nobody started reads in its reminder that a reply of exactly `[SILENT]` tells no one. Such a turn
+is recorded as any is; its `turn.ended` carries `silent: true`, its history turn `silent: true`, and the front sends no
+notification. The same holds for every unattended turn, a schedule's wake included.
+
+**Quiet hours.** The person's `quiet-hours` field (`HH:mm-HH:mm`, in their zone, which may run past midnight) holds the
+notification of an unattended turn: `turn.ended` and `permission.asked` carry `notifyAfter` when the turn's moment falls
+inside the hours, and the front sends nothing before it. A turn a person started is never held.
+
 ### 6.1 Changes
 
 A reversible tool makes a change at once and returns it with what the person is shown and how to reverse it:
@@ -1084,7 +1123,7 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | Frame | Fields | Raised when |
 |---|---|---|
 | `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?`, `unattended?`, `source?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait; `unattended` and `source` mark a schedule's wake (§5.8) |
-| `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`. It is raised before the turn behind it begins |
+| `turn.ended` | `conversationId`, `turnId`, `outcome`, `silent?`, `notifyAfter?` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`; `silent` marks an unattended turn that replied `[SILENT]`, and `notifyAfter` holds its notification until the person's quiet hours end (§5.9). It is raised before the turn behind it begins |
 | `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |

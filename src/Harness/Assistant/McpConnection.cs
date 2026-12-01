@@ -82,6 +82,14 @@ internal sealed class AgentLink : IAsyncDisposable
     /// <summary>Whether the connection has closed and a call needs a new one.</summary>
     public bool Closed => Client.Completion.IsCompleted;
 
+    /// <summary>Why the closed connection closed, as the transport reported it.</summary>
+    public async Task<string> ClosedBecauseAsync()
+    {
+        var details = await Client.Completion;
+        return details.Exception?.Message
+            ?? (details is HttpClientCompletionDetails { HttpStatusCode: { } status } ? $"HTTP {(int)status}" : "the transport ended without a reason");
+    }
+
     /// <summary>
     /// Connects, reading the server's <c>server/discover</c> with <paramref name="token"/>, which the connection's own
     /// work then no longer holds on to.
@@ -224,7 +232,9 @@ internal sealed class AgentLink : IAsyncDisposable
 /// The harness's connections to the agents' servers: one for each agent, opened by the first call that needs it and
 /// reopened when it has closed.
 /// </summary>
-internal sealed class AgentLinks(AgentHttp http, AuthClient auth, Microsoft.Extensions.Options.IOptions<AssistantOptions> options) : IAsyncDisposable
+internal sealed class AgentLinks(
+    AgentHttp http, AuthClient auth, Microsoft.Extensions.Options.IOptions<AssistantOptions> options,
+    Microsoft.Extensions.Logging.ILogger<AgentLinks> logger) : IAsyncDisposable
 {
     private readonly Dictionary<string, AgentLink> _links = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _opening = new(1, 1);
@@ -239,7 +249,12 @@ internal sealed class AgentLinks(AgentHttp http, AuthClient auth, Microsoft.Exte
                 return open;
 
             if (open is not null)
+            {
+                // A link is replaced only for a reason it can state: the server ended the session or the transport failed.
+                logger.LogWarning("The connection to {Agent} had closed ({Reason}); opening another", agent, await open.ClosedBecauseAsync());
                 await open.DisposeAsync();
+            }
+
             var configured = options.Value.Agents[agent];
             var token = await auth.ClientTokenAsync(configured.Audience, cancellationToken);
             return _links[agent] = await AgentLink.ConnectAsync(http, configured, token.Token, cancellationToken);

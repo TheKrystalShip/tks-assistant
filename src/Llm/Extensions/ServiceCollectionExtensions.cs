@@ -106,6 +106,8 @@ public static class ServiceCollectionExtensions
         // The person's profile and situations: keyed to the person as memory is, in the same file.
         services.AddSingleton<IPersonStore, SqlitePersonStore>();
         services.AddSingleton<IApprovalStore, SqliteApprovalStore>();
+        // The person's event subscriptions to the agents' servers, in the same file.
+        services.AddSingleton<IEventStore, SqliteEventStore>();
 
         // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt
         // sizes, and the fitter that keeps a request inside its slot's window.

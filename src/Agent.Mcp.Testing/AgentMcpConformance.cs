@@ -44,6 +44,12 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
     /// <summary>A reversible call.</summary>
     protected abstract ChangeCase Change { get; }
 
+    /// <summary>
+    /// An event type the server offers, polled and streamed by the events cases; null when the server offers none, which
+    /// leaves those cases out.
+    /// </summary>
+    protected virtual EventCase? Events => null;
+
     /// <summary>The person the calls run as.</summary>
     protected virtual string Subject => "person-1";
 
@@ -390,6 +396,164 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         Assert.NotEqual(true, undone.IsError);
         Assert.False(Change.Changed(Services), "The undo reverses the change.");
     }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Events: what the server offers is listed with the definition, and a person polls and streams it.
+
+    [Fact]
+    public async Task Event_types_are_listed_with_their_schemas_and_the_extension_is_advertised()
+    {
+        if (Events is not { } events)
+            return;
+
+        await using var assistant = await Host.ConnectAssistantAsync();
+        var discovered = await assistant.DiscoverAsync();
+        Assert.True(
+            discovered.Capabilities.Extensions?.ContainsKey(EventProtocol.Extension) == true,
+            "A server that offers events advertises the extension in server/discover.");
+
+        var listed = (await assistant.ListEventsAsync()).Events.SingleOrDefault(e => e.Name == events.Name);
+        Assert.NotNull(listed);
+        Assert.False(string.IsNullOrWhiteSpace(listed!.Description));
+        Assert.NotEmpty(listed.Delivery);
+        Assert.All(listed.Delivery, mode => Assert.Contains(mode, new[] { EventProtocol.PollMode, EventProtocol.PushMode }));
+        Assert.Equal(JsonValueKind.Object, listed.InputSchema.ValueKind);
+        Assert.Equal(JsonValueKind.Object, listed.PayloadSchema.ValueKind);
+        Assert.False(string.IsNullOrWhiteSpace(listed.Meta?[McpKeys.Event]?["title"]?.GetValue<string>()), "An event type carries the title a wake is shown under.");
+    }
+
+    [Fact]
+    public async Task A_poll_starts_from_now_delivers_what_follows_once_and_resumes_after_its_cursor()
+    {
+        if (Events is not { } events || !PollsOrSkip(events))
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var start = await person.PollEventAsync(events.Name, events.Arguments, cursor: null);
+        Assert.Empty(start.Events);
+        Assert.False(string.IsNullOrEmpty(start.Cursor));
+        Assert.False(start.Truncated);
+
+        events.Publish(Services);
+        var first = await person.PollEventAsync(events.Name, events.Arguments, start.Cursor);
+        var occurrence = Assert.Single(first.Events);
+        Assert.Equal(events.Name, occurrence.Name);
+        Assert.False(string.IsNullOrEmpty(occurrence.EventId));
+        Assert.Equal(JsonValueKind.Object, occurrence.Data.ValueKind);
+        Assert.False(first.HasMore);
+        Assert.True(first.NextPollMs > 0);
+
+        var quiet = await person.PollEventAsync(events.Name, events.Arguments, first.Cursor);
+        Assert.Empty(quiet.Events);
+
+        // The same cursor again names the same position: the occurrence has the same id, so a client drops it by id.
+        var again = await person.PollEventAsync(events.Name, events.Arguments, start.Cursor);
+        Assert.Equal(occurrence.EventId, Assert.Single(again.Events).EventId);
+    }
+
+    [Fact]
+    public async Task A_poll_that_reaches_its_limit_says_more_waits_and_the_next_poll_has_it()
+    {
+        if (Events is not { } events || !PollsOrSkip(events))
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var start = await person.PollEventAsync(events.Name, events.Arguments, cursor: null);
+        events.Publish(Services);
+        events.Publish(Services);
+
+        var one = await person.PollEventAsync(events.Name, events.Arguments, start.Cursor, maxEvents: 1);
+        Assert.Single(one.Events);
+        Assert.True(one.HasMore);
+
+        var rest = await person.PollEventAsync(events.Name, events.Arguments, one.Cursor, maxEvents: 1);
+        Assert.Single(rest.Events);
+        Assert.NotEqual(one.Events[0].EventId, rest.Events[0].EventId);
+        Assert.False(rest.HasMore);
+    }
+
+    [Fact]
+    public async Task A_cursor_the_server_did_not_give_is_answered_truncated_with_a_cursor_to_go_on_from()
+    {
+        if (Events is not { } events || !PollsOrSkip(events))
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var poll = await person.PollEventAsync(events.Name, events.Arguments, cursor: "from-another-life.7");
+
+        Assert.True(poll.Truncated);
+        Assert.False(string.IsNullOrEmpty(poll.Cursor));
+        Assert.False((await person.PollEventAsync(events.Name, events.Arguments, poll.Cursor)).Truncated);
+    }
+
+    [Fact]
+    public async Task Only_a_person_who_may_subscribe_polls_and_an_unknown_event_type_is_not_found()
+    {
+        if (Events is not { } events || !PollsOrSkip(events))
+            return;
+
+        await using var assistant = await Host.ConnectAssistantAsync();
+        var withAssistant = await Assert.ThrowsAsync<McpProtocolException>(() => assistant.PollEventAsync(events.Name, events.Arguments));
+        Assert.NotEqual(EventProtocol.NotFound, (int)withAssistant.ErrorCode);
+
+        await using var person = await Host.ConnectPersonAsync();
+        var unknown = await Assert.ThrowsAsync<McpProtocolException>(() => person.PollEventAsync("no.such.event"));
+        Assert.Equal(EventProtocol.NotFound, (int)unknown.ErrorCode);
+
+        if (events.OutsiderActions is { } actions)
+        {
+            await using var outsider = await HarnessClient.ConnectAsync(Http(), Host.PersonToken("outsider", actions));
+            var refused = await Assert.ThrowsAsync<McpProtocolException>(() => outsider.PollEventAsync(events.Name, events.Arguments));
+            Assert.Equal(EventProtocol.Forbidden, (int)refused.ErrorCode);
+        }
+    }
+
+    [Fact]
+    public async Task A_stream_confirms_delivers_each_occurrence_with_its_cursor_and_ends_with_the_persons_token()
+    {
+        if (Events is not { } events || !StreamsOrSkip(events))
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var stream = person.StreamEvents(events.Name, events.Arguments, heartbeatMs: 5_000);
+
+        var waiting = stream.NextAsync<EventActive>();
+        if (await Task.WhenAny(waiting, stream.Completion).WaitAsync(Guard) == stream.Completion)
+            await stream.Completion;
+        var active = await waiting;
+        Assert.False(string.IsNullOrEmpty(active.Cursor));
+        Assert.Equal(5_000, active.HeartbeatMs);
+
+        events.Publish(Services);
+        var delivered = await stream.NextAsync<EventOccurrence>().WaitAsync(Guard);
+        Assert.Equal(events.Name, delivered.Name);
+        Assert.False(string.IsNullOrEmpty(delivered.EventId));
+        Assert.False(string.IsNullOrEmpty(delivered.Cursor));
+
+        // A quiet stretch is a heartbeat carrying the position checked up to.
+        // The server arms its heartbeat after it has sent the occurrence, so the clock moves on until the beat arrives.
+        var beating = stream.NextAsync<EventHeartbeat>();
+        using var giveUp = new CancellationTokenSource(Guard);
+        while (!beating.IsCompleted)
+        {
+            giveUp.Token.ThrowIfCancellationRequested();
+            Time.Advance(TimeSpan.FromSeconds(5));
+            await Task.Yield();
+        }
+
+        var beat = await beating;
+        Assert.False(string.IsNullOrEmpty(beat.Cursor));
+
+        // The stream lasts as long as the token that opened it; the client reconnects with a new one and its cursor.
+        Time.SetUtcNow(DateTimeOffset.UtcNow.AddHours(1));
+        await stream.Completion.WaitAsync(Guard);
+    }
+
+    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
+
+    private static bool PollsOrSkip(EventCase events) => events.Delivery.HasFlag(EventDelivery.Poll);
+
+    private static bool StreamsOrSkip(EventCase events) => events.Delivery.HasFlag(EventDelivery.Push);
 
     // ---------------------------------------------------------------------------------------------------------
 

@@ -1,3 +1,4 @@
+using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -45,6 +46,7 @@ public sealed class LocalHarness
     private readonly ProfileWarmer _warmer;
     private readonly TurnManager _turns;
     private readonly ScheduleBook _schedules;
+    private readonly EventBook _eventBook;
     private readonly IAttachmentStore _attachments;
     private readonly IConversationStore _conversations;
     private readonly ILlmImageInput _images;
@@ -67,11 +69,12 @@ public sealed class LocalHarness
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, ILogger<LocalHarness> logger,
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, ILogger<LocalHarness> logger,
         IAgentTools? agents = null)
     {
         _agents = agents;
         _schedules = schedules;
+        _eventBook = eventBook;
         _personStore = personStore;
         _person = person;
         _personLimits = personLimits.Value;
@@ -812,6 +815,23 @@ public sealed class LocalHarness
     public async Task<HarnessError?> RemoveScheduleAsync(
         string plugin, string subject, string conversationId, string scheduleId, CancellationToken cancellationToken) =>
         await _schedules.RemoveAsync(plugin, subject, conversationId, scheduleId, "person", cancellationToken) is null
+            ? Error(HarnessErrors.NotFound)
+            : null;
+
+    // ---- event subscriptions ------------------------------------------------------------------
+
+    /// <summary>A person's conversation's event subscriptions, removed ones included, in the order they were made.</summary>
+    public async Task<EventSubscriptionList> ConversationEventsAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        new() { Subscriptions = await _eventBook.OfAsync(plugin, subject, conversationId, cancellationToken) };
+
+    /// <summary>Every event subscription of the person under the plugin that still stands, in the order they were made.</summary>
+    public async Task<EventSubscriptionList> EventsAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        new() { Subscriptions = await _eventBook.StandingAsync(plugin, subject, cancellationToken) };
+
+    /// <summary>The person removes one of their event subscriptions; <c>404</c> when they hold no standing one of that id.</summary>
+    public async Task<HarnessError?> RemoveEventAsync(string plugin, string subject, string subscriptionId, CancellationToken cancellationToken) =>
+        await _eventBook.RemoveAsync(plugin, subject, subscriptionId, "person", cancellationToken) is null
             ? Error(HarnessErrors.NotFound)
             : null;
 

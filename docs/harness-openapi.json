@@ -78,6 +78,9 @@
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
                     },
                     {
+                      "$ref": "#/components/schemas/EventsUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -250,6 +253,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventsUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/HeartbeatFrame"
@@ -969,6 +975,9 @@
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
                     },
                     {
+                      "$ref": "#/components/schemas/EventsUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -1257,6 +1266,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventsUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/HeartbeatFrame"
@@ -3183,6 +3195,115 @@
         }
       }
     },
+    "/people/{subject}/event-subscriptions": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "eventSubscriptions",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSubscriptionList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{conversationId}/event-subscriptions": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "conversationEventSubscriptions",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSubscriptionList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/event-subscriptions/{subscriptionId}": {
+      "delete": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "removeEventSubscription",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/permissions/{id}": {
       "delete": {
         "tags": [
@@ -4434,6 +4555,215 @@
         },
         "description": "\u0060conversation.updated\u0060 \u2014 the conversation\u0027s log grew or changed. A reader re-reads the conversation, or the list, to see how; the event carries no content."
       },
+      "EventRunInfo": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eventId": {
+            "type": "string",
+            "description": "The occurrence\u0027s id at the server; absent on a gap.",
+            "nullable": true
+          },
+          "outcome": {
+            "type": "string",
+            "description": "\u0060woke\u0060 (its conversation\u0027s inbox took it), \u0060opened\u0060 (a conversation of its own was opened for it), \u0060truncated\u0060 (the server skipped events before it started delivering again), or \u0060failed\u0060."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What a person reads of it.",
+            "nullable": true
+          }
+        },
+        "description": "What came of one occurrence, or of a gap in what the server held."
+      },
+      "EventSubscriptionInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation an occurrence wakes; absent when each occurrence opens a conversation of its own.",
+            "nullable": true
+          },
+          "event": {
+            "type": "string",
+            "description": "The event type\u0027s name at the agent\u0027s server: \u0060instance.stopped\u0060."
+          },
+          "eventTitle": {
+            "type": "string",
+            "description": "The event type\u0027s title, which an occurrence\u0027s wake is shown under: \u0060Instance stopped\u0060."
+          },
+          "title": {
+            "type": "string",
+            "description": "A short name the person reads: \u0060Terraria stops\u0060."
+          },
+          "filter": {
+            "type": "string",
+            "description": "What the person asked to hear about, in words: the subscription\u0027s arguments."
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "delivery": {
+            "type": "string",
+            "description": "\u0060poll\u0060 or \u0060push\u0060."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "removedAt": {
+            "type": "string",
+            "description": "When it was removed; absent while it stands.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "removedBy": {
+            "type": "string",
+            "description": "\u0060person\u0060, \u0060assistant\u0060 or \u0060server\u0060 (the agent\u0027s server ended it); absent while it stands.",
+            "nullable": true
+          },
+          "suspended": {
+            "type": "string",
+            "description": "Why nothing is delivered now: the person\u0027s grant has ended and the subscription goes on when they sign in again. Absent while it delivers.",
+            "nullable": true
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventRunInfo"
+            },
+            "description": "What came of the latest occurrences, oldest first; at most twenty."
+          }
+        },
+        "description": "A subscription to an agent\u0027s event type, as a surface shows it."
+      },
+      "EventSubscriptionList": {
+        "type": "object",
+        "properties": {
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventSubscriptionInfo"
+            }
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/event-subscriptions\u0060 and \u0060GET /people/{subject}/conversations/{id}/event-subscriptions\u0060."
+      },
+      "EventsUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "events.updated"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation the subscription belongs to; absent for one with no conversation of its own.",
+            "nullable": true
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "conversationId": {
+                  "type": "string",
+                  "description": "The conversation an occurrence wakes; absent when each occurrence opens a conversation of its own.",
+                  "nullable": true
+                },
+                "event": {
+                  "type": "string",
+                  "description": "The event type\u0027s name at the agent\u0027s server: \u0060instance.stopped\u0060."
+                },
+                "eventTitle": {
+                  "type": "string",
+                  "description": "The event type\u0027s title, which an occurrence\u0027s wake is shown under: \u0060Instance stopped\u0060."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "A short name the person reads: \u0060Terraria stops\u0060."
+                },
+                "filter": {
+                  "type": "string",
+                  "description": "What the person asked to hear about, in words: the subscription\u0027s arguments."
+                },
+                "arguments": {},
+                "delivery": {
+                  "type": "string",
+                  "description": "\u0060poll\u0060 or \u0060push\u0060."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "removedAt": {
+                  "type": "string",
+                  "description": "When it was removed; absent while it stands.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "removedBy": {
+                  "type": "string",
+                  "description": "\u0060person\u0060, \u0060assistant\u0060 or \u0060server\u0060 (the agent\u0027s server ended it); absent while it stands.",
+                  "nullable": true
+                },
+                "suspended": {
+                  "type": "string",
+                  "description": "Why nothing is delivered now: the person\u0027s grant has ended and the subscription goes on when they sign in again. Absent while it delivers.",
+                  "nullable": true
+                },
+                "runs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "eventId": {
+                        "type": "string",
+                        "description": "The occurrence\u0027s id at the server; absent on a gap.",
+                        "nullable": true
+                      },
+                      "outcome": {
+                        "type": "string",
+                        "description": "\u0060woke\u0060 (its conversation\u0027s inbox took it), \u0060opened\u0060 (a conversation of its own was opened for it), \u0060truncated\u0060 (the server skipped events before it started delivering again), or \u0060failed\u0060."
+                      },
+                      "detail": {
+                        "type": "string",
+                        "description": "What a person reads of it.",
+                        "nullable": true
+                      }
+                    },
+                    "description": "What came of one occurrence, or of a gap in what the server held."
+                  },
+                  "description": "What came of the latest occurrences, oldest first; at most twenty."
+                }
+              },
+              "description": "A subscription to an agent\u0027s event type, as a surface shows it."
+            },
+            "description": "The subscriptions of that conversation as they now stand, removed ones included; for one with no conversation, the person\u0027s standing subscriptions of that kind."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060events.updated\u0060 \u2014 on a person\u0027s event stream: a subscription was made, removed, suspended, or an occurrence came."
+      },
       "FeedbackRequest": {
         "type": "object",
         "properties": {
@@ -4881,6 +5211,11 @@
                 "$ref": "#/components/schemas/InputSource"
               }
             ],
+            "nullable": true
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "True on an unattended turn whose whole reply was \u0060[SILENT]\u0060, which a surface folds into one quiet line.",
             "nullable": true
           }
         },
@@ -5800,6 +6135,12 @@
           "turnId": {
             "type": "string",
             "description": "The turn the ask waits in; on a person\u0027s event stream only.",
+            "nullable": true
+          },
+          "notifyAfter": {
+            "type": "string",
+            "description": "When a notification of the ask may be sent: the end of the person\u0027s quiet hours, for an ask of a turn nobody started that came inside them. Absent when it may be sent now.",
+            "format": "date-time",
             "nullable": true
           },
           "seq": {
@@ -7807,6 +8148,17 @@
           "outcome": {
             "type": "string",
             "description": "One of TurnEndOutcomes."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "True on a turn nobody started whose whole reply was \u0060[SILENT]\u0060: it has nothing to tell the person, so nothing notifies them of it. Absent otherwise.",
+            "nullable": true
+          },
+          "notifyAfter": {
+            "type": "string",
+            "description": "When a notification of this turn\u0027s end may be sent: the end of the person\u0027s quiet hours, on a turn nobody started that ended inside them. Absent when it may be sent now.",
+            "format": "date-time",
+            "nullable": true
           },
           "seq": {
             "type": "integer",

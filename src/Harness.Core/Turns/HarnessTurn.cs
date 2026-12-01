@@ -271,6 +271,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>What started the turn when it was not the person: a schedule's wake. Null on a person's message.</summary>
     public InputSource? Source { get; init; }
 
+    /// <summary>The reply the turn ended with; null while it runs or when it ended without one.</summary>
+    public string? FinalText { get; private set; }
+
     // ---- the log ------------------------------------------------------------------------------
 
     /// <summary>
@@ -295,6 +298,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                     : frame is TurnErrorFrame { Code: "interrupted" } ? TurnEndOutcomes.Interrupted
                     : frame is TurnErrorFrame ? TurnEndOutcomes.Error
                     : TurnEndOutcomes.Ok;
+            if (frame is TurnFinalFrame final)
+                FinalText = final.Text;
             frame.Seq = _nextSeq++;
             var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
             var audio = frame is AudioDeltaFrame spoken ? spoken.Data.Length : 0;
@@ -538,9 +543,13 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             if (request.Title.Length == 0)
                 request.Title = call.Tool;
 
+            // An ask no rule may allow goes to the person every time, whatever the rules, approvals and conversation settings say.
+            var always = Events.EventTools.AlwaysAsks(request.Permission);
+            if (always)
+                request.Always = [];
             var verdict = Evaluate(request.Permission, request.Patterns, approvals);
-            effect = verdict.Effect;
-            if (effect == PermissionActions.Ask
+            effect = verdict.Effect == PermissionActions.Allow && always ? PermissionActions.Ask : verdict.Effect;
+            if (effect == PermissionActions.Ask && !always
                 && Evaluate(request.Permission, request.Patterns, approvals, here).Effect == PermissionActions.Allow)
             {
                 effect = PermissionActions.Allow;
@@ -635,6 +644,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         {
             allowed = [.. _asks.Values
                 .Where(a => a.Reply is null
+                            && !Events.EventTools.AlwaysAsks(a.Request.Permission)
                             && Evaluate(a.Request.Permission, a.Request.Patterns, approvals, here).Effect == PermissionActions.Allow)
                 .Select(a => a.Request)];
         }

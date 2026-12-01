@@ -166,5 +166,141 @@ public sealed class HarnessClient : IAsyncDisposable
     public async Task<CallToolResult> CallWithoutProvenanceAsync(string tool, IDictionary<string, JsonElement>? arguments = null) =>
         await _client.CallToolAsync(new CallToolRequestParams { Name = tool, Arguments = arguments });
 
+    // ---- events --------------------------------------------------------------------------------
+
+    /// <summary>The event types the server lists, from <c>events/list</c>.</summary>
+    public async Task<EventsListResult> ListEventsAsync()
+    {
+        var answer = await _client.SendRequestAsync(new JsonRpcRequest { Method = EventProtocol.List, Params = new JsonObject() });
+        return JsonSerializer.Deserialize(answer.Result, AgentMcpJsonContext.Default.EventsListResult)!;
+    }
+
+    /// <summary>One <c>events/poll</c>; a refusal throws the <see cref="McpProtocolException"/> the server answered.</summary>
+    public async Task<EventPollResult> PollEventAsync(
+        string name, IDictionary<string, JsonElement>? arguments = null, string? cursor = null, int? maxEvents = null, long? maxAgeMs = null)
+    {
+        var request = new EventPollRequest
+        {
+            Name = name,
+            Arguments = arguments is null ? null : JsonSerializer.SerializeToElement(arguments, AgentMcpJsonContext.Default.DictionaryStringJsonElement),
+            Cursor = cursor,
+            MaxEvents = maxEvents,
+            MaxAgeMs = maxAgeMs,
+        };
+        var answer = await _client.SendRequestAsync(Routed(EventProtocol.Poll, name, JsonSerializer.SerializeToNode(request, AgentMcpJsonContext.Default.EventPollRequest)));
+        return JsonSerializer.Deserialize(answer.Result, AgentMcpJsonContext.Default.EventPollResult)!;
+    }
+
+    /// <summary>Opens an <c>events/stream</c> and collects what it sends until it ends.</summary>
+    public EventStreamLog StreamEvents(
+        string name, IDictionary<string, JsonElement>? arguments = null, string? cursor = null, long? heartbeatMs = null)
+    {
+        var id = "stream-" + Guid.NewGuid().ToString("N");
+        var log = new EventStreamLog();
+        var registrations = new List<IAsyncDisposable>
+        {
+            _client.RegisterNotificationHandler(EventProtocol.NotifyActive, (n, _) => log.Take(id, n, a => log.Add(a), AgentMcpJsonContext.Default.EventActive)),
+            _client.RegisterNotificationHandler(EventProtocol.NotifyEvent, (n, _) => log.Take(id, n, e => log.Add(e), AgentMcpJsonContext.Default.EventOccurrence)),
+            _client.RegisterNotificationHandler(EventProtocol.NotifyHeartbeat, (n, _) => log.Take(id, n, h => log.Add(h), AgentMcpJsonContext.Default.EventHeartbeat)),
+            _client.RegisterNotificationHandler(EventProtocol.NotifyTerminated, (n, _) => log.Take(id, n, t => log.Add(t), AgentMcpJsonContext.Default.EventTerminated)),
+        };
+        var request = new EventStreamRequest
+        {
+            Name = name,
+            Arguments = arguments is null ? null : JsonSerializer.SerializeToElement(arguments, AgentMcpJsonContext.Default.DictionaryStringJsonElement),
+            Cursor = cursor,
+            HeartbeatMs = heartbeatMs,
+        };
+        var routed = Routed(EventProtocol.Stream, name, JsonSerializer.SerializeToNode(request, AgentMcpJsonContext.Default.EventStreamRequest));
+        routed.Id = new RequestId(id);
+        log.Completion = Task.Run(async () =>
+        {
+            try
+            {
+                await _client.SendRequestAsync(routed);
+            }
+            finally
+            {
+                foreach (var registration in registrations)
+                    await registration.DisposeAsync();
+            }
+        });
+        return log;
+    }
+
+    private static JsonRpcRequest Routed(string method, string name, JsonNode? parameters)
+    {
+#pragma warning disable MCPEXP002 // the routing name is how the SDK sets Mcp-Name
+        return new JsonRpcRequest { Method = method, Params = parameters, Context = new JsonRpcMessageContext { RoutingName = name } };
+#pragma warning restore MCPEXP002
+    }
+
     public ValueTask DisposeAsync() => _client.DisposeAsync();
+}
+
+/// <summary>What an <c>events/stream</c> sent, as it arrives; a test awaits the frames it expects.</summary>
+public sealed class EventStreamLog
+{
+    private readonly Lock _gate = new();
+    private readonly List<object> _frames = [];
+    private readonly List<(Func<object, bool> Wants, TaskCompletionSource<object> Waiter)> _waiting = [];
+
+    /// <summary>Completes when the stream's request answers: it ended, or failed.</summary>
+    public Task Completion { get; internal set; } = Task.CompletedTask;
+
+    /// <summary>The frames received so far, in order.</summary>
+    public IReadOnlyList<object> Frames
+    {
+        get { lock (_gate) return [.. _frames]; }
+    }
+
+    internal ValueTask Take<T>(string id, JsonRpcNotification notification, Action<T> add, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info)
+        where T : class
+    {
+        if (notification.Params?["_meta"]?[EventProtocol.SubscriptionId]?.ToString() == id
+            && notification.Params.Deserialize(info) is { } frame)
+            add(frame);
+        return default;
+    }
+
+    internal void Add(object frame)
+    {
+        lock (_gate)
+        {
+            _frames.Add(frame);
+            foreach (var (wants, waiter) in _waiting.ToList())
+                if (wants(frame) && _waiting.Remove((wants, waiter)))
+                    waiter.TrySetResult(frame);
+        }
+    }
+
+    /// <summary>The next frame of type <typeparamref name="T"/> after those already taken by earlier calls of this method.</summary>
+    public Task<T> NextAsync<T>(CancellationToken cancellationToken = default)
+        where T : class
+    {
+        lock (_gate)
+        {
+            var seen = _taken.GetValueOrDefault(typeof(T));
+            var found = _frames.OfType<T>().Skip(seen).FirstOrDefault();
+            if (found is not null)
+            {
+                _taken[typeof(T)] = seen + 1;
+                return Task.FromResult(found);
+            }
+
+            var waiter = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waiting.Add((f => f is T, waiter));
+            return Await(waiter, cancellationToken);
+        }
+
+        async Task<T> Await(TaskCompletionSource<object> waiter, CancellationToken token)
+        {
+            var frame = (T)await waiter.Task.WaitAsync(token).ConfigureAwait(false);
+            lock (_gate)
+                _taken[typeof(T)] = _frames.OfType<T>().ToList().IndexOf(frame) + 1;
+            return frame;
+        }
+    }
+
+    private readonly Dictionary<Type, int> _taken = [];
 }

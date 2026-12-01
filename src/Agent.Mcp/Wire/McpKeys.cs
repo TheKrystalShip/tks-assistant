@@ -24,6 +24,9 @@ public static class McpKeys
     /// <summary>The permission ask, in the <c>_meta</c> of an elicitation. An elicitation without it is a question.</summary>
     public const string Permission = Prefix + "permission";
 
+    /// <summary>An event type's title, in the <c>_meta</c> of its <c>events/list</c> entry.</summary>
+    public const string Event = Prefix + "event";
+
     /// <summary>The key of an error's <c>data</c> saying the request state is no longer usable.</summary>
     public const string AskExpired = Prefix + "ask-expired";
 

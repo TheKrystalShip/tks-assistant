@@ -1,3 +1,4 @@
+using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,6 +75,15 @@ public static class HarnessCoreServices
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<ScheduleBook>>(),
             sp.GetService<IAgentGrants>()));
+        services.AddSingleton(sp => new EventBook(
+            sp.GetRequiredService<IEventStore>(),
+            sp.GetRequiredService<PersonEvents>(),
+            sp.GetRequiredService<TurnManager>(),
+            sp.GetRequiredService<ProfileRegistry>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<EventBook>>(),
+            sp.GetService<IAgentGrants>(),
+            sp.GetService<IAgentEvents>()));
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),
@@ -93,6 +103,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(),
             sp.GetRequiredService<ScheduleBook>(),
+            sp.GetRequiredService<EventBook>(),
             sp.GetRequiredService<ILogger<LocalHarness>>(),
             sp.GetService<IAgentTools>()));
         return services;

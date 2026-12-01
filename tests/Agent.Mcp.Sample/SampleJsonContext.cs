@@ -18,6 +18,15 @@ public sealed record UndoRenameArgs(string Id, string Title, string? Note);
 
 public sealed record PickCuisineArgs(string? Hint = null);
 
+/// <summary>The arguments of <c>recipe.added</c>: only the recipes of one cuisine, when it is named.</summary>
+public sealed record RecipeAddedArgs(string? Cuisine = null);
+
+public sealed record RecipeAdded(string Id, string Title, string Cuisine);
+
+public sealed record RecipeDeletedArgs();
+
+public sealed record RecipeDeleted(string Id);
+
 /// <summary>The sample's types, with the naming both sides of an MCP call need.</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ListRecipesArgs))]
@@ -27,4 +36,8 @@ public sealed record PickCuisineArgs(string? Hint = null);
 [JsonSerializable(typeof(RenameRecipeArgs))]
 [JsonSerializable(typeof(UndoRenameArgs))]
 [JsonSerializable(typeof(PickCuisineArgs))]
+[JsonSerializable(typeof(RecipeAddedArgs))]
+[JsonSerializable(typeof(RecipeAdded))]
+[JsonSerializable(typeof(RecipeDeletedArgs))]
+[JsonSerializable(typeof(RecipeDeleted))]
 public sealed partial class SampleJsonContext : JsonSerializerContext;

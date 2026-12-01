@@ -13,6 +13,7 @@ using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Permissions;
+using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
@@ -356,6 +357,48 @@ internal sealed class TurnManager : IDisposable
         WorkChanged?.Invoke(plugin);
     }
 
+    /// <summary>
+    /// Puts an occurrence of an event subscription in a conversation's inbox, queued, whether or not a turn runs there: the
+    /// agent's turn runs unattended on it. <paramref name="text"/> is what the model reads, with the occurrence quoted as
+    /// data. The message id names the occurrence, so one is held once.
+    /// </summary>
+    internal void HoldEvent(
+        string plugin, string profileHash, string conversationId, EventSubscriptionRecord subscription, string messageId, string text)
+    {
+        var key = ConversationKeys.Of(subscription.Subject, conversationId);
+        var request = new TurnRequest
+        {
+            MessageId = messageId,
+            ProfileHash = profileHash,
+            ConversationId = conversationId,
+            Person = new TurnPerson { Subject = subscription.Subject, DisplayName = subscription.DisplayName },
+            Prompt = text,
+            TimeZone = subscription.Zone,
+        };
+        lock (_admit)
+        {
+            var (_, added) = _inbox.Add(new InboxRow
+            {
+                Id = "in_" + Guid.NewGuid().ToString("N"),
+                Plugin = plugin,
+                Subject = subscription.Subject,
+                ConversationKey = key,
+                ConversationId = conversationId,
+                MessageId = messageId,
+                Delivery = InputDeliveries.Queue,
+                Text = text,
+                DisplayName = subscription.DisplayName,
+                ProfileHash = profileHash,
+                Attachments = 0,
+                Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
+                CreatedAt = _clock.GetUtcNow(),
+                Source = new InputSource { Kind = InputSources.Event, Id = subscription.Id, Title = subscription.EventTitle },
+            });
+            if (added)
+                InboxChanged(plugin, subscription.Subject, conversationId, key);
+        }
+    }
+
     /// <summary>Whether a wake of the schedule still waits in its conversation's inbox.</summary>
     public bool WakeWaiting(string plugin, string conversationKey, string scheduleId) =>
         _inbox.Of(plugin, conversationKey).Any(r => r.Source is { Kind: InputSources.Schedule } s && s.Id == scheduleId);
@@ -537,6 +580,7 @@ internal sealed class TurnManager : IDisposable
                 ConversationId = turn.Request.ConversationId,
                 TurnId = turn.Id,
                 Request = asked,
+                NotifyAfter = turn.Attended ? null : await QuietUntilAsync(turn),
             });
         return (outcome, decision);
     }
@@ -553,7 +597,7 @@ internal sealed class TurnManager : IDisposable
         if (turn.WaitingAsks().FirstOrDefault(a => a.RequestId == requestId) is not { } waiting)
             return turn.HasAsk(requestId) ? ReplyOutcome.Replied : ReplyOutcome.Unknown;
 
-        if (post.Reply == PermissionReplies.Always)
+        if (post.Reply == PermissionReplies.Always && !EventTools.AlwaysAsks(waiting.Permission))
             foreach (var pattern in waiting.Always)
                 await _approvals.SaveAsync(plugin, subject, waiting.Permission, pattern, waiting.Title, _clock.GetUtcNow(), cancellationToken);
 
@@ -574,6 +618,9 @@ internal sealed class TurnManager : IDisposable
 
     /// <summary>The conversations' schedules, which a turn's schedule tools act on; set by the book itself.</summary>
     internal ScheduleBook? Schedules { get; set; }
+
+    /// <summary>The people's event subscriptions, which a turn's event tools act on; set by the book itself.</summary>
+    internal EventBook? Events { get; set; }
 
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _clock.GetUtcNow();
@@ -651,11 +698,14 @@ internal sealed class TurnManager : IDisposable
                 });
 
             // The end is told before the turn behind this one is let in, so a follower reads them in order.
+            var (silent, notifyAfter) = await ReachOfAsync(turn);
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new TurnEndedEvent
             {
                 ConversationId = turn.Request.ConversationId,
                 TurnId = turn.Id,
                 Outcome = turn.Outcome ?? TurnEndOutcomes.Error,
+                Silent = silent ? true : null,
+                NotifyAfter = notifyAfter,
             });
             if (holdsLane)
                 lane.Gate.Release();
@@ -665,6 +715,36 @@ internal sealed class TurnManager : IDisposable
             WorkChanged?.Invoke(turn.Plugin);
             RetainAudio(turn);
             _ = RetireAsync(turn);
+        }
+    }
+
+    /// <summary>
+    /// Where the line between a run and the person is drawn: whether a turn nobody started says nothing (its whole reply
+    /// is <see cref="SilentReply.Marker"/>), and until when a notification of its end is held (the end of the person's quiet
+    /// hours, when it ended inside them). The front sends the push and honours both; a turn a person started is never held.
+    /// </summary>
+    private async Task<(bool Silent, DateTimeOffset? NotifyAfter)> ReachOfAsync(HarnessTurn turn)
+    {
+        if (turn.Attended)
+            return (false, null);
+
+        var silent = turn.Outcome == TurnEndOutcomes.Ok && SilentReply.Is(turn.FinalText);
+        return silent ? (true, null) : (false, await QuietUntilAsync(turn));
+    }
+
+    /// <summary>When the person's quiet hours end, if the turn's moment falls inside them.</summary>
+    private async Task<DateTimeOffset?> QuietUntilAsync(HarnessTurn turn)
+    {
+        try
+        {
+            var facts = await _personStore.ListFactsAsync(turn.Request.Person.Subject, CancellationToken.None);
+            var hours = facts.FirstOrDefault(f => string.Equals(f.Key, QuietHours.Field, StringComparison.Ordinal))?.Value;
+            return hours is null ? null : QuietHours.EndAfter(hours, await _zone.ResolveAsync(turn.Request, CancellationToken.None), _clock.GetUtcNow());
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not read the quiet hours of the person of turn {Turn}", turn.Id);
+            return null;
         }
     }
 
@@ -793,6 +873,8 @@ internal sealed class TurnManager : IDisposable
 
         if (DecisionsSince.Block(replayed, conversation, afterCut) is { } decided)
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
+        if (!turn.Attended)
+            reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
 
         // A skill brings the deferred tools it names: offered from the next request, named in its result.
@@ -826,7 +908,9 @@ internal sealed class TurnManager : IDisposable
             }
         }
 
-        var plugin = new AgentToolDispatcher(turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume);
+        var plugin = new AgentToolDispatcher(
+            turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
+            Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
         var dispatcher = new MeasuringToolDispatcher(plugin);
 
         // The conversation's own switch applies when the turn does not set one.

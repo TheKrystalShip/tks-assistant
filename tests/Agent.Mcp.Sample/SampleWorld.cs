@@ -1,7 +1,7 @@
 namespace TheKrystalShip.Agent.Mcp.Sample;
 
 /// <summary>The recipe book the sample's tools work on, and a record of what they changed.</summary>
-public sealed class SampleWorld
+public sealed class SampleWorld(AgentEventHub events)
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, Recipe> _recipes = new(StringComparer.Ordinal)
@@ -41,10 +41,22 @@ public sealed class SampleWorld
             return _recipes.GetValueOrDefault(id);
     }
 
-    public bool Delete(string id)
+    /// <summary>Adds a recipe and publishes <c>recipe.added</c>; the recipe's id is the occurrence's event id.</summary>
+    public void Add(Recipe recipe)
     {
         lock (_gate)
-            return _recipes.Remove(id);
+            _recipes[recipe.Id] = recipe;
+        events.Publish("recipe.added", new RecipeAdded(recipe.Id, recipe.Title, recipe.Cuisine), eventId: "added-" + recipe.Id);
+    }
+
+    public bool Delete(string id)
+    {
+        bool removed;
+        lock (_gate)
+            removed = _recipes.Remove(id);
+        if (removed)
+            events.Publish("recipe.deleted", new RecipeDeleted(id));
+        return removed;
     }
 
     /// <summary>Gives a recipe a new title and returns the one it had, or null when the recipe does not exist.</summary>

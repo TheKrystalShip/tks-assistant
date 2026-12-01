@@ -55,6 +55,19 @@ internal static class PermissionEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapGet("/people/{subject}/event-subscriptions", EventsAsync)
+            .WithName("eventSubscriptions").WithTags("events")
+            .Produces<EventSubscriptionList>();
+
+        routes.MapGet("/people/{subject}/conversations/{conversationId}/event-subscriptions", ConversationEventsAsync)
+            .WithName("conversationEventSubscriptions").WithTags("events")
+            .Produces<EventSubscriptionList>();
+
+        routes.MapDelete("/people/{subject}/event-subscriptions/{subscriptionId}", RemoveEventAsync)
+            .WithName("removeEventSubscription").WithTags("events")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapDelete("/people/{subject}/permissions/{id}", RemoveAsync)
             .WithName("removeApproval").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -113,6 +126,22 @@ internal static class PermissionEndpoints
         string subject, string conversationId, string scheduleId, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveScheduleAsync(
             FrontAuthentication.AgentOf(http), subject, conversationId, scheduleId, http.RequestAborted));
+
+    private static async Task<IResult> EventsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.EventsAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
+            AgentContractsJsonContext.Default.EventSubscriptionList);
+
+    private static async Task<IResult> ConversationEventsAsync(
+        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.ConversationEventsAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
+            AgentContractsJsonContext.Default.EventSubscriptionList);
+
+    private static async Task<IResult> RemoveEventAsync(
+        string subject, string subscriptionId, HttpContext http, [FromServices] LocalHarness harness) =>
+        HarnessEndpoints.NoContentOr(await harness.RemoveEventAsync(
+            FrontAuthentication.AgentOf(http), subject, subscriptionId, http.RequestAborted));
 
     private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted));

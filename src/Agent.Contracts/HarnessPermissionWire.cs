@@ -174,6 +174,12 @@ public sealed record PermissionAskedFrame : HarnessFrame
 
     /// <summary>The turn the ask waits in; on a person's event stream only.</summary>
     public string? TurnId { get; set; }
+
+    /// <summary>
+    /// When a notification of the ask may be sent: the end of the person's quiet hours, for an ask of a turn nobody started
+    /// that came inside them. Absent when it may be sent now.
+    /// </summary>
+    public DateTimeOffset? NotifyAfter { get; set; }
 }
 
 /// <summary>

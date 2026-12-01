@@ -86,6 +86,69 @@ public class AwayTests
         draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(("Allow once", "once", "r1"), ("Reject", "reject", "r1"));
     }
 
+    private static TurnEndedEvent Ended(string turnId = "t9", bool? silent = null, DateTimeOffset? notifyAfter = null) => new()
+    {
+        ConversationId = "c1",
+        TurnId = turnId,
+        Outcome = TurnEndOutcomes.Ok,
+        Silent = silent,
+        NotifyAfter = notifyAfter,
+    };
+
+    [Fact]
+    public async Task A_run_with_nothing_to_tell_notifies_nobody()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+        var away = AwayOf(fx);
+
+        await away.HandleAsync("galley", "una", Ended(silent: true), CancellationToken.None);
+        fx.Clock.Advance(TimeSpan.FromMinutes(5));
+        await away.SweepAsync(CancellationToken.None);
+
+        notifier.Told.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_end_held_for_quiet_hours_is_told_when_they_end_and_not_before()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+        var away = AwayOf(fx);
+        var until = fx.Clock.GetUtcNow().AddHours(8);
+
+        await away.HandleAsync("galley", "una", Ended(notifyAfter: until), CancellationToken.None);
+        fx.Clock.Advance(TimeSpan.FromHours(7));
+        await away.SweepAsync(CancellationToken.None);
+        notifier.Told.Should().BeEmpty("the person's quiet hours have not ended");
+
+        fx.Clock.Advance(TimeSpan.FromHours(1));
+        await away.SweepAsync(CancellationToken.None);
+        await away.SweepAsync(CancellationToken.None);
+
+        notifier.Told.Should().ContainSingle().Which.Draft.Key.Should().Be("turn:t9");
+    }
+
+    [Fact]
+    public async Task An_ask_that_came_inside_quiet_hours_is_told_when_they_end()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+        var away = AwayOf(fx);
+        var ask = Ask();
+        ask.NotifyAfter = fx.Clock.GetUtcNow().AddHours(8);
+
+        await away.HandleAsync("galley", "una", ask, CancellationToken.None);
+        fx.Clock.Advance(TimeSpan.FromHours(7));
+        await away.SweepAsync(CancellationToken.None);
+        notifier.Told.Should().BeEmpty();
+
+        fx.Clock.Advance(TimeSpan.FromHours(2));
+        await away.SweepAsync(CancellationToken.None);
+
+        notifier.Told.Should().ContainSingle().Which.Draft.Key.Should().Be("permission:r1");
+    }
+
     [Fact]
     public async Task An_ask_whose_person_has_a_stream_open_is_left_until_they_walk_away()
     {

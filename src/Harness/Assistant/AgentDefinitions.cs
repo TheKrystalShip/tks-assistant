@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -103,6 +104,8 @@ internal sealed class AgentDefinitions(
             return InfoOf(agent, configured);
     }
 
+    private static readonly JsonElement EmptySchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
+
     private AgentInfo InfoOf(string agent, AgentOptions configured) =>
         _info.GetValueOrDefault(agent)
         ?? new AgentInfo { Id = agent, Name = configured.Name, Application = configured.Application };
@@ -156,6 +159,28 @@ internal sealed class AgentDefinitions(
                 skills.Add(await SkillOfAsync(client, skill, cancellationToken));
 #pragma warning restore MCPEXP005
 
+        // What the server offers to be followed, the same for everyone as the tools are.
+        var events = new List<ProfileEvent>();
+        if (client.ServerCapabilities.Extensions?.ContainsKey(EventProtocol.Extension) == true)
+        {
+            var listed = await client.SendRequestAsync(
+                new JsonRpcRequest { Method = EventProtocol.List, Params = new JsonObject() }, cancellationToken);
+            foreach (var offered in JsonSerializer.Deserialize(listed.Result, AgentMcpJsonContext.Default.EventsListResult)?.Events ?? [])
+            {
+                var title = offered.Meta?[McpKeys.Event] is { } titled
+                    ? JsonSerializer.Deserialize(titled, AgentMcpJsonContext.Default.EventMeta)?.Title
+                    : null;
+                events.Add(new ProfileEvent
+                {
+                    Name = offered.Name,
+                    Title = string.IsNullOrWhiteSpace(title) ? offered.Name : title,
+                    Description = offered.Description,
+                    Delivery = [.. offered.Delivery.Where(d => d is EventProtocol.PollMode or EventProtocol.PushMode)],
+                    InputSchema = offered.InputSchema.ValueKind == JsonValueKind.Object ? offered.InputSchema.Clone() : EmptySchema,
+                });
+            }
+        }
+
         var cap = options.Value.DefinitionTtlCap;
         var ttl = discovered.TimeToLive is { } served && served > TimeSpan.Zero && served < cap ? served : cap;
 
@@ -166,6 +191,7 @@ internal sealed class AgentDefinitions(
             PromptAppendix = discovered.Instructions ?? "",
             Tools = tools,
             Skills = skills,
+            Events = events.Count > 0 ? events : null,
             PersonGroups = settings?.PersonGroups,
             PersonFields = settings?.PersonFields,
             Steps = settings?.Steps,

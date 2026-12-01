@@ -97,6 +97,7 @@ internal static class ConversationShapes
             ? [.. resumes.Select(r => new HistoryResume { After = r.After, At = r.At })]
             : [],
         Unattended = turn.Unattended,
+        Silent = turn.Unattended == true && SilentReply.Is(turn.Final) ? true : null,
         Source = turn.Source is { } source ? new InputSource { Kind = source.Kind, Id = source.Id, Title = source.Title } : null,
         Outcome = turn.Outcome switch
         {

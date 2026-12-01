@@ -50,8 +50,12 @@ internal sealed class Away(
     Notices notices,
     PresenceBook presence,
     ITurnOutcomes outcomes,
-    IOptions<FrontOptions> options)
+    IOptions<FrontOptions> options,
+    TimeProvider clock)
 {
+    // Ends of turns nobody started that came inside the person's quiet hours, told when the hours end.
+    private readonly List<(string Agent, string Subject, TurnEndedEvent Ended, DateTimeOffset After)> _held = [];
+
     // One pass at a time, so an ask is told once however many passes are asked for.
     private readonly SemaphoreSlim _sweeping = new(1, 1);
 
@@ -61,7 +65,7 @@ internal sealed class Away(
         switch (frame)
         {
             case PermissionAskedFrame { TurnId: { } turnId, ConversationId: { } conversationId } asked:
-                asks.Asked(agent, subject, turnId, conversationId, asked.Request);
+                asks.Asked(agent, subject, turnId, conversationId, asked.Request, asked.NotifyAfter);
                 break;
 
             case PermissionRepliedFrame replied:
@@ -86,6 +90,8 @@ internal sealed class Away(
         await _sweeping.WaitAsync(cancellationToken);
         try
         {
+            await ReleaseHeldAsync(cancellationToken);
+
             var push = options.Value.Push;
             var grace = TimeSpan.FromSeconds(Math.Max(push.PresenceGraceSeconds, 0));
             foreach (var waiting in asks.Unannounced(TimeSpan.FromSeconds(Math.Max(push.PollSeconds, 1))))
@@ -105,12 +111,41 @@ internal sealed class Away(
         }
     }
 
-    // A turn they stopped themselves, or one they watched end, tells nothing.
+    // The held notices whose hours have ended are told now, the person's presence asked at that moment.
+    private async Task ReleaseHeldAsync(CancellationToken cancellationToken)
+    {
+        List<(string Agent, string Subject, TurnEndedEvent Ended, DateTimeOffset After)> due;
+        lock (_held)
+        {
+            var now = clock.GetUtcNow();
+            due = [.. _held.Where(h => h.After <= now)];
+            _held.RemoveAll(h => h.After <= now);
+        }
+
+        foreach (var (agent, subject, ended, _) in due)
+            await TellAsync(agent, subject, ended, cancellationToken);
+    }
+
+    // A turn they stopped themselves, or one they watched end, tells nothing; nor does a run with nothing to tell, and one that
+    // ended inside their quiet hours tells them when the hours end.
     private async Task TurnEndedAsync(string agent, string subject, TurnEndedEvent ended, CancellationToken cancellationToken)
     {
-        if (!notices.Active || ended.Outcome == TurnEndOutcomes.Cancelled || ended.TurnId.Length == 0)
+        if (!notices.Active || ended.Outcome == TurnEndOutcomes.Cancelled || ended.TurnId.Length == 0 || ended.Silent == true)
             return;
 
+        if (ended.NotifyAfter is { } after && after > clock.GetUtcNow())
+        {
+            lock (_held)
+                _held.Add((agent, subject, ended, after));
+            return;
+        }
+
+        await TellAsync(agent, subject, ended, cancellationToken);
+    }
+
+    // Told once the person is away when it is time: a person back at the chat has seen the run.
+    private async Task TellAsync(string agent, string subject, TurnEndedEvent ended, CancellationToken cancellationToken)
+    {
         var grace = TimeSpan.FromSeconds(Math.Max(options.Value.Push.PresenceGraceSeconds, 0));
         if (presence.PresentWithin(agent, subject, grace))
             return;
@@ -121,7 +156,7 @@ internal sealed class Away(
     }
 }
 
-/// <summary>Sweeps waiting asks on a timer.</summary>
+/// <summary>Sweeps waiting asks, and the notices held for quiet hours, on a timer.</summary>
 internal sealed class AskPushWorker(Away away, Notices notices, IOptions<FrontOptions> options, TimeProvider clock, ILogger<AskPushWorker> logger)
     : BackgroundService
 {

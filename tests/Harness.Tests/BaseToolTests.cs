@@ -152,6 +152,7 @@ public class BaseToolTests
             BaseTools.Remember, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
             BaseTools.AskQuestion, BaseTools.ReadResult, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Remove,
+            Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",
         ];
 

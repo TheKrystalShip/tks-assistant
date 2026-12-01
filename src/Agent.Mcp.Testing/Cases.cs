@@ -64,3 +64,15 @@ public sealed record QuestionCase(
 /// <param name="Arguments">The call's arguments.</param>
 /// <param name="Changed">Whether the call's change is in place, read from the running server's services.</param>
 public sealed record ChangeCase(string Tool, Dictionary<string, JsonElement> Arguments, Func<IServiceProvider, bool> Changed);
+
+/// <summary>An event type a server offers, and the means to make it happen.</summary>
+/// <param name="Name">The event type's name.</param>
+/// <param name="Arguments">Subscription arguments that match what <paramref name="Publish"/> makes happen.</param>
+/// <param name="Publish">Makes one occurrence that matches <paramref name="Arguments"/> happen, through the running server's services.</param>
+/// <param name="Delivery">The delivery modes the event type offers, which the cases that poll and stream run for.</param>
+/// <param name="OutsiderActions">
+/// The actions of a person who may not subscribe with <paramref name="Arguments"/>; null when every person may.
+/// </param>
+public sealed record EventCase(
+    string Name, Dictionary<string, JsonElement> Arguments, Action<IServiceProvider> Publish,
+    EventDelivery Delivery = EventDelivery.Poll | EventDelivery.Push, IReadOnlyList<string>? OutsiderActions = null);

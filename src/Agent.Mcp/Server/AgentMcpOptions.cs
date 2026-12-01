@@ -15,6 +15,7 @@ public sealed class AgentMcpOptions
     public const string DefaultAssistantClientId = "assistant";
 
     private readonly List<Func<AgentJson, AgentTool>> _tools = [];
+    private readonly List<Func<AgentJson, AgentEventType>> _events = [];
 
     /// <summary>The product's own JSON context, declared with <c>JsonSerializerDefaults.Web</c>. Required.</summary>
     public JsonSerializerContext? Json { get; set; }
@@ -46,13 +47,31 @@ public sealed class AgentMcpOptions
     /// <summary>How long a sealed request state stays usable.</summary>
     public TimeSpan StateLifetime { get; set; } = TimeSpan.FromHours(24);
 
+    /// <summary>How often a client is advised to poll an event type: <c>nextPollMs</c> of <c>events/poll</c>.</summary>
+    public TimeSpan EventPollInterval { get; set; } = TimeSpan.FromSeconds(30);
+
     internal IReadOnlyList<Func<AgentJson, AgentTool>> Tools => _tools;
+
+    internal IReadOnlyList<Func<AgentJson, AgentEventType>> Events => _events;
 
     /// <summary>Adds a tool, built with the options the server calls it with. Called by the generated registration.</summary>
     public AgentMcpOptions AddTool(Func<AgentJson, AgentTool> create)
     {
         ArgumentNullException.ThrowIfNull(create);
         _tools.Add(create);
+        return this;
+    }
+
+    /// <summary>
+    /// Offers an event type. Its argument and payload records are registered in <see cref="Json"/>. The product publishes
+    /// occurrences through <see cref="AgentEventHub"/>, which it takes from its services.
+    /// </summary>
+    public AgentMcpOptions AddEvent<TArgs, TPayload>(AgentEventDeclaration<TArgs, TPayload> declaration)
+        where TArgs : class
+        where TPayload : class
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        _events.Add(json => AgentEventType<TArgs, TPayload>.Create(json, declaration));
         return this;
     }
 }

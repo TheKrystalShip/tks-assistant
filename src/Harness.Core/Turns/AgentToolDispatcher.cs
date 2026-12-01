@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -33,12 +34,16 @@ namespace TheKrystalShip.Harness.Turns;
 /// </remarks>
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
-    string timeZone, ToolResume? resume = null) : IToolDispatcher
+    string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null) : IToolDispatcher
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
         if (BaseToolHost.Handles(call.Name))
             return await baseTools.ExecuteAsync(call, cancellationToken);
+        if (EventTools.Handles(call.Name))
+            return events is null || eventScope is null
+                ? ToolOutput.Failure("This assistant follows no events.")
+                : await RunEventToolAsync(call, events, eventScope, cancellationToken);
 
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds
             ? TimeSpan.FromSeconds(seconds)
@@ -70,14 +75,33 @@ internal sealed class AgentToolDispatcher(
         }
     }
 
-    // Runs the call on the agent's server and answers it, as a host that owns the tool posts its result.
-    private async Task RunAsync(IAgentTools agents, ToolCall pending, ToolResume? delivers, CancellationToken cancellationToken)
+    // An event tool is run by the harness itself, as a call of the turn: it asks the person through the permission engine.
+    private async Task<ToolOutput> RunEventToolAsync(LlmToolCall call, EventBook events, EventScope scope, CancellationToken cancellationToken)
     {
-        var started = Environment.TickCount64;
-        ToolResultPost post;
+        var callId = call.Id ?? Guid.NewGuid().ToString("N");
+        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, defaultTimeout, null, announce: false);
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
-            var result = await agents.CallAsync(
+            _ = RunAsync(pending, session => events.RunAsync(call, scope, session, running.Token), running.Token);
+            return await WaitAsync(pending, cancellationToken, interrupts: false);
+        }
+        catch
+        {
+            turn.Abandon(pending);
+            throw;
+        }
+        finally
+        {
+            await running.CancelAsync();
+        }
+    }
+
+    // Runs the call on the agent's server and answers it, as a host that owns the tool posts its result.
+    private Task RunAsync(IAgentTools agents, ToolCall pending, ToolResume? delivers, CancellationToken cancellationToken) =>
+        RunAsync(
+            pending,
+            session => agents.CallAsync(
                 new AgentCall
                 {
                     Agent = turn.Plugin,
@@ -91,8 +115,17 @@ internal sealed class AgentToolDispatcher(
                     TimeZone = timeZone,
                     Resume = delivers is null ? null : new AgentResume(delivers.Payload, delivers.Answers),
                 },
-                new CallSession(turn, pending, turns),
-                cancellationToken);
+                session,
+                cancellationToken),
+            cancellationToken);
+
+    private async Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<AgentCallResult>> run, CancellationToken cancellationToken)
+    {
+        var started = Environment.TickCount64;
+        ToolResultPost post;
+        try
+        {
+            var result = await run(new CallSession(turn, pending, turns));
             post = PostOf(result, Environment.TickCount64 - started);
         }
         catch (OperationCanceledException)

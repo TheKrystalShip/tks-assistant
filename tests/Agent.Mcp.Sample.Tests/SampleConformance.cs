@@ -41,6 +41,12 @@ public sealed class SampleConformance : AgentMcpConformance<Program>
             Assert.Equal(["ramen"], list.Recipes.Select(r => r.Id));
         });
 
+    protected override EventCase? Events => new(
+        "recipe.added",
+        ToolArguments.Of(("cuisine", "french")),
+        services => services.GetRequiredService<SampleWorld>().Add(new Recipe("crepes-" + Guid.NewGuid().ToString("N")[..6], "Crepes", "french")),
+        OutsiderActions: []);
+
     protected override ChangeCase Change => new(
         "rename_recipe",
         ToolArguments.Of(("id", "ramen"), ("title", "Shoyu Ramen")),

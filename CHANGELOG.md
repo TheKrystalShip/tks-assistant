@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.0.0-dev.4, Harness.Native 4.0.0-dev.3, Llm 11.0.0-dev.3, Agent.Contracts 4.0.0-dev.3, Agent.Mcp 1.0.0-dev.3, Agent.Mcp.Testing 1.0.0-dev.3, front 1.0.0-dev.5: events from outside
+
+- **Agent.Mcp serves MCP Events.** A product declares event types in code (`AgentMcpOptions.AddEvent`: name, description,
+  argument and payload records, delivery modes, who may subscribe) and publishes to `AgentEventHub`. The server answers
+  `events/list`, `events/poll` and `events/stream` with cursors, stable event ids and `truncated`, checks the person's token
+  at subscribe time and again at every poll, delivery and heartbeat, and ends a stream with the person's token. The
+  conformance kit gains the events cases, and the sample server two event types.
+- **The harness follows event subscriptions.** `event_subscribe` (which asks every time and which no rule allows),
+  `event_list` and `event_remove`; polling and streaming as the person; cursors, deduplication by event id, `truncated`,
+  suspension when a grant ends; an occurrence wakes the subscribing conversation through its inbox or opens an unattended
+  conversation. Routes `GET /people/{subject}/event-subscriptions`, `GET .../conversations/{id}/event-subscriptions`,
+  `DELETE .../event-subscriptions/{id}`, and the `events.updated` frame; the front relays them.
+- **`[SILENT]`**: an unattended turn whose whole reply is `[SILENT]` is recorded, folded by the chat, and notifies nobody.
+- **Quiet hours** hold an unattended turn's notifications (`turn.ended`, `permission.asked` carry `notifyAfter`) until the
+  person's `quiet-hours` end; the front sends them then.
+- **A link to an agent's server that has closed says why** when it is replaced.
+
 ## tks-assistant front 1.0.0-dev.4
 
 - **`GET /health` asked from a product's site answers for that site's agent.** With no `?agent=`, the request's

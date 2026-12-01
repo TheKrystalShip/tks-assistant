@@ -203,6 +203,9 @@ public sealed record HistoryTurn
 
     /// <summary>What started the turn when it was not the person: a schedule's wake; its prompt is the schedule's.</summary>
     public InputSource? Source { get; set; }
+
+    /// <summary>True on an unattended turn whose whole reply was <c>[SILENT]</c>, which a surface folds into one quiet line.</summary>
+    public bool? Silent { get; set; }
 }
 
 /// <summary>A stop gate that sent a recorded turn's reply back.</summary>

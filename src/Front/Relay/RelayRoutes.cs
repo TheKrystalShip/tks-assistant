@@ -60,6 +60,9 @@ internal static class RelayRoutes
         new("GET", "/conversations/{id}/schedules", Conversation + "/schedules"),
         new("DELETE", "/conversations/{id}/schedules/{scheduleId}", Conversation + "/schedules/{scheduleId}"),
         new("GET", "/schedules", "/people/{me}/schedules"),
+        new("GET", "/conversations/{id}/event-subscriptions", Conversation + "/event-subscriptions"),
+        new("GET", "/event-subscriptions", "/people/{me}/event-subscriptions"),
+        new("DELETE", "/event-subscriptions/{subscriptionId}", "/people/{me}/event-subscriptions/{subscriptionId}"),
 
         new("GET", "/permissions", "/people/{me}/permissions"),
         new("DELETE", "/permissions/{id}", "/people/{me}/permissions/{id}"),

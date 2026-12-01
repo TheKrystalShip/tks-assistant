@@ -1,3 +1,4 @@
+using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
 using Microsoft.Extensions.Options;
 
@@ -203,6 +204,8 @@ public sealed class BaseToolCatalog
         tools.Add(ScheduleTools.CreateDefinition);
         tools.Add(ScheduleTools.ListDefinition);
         tools.Add(ScheduleTools.RemoveDefinition);
+        if (profile.Events is { Count: > 0 } events)
+            tools.AddRange(EventTools.For(events));
 
         if (_generateImage is not null && _viewImage is not null)
         {

@@ -52,10 +52,15 @@ public static class AgentMcpExtensions
         foreach (var duplicate in tools.GroupBy(t => t.Declaration.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
             throw new InvalidOperationException($"The tool name '{duplicate.Key}' is declared twice.");
 
+        var events = options.Events.Select(create => create(json)).ToList();
+        foreach (var duplicate in events.GroupBy(e => e.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            throw new InvalidOperationException($"The event type '{duplicate.Key}' is declared twice.");
+
         services.AddSingleton(options);
         services.AddSingleton(provider => new AgentMcpRuntime(
             options, json, StateKeyOf(provider.GetService<IConfiguration>(), section, options),
-            provider.GetService<TimeProvider>() ?? TimeProvider.System, provider.GetRequiredService<IOptions<SessionsOptions>>()));
+            provider.GetService<TimeProvider>() ?? TimeProvider.System, provider.GetRequiredService<IOptions<SessionsOptions>>(), events));
+        services.AddSingleton(provider => new AgentEventHub(provider.GetRequiredService<AgentMcpRuntime>()));
         services.AddSingleton<IStartupFilter, StateKeyCheck>();
 
         var settings = SettingsOf(options, tools);
@@ -63,6 +68,19 @@ public static class AgentMcpExtensions
         services.AddOptions<McpServerOptions>().Configure<AgentMcpRuntime>((server, runtime) =>
         {
             server.ServerInstructions = options.Instructions;
+            if (runtime.Events.Count > 0)
+            {
+                // The events extension: the harness's client reads the types with the definition and subscribes with a person's token.
+                server.Capabilities ??= new ServerCapabilities();
+                server.Capabilities.Extensions ??= new Dictionary<string, object>();
+                server.Capabilities.Extensions[EventProtocol.Extension] = new JsonObject();
+#pragma warning disable MCPEXP002 // custom request handlers are experimental
+                server.RequestHandlers ??= [];
+                foreach (var handler in AgentEventHandlers.For(runtime))
+                    server.RequestHandlers.Add(handler);
+#pragma warning restore MCPEXP002
+            }
+
             server.Filters.Message.IncomingFilters.Add(next => (context, token) =>
             {
                 Admit(runtime, context);
@@ -162,7 +180,7 @@ public static class AgentMcpExtensions
 
         var allowed = request.Method switch
         {
-            RequestMethods.ServerDiscover or RequestMethods.ToolsList or "skills/list" or "skills/get" => true,
+            RequestMethods.ServerDiscover or RequestMethods.ToolsList or "skills/list" or "skills/get" or EventProtocol.List => true,
             RequestMethods.ResourcesRead => request.Params is JsonObject read
                 && read["uri"] is JsonValue uri && uri.TryGetValue(out string? text) && text.StartsWith("skill://", StringComparison.Ordinal),
             _ => false,

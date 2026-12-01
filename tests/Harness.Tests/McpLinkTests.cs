@@ -5,6 +5,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using Sample::TheKrystalShip.Agent.Mcp.Sample;
 
 using TheKrystalShip.Agent.Contracts;
@@ -48,6 +50,36 @@ public class McpLinkTests
 
         world.Tap.Bodies.Count(b => b.Contains("\"tools/call\"")).Should().Be(3);
         (Discoveries(world) - before).Should().Be(1, "the connection the first call opened served all three");
+    }
+
+    [Fact]
+    public async Task A_link_stays_open_across_the_work_ticks_and_only_a_closed_one_is_replaced()
+    {
+        await using var world = new McpWorld();
+        await world.ReadyAsync();
+        var links = world.Harness.Services.GetRequiredService<Assistant.AgentLinks>();
+        var driver = world.Harness.Services.GetRequiredService<Assistant.WorkDriver>();
+        var link = await links.LinkAsync("sample", CancellationToken.None);
+        var tokens = world.Identity.Definitions;
+        var discoveries = Discoveries(world);
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            await driver.PassAsync(CancellationToken.None);
+            (await links.LinkAsync("sample", CancellationToken.None)).Should().BeSameAs(link, "a tick finds the link open");
+        }
+
+        link.Closed.Should().BeFalse();
+        world.Identity.Definitions.Should().Be(tokens, "no tick asked the identity provider for another token");
+        Discoveries(world).Should().Be(discoveries, "no tick discovered again");
+
+        // A link the transport ended is replaced, once, with one token and one discovery, and that one stays.
+        await link.DisposeAsync();
+        var again = await links.LinkAsync("sample", CancellationToken.None);
+        again.Should().NotBeSameAs(link);
+        (await links.LinkAsync("sample", CancellationToken.None)).Should().BeSameAs(again);
+        world.Identity.Definitions.Should().Be(tokens + 1);
+        Discoveries(world).Should().Be(discoveries + 1);
     }
 
     [Fact]

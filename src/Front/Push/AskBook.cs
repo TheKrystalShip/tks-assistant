@@ -17,6 +17,9 @@ internal sealed class AskEntry
 
     public required DateTimeOffset SeenAt { get; init; }
 
+    /// <summary>When a notification of the ask may go out: the end of the person's quiet hours; null when it may go now.</summary>
+    public DateTimeOffset? NotifyAfter { get; init; }
+
     // The fields below change under the book's lock.
 
     /// <summary>Whether a notification went out for it.</summary>
@@ -45,7 +48,8 @@ internal sealed class AskBook(TimeProvider clock)
     private readonly Dictionary<string, AskEntry> _asks = new(StringComparer.Ordinal);
 
     /// <summary>The harness put <paramref name="request"/> to the person.</summary>
-    public void Asked(string agent, string subject, string turnId, string conversationId, PermissionRequest request)
+    public void Asked(
+        string agent, string subject, string turnId, string conversationId, PermissionRequest request, DateTimeOffset? notifyAfter = null)
     {
         lock (_gate)
         {
@@ -57,6 +61,7 @@ internal sealed class AskBook(TimeProvider clock)
                 ConversationId = conversationId,
                 Request = request,
                 SeenAt = clock.GetUtcNow(),
+                NotifyAfter = notifyAfter,
             });
         }
     }
@@ -137,7 +142,10 @@ internal sealed class AskBook(TimeProvider clock)
     {
         var cutoff = clock.GetUtcNow() - age;
         lock (_gate)
-            return [.. _asks.Values.Where(a => a.Reply is null && !a.Announced && a.SeenAt <= cutoff)];
+        {
+            var now = clock.GetUtcNow();
+            return [.. _asks.Values.Where(a => a.Reply is null && !a.Announced && a.SeenAt <= cutoff && (a.NotifyAfter is not { } after || after <= now))];
+        }
     }
 
     public void MarkAnnounced(string requestId)

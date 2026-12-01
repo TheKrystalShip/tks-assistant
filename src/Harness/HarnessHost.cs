@@ -108,6 +108,10 @@ internal static class AssistantServices
         services.AddSingleton<AgentDefinitions>();
         services.AddSingleton<McpAgentTools>();
         services.AddSingleton<IAgentTools>(provider => provider.GetRequiredService<McpAgentTools>());
+        services.AddSingleton<McpAgentEvents>();
+        services.AddSingleton<Events.IAgentEvents>(provider => provider.GetRequiredService<McpAgentEvents>());
+        services.AddSingleton<EventDriver>();
+        services.AddHostedService(provider => provider.GetRequiredService<EventDriver>());
         services.AddSingleton<WorkDriver>();
         services.AddHostedService(provider => provider.GetRequiredService<WorkDriver>());
         services.AddHostedService<DefinitionReader>();

@@ -23,8 +23,12 @@ internal sealed record Caller(CallerKind Kind, SessionPerson? Person);
 
 /// <summary>What the server's filters and tools share: the options, the JSON, the sealing key and the clock.</summary>
 internal sealed class AgentMcpRuntime(
-    AgentMcpOptions options, AgentJson json, byte[] stateKey, TimeProvider time, IOptions<SessionsOptions> sessions)
+    AgentMcpOptions options, AgentJson json, byte[] stateKey, TimeProvider time, IOptions<SessionsOptions> sessions,
+    IReadOnlyList<AgentEventType> events)
 {
+    /// <summary>The event types the server offers.</summary>
+    public IReadOnlyList<AgentEventType> Events { get; } = events;
+
     public AgentMcpOptions Options { get; } = options;
 
     public AgentJson Json { get; } = json;

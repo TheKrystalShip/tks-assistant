@@ -25,6 +25,9 @@ public static class ReservedToolNames
         "schedule_create",
         "schedule_list",
         "schedule_remove",
+        "event_subscribe",
+        "event_list",
+        "event_remove",
         "question",
     ];
 

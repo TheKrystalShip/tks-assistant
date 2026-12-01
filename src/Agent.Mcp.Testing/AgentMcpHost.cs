@@ -63,6 +63,10 @@ public sealed class AgentMcpHost<TEntryPoint> : IDisposable
     public string PersonToken(string? subject = null) =>
         Issuer.Mint(subject ?? _subject, actions: _actions, actor: AgentMcpOptions.DefaultAssistantClientId);
 
+    /// <summary>A person's token listing <paramref name="actions"/>, for a call as someone who holds less than the usual person.</summary>
+    public string PersonToken(string subject, IReadOnlyList<string> actions) =>
+        Issuer.Mint(subject, actions: actions, actor: AgentMcpOptions.DefaultAssistantClientId);
+
     /// <summary>The assistant's own token: no person, the assistant client's credentials.</summary>
     public string AssistantToken() =>
         Issuer.Mint(

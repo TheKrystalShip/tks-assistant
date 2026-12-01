@@ -96,6 +96,17 @@ public static class HarnessRoutes
     public static string ConversationSchedules(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/schedules";
 
+    /// <summary><c>GET</c>: every standing event subscription of the person under the agent (<see cref="EventSubscriptionList"/>).</summary>
+    public static string EventSubscriptions(string subject) => $"/people/{Uri.EscapeDataString(subject)}/event-subscriptions";
+
+    /// <summary><c>GET</c>: the event subscriptions made in a conversation, removed ones included (<see cref="EventSubscriptionList"/>).</summary>
+    public static string ConversationEventSubscriptions(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/event-subscriptions";
+
+    /// <summary><c>DELETE</c>: removes one of the person's event subscriptions.</summary>
+    public static string EventSubscription(string subject, string subscriptionId) =>
+        $"{EventSubscriptions(subject)}/{Uri.EscapeDataString(subscriptionId)}";
+
     /// <summary><c>DELETE</c>: removes one of a conversation's schedules.</summary>
     public static string ConversationSchedule(string subject, string conversationId, string scheduleId) =>
         $"{ConversationSchedules(subject, conversationId)}/{Uri.EscapeDataString(scheduleId)}";
@@ -512,6 +523,7 @@ public static class FrameTypes
     public const string ConversationSwitches = "conversation.switches";
     public const string ConversationRules = "conversation.rules";
     public const string SchedulesUpdated = "schedules.updated";
+    public const string EventsUpdated = "events.updated";
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";
     public const string InboxUpdated = "inbox.updated";
