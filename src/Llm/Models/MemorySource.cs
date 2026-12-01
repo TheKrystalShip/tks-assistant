@@ -22,7 +22,7 @@ public sealed record MemorySource(string Kind, DateTimeOffset At, long? RecordId
 }
 
 /// <summary>One line a memory review wrote or removed, with where it came from when it is a written one.</summary>
-public sealed record ReviewedMemory(string Text, MemorySource? Source = null);
+public sealed record ReviewedMemory(string Text, MemorySource? Source = null, string Key = "");
 
 /// <summary>
 /// What one memory review of a conversation did, recorded in the conversation's log whether it wrote anything or

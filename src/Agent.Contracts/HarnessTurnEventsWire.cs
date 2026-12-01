@@ -216,6 +216,12 @@ public sealed record InputSource
     /// it, apart from the sub-agent's answer. Absent when they wrote nothing.
     /// </summary>
     public IReadOnlyList<string>? Told { get; set; }
+
+    /// <summary>
+    /// On a sub-agent's task: the prompt its parent gave it. On a sub-agent's report: the sub-agent's whole last answer, or
+    /// why it failed or stopped. Each apart from the text the model reads. Absent on every other source.
+    /// </summary>
+    public string? Text { get; set; }
 }
 
 /// <summary>The kinds of <see cref="InputSource"/>.</summary>

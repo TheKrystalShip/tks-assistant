@@ -399,6 +399,9 @@ public sealed record MemorySourceInfo
 /// <summary>One memory line a review wrote or removed, with where it came from.</summary>
 public sealed record ReviewedLine
 {
+    /// <summary>The memory's key, as <see cref="MemoryEntry.Key"/> names it, so the line can be forgotten by it.</summary>
+    public string Key { get; set; } = "";
+
     public string Text { get; set; } = "";
 
     /// <summary>The message or result that showed the line, or showed it was wrong; absent when none is recorded.</summary>

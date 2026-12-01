@@ -5912,6 +5912,11 @@
                       },
                       "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
                       "nullable": true
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
+                      "nullable": true
                     }
                   },
                   "description": "Where an input came from when a person did not send it."
@@ -6015,6 +6020,11 @@
               "type": "string"
             },
             "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
             "nullable": true
           }
         },
@@ -7188,6 +7198,10 @@
       "ReviewedLine": {
         "type": "object",
         "properties": {
+          "key": {
+            "type": "string",
+            "description": "The memory\u0027s key, as key names it, so the line can be forgotten by it."
+          },
           "text": {
             "type": "string"
           },
@@ -8672,6 +8686,11 @@
                 },
                 "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
                 "nullable": true
+              },
+              "text": {
+                "type": "string",
+                "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
+                "nullable": true
               }
             },
             "description": "Where an input came from when a person did not send it."
@@ -9018,6 +9037,11 @@
                   "type": "string"
                 },
                 "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
+                "nullable": true
+              },
+              "text": {
+                "type": "string",
+                "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
                 "nullable": true
               }
             },

@@ -878,7 +878,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
 - **The child is a conversation** of the same person and agent, under the parent's profile, so it runs on the parent's
   prompt family and slot, and its title is the call's `description`. A `subagent` entry of the parent names it, so the link
   survives a restart. Its first input is held in its inbox (§5.7), queued, with
-  `source: { kind: "subagent", id: <the parent's conversation id>, title: <description>, attended? }` and the text
+  `source: { kind: "subagent", id: <the parent's conversation id>, title: <description>, attended?, text: <the prompt> }` and the text
   `You are a subagent spawned by another session.` and the prompt on the next line; the plugin starts its turn (§7.1) as
   it starts a wake's. A `sessionID` sends the prompt as a follow-up to a child of this conversation: held with the same
   source, steered into the child's running turn when one takes input and queued otherwise. A `sessionID` of no child of
@@ -895,9 +895,10 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.`,
   `Subagent failed` or `Subagent cancelled` when it has none; when the person wrote to the child since its last report, the
   text opens with those messages. Its source is
-  `{ kind: "subagent-report", id: <the child's conversation id>, title: <description>, attended?, told? }`, where `told` lists
-  what the person wrote to the child since its last report, each message as they wrote it, apart from the child's answer
-  (a surface draws it as "You told it"). A report reaches a parent that runs as an input of its next turn and wakes one
+  `{ kind: "subagent-report", id: <the child's conversation id>, title: <description>, attended?, told?, text }`, where `told`
+  lists what the person wrote to the child since its last report, each message as they wrote it (a surface draws it as
+  "You told it"), and `text` is the child's whole last answer, or why it failed or stopped, apart from the message the
+  model reads. A report reaches a parent that runs as an input of its next turn and wakes one
   that does not. The parent's turn carries `source` as a wake's does (§5.8).
 - **Stopping.** `DELETE /turns/{turnId}` on a parent's turn stops its running children, whose parent is not told
   (`parentTold` is absent); on a child's turn it stops that child alone, and the parent is told in a report with state
@@ -1162,7 +1163,7 @@ that agent and person.
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice"|"review", createdAt, startedAt?, recordId,
-conversationId?, turn?, checkpointSummary?, notice?, review?, feedback? }`, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ text, from? }], forgotten: [{ text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
+conversationId?, turn?, checkpointSummary?, notice?, review?, feedback? }`, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
 arguments, summary, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the

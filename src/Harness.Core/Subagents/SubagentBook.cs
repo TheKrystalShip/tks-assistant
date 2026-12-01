@@ -157,7 +157,7 @@ internal sealed class SubagentBook
             _turns.HoldInput(
                 scope.Plugin, spec, childId, "sub_" + Guid.NewGuid().ToString("N"),
                 first ? SubagentTools.TaskOpening + "\n" + prompt : prompt,
-                new InputSource { Kind = InputSources.Subagent, Id = scope.ConversationId, Title = spec.Description, Attended = spec.Attended },
+                new InputSource { Kind = InputSources.Subagent, Id = scope.ConversationId, Title = spec.Description, Attended = spec.Attended, Text = prompt },
                 scope.ProfileHash, joinsRun: !first);
 
 
@@ -371,6 +371,7 @@ internal sealed class SubagentBook
                 {
                     Kind = InputSources.SubagentReport, Id = childId, Title = spec.Description, Attended = spec.Attended,
                     Told = told.Count > 0 ? told : null,
+                    Text = body,
                 },
                 spec.ProfileHash, joinsRun: false);
         }

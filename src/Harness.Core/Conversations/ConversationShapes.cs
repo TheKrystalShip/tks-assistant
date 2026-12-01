@@ -183,5 +183,5 @@ internal static class ConversationShapes
             Title = source.Title,
         };
 
-    internal static ReviewedLine LineOf(ReviewedMemory line) => new() { Text = line.Text, From = SourceOf(line.Source) };
+    internal static ReviewedLine LineOf(ReviewedMemory line) => new() { Key = line.Key, Text = line.Text, From = SourceOf(line.Source) };
 }

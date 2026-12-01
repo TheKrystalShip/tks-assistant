@@ -432,7 +432,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
   conversation: a schedule or subscription of theirs that is suspended, as `notice`) or `review` (what a memory review of the
   conversation remembered and forgot, §5). `recordId` is the id a `turn.final`
   frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint, a notice and a review.
-- A `review` entry carries `review: { remembered: [ReviewedLine], forgotten: [ReviewedLine] }`, a `ReviewedLine` being `{ text, from? }`
+- A `review` entry carries `review: { remembered: [ReviewedLine], forgotten: [ReviewedLine] }`, a `ReviewedLine` being `{ key, text, from? }`, `key` the memory's key
   and `from` the memory source `{ kind, at, recordId?, messageId?, title? }` (§5). `createdAt` is when the review ended. A review that wrote
   nothing leaves no entry. A surface draws one as an event line ("Remembered 3 things and forgot 1") that opens the lines with their sources.
 - A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
@@ -505,11 +505,11 @@ A sub-agent is a `SubagentInfo`:
   assistant asked it again. A call refused at the cap, or a `sessionID` that is no child of the conversation, is a failed
   tool call whose `summary` is the reason. The card's live state is the entry of `subagents` with the same `id`, kept in step
   by `subagents.updated`.
-- A report is the parent's next turn, with `source: { kind: "subagent-report", id, title, told? }`: `id` and `title` are the
-  sub-agent's and its description, and `told` is what the person wrote to the sub-agent since its last report, each message
-  as they wrote it, apart from the answer, which is the turn's `prompt`. A sub-agent's own turns carry
-  `source: { kind: "subagent", id, title }`, `id` being the parent's conversation id, so its first turn reads as the task
-  it was given.
+- A report is the parent's next turn, with `source: { kind: "subagent-report", id, title, told?, text }`: `id` and `title` are the
+  sub-agent's and its description, `told` is what the person wrote to the sub-agent since its last report, each message
+  as they wrote it, and `text` is the sub-agent's whole last answer, or why it failed or stopped. A sub-agent's own turns
+  carry `source: { kind: "subagent", id, title, text }`, `id` being the parent's conversation id and `text` the prompt it
+  was given.
 - The list nests each sub-agent under `subagent.parentId`. A parent's row carries `subagentsWorking`, the sub-agents working
   or waiting on the person, and `subagentAsking`, true while one has an ask waiting.
 

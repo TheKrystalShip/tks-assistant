@@ -162,8 +162,8 @@ internal sealed class MemoryReview(
 
         var record = new MemoryReviewRecord(
             clock.GetUtcNow(),
-            [.. changes.Where(c => c.Remembered).Select(c => new ReviewedMemory(c.Text, c.Source))],
-            [.. changes.Where(c => !c.Remembered).Select(c => new ReviewedMemory(c.Text, c.Source))]);
+            [.. changes.Where(c => c.Remembered).Select(c => new ReviewedMemory(c.Text, c.Source, c.Key))],
+            [.. changes.Where(c => !c.Remembered).Select(c => new ReviewedMemory(c.Text, c.Source, c.Key))]);
         await store.RecordMemoryReviewAsync(plugin, key, record, CancellationToken.None);
         if (record.Remembered.Count + record.Forgotten.Count > 0)
             events.Publish(plugin, subject, new ConversationUpdatedEvent
