@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.0.0-dev.3
+
+- **A skill's `allowed-tools` reads as a space- or comma-separated list**, as the plugins' skills write it, when an
+  agent's definition is read from its server.
+
 ## tks-assistant front 1.0.0-dev.3
 
 - **The `assistant` application's action manifest** is served at `/.well-known/tks-actions.json`, with no sign-in.

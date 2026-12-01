@@ -199,7 +199,7 @@ internal sealed class AgentDefinitions(
             Body = body,
             References = references,
             AllowedTools = skill.AllowedTools is { Length: > 0 } allowed
-                ? [.. allowed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)]
+                ? [.. allowed.Split([' ', '\t', '\n', '\r', ','], StringSplitOptions.RemoveEmptyEntries)]
                 : null,
         };
     }

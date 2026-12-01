@@ -1,7 +1,7 @@
 ---
 name: weeknight-dinners
 description: Plan quick weeknight dinners from the recipes in the book.
-allowed-tools: list_recipes pick_cuisine
+allowed-tools: list_recipes, pick_cuisine
 ---
 
 # Weeknight dinners
