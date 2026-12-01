@@ -28,10 +28,10 @@ internal sealed class FrontRelay(
     SignIns signIns,
     GrantKeeper grants,
     HarnessClient harness,
+    IOptions<FrontOptions> options,
     PersonWatcher watcher,
     PresenceBook presence,
     FrontEventHub hub,
-    AskBook asks,
     TimeProvider clock,
     ILogger<FrontRelay> logger)
 {
@@ -345,19 +345,17 @@ internal sealed class FrontRelay(
             return;
         }
 
-        // An ask the front has not seen is the harness's to refuse, so it is passed on; one the front knows is answered once.
-        if (asks.Find(requestId) is not null && !asks.Answering(requestId, caller.Subject, fromNotification: false))
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status404NotFound, "Nothing of yours waits on that answer.", HarnessErrors.PermissionUnknown);
-            return;
-        }
-
+        // The harness refuses an ask that is not the person's or was answered; the answer records the site it came through.
+        var site = options.Value.Agents[caller.Agent].SiteName;
         await harness.ReplyPermissionAsync(
             caller.Agent, caller.Subject, turnId, requestId,
-            new PermissionReplyPost { Reply = reply, Message = string.IsNullOrWhiteSpace(body!.Message) ? null : body.Message.Trim() },
+            new PermissionReplyPost
+            {
+                Reply = reply,
+                Message = string.IsNullOrWhiteSpace(body!.Message) ? null : body.Message.Trim(),
+                Source = string.IsNullOrWhiteSpace(site) ? null : site,
+            },
             http.RequestAborted);
-        asks.Answered(requestId, reply);
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 

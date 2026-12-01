@@ -446,8 +446,27 @@ public class McpEventTests
 
         var ended = await WakeAndEndAsync(world, "Crepes were added.");
 
-        ended.Data.GetProperty("notifyAfter").GetDateTimeOffset().Should().Be(new DateTimeOffset(2026, 10, 9, 18, 0, 0, TimeSpan.Zero));
+        var until = new DateTimeOffset(2026, 10, 9, 18, 0, 0, TimeSpan.Zero);
+        ended.Data.GetProperty("notifyAfter").GetDateTimeOffset().Should().Be(until);
         ended.Data.TryGetProperty("silent", out _).Should().BeFalse("it has something to tell, which waits");
+
+        // The harness owes the person that end, due when their hours do.
+        using var client = world.Client();
+        var runId = ended.Str("turnId");
+        (await client.GetFromJsonAsync(HarnessRoutes.Notices(Una), AgentContractsJsonContext.Default.NoticeList))!.Notices
+            .Should().NotContain(n => n.Id == runId, "the person's quiet hours have not ended");
+        world.Harness.Clock.Advance(until - world.Harness.Clock.GetUtcNow() + TimeSpan.FromMinutes(1));
+        var book = world.Harness.Services.GetRequiredService<Notices.NoticeBook>();
+        book.PublishDue(world.Harness.Clock.GetUtcNow());
+        var notice = (await client.GetFromJsonAsync(HarnessRoutes.Notices(Una), AgentContractsJsonContext.Default.NoticeList))!.Notices
+            .Should().ContainSingle(n => n.Id == runId).Subject;
+        (notice.Kind, notice.NotBefore, notice.Outcome).Should().Be((NoticeKinds.TurnEnded, until, TurnEndOutcomes.Ok));
+        await using var late = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+        Frame due;
+        do
+            due = (await late.UntilAsync(FrameTypes.NoticeDue)).Found;
+        while (due.Str("noticeId") != runId);
+        due.Str("kind").Should().Be(NoticeKinds.TurnEnded);
     }
 
     [Fact]

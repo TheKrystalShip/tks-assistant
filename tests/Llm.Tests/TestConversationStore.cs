@@ -414,10 +414,17 @@ internal sealed class TestConversationStore : IConversationStore
         Task.FromResult<IReadOnlyList<ConversationRuleState>>(
             Rules.TryGetValue(conversationId, out var rules) ? [.. rules] : []);
 
+    private readonly List<(string Key, ConversationRuleState Change)> _ruleChanges = [];
+
+    public Task<IReadOnlyList<ConversationRuleState>> ListRuleChangesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ConversationRuleState>>([.. _ruleChanges.Where(c => c.Key == conversationId).Select(c => c.Change)]);
+
     public Task SetRuleAsync(
         string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,
         CancellationToken cancellationToken = default)
     {
+        _ruleChanges.Add((conversationId, new ConversationRuleState(permission, title, allowed, at)));
         if (!Rules.TryGetValue(conversationId, out var rules))
             Rules[conversationId] = rules = [];
         rules.RemoveAll(r => r.Permission == permission);

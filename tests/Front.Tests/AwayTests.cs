@@ -42,7 +42,8 @@ internal sealed class FakeOutcomes : ITurnOutcomes
 
 public class AwayTests
 {
-    private static (FrontFixture Fx, FakeNotifier Notifier, FakeOutcomes Outcomes) Start(IReadOnlyDictionary<string, string?>? settings = null)
+    private static (FrontFixture Fx, FakeNotifier Notifier, FakeOutcomes Outcomes) Start(
+        IReadOnlyDictionary<string, string?>? settings = null, FakeHarness? harness = null)
     {
         var notifier = new FakeNotifier();
         var outcomes = new FakeOutcomes();
@@ -52,28 +53,50 @@ public class AwayTests
             builder.Services.AddSingleton<INotifier>(notifier);
             builder.Services.RemoveAll<ITurnOutcomes>();
             builder.Services.AddSingleton<ITurnOutcomes>(outcomes);
-        });
+        }, harness);
         return (fx, notifier, outcomes);
     }
 
-    private static PermissionAskedFrame Ask(string requestId = "r1", string turnId = "t1", bool buttons = true) => new()
+    // The harness owes una an ask, made now.
+    private static Notice AskNotice(FrontFixture fx, string requestId = "r1", string turnId = "t1", bool buttons = true) => new()
     {
-        TurnId = turnId,
+        Id = requestId,
+        Agent = "galley",
+        Subject = "una",
+        Kind = NoticeKinds.Ask,
         ConversationId = "c1",
+        TurnId = turnId,
+        CreatedAt = fx.Clock.GetUtcNow(),
         Request = new PermissionRequest { RequestId = requestId, CallId = "call", Tool = "restart", Title = "Restart Valheim.", Summary = "Players are online", Notification = buttons },
+    };
+
+    private static Notice EndNotice(FrontFixture fx, string turnId = "t9", string outcome = TurnEndOutcomes.Ok) => new()
+    {
+        Id = turnId,
+        Agent = "galley",
+        Subject = "una",
+        Kind = NoticeKinds.TurnEnded,
+        ConversationId = "c1",
+        TurnId = turnId,
+        Outcome = outcome,
+        CreatedAt = fx.Clock.GetUtcNow(),
     };
 
     private static Away AwayOf(FrontFixture fx) => fx.Services.GetRequiredService<Away>();
 
+    private static NoticeDueEvent Due(Notice notice) =>
+        new() { NoticeId = notice.Id, Kind = notice.Kind, ConversationId = notice.ConversationId, TurnId = notice.TurnId };
+
     [Fact]
-    public async Task An_ask_waiting_on_a_person_who_has_left_is_told_once_with_allow_and_reject()
+    public async Task An_ask_waiting_on_a_person_who_has_left_is_told_once_with_allow_and_reject_and_recorded()
     {
         var (fx, notifier, _) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
+        var ask = AskNotice(fx);
+        fx.Harness.Owe(ask);
 
-        await away.HandleAsync("galley", "una", Ask(), CancellationToken.None);
-        fx.Clock.Advance(TimeSpan.FromSeconds(6));
+        await away.HandleAsync("galley", "una", Due(ask), CancellationToken.None);
         await away.SweepAsync(CancellationToken.None);
         await away.SweepAsync(CancellationToken.None);
 
@@ -83,7 +106,9 @@ public class AwayTests
         draft.Url.Should().Be("https://galley.test/chat?c=c1");
         draft.Data!["agent"]!.GetValue<string>().Should().Be("galley");
         draft.Data["conversationId"]!.GetValue<string>().Should().Be("c1");
-        draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(("Allow once", "once", "r1"), ("Reject", "reject", "r1"));
+        draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(
+            ("Allow once", "once", "galley|t1|r1"), ("Reject", "reject", "galley|t1|r1"));
+        fx.Harness.Told.Should().Equal("r1");
     }
 
     [Fact]
@@ -91,102 +116,117 @@ public class AwayTests
     {
         var (fx, notifier, _) = Start();
         await using var _ = fx;
-        var away = AwayOf(fx);
+        var ask = AskNotice(fx, buttons: false);
+        fx.Harness.Owe(ask);
 
-        await away.HandleAsync("galley", "una", Ask(buttons: false), CancellationToken.None);
         fx.Clock.Advance(TimeSpan.FromSeconds(6));
-        await away.SweepAsync(CancellationToken.None);
+        await AwayOf(fx).HandleAsync("galley", "una", Due(ask), CancellationToken.None);
 
         var (_, draft) = notifier.Told.Should().ContainSingle().Subject;
-        draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(("Reject", "reject", "r1"));
+        draft.Buttons!.Select(b => b.Name).Should().Equal("reject");
     }
 
-    private static TurnEndedEvent Ended(string turnId = "t9", bool? silent = null, DateTimeOffset? notifyAfter = null) => new()
+    [Fact]
+    public async Task A_front_that_starts_tells_what_the_harness_still_owes_and_asks_nothing_of_its_own_memory()
     {
-        ConversationId = "c1",
-        TurnId = turnId,
-        Outcome = TurnEndOutcomes.Ok,
-        Silent = silent,
-        NotifyAfter = notifyAfter,
-    };
+        var harness = new FakeHarness();
+        var (first, firstNotifier, _) = Start(harness: harness);
+        var ask = AskNotice(first);
+        var ended = EndNotice(first);
+        harness.Owe(ask);
+        harness.Owe(ended);
+        await first.DisposeAsync();
+        first.Clock.Advance(TimeSpan.FromHours(1));
+
+        // The new front has seen nothing: it follows the person, and what is owed is read from the harness.
+        var (second, notifier, _) = Start(harness: harness);
+        await using var _ = second;
+        second.Clock.Advance(TimeSpan.FromHours(1));
+        await AwayOf(second).FollowingAsync("galley", "una", CancellationToken.None);
+
+        firstNotifier.Told.Should().BeEmpty();
+        notifier.Told.Select(t => t.Draft.Key).Should().Equal("permission:r1", "turn:t9");
+        harness.Told.Should().BeEquivalentTo("r1", "t9");
+    }
 
     [Fact]
-    public async Task A_run_with_nothing_to_tell_notifies_nobody()
+    public async Task A_notice_told_but_not_recorded_is_told_again_until_it_is_recorded()
     {
         var (fx, notifier, _) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
+        var ask = AskNotice(fx);
+        fx.Harness.Owe(ask);
+        fx.Harness.RefuseTold = true;
+        fx.Clock.Advance(TimeSpan.FromSeconds(6));
 
-        await away.HandleAsync("galley", "una", Ended(silent: true), CancellationToken.None);
-        fx.Clock.Advance(TimeSpan.FromMinutes(5));
+        await away.HandleAsync("galley", "una", Due(ask), CancellationToken.None);
+        fx.Harness.Told.Should().BeEmpty();
+        fx.Harness.RefuseTold = false;
+        await away.SweepAsync(CancellationToken.None);
+        await away.SweepAsync(CancellationToken.None);
+
+        notifier.Told.Should().HaveCount(2, "the first telling was never recorded");
+        fx.Harness.Told.Should().Equal("r1");
+    }
+
+    [Fact]
+    public async Task A_notice_settled_before_it_is_told_is_never_told()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+        var away = AwayOf(fx);
+        var ask = AskNotice(fx);
+        fx.Harness.Owe(ask);
+
+        fx.Harness.Settle("r1");
+        await away.HandleAsync("galley", "una", Due(ask), CancellationToken.None);
         await away.SweepAsync(CancellationToken.None);
 
         notifier.Told.Should().BeEmpty();
+        fx.Harness.Told.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task An_end_held_for_quiet_hours_is_told_when_they_end_and_not_before()
-    {
-        var (fx, notifier, _) = Start();
-        await using var _ = fx;
-        var away = AwayOf(fx);
-        var until = fx.Clock.GetUtcNow().AddHours(8);
-
-        await away.HandleAsync("galley", "una", Ended(notifyAfter: until), CancellationToken.None);
-        fx.Clock.Advance(TimeSpan.FromHours(7));
-        await away.SweepAsync(CancellationToken.None);
-        notifier.Told.Should().BeEmpty("the person's quiet hours have not ended");
-
-        fx.Clock.Advance(TimeSpan.FromHours(1));
-        await away.SweepAsync(CancellationToken.None);
-        await away.SweepAsync(CancellationToken.None);
-
-        notifier.Told.Should().ContainSingle().Which.Draft.Key.Should().Be("turn:t9");
-    }
-
-    [Fact]
-    public async Task An_ask_that_came_inside_quiet_hours_is_told_when_they_end()
-    {
-        var (fx, notifier, _) = Start();
-        await using var _ = fx;
-        var away = AwayOf(fx);
-        var ask = Ask();
-        ask.NotifyAfter = fx.Clock.GetUtcNow().AddHours(8);
-
-        await away.HandleAsync("galley", "una", ask, CancellationToken.None);
-        fx.Clock.Advance(TimeSpan.FromHours(7));
-        await away.SweepAsync(CancellationToken.None);
-        notifier.Told.Should().BeEmpty();
-
-        fx.Clock.Advance(TimeSpan.FromHours(2));
-        await away.SweepAsync(CancellationToken.None);
-
-        notifier.Told.Should().ContainSingle().Which.Draft.Key.Should().Be("permission:r1");
-    }
-
-    [Fact]
-    public async Task An_ask_whose_person_has_a_stream_open_is_left_until_they_walk_away()
+    public async Task A_notice_due_while_its_person_is_at_the_chat_is_recorded_told_and_never_pushed_later()
     {
         var (fx, notifier, _) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
         var presence = fx.Services.GetRequiredService<PresenceBook>();
+        var ask = AskNotice(fx);
+        var ended = EndNotice(fx);
+        fx.Harness.Owe(ask);
+        fx.Harness.Owe(ended);
 
-        await away.HandleAsync("galley", "una", Ask(), CancellationToken.None);
         var open = presence.Enter("galley", "una");
-        fx.Clock.Advance(TimeSpan.FromSeconds(30));
-        await away.SweepAsync(CancellationToken.None);
+        await away.HandleAsync("galley", "una", Due(ask), CancellationToken.None);
         notifier.Told.Should().BeEmpty();
+        fx.Harness.Told.Should().BeEquivalentTo("r1", "t9");
 
-        // Closing the stream is leaving, and the grace says how long they still count as present.
+        // Closing the stream is leaving; what they saw is not pushed to them after.
         open.Dispose();
-        fx.Clock.Advance(TimeSpan.FromSeconds(19));
+        fx.Clock.Advance(TimeSpan.FromMinutes(5));
         await away.SweepAsync(CancellationToken.None);
+        await away.FollowingAsync("galley", "una", CancellationToken.None);
         notifier.Told.Should().BeEmpty();
+    }
 
-        fx.Clock.Advance(TimeSpan.FromSeconds(2));
-        await away.SweepAsync(CancellationToken.None);
-        notifier.Told.Should().ContainSingle();
+    [Fact]
+    public async Task A_person_who_has_just_left_still_counts_as_present_for_the_grace()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+        var presence = fx.Services.GetRequiredService<PresenceBook>();
+        var ask = AskNotice(fx);
+        fx.Harness.Owe(ask);
+        presence.Enter("galley", "una").Dispose();
+
+        fx.Clock.Advance(TimeSpan.FromSeconds(19));
+        await AwayOf(fx).HandleAsync("galley", "una", Due(ask), CancellationToken.None);
+
+        notifier.Told.Should().BeEmpty();
+        fx.Harness.Told.Should().Equal("r1");
     }
 
     [Fact]
@@ -195,59 +235,64 @@ public class AwayTests
         var (fx, notifier, _) = Start();
         await using var _ = fx;
         using var elsewhere = fx.Services.GetRequiredService<PresenceBook>().Enter("kgsm", "una");
+        var ask = AskNotice(fx);
+        fx.Harness.Owe(ask);
 
-        await AwayOf(fx).HandleAsync("galley", "una", Ask(), CancellationToken.None);
-        fx.Clock.Advance(TimeSpan.FromSeconds(6));
-        await AwayOf(fx).SweepAsync(CancellationToken.None);
+        await AwayOf(fx).HandleAsync("galley", "una", Due(ask), CancellationToken.None);
 
         notifier.Told.Should().ContainSingle();
     }
 
     [Fact]
-    public async Task An_ask_answered_before_it_was_told_is_never_told_and_one_answered_after_is_rewritten()
+    public async Task A_person_the_harness_owes_nothing_is_told_nothing()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+
+        // The harness answers the notices that are due; a person owed nothing is told nothing.
+        fx.Clock.Advance(TimeSpan.FromHours(8));
+        await AwayOf(fx).FollowingAsync("galley", "una", CancellationToken.None);
+
+        notifier.Told.Should().BeEmpty();
+        fx.Harness.Calls.Should().Contain(c => c.PathOnly == "/people/una/notices" && c.Agent == "galley");
+    }
+
+    [Fact]
+    public async Task An_ask_answered_after_it_was_told_is_rewritten_with_how_it_ended()
     {
         var (fx, notifier, _) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
 
-        await away.HandleAsync("galley", "una", Ask("early"), CancellationToken.None);
-        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "early", Reply = "once", TurnId = "t1" }, CancellationToken.None);
-        await away.HandleAsync("galley", "una", Ask("late"), CancellationToken.None);
-        fx.Clock.Advance(TimeSpan.FromSeconds(6));
-        await away.SweepAsync(CancellationToken.None);
-        notifier.Told.Select(t => t.Draft.Key).Should().Equal("permission:late");
+        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "a", Reply = "once", TurnId = "t1" }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "b", Reply = "always", TurnId = "t1", Source = "Galley" }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "c", Reply = "once", Source = AnswerSources.Notification }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "d", Reply = "reject", Source = AnswerSources.Notification }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "e", Reply = "reject", Lapsed = true }, CancellationToken.None);
 
-        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "late", Reply = "always", TurnId = "t1" }, CancellationToken.None);
-        var (_, key, change) = notifier.Updated.Should().ContainSingle().Subject;
-        (key, change.Detail, change.Push).Should().Be(("permission:late", "Always allowed", false));
+        notifier.Updated.Select(u => (u.Key, u.Change.Detail, u.Change.Push)).Should().Equal(
+            ("permission:a", "Allowed", false),
+            ("permission:b", "Always allowed", false),
+            ("permission:c", "Allowed from the notification", false),
+            ("permission:d", "Rejected from the notification", false),
+            ("permission:e", "Ended before you answered", false));
     }
 
     [Fact]
-    public async Task An_ask_that_ends_with_its_turn_is_rewritten_as_ended()
+    public async Task A_turn_that_ended_while_its_person_was_away_is_told_with_its_reply_s_first_line()
     {
         var (fx, notifier, _) = Start();
         await using var _ = fx;
-        var away = AwayOf(fx);
-        await away.HandleAsync("galley", "una", Ask(), CancellationToken.None);
+        var ended = EndNotice(fx);
+        fx.Harness.Owe(ended);
         fx.Clock.Advance(TimeSpan.FromSeconds(6));
-        await away.SweepAsync(CancellationToken.None);
 
-        await away.HandleAsync("galley", "una", new TurnEndedEvent { ConversationId = "c1", TurnId = "t1", Outcome = TurnEndOutcomes.Cancelled }, CancellationToken.None);
-
-        notifier.Updated.Should().ContainSingle().Which.Change.Detail.Should().Be("Ended before you answered");
-    }
-
-    [Fact]
-    public async Task A_turn_that_ends_while_its_person_is_away_is_told_with_its_reply_s_first_line()
-    {
-        var (fx, notifier, _) = Start();
-        await using var _ = fx;
-
-        await AwayOf(fx).HandleAsync("galley", "una", new TurnEndedEvent { ConversationId = "c1", TurnId = "t9", Outcome = TurnEndOutcomes.Ok }, CancellationToken.None);
+        await AwayOf(fx).HandleAsync("galley", "una", Due(ended), CancellationToken.None);
 
         var (person, draft) = notifier.Told.Should().ContainSingle().Subject;
         (person, draft.Kind, draft.Key, draft.Text, draft.Detail).Should().Be(("una", "finished", "turn:t9", "All done.", "Done while you were away"));
         draft.Url.Should().Be("https://galley.test/chat?c=c1");
+        fx.Harness.Told.Should().Equal("t9");
     }
 
     [Fact]
@@ -256,26 +301,14 @@ public class AwayTests
         var (fx, notifier, outcomes) = Start();
         await using var _ = fx;
         outcomes.Outcome = new TurnOutcome(null, "The model could not be reached.");
+        var ended = EndNotice(fx, outcome: TurnEndOutcomes.Error);
+        fx.Harness.Owe(ended);
+        fx.Clock.Advance(TimeSpan.FromSeconds(6));
 
-        await AwayOf(fx).HandleAsync("galley", "una", new TurnEndedEvent { ConversationId = "c1", TurnId = "t9", Outcome = TurnEndOutcomes.Error }, CancellationToken.None);
+        await AwayOf(fx).HandleAsync("galley", "una", Due(ended), CancellationToken.None);
 
         var draft = notifier.Told.Should().ContainSingle().Subject.Draft;
         (draft.Text, draft.Detail).Should().Be(("The assistant stopped before it finished", "The model could not be reached."));
-    }
-
-    [Fact]
-    public async Task A_turn_the_person_watched_end_or_stopped_tells_nothing()
-    {
-        var (fx, notifier, _) = Start();
-        await using var _ = fx;
-        var away = AwayOf(fx);
-
-        using (fx.Services.GetRequiredService<PresenceBook>().Enter("galley", "una"))
-            await away.HandleAsync("galley", "una", new TurnEndedEvent { ConversationId = "c1", TurnId = "t1", Outcome = TurnEndOutcomes.Ok }, CancellationToken.None);
-        fx.Clock.Advance(TimeSpan.FromMinutes(5));
-        await away.HandleAsync("galley", "una", new TurnEndedEvent { ConversationId = "c1", TurnId = "t2", Outcome = TurnEndOutcomes.Cancelled }, CancellationToken.None);
-
-        notifier.Told.Should().BeEmpty();
     }
 
     [Fact]
@@ -283,58 +316,80 @@ public class AwayTests
     {
         var (fx, notifier, _) = Start(new Dictionary<string, string?> { ["Front:DataDirectory"] = "" });
         await using var _ = fx;
+        var ask = AskNotice(fx);
+        fx.Harness.Owe(ask);
 
-        await AwayOf(fx).HandleAsync("galley", "una", Ask(), CancellationToken.None);
-        await AwayOf(fx).HandleAsync("galley", "una", new TurnEndedEvent { ConversationId = "c1", TurnId = "t9", Outcome = TurnEndOutcomes.Ok }, CancellationToken.None);
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        await AwayOf(fx).HandleAsync("galley", "una", Due(ask), CancellationToken.None);
         await AwayOf(fx).SweepAsync(CancellationToken.None);
 
         notifier.Told.Should().BeEmpty();
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.EndsWith("/notices"));
     }
 
     [Fact]
-    public async Task A_button_answers_the_ask_at_the_harness_once_and_only_for_the_person_it_waits_on()
+    public async Task A_button_answers_the_ask_at_the_harness_as_the_person_and_says_it_came_from_a_notification()
     {
         var (fx, _, _) = Start();
         await using var _ = fx;
-        await AwayOf(fx).HandleAsync("galley", "una", Ask(), CancellationToken.None);
         fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", 204, "");
         var actions = fx.Services.GetRequiredService<INotificationActionHandler>();
 
-        (await actions.RedeemAsync("rae", "once", "r1", CancellationToken.None)).Ok.Should().BeFalse();
-        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.Contains("/permissions/"));
+        var allowed = await actions.RedeemAsync("una", "once", "galley|t1|r1", CancellationToken.None);
 
-        var allowed = await actions.RedeemAsync("una", "once", "r1", CancellationToken.None);
         allowed.Ok.Should().BeTrue();
         var call = fx.Harness.Calls.Single(c => c.PathOnly == "/people/una/turns/t1/permissions/r1");
-        (call.Agent, call.Authorization, call.Body).Should().Be(("galley", "Bearer front-key", """{"reply":"once"}"""));
-
-        (await actions.RedeemAsync("una", "reject", "r1", CancellationToken.None)).Ok.Should().BeFalse("it was answered");
+        (call.Agent, call.Authorization, call.Body).Should().Be(("galley", "Bearer front-key", """{"reply":"once","source":"a notification"}"""));
     }
 
     [Fact]
-    public async Task An_ask_a_button_may_not_allow_is_not_allowed_from_one()
+    public async Task A_button_for_an_ask_the_harness_refuses_is_handled_and_a_garbled_one_is_refused_outright()
     {
         var (fx, _, _) = Start();
         await using var _ = fx;
-        await AwayOf(fx).HandleAsync("galley", "una", Ask(buttons: false), CancellationToken.None);
+        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", 409, """{"error":"permission-replied"}""");
+        var actions = fx.Services.GetRequiredService<INotificationActionHandler>();
 
-        var allowed = await fx.Services.GetRequiredService<INotificationActionHandler>().RedeemAsync("una", "once", "r1", CancellationToken.None);
-
-        allowed.Ok.Should().BeFalse();
-        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.Contains("/permissions/"));
+        (await actions.RedeemAsync("una", "reject", "galley|t1|r1", CancellationToken.None)).Ok.Should().BeFalse("it was answered");
+        (await actions.RedeemAsync("una", "once", "r1", CancellationToken.None)).Ok.Should().BeFalse();
+        (await actions.RedeemAsync("una", "always", "galley|t1|r1", CancellationToken.None)).Ok.Should().BeFalse("a button never says always");
+        fx.Harness.Calls.Count(c => c.PathOnly.Contains("/permissions/")).Should().Be(1);
     }
 
     [Fact]
-    public async Task An_ask_answered_in_the_chat_cannot_be_answered_again_through_it()
+    public async Task An_answer_from_the_chat_names_the_site_as_its_source_and_a_second_answer_is_refused()
     {
         var (fx, _, _) = Start();
         await using var _ = fx;
-        await AwayOf(fx).HandleAsync("galley", "una", Ask(), CancellationToken.None);
-        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", 204, "");
+        var answered = false;
+        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", _ =>
+        {
+            var was = answered;
+            answered = true;
+            return was
+                ? new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("""{"error":"permission-replied"}""") }
+                : new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
         var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
 
         (await client.PostAsync("/turns/t1/permissions/r1", RelayTests.Json("""{"reply":"once"}"""))).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await client.PostAsync("/turns/t1/permissions/r1", RelayTests.Json("""{"reply":"reject"}"""))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        fx.Harness.Calls.First(c => c.PathOnly == "/people/una/turns/t1/permissions/r1").Body.Should().Be("""{"reply":"once","source":"Galley Site"}""");
+    }
+}
+
+public class SiteSourceTests
+{
+    [Fact]
+    public async Task A_site_with_no_name_records_no_source()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("POST", "/people/kai/turns/t1/permissions/r1", 204, "");
+
+        var client = fx.Client(fx.Auth.Site("kai", FrontFixture.KgsmAudience));
+        (await client.PostAsync("/turns/t1/permissions/r1", RelayTests.Json("""{"reply":"once"}"""))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        fx.Harness.Calls.Single(c => c.PathOnly == "/people/kai/turns/t1/permissions/r1").Body.Should().Be("""{"reply":"once"}""");
     }
 }

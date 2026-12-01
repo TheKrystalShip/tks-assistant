@@ -36,6 +36,13 @@ public static class HarnessRoutes
     /// <summary><c>DELETE</c>: removes a saved approval.</summary>
     public static string Approval(string subject, string id) => $"{Permissions(subject)}/{Uri.EscapeDataString(id)}";
 
+    /// <summary><c>GET</c>: the notices of a person that are due (<see cref="NoticeList"/>).</summary>
+    public static string Notices(string subject) => $"/people/{Uri.EscapeDataString(subject)}/notices";
+
+    /// <summary><c>PUT</c>: records a notice as told. Idempotent.</summary>
+    public static string NoticeTold(string subject, string noticeId) =>
+        $"{Notices(subject)}/{Uri.EscapeDataString(noticeId)}/told";
+
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
 
@@ -543,6 +550,7 @@ public static class FrameTypes
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";
     public const string InboxUpdated = "inbox.updated";
+    public const string NoticeDue = "notice.due";
 
     // The frames of a picture's job, on a turn's stream when the model asked for it and on the person's event
     // stream when the person did; kept and discarded are always on the person's.

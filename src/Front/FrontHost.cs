@@ -54,7 +54,6 @@ public static class FrontHost
         services.AddSingleton<GrantKeeper>();
         services.AddSingleton<PresenceBook>();
         services.AddSingleton<FrontEventHub>();
-        services.AddSingleton<AskBook>();
         services.AddSingleton<Notices>();
         services.AddSingleton<ITurnOutcomes, HarnessTurnOutcomes>();
         services.AddSingleton<Away>();

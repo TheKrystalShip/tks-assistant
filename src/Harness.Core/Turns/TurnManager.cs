@@ -12,6 +12,7 @@ using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
@@ -92,6 +93,7 @@ internal sealed class TurnManager : IDisposable
     private readonly ILlmImageInput _imageInput;
     private readonly IApprovalStore _approvals;
     private readonly InboxStore _inbox;
+    private readonly NoticeBook _notices;
     private readonly TimeProvider _clock;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
@@ -127,6 +129,7 @@ internal sealed class TurnManager : IDisposable
         ILlmImageInput imageInput,
         IApprovalStore approvals,
         InboxStore inbox,
+        NoticeBook notices,
         TimeProvider clock,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger,
@@ -137,6 +140,7 @@ internal sealed class TurnManager : IDisposable
         _agents = agents;
         _approvals = approvals;
         _inbox = inbox;
+        _notices = notices;
         _clock = clock;
         _speech = speech;
         _images = images;
@@ -249,6 +253,10 @@ internal sealed class TurnManager : IDisposable
             _byMessage[MessageKey(plugin, request.Person.Subject, request.MessageId)] = turn;
         }
 
+        // A message the person sent is the person in the conversation: what it owed them there they have seen.
+        if (source is null)
+            _notices.Opened(plugin, request.Person.Subject, request.ConversationId);
+
         // The first frame is written before the run starts, so a stream attached from the start of the
         // log opens with it whenever it is read.
         turn.Publish(new TurnAdmittedFrame
@@ -314,7 +322,11 @@ internal sealed class TurnManager : IDisposable
                 CreatedAt = _clock.GetUtcNow(),
             });
             if (added)
+            {
+                _notices.Opened(plugin, request.Person.Subject, request.ConversationId);
                 InboxChanged(plugin, request.Person.Subject, request.ConversationId, key);
+            }
+
             return new HoldOutcome(row, taking, Full: false);
         }
     }
@@ -663,14 +675,19 @@ internal sealed class TurnManager : IDisposable
         var (outcome, decision, asked) = turn.Ask(callId, post, approvals, here);
         if (asked is not null)
             Subagents?.Notify(turn.Plugin, turn.ConversationKey);
-        if (asked is not null)
-            _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionAskedFrame
-            {
-                ConversationId = turn.Request.ConversationId,
-                TurnId = turn.Id,
-                Request = asked,
-                NotifyAfter = turn.Attended ? null : await QuietUntilAsync(turn),
-            });
+        if (asked is null)
+            return (outcome, decision);
+
+        // The notice is kept before the ask is told, so no answer can come ahead of it.
+        var notifyAfter = turn.Attended ? null : await QuietUntilAsync(turn);
+        _notices.Asked(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.Id, asked, notifyAfter);
+        _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionAskedFrame
+        {
+            ConversationId = turn.Request.ConversationId,
+            TurnId = turn.Id,
+            Request = asked,
+            NotifyAfter = notifyAfter,
+        });
         return (outcome, decision);
     }
 
@@ -690,7 +707,7 @@ internal sealed class TurnManager : IDisposable
             foreach (var pattern in waiting.Always)
                 await _approvals.SaveAsync(plugin, subject, waiting.Permission, pattern, waiting.Title, _clock.GetUtcNow(), cancellationToken);
 
-        var (outcome, settled) = turn.Reply(requestId, post.Reply, post.Message);
+        var (outcome, settled) = turn.Reply(requestId, post.Reply, post.Message, post.Source);
         Replied(turn, settled);
         if (outcome != ReplyOutcome.Accepted || post.Reply != PermissionReplies.Always)
             return outcome;
@@ -730,7 +747,7 @@ internal sealed class TurnManager : IDisposable
         foreach (var open in OpenTurnsOf(plugin, subject))
         {
             var here = await HereAsync(plugin, subject, open.Request.ConversationId, cancellationToken);
-            Replied(open, [.. open.SettleAllowed(approvals, here).Select(r => new SettledAsk(r, PermissionReplies.Once, null))]);
+            Replied(open, [.. open.SettleAllowed(approvals, here).Select(r => new SettledAsk(r, PermissionReplies.Once, null, null))]);
         }
     }
 
@@ -746,6 +763,8 @@ internal sealed class TurnManager : IDisposable
         if (settled.Count > 0)
             Subagents?.Notify(turn.Plugin, turn.ConversationKey);
         foreach (var answered in settled)
+        {
+            _notices.AskSettled(turn.Plugin, answered.Request.RequestId);
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
             {
                 ConversationId = turn.Request.ConversationId,
@@ -753,7 +772,10 @@ internal sealed class TurnManager : IDisposable
                 RequestId = answered.Request.RequestId,
                 Reply = answered.Reply,
                 Message = answered.Message,
+                Source = answered.Source,
+                RepliedAt = answered.RepliedAt,
             });
+        }
     }
 
     /// <summary>The person's saved approvals under <paramref name="plugin"/>, as allow rules.</summary>
@@ -786,21 +808,28 @@ internal sealed class TurnManager : IDisposable
         {
             // An ask still waiting ends with its turn, rejected, and the person's other surfaces are told.
             foreach (var ask in turn.WaitingAsks())
+            {
+                _notices.AskSettled(turn.Plugin, ask.RequestId);
                 _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
                 {
                     ConversationId = turn.Request.ConversationId,
                     TurnId = turn.Id,
                     RequestId = ask.RequestId,
                     Reply = PermissionReplies.Reject,
+                    Lapsed = true,
                 });
+            }
 
             // The end is told before the turn behind this one is let in, so a follower reads them in order.
             var (silent, notifyAfter) = await ReachOfAsync(turn);
+            var ended = turn.Outcome ?? TurnEndOutcomes.Error;
+            if (!silent && ended != TurnEndOutcomes.Cancelled && (!turn.Attended || !_events.Followed(turn.Plugin, turn.Request.Person.Subject)))
+                _notices.TurnEnded(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.Id, ended, notifyAfter);
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new TurnEndedEvent
             {
                 ConversationId = turn.Request.ConversationId,
                 TurnId = turn.Id,
-                Outcome = turn.Outcome ?? TurnEndOutcomes.Error,
+                Outcome = ended,
                 Silent = silent ? true : null,
                 NotifyAfter = notifyAfter,
             });

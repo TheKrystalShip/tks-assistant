@@ -268,6 +268,13 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Every change of the conversation's own rules, each allow and each take-back, oldest first: the entries
+    /// <see cref="GetRulesAsync"/> folds. An unknown conversation has none.
+    /// </summary>
+    Task<IReadOnlyList<ConversationRuleState>> ListRuleChangesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Records what one memory review of the conversation did (<see cref="MemoryReviewRecord"/>), as an append, whether it
     /// wrote anything or not. It is bookkeeping about the conversation, not activity in it.
     /// </summary>

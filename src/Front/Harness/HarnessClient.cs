@@ -66,6 +66,22 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
         return await ReadAsync(response, Contracts.AgentList, cancellationToken);
     }
 
+    /// <summary>The notices of the person that are due.</summary>
+    public async Task<NoticeList> NoticesAsync(string agent, string subject, CancellationToken cancellationToken)
+    {
+        using var request = Request(agent, HttpMethod.Get, HarnessRoutes.Notices(subject));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.NoticeList, cancellationToken);
+    }
+
+    /// <summary>Records a notice of the person as told.</summary>
+    public async Task NoticeToldAsync(string agent, string subject, string noticeId, CancellationToken cancellationToken)
+    {
+        using var request = Request(agent, HttpMethod.Put, HarnessRoutes.NoticeTold(subject, noticeId));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     /// <summary>The person's answer to an ask of one of their turns.</summary>
     public async Task ReplyPermissionAsync(
         string agent, string subject, string turnId, string requestId, PermissionReplyPost reply, CancellationToken cancellationToken)

@@ -1,3 +1,4 @@
+using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
@@ -49,6 +50,7 @@ public sealed class LocalHarness
     private readonly ScheduleBook _schedules;
     private readonly EventBook _eventBook;
     private readonly SubagentBook _subagents;
+    private readonly NoticeBook _notices;
     private readonly IAttachmentStore _attachments;
     private readonly IConversationStore _conversations;
     private readonly ILlmImageInput _images;
@@ -71,13 +73,14 @@ public sealed class LocalHarness
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, ILogger<LocalHarness> logger,
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         IAgentTools? agents = null)
     {
         _agents = agents;
         _schedules = schedules;
         _eventBook = eventBook;
         _subagents = subagents;
+        _notices = notices;
         _personStore = personStore;
         _person = person;
         _personLimits = personLimits.Value;
@@ -394,6 +397,9 @@ public sealed class LocalHarness
             return Error(HarnessErrors.BadRequest, $"reply is one of {string.Join(", ", PermissionReplies.All)}.");
         if (post.Message is { Length: > MaxReplyMessage })
             return Error(HarnessErrors.BadRequest, $"message is at most {MaxReplyMessage} characters.");
+        if (post.Source is { Length: > AnswerSources.MaxLength })
+            return Error(HarnessErrors.BadRequest, $"source is at most {AnswerSources.MaxLength} characters.");
+        post = post with { Source = string.IsNullOrWhiteSpace(post.Source) ? null : post.Source.Trim() };
 
         return await _turns.ReplyAsync(plugin, subject, turnId, requestId, post, cancellationToken) switch
         {
@@ -463,7 +469,16 @@ public sealed class LocalHarness
         // A review that wrote nothing is recorded for its count and told to nobody.
         var reviews = (await _conversations.ListMemoryReviewsAsync(plugin, key, cancellationToken))
             .Where(r => r.Remembered.Count + r.Forgotten.Count > 0);
+        // The person reading the conversation is the person opening it: what the harness owed them there they have seen.
+        _notices.Opened(plugin, subject, id);
+        var rules = await _conversations.ListRuleChangesAsync(plugin, key, cancellationToken);
         var told = entries.Select(e => ConversationShapes.EntryOf(e, now, subject))
+            .Concat(rules.Select(r => new HistoryEntry
+            {
+                Kind = HistoryEntryKinds.Rule,
+                CreatedAt = r.At,
+                Rule = new HistoryRule { Permission = r.Permission, Title = r.Title, Allowed = r.Allowed },
+            }))
             .Concat(notices.Select(n => new HistoryEntry { Kind = HistoryEntryKinds.Notice, CreatedAt = n.At, Notice = n.Text }))
             .Concat(reviews.Select(r => new HistoryEntry
             {
@@ -938,6 +953,15 @@ public sealed class LocalHarness
         await _schedules.CheckedAsync(plugin, inputId, post, cancellationToken) is { } answer
             ? Answer<WorkCheckAnswer>.Of(answer)
             : Answer<WorkCheckAnswer>.Refused(HarnessErrors.InputUnknown);
+
+    // ---- what the harness owes a person -------------------------------------------------------
+
+    /// <summary>The person's notices that are due now, oldest first.</summary>
+    public NoticeList Notices(string plugin, string subject) => new() { Notices = _notices.Due(plugin, subject) };
+
+    /// <summary>Records a notice as told; <c>404 not-found</c> when the person has no such notice. Telling it again changes nothing.</summary>
+    public HarnessError? NoticeTold(string plugin, string subject, string noticeId) =>
+        _notices.Told(plugin, subject, noticeId) ? null : Error(HarnessErrors.NotFound, "There is no such notice.");
 
     // ---- a conversation's own rules -----------------------------------------------------------
 

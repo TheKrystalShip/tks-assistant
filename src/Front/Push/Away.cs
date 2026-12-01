@@ -41,118 +41,130 @@ internal sealed class HarnessTurnOutcomes(HarnessClient harness) : ITurnOutcomes
 }
 
 /// <summary>
-/// Tells a person what happens while they are away. It reads the frames of the person's event stream at the harness, which
-/// <see cref="PersonWatcher"/> follows: an ask that waits, one that was answered, a turn that ended. A person is away when
-/// no stream of the front's shows them the agent's chat, and has been for the presence grace; the trigger is presence.
+/// Tells a person what the harness owes them while they are away (decision 0148). The harness keeps a notice for each ask
+/// that waits on a person and each run that ended with something to say; this reads the notices that are due, tells the person
+/// by push when they are away, and records each told. It keeps no notice of its own: it reads what is due when it starts to
+/// follow a person and whenever their event stream says a notice became due, and on a timer for what it could not tell or
+/// record. A person is away when no stream of the front's shows them the agent's chat, and has been for the presence grace;
+/// the trigger is presence at the moment a notice is due. A person present then saw it: it is recorded told without a push,
+/// and is never pushed later. Delivery is at least once: a notice pushed but not recorded is pushed again.
 /// </summary>
 internal sealed class Away(
-    AskBook asks,
+    HarnessClient harness,
     Notices notices,
     PresenceBook presence,
     ITurnOutcomes outcomes,
     IOptions<FrontOptions> options,
-    TimeProvider clock)
+    ILogger<Away> logger)
 {
-    // Ends of turns nobody started that came inside the person's quiet hours, told when the hours end.
-    private readonly List<(string Agent, string Subject, TurnEndedEvent Ended, DateTimeOffset After)> _held = [];
+    // The people with a notice due that could not be told or recorded, which the timer looks at again.
+    private readonly HashSet<(string Agent, string Subject)> _waiting = [];
 
-    // One pass at a time, so an ask is told once however many passes are asked for.
-    private readonly SemaphoreSlim _sweeping = new(1, 1);
+    // One pass at a time, so a notice is told once however many passes are asked for.
+    private readonly SemaphoreSlim _telling = new(1, 1);
+
+    /// <summary>The front follows the person's event stream, from the start or again: what is due is told.</summary>
+    public Task FollowingAsync(string agent, string subject, CancellationToken cancellationToken) =>
+        TellDueAsync(agent, subject, cancellationToken);
 
     /// <summary>Takes one frame of a person's event stream.</summary>
     public async Task HandleAsync(string agent, string subject, HarnessFrame frame, CancellationToken cancellationToken)
     {
         switch (frame)
         {
-            case PermissionAskedFrame { TurnId: { } turnId, ConversationId: { } conversationId } asked:
-                asks.Asked(agent, subject, turnId, conversationId, asked.Request, asked.NotifyAfter);
+            // What became due is read; so is what is due when the harness began a log anew, since a frame may have been lost.
+            case NoticeDueEvent or LogGapFrame:
+                await TellDueAsync(agent, subject, cancellationToken);
                 break;
 
-            case PermissionRepliedFrame replied:
-                if (asks.Replied(replied.RequestId, replied.Reply) is { } answered)
-                    await notices.SettledAsync(answered);
-                break;
-
-            case TurnEndedEvent ended:
-                foreach (var lapsed in asks.Ended(ended.TurnId))
-                    await notices.SettledAsync(lapsed);
-                await TurnEndedAsync(agent, subject, ended, cancellationToken);
+            case PermissionRepliedFrame replied when notices.Active:
+                await notices.SettledAsync(subject, replied);
                 break;
         }
     }
 
-    /// <summary>One pass over everything waiting. Told once, to the person it waits on.</summary>
+    /// <summary>One pass over the people who have a notice due that was not told.</summary>
     public async Task SweepAsync(CancellationToken cancellationToken)
+    {
+        (string Agent, string Subject)[] people;
+        lock (_waiting)
+            people = [.. _waiting];
+
+        foreach (var (agent, subject) in people)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            await TellDueAsync(agent, subject, cancellationToken);
+        }
+    }
+
+    // Reads the person's due notices and tells those whose person is away.
+    private async Task TellDueAsync(string agent, string subject, CancellationToken cancellationToken)
     {
         if (!notices.Active)
             return;
 
-        await _sweeping.WaitAsync(cancellationToken);
+        await _telling.WaitAsync(cancellationToken);
         try
         {
-            await ReleaseHeldAsync(cancellationToken);
-
-            var push = options.Value.Push;
-            var grace = TimeSpan.FromSeconds(Math.Max(push.PresenceGraceSeconds, 0));
-            foreach (var waiting in asks.Unannounced(TimeSpan.FromSeconds(Math.Max(push.PollSeconds, 1))))
+            var left = false;
+            try
             {
-                if (cancellationToken.IsCancellationRequested)
-                    return;
-                if (presence.PresentWithin(waiting.Agent, waiting.Subject, grace))
-                    continue;
+                var push = options.Value.Push;
+                var grace = TimeSpan.FromSeconds(Math.Max(push.PresenceGraceSeconds, 0));
+                foreach (var notice in (await harness.NoticesAsync(agent, subject, cancellationToken)).Notices)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        left = true;
+                        break;
+                    }
 
-                if (await notices.TellAskAsync(waiting, cancellationToken))
-                    asks.MarkAnnounced(waiting.Request.RequestId);
+                    // A person at the chat when it is due sees it there: it is recorded told, and never pushed later.
+                    var present = presence.PresentWithin(agent, subject, grace);
+
+                    // A kind this front does not know is left to a deliverer that does.
+                    bool? told = notice.Kind switch
+                    {
+                        NoticeKinds.Ask or NoticeKinds.TurnEnded when present => true,
+                        NoticeKinds.Ask => await notices.TellAskAsync(notice, cancellationToken),
+                        NoticeKinds.TurnEnded => await TellEndedAsync(notice, cancellationToken),
+                        _ => null,
+                    };
+                    if (told is null)
+                        continue;
+                    if (told == true)
+                        await harness.NoticeToldAsync(agent, subject, notice.Id, cancellationToken);
+                    else
+                        left = true;
+                }
+            }
+            catch (HarnessException ex)
+            {
+                // What the harness could not say is asked again: nothing owed is lost by its being down.
+                logger.LogDebug("The notices of {Subject} under {Agent} could not be read or recorded: {Error}", subject, agent, ex.Error);
+                left = true;
+            }
+
+            lock (_waiting)
+            {
+                if (left)
+                    _waiting.Add((agent, subject));
+                else
+                    _waiting.Remove((agent, subject));
             }
         }
         finally
         {
-            _sweeping.Release();
+            _telling.Release();
         }
     }
 
-    // The held notices whose hours have ended are told now, the person's presence asked at that moment.
-    private async Task ReleaseHeldAsync(CancellationToken cancellationToken)
+    private async Task<bool> TellEndedAsync(Notice notice, CancellationToken cancellationToken)
     {
-        List<(string Agent, string Subject, TurnEndedEvent Ended, DateTimeOffset After)> due;
-        lock (_held)
-        {
-            var now = clock.GetUtcNow();
-            due = [.. _held.Where(h => h.After <= now)];
-            _held.RemoveAll(h => h.After <= now);
-        }
-
-        foreach (var (agent, subject, ended, _) in due)
-            await TellAsync(agent, subject, ended, cancellationToken);
-    }
-
-    // A turn they stopped themselves, or one they watched end, tells nothing; nor does a run with nothing to tell, and one that
-    // ended inside their quiet hours tells them when the hours end.
-    private async Task TurnEndedAsync(string agent, string subject, TurnEndedEvent ended, CancellationToken cancellationToken)
-    {
-        if (!notices.Active || ended.Outcome == TurnEndOutcomes.Cancelled || ended.TurnId.Length == 0 || ended.Silent == true)
-            return;
-
-        if (ended.NotifyAfter is { } after && after > clock.GetUtcNow())
-        {
-            lock (_held)
-                _held.Add((agent, subject, ended, after));
-            return;
-        }
-
-        await TellAsync(agent, subject, ended, cancellationToken);
-    }
-
-    // Told once the person is away when it is time: a person back at the chat has seen the run.
-    private async Task TellAsync(string agent, string subject, TurnEndedEvent ended, CancellationToken cancellationToken)
-    {
-        var grace = TimeSpan.FromSeconds(Math.Max(options.Value.Push.PresenceGraceSeconds, 0));
-        if (presence.PresentWithin(agent, subject, grace))
-            return;
-
-        var outcome = await outcomes.ReadAsync(agent, subject, ended.TurnId, cancellationToken)
-            ?? new TurnOutcome(null, ended.Outcome == TurnEndOutcomes.Ok ? null : "It ended without a reply");
-        await notices.TellTurnEndedAsync(agent, subject, ended.ConversationId, ended.TurnId, outcome);
+        var outcome = await outcomes.ReadAsync(notice.Agent, notice.Subject, notice.TurnId, cancellationToken)
+            ?? new TurnOutcome(null, notice.Outcome == TurnEndOutcomes.Ok ? null : "It ended without a reply");
+        return await notices.TellTurnEndedAsync(notice.Agent, notice.Subject, notice.ConversationId, notice.TurnId, outcome);
     }
 }
 
@@ -192,27 +204,23 @@ internal sealed class AskPushWorker(Away away, Notices notices, IOptions<FrontOp
 
 /// <summary>
 /// Answers an ask from a notification's buttons. The library has verified the handle and voided it and its sibling; the
-/// person it was minted for is the one the ask waits on. The harness takes the answer as that person's.
+/// person it was minted for is the one the ask waits on, and the button's argument names the agent, turn and ask. The harness
+/// takes the answer as that person's, and refuses one for an ask that is not theirs or was answered.
 /// </summary>
-internal sealed class AskActions(AskBook asks, HarnessClient harness, ILogger<AskActions> logger) : INotificationActionHandler
+internal sealed class AskActions(HarnessClient harness, ILogger<AskActions> logger) : INotificationActionHandler
 {
     public const string Handled = "That has already been answered, or its turn has ended.";
 
     public async Task<(bool Ok, string Message)> RedeemAsync(string person, string name, string argument, CancellationToken ct)
     {
-        if (asks.Find(argument) is not { Reply: null } entry || name is not (AskNotice.OnceButton or AskNotice.RejectButton))
-            return (false, Handled);
-
-        if (name == AskNotice.OnceButton && !entry.Request.Notification)
-            return (false, "This cannot be allowed from a notification; open the assistant to answer it there.");
-
-        if (!string.Equals(entry.Subject, person, StringComparison.Ordinal) || !asks.Answering(argument, person, fromNotification: true))
+        if (AskNotice.ParseArgument(argument) is not var (agent, turnId, requestId)
+            || name is not (AskNotice.OnceButton or AskNotice.RejectButton))
             return (false, Handled);
 
         try
         {
             await harness.ReplyPermissionAsync(
-                entry.Agent, entry.Subject, entry.TurnId, argument, new PermissionReplyPost { Reply = name }, ct);
+                agent, person, turnId, requestId, new PermissionReplyPost { Reply = name, Source = AnswerSources.Notification }, ct);
         }
         catch (HarnessException ex)
         {
@@ -220,7 +228,6 @@ internal sealed class AskActions(AskBook asks, HarnessClient harness, ILogger<As
             return (false, Handled);
         }
 
-        asks.Answered(argument, name);
         return name == AskNotice.OnceButton ? (true, "Allowed — the assistant goes on now.") : (true, "Rejected.");
     }
 }

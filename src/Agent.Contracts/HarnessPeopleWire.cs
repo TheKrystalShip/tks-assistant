@@ -147,12 +147,15 @@ public static class HistoryEntryKinds
 
     /// <summary>What a memory review of the conversation remembered or forgot; one that wrote nothing leaves no entry.</summary>
     public const string Review = "review";
+
+    /// <summary>A change of the conversation's own rules: a permission it allowed here, or took back.</summary>
+    public const string Rule = "rule";
 }
 
-/// <summary>An entry of a conversation's history: a turn, a checkpoint a compaction wrote, a notice, or a memory review.</summary>
+/// <summary>An entry of a conversation's history: a turn, a checkpoint a compaction wrote, a notice, a memory review, or a change of its rules.</summary>
 public sealed record HistoryEntry
 {
-    /// <summary><c>turn</c>, <c>checkpoint</c>, <c>notice</c> or <c>review</c> (<see cref="HistoryEntryKinds"/>).</summary>
+    /// <summary><c>turn</c>, <c>checkpoint</c>, <c>notice</c>, <c>review</c> or <c>rule</c> (<see cref="HistoryEntryKinds"/>).</summary>
     public string Kind { get; set; } = "";
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -190,7 +193,23 @@ public sealed record HistoryEntry
     /// <summary>What the review remembered and forgot, on a review.</summary>
     public HistoryReview? Review { get; set; }
 
+    /// <summary>The rule that changed, on a rule entry; <see cref="CreatedAt"/> is when.</summary>
+    public HistoryRule? Rule { get; set; }
+
     public HistoryFeedback? Feedback { get; set; }
+}
+
+/// <summary>One change of a conversation's own rules, as the history places it among the turns.</summary>
+public sealed record HistoryRule
+{
+    /// <summary>The permission, or <see cref="ConversationRules.EveryAsk"/>.</summary>
+    public string Permission { get; set; } = "";
+
+    /// <summary>How a person reads it, the title it was offered under; empty for <see cref="ConversationRules.EveryAsk"/>.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>True when the conversation allowed it, false when it took the permission back.</summary>
+    public bool Allowed { get; set; }
 }
 
 /// <summary>

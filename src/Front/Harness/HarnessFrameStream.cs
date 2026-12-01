@@ -56,6 +56,7 @@ internal sealed class HarnessFrameStream : IAsyncDisposable
                 FrameTypes.InputDelivered => JsonSerializer.Deserialize(data, context.InputDeliveredFrame),
                 FrameTypes.TurnGated => JsonSerializer.Deserialize(data, context.TurnGatedFrame),
                 FrameTypes.TurnResumed => JsonSerializer.Deserialize(data, context.TurnResumedFrame),
+                FrameTypes.NoticeDue => JsonSerializer.Deserialize(data, context.NoticeDueEvent),
                 FrameTypes.InboxUpdated => JsonSerializer.Deserialize(data, context.InboxUpdatedEvent),
                 FrameTypes.TextDelta => JsonSerializer.Deserialize(data, context.TextDeltaFrame),
                 FrameTypes.TextReset => JsonSerializer.Deserialize(data, context.TextResetFrame),

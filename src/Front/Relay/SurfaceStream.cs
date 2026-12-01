@@ -28,6 +28,7 @@ internal static class SurfaceStream
     {
         HeartbeatFrame => null,
         ToolCalledFrame => null,
+        NoticeDueEvent => null,
         ToolConfirmationFrame held => held with { Confirmation = Public(held.Confirmation) },
         ConfirmationPendingEvent pending => pending with { Confirmation = Public(pending.Confirmation) },
         _ => frame,

@@ -130,7 +130,33 @@ internal sealed class FakeHarness : HttpMessageHandler
     private readonly Dictionary<string, Func<HarnessCall, HttpResponseMessage>> _routes = [];
     private readonly Dictionary<string, Pipe> _events = [];
 
+    private readonly List<Notice> _owed = [];
+    private readonly HashSet<string> _told = [];
+
     public GrantState Grant { get; set; } = new();
+
+    /// <summary>When set, recording a notice as told is refused: the front told it and could not say so.</summary>
+    public bool RefuseTold { get; set; }
+
+    /// <summary>The harness owes the person this notice, until it is recorded told or <see cref="Settle"/>d.</summary>
+    public void Owe(Notice notice)
+    {
+        lock (_gate)
+            _owed.Add(notice);
+    }
+
+    /// <summary>The notice no longer needs telling.</summary>
+    public void Settle(string noticeId)
+    {
+        lock (_gate)
+            _owed.RemoveAll(n => n.Id == noticeId);
+    }
+
+    /// <summary>The ids of the notices recorded told.</summary>
+    public IReadOnlyList<string> Told
+    {
+        get { lock (_gate) return [.. _told]; }
+    }
 
     public string? ProfileHash { get; set; } = "hash";
 
@@ -181,7 +207,7 @@ internal sealed class FakeHarness : HttpMessageHandler
         {
             case ("GET", "/agents"):
                 return Json(JsonSerializer.Serialize(
-                    new AgentList { Agents = [new AgentInfo { Id = "galley", ProfileHash = ProfileHash }, new AgentInfo { Id = "kgsm", ProfileHash = KgsmProfileHash }] },
+                    new AgentList { Agents = [new AgentInfo { Id = "galley", Name = "Galley", ProfileHash = ProfileHash }, new AgentInfo { Id = "kgsm", Name = "KGSM", ProfileHash = KgsmProfileHash }] },
                     AgentContractsJsonContext.Default.AgentList));
         }
 
@@ -190,6 +216,23 @@ internal sealed class FakeHarness : HttpMessageHandler
             if (call.Method == "PUT")
                 Grant = new GrantState { Active = true, StartedAt = DateTimeOffset.UnixEpoch.AddYears(60) };
             return Json(JsonSerializer.Serialize(Grant, AgentContractsJsonContext.Default.GrantState));
+        }
+
+        if (segments is ["people", var owed, "notices"] && call.Method == "GET")
+        {
+            lock (_gate)
+                return Json(JsonSerializer.Serialize(
+                    new NoticeList { Notices = [.. _owed.Where(n => n.Subject == owed && n.Agent == call.Agent && !_told.Contains(n.Id))] },
+                    AgentContractsJsonContext.Default.NoticeList));
+        }
+
+        if (segments is ["people", _, "notices", var noticeId, "told"] && call.Method == "PUT")
+        {
+            if (RefuseTold)
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            lock (_gate)
+                _told.Add(noticeId);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
 
         if (segments is ["people", var subject, "events"] && call.Agent is { } agentId)
@@ -214,8 +257,10 @@ internal sealed class FrontFixture : IAsyncDisposable
 
     private readonly WebApplication _app;
 
-    public FrontFixture(IReadOnlyDictionary<string, string?>? settings = null, Action<WebApplicationBuilder>? configure = null)
+    public FrontFixture(
+        IReadOnlyDictionary<string, string?>? settings = null, Action<WebApplicationBuilder>? configure = null, FakeHarness? harness = null)
     {
+        Harness = harness ?? new FakeHarness();
         Root = Path.Combine(Path.GetTempPath(), "front-" + Guid.NewGuid().ToString("N"));
         Auth = new FakeAuth(Clock);
         var configuration = new Dictionary<string, string?>
@@ -228,6 +273,7 @@ internal sealed class FrontFixture : IAsyncDisposable
             ["Front:Agents:galley:Application"] = "galley",
             ["Front:Agents:galley:Origin"] = GalleyOrigin,
             ["Front:Agents:galley:ConversationPath"] = "/chat?c={conversationId}",
+            ["Front:Agents:galley:SiteName"] = "Galley Site",
             ["Front:Agents:kgsm:Audience"] = KgsmAudience,
             ["Front:Agents:kgsm:Application"] = "kgsm",
             ["Front:Agents:kgsm:Origin"] = KgsmOrigin,
@@ -262,7 +308,7 @@ internal sealed class FrontFixture : IAsyncDisposable
 
     public FakeAuth Auth { get; }
 
-    public FakeHarness Harness { get; } = new();
+    public FakeHarness Harness { get; }
 
     public CapturedLogs Logs { get; } = new();
 

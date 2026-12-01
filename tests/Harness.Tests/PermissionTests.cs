@@ -39,12 +39,13 @@ public class PermissionTests
     }
 
     private static async Task<HttpResponseMessage> ReplyAsync(
-        HarnessFixture fx, string turnId, string requestId, string reply, string? message = null, string subject = "user-1")
+        HarnessFixture fx, string turnId, string requestId, string reply, string? message = null, string subject = "user-1",
+        string? source = null)
     {
         using var client = fx.Client();
         return await client.PostAsync(
             HarnessRoutes.PermissionReply(subject, turnId, requestId),
-            JsonContent.Create(new PermissionReplyPost { Reply = reply, Message = message }, Json.PermissionReplyPost));
+            JsonContent.Create(new PermissionReplyPost { Reply = reply, Message = message, Source = source }, Json.PermissionReplyPost));
     }
 
     // Opens a turn that calls server_action and returns the turn, the call and the stream.
@@ -110,6 +111,115 @@ public class PermissionTests
         var recorded = history.Entries.Single().Turn!.Tools.Single().Permission!;
         recorded.Reply.Should().Be(PermissionReplies.Once);
         recorded.Request.Title.Should().Be("Stop valheim");
+    }
+
+    [Fact]
+    public async Task An_answer_records_the_surface_it_came_from_on_both_streams_and_in_the_history()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
+        var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Valheim is stopped."));
+        await using var open = stream;
+        var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
+
+        fx.Clock.Advance(TimeSpan.FromMinutes(5));
+        var answeredAt = fx.Clock.GetUtcNow();
+        (await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: "  Cinema ")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await stream.UntilAsync(FrameTypes.PermissionReplied)).Found.Str("source").Should().Be("Cinema");
+        var told = (await follower.UntilAsync(FrameTypes.PermissionReplied)).Found;
+        told.Str("source").Should().Be("Cinema");
+        told.Data.GetProperty("repliedAt").GetDateTimeOffset().Should().Be(answeredAt);
+        await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "valheim stopped" });
+        await stream.ReadToEndAsync();
+        using var client = fx.Client();
+        var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
+        history.Entries.Single().Turn!.Tools.Single().Permission!.Should().BeEquivalentTo(new { Source = "Cinema", RepliedAt = (DateTimeOffset?)answeredAt }, o => o.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public async Task An_answer_from_a_notification_says_so_and_one_that_names_no_source_records_none()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        var (first, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Stopped."));
+        await using (first)
+        {
+            var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
+            await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: AnswerSources.Notification);
+            (await first.UntilAsync(FrameTypes.PermissionReplied)).Found.Str("source").Should().Be("a notification");
+            await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
+            await first.ReadToEndAsync();
+        }
+
+        var (second, secondTurn, secondCall) = await CallAsync(fx, hash, "m2", Steps.Say("Stopped."));
+        await using (second)
+        {
+            var (_, decision) = await AskAsync(fx, secondTurn, secondCall, Stop());
+            await ReplyAsync(fx, secondTurn, decision!.RequestId, PermissionReplies.Once);
+            (await second.UntilAsync(FrameTypes.PermissionReplied)).Found.Data.TryGetProperty("source", out _).Should().BeFalse();
+            await fx.PostResultAsync(secondTurn, secondCall, new ToolResultPost { Text = "stopped" });
+            await second.ReadToEndAsync();
+        }
+
+        using var client = fx.Client();
+        var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
+        history.Entries.Select(e => e.Turn!.Tools.Single().Permission!.Source).Should().Equal("a notification", null);
+    }
+
+    [Fact]
+    public async Task A_source_longer_than_the_bound_is_refused()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Stopped."));
+        await using var open = stream;
+        var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
+
+        (await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: new string('x', AnswerSources.MaxLength + 1)))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once, source: new string('x', AnswerSources.MaxLength)))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
+        await stream.ReadToEndAsync();
+    }
+
+    [Fact]
+    public async Task A_conversations_rule_changes_are_in_its_history_in_order_among_its_turns()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Offering());
+        fx.Scheduler.Enqueue(Steps.Say("One."));
+        await using (var one = await fx.OpenTurnAsync(hash, messageId: "m1"))
+            await one.ReadToEndAsync();
+
+        fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        await SetRuleAsync(fx, "server_action", true);
+        fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        await SetRuleAsync(fx, ConversationRules.EveryAsk, true);
+        fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        await SetRuleAsync(fx, "server_action", false);
+        fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        fx.Scheduler.Enqueue(Steps.Say("Two."));
+        await using (var two = await fx.OpenTurnAsync(hash, messageId: "m2"))
+            await two.ReadToEndAsync();
+        await SetRuleAsync(fx, "server_action", true, conversation: "c2");
+
+        using var client = fx.Client();
+        var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
+
+        history.Entries.Select(e => e.Kind).Should().Equal(
+            HistoryEntryKinds.Turn, HistoryEntryKinds.Rule, HistoryEntryKinds.Rule, HistoryEntryKinds.Rule, HistoryEntryKinds.Turn);
+        var rules = history.Entries.Where(e => e.Kind == HistoryEntryKinds.Rule).ToList();
+        rules.Select(e => (e.Rule!.Permission, e.Rule.Title, e.Rule.Allowed)).Should().Equal(
+            ("server_action", "Start and stop servers", true),
+            (ConversationRules.EveryAsk, "", true),
+            ("server_action", "Start and stop servers", false));
+        rules.Select(e => e.CreatedAt).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+        rules.Should().OnlyContain(e => e.Turn == null && e.RecordId == 0);
+        var review = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c2"), Json.ConversationHistory))!;
+        review.Entries.Should().ContainSingle().Which.Rule!.Allowed.Should().BeTrue("a conversation's rules are its own");
     }
 
     [Fact]
@@ -267,7 +377,7 @@ public class PermissionTests
 
         using var client = fx.Client();
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
-        history.Entries.Single().Turn!.Tools.Single().Permission!.Reply.Should().Be(PermissionOutcome.Here);
+        history.Entries.Single(e => e.Kind == HistoryEntryKinds.Turn).Turn!.Tools.Single().Permission!.Reply.Should().Be(PermissionOutcome.Here);
         (await client.GetFromJsonAsync(HarnessRoutes.ConversationRules("user-1", "c2"), Json.ConversationRuleList))!
             .Rules.Should().OnlyContain(r => !r.Allowed, "a conversation's rules are its own");
     }

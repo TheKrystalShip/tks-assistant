@@ -156,6 +156,25 @@ public sealed record PermissionOutcome
 
     /// <summary>What the person wrote with a rejection; absent when they wrote nothing.</summary>
     public string? Message { get; set; }
+
+    /// <summary>
+    /// The surface the answer came from, as a person reads it (<see cref="AnswerSources"/>); absent on an answer that came
+    /// from no surface, a call the conversation's own rules allowed, or one recorded before the field.
+    /// </summary>
+    public string? Source { get; set; }
+
+    /// <summary>When the answer arrived; absent on a call the conversation's own rules allowed and on one recorded before the field.</summary>
+    public DateTimeOffset? RepliedAt { get; set; }
+}
+
+/// <summary>The sources of an answer the front names itself; a site is named by its agent's display name.</summary>
+public static class AnswerSources
+{
+    /// <summary>The answer came from a button of a push notification.</summary>
+    public const string Notification = "a notification";
+
+    /// <summary>The longest source the harness records.</summary>
+    public const int MaxLength = 64;
 }
 
 /// <summary>The body of <c>POST /people/{subject}/turns/{turnId}/permissions/{requestId}</c>: the person's answer.</summary>
@@ -166,6 +185,13 @@ public sealed record PermissionReplyPost
 
     /// <summary>Feedback with a rejection, which the model reads in place of the call's result.</summary>
     public string? Message { get; set; }
+
+    /// <summary>
+    /// The surface the answer is sent from, named as a person reads it: the site's application name, or
+    /// <see cref="AnswerSources.Notification"/>. The sender names it and the harness records it with the answer; at most
+    /// <see cref="AnswerSources.MaxLength"/> characters.
+    /// </summary>
+    public string? Source { get; set; }
 }
 
 /// <summary>
@@ -207,6 +233,15 @@ public sealed record PermissionRepliedFrame : HarnessFrame
     public string Reply { get; set; } = "";
 
     public string? Message { get; set; }
+
+    /// <summary>The surface the answer came from (<see cref="PermissionReplyPost.Source"/>); absent when it named none.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>When the answer arrived; absent when nobody answered.</summary>
+    public DateTimeOffset? RepliedAt { get; set; }
+
+    /// <summary>True when nobody answered: the ask ended with its turn, and <see cref="Reply"/> is a rejection. Absent otherwise.</summary>
+    public bool? Lapsed { get; set; }
 
     /// <summary>The conversation the ask waited in; on a person's event stream only.</summary>
     public string? ConversationId { get; set; }

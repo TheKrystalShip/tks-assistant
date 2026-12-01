@@ -73,6 +73,8 @@ public sealed record PendingConfirmation(
 /// <param name="Edits">What the call would edit, shown as a diff; null when it edits no text.</param>
 /// <param name="Reply"><c>once</c>, <c>always</c> or <c>reject</c>; <see cref="Here"/> for a call the conversation's own rules allowed without asking.</param>
 /// <param name="Message">What the person wrote with a rejection; null when nothing.</param>
+/// <param name="Source">The surface the person answered from, as they read it; null when the answer named none.</param>
+/// <param name="RepliedAt">When the answer arrived; null on a call the conversation's rules allowed or one answered before the field.</param>
 public sealed record ToolPermission(
     string RequestId,
     string Permission,
@@ -81,7 +83,9 @@ public sealed record ToolPermission(
     string? Summary,
     IReadOnlyList<ChangeEdit>? Edits,
     string Reply,
-    string? Message = null)
+    string? Message = null,
+    string? Source = null,
+    DateTimeOffset? RepliedAt = null)
 {
     /// <summary>The reply of a call the conversation's own rules allowed, which nobody was asked about.</summary>
     public const string Here = "here";

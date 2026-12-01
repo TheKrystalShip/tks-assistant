@@ -90,6 +90,7 @@ public static class HarnessHost
         services.AddHostedService<ImageSweep>();
         services.AddHostedService<BackendWatchWorker>();
         services.AddHostedService<Harness.Schedules.ScheduleClock>();
+        services.AddHostedService<Harness.Notices.NoticeClock>();
 
         configure?.Invoke(builder);
 

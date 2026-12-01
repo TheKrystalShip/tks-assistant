@@ -45,8 +45,8 @@ internal enum CallState
     Cancelled,
 }
 
-/// <summary>An ask a reply settled: the reply it got, and the person's words with a rejection.</summary>
-internal sealed record SettledAsk(PermissionRequest Request, string Reply, string? Message);
+/// <summary>An ask a reply settled: the reply it got, the person's words with a rejection, and the surface it came from.</summary>
+internal sealed record SettledAsk(PermissionRequest Request, string Reply, string? Message, string? Source, DateTimeOffset? RepliedAt = null);
 
 /// <summary>What posting an answer or progress to a call came to.</summary>
 internal enum CallOutcome
@@ -172,6 +172,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private int _listeners;
     private int _surfaces;
     private long _audioBytes;
+    private readonly TimeProvider _clock;
 
     public HarnessTurn(string id, string plugin, TurnRequest request, RegisteredProfile profile, HarnessOptions options, ILogger logger, TimeProvider clock)
     {
@@ -183,6 +184,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         ConversationKey = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
         _options = options;
         _logger = logger;
+        _clock = clock;
     }
 
     public string Id { get; }
@@ -436,7 +438,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             foreach (var ask in _asks.Values.Where(a => a.Reply is null))
             {
                 ask.Reply = PermissionReplies.Reject;
-                ask.Settled.TrySetResult(new SettledAsk(ask.Request, PermissionReplies.Reject, null));
+                ask.Settled.TrySetResult(new SettledAsk(ask.Request, PermissionReplies.Reject, null, null));
             }
 
             Wake();
@@ -568,7 +570,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 && Evaluate(request.Permission, request.Patterns, approvals, here).Effect == PermissionActions.Allow)
             {
                 effect = PermissionActions.Allow;
-                call.Permission = Recorded(request, ToolPermission.Here, null);
+                call.Permission = Recorded(request, ToolPermission.Here, null, null, null);
             }
             else if (effect == PermissionActions.Deny)
             {
@@ -616,7 +618,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// each with the reply it got and the person's words with a rejection, for the person's other surfaces.
     /// </summary>
     public (ReplyOutcome Outcome, IReadOnlyList<SettledAsk> Settled) Reply(
-        string requestId, string reply, string? message)
+        string requestId, string reply, string? message, string? source = null)
     {
         var settled = new List<SettledAsk>();
         lock (_gate)
@@ -627,13 +629,14 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 return (ReplyOutcome.Replied, []);
 
             var feedback = reply == PermissionReplies.Reject && !string.IsNullOrWhiteSpace(message) ? message.Trim() : null;
-            Settle(ask, reply, feedback);
-            settled.Add(new SettledAsk(ask.Request, reply, feedback));
+            var at = _clock.GetUtcNow();
+            Settle(ask, reply, feedback, source, at);
+            settled.Add(new SettledAsk(ask.Request, reply, feedback, source, at));
             if (reply == PermissionReplies.Reject)
                 foreach (var other in _asks.Values.Where(a => a.Reply is null).ToList())
                 {
-                    Settle(other, PermissionReplies.Reject, null);
-                    settled.Add(new SettledAsk(other.Request, PermissionReplies.Reject, null));
+                    Settle(other, PermissionReplies.Reject, null, source, at);
+                    settled.Add(new SettledAsk(other.Request, PermissionReplies.Reject, null, source, at));
                 }
         }
 
@@ -644,6 +647,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 CallId = answered.Request.CallId,
                 Reply = answered.Reply,
                 Message = answered.Message,
+                Source = answered.Source,
+                RepliedAt = answered.RepliedAt,
             });
         return (ReplyOutcome.Accepted, settled);
     }
@@ -680,25 +685,25 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             permission, patterns,
             Profile.Profile.Permissions, approvals, Attended ? null : Profile.Profile.Unattended, here);
 
-    private static Llm.Models.ToolPermission Recorded(PermissionRequest request, string reply, string? message) =>
+    private static Llm.Models.ToolPermission Recorded(PermissionRequest request, string reply, string? message, string? source, DateTimeOffset? repliedAt) =>
         new(request.RequestId, request.Permission, request.Patterns, request.Title, request.Summary,
             request.Edits is { Count: > 0 } edits
                 ? [.. edits.Select(e => new Llm.Models.ChangeEdit(e.Path, e.Before ?? "", e.After ?? "", e.StartLine))]
                 : null,
-            reply, message);
+            reply, message, source, repliedAt);
 
     // Called under the lock.
-    private void Settle(PendingAsk ask, string reply, string? message)
+    private void Settle(PendingAsk ask, string reply, string? message, string? source, DateTimeOffset at)
     {
         ask.Reply = reply;
         ask.Message = message;
-        ask.Settled.TrySetResult(new SettledAsk(ask.Request, reply, message));
+        ask.Settled.TrySetResult(new SettledAsk(ask.Request, reply, message, source, at));
         if (!_calls.TryGetValue(ask.Request.CallId, out var call))
             return;
 
         call.Asking = false;
         call.LastActivityMs = Environment.TickCount64;
-        call.Permission = Recorded(ask.Request, reply, message);
+        call.Permission = Recorded(ask.Request, reply, message, source, at);
         if (reply == PermissionReplies.Reject)
         {
             call.Refusal = message is null ? PermissionRules.Rejected : PermissionRules.Corrected(message);

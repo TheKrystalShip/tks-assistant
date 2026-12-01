@@ -892,7 +892,7 @@ notification. The same holds for every unattended turn, a schedule's wake includ
 
 **Quiet hours.** The person's `quiet-hours` field (`HH:mm-HH:mm`, in their zone, which may run past midnight) holds the
 notification of an unattended turn: `turn.ended` and `permission.asked` carry `notifyAfter` when the turn's moment falls
-inside the hours, and the front sends nothing before it. A turn a person started is never held.
+inside the hours, and a notice (§9.7) for it is not due before it. A turn a person started is never held.
 
 ### 5.10 Sub-agents
 
@@ -1033,7 +1033,7 @@ A call asks one thing at a time. While nobody follows the turn, the ask waits fo
 is told by the front's notification (`systems/notifications/`), whose Allow and Reject buttons answer it as they do.
 
 The person answers with `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` and
-`{ reply, message? }`, which the front sends for the person it signed in:
+`{ reply, message?, source? }`, which the front sends for the person it signed in:
 
 - `once` lets the call go on.
 - `always` also saves an allow rule for each of the ask's `always` patterns, for that person under that agent,
@@ -1043,10 +1043,15 @@ The person answers with `POST /people/{subject}/turns/{turnId}/permissions/{requ
   on; without one it reads "The user rejected permission to use this specific tool call." and the turn ends
   after the round.
 
+`source` is the surface the answer was sent from, named as a person reads it: the site's application name, or
+`a notification` for a button of a push notification. The sender names it, the harness records it trimmed and never infers
+it, at most 64 characters (`400` past that), and it is absent on an answer that names none. The harness also records when
+the answer arrived, `repliedAt`. Both are on the answer's `permission.replied` frames and on the history's `permission`.
+
 It answers `204`; an ask the turn does not hold or that is another person's turn is `404 permission-unknown`,
 an answered one `409 permission-replied`, and an unknown reply `400`. An ask still waiting when its turn ends is
-rejected, and the person's event stream carries its `permission.replied`. The recorded call keeps what was asked
-and how it was answered as `permission` on the history tool (§9).
+rejected, and the person's event stream carries its `permission.replied` with `lapsed: true`. The recorded call keeps what was asked
+and how it was answered as `permission` on the history tool (§9): `{ request, reply, message?, source?, repliedAt? }`.
 
 `GET /people/{subject}/permissions` answers `{ rules, approvals }`: the agent's `permissions` as declared, and
 the person's saved approvals, newest first, each `{ id, permission, pattern, title, createdAt }`. Approvals are a log of
@@ -1059,8 +1064,8 @@ a `title`, and every ask at once (permission `*`), for every turn of that conver
 in any set still wins. `GET /people/{subject}/conversations/{id}/rules` answers `{ rules }`, each
 `{ permission, title, allowed, changedAt? }`, the offered permissions in the profile's order and then `*` with an empty
 title. `POST` the same route with `{ permission, allowed }` allows one or takes it back and answers the list; a
-permission the conversation does not offer is `400 bad-request`. A change is kept as an entry of the conversation, and
-the person's event stream carries `conversation.rules`. A rule allowed lets every waiting ask
+permission the conversation does not offer is `400 bad-request`. A change is kept as an entry of the conversation, which its history
+carries as a `rule` entry (§9), and the person's event stream carries `conversation.rules`. A rule allowed lets every waiting ask
 of the person's turns that it now covers go on, as `once`. A call that only the conversation's rules allowed is
 recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed` carries `allowedHere: true`.
 
@@ -1188,13 +1193,17 @@ that agent and person.
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
-next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice"|"review", createdAt, startedAt?, recordId,
-conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
+next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice"|"review"|"rule", createdAt, startedAt?, recordId,
+conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, rule?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
 arguments, summary, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
-person and how they answered, `{ request, reply, message? }` (§6.2), and `questions` is what an MCP tool put to the person in place of a result, `[{ question, header?, options: [{ label, description? }], multiple, custom }]` as its `question` frame carried it (§5.5), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of a
+person and how they answered, `{ request, reply, message?, source?, repliedAt? }` (§6.2), and `questions` is what an MCP tool put to the person in place of a result, `[{ question, header?, options: [{ label, description? }], multiple, custom }]` as its `question` frame carried it (§5.5), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of a
 kind this contract does not name, which a reader shows as ended.
+
+A `rule` entry is a change of the conversation's own rules (§6.2): `{ kind: "rule", createdAt, rule: { permission, title, allowed } }`,
+`allowed` false when the permission was taken back, `permission` `*` and an empty `title` for every ask. It is placed among
+the turns by `createdAt`, has no `recordId` and no `turn`, and each change is an entry, whether or not it moved the state.
 
 ### 9.1 The person's event stream
 
@@ -1224,7 +1233,8 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
 | `events.updated` | `conversationId?`, `subscriptions` | a conversation's event subscriptions changed: one was made, removed, suspended, or an occurrence came (§5.9); without `conversationId`, the person's standing subscriptions that belong to no conversation |
 | `permission.asked` | `conversationId`, `turnId`, `request`, `notifyAfter?` | a call of one of the person's turns asks them (§6.2); `request` carries `reasked` when the ask is put again; `notifyAfter` holds its notification until the person's quiet hours end (§5.9) |
-| `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply`, `message?` | the ask was answered, or ended with its turn; `message` is what the person wrote with a rejection |
+| `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply`, `message?`, `source?`, `repliedAt?`, `lapsed?` | the ask was answered, or ended with its turn; `message` is what the person wrote with a rejection, `source` and `repliedAt` where and when the answer came from (§6.2), and `lapsed` is true when nobody answered and the turn's end rejected it |
+| `notice.due` | `noticeId`, `kind`, `conversationId`, `turnId` | a notice the harness owes the person became due: it was made outside their quiet hours, or they ended (§9.7) |
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
 again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is
@@ -1392,6 +1402,35 @@ person's other surfaces.
   turn carries its `confirmation`, and the card of a schedule, subscription or sub-agent made in a turn
   (`ScheduleInfo`, `EventSubscriptionInfo`, `SubagentInfo`) is on that turn's `tools`, with `createdAt` and the
   standing state a reader checks against `.../schedules`, `.../events` and the history's `subagents`.
+
+### 9.7 What the harness owes a person
+
+The harness keeps a notice for each ask that waits on a person and for each end of a turn that has something to say: not
+`[SILENT]`, not `cancelled`, not a sub-agent's. A turn nobody started always leaves one; a turn a person started leaves one
+only when no surface of theirs reads their event stream (§9.1) as it ends. The harness tells nothing itself: a
+deliverer (the front, or an app that embeds the harness) reads what is due, tells the person its own way, and records each
+notice told.
+
+A notice is `{ id, agent, subject, kind, conversationId, turnId, request?, outcome?, createdAt, notBefore? }`. `kind` is
+`ask` (`id` is the ask's request id, `request` is the ask as `permission.asked` carries it) or `turn-ended` (`id` is the
+turn's id, `outcome` is `turn.ended`'s). `notBefore` is the end of the person's quiet hours for what came inside them
+(§5.9); a notice is **due** once it has passed. A notice stands until it is told, or settled:
+
+- an ask is settled when it is answered, or lapses with its turn, or the harness starts (the turns that put asks to the
+  person end with the process);
+- any notice is settled when the person opens its conversation: a read of its history (`GET .../conversations/{id}`), or a
+  message they send into it, as a turn or held in its inbox.
+
+| Route | Body → answer |
+|---|---|
+| `GET /people/{subject}/notices` | → `{ notices }`: the person's notices under the agent that are due, neither told nor settled, oldest first |
+| `PUT /people/{subject}/notices/{noticeId}/told` | → `204`. Records the notice told; recording it again changes nothing. `404 not-found` when the person has no such notice under the agent |
+
+The person's event stream says when a notice becomes due with `notice.due` (§9.1): at once for a notice made outside quiet
+hours, and when `notBefore` passes for one held. The harness's clock looks at least once a minute. The log is in memory and
+the notices are not: a deliverer reads `GET .../notices` when it starts to follow a person, whenever the stream says
+`notice.due` or `log.gap`, and on a timer for what it could not tell or record. A deliverer whose person is at the chat when a notice is due records it told without telling them. Delivery is at least once: a deliverer that told a notice and stopped
+before recording it tells it again. The store keeps told and settled notices for thirty days.
 
 ## 10 · Memory
 

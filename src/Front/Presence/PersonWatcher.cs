@@ -77,7 +77,7 @@ internal sealed class WatchStore(IOptions<FrontOptions> options, ILogger<WatchSt
 
 /// <summary>
 /// Follows each signed-in person's event stream at the harness, per agent, for as long as the front has seen them within
-/// <see cref="FrontOptions.WatchRetention"/>. Their asks and the end of their turns reach <see cref="Away"/>, which decides
+/// <see cref="FrontOptions.WatchRetention"/>. What the harness says it owes them reaches <see cref="Away"/>, which decides
 /// whether the person has left. The people followed are kept across restarts.
 /// </summary>
 internal sealed class PersonWatcher(
@@ -181,6 +181,9 @@ internal sealed class PersonWatcher(
             {
                 await using var stream = await harness.FollowPersonAsync(agent, subject, after, watch: true, ct);
                 delay = TimeSpan.FromSeconds(1);
+
+                // Whatever the harness owes the person is told, however long the front was away from their stream.
+                await away.FollowingAsync(agent, subject, ct);
                 await foreach (var frame in stream.ReadAsync(ct))
                 {
                     if (frame is HeartbeatFrame)

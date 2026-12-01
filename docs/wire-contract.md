@@ -427,12 +427,16 @@ conversation that holds no turn yet is called **`New chat`**. Naming is the assi
 because a null is a word each surface has to invent and they invent different ones. A client renders
 `title` as given and shortens nothing.
 
-A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, feedback? }`:
+A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, rule?, feedback? }`:
 
 - `kind` is `turn`, `checkpoint` (a compaction wrote it), `notice` (one line the assistant tells the person in the
   conversation: a schedule or subscription of theirs that is suspended, as `notice`) or `review` (what a memory review of the
-  conversation remembered and forgot, §5). `recordId` is the id a `turn.final`
-  frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint, a notice and a review.
+  conversation remembered and forgot, §5) or `rule` (a change of the conversation's own rules, §7.1). `recordId` is the id a `turn.final`
+  frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint, a notice, a review and a rule.
+- A `rule` entry carries `rule: { permission, title, allowed }`: the permission the conversation allowed here (`allowed` true) or took
+  back, `title` as it was offered (empty with `permission` `*`, every ask). `createdAt` is when it changed. A surface draws one
+  among the turns as an event line ("Allowed here: restarts · 8:20 PM", "No longer allowed here: restarts · 8:21 PM"). Every change is
+  an entry.
 - A `review` entry carries `review: { remembered: [ReviewedLine], forgotten: [ReviewedLine] }`, a `ReviewedLine` being `{ key, text, from? }`, `key` the memory's key
   and `from` the memory source `{ kind, at, recordId?, messageId?, title? }` (§5). `createdAt` is when the review ended. A review that wrote
   nothing leaves no entry. A surface draws one as an event line ("Remembered 3 things and forgot 1") that opens the lines with their sources.
@@ -677,7 +681,8 @@ and the call waits, for as long as the turn lasts, until the person answers. The
 | `notification` | whether a push notification's buttons may answer it; when it is `false` the notification offers Reject alone |
 | `reasked` | `true` when the ask is put again because what the person was shown changed since they answered it, so a surface says so |
 
-`POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`:
+`POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`. The front adds where the answer came
+from, which a caller does not send (`source`, below):
 
 - `once` lets the call go on, as the person who answered: the harness acts for them under their grant, and the
   agent's server checks what they may do then.
@@ -690,7 +695,14 @@ Only the person whose turn asked may answer: anybody else, an unknown ask and an
 `404 permission-unknown` (an ask answered a moment before on another surface is the same), and a reply that is not one of the three is `400`. The turn's stream and the person's
 event stream carry `permission.replied` whichever surface answered; on the person's stream it also names the
 conversation and the turn. An ask still waiting when its turn ends
-(it was cancelled, or the harness restarted) is rejected.
+(it was cancelled, or the harness restarted) is rejected, and its `permission.replied` carries `lapsed: true`.
+
+**Where an answer came from.** The harness records, with each answer, `source` and `repliedAt`: the surface the answer
+came from as a person reads it, and when it arrived. The front names the source: the site's name, `Front:Agents:<id>:SiteName` ("Cinema"; none when it is blank),
+or `a notification` for a button of a push notification. Both are on the answer's
+`permission.replied` frames and on the history tool's `permission`, `{ request, reply, message?, source?, repliedAt? }`, and are absent on
+a call the conversation's rules allowed and on an answer recorded before the fields. A surface draws a closed ask as "Allowed once · from
+Cinema · 8:20 PM".
 
 `GET /permissions` answers `{ rules, approvals }`: the agent's default rules, `[{ permission, pattern, action }]`
 with `action` `allow`, `ask` or `deny`, and the person's saved approvals, newest first,
@@ -816,12 +828,18 @@ after the last one closes.
 The first kind is `proposal` ("Actions waiting on you"; switchable, on by default). **Recording
 is strict:** an ask the person was shown and that is still waiting once they have left every surface
 becomes one row, whether or not they have a device; a person who switched the kind off has neither the
-row nor the push. The trigger is presence, not a delay. A person is present while any stream of theirs is
+row nor the push. The trigger is presence at the moment the notice is due. A person is present while any stream of theirs is
 open (a turn's stream, the event stream) and for a grace period after the last one closes, and every
-stream shows an ask inline. An ask whose person is present is left alone and examined again, so somebody
-who walks away from one is told. It is told once, to the person it is waiting on and nobody else, once it has waited at least
-`Front:Push:PollSeconds`. Opening the notification opens the conversation at the agent's own path on its product's
+stream shows an ask inline. An ask that is due while its person is present was seen: it is recorded told with no row and no
+push, and is not pushed later when they leave. It is told once, to the person it is waiting on and nobody else.
+Opening the notification opens the conversation at the agent's own path on its product's
 site (`Front:Agents:<id>:ConversationPath`).
+
+What is told comes from the harness, which keeps a notice for each ask that waits and each end of a turn that has something
+to say, and holds it until it is told or settled (the ask answered or lapsed, the person opening its conversation), and
+through the person's quiet hours. The front keeps none: it reads the notices that are due when it starts to follow a person,
+when the event stream says `notice.due` or `log.gap`, and every `Front:Push:PollSeconds` for those it could not push or
+record. It records each told only after the push; a notice pushed but not recorded (a restart between the two) is pushed again.
 
 The row is keyed `permission:<requestId>`: `text` is the ask's title as a question ("Clear the notebook?"),
 `detail` "Waiting on you" and the ask's summary, and `data` is `{ agent, conversationId }`. **It is one row that
@@ -844,7 +862,7 @@ belongs in a push service or an OS's notification shade.
 
 ### The finished kind
 
-The second kind is `finished` ("Work done while you were away"; switchable, on by default). A turn that ends while
+The second kind is `finished` ("Work done while you were away"; switchable, on by default). A turn that ends with something to say while
 its person is away from the agent, by finishing or failing, becomes one row keyed `turn:<turnId>`: `text` is the
 reply's first line (cut at a word to fit a locked phone), `detail` "Done while you were away", and `data`
 `{ agent, conversationId }`; a turn that failed reads "The assistant stopped before it finished" with the reason. A
@@ -867,11 +885,11 @@ outcome is in the body:
 |---|---|
 | `false` | `That notification is no longer valid.`, for a handle that is unknown or used; a caller never learns which |
 | `false` | `That has already been answered, or its turn has ended.` |
-| `false` | `This cannot be allowed from a notification; open the assistant to answer it there.` |
 | `true` | `Rejected.` |
 | `true` | `Allowed — the assistant goes on now.` |
 
-An ask whose action runs only with a credential the answering person presents is pushed without buttons:
+A button's argument names the agent, the turn and the ask, so the front needs no record of what it told, and its answer says
+it came from `a notification`. An ask whose action runs only with a credential the answering person presents is pushed without Allow once:
 the person answers it in the chat. **Accepted by the push service is not shown on a phone**, and nothing here
 claims the second.
 
@@ -905,7 +923,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `subagents.updated` | `{ conversationId, subagents }` | a conversation's sub-agents as they now stand, after one started, took a step, asked, was answered, went idle or was stopped; `conversationId` is the parent (§4.2) |
 | `events.updated` | `{ conversationId?, subscriptions }` | a conversation's event subscriptions as they now stand, after one was made, removed, suspended, or an occurrence came; without `conversationId`, the person's standing subscriptions that belong to no conversation |
 | `permission.asked` | `{ request, conversationId, turnId, notifyAfter? }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream, `reasked` included. A surface not on the turn answers it by `turnId` and `request.requestId`; `notifyAfter` is when a notification of the ask may be sent, the end of the person's quiet hours, for an ask of a turn nobody started that came inside them |
-| `permission.replied` | `{ requestId, callId, reply, message?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
+| `permission.replied` | `{ requestId, callId, reply, message?, source?, repliedAt?, lapsed?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
 | `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change as on a turn's `tool.confirmation`, without its payload |
 | `confirmation.running` | `{ conversationId, handle }` | the person undid it and the undo has started. The one frame here the front writes itself, with no `seq`, because only the front sees the undo start |
 | `confirmation.resolved` | `{ conversationId, handle, resolution }` | it was decided: `resolution` is `{ status, result?, at }` and `status` is `kept`, `undone` or `failed` |

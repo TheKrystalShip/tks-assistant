@@ -536,9 +536,12 @@ serves the routes of `docs/wire-contract.md`; the harness is reachable only on l
 - **Presence and push.** The front follows each person's event stream at the harness, per agent, for as long as it has
   seen them within `Front:WatchRetention` (the people followed are kept in `Front:DataDirectory`). A person is present
   at an agent while any stream the front serves them under it is open, and for `Front:Push:PresenceGraceSeconds` after.
-  An ask waiting on a person who has left, and a turn that ended while they were away, become notifications
+  The harness keeps what it owes a person; the front reads what is due and, for a person away at that moment, an ask
+  waiting on them and a turn that ended become notifications
   (`TheKrystalShip.Notifications`) and pushes to their devices, an ask with Allow once and Reject buttons that answer
-  it at the harness as the person. A notification opens the conversation at `Front:Agents:<id>:ConversationPath` on
+  it at the harness as the person. A person present when a notice is due saw it, and it is never pushed later. An answer
+  sent from a site's chat records `Front:Agents:<id>:SiteName` as its source, and one from a button "a notification".
+  A notification opens the conversation at `Front:Agents:<id>:ConversationPath` on
   the product's site.
 
 ```bash

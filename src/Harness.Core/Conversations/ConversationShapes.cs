@@ -161,6 +161,8 @@ internal static class ConversationShapes
                 },
                 Reply = asked.Reply,
                 Message = asked.Message,
+                Source = asked.Source,
+                RepliedAt = asked.RepliedAt,
             };
 
     internal static AttachmentInfo AttachmentInfoOf(TurnAttachment attachment) => new()

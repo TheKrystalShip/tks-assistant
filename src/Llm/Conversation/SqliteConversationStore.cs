@@ -343,6 +343,10 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => GetRules(Required(plugin), conversationId));
 
+    public Task<IReadOnlyList<ConversationRuleState>> ListRuleChangesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ListRuleChanges(Required(plugin), conversationId));
+
     public Task SetRuleAsync(
         string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,
         CancellationToken cancellationToken = default) =>
@@ -1223,6 +1227,28 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             StoreJsonContext.Default.FeedbackPayload);
         Insert(plugin, home, KindFeedback, _clock.GetUtcNow(), payload);
         return true;
+    }
+
+    private IReadOnlyList<ConversationRuleState> ListRuleChanges(string plugin, string conversationId)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT created_at, payload FROM conversation_entries
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind = $rule
+            ORDER BY id;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$rule", KindRule);
+
+        var changes = new List<ConversationRuleState>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            if (JsonSerializer.Deserialize(reader.GetString(1), StoreJsonContext.Default.RulePayload) is { } rule)
+                changes.Add(new ConversationRuleState(rule.Permission, rule.Title, rule.Allowed, DateTimeOffset.Parse(reader.GetString(0))));
+        return changes;
     }
 
     private IReadOnlyList<ConversationRuleState> GetRules(string plugin, string conversationId)

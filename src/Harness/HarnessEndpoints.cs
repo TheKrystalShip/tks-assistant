@@ -15,6 +15,7 @@ using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
+using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
@@ -81,6 +82,7 @@ internal static class HarnessEndpoints
         routes.MapAttachments();
         routes.MapImages();
         routes.MapPermissions();
+        routes.MapNotices();
         routes.MapAssistant();
     }
 

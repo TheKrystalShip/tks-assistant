@@ -93,6 +93,12 @@ public sealed class FrontAgentOptions
     public string Origin { get; set; } = "";
 
     /// <summary>
+    /// The site's name as a person reads it, such as <c>Control Panel</c> or <c>Cinema</c>: what an answer sent from this
+    /// site's chat records as where it came from. Blank records no source.
+    /// </summary>
+    public string SiteName { get; set; } = "";
+
+    /// <summary>
     /// Where opening a notification about a conversation takes the person on the site, <c>{conversationId}</c> replaced by
     /// the conversation's id.
     /// </summary>
@@ -127,6 +133,6 @@ public sealed class PushOptions
     /// <summary>How long after a person's last open stream closes they still count as present, and so are not notified.</summary>
     public int PresenceGraceSeconds { get; set; } = 20;
 
-    /// <summary>How often waiting asks are re-examined for telling. An ask is told once it has waited at least one such interval.</summary>
+    /// <summary>How often the front looks again at what the harness owes a person that it could not tell or record.</summary>
     public int PollSeconds { get; set; } = 5;
 }

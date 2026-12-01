@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Presence;
-using TheKrystalShip.Assistant.Front.Push;
 using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
@@ -37,20 +36,19 @@ public class WatcherTests
     }
 
     [Fact]
-    public async Task What_the_followed_stream_carries_reaches_the_asks_the_front_tells_of()
+    public async Task A_notice_due_on_the_followed_stream_makes_the_front_read_what_the_person_is_owed()
     {
         await using var fx = new FrontFixture();
         await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
         await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/events"), "the front follows una");
 
-        await fx.Harness.WriteAsync("galley", "una", new PermissionAskedFrame
-        {
-            Seq = 1, TurnId = "t1", ConversationId = "c1",
-            Request = new PermissionRequest { RequestId = "r1", Tool = "restart", Title = "Restart Valheim." },
-        });
+        await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/notices"), "the front reads what is owed on following");
+        var before = fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices");
+        await fx.Harness.WriteAsync("galley", "una", new NoticeDueEvent { Seq = 1, NoticeId = "r1", Kind = NoticeKinds.Ask, TurnId = "t1", ConversationId = "c1" });
 
-        await Eventually.Holds(() => fx.Services.GetRequiredService<AskBook>().Find("r1") is not null, "the ask reaches the book");
-        fx.Services.GetRequiredService<AskBook>().Find("r1")!.Agent.Should().Be("galley");
+        await Eventually.Holds(
+            () => fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices") > before, "the front reads the person's notices");
+        fx.Harness.Calls.Last(c => c.PathOnly == "/people/una/notices").Agent.Should().Be("galley");
     }
 
     [Fact]

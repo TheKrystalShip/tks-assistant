@@ -114,6 +114,9 @@
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/NoticeDueEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
                     },
                     {
@@ -292,6 +295,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
@@ -1037,6 +1043,9 @@
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/NoticeDueEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
                     },
                     {
@@ -1331,6 +1340,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
@@ -3377,6 +3389,77 @@
         }
       }
     },
+    "/people/{subject}/notices": {
+      "get": {
+        "tags": [
+          "notices"
+        ],
+        "operationId": "notices",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/notices/{noticeId}/told": {
+      "put": {
+        "tags": [
+          "notices"
+        ],
+        "operationId": "noticeTold",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agents": {
       "get": {
         "tags": [
@@ -5031,7 +5114,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "\u0060turn\u0060, \u0060checkpoint\u0060, \u0060notice\u0060 or \u0060review\u0060 (HistoryEntryKinds)."
+            "description": "\u0060turn\u0060, \u0060checkpoint\u0060, \u0060notice\u0060, \u0060review\u0060 or \u0060rule\u0060 (HistoryEntryKinds)."
           },
           "createdAt": {
             "type": "string",
@@ -5086,6 +5169,15 @@
             ],
             "nullable": true
           },
+          "rule": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HistoryRule"
+              }
+            ],
+            "nullable": true
+          },
           "feedback": {
             "type": "object",
             "oneOf": [
@@ -5096,7 +5188,7 @@
             "nullable": true
           }
         },
-        "description": "An entry of a conversation\u0027s history: a turn, a checkpoint a compaction wrote, a notice, or a memory review."
+        "description": "An entry of a conversation\u0027s history: a turn, a checkpoint a compaction wrote, a notice, a memory review, or a change of its rules."
       },
       "HistoryFeedback": {
         "type": "object",
@@ -5174,6 +5266,24 @@
           }
         },
         "description": "What one memory review of a conversation did; at least one of the lists holds a line."
+      },
+      "HistoryRule": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "The permission, or everyAsk."
+          },
+          "title": {
+            "type": "string",
+            "description": "How a person reads it, the title it was offered under; empty for everyAsk."
+          },
+          "allowed": {
+            "type": "boolean",
+            "description": "True when the conversation allowed it, false when it took the permission back."
+          }
+        },
+        "description": "One change of a conversation\u0027s own rules, as the history places it among the turns."
       },
       "HistorySteer": {
         "type": "object",
@@ -6175,6 +6285,103 @@
         },
         "description": "The body of the request that writes a memory. The key is the route\u0027s."
       },
+      "Notice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The notice\u0027s id: the ask\u0027s request id on an ask, the turn\u0027s id on an end. What it is recorded told by."
+          },
+          "agent": {
+            "type": "string",
+            "description": "The agent the notice is of."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The person it is owed to."
+          },
+          "kind": {
+            "type": "string",
+            "description": "One of NoticeKinds."
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The plugin\u0027s id for the conversation the ask waits in, or the run ended in."
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn the ask waits in, or that ended."
+          },
+          "request": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PermissionRequest"
+              }
+            ],
+            "nullable": true
+          },
+          "outcome": {
+            "type": "string",
+            "description": "One of TurnEndOutcomes, on a notice of kind turnEnded.",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the harness made the notice.",
+            "format": "date-time"
+          },
+          "notBefore": {
+            "type": "string",
+            "description": "When it may be told: the end of the person\u0027s quiet hours, for what came inside them. Absent when it may be told as soon as it is made. A notice is due once this has passed.",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "One thing the harness owes a person."
+      },
+      "NoticeDueEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "notice.due"
+            ],
+            "type": "string"
+          },
+          "noticeId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "One of NoticeKinds."
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "turnId": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060notice.due\u0060 \u2014 on a person\u0027s event stream: a notice became due, because it was made outside quiet hours or because they ended. The deliverer reads \u0060GET /people/{subject}/notices\u0060."
+      },
+      "NoticeList": {
+        "type": "object",
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            }
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/notices\u0060: the person\u0027s notices that are due, oldest first."
+      },
       "PendingConfirmation": {
         "type": "object",
         "properties": {
@@ -6416,6 +6623,17 @@
             "type": "string",
             "description": "What the person wrote with a rejection; absent when they wrote nothing.",
             "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "description": "The surface the answer came from, as a person reads it (AnswerSources); absent on an answer that came from no surface, a call the conversation\u0027s own rules allowed, or one recorded before the field.",
+            "nullable": true
+          },
+          "repliedAt": {
+            "type": "string",
+            "description": "When the answer arrived; absent on a call the conversation\u0027s own rules allowed and on one recorded before the field.",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "description": "How an ask ended, as a recorded call keeps it: answered by the person, or allowed by the conversation\u0027s own rules without asking."
@@ -6441,6 +6659,22 @@
           },
           "message": {
             "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "description": "The surface the answer came from (string? PermissionReplyPost.Source); absent when it named none.",
+            "nullable": true
+          },
+          "repliedAt": {
+            "type": "string",
+            "description": "When the answer arrived; absent when nobody answered.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "True when nobody answered: the ask ended with its turn, and reply is a rejection. Absent otherwise.",
             "nullable": true
           },
           "conversationId": {
@@ -6471,6 +6705,11 @@
           "message": {
             "type": "string",
             "description": "Feedback with a rejection, which the model reads in place of the call\u0027s result.",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "description": "The surface the answer is sent from, named as a person reads it: the site\u0027s application name, or notification. The sender names it and the harness records it with the answer; at most maxLength characters.",
             "nullable": true
           }
         },
@@ -9175,6 +9414,9 @@
     },
     {
       "name": "schedules"
+    },
+    {
+      "name": "notices"
     },
     {
       "name": "agents"

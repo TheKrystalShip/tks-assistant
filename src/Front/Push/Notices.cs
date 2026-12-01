@@ -37,14 +37,27 @@ internal static class AskNotice
         string.IsNullOrWhiteSpace(request.Summary) ? "Waiting on you" : $"Waiting on you · {request.Summary.Trim()}";
 
     /// <summary>How an ask ended, in plain words.</summary>
-    public static string Ending(AskEntry entry) =>
-        entry.Lapsed ? "Ended before you answered"
-        : entry.Reply switch
-        {
-            PermissionReplies.Once => entry.FromNotification ? "Allowed from the notification" : "Allowed",
-            PermissionReplies.Always => "Always allowed",
-            _ => entry.FromNotification ? "Rejected from the notification" : "Rejected",
-        };
+    public static string Ending(PermissionRepliedFrame replied)
+    {
+        var fromNotification = replied.Source == AnswerSources.Notification;
+        return replied.Lapsed == true ? "Ended before you answered"
+            : replied.Reply switch
+            {
+                PermissionReplies.Once => fromNotification ? "Allowed from the notification" : "Allowed",
+                PermissionReplies.Always => "Always allowed",
+                _ => fromNotification ? "Rejected from the notification" : "Rejected",
+            };
+    }
+
+    /// <summary>
+    /// What a button carries: the agent, the turn and the ask, which are all the front needs to answer it, since it keeps no
+    /// record of the asks it told.
+    /// </summary>
+    public static string Argument(string agent, string turnId, string requestId) => $"{agent}|{turnId}|{requestId}";
+
+    /// <summary>Reads what <see cref="Argument"/> wrote; null for any other text.</summary>
+    public static (string Agent, string TurnId, string RequestId)? ParseArgument(string argument) =>
+        argument.Split('|') is [{ Length: > 0 } agent, { Length: > 0 } turnId, { Length: > 0 } requestId] ? (agent, turnId, requestId) : null;
 }
 
 /// <summary>What a turn that ended while its person was away reads as in their notifications.</summary>
@@ -73,8 +86,9 @@ internal static class TurnEndNotice
 }
 
 /// <summary>
-/// Tells a person about a waiting ask, a finished turn, and rewrites an ask's row as it settles. All of it is best effort:
-/// the ask is answered or ends with its turn whether or not the notification hears of it.
+/// Tells a person about a waiting ask or a finished turn, and rewrites an ask's row as it settles. Telling answers whether the
+/// library took the row, so the harness is told only of what was told; settling is best effort: the ask is answered or ends
+/// with its turn whether or not the notification hears of it.
 /// </summary>
 internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options, ILogger<Notices> logger)
 {
@@ -85,62 +99,66 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
     public bool Active => options.Value.Push.Enabled && !string.IsNullOrWhiteSpace(options.Value.DataDirectory);
 
     /// <summary>Records the ask for its owner and pushes it to their devices. True once the library has answered.</summary>
-    public async Task<bool> TellAskAsync(AskEntry waiting, CancellationToken ct)
+    public async Task<bool> TellAskAsync(Notice notice, CancellationToken ct)
     {
+        if (notice.Request is not { } request)
+            return false;
+
         try
         {
-            var site = options.Value.Agents[waiting.Agent];
+            var site = options.Value.Agents[notice.Agent];
             await notifier.TellAsync(
-                waiting.Subject,
+                notice.Subject,
                 new NotificationDraft
                 {
                     Kind = AskNotice.Kind.Id,
-                    Key = AskNotice.Key(waiting.Request.RequestId),
-                    Text = AskNotice.Title(waiting.Request),
-                    Detail = AskNotice.Detail(waiting.Request),
-                    Data = DataOf(waiting.Agent, waiting.ConversationId),
-                    Url = site.ConversationUrl(waiting.ConversationId),
-                    Buttons = ButtonsOf(waiting.Request),
+                    Key = AskNotice.Key(request.RequestId),
+                    Text = AskNotice.Title(request),
+                    Detail = AskNotice.Detail(request),
+                    Data = DataOf(notice.Agent, notice.ConversationId),
+                    Url = site.ConversationUrl(notice.ConversationId),
+                    Buttons = ButtonsOf(notice, request),
                 },
                 ct);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not record a waiting ask of {Tool}", waiting.Request.Tool);
+            logger.LogWarning(ex, "Could not record a waiting ask of {Tool}", request.Tool);
             return false;
         }
     }
 
     // Reject is always offered. Allow once is offered only for an ask a notification's button may allow.
-    private static NotificationButton[] ButtonsOf(PermissionRequest request)
+    private static NotificationButton[] ButtonsOf(Notice notice, PermissionRequest request)
     {
-        var reject = new NotificationButton("Reject", AskNotice.RejectButton, request.RequestId, DateTimeOffset.MaxValue);
+        var argument = AskNotice.Argument(notice.Agent, notice.TurnId, request.RequestId);
+        var reject = new NotificationButton("Reject", AskNotice.RejectButton, argument, DateTimeOffset.MaxValue);
         return request.Notification
-            ? [new NotificationButton("Allow once", AskNotice.OnceButton, request.RequestId, DateTimeOffset.MaxValue), reject]
+            ? [new NotificationButton("Allow once", AskNotice.OnceButton, argument, DateTimeOffset.MaxValue), reject]
             : [reject];
     }
 
-    /// <summary>States how an ask that was told ended. Only the row is rewritten; nothing is pushed.</summary>
-    public async Task SettledAsync(AskEntry entry)
+    /// <summary>
+    /// States how an ask ended. Only the row is rewritten, and only when one was told: the library answers nothing for an
+    /// ask it holds no row of, and nothing is pushed.
+    /// </summary>
+    public async Task SettledAsync(string subject, PermissionRepliedFrame replied)
     {
-        if (!entry.Announced)
-            return;
-
         try
         {
             await notifier.UpdateAsync(
-                entry.Subject, AskNotice.Key(entry.Request.RequestId),
-                new NotificationChange { Detail = AskNotice.Ending(entry), Push = false }, CancellationToken.None);
+                subject, AskNotice.Key(replied.RequestId),
+                new NotificationChange { Detail = AskNotice.Ending(replied), Push = false }, CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not record how an ask of {Tool} ended", entry.Request.Tool);
+            logger.LogWarning(ex, "Could not record how an ask {Request} ended", replied.RequestId);
         }
     }
 
-    /// <summary>Tells a person a turn of theirs ended while they were away.</summary>
-    public async Task TellTurnEndedAsync(string agent, string subject, string conversationId, string turnId, TurnOutcome outcome)
+    /// <summary>Tells a person a turn of theirs ended while they were away. True once the library has answered.</summary>
+    public async Task<bool> TellTurnEndedAsync(string agent, string subject, string conversationId, string turnId, TurnOutcome outcome)
     {
         var (text, detail) = outcome.Reply is { } reply && !string.IsNullOrWhiteSpace(reply)
             ? (TurnEndNotice.Text(reply), "Done while you were away")
@@ -161,10 +179,12 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
                     Url = options.Value.Agents[agent].ConversationUrl(conversationId),
                 },
                 CancellationToken.None);
+            return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Could not tell how turn {Turn} ended", turnId);
+            return false;
         }
     }
 }

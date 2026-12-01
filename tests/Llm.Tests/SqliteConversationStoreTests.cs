@@ -74,7 +74,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
         };
 
     [Fact]
-    public void AMovedEntryAnEarlierHarnessWrote_IsBookkeepingThatReadsWithoutError()
+    public async Task AMovedEntryAnEarlierHarnessWrote_IsBookkeepingThatReadsWithoutError()
     {
         var store = Create();
         store.AppendTurn(Turn("web:u1:c1", "is terraria up?", "Yes, it's running."));
@@ -99,8 +99,8 @@ public sealed class SqliteConversationStoreTests : IDisposable
         listed.TurnCount.Should().Be(1);
         listed.LastActivityAt.Should().Be(turnAt, "a move is not activity in the conversation");
         var raw = Open();
-        raw.GetContinuationAsync(TestPlugin, "web:u1:c1").GetAwaiter().GetResult().Should().BeNull();
-        raw.GetUnfinishedAsync(TestPlugin, "web:u1:c1").GetAwaiter().GetResult().Should().BeNull();
+        (await raw.GetContinuationAsync(TestPlugin, "web:u1:c1")).Should().BeNull();
+        (await raw.GetUnfinishedAsync(TestPlugin, "web:u1:c1")).Should().BeNull();
     }
 
     [Fact]

@@ -180,7 +180,7 @@ public class SubagentTests
             hash, messageId: task.MessageId, prompt: "", conversation: childId, shape: r => r.InputId = task.InputId);
         await fx.Scheduler.WaitForRequestsAsync(3);
         var turnId = (await child.UntilAsync(FrameTypes.TurnAdmitted)).Found.Str("turnId")!;
-        var parentTurn = Harness(fx).WorkAsync("kgsm").Result.Running.Single(t => t.ConversationId == "c1").TurnId;
+        var parentTurn = (await Harness(fx).WorkAsync("kgsm")).Running.Single(t => t.ConversationId == "c1").TurnId;
 
         using var client = fx.Client();
         (await client.DeleteAsync(HarnessRoutes.Turn(parentTurn))).IsSuccessStatusCode.Should().BeTrue();

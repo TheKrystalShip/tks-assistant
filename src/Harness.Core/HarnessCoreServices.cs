@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
+using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
@@ -67,6 +68,8 @@ public static class HarnessCoreServices
         services.AddSingleton<TurnZone>();
         services.AddSingleton<PersonEvents>();
         services.AddSingleton<InboxStore>();
+        services.AddSingleton<NoticeStore>();
+        services.AddSingleton<NoticeBook>();
         services.AddSingleton<MemoryReview>();
         services.AddSingleton<TurnManager>();
         services.AddSingleton(sp => new ScheduleBook(
@@ -114,6 +117,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ScheduleBook>(),
             sp.GetRequiredService<EventBook>(),
             sp.GetRequiredService<SubagentBook>(),
+            sp.GetRequiredService<NoticeBook>(),
             sp.GetRequiredService<ILogger<LocalHarness>>(),
             sp.GetService<IAgentTools>()));
         return services;
