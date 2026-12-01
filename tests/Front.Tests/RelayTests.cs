@@ -220,6 +220,22 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task A_rewind_reaches_the_harness_with_the_turn_and_is_refused_on_a_resume_or_below_zero()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("POST", "/turns", _ => Turn("Done"));
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+
+        (await client.PostAsync("/turn", Json("""{"prompt":"again","rewindThrough":0}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.PostAsync("/turn", Json("""{"prompt":"again","rewindThrough":-1}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsync("/turn", Json("""{"resume":true,"rewindThrough":4}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var sent = fx.Harness.Calls.Where(c => c.Path == "/turns").ToList();
+        sent.Should().ContainSingle();
+        JsonSerializer.Deserialize(sent[0].Body, AgentContractsJsonContext.Default.TurnRequest)!.RewindThrough.Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_message_the_inbox_holds_is_answered_accepted_to_a_buffered_caller()
     {
         await using var fx = new FrontFixture();

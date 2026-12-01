@@ -5062,6 +5062,11 @@
             ],
             "nullable": true
           },
+          "edited": {
+            "type": "boolean",
+            "description": "Whether the turn is the first after a rewind that took back turns and differs, in its words or its files, from the first turn it took back (the message it replaces); a turn that sends that message again unchanged is a retry and is not marked. Absent when false.",
+            "nullable": true
+          },
           "checkpointSummary": {
             "type": "string",
             "description": "The compaction summary, on a checkpoint.",
@@ -8944,6 +8949,12 @@
           "inputId": {
             "type": "string",
             "description": "Starts the turn of a queued input (QueuedWork), which the conversation\u0027s inbox holds: the prompt, answers, attachments, switches and time zone are the input\u0027s, the context and rules the request\u0027s. The message id is the input\u0027s. An input the inbox no longer holds is \u0060409 input-unknown\u0060.",
+            "nullable": true
+          },
+          "rewindThrough": {
+            "type": "integer",
+            "description": "Takes the conversation back before the turn starts: the \u0060recordId\u0060 of the last turn it keeps, or \u00600\u0060 to keep none. The turns after it, the checkpoints and the steps stop reading in the conversation\u0027s history, replay and the model\u0027s context, and stay in the store. The harness stops the turns running or waiting on the conversation, records the rewind as the new turn begins, and the turn is the first after it. A value that names no turn the conversation holds (its own, or one it inherits through a branch\u0027s cut, and not one an earlier rewind took back) is \u0060400 rewind-unknown\u0060, and nothing is changed. A rewind is a turn of its own: it may not be sent with \u0060resume\u0060, \u0060continue\u0060 or \u0060inputId\u0060, and it is never held in the inbox of a turn. Absent rewinds nothing.",
+            "format": "int64",
             "nullable": true
           }
         },

@@ -55,11 +55,12 @@ public sealed partial class SqliteConversationStore
         using var connection = Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
-            """
-            SELECT COUNT(*) FROM conversation_entries
+            $"""
+            SELECT COUNT(*) FROM conversation_entries c
             WHERE plugin = $plugin AND conversation_id = $cid AND kind = $turn
               AND json_extract(payload, '$.outcome') = 'ok'
               AND json_extract(payload, '$.unattended') IS NULL
+              AND {NotRewoundSql("c")}
               AND id > COALESCE(
                   (SELECT MAX(id) FROM conversation_entries
                    WHERE plugin = $plugin AND conversation_id = $cid AND kind = $review), 0);

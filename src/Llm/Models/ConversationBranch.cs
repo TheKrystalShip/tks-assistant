@@ -38,3 +38,23 @@ public enum BranchOutcome
     /// <summary>The branch's id already names a conversation that is not this branch.</summary>
     Conflict,
 }
+
+/// <summary>How an attempt to rewind a conversation ended.</summary>
+public enum RewindOutcome
+{
+    /// <summary>The rewind was written.</summary>
+    Rewound,
+
+    /// <summary>The cut names a turn the conversation does not show: not its own, not inherited through a branch's cut, or one an earlier rewind took back.</summary>
+    NotATurn,
+}
+
+/// <summary>
+/// The latest rewind of a conversation and what it took back.
+/// </summary>
+/// <param name="ThroughRecordId">The last turn the conversation kept; 0 when it kept none.</param>
+/// <param name="CutAt">When that turn ended; null when the conversation kept none.</param>
+/// <param name="Turns">The turns after the cut that the conversation held when it was rewound, oldest first, those an earlier rewind took back included.</param>
+/// <param name="Opening">Whether no turn of the conversation has started since the rewind.</param>
+public sealed record RewindState(
+    long ThroughRecordId, DateTimeOffset? CutAt, IReadOnlyList<ConversationTurnRecord> Turns, bool Opening);

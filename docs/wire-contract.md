@@ -93,6 +93,7 @@ Request body:
 | `speak` | `true` to have the reply read aloud as it is written: the stream carries `audio.delta` frames (§10). Honoured only for a caller reading the stream; a buffered request is never read to |
 | `speechFormat` | `"wav"` (the default; a browser decodes it as it is) or `"pcm"` (24 kHz mono signed 16-bit, for a voice channel). Any other value reads as `"wav"` |
 | `delivery` | `"queue"` (the default) or `"steer"`: how the message reaches a conversation a turn runs on, below. Any other value, or one on a resume or a continuation, is `400` |
+| `rewindThrough` | takes the conversation back to one of its turns before this turn starts (§4.3): the `recordId` of the last turn it keeps, or `0` to keep none. A value that names no turn the conversation shows is `400 rewind-unknown`; a negative one, or one on a resume or a continuation, is `400 bad-request`. A rewind's message is never held in a running turn's inbox: the turns running on the conversation are stopped and this one begins |
 
 **`style` describes the surface, not the person**: one assistant serves both, and a bot sends `"voice"`
 from a voice channel and nothing from a text channel under the same identity. It fails open: an
@@ -426,7 +427,7 @@ conversation that holds no turn yet is called **`New chat`**. Naming is the assi
 because a null is a word each surface has to invent and they invent different ones. A client renders
 `title` as given and shortens nothing.
 
-A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, checkpointSummary?, notice?, review?, feedback? }`:
+A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, feedback? }`:
 
 - `kind` is `turn`, `checkpoint` (a compaction wrote it), `notice` (one line the assistant tells the person in the
   conversation: a schedule or subscription of theirs that is suspended, as `notice`) or `review` (what a memory review of the
@@ -450,15 +451,18 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
   what started it (`{ kind, id, title }`), and `silent` is `true` on an unattended turn whose whole reply was `[SILENT]`,
   which a surface folds into one quiet line.
 - `feedback` is `{ rating, note?, at }`.
+- `edited` is `true` on the first turn after a rewind that took turns back (§4.3) when its prompt or attachments differ from
+  the first turn the rewind took back, and absent otherwise (a retry sends the message unchanged); a surface marks that
+  message Edited.
 - `conversationId` is present on an entry a branch inherits (§4.1): the conversation that holds it, which
   feedback and a decision on the entry's changes are addressed to.
 
 ### 4.1 Branches
 
 A branch is a conversation made from another, holding the original's turns through a **cut** and
-continuing from there. A person who edits a message and sends it again, or retries an answer, branches
-the conversation at the turn before the message and sends it to the branch as an ordinary turn
-(`POST /turn` with the branch's `conversationId`). The original stays exactly as it was.
+continuing from there. A person who forks a conversation at a message branches it there and sends what
+they send next to the branch as an ordinary turn (`POST /turn` with the branch's `conversationId`). The
+original stays exactly as it was.
 
 - `throughRecordId` is the `recordId` of the last turn the branch keeps, one the conversation holds, its
   own or inherited. Absent keeps nothing.
@@ -476,6 +480,26 @@ the conversation at the turn before the message and sends it to the branch as an
 - A branch lists once it holds a turn of its own, under its own first prompt.
 - A verdict on an inherited answer and a decision on an inherited change are the original's: they read
   the same from every conversation that holds them.
+
+### 4.3 Rewinds
+
+An edit or a retry takes the conversation itself back to a message and sends again, with no second conversation:
+`POST /turn` with `rewindThrough` (§2). The assistant stops the turns running on the conversation, then records the
+rewind as the new turn begins, and the turn is the first after it.
+
+- What came after the cut leaves the history, the replay and the model's context, as a branch's reads stop at its cut;
+  a checkpoint after the cut stops applying. Rewinds compose. The turns stay recorded: a verdict on one, the stats and
+  the review across people keep them, and the memory review counts only the turns the conversation shows.
+- The turn after a rewind that took turns back is `edited: true` in the history when it differs from the message it
+  replaces, and unmarked when it sends that message again. The conversation's title is the first
+  prompt of the first turn it shows.
+- The world is not rewound: a change a taken-back turn made or kept, a proposal it confirmed, and the schedules, event
+  subscriptions and sub-agents it made keep standing, each with its own Remove or Stop. The assistant is told on the first
+  turn after the rewind, and a branch that was taken back is told both what holds from its original and what holds from the
+  rewind, each under its own lead line. A surface that warns before it sends computes the list from the history it holds: a call's
+  `confirmation`, and the card of a call that made a schedule, a subscription or a sub-agent, on the `tools` of the turns
+  after the cut.
+- `conversation.updated` with `change: "rewound"` tells the person's other surfaces to read the conversation again.
 
 ---
 
@@ -873,7 +897,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `turn.ended` | `{ conversationId, turnId, outcome, silent?, notifyAfter? }` | that turn ended; `outcome` is `ok`, `error`, `cancelled` or `interrupted` (a tool call got no answer on a profile that interrupts, and the turn ends unfinished). `silent` is `true` on a turn nobody started whose whole reply was `[SILENT]`, which tells the person nothing; `notifyAfter` is when a notification of the end may be sent, the end of the person's quiet hours, on a turn nobody started that ended inside them. It comes before the turn behind it begins |
 | `inbox.updated` | `{ conversationId, inputs }` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET /conversations/{id}/inbox` answers it (§3.1) |
 | `conversation.started` | `{ conversationId, branchedFrom? }` | a conversation exists and is listable; a branch carries `branchedFrom` (§4.1) |
-| `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted`, `feedback` or `reviewed` (a memory review wrote something, so the conversation holds a `review` entry). A client re-reads the conversation |
+| `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something, so the conversation holds a `review` entry) or `rewound` (the conversation was taken back to an earlier turn, §4.3). A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
 | `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
@@ -946,6 +970,7 @@ client shows as given, and `code` is what a client acts on.
 | `permission-unknown` | 404 | nothing of the caller's waits on that answer: an unknown ask, one answered a moment before on another surface, or another person's (§7.1) |
 | `input-unknown` | 404 | the conversation's inbox holds no such message (§3.1) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
+| `rewind-unknown` | 400 | `rewindThrough` names no turn the conversation shows (§4.3) |
 | `turn-running` | 409 | a turn is running on the conversation, so what needs it idle waits for it to end or is cancelled |
 | `nothing-to-resume` | 409 | the conversation holds no unfinished turn to resume |
 | `nothing-to-continue` | 409 | the conversation's last turn is not an interrupted one to continue |

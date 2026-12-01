@@ -217,13 +217,18 @@ public sealed class LocalHarness
             return continued.Busy ? Answer<Admittance>.Refused(HarnessErrors.TurnRunning) : Answer<Admittance>.Of(new Admittance(continued.Turn!));
         }
 
+        // A rewind is a turn of its own, never an input another turn takes. It goes back to a turn the conversation shows.
+        var rewinding = request.RewindThrough is not null;
+        if (request.RewindThrough is { } through && !await _conversations.CanRewindAsync(plugin, key, through, cancellationToken))
+            return Answer<Admittance>.Refused(HarnessErrors.RewindUnknown, "rewindThrough names no turn the conversation holds.");
+
         // A turn takes input on the conversation: the message waits in its inbox, for that turn or the next. A queued
         // input's turn is the inbox delivering it, and is held no further.
-        if (fromPerson && _turns.Hold(plugin, request, request.Attachments?.Count ?? 0) is { } hold)
+        if (!rewinding && fromPerson && _turns.Hold(plugin, request, request.Attachments?.Count ?? 0) is { } hold)
             return HeldAnswer(request, hold);
 
         // A message to a conversation whose turn this harness left unfinished resumes it, the message steered in.
-        if (fromPerson && request.Attachments is not { Count: > 0 } && request.Answers is not { Count: > 0 }
+        if (!rewinding && fromPerson && request.Attachments is not { Count: > 0 } && request.Answers is not { Count: > 0 }
             && await _conversations.GetUnfinishedAsync(plugin, key, cancellationToken) is { } left
             && _turns.Hold(plugin, request, 0, steer: true) is { Row: not null } steered)
         {
@@ -241,7 +246,13 @@ public sealed class LocalHarness
             return Answer<Admittance>.Refused(refusal);
 
         var admission = _turns.Admit(plugin, request, profile, attached.Value!, source: source);
-        return admission.QueueFull ? Answer<Admittance>.Refused(HarnessErrors.QueueFull) : Answer<Admittance>.Of(new Admittance(admission.Turn!));
+        if (admission.QueueFull)
+            return Answer<Admittance>.Refused(HarnessErrors.QueueFull);
+
+        // The turns ahead of a rewind's turn are stopped once it is admitted, so a request that is refused stops nothing.
+        if (rewinding && admission.Created)
+            _turns.StopAhead(admission.Turn!);
+        return Answer<Admittance>.Of(new Admittance(admission.Turn!));
     }
 
     private static Answer<Admittance> HeldAnswer(TurnRequest request, HoldOutcome hold) =>
@@ -1001,6 +1012,13 @@ public sealed class LocalHarness
             problems.Add("a request either resumes a turn or continues one, not both");
         if (request.Delivery is { } delivery && !InputDeliveries.IsKnown(delivery))
             problems.Add("delivery is steer or queue");
+        if (request.RewindThrough is { } rewindThrough)
+        {
+            if (rewindThrough < 0)
+                problems.Add("rewindThrough is the recordId of the last turn kept, or 0 to keep none");
+            if (request.Resume || request.Continue || request.InputId is not null)
+                problems.Add("a rewind starts a turn of its own: it neither resumes nor continues one and is not a queued input's");
+        }
         if (request.InputId is not null)
         {
             if (request.Resume || request.Continue)

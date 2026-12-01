@@ -221,6 +221,15 @@ internal sealed class FrontRelay(
             return;
         }
 
+        if (body.RewindThrough is { } through && (through < 0 || bare))
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                bare ? "a resume or continuation is not a rewind." : "rewindThrough is the recordId of the last turn kept, or 0 to keep none.",
+                HarnessErrors.BadRequest);
+            return;
+        }
+
         var wantsStream = WantsStream(http);
         var request = new TurnRequest
         {
@@ -240,6 +249,7 @@ internal sealed class FrontRelay(
             MayDraw = caller.MayDraw,
             TimeZone = TimeZoneOf(http),
             Delivery = body.Delivery,
+            RewindThrough = body.RewindThrough,
         };
 
         var stream = await harness.OpenTurnAsync(caller.Agent, request, http.RequestAborted);

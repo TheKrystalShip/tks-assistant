@@ -57,6 +57,7 @@ internal static class ConversationShapes
                 // A turn that has not ended has no record to rate or branch from.
                 RecordId = entry.Turn.Outcome == TurnOutcome.Unfinished ? 0 : entry.Id,
                 Turn = TurnOf(entry.Turn, now),
+                Edited = entry.Edited ? true : null,
                 Feedback = entry.Feedback is { } f
                     ? new HistoryFeedback { Rating = f.Rating.ToString().ToLowerInvariant(), Note = f.Note, At = f.At }
                     : null,

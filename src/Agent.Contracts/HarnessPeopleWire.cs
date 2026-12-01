@@ -174,6 +174,13 @@ public sealed record HistoryEntry
 
     public HistoryTurn? Turn { get; set; }
 
+    /// <summary>
+    /// Whether the turn is the first after a rewind that took back turns and differs, in its words or its files, from the
+    /// first turn it took back (the message it replaces); a turn that sends that message again unchanged is a retry and is not
+    /// marked. Absent when false.
+    /// </summary>
+    public bool? Edited { get; set; }
+
     /// <summary>The compaction summary, on a checkpoint.</summary>
     public string? CheckpointSummary { get; set; }
 

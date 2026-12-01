@@ -70,6 +70,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // the last turn it keeps. Bookkeeping about the conversation, not activity in it, so a branch lists
     // only once it holds a turn of its own.
     private const string KindBranched = "branched";
+    // A rewind of the conversation, carried as { throughRecordId }: the last turn it keeps. Every turn, checkpoint and step
+    // after the cut that precedes the entry is skipped by a read and stays in the log. Bookkeeping about the conversation.
+    private const string KindRewound = "rewound";
     // The first entry of a turn that writes its steps as it runs: the turn's prompt, attachments and the rest of
     // its record that is known before it ends, carrying the turn's key. A turn with a head and no end is
     // unfinished.
@@ -394,7 +397,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -528,15 +531,16 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         using (var firsts = connection.CreateCommand())
         {
             firsts.CommandText =
-                """
+                $"""
                 SELECT e.conversation_id, e.payload
                 FROM conversation_entries e
                 JOIN (
                     SELECT conversation_id, MIN(id) AS first_turn_id
-                    FROM conversation_entries
+                    FROM conversation_entries c
                     WHERE kind IN ($turn, $started) AND plugin = $plugin
                       AND (conversation_id = $scope OR conversation_id LIKE $child)
                       AND TRIM(COALESCE(json_extract(payload, '$.userPrompt'), '')) <> ''
+                      AND {NotRewoundSql("c")}
                     GROUP BY conversation_id
                 ) f ON e.id = f.first_turn_id;
                 """;
@@ -1522,9 +1526,10 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     {
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
-            """
-            SELECT json_extract(payload, '$.userPrompt') FROM conversation_entries
-            WHERE plugin = $plugin AND conversation_id = $cid AND kind IN ('turn', 'started') ORDER BY id;
+            $"""
+            SELECT json_extract(payload, '$.userPrompt') FROM conversation_entries c
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind IN ('turn', 'started') AND {NotRewoundSql("c")}
+            ORDER BY id;
             """;
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$cid", conversationId);
@@ -1613,12 +1618,14 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     /// </remarks>
     private List<ConversationEntry> LoadEntries(string plugin, string conversationId, bool fromLastCheckpoint = false)
     {
-        if (ReadBranch(plugin, conversationId) is null)
-            return LoadOwnEntries(plugin, conversationId, fromLastCheckpoint, upTo: null);
+        // A conversation with neither a branch's cut nor a rewind reads from its own log, narrowed in SQL when asked.
+        if (ReadBranch(plugin, conversationId) is null && !HasRewinds(plugin, conversationId))
+            return LoadOwnEntries(plugin, conversationId, fromLastCheckpoint, upTo: null, rewindsUpTo: null);
 
-        // A branch's replay window can begin in the conversation it was made from (a checkpoint of its own
-        // may keep an inherited tail), so it is cut from the whole chain.
-        var chain = LoadChain(plugin, conversationId, upTo: null);
+        // The replay window of a branch can begin in the conversation it was made from (a checkpoint of its own may
+        // keep an inherited tail), and a rewind can take back the latest checkpoint, so the window is cut from the whole
+        // chain.
+        var chain = LoadChain(plugin, conversationId, upTo: null, rewindsUpTo: null);
         if (!fromLastCheckpoint)
             return chain;
 
@@ -1631,17 +1638,32 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     }
 
     // A branch's history: the entries of the conversation it was made from through the cut (through that
-    // conversation's own cut when it is a branch too), each marked with the conversation that holds it, and
-    // then the branch's own. Nothing is copied; every entry is read from where it is stored.
-    private List<ConversationEntry> LoadChain(string plugin, string conversationId, long? upTo)
+    // conversation's own cut when it is a branch too, and through the earliest cut of its own rewinds, which can name an
+    // inherited turn), each marked with the conversation that holds it, and then the branch's own. Nothing is copied; every
+    // entry is read from where it is stored. Of the rewinds, only those written no later than <paramref name="rewindsUpTo"/>
+    // apply (a branch is not changed by a rewind of the conversation it was made from after it was made); null applies all.
+    private List<ConversationEntry> LoadChain(string plugin, string conversationId, long? upTo, long? rewindsUpTo)
     {
-        var own = LoadOwnEntries(plugin, conversationId, fromLastCheckpoint: false, upTo);
+        var own = LoadOwnEntries(plugin, conversationId, fromLastCheckpoint: false, upTo, rewindsUpTo);
         if (ReadBranch(plugin, conversationId) is not { } branch)
             return own;
 
+        long? madeAt;
+        List<RewindMark> rewinds;
+        using (var connection = Open())
+        {
+            madeAt = BranchEntryId(connection, plugin, conversationId);
+            rewinds = ReadRewinds(connection, plugin, conversationId, rewindsUpTo);
+        }
+
+        // A rewind names a turn the branch inherits when it names one before the branch was made: the parent is read through it.
+        var cut = CutOf(branch, upTo);
+        foreach (var rewind in rewinds)
+            cut = Math.Min(cut, rewind.Through);
+        var parentRewinds = rewindsUpTo is { } outer ? Math.Min(madeAt ?? outer, outer) : madeAt;
         List<ConversationEntry> entries =
         [
-            .. LoadChain(plugin, branch.Parent, CutOf(branch, upTo))
+            .. LoadChain(plugin, branch.Parent, cut, parentRewinds)
                 .Select(e => e with { HomeConversationId = e.HomeConversationId ?? branch.Parent }),
             .. own,
         ];
@@ -1650,9 +1672,12 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
     // The entries stored under one conversation id. Turns and checkpoints past <paramref name="upTo"/> are
     // left out; a verdict or a decision is read wherever it was recorded, because it belongs to its record.
-    private List<ConversationEntry> LoadOwnEntries(string plugin, string conversationId, bool fromLastCheckpoint, long? upTo)
+    private List<ConversationEntry> LoadOwnEntries(
+        string plugin, string conversationId, bool fromLastCheckpoint, long? upTo, long? rewindsUpTo)
     {
         using var connection = Open();
+        // Rewinds hide a stretch of the log, so a narrowed read, which starts at a checkpoint, is never made of a conversation that has one.
+        var rewinds = ReadRewinds(connection, plugin, conversationId, rewindsUpTo);
         using var cmd = connection.CreateCommand();
         // The read starts at the latest checkpoint, or at the oldest turn it keeps when it keeps a tail.
         cmd.CommandText = fromLastCheckpoint
@@ -1689,8 +1714,10 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
             if (upTo is { } cut && id > cut && kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult)
                 continue;
+            if (rewinds.Count > 0 && (kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult) && IsRewound(rewinds, id))
+                continue;
 
-            if (kind == KindDeleted || kind == KindBranched || kind == KindMoved)
+            if (kind == KindDeleted || kind == KindBranched || kind == KindMoved || kind == KindRewound)
             {
                 // A soft-delete tombstone is bookkeeping, not content — never surfaced in the transcript
                 // (and its payload is empty, so it must not reach the turn deserializer below).
@@ -1754,6 +1781,8 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
         entries.RemoveAll(e => e.Turn is { Outcome: TurnOutcome.Unfinished, TurnKey: { } key } && ended.Contains(key));
         HydrateSteps(plugin, conversationId, entries, fromLastCheckpoint ? null : passed);
+        if (rewinds.Count > 0)
+            entries = MarkEdited(plugin, conversationId, entries, rewinds);
 
         if (feedback.Count == 0 && settled.Count == 0)
             return entries;

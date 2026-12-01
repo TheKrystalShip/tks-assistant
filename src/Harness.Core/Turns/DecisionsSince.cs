@@ -19,19 +19,39 @@ internal static class DecisionsSince
         "This conversation branched from another one before this message. These happened there afterwards and still hold:";
 
     /// <summary>
-    /// The block for the conversation <paramref name="conversation"/> whose replayed turns are
-    /// <paramref name="turns"/>; null when nothing was decided since the last one ended.
-    /// <paramref name="afterCut"/> is, for a branch, the turns of the conversation it was made from that
-    /// came after the cut: on the branch's first turn the calls among them that still hold are listed under
-    /// <see cref="BranchLead"/>, and on later turns the decisions taken on them since the branch's last reply.
+    /// What the lead line of the first block after a rewind says: the conversation was taken back, and what follows
+    /// happened in it after the point it was taken back to.
     /// </summary>
+    public const string RewindLead =
+        "This conversation was taken back to an earlier message. These happened after it and still hold:";
+
+    /// <summary>
+    /// A cut the conversation reads past: the turns after it that are not in the replay (a branch's parent's, or those a rewind
+    /// took back), the lead line they are listed under, the lines for what else stands, and whether this is the first turn
+    /// after the cut. A null <see cref="Opening"/> reads it from the conversation holding no turn of its own, as a branch's
+    /// first turn does.
+    /// </summary>
+    public sealed record Cut(
+        string Lead, IReadOnlyList<ConversationTurnRecord> AfterCut, IReadOnlyList<string>? Standing = null, bool? Opening = null);
+
+    /// <summary>The block with one cut, a branch's unless <paramref name="lead"/> says otherwise.</summary>
     public static string? Block(
-        IReadOnlyList<ConversationTurnRecord> turns, string conversation, IReadOnlyList<ConversationTurnRecord>? afterCut = null)
+        IReadOnlyList<ConversationTurnRecord> turns, string conversation, IReadOnlyList<ConversationTurnRecord>? afterCut = null,
+        IReadOnlyList<string>? standing = null, string lead = BranchLead, bool? opening = null) =>
+        Block(turns, conversation, afterCut is null ? [] : [new Cut(lead, afterCut, standing, opening)]);
+
+    /// <summary>
+    /// The block for the conversation <paramref name="conversation"/> whose replayed turns are
+    /// <paramref name="turns"/>; null when nothing was decided since the last one ended. On the first turn after each of
+    /// <paramref name="cuts"/> the calls among its turns that still hold are listed under its lead line with its standing
+    /// lines (a schedule, a subscription, a sub-agent), each cut under its own lead and none replacing another; on later
+    /// turns the decisions taken on them since the conversation's last reply.
+    /// </summary>
+    public static string? Block(IReadOnlyList<ConversationTurnRecord> turns, string conversation, IReadOnlyList<Cut> cuts)
     {
-        var branchCalls = afterCut is null
-            ? []
-            : afterCut.SelectMany(t => t.Tools).Select(t => t.Pending).OfType<PendingConfirmation>().ToList();
-        if (turns.Count == 0 && branchCalls.Count == 0)
+        static List<PendingConfirmation> CallsOf(Cut cut) =>
+            cut.AfterCut.SelectMany(t => t.Tools).Select(t => t.Pending).OfType<PendingConfirmation>().ToList();
+        if (turns.Count == 0 && cuts.All(c => CallsOf(c).Count == 0 && c.Standing is not { Count: > 0 }))
             return null;
 
         var lines = new StringBuilder();
@@ -48,24 +68,28 @@ internal static class DecisionsSince
             }
         }
 
-        if (own is null)
+        foreach (var cut in cuts)
         {
-            var standing = branchCalls.Select(HeldLine).OfType<string>().ToList();
-            if (standing.Count > 0)
+            var calls = CallsOf(cut);
+            if (cut.Opening ?? own is null)
             {
-                lines.Append(BranchLead).Append('\n');
-                foreach (var line in standing)
-                    lines.Append("- ").Append(line).Append('\n');
+                List<string> held = [.. calls.Select(HeldLine).OfType<string>(), .. cut.Standing ?? []];
+                if (held.Count > 0)
+                {
+                    lines.Append(cut.Lead).Append('\n');
+                    foreach (var line in held)
+                        lines.Append("- ").Append(line).Append('\n');
+                }
             }
-        }
-        else
-        {
-            foreach (var held in branchCalls)
+            else if (own is not null)
             {
-                if (held.Resolution is not { } ended || ended.At <= own.CompletedAt)
-                    continue;
-                if (Line(held, ended) is { } line)
-                    lines.Append("- ").Append(line).Append('\n');
+                foreach (var held in calls)
+                {
+                    if (held.Resolution is not { } ended || ended.At <= own.CompletedAt)
+                        continue;
+                    if (Line(held, ended) is { } line)
+                        lines.Append("- ").Append(line).Append('\n');
+                }
             }
         }
 

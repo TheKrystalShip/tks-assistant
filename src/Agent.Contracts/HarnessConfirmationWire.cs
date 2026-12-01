@@ -214,6 +214,9 @@ public static class ConversationChanges
 
     /// <summary>A memory review of the conversation wrote something, so it holds a <c>review</c> history entry.</summary>
     public const string Reviewed = "reviewed";
+
+    /// <summary>The conversation was taken back to an earlier turn, so its history lost the turns after the cut.</summary>
+    public const string Rewound = "rewound";
 }
 
 /// <summary>

@@ -251,6 +251,9 @@ public static class HarnessErrors
     /// <summary>The request body is missing a required field or holds an unusable one.</summary>
     public const string BadRequest = "bad-request";
 
+    /// <summary><see cref="TurnRequest.RewindThrough"/> names no turn the conversation holds.</summary>
+    public const string RewindUnknown = "rewind-unknown";
+
     /// <summary>The conversation's inbox holds as many inputs as it may.</summary>
     public const string QueueFull = "queue-full";
 
@@ -450,6 +453,18 @@ public sealed record TurnRequest
     /// is the input's. An input the inbox no longer holds is <c>409 input-unknown</c>.
     /// </summary>
     public string? InputId { get; set; }
+
+    /// <summary>
+    /// Takes the conversation back before the turn starts: the <c>recordId</c> of the last turn it keeps, or <c>0</c> to keep
+    /// none. The turns after it, the checkpoints and the steps stop reading in the conversation's history, replay and the
+    /// model's context, and stay in the store. The harness stops the turns running or waiting on the conversation, records
+    /// the rewind as the new turn begins, and the turn is the first after it. A value that names no turn the conversation
+    /// holds (its own, or one it inherits through a branch's cut, and not one an earlier rewind took back) is
+    /// <c>400 rewind-unknown</c>, and nothing is changed. A rewind is a turn of its own: it may not be sent with
+    /// <c>resume</c>, <c>continue</c> or <c>inputId</c>, and it is never held in the inbox of a turn.
+    /// Absent rewinds nothing.
+    /// </summary>
+    public long? RewindThrough { get; set; }
 }
 
 /// <summary>How an input reaches a conversation that a turn runs on, in <see cref="TurnRequest.Delivery"/>.</summary>

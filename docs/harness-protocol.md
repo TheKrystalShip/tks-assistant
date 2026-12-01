@@ -83,6 +83,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `identity-unavailable` | 503 | the identity provider could not be reached or refused the harness |
 | `bad-request` | 400 | the body is missing a field or unusable; `problems` names each fault |
 | `profile-unknown` | 409 | the profile hash is not one the harness holds for the agent (§3) |
+| `rewind-unknown` | 400 | `rewindThrough` (§9.6) names no turn the conversation shows: not its own, not inherited through a branch's cut, or one an earlier rewind took back |
 | `queue-full` | 409 | the conversation's inbox holds as many messages as it may (§5.7) |
 | `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes, and the front's answer to the person is `404` in both |
 | `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn, or whose unfinished turn is followed by another |
@@ -395,7 +396,26 @@ This conversation branched from another one before this message. These happened 
 
 one line for each change the original made after the cut that was not undone. Later turns of
 the branch hear the endings the person records in the original, after the branch's last reply, on calls
-after the cut, in the ordinary lines.
+after the cut, in the ordinary lines. The block also lists, as further lines, what the original made after the cut that
+still stands: its schedules (`Your schedule: <title>, <when>. It stands.`), its event subscriptions (`Your event
+subscription: <title>. It stands.`) and its sub-agents not stopped (`Your sub-agent: <description> (<state>).`).
+
+A conversation taken back to an earlier message (§9.6) is told the same way. Its first turn after the rewind reads, as
+the block's last lines:
+
+```
+This conversation was taken back to an earlier message. These happened after it and still hold:
+- Your change: <summary>. It was made and stands.
+- Your schedule: <title>, <when>. It stands.
+```
+
+one line for each change a turn it took back made that was not undone, and for each schedule, event subscription and
+sub-agent the conversation made after the cut that stands. Later turns hear the endings the person records on the calls of
+the turns it took back, after their last reply, in the ordinary lines. What the conversation kept is the model's context;
+memory, which is the person's, is not listed.
+
+A branch that was then taken back reads both on the first turn after the rewind, the branch's lines first under the
+branch lead and the rewind's under the rewind lead; neither replaces the other.
 
 **Attachments** come before the prompt in the person's message: each text file as a fenced block under
 `` Attached file `<name>`: ``, its fence longer than any run of backticks in the file, and each image as
@@ -434,7 +454,8 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "mayDraw": false,
   "speak": false,
   "speechFormat": "wav",
-  "timeZone": "Europe/Madrid"
+  "timeZone": "Europe/Madrid",
+  "rewindThrough": 12
 }
 ```
 
@@ -474,6 +495,11 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 - `delivery` is `queue` (the default) or `steer`, and says how a held message reaches the conversation (§5.7); any
   other value is `400 bad-request`. On a conversation nothing runs on, the message opens its turn at once.
 - `inputId` opens the turn of a queued message (§5.7) and carries no prompt, answers or attachments of its own.
+- `rewindThrough` takes the conversation back before the turn starts (§9.6): the `recordId` of the last turn it keeps, or
+  `0` to keep none. Absent rewinds nothing. A value that names no turn the conversation shows is `400 rewind-unknown`, a
+  negative one `400 bad-request`, and a rewind sent with `resume`, `continue` or `inputId` is `400 bad-request`. The
+  request is one request: the harness checks the cut before it admits anything, so a refused request stops no turn and
+  writes nothing. A rewind's message is never held in a running turn's inbox; it opens a turn of its own.
 
 The person must hold the agent's product (§1), and the agent must be able to act as them: a turn on an agent with a
 server whose person has no live grant opens, and its calls are answered that the assistant cannot act for them
@@ -1163,7 +1189,7 @@ that agent and person.
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice"|"review", createdAt, startedAt?, recordId,
-conversationId?, turn?, checkpointSummary?, notice?, review?, feedback? }`, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
+conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
 arguments, summary, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
@@ -1188,7 +1214,7 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `turn.ended` | `conversationId`, `turnId`, `outcome`, `silent?`, `notifyAfter?` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`; `silent` marks an unattended turn that replied `[SILENT]`, and `notifyAfter` holds its notification until the person's quiet hours end (§5.9). It is raised before the turn behind it begins |
 | `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
-| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something) |
+| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something), `rewound` (the conversation was taken back to an earlier turn, §9.6) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
@@ -1302,9 +1328,9 @@ its turns, and so its attachments. An upload no turn named is removed after
 ### 9.5 Branches
 
 A branch is an ordinary conversation of the person with one more fact: the conversation it came from and
-the last turn it keeps (its **cut**). A person edits a message and sends it again, or retries an answer,
-by branching the conversation at the turn before it and sending the message to the branch as an
-ordinary turn; the original stays as it was.
+the last turn it keeps (its **cut**). A person forks a conversation at a message by branching it there and sending
+whatever they send next to the branch as an ordinary turn; the original stays as it was. Edit and Retry take the
+conversation itself back instead (§9.6).
 
 `POST /people/{subject}/conversations/{id}/branches` takes `{ conversationId?, throughRecordId? }`.
 `throughRecordId` is the `recordId` of the last turn the branch keeps, one the conversation holds, its own
@@ -1330,6 +1356,42 @@ conversation it keeps.
 - **Deleting is unchanged.** A hidden original keeps its turns, so its branches still read them, and
   deleting a branch leaves its original as it is.
 - **Memory is not branched.** It is the person's, and a branch reads it as it stands.
+
+### 9.6 Rewinds
+
+A rewind takes a conversation back to one of its turns in place: what came after the cut stops reading, and the
+conversation goes on from the cut. It is the other half of an edit or a retry; the branch (§9.5) is the fork.
+
+A rewind is part of a turn request (`rewindThrough`, §5): the `recordId` of the last turn the conversation keeps, or `0`
+to keep none. The harness checks that the conversation shows that turn (its own, or one it inherits through a branch's
+cut; not one an earlier rewind took back), else answers `400 rewind-unknown` having changed nothing. It admits the turn,
+stops every turn running or waiting on the conversation ahead of it (as `DELETE /turns/{turnId}` does, with the turn's
+sub-agents), and, as the new turn begins, once the stopped turns have written their ends, records a `rewound` entry
+`{ throughRecordId }` in the conversation's log. A request that is refused at admission leaves no rewind behind, and a
+turn cancelled before it begins writes none. The `conversation.updated` event of `change: "rewound"` tells the
+person's other surfaces.
+
+- **Reads follow the rewind.** The history (`GET .../conversations/{id}`), the replay and the model's context skip every
+  turn, step and checkpoint of the conversation whose record is after the cut and was written before the `rewound` entry.
+  A checkpoint after the cut stops applying, so the replay window is the latest checkpoint the conversation still shows.
+  Several rewinds compose: each takes back what lies between its cut and itself. A rewind to a turn the conversation
+  inherits (§9.5) reads the original only through that turn; a rewind of the original after a branch was made does not
+  change the branch.
+- **Kept, not deleted.** Rewound turns stay in the store: the stats, the review across people (§9.3), the corpus and a
+  verdict on one keep them, and a verdict or a decision on a call is read wherever it was recorded. Bookkeeping about the
+  conversation (schedules, event subscriptions, sub-agents, rules, memory reviews, the endings of changes) is not what was
+  said, and a rewind does not touch it.
+- **The edited message.** The first turn after a rewind that took back turns carries `edited: true` in its history entry
+  when its prompt or its attachments differ from the first turn the rewind took back, the message it replaces. A turn that
+  sends that message again unchanged is a retry and carries none.
+- **The title** is the first prompt with words in it of the first turn the conversation shows.
+- **The review counts only what shows.** A turn a rewind took back does not count toward `MemoryReviewEvery` (§10.2).
+- **Nothing in the world is rewound.** What a taken-back turn did (a change made or kept, a proposal confirmed, a
+  schedule or subscription that stands, a sub-agent) stays as it is. The model reads it on the first turn after
+  the rewind (§4); a surface that warns the person computes the same list from the history it reads: each call of a
+  turn carries its `confirmation`, and the card of a schedule, subscription or sub-agent made in a turn
+  (`ScheduleInfo`, `EventSubscriptionInfo`, `SubagentInfo`) is on that turn's `tools`, with `createdAt` and the
+  standing state a reader checks against `.../schedules`, `.../events` and the history's `subagents`.
 
 ## 10 · Memory
 
@@ -1399,7 +1461,8 @@ form.
 
 Every `Harness:MemoryReviewEvery`th turn the person started in a conversation (default 10; 0 turns it off), once the turn's
 answer is delivered and only when the turn ended with a reply, the harness asks the model in the background what the
-conversation shows that is worth remembering. A turn nobody started (§5.8, §5.9) neither counts nor is reviewed. The turns are
+conversation shows that is worth remembering. A turn nobody started (§5.8, §5.9) neither counts nor is reviewed, and neither
+does a turn a rewind took back (§9.6). The turns are
 counted from the conversation's log, from its last review, so a restart loses no count.
 
 The review is one more run on the conversation's own prompt family: the turn's system prompt, person block, tool catalog and

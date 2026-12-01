@@ -449,6 +449,18 @@ internal sealed class TestConversationStore : IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<string>>([]);
 
+    public Task<bool> CanRewindAsync(
+        string plugin, string conversationId, long throughRecordId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("TestConversationStore does not rewind; use SqliteConversationStore.");
+
+    public Task<RewindOutcome> RewindAsync(
+        string plugin, string conversationId, long throughRecordId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("TestConversationStore does not rewind; use SqliteConversationStore.");
+
+    public Task<RewindState?> GetRewindAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<RewindState?>(null);
+
     public Task<IReadOnlyList<BranchListing>> ListBranchesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<BranchListing>>([]);

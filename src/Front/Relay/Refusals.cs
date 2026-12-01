@@ -51,6 +51,9 @@ internal static class Refusals
             case HarnessErrors.NothingToContinue:
                 return (StatusCodes.Status409Conflict, new RefusalBody(
                     "There is no interrupted turn to continue in this conversation.", HarnessErrors.NothingToContinue));
+            case HarnessErrors.RewindUnknown:
+                return (StatusCodes.Status400BadRequest, new RefusalBody(
+                    "The conversation holds no such message to go back to.", HarnessErrors.RewindUnknown));
             case HarnessErrors.TurnRunning:
                 return (StatusCodes.Status409Conflict, new RefusalBody(
                     "A turn is running on this conversation. Wait for it to end, or cancel it.", HarnessErrors.TurnRunning));

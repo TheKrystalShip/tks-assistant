@@ -375,4 +375,25 @@ public interface IConversationStore
     /// </summary>
     Task<IReadOnlyList<BranchListing>> ListBranchesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether <paramref name="throughRecordId"/> is a cut a rewind may take: 0, or a turn the conversation shows (its own, or
+    /// one it inherits through a branch's cut, and not one an earlier rewind took back).
+    /// </summary>
+    Task<bool> CanRewindAsync(
+        string plugin, string conversationId, long throughRecordId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Takes the conversation back to <paramref name="throughRecordId"/>, the last turn it keeps (0 keeps none), as one
+    /// <c>rewound</c> entry. Every turn, checkpoint and step of the conversation after the cut that precedes the entry stops
+    /// reading in its history, replay and model context, and stays in the store; bookkeeping, verdicts and decisions are
+    /// unaffected. Rewinds compose: each hides what lies between its cut and itself. A cut the conversation does not show
+    /// writes nothing.
+    /// </summary>
+    Task<RewindOutcome> RewindAsync(
+        string plugin, string conversationId, long throughRecordId, CancellationToken cancellationToken = default);
+
+    /// <summary>The conversation's latest rewind and what it took back; null when it was never rewound.</summary>
+    Task<RewindState?> GetRewindAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
 }

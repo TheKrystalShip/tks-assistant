@@ -90,6 +90,9 @@ internal sealed record TurnBody
     /// <summary><c>queue</c> (the default) or <c>steer</c>.</summary>
     public string? Delivery { get; set; }
 
+    /// <summary>The <c>recordId</c> of the last turn the conversation keeps, <c>0</c> for none: the turn rewinds the conversation first.</summary>
+    public long? RewindThrough { get; set; }
+
     /// <summary>Whether the reply is read aloud as it is written, as <c>audio.delta</c> frames.</summary>
     public bool? Speak { get; set; }
 

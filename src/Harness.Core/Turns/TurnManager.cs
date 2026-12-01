@@ -618,6 +618,24 @@ internal sealed class TurnManager : IDisposable
     private static string PromptOf(InboxRow row) =>
         JsonSerializer.Deserialize(row.Request, AgentContractsJsonContext.Default.TurnRequest)?.Prompt ?? "";
 
+    /// <summary>
+    /// Stops every turn running or waiting on <paramref name="turn"/>'s conversation ahead of it, which a rewind's turn does
+    /// before its own begins: it gets the lane once they have ended and written their records.
+    /// </summary>
+    public void StopAhead(HarnessTurn turn)
+    {
+        string[] ahead;
+        lock (_admit)
+        {
+            if (!_lanes.TryGetValue($"{turn.Plugin}\n{turn.ConversationKey}", out var lane))
+                return;
+            ahead = [.. lane.Order.TakeWhile(id => id != turn.Id)];
+        }
+
+        foreach (var id in ahead)
+            Cancel(turn.Plugin, id);
+    }
+
     /// <summary>Asks the turn to stop; true when the plugin has such a turn.</summary>
     public bool Cancel(string plugin, string turnId)
     {
@@ -802,6 +820,30 @@ internal sealed class TurnManager : IDisposable
         }
     }
 
+    // What the conversation (<paramref name="key"/>, its store key) made after <paramref name="since"/> that still stands in the
+    // world and that taking the conversation back does not undo: its schedules and event subscriptions that stand, and the
+    // sub-agents it started that have not been stopped. Every one when <paramref name="since"/> is null.
+    private async Task<IReadOnlyList<string>> StandingSinceAsync(
+        string plugin, string subject, string key, DateTimeOffset? since, CancellationToken token)
+    {
+        var lines = new List<string>();
+        foreach (var schedule in await _store.ListSchedulesAsync(plugin, key, token))
+            if ((since is null || schedule.Spec.CreatedAt > since) && ScheduleTimes.NextDue(schedule) is not null)
+                lines.Add($"Your schedule: {schedule.Spec.Title}, {ScheduleTimes.Words(schedule.Spec)}. It stands.");
+
+        if (Events is { } events)
+            foreach (var subscription in await events.OfAsync(plugin, subject, ConversationKeys.IdOf(subject, key), token))
+                if ((since is null || subscription.CreatedAt > since) && subscription.RemovedAt is null)
+                    lines.Add($"Your event subscription: {subscription.Title}. It stands.");
+
+        if (Subagents is { } subagents)
+            foreach (var child in await subagents.InfosAsync(plugin, key, token))
+                if ((since is null || child.CreatedAt > since) && child.State != SubagentStates.Stopped)
+                    lines.Add($"Your sub-agent: {child.Description} ({child.State}).");
+
+        return lines;
+    }
+
     /// <summary>
     /// Where the line between a run and the person is drawn: whether a turn nobody started says nothing (its whole reply
     /// is <see cref="SilentReply.Marker"/>), and until when a notification of its end is held (the end of the person's quiet
@@ -945,20 +987,50 @@ internal sealed class TurnManager : IDisposable
         }
 
         await _store.InterruptUnfinishedAsync(turn.Plugin, conversation, resumed?.TurnKey, token);
+        // A rewind takes the conversation back as its turn begins, after the turns it stops have written their ends.
+        if (request.RewindThrough is { } rewindThrough)
+        {
+            if (await _store.RewindAsync(turn.Plugin, conversation, rewindThrough, token) == RewindOutcome.NotATurn)
+            {
+                turn.Publish(new TurnErrorFrame { Code = HarnessErrors.RewindUnknown, Message = "The conversation holds no such turn to go back to." });
+                return;
+            }
+
+            _events.Publish(turn.Plugin, request.Person.Subject, new ConversationUpdatedEvent
+            {
+                ConversationId = request.ConversationId, Change = ConversationChanges.Rewound,
+            });
+        }
+
         var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
-        // A branch is told what happened in the conversation it was made from after its cut, and still holds.
-        List<ConversationTurnRecord>? afterCut = null;
+        // A branch is told what happened in the conversation it was made from after its cut, and a conversation taken back to an
+        // earlier message what happened after that cut; a branch that was taken back is told both, each under its own lead.
+        List<DecisionsSince.Cut> cuts = [];
         if (await _store.GetBranchSourceAsync(turn.Plugin, conversation, token) is { } origin)
         {
             var cut = origin.ThroughRecordId ?? 0;
-            afterCut = (await _store.GetHistoryAsync(turn.Plugin, origin.ParentConversationId, token))
-                .Where(e => e.Turn is not null && e.Id > cut)
-                .Select(e => e.Turn!)
-                .ToList();
+            var parentHistory = await _store.GetHistoryAsync(turn.Plugin, origin.ParentConversationId, token);
+            IReadOnlyList<string>? standing = replayed.Any(t => t.ConversationId == conversation)
+                ? null
+                : await StandingSinceAsync(
+                    turn.Plugin, request.Person.Subject, origin.ParentConversationId,
+                    parentHistory.FirstOrDefault(e => e.Turn is not null && e.Id == cut)?.Turn?.CompletedAt, token);
+            cuts.Add(new DecisionsSince.Cut(
+                DecisionsSince.BranchLead,
+                [.. parentHistory.Where(e => e.Turn is not null && e.Id > cut).Select(e => e.Turn!)],
+                standing));
         }
 
-        if (DecisionsSince.Block(replayed, conversation, afterCut) is { } decided)
+        if (await _store.GetRewindAsync(turn.Plugin, conversation, token) is { } rewind)
+            cuts.Add(new DecisionsSince.Cut(
+                DecisionsSince.RewindLead, rewind.Turns,
+                rewind.Opening
+                    ? await StandingSinceAsync(turn.Plugin, request.Person.Subject, conversation, rewind.CutAt, token)
+                    : null,
+                rewind.Opening));
+
+        if (DecisionsSince.Block(replayed, conversation, cuts) is { } decided)
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
         if (!turn.Attended && turn.Source?.Kind != InputSources.Subagent)
             reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);

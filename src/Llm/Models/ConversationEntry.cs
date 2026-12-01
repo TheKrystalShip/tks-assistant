@@ -50,6 +50,11 @@ public sealed record ConversationEntry
     /// </summary>
     public string? HomeConversationId { get; init; }
 
+    /// <summary>
+    /// Whether the turn is the first after a rewind that took back turns and differs, in its words or its files, from the message it replaced.
+    /// </summary>
+    public bool Edited { get; init; }
+
     public static ConversationEntry ForTurn(ConversationTurnRecord turn) =>
         new() { Kind = ConversationEntryKind.Turn, CreatedAt = turn.CompletedAt, Turn = turn };
 
