@@ -273,7 +273,7 @@ internal sealed class TurnManager : IDisposable
             // A steer is text: what comes with files or answers is a message of its own.
             var delivery = steer ? InputDeliveries.Steer
                 : attachments > 0 || request.Answers is { Count: > 0 } ? InputDeliveries.Queue
-                : request.Delivery ?? InputDeliveries.Steer;
+                : request.Delivery ?? InputDeliveries.Queue;
             if (_inbox.Of(plugin, key).Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
                 return new HoldOutcome(null, taking, Full: true);
 
@@ -907,7 +907,14 @@ internal sealed class TurnManager : IDisposable
             Text = agentEvent.Text ?? "",
             Usage = UsageOf(agentEvent.Usage),
             RecordId = agentEvent.TurnId,
+            Outcome = agentEvent.Outcome switch
+            {
+                TurnOutcome.CapHit => "capHit",
+                var other => other.ToString().ToLowerInvariant(),
+            },
         },
+        AgentEventKind.Gated => new TurnGatedFrame { Gate = agentEvent.Text ?? "", Open = agentEvent.Items ?? [] },
+        AgentEventKind.Resumed => new TurnResumedFrame { After = agentEvent.Count },
         AgentEventKind.Error => new TurnErrorFrame
         {
             Code = "assistant_failed",

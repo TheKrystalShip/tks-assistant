@@ -77,6 +77,8 @@ public class ResumeTests
         frames.Select(f => f.Type).Should().NotContain(FrameTypes.ToolCalled).And.NotContain("tool.started");
         frames.Last().Type.Should().Be("turn.final");
         frames.Last().Str("text").Should().Be("I do not know whether it ran.");
+        frames.Last().Str("outcome").Should().Be("ok");
+        frames.Should().ContainSingle(f => f.Type == FrameTypes.TurnResumed).Which.Long("after").Should().Be(1);
 
         var sent = fx.Scheduler.Requests.Last().Messages;
         sent.Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().ContainSingle().Which.Should().Contain("how is terraria");
@@ -87,6 +89,7 @@ public class ResumeTests
         entry.Turn!.Outcome.Should().Be("ok");
         entry.Turn.Final.Should().Be("I do not know whether it ran.");
         entry.Turn.Tools.Should().ContainSingle().Which.IsError.Should().BeTrue();
+        entry.Turn.Resumes.Should().ContainSingle().Which.After.Should().Be(1);
     }
 
     [Fact]

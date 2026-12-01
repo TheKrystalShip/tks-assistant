@@ -80,6 +80,14 @@ public class LlmAgentOptions
         + "3. If you need the person's answer to go on, ask it with ask_question.\n\n"
         + "Never end a turn with only a promise of future action.]";
 
+    /// <summary>
+    /// What the model reads after a message the person steered in while it wrote its reply: the reply is already on
+    /// the person's screen, so the answer to the message continues it rather than restating it.
+    /// </summary>
+    public string LateSteerNote { get; set; } =
+        "[System: Your reply above is already on the person's screen. Answer the message above as a continuation of "
+        + "that reply; do not repeat what you already wrote.]";
+
     /// <summary>How many times a turn is sent back over its todo list; Hermes's kanban guard allows two.</summary>
     public int TodoStopNudges { get; set; } = 2;
 

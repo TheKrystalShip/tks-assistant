@@ -219,6 +219,12 @@
                       "$ref": "#/components/schemas/TurnFinalFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TurnGatedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnResumedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/TurnStartedEvent"
                     },
                     {
@@ -382,6 +388,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnFinalFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnGatedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnResumedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
@@ -1322,6 +1334,12 @@
                       "$ref": "#/components/schemas/TurnFinalFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TurnGatedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnResumedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/TurnStartedEvent"
                     },
                     {
@@ -1601,6 +1619,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnFinalFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnGatedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnResumedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
@@ -5132,6 +5156,47 @@
         },
         "description": "A person\u0027s verdict on one recorded turn."
       },
+      "HistoryGate": {
+        "type": "object",
+        "properties": {
+          "gate": {
+            "type": "string",
+            "description": "\u0060todo\u0060 or \u0060verify\u0060."
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What it found still open: the todo items\u0027 text; empty for the verification."
+          },
+          "after": {
+            "type": "integer",
+            "description": "How many of the turn\u0027s calls had answered then.",
+            "format": "int32"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A stop gate that sent a recorded turn\u0027s reply back."
+      },
+      "HistoryResume": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "integer",
+            "description": "How many of the turn\u0027s calls had answered when it picked up.",
+            "format": "int32"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A recorded turn picking up after a restart of the harness."
+      },
       "HistorySteer": {
         "type": "object",
         "properties": {
@@ -5150,6 +5215,12 @@
             "type": "integer",
             "description": "How many of the turn\u0027s calls had answered when it was delivered.",
             "format": "int32"
+          },
+          "replyAt": {
+            "type": "integer",
+            "description": "Set when it was delivered while the reply was written: how many characters of the turn\u0027s reply stood before it. A surface shows it between that part of the reply and the rest, which answers it.",
+            "format": "int32",
+            "nullable": true
           }
         },
         "description": "A message the person steered into a recorded turn."
@@ -5283,6 +5354,20 @@
               "$ref": "#/components/schemas/HistorySteer"
             },
             "description": "The messages the person steered into the turn while it ran, in the order delivered; a surface shows each as the person\u0027s message after the first after of IReadOnlyList\u0026lt;HistoryTool\u0026gt; HistoryTurn.Tools. Empty when it took none."
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryGate"
+            },
+            "description": "The times a stop gate sent the reply back, in order; a surface shows each as a step of the turn after the first after of IReadOnlyList\u0026lt;HistoryTool\u0026gt; HistoryTurn.Tools. Empty when none did."
+          },
+          "resumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryResume"
+            },
+            "description": "When the turn picked up after a restart of the harness, in order. Empty when it ran through."
           }
         },
         "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."
@@ -8524,6 +8609,10 @@
             "description": "The id the turn was recorded under in the conversation; 0 when it could not be recorded.",
             "format": "int64"
           },
+          "outcome": {
+            "type": "string",
+            "description": "How the turn ended, as its record\u0027s \u0060outcome\u0060: \u0060ok\u0060, \u0060capHit\u0060 (it stopped itself: the loop guard or its step limit ended it, and the reply says why) or \u0060empty\u0060 (the model wrote nothing)."
+          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -8531,6 +8620,34 @@
           }
         },
         "description": "\u0060turn.final\u0060 \u2014 the turn ended with a reply. Terminal."
+      },
+      "TurnGatedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "turn.gated"
+            ],
+            "type": "string"
+          },
+          "gate": {
+            "type": "string",
+            "description": "\u0060todo\u0060 (the todo list still had open items) or \u0060verify\u0060 (the plugin\u0027s verification)."
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the gate found still open: the todo items\u0027 text; empty for the verification."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060turn.gated\u0060 \u2014 a stop gate sent the reply back and the turn goes on: the reply written so far stands as the start of the turn\u0027s reply. A surface shows it as a step of the turn\u0027s work."
       },
       "TurnPerson": {
         "type": "object",
@@ -8625,7 +8742,7 @@
           },
           "delivery": {
             "type": "string",
-            "description": "How the message reaches a conversation a turn runs on, one of InputDeliveries: \u0060steer\u0060 delivers it into the running turn before its next model call, \u0060queue\u0060 holds it for a turn of its own after the running one. Absent steers. A message with attachments or answers is queued whatever this says. On a conversation nothing runs on, the message starts its turn at once and this changes nothing.",
+            "description": "How the message reaches a conversation a turn runs on, one of InputDeliveries: \u0060steer\u0060 delivers it into the running turn before its next model call, \u0060queue\u0060 holds it for a turn of its own after the running one. Absent queues. A message with attachments or answers is queued whatever this says. On a conversation nothing runs on, the message starts its turn at once and this changes nothing.",
             "nullable": true
           },
           "inputId": {
@@ -8635,6 +8752,28 @@
           }
         },
         "description": "The body of \u0060POST /turns\u0060."
+      },
+      "TurnResumedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "turn.resumed"
+            ],
+            "type": "string"
+          },
+          "after": {
+            "type": "integer",
+            "description": "How many of the turn\u0027s calls had answered when it picked up.",
+            "format": "int32"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060turn.resumed\u0060 \u2014 the turn picks up where a restart of the harness left it; the frames before it are the steps it had written."
       },
       "TurnStartedEvent": {
         "type": "object",

@@ -203,6 +203,39 @@ public sealed record HistoryTurn
     /// person's message after the first <see cref="HistorySteer.After"/> of <see cref="Tools"/>. Empty when it took none.
     /// </summary>
     public IReadOnlyList<HistorySteer> Steers { get; set; } = [];
+
+    /// <summary>
+    /// The times a stop gate sent the reply back, in order; a surface shows each as a step of the turn after the first
+    /// <see cref="HistoryGate.After"/> of <see cref="Tools"/>. Empty when none did.
+    /// </summary>
+    public IReadOnlyList<HistoryGate> Gates { get; set; } = [];
+
+    /// <summary>When the turn picked up after a restart of the harness, in order. Empty when it ran through.</summary>
+    public IReadOnlyList<HistoryResume> Resumes { get; set; } = [];
+}
+
+/// <summary>A stop gate that sent a recorded turn's reply back.</summary>
+public sealed record HistoryGate
+{
+    /// <summary><c>todo</c> or <c>verify</c>.</summary>
+    public string Gate { get; set; } = "";
+
+    /// <summary>What it found still open: the todo items' text; empty for the verification.</summary>
+    public IReadOnlyList<string> Open { get; set; } = [];
+
+    /// <summary>How many of the turn's calls had answered then.</summary>
+    public int After { get; set; }
+
+    public DateTimeOffset At { get; set; }
+}
+
+/// <summary>A recorded turn picking up after a restart of the harness.</summary>
+public sealed record HistoryResume
+{
+    /// <summary>How many of the turn's calls had answered when it picked up.</summary>
+    public int After { get; set; }
+
+    public DateTimeOffset At { get; set; }
 }
 
 /// <summary>A message the person steered into a recorded turn.</summary>
@@ -216,6 +249,12 @@ public sealed record HistorySteer
 
     /// <summary>How many of the turn's calls had answered when it was delivered.</summary>
     public int After { get; set; }
+
+    /// <summary>
+    /// Set when it was delivered while the reply was written: how many characters of the turn's reply stood before it. A
+    /// surface shows it between that part of the reply and the rest, which answers it.
+    /// </summary>
+    public int? ReplyAt { get; set; }
 }
 
 /// <summary>One tool call of a recorded turn, with the field names of the live tool frames.</summary>

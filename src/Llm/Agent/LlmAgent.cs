@@ -176,7 +176,10 @@ public class LlmAgent : ILlmAgent
         // Every result of the turn, whole, for read_result to page through.
         var held = new Dictionary<string, HeldResult>(StringComparer.Ordinal);
         if (turn.Resume is { } resumed)
+        {
             await ResumeAsync(resumed, log, working, trajectory, held);
+            log.Resumes.Add(new TurnResume(trajectory.Count, DateTimeOffset.UtcNow));
+        }
         var gate = turn.Gate;
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
         // stable one that pairs its tool.start with its tool.result.
@@ -207,6 +210,9 @@ public class LlmAgent : ILlmAgent
 
         try
         {
+            if (log.Resumes.Count > 0)
+                yield return AgentEvent.Resumed(log.Resumes[^1].After);
+
             // With a step limit, the requests before the last may call tools; the last is the closing step
             // below. Without one, the turn runs until the model answers or the loop guard ends it.
             for (var iteration = turn.Resume?.Rounds.Count(r => r.Steer is null) ?? 0;
@@ -428,7 +434,7 @@ public class LlmAgent : ILlmAgent
                         var haltTurnId = await PersistTurnAsync(
                             turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, haltReply, usage, null, thinking.ToString());
                         recorded = true;
-                        yield return AgentEvent.Final(haltReply, usage, haltTurnId);
+                        yield return AgentEvent.Final(haltReply, usage, haltTurnId, TurnOutcome.CapHit);
                         yield break;
                     }
 
@@ -484,9 +490,11 @@ public class LlmAgent : ILlmAgent
                 if (text.Length > 0)
                 {
                     string? note = null;
+                    TurnGate? sentBack = null;
                     if (TodoWriteTool.Active(todos?.Todos) is { Count: > 0 } unfinished && todoNudges < _options.TodoStopNudges)
                     {
                         todoNudges++;
+                        sentBack = new TurnGate(TurnGates.Todo, [.. unfinished.Select(t => t.Content)], trajectory.Count, DateTimeOffset.UtcNow);
                         note = _options.TodoStopNote.Replace(
                             "{items}", string.Join("\n", unfinished.Select(t => $"- {t.Content} ({t.Status})")), StringComparison.Ordinal);
                         _logger.LogInformation(
@@ -499,6 +507,7 @@ public class LlmAgent : ILlmAgent
                     {
                         verifyNudges++;
                         note = verifyNote;
+                        sentBack = new TurnGate(TurnGates.Verify, [], trajectory.Count, DateTimeOffset.UtcNow);
                         _logger.LogInformation(
                             "The plugin's verification sent conversation {Conversation} back ({Attempt} of {Max})",
                             turn.ConversationId, verifyNudges, _options.VerifyStopNudges);
@@ -510,6 +519,8 @@ public class LlmAgent : ILlmAgent
                         continued.Clear();
                         streamed.Append(GatedBreak);
                         yield return AgentEvent.Token(GatedBreak);
+                        log.Gates.Add(sentBack!);
+                        yield return AgentEvent.Gated(sentBack!.Gate, sentBack.Open);
                         working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                         working.Add(LlmMessage.User(note));
                         continue;
@@ -565,7 +576,7 @@ public class LlmAgent : ILlmAgent
                     var emptyTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, _options.EmptyReplyReply, usage, null, thinking.ToString());
                     recorded = true;
                     yield return AgentEvent.Token(_options.EmptyReplyReply);
-                    yield return AgentEvent.Final(_options.EmptyReplyReply, usage, emptyTurnId);
+                    yield return AgentEvent.Final(_options.EmptyReplyReply, usage, emptyTurnId, TurnOutcome.Empty);
                     yield break;
                 }
 
@@ -573,7 +584,7 @@ public class LlmAgent : ILlmAgent
                 // the next input: the reply stands as the start of the turn's reply, as a stop gate's does, and the model
                 // answers the message after it. With nothing pending the turn closes to input and ends.
                 var late = await TakeSteersAsync(turn, closing: true, log, working, trajectory, thinking, cancellationToken,
-                    before: LlmMessage.Assistant(content.ToString().Trim()));
+                    before: LlmMessage.Assistant(content.ToString().Trim()), replyAt: text.Length);
                 if (late.Count > 0)
                 {
                     gated.Clear().Append(text).Append(GatedBreak);
@@ -602,7 +613,7 @@ public class LlmAgent : ILlmAgent
             {
                 var keptTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, kept, null, null, thinking.ToString());
                 recorded = true;
-                yield return AgentEvent.Final(kept, null, keptTurnId);
+                yield return AgentEvent.Final(kept, null, keptTurnId, TurnOutcome.CapHit);
                 yield break;
             }
 
@@ -651,7 +662,7 @@ public class LlmAgent : ILlmAgent
 
             var cappedTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, closing.Usage, null, thinking.ToString());
             recorded = true;
-            yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId);
+            yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId, TurnOutcome.CapHit);
         }
         finally
         {
@@ -1068,10 +1079,12 @@ public class LlmAgent : ILlmAgent
     }
 
     // Delivers what the person steered into the turn: each message stands as its own user message in the marker, after
-    // `before` when the turn is past its reply, and is written as a step of the turn.
+    // `before` when the turn is past its reply, and is written as a step of the turn. `replyAt` is how much of the turn's
+    // reply stood when the steers were taken while it was written; the last of them carries the note that the reply is
+    // already shown, so the model goes on from it.
     private async Task<IReadOnlyList<SteerInput>> TakeSteersAsync(
         AgentTurn turn, bool closing, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
-        StringBuilder thinking, CancellationToken cancellationToken, LlmMessage? before = null)
+        StringBuilder thinking, CancellationToken cancellationToken, LlmMessage? before = null, int? replyAt = null)
     {
         if (turn.Steers is not { } source)
             return [];
@@ -1082,10 +1095,14 @@ public class LlmAgent : ILlmAgent
 
         if (before is { Content.Length: > 0 })
             working.Add(before);
-        foreach (var input in taken)
+        for (var i = 0; i < taken.Count; i++)
         {
-            var steer = new TurnSteer(input.Text, input.MessageId, DateTimeOffset.UtcNow, trajectory.Count);
-            working.Add(LlmMessage.User(SteerMarker.Wrap(input.Text)));
+            var input = taken[i];
+            var steer = new TurnSteer(input.Text, input.MessageId, DateTimeOffset.UtcNow, trajectory.Count, replyAt);
+            var read = SteerMarker.Wrap(input.Text);
+            if (replyAt is not null && i == taken.Count - 1)
+                read += "\n\n" + _options.LateSteerNote;
+            working.Add(LlmMessage.User(read));
             await log.SteerAsync(steer, thinking);
         }
 
@@ -1153,6 +1170,12 @@ public class LlmAgent : ILlmAgent
 
         /// <summary>The steers the turn took, in the order delivered.</summary>
         public List<TurnSteer> Steers { get; } = [];
+
+        /// <summary>The times a stop gate sent the reply back.</summary>
+        public List<TurnGate> Gates { get; } = [];
+
+        /// <summary>When the turn picked up after a restart.</summary>
+        public List<TurnResume> Resumes { get; } = [];
 
         public async Task SteerAsync(TurnSteer steer, StringBuilder thinking)
         {
@@ -1247,6 +1270,8 @@ public class LlmAgent : ILlmAgent
                 // A turn whose steps are all written ends with none of them: the store reads them back by the key.
                 Tools = log.Covers ? [] : trajectory,
                 Steers = log.Covers || log.Steers.Count == 0 ? null : [.. log.Steers],
+                Gates = log.Gates.Count == 0 ? null : [.. log.Gates],
+                Resumes = log.Resumes.Count == 0 ? null : [.. log.Resumes],
                 Iterations = iterations,
                 Outcome = outcome,
                 Think = turn.Think,

@@ -63,7 +63,28 @@ public enum AgentEventKind
     /// A message the person sent while the turn ran was delivered into it; <see cref="AgentEvent.Text"/> is what they
     /// wrote and <see cref="AgentEvent.ToolCallId"/> the id the host held it under.
     /// </summary>
-    Steered
+    Steered,
+
+    /// <summary>
+    /// A stop gate sent the reply back and the turn goes on: <see cref="AgentEvent.Text"/> names the gate
+    /// (<see cref="TurnGates"/>) and <see cref="AgentEvent.Items"/> what it found still open.
+    /// </summary>
+    Gated,
+
+    /// <summary>
+    /// The turn picks up where a restart left it; <see cref="AgentEvent.Count"/> is how many of its calls had answered.
+    /// </summary>
+    Resumed
+}
+
+/// <summary>The stop gates that send a reply back, as <see cref="AgentEventKind.Gated"/> and <see cref="TurnGate"/> name them.</summary>
+public static class TurnGates
+{
+    /// <summary>The todo list still had items pending or in progress.</summary>
+    public const string Todo = "todo";
+
+    /// <summary>The plugin's verification found the work not done.</summary>
+    public const string Verify = "verify";
 }
 
 /// <summary>
@@ -90,7 +111,10 @@ public sealed record AgentEvent(
     PendingConfirmation? ToolPending = null,
     string? ToolTitle = null,
     string? ToolKind = null,
-    string? ToolOutcome = null)
+    string? ToolOutcome = null,
+    IReadOnlyList<string>? Items = null,
+    int Count = 0,
+    TurnOutcome Outcome = TurnOutcome.Ok)
 {
     public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
@@ -126,8 +150,14 @@ public sealed record AgentEvent(
     /// — rating it, linking to it — instead of inferring which turn "the last one" was; it is <c>0</c>
     /// when the turn could not be persisted, which a surface reads as "not addressable".
     /// </summary>
-    public static AgentEvent Final(string text, LlmUsage? usage = null, long turnId = 0) =>
-        new(AgentEventKind.Final, Text: text, Usage: usage, TurnId: turnId);
+    public static AgentEvent Final(string text, LlmUsage? usage = null, long turnId = 0, TurnOutcome outcome = TurnOutcome.Ok) =>
+        new(AgentEventKind.Final, Text: text, Usage: usage, TurnId: turnId, Outcome: outcome);
+
+    /// <summary>A stop gate sent the reply back over what is still <paramref name="open"/>.</summary>
+    public static AgentEvent Gated(string gate, IReadOnlyList<string> open) => new(AgentEventKind.Gated, Text: gate, Items: open);
+
+    /// <summary>The turn picks up after a restart, <paramref name="after"/> of its calls answered.</summary>
+    public static AgentEvent Resumed(int after) => new(AgentEventKind.Resumed, Count: after);
     public static AgentEvent Error(string error) => new(AgentEventKind.Error, ErrorMessage: error);
 
     /// <summary>The turn was interrupted; <paramref name="message"/> says why.</summary>

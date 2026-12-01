@@ -321,6 +321,7 @@ public class LlmAgentToolCallTests
 
         var canned = new LlmAgentOptions().MaxStepsReply;
         events[^1].Text.Should().Be(canned);
+        events[^1].Outcome.Should().Be(TurnOutcome.CapHit, "the surface is told the turn stopped itself");
         events[^2].Should().Match<AgentEvent>(e => e.Kind == AgentEventKind.Token && e.Text == canned);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
     }

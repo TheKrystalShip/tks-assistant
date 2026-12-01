@@ -106,7 +106,7 @@ internal sealed record TurnBody
     public string? Style { get; set; }
 
     /// <summary>
-    /// <c>steer</c> (the default) or <c>queue</c>: how the message reaches a conversation a turn runs on
+    /// <c>queue</c> (the default) or <c>steer</c>: how the message reaches a conversation a turn runs on
     /// (<see cref="TurnRequest.Delivery"/>).
     /// </summary>
     public string? Delivery { get; set; }

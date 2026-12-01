@@ -143,6 +143,13 @@ public class StopGateTests
         _store.Turns.Single().Final.Should().Be("I will start it now.\n\nKetchup is up.");
         string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text))
             .Should().Be("I will start it now.\n\nKetchup is up.", "the stream shows what the record holds");
+
+        // A surface is told the gate sent the reply back and over what, and the record keeps it in its place.
+        var gated = events.Should().ContainSingle(e => e.Kind == AgentEventKind.Gated).Subject;
+        (gated.Text, gated.Items).Should().BeEquivalentTo((TurnGates.Todo, new[] { "Start Ketchup", "Read its status" }));
+        var gate = _store.Turns.Single().Gates.Should().ContainSingle().Subject;
+        (gate.Gate, gate.After).Should().Be((TurnGates.Todo, 1));
+        gate.Open.Should().Equal("Start Ketchup", "Read its status");
     }
 
     [Fact]

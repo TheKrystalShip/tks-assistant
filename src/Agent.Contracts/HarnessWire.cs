@@ -497,7 +497,7 @@ public sealed record TurnRequest
     /// <summary>
     /// How the message reaches a conversation a turn runs on, one of <see cref="InputDeliveries"/>: <c>steer</c> delivers
     /// it into the running turn before its next model call, <c>queue</c> holds it for a turn of its own after the running
-    /// one. Absent steers. A message with attachments or answers is queued whatever this says. On a conversation nothing
+    /// one. Absent queues. A message with attachments or answers is queued whatever this says. On a conversation nothing
     /// runs on, the message starts its turn at once and this changes nothing.
     /// </summary>
     public string? Delivery { get; set; }
@@ -513,10 +513,10 @@ public sealed record TurnRequest
 /// <summary>How an input reaches a conversation that a turn runs on, in <see cref="TurnRequest.Delivery"/>.</summary>
 public static class InputDeliveries
 {
-    /// <summary>Into the running turn, before its next model call (Hermes's steer, OpenCode's default).</summary>
+    /// <summary>Into the running turn, before its next model call (Hermes's steer).</summary>
     public const string Steer = "steer";
 
-    /// <summary>A turn of its own after the running one (OpenCode's queue).</summary>
+    /// <summary>A turn of its own after the running one (OpenCode's queue), the default.</summary>
     public const string Queue = "queue";
 
     /// <summary>Whether <paramref name="delivery"/> is one of the deliveries.</summary>
@@ -548,6 +548,8 @@ public static class FrameTypes
     public const string TurnAdmitted = "turn.admitted";
     public const string InputHeld = "input.held";
     public const string InputDelivered = "input.delivered";
+    public const string TurnGated = "turn.gated";
+    public const string TurnResumed = "turn.resumed";
     public const string TextDelta = "text.delta";
     public const string TextReset = "text.reset";
     public const string AudioDelta = "audio.delta";
@@ -666,6 +668,33 @@ public sealed record InputDeliveredFrame : HarnessFrame
 
     /// <summary>The message id it was sent with.</summary>
     public string? MessageId { get; set; }
+}
+
+/// <summary>
+/// <c>turn.gated</c> — a stop gate sent the reply back and the turn goes on: the reply written so far stands as the start
+/// of the turn's reply. A surface shows it as a step of the turn's work.
+/// </summary>
+public sealed record TurnGatedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TurnGated;
+
+    /// <summary><c>todo</c> (the todo list still had open items) or <c>verify</c> (the plugin's verification).</summary>
+    public string Gate { get; set; } = "";
+
+    /// <summary>What the gate found still open: the todo items' text; empty for the verification.</summary>
+    public IReadOnlyList<string> Open { get; set; } = [];
+}
+
+/// <summary>
+/// <c>turn.resumed</c> — the turn picks up where a restart of the harness left it; the frames before it are the steps it
+/// had written.
+/// </summary>
+public sealed record TurnResumedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TurnResumed;
+
+    /// <summary>How many of the turn's calls had answered when it picked up.</summary>
+    public int After { get; set; }
 }
 
 /// <summary><c>text.delta</c> — one slice of the reply.</summary>
@@ -882,6 +911,12 @@ public sealed record TurnFinalFrame : HarnessFrame
 
     /// <summary>The id the turn was recorded under in the conversation; 0 when it could not be recorded.</summary>
     public long RecordId { get; set; }
+
+    /// <summary>
+    /// How the turn ended, as its record's <c>outcome</c>: <c>ok</c>, <c>capHit</c> (it stopped itself: the loop guard
+    /// or its step limit ended it, and the reply says why) or <c>empty</c> (the model wrote nothing).
+    /// </summary>
+    public string Outcome { get; set; } = "ok";
 }
 
 /// <summary>

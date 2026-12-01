@@ -143,10 +143,20 @@ public static class ModelContextProjection
         }
 
         // What the person steered into the turn stands after its calls, as each was delivered after the results it followed.
+        // One taken while the reply was written stands after the part of the reply written before it.
+        var final = turn.Final ?? "";
+        var replied = 0;
         foreach (var steer in turn.Steers ?? [])
+        {
+            if (steer.ReplyAt is { } at && at > replied && at <= final.Length)
+            {
+                messages.Add(LlmMessage.Assistant(final[replied..at].Trim()));
+                replied = at;
+            }
             messages.Add(LlmMessage.User(Agent.SteerMarker.Wrap(steer.Text)));
+        }
 
-        if (!string.IsNullOrWhiteSpace(turn.Final))
-            messages.Add(LlmMessage.Assistant(turn.Final!));
+        if (!string.IsNullOrWhiteSpace(final[replied..]))
+            messages.Add(LlmMessage.Assistant(final[replied..].Trim()));
     }
 }

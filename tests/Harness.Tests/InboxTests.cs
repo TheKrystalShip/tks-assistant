@@ -9,8 +9,9 @@ using TheKrystalShip.Testing;
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
-/// A conversation's inbox, the one way into it: a message sent while a turn runs is held there, steered into the running
-/// turn before its next model call or queued for a turn of its own, and listed, changed and cancelled until then.
+/// A conversation's inbox, the one way into it: a message sent while a turn runs is held there, queued for a turn of its
+/// own by default or steered into the running turn before its next model call, and listed, changed and cancelled until
+/// then.
 /// </summary>
 public class InboxTests
 {
@@ -60,7 +61,7 @@ public class InboxTests
         var (running, turnId, callId) = await WaitingOnACallAsync(fx, hash);
         await using var _ = running;
 
-        var held = await SendAsync(fx, hash, "m2", "and factorio too");
+        var held = await SendAsync(fx, hash, "m2", "and factorio too", InputDeliveries.Steer);
         held.Type.Should().Be(FrameTypes.InputHeld);
         (held.Str("delivery"), held.Str("turnId")).Should().Be((InputDeliveries.Steer, turnId));
 
@@ -103,25 +104,52 @@ public class InboxTests
         await using var running = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "hello");
         await fx.Scheduler.WaitForRequestsAsync(1);
 
-        (await SendAsync(fx, hash, "m2", "are you there?")).Str("delivery").Should().Be(InputDeliveries.Steer);
+        (await SendAsync(fx, hash, "m2", "are you there?", InputDeliveries.Steer)).Str("delivery").Should().Be(InputDeliveries.Steer);
         gate.SetResult();
 
         (await running.ReadToEndAsync()).Last().Str("text").Should().Be("Hello there.\n\nAnd hello again.");
         var sent = fx.Scheduler.Requests.Last().Messages;
         (sent[^2].Role, sent[^2].Content).Should().Be((LlmRole.Assistant, "Hello there."));
-        sent[^1].Content.Should().Be(SteerMarker.Wrap("are you there?"));
-        (await HistoryAsync(fx)).Entries.Should().ContainSingle();
+        sent[^1].Content.Should().Be(SteerMarker.Wrap("are you there?") + "\n\n" + new LlmAgentOptions().LateSteerNote);
+
+        // The record says how much of the reply stood before the steer, so a surface draws it between the two parts.
+        var turn = (await HistoryAsync(fx)).Entries.Should().ContainSingle().Subject.Turn!;
+        turn.Steers.Should().ContainSingle().Which.ReplyAt.Should().Be("Hello there.".Length);
+
+        // A later turn reads the reply's first part, the steer, then the rest.
+        fx.Scheduler.Enqueue(Steps.Say("Still here."));
+        await using (var next = await fx.OpenTurnAsync(hash, messageId: "m3", prompt: "ok"))
+            await next.ReadToEndAsync();
+        var replayed = fx.Scheduler.Requests.Last().Messages.ToList();
+        var steered = replayed.FindIndex(m => m.Content == SteerMarker.Wrap("are you there?"));
+        (replayed[steered - 1].Content, replayed[steered + 1].Content).Should().Be(("Hello there.", "And hello again."));
     }
 
     [Fact]
-    public async Task A_queued_message_waits_for_the_turn_to_end_and_its_own_turn_is_started_by_its_id()
+    public async Task A_steer_taken_before_the_reply_has_no_place_in_it()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var (running, turnId, callId) = await WaitingOnACallAsync(fx, hash);
+        await using var _ = running;
+        await SendAsync(fx, hash, "m2", "and factorio too", InputDeliveries.Steer);
+
+        fx.Scheduler.Enqueue(Steps.Say("Both are running."));
+        await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "running" });
+        await running.ReadToEndAsync();
+
+        (await HistoryAsync(fx)).Entries.Single().Turn!.Steers.Single().ReplyAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_message_sent_while_a_turn_runs_waits_for_it_to_end_by_default_and_its_own_turn_is_started_by_its_id()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var (running, turnId, callId) = await WaitingOnACallAsync(fx, hash);
         await using var _ = running;
 
-        var held = await SendAsync(fx, hash, "m2", "then restart factorio", InputDeliveries.Queue);
+        var held = await SendAsync(fx, hash, "m2", "then restart factorio");
         held.Str("delivery").Should().Be(InputDeliveries.Queue);
         var inputId = held.Str("inputId")!;
         (await InboxAsync(fx)).Inputs.Should().ContainSingle().Which.Delivery.Should().Be(InputDeliveries.Queue);
@@ -160,9 +188,9 @@ public class InboxTests
         using var client = fx.Client();
         (await client.PatchAsync(
                 HarnessRoutes.InboxInput(Una, "c1", inputId),
-                JsonContent.Create(new InboxDeliveryPatch { Delivery = InputDeliveries.Queue }, AgentContractsJsonContext.Default.InboxDeliveryPatch)))
+                JsonContent.Create(new InboxDeliveryPatch { Delivery = InputDeliveries.Steer }, AgentContractsJsonContext.Default.InboxDeliveryPatch)))
             .StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await InboxAsync(fx)).Inputs.Single().Delivery.Should().Be(InputDeliveries.Queue);
+        (await InboxAsync(fx)).Inputs.Single().Delivery.Should().Be(InputDeliveries.Steer);
 
         (await client.DeleteAsync(HarnessRoutes.InboxInput(Una, "c1", inputId))).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await InboxAsync(fx)).Inputs.Should().BeEmpty();
@@ -193,7 +221,7 @@ public class InboxTests
         await using var running = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "how is terraria");
         var turnId = (await running.NextAsync())!.Str("turnId")!;
         await fx.Scheduler.WaitForRequestsAsync(1);
-        (await SendAsync(fx, hash, "m2", "and factorio?")).Str("delivery").Should().Be(InputDeliveries.Steer);
+        (await SendAsync(fx, hash, "m2", "and factorio?", InputDeliveries.Steer)).Str("delivery").Should().Be(InputDeliveries.Steer);
 
         using var client = fx.Client();
         await client.DeleteAsync(HarnessRoutes.Turn(turnId));

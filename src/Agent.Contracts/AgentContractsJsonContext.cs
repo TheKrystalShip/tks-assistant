@@ -21,6 +21,8 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(TurnAdmittedFrame))]
 [JsonSerializable(typeof(InputHeldFrame))]
 [JsonSerializable(typeof(InputDeliveredFrame))]
+[JsonSerializable(typeof(TurnGatedFrame))]
+[JsonSerializable(typeof(TurnResumedFrame))]
 [JsonSerializable(typeof(InboxUpdatedEvent))]
 [JsonSerializable(typeof(ConversationInbox))]
 [JsonSerializable(typeof(InboxDeliveryPatch))]

@@ -90,7 +90,13 @@ internal static class ConversationShapes
         ],
         Usage = TurnManager.UsageOf(turn.Usage),
         Steers = turn.Steers is { } steered
-            ? [.. steered.Select(s => new HistorySteer { Text = s.Text, MessageId = s.MessageId, At = s.At, After = s.After })]
+            ? [.. steered.Select(s => new HistorySteer { Text = s.Text, MessageId = s.MessageId, At = s.At, After = s.After, ReplyAt = s.ReplyAt })]
+            : [],
+        Gates = turn.Gates is { } gates
+            ? [.. gates.Select(g => new HistoryGate { Gate = g.Gate, Open = g.Open, After = g.After, At = g.At })]
+            : [],
+        Resumes = turn.Resumes is { } resumes
+            ? [.. resumes.Select(r => new HistoryResume { After = r.After, At = r.At })]
             : [],
         Outcome = turn.Outcome switch
         {

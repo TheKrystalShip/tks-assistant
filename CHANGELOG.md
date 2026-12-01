@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 6.0.0, TheKrystalShip.Harness.Native 3.0.0, TheKrystalShip.Llm 10.12.0, TheKrystalShip.Agent.Contracts 3.12.0, TheKrystalShip.Agent.Plugin 1.5.0
+
+- **A message sent while a turn runs waits for it by default.** `TurnRequest.Delivery` absent is `queue`: the message
+  has a turn of its own after the running one, and the person sends it now by switching it to `steer`. Breaking for a
+  caller that relied on a message steering the running turn without asking.
+- **A steer taken while the reply is written has its place in the reply.** `TurnSteer.ReplyAt` and
+  `HistorySteer.ReplyAt` say how many characters of the turn's reply stood before it; replay puts that part of the reply
+  before the steer and the rest after it. The model reads the steer with `LlmAgentOptions.LateSteerNote`, which says the
+  reply is already shown, so it goes on from it rather than restating it.
+- **A stop gate that sends the reply back is told and recorded.** `AgentEvent.Gated` (`TurnGates`), the `turn.gated`
+  frame (`gate`, `open`) and `ConversationTurnRecord.Gates` / `HistoryTurn.Gates` (`gate`, `open`, `after`, `at`).
+- **A turn that picks up after a restart says so.** `AgentEvent.Resumed`, the `turn.resumed` frame (`after`) and
+  `ConversationTurnRecord.Resumes` / `HistoryTurn.Resumes`.
+- **`turn.final` carries the turn's `outcome`**: `ok`, `capHit` when the loop guard or the step limit ended it, or
+  `empty` (`AgentEvent.Outcome`).
+- The plugin decodes and relays `turn.gated` and `turn.resumed`.
+
 ## TheKrystalShip.Harness 5.0.0, TheKrystalShip.Harness.Native 2.17.0, TheKrystalShip.Llm 10.11.0, TheKrystalShip.Agent.Contracts 3.11.0, TheKrystalShip.Agent.Plugin 1.4.0
 
 - **Every message reaches its conversation through the conversation's inbox.** A message sent while a turn takes input

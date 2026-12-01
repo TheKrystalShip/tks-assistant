@@ -83,7 +83,7 @@ Request body:
 | `speak` | `true` to have the reply read aloud as it is written: the stream carries `audio.delta` frames (§10). Honoured only for a caller reading the stream; a buffered request is never read to |
 | `speechFormat` | `"wav"` (the default; a browser decodes it as it is) or `"pcm"` (24 kHz mono signed 16-bit, for a voice channel). Any other value reads as `"wav"` |
 | `profileHash` | the hash of a profile the caller registered (§13); absent runs the plugin's own profile |
-| `delivery` | `"steer"` (the default) or `"queue"`: how the message reaches a conversation a turn runs on, below. Any other value, or one on a resume or a continuation, is `400` |
+| `delivery` | `"queue"` (the default) or `"steer"`: how the message reaches a conversation a turn runs on, below. Any other value, or one on a resume or a continuation, is `400` |
 
 **`style` describes the surface, not the person**: one assistant serves both, and a bot sends `"voice"`
 from a voice channel and nothing from a text channel under the same identity. It fails open: an
@@ -109,7 +109,8 @@ The turn's stream carries the harness's frames as they are, from `turn.admitted`
 `turn.error` that ends it: `harness-protocol.md` §5 ("The stream") lists them with their fields. The ones a
 surface draws are `turn.admitted`, `text.delta`, `text.reset`, `audio.delta`, `thinking.delta`,
 `context.compacting`, `step.ended`, `tool.started`, `tool.progress`, `tool.success`, `tool.failed`,
-`tool.confirmation`, `permission.asked`, `permission.replied`, `question`, the `image.*` frames and `log.gap`; `tool.called` is
+`tool.confirmation`, `permission.asked`, `permission.replied`, `question`, `input.delivered`, `turn.gated`,
+`turn.resumed`, the `image.*` frames and `log.gap`; `tool.called` is
 added only on a turn whose tools run on the client (§13). A surface ignores a frame it does not draw.
 
 A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it. If the plugin loses its
@@ -292,7 +293,8 @@ the event stream (§9) keep every surface of the person in step.
 rate it (§4) without inferring which turn was the last; it is not the `turnId` of `turn.admitted`, which
 addresses the live turn; it is **`0` when the turn could not be recorded**, which a client reads as "not
 addressable" and offers no action on. `text` is empty when the turn ended on a tool result that asked
-to end it and wrote nothing.
+to end it and wrote nothing. `outcome` is `ok`, `capHit` when the turn stopped itself (the loop guard or its step
+limit ended it, and `text` says why) or `empty` when the model wrote nothing.
 
 `turn.error.code` is a coarse closed bucket; `message` carries the detail:
 
@@ -423,7 +425,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `turn.final` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, steers: [{ text, messageId?, at, after }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo` or `verify`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the product's `result` as `card`. A tool that

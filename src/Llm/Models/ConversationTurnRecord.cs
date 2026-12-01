@@ -179,14 +179,32 @@ public sealed record ConversationTurnRecord
     /// puts them back here when it reads the turn.
     /// </summary>
     public IReadOnlyList<TurnSteer>? Steers { get; init; }
+
+    /// <summary>The times a stop gate sent the reply back (<see cref="TurnGate"/>), in order; null when none did.</summary>
+    public IReadOnlyList<TurnGate>? Gates { get; init; }
+
+    /// <summary>When the turn picked up after a restart (<see cref="TurnResume"/>); null when it ran through.</summary>
+    public IReadOnlyList<TurnResume>? Resumes { get; init; }
 }
+
+/// <summary>
+/// A stop gate that sent the reply back and kept the turn going: <see cref="Gate"/> is one of <see cref="TurnGates"/>,
+/// <see cref="Open"/> what it found still open (the todo items' text), and <see cref="After"/> how many of the turn's calls
+/// had answered then.
+/// </summary>
+public sealed record TurnGate(string Gate, IReadOnlyList<string> Open, int After, DateTimeOffset At);
+
+/// <summary>The turn picked up after a restart, <see cref="After"/> of its calls answered.</summary>
+public sealed record TurnResume(int After, DateTimeOffset At);
 
 /// <summary>
 /// A message the person sent while the turn ran, delivered into it before its next model call (Hermes's steer).
 /// <see cref="After"/> is how many of the turn's calls had answered when it was delivered, which places it among the
-/// turn's <see cref="ConversationTurnRecord.Tools"/>.
+/// turn's <see cref="ConversationTurnRecord.Tools"/>. <see cref="ReplyAt"/> is set on a steer taken while the reply was
+/// written: how many characters of the turn's <see cref="ConversationTurnRecord.Final"/> stood before it, the rest of the
+/// reply answering it.
 /// </summary>
-public sealed record TurnSteer(string Text, string? MessageId, DateTimeOffset At, int After);
+public sealed record TurnSteer(string Text, string? MessageId, DateTimeOffset At, int After, int? ReplyAt = null);
 
 /// <summary>
 /// A model response that called tools, written to the conversation when it happens, under the turn's key.
