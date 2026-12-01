@@ -145,4 +145,15 @@ public sealed class PluginPushOptions
     /// <summary>How often waiting asks are re-examined for telling.</summary>
     public int PollSeconds { get; set; } = 5;
 
+    /// <summary>
+    /// Where opening a notification about a conversation takes the person on the site, <c>{conversationId}</c> replaced
+    /// by the conversation's id. The site's assistant surface opens the conversation an address names in
+    /// <c>?conversation=</c>, so the default serves every site that draws one.
+    /// </summary>
+    public string ConversationPath { get; set; } = "/?conversation={conversationId}";
+
+    /// <summary>The address on the site that opens a conversation.</summary>
+    public string ConversationUrl(string conversationId) =>
+        ConversationPath.Replace("{conversationId}", Uri.EscapeDataString(conversationId), StringComparison.Ordinal);
+
 }

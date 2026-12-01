@@ -65,6 +65,7 @@ internal sealed class TurnEndNotifier(
                     Text = text,
                     Detail = detail,
                     Data = new JsonObject { ["conversationId"] = turn.ConversationId },
+                    Url = options.Value.Push.ConversationUrl(turn.ConversationId),
                 },
                 CancellationToken.None);
         }

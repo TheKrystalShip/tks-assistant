@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin 1.6.0
+
+- **Opening a notification about a conversation opens it.** A waiting ask's and a finished turn's notification carry
+  the site's address for their conversation (`PluginPushOptions.ConversationPath`, `/?conversation={conversationId}` by
+  default), which the site's assistant surface opens.
+
 ## TheKrystalShip.Harness 6.0.0, TheKrystalShip.Harness.Native 3.0.0, TheKrystalShip.Llm 10.12.0, TheKrystalShip.Agent.Contracts 3.12.0, TheKrystalShip.Agent.Plugin 1.5.0
 
 - **A message sent while a turn runs waits for it by default.** `TurnRequest.Delivery` absent is `queue`: the message

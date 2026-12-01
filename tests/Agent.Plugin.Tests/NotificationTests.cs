@@ -96,6 +96,7 @@ public class NotificationTests
         row.GetProperty("text").GetString().Should().Be("Clear the notebook?");
         row.GetProperty("detail").GetString().Should().Be("Waiting on you · Delete every note in the notebook.");
         row.GetProperty("data").GetProperty("conversationId").GetString().Should().Be("c1");
+        row.GetProperty("url").GetString().Should().Be("/?conversation=c1", "opening it opens the conversation");
     }
 
     [Fact]
@@ -112,6 +113,7 @@ public class NotificationTests
         row.GetProperty("kind").GetString().Should().Be("finished");
         row.GetProperty("text").GetString().Should().Be("Your notebook is clear.");
         row.GetProperty("data").GetProperty("conversationId").GetString().Should().Be("c1");
+        row.GetProperty("url").GetString().Should().Be("/?conversation=c1", "opening it opens the conversation");
     }
 
     [Fact]

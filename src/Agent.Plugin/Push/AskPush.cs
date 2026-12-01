@@ -76,6 +76,7 @@ internal sealed class AskNotifier(
                     Text = AskNotice.Title(waiting.Request),
                     Detail = AskNotice.Detail(waiting.Request),
                     Data = new JsonObject { ["conversationId"] = waiting.ConversationId },
+                    Url = options.Value.Push.ConversationUrl(waiting.ConversationId),
                     Buttons = waiting.Request.Notification
                         ?
                         [
