@@ -90,6 +90,13 @@ internal static class HarnessEndpoints
             .WithName("work").WithTags("turns")
             .Produces<PluginWork>();
 
+        routes.MapPost(HarnessRoutes.Work + "/{inputId}/check", PostWorkCheckAsync)
+            .WithName("checkWork").WithTags("turns")
+            .Accepts<WorkCheckPost>(Json)
+            .Produces<WorkCheckAnswer>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
+
         routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync)
             .WithName("complete").WithTags("completion")
             .Accepts<CompleteRequest>(Json)
@@ -186,6 +193,16 @@ internal static class HarnessEndpoints
 
     private static async Task<IResult> GetWorkAsync(HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(await harness.WorkAsync(PluginAuthentication.PluginOf(http), http.RequestAborted), AgentContractsJsonContext.Default.PluginWork);
+
+    private static async Task<IResult> PostWorkCheckAsync(string inputId, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        if (await ReadAsync(http, AgentContractsJsonContext.Default.WorkCheckPost) is not { } post)
+            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a check's result.");
+        var answer = await harness.CheckWorkAsync(PluginAuthentication.PluginOf(http), inputId, post, http.RequestAborted);
+        return answer.Refusal is { } refusal
+            ? Refusal(refusal)
+            : Results.Json(answer.Value!, AgentContractsJsonContext.Default.WorkCheckAnswer);
+    }
 
     private static IResult DeleteTurn(string turnId, HttpContext http, [FromServices] LocalHarness harness) =>
         harness.Cancel(PluginAuthentication.PluginOf(http), turnId)

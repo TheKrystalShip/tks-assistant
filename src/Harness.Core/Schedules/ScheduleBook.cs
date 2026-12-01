@@ -1,0 +1,465 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Schedules;
+
+/// <summary>Where a turn's schedule tools act: its plugin, person and conversation, the profile and the person's zone.</summary>
+internal sealed record ScheduleScope(
+    string Plugin, string Subject, string DisplayName, string ConversationId, PluginProfile Profile, TimeZoneInfo Zone);
+
+/// <summary>
+/// The conversations' schedules (decision 0138, after OpenCode's): made, listed and removed by the model for its own
+/// conversation and by the person for any of theirs, and fired by <see cref="ScheduleClock"/>. A schedule is an entry of
+/// its conversation; only the conversation's home fires it. A fire puts a wake in the conversation's inbox, which the
+/// plugin starts as an unattended turn, after a check the schedule names when it names one.
+/// </summary>
+public sealed class ScheduleBook
+{
+    /// <summary>The most schedules a conversation holds at once.</summary>
+    public const int MaxStanding = 20;
+
+    /// <summary>The shortest interval between a schedule's wakes.</summary>
+    public static readonly TimeSpan Shortest = TimeSpan.FromMinutes(5);
+
+    private static readonly Regex Duration = new(
+        @"^\s*(\d+)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private readonly IConversationStore _store;
+    private readonly PersonEvents _events;
+    private readonly TurnManager _turns;
+    private readonly ProfileRegistry _registry;
+    private readonly TimeProvider _clock;
+    private readonly HarnessOptions _options;
+    private readonly ILogger<ScheduleBook> _logger;
+    private readonly HashSet<string> _checked = [];
+
+    internal ScheduleBook(
+        IConversationStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
+        IOptions<HarnessOptions> options, ILogger<ScheduleBook> logger)
+    {
+        _store = store;
+        _events = events;
+        _turns = turns;
+        _registry = registry;
+        _clock = clock;
+        _options = options.Value;
+        _logger = logger;
+        turns.Schedules = this;
+    }
+
+    /// <summary>Raised when a schedule is made or removed, so the clock looks again at what is due.</summary>
+    internal event Action? Changed;
+
+    private string Home => string.IsNullOrWhiteSpace(_options.Home) ? HarnessOptions.DefaultHome : _options.Home;
+
+    // ---- the model's tools --------------------------------------------------------------------
+
+    /// <summary>Runs one of <see cref="ScheduleTools"/> for the turn's conversation.</summary>
+    internal async Task<ToolOutput> RunAsync(LlmToolCall call, ScheduleScope scope, CancellationToken cancellationToken)
+    {
+        switch (call.Name.Name)
+        {
+            case ScheduleTools.Create:
+                return await CreateAsync(call, scope, cancellationToken);
+            case ScheduleTools.List:
+            {
+                var schedules = await OfAsync(scope.Plugin, scope.Subject, scope.ConversationId, cancellationToken);
+                var standing = schedules.Where(s => s.NextAt is not null).ToList();
+                var text = standing.Count == 0
+                    ? "This conversation has no schedules."
+                    : string.Join('\n', standing.Select(s =>
+                        $"- {s.Id}: {s.Title}. {s.When}; next {Local(s.NextAt!.Value, scope.Zone)}"
+                        + (s.Runs.Count > 0 ? $"; last {Said(s.Runs[^1])}" : "") + "."));
+                return ToolOutput.Card(text, new ScheduleList { Schedules = standing }, ScheduleJson.Default.ScheduleList)
+                    with { Outcome = standing.Count == 1 ? "1 schedule" : $"{standing.Count} schedules" };
+            }
+            default:
+            {
+                var id = call.GetString("id")?.Trim() ?? "";
+                var removed = await RemoveAsync(scope.Plugin, scope.Subject, scope.ConversationId, id, "assistant", cancellationToken);
+                return removed is null
+                    ? ToolOutput.Failure($"This conversation has no schedule {id}; schedule_list gives the ids.")
+                    : ToolOutput.Card($"Removed the schedule {removed.Title}.", removed, ScheduleJson.Default.ScheduleInfo)
+                        with { Outcome = "removed" };
+            }
+        }
+    }
+
+    private async Task<ToolOutput> CreateAsync(LlmToolCall call, ScheduleScope scope, CancellationToken cancellationToken)
+    {
+        // A profile a client registered runs only while the client is there: nothing could run a wake's tools.
+        if (scope.Profile.ToolTimeout == ToolTimeouts.Interrupt)
+            return ToolOutput.Failure(
+                "Nothing can wake this conversation: its tools run on the person's device, which is not always there. "
+                + "Tell the person it cannot be scheduled here.");
+
+        ScheduleCreateArgs? args;
+        try
+        {
+            args = call.Arguments.ValueKind == JsonValueKind.Object ? call.Arguments.Deserialize(ScheduleJson.Default.ScheduleCreateArgs) : null;
+        }
+        catch (JsonException)
+        {
+            args = null;
+        }
+
+        if (args is null)
+            return ToolOutput.Failure("schedule_create takes an object with title, prompt and one of in, at, every or cron.");
+
+        var title = args.Title?.Trim() ?? "";
+        var prompt = args.Prompt?.Trim() ?? "";
+        if (title.Length is 0 or > 60)
+            return ToolOutput.Failure("title is required, at most 60 characters.");
+        if (prompt.Length is 0 or > 2000)
+            return ToolOutput.Failure("prompt is required, at most 2000 characters.");
+
+        var now = _clock.GetUtcNow();
+        var forms = new[] { args.In, args.At is not null && args.Every is null ? args.At : null, args.Every, args.Cron }
+            .Count(f => !string.IsNullOrWhiteSpace(f));
+        if (forms != 1)
+            return ToolOutput.Failure("Give exactly one of in, at, every or cron; at may go with every as its first time.");
+
+        string kind;
+        DateTimeOffset at = now;
+        int? everySeconds = null;
+        string? cron = null;
+        if (!string.IsNullOrWhiteSpace(args.In))
+        {
+            if (SpanOf(args.In) is not { } delay || delay < TimeSpan.FromMinutes(1))
+                return ToolOutput.Failure("in is a delay of a minute or more: '30m', '2h', '1d'.");
+            (kind, at) = (ScheduleKinds.Once, now + delay);
+        }
+        else if (!string.IsNullOrWhiteSpace(args.Every))
+        {
+            if (SpanOf(args.Every) is not { } interval || interval < Shortest)
+                return ToolOutput.Failure("every is an interval of 5 minutes or more: '15m', '1h', '1d'.");
+            if (!string.IsNullOrWhiteSpace(args.At) && LocalTime(args.At, scope.Zone, now) is not { } first)
+                return ToolOutput.Failure("at is a local time, '2026-12-02T08:00', or a time of day, '08:00'.");
+            kind = ScheduleKinds.Every;
+            everySeconds = (int)interval.TotalSeconds;
+            at = string.IsNullOrWhiteSpace(args.At) ? now + interval : LocalTime(args.At, scope.Zone, now)!.Value;
+        }
+        else if (!string.IsNullOrWhiteSpace(args.At))
+        {
+            if (LocalTime(args.At, scope.Zone, now) is not { } when || when <= now)
+                return ToolOutput.Failure("at is a local time to come, '2026-12-02T08:00', or a time of day, '08:00'.");
+            (kind, at) = (ScheduleKinds.Once, when);
+        }
+        else
+        {
+            cron = string.Join(' ', args.Cron!.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            if (CronExpression.Parse(cron) is not { } parsed)
+                return ToolOutput.Failure("cron is five fields, minute hour day month weekday: '0 8 * * *'.");
+            if (parsed.Next(now, scope.Zone) is not { } next || parsed.Next(next, scope.Zone) is not { } after)
+                return ToolOutput.Failure("That cron names no time to come.");
+            if (after - next < Shortest)
+                return ToolOutput.Failure("A cron fires at most every 5 minutes.");
+            kind = ScheduleKinds.Cron;
+        }
+
+        if (args.If is not null && args.Until is not null)
+            return ToolOutput.Failure("Give if or until, not both.");
+        ScheduleCheck? check = null;
+        if ((args.If ?? args.Until) is { } given)
+        {
+            var tool = given.Tool?.Trim() ?? "";
+            if (scope.Profile.Tools.FirstOrDefault(t => t.Name == tool) is not { Class: ToolClasses.Read })
+                return ToolOutput.Failure($"A check calls one of your read tools; {tool} is not one.");
+            if (string.IsNullOrWhiteSpace(given.Matches) || !ValidPattern(given.Matches))
+                return ToolOutput.Failure("matches is a regular expression matched against the tool's result.");
+            if (given.Says?.Trim() is not { Length: > 0 and <= 120 } says)
+                return ToolOutput.Failure("says is what a match means in the person's words, at most 120 characters.");
+            var arguments = given.Arguments is { ValueKind: JsonValueKind.Object } a ? a : Empty;
+            check = new ScheduleCheck(tool, arguments, given.Matches, says);
+        }
+
+        var key = ConversationKeys.Of(scope.Subject, scope.ConversationId);
+        var standing = (await _store.ListSchedulesAsync(scope.Plugin, key, cancellationToken)).Count(s => ScheduleTimes.NextDue(s) is not null);
+        if (standing >= MaxStanding)
+            return ToolOutput.Failure($"This conversation holds {MaxStanding} schedules; remove one first.");
+
+        var spec = new ScheduleSpec(
+            "s_" + Guid.NewGuid().ToString("N")[..12], title, prompt, kind, at, everySeconds, cron, scope.Zone.Id,
+            args.If is null ? null : check, args.Until is null ? null : check,
+            scope.Subject, scope.DisplayName, now);
+        await _store.AddScheduleAsync(scope.Plugin, key, spec, cancellationToken);
+        var info = await PublishAsync(scope.Plugin, scope.Subject, scope.ConversationId, spec.Id, cancellationToken);
+        Changed?.Invoke();
+        return ToolOutput.Card(
+            $"Made the schedule {title} ({spec.Id}): {info!.When}" + (info.NextAt is { } next2 ? $"; first {Local(next2, scope.Zone)}" : "") + ".",
+            info, ScheduleJson.Default.ScheduleInfo) with { Outcome = info.When };
+    }
+
+    private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new ScheduleCreateArgs(), ScheduleJson.Default.ScheduleCreateArgs);
+
+    private static bool ValidPattern(string pattern)
+    {
+        try
+        {
+            _ = new Regex(pattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    // A delay or interval: '30m', '2 hours', '1d'.
+    private static TimeSpan? SpanOf(string? text)
+    {
+        var m = Duration.Match(text ?? "");
+        if (!m.Success || !int.TryParse(m.Groups[1].Value, out var n))
+            return null;
+        return char.ToLowerInvariant(m.Groups[2].Value[0]) switch
+        {
+            's' => TimeSpan.FromSeconds(n),
+            'm' => TimeSpan.FromMinutes(n),
+            'h' => TimeSpan.FromHours(n),
+            _ => TimeSpan.FromDays(n),
+        };
+    }
+
+    // A local time in the person's zone: a full one, or a time of day, the next one to come.
+    private static DateTimeOffset? LocalTime(string text, TimeZoneInfo zone, DateTimeOffset now)
+    {
+        text = text.Trim();
+        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamped)
+            && (text.EndsWith('Z') || text.Contains('+') || text.LastIndexOf('-') > 9))
+            return stamped;
+        if (DateTime.TryParseExact(text, ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+            return new DateTimeOffset(local, zone.GetUtcOffset(local));
+        if (TimeOnly.TryParseExact(text, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+        {
+            var today = TimeZoneInfo.ConvertTime(now, zone).Date.Add(time.ToTimeSpan());
+            var candidate = new DateTimeOffset(today, zone.GetUtcOffset(today));
+            if (candidate <= now)
+            {
+                var tomorrow = today.AddDays(1);
+                candidate = new DateTimeOffset(tomorrow, zone.GetUtcOffset(tomorrow));
+            }
+
+            return candidate;
+        }
+
+        return null;
+    }
+
+    private static string Local(DateTimeOffset at, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(at, zone).ToString("ddd d MMM h:mm tt", CultureInfo.InvariantCulture);
+
+    private static string Said(ScheduleRunInfo run) => run.Outcome + (run.Detail is { Length: > 0 } d ? $" ({d})" : "");
+
+    // ---- the person's routes ------------------------------------------------------------------
+
+    /// <summary>A conversation's schedules, removed ones included, in the order they were made.</summary>
+    public async Task<IReadOnlyList<ScheduleInfo>> OfAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        [.. (await _store.ListSchedulesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken))
+            .Select(s => InfoOf(s, conversationId))];
+
+    /// <summary>Every schedule of the person's conversations under the plugin that still stands, soonest first.</summary>
+    public async Task<IReadOnlyList<ScheduleInfo>> StandingAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        [.. (await _store.ListSchedulesAsync(plugin, null, cancellationToken))
+            .Where(s => s.Spec.Subject == subject && ScheduleTimes.NextDue(s) is not null)
+            .Select(s => InfoOf(s, ConversationKeys.IdOf(subject, s.ConversationKey)))
+            .OrderBy(s => s.NextAt)];
+
+    /// <summary>Removes a schedule of a conversation; null when the conversation holds no standing one of that id.</summary>
+    public async Task<ScheduleInfo?> RemoveAsync(
+        string plugin, string subject, string conversationId, string scheduleId, string by, CancellationToken cancellationToken)
+    {
+        var key = ConversationKeys.Of(subject, conversationId);
+        var state = (await _store.ListSchedulesAsync(plugin, key, cancellationToken)).FirstOrDefault(s => s.Spec.Id == scheduleId);
+        if (state is null || state.RemovedAt is not null)
+            return null;
+
+        await _store.RemoveScheduleAsync(plugin, key, scheduleId, by, _clock.GetUtcNow(), cancellationToken);
+        var info = await PublishAsync(plugin, subject, conversationId, scheduleId, cancellationToken);
+        Changed?.Invoke();
+        return info;
+    }
+
+    // Tells the person's surfaces where the conversation's schedules stand; answers the one named.
+    private async Task<ScheduleInfo?> PublishAsync(
+        string plugin, string subject, string conversationId, string scheduleId, CancellationToken cancellationToken)
+    {
+        var all = await OfAsync(plugin, subject, conversationId, cancellationToken);
+        _events.Publish(plugin, subject, new SchedulesUpdatedEvent { ConversationId = conversationId, Schedules = all });
+        return all.FirstOrDefault(s => s.Id == scheduleId);
+    }
+
+    internal static ScheduleInfo InfoOf(ScheduleState state, string conversationId)
+    {
+        var spec = state.Spec;
+        return new ScheduleInfo
+        {
+            Id = spec.Id,
+            ConversationId = conversationId,
+            Title = spec.Title,
+            Prompt = spec.Prompt,
+            When = ScheduleTimes.Words(spec),
+            Kind = spec.Kind,
+            Zone = spec.Zone,
+            NextAt = ScheduleTimes.NextDue(state),
+            If = spec.If is { } i ? new ScheduleCheckInfo { Tool = i.Tool, Says = i.Says } : null,
+            Until = spec.Until is { } u ? new ScheduleCheckInfo { Tool = u.Tool, Says = u.Says } : null,
+            CreatedAt = spec.CreatedAt,
+            RemovedAt = state.RemovedAt,
+            RemovedBy = state.RemovedBy,
+            Runs = [.. state.Runs.TakeLast(20).Select(r => new ScheduleRunInfo { Due = r.Due, At = r.At, Outcome = r.Outcome, Detail = r.Detail })],
+        };
+    }
+
+    // ---- firing -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Fires every schedule of this harness's conversations that is due at <paramref name="now"/>, and answers when the
+    /// next one is due. A schedule whose plugin has no profile here waits for it; one whose time passed fires once, late.
+    /// </summary>
+    internal async Task<DateTimeOffset?> FireDueAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        DateTimeOffset? soonest = null;
+        foreach (var state in await _store.ListSchedulesAsync(null, null, cancellationToken))
+        {
+            if (ScheduleTimes.NextDue(state) is not { } due)
+                continue;
+            if (due > now)
+            {
+                soonest = soonest is null || due < soonest ? due : soonest;
+                continue;
+            }
+
+            try
+            {
+                await FireAsync(state, due, now, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Could not fire schedule {Schedule} of {Plugin}", state.Spec.Id, state.Plugin);
+            }
+
+            if (ScheduleTimes.NextDue(state with { Runs = [.. state.Runs, new(state.Spec.Id, ScheduleTimes.Latest(state.Spec, due, now), now, ScheduleOutcomes.Woke, null)] }) is { } next)
+                soonest = soonest is null || next < soonest ? next : soonest;
+        }
+
+        return soonest;
+    }
+
+    private async Task FireAsync(ScheduleState state, DateTimeOffset due, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var spec = state.Spec;
+        var home = await _store.GetHomeAsync(state.Plugin, state.ConversationKey, cancellationToken);
+        if (home is not null && home != Home)
+            return;
+        // A plugin with no profile here has nothing to start the wake with; it fires once the plugin registers.
+        if (_registry.Current(state.Plugin) is not { } registered)
+            return;
+
+        var conversationId = ConversationKeys.IdOf(spec.Subject, state.ConversationKey);
+        var stands = ScheduleTimes.Latest(spec, due, now);
+        var late = now - due > ScheduleTimes.Grace;
+        if (_turns.WakeWaiting(state.Plugin, state.ConversationKey, spec.Id))
+        {
+            await RecordAsync(state, conversationId, new ScheduleRun(spec.Id, stands, now, ScheduleOutcomes.Skipped, "its last wake still waits"), cancellationToken);
+            return;
+        }
+
+        _turns.HoldWake(state.Plugin, registered.Hash, conversationId, spec, stands);
+        // A wake with a check is told when the plugin posts the check's result.
+        if (spec.If is null && spec.Until is null)
+            await RecordAsync(state, conversationId, new ScheduleRun(
+                spec.Id, stands, now, late ? ScheduleOutcomes.Missed : ScheduleOutcomes.Woke,
+                late ? "ran at " + Local(now, ScheduleTimes.ZoneOf(spec)) : null), cancellationToken);
+        else
+            await RecordAsync(state, conversationId, new ScheduleRun(spec.Id, stands, now, ScheduleOutcomes.Woke, "checking"), cancellationToken);
+    }
+
+    private async Task RecordAsync(ScheduleState state, string conversationId, ScheduleRun run, CancellationToken cancellationToken)
+    {
+        await _store.RecordScheduleRunAsync(state.Plugin, state.ConversationKey, run, cancellationToken);
+        await PublishAsync(state.Plugin, state.Spec.Subject, conversationId, state.Spec.Id, cancellationToken);
+    }
+
+    // ---- checks -------------------------------------------------------------------------------
+
+    /// <summary>The check the plugin runs before it starts a wake's turn; null when it has none or was already checked.</summary>
+    internal async Task<WorkCheck?> CheckOfAsync(string plugin, InboxRow row, CancellationToken cancellationToken)
+    {
+        if (row.Source is not { Kind: InputSources.Schedule } source)
+            return null;
+        lock (_checked)
+            if (_checked.Contains(row.Id))
+                return null;
+        var state = (await _store.ListSchedulesAsync(plugin, row.ConversationKey, cancellationToken)).FirstOrDefault(s => s.Spec.Id == source.Id);
+        return (state?.Spec.If ?? state?.Spec.Until) is { } check ? new WorkCheck { Tool = check.Tool, Arguments = check.Arguments } : null;
+    }
+
+    /// <summary>
+    /// Takes what a wake's check answered. An <c>if</c> that matched, or an <c>until</c> that did not, starts the turn;
+    /// otherwise the wake leaves the inbox and the schedule records why. A check that failed wakes nobody. Null when the
+    /// inbox holds no such wake.
+    /// </summary>
+    internal async Task<WorkCheckAnswer?> CheckedAsync(string plugin, string inputId, WorkCheckPost post, CancellationToken cancellationToken)
+    {
+        if (_turns.QueuedInput(plugin, inputId) is not { Row: { Source: { Kind: InputSources.Schedule } source } row })
+            return null;
+        var state = (await _store.ListSchedulesAsync(plugin, row.ConversationKey, cancellationToken)).FirstOrDefault(s => s.Spec.Id == source.Id);
+        if (state?.Spec.If is null && state?.Spec.Until is null)
+            return new WorkCheckAnswer { Wake = true };
+
+        var spec = state!.Spec;
+        var check = (spec.If ?? spec.Until)!;
+        var now = _clock.GetUtcNow();
+        var due = state.Runs.Count > 0 ? state.Runs[^1].Due : now;
+        var matched = !post.IsError && Matches(check.Matches, post.Text);
+        var wake = !post.IsError && (spec.If is not null ? matched : !matched);
+        var conversationId = ConversationKeys.IdOf(spec.Subject, row.ConversationKey);
+        var said = FirstLine(post.Text);
+        var run = post.IsError ? new ScheduleRun(spec.Id, due, now, ScheduleOutcomes.Failed, "the check failed: " + said)
+            : wake ? new ScheduleRun(spec.Id, due, now, ScheduleOutcomes.Woke, spec.If is not null ? check.Says : null)
+            : spec.If is not null ? new ScheduleRun(spec.Id, due, now, ScheduleOutcomes.Skipped, said)
+            : new ScheduleRun(spec.Id, due, now, ScheduleOutcomes.Ended, check.Says);
+
+        if (wake)
+            lock (_checked)
+                _checked.Add(inputId);
+        else
+            _turns.CancelInput(plugin, row.Subject, conversationId, inputId);
+        await RecordAsync(state, conversationId, run, cancellationToken);
+        if (run.Outcome == ScheduleOutcomes.Ended)
+            Changed?.Invoke();
+        return new WorkCheckAnswer { Wake = wake };
+    }
+
+    private static bool Matches(string pattern, string text)
+    {
+        try
+        {
+            return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+        }
+        catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    private static string FirstLine(string text)
+    {
+        var line = text.Split('\n', 2)[0].Trim();
+        return line.Length > 120 ? line[..119] + "…" : line;
+    }
+}

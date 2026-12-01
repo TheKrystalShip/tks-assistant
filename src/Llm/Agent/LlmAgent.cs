@@ -1242,6 +1242,7 @@ public class LlmAgent : ILlmAgent
             TurnKey = Key,
             Continues = turn.ContinuesKey,
             Unattended = turn.Unattended ? true : null,
+            Source = turn.Source,
             MessageId = turn.MessageId,
         };
     }
@@ -1281,6 +1282,7 @@ public class LlmAgent : ILlmAgent
                 TurnKey = log.Opened ? log.Key : null,
                 Continues = turn.ContinuesKey,
                 Unattended = turn.Unattended ? true : null,
+                Source = turn.Source,
                 MessageId = turn.MessageId,
                 Final = final,
                 Usage = usage,

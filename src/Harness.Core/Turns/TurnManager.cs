@@ -13,6 +13,7 @@ using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Permissions;
+using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
@@ -200,7 +201,7 @@ internal sealed class TurnManager : IDisposable
     /// <summary>Opens a turn, or answers with the one the message id already opened.</summary>
     public Admission Admit(
         string plugin, TurnRequest request, RegisteredProfile profile, IReadOnlyList<StoredAttachment>? attachments = null,
-        string? resumedPrompt = null)
+        string? resumedPrompt = null, InputSource? source = null)
     {
         HarnessTurn turn;
         Lane lane;
@@ -232,6 +233,8 @@ internal sealed class TurnManager : IDisposable
                 Attachments = attachments ?? [],
                 QueuedBehind = lane.Order.Count > 0 ? lane.Order[^1] : null,
                 Ahead = lane.Order.Count,
+                Source = source,
+                Attended = source is null,
             };
             lane.Order.Add(turn.Id);
             _byId[turn.Id] = turn;
@@ -244,6 +247,7 @@ internal sealed class TurnManager : IDisposable
         {
             TurnId = turn.Id, ConversationId = request.ConversationId, QueuedBehind = turn.QueuedBehind, Ahead = turn.Ahead,
             Unattended = turn.Attended ? null : true,
+            Source = turn.Source,
         });
         _events.Publish(plugin, request.Person.Subject, new TurnStartedEvent
         {
@@ -253,6 +257,8 @@ internal sealed class TurnManager : IDisposable
             StartedBy = request.Person.DisplayName,
             StartedAt = turn.StartedAt,
             QueuedBehind = turn.QueuedBehind,
+            Unattended = turn.Attended ? null : true,
+            Source = turn.Source,
         });
         _ = Task.Run(() => RunAsync(turn, lane));
         return new Admission(turn, true, false);
@@ -303,6 +309,51 @@ internal sealed class TurnManager : IDisposable
             return new HoldOutcome(row, taking, Full: false);
         }
     }
+
+    /// <summary>
+    /// Puts a schedule's wake in its conversation's inbox, queued, whether or not a turn runs there: the plugin starts its
+    /// turn, which runs unattended, once nothing on the conversation takes input. Its message id names the schedule and
+    /// the due time it stands for, so a due time is held once.
+    /// </summary>
+    public void HoldWake(string plugin, string profileHash, string conversationId, ScheduleSpec schedule, DateTimeOffset due)
+    {
+        var key = ConversationKeys.Of(schedule.Subject, conversationId);
+        var request = new TurnRequest
+        {
+            MessageId = $"wake_{schedule.Id}_{due.ToUnixTimeSeconds()}",
+            ProfileHash = profileHash,
+            ConversationId = conversationId,
+            Person = new TurnPerson { Subject = schedule.Subject, DisplayName = schedule.DisplayName },
+            Prompt = schedule.Prompt,
+            TimeZone = schedule.Zone,
+        };
+        lock (_admit)
+        {
+            var (_, added) = _inbox.Add(new InboxRow
+            {
+                Id = "in_" + Guid.NewGuid().ToString("N"),
+                Plugin = plugin,
+                Subject = schedule.Subject,
+                ConversationKey = key,
+                ConversationId = conversationId,
+                MessageId = request.MessageId,
+                Delivery = InputDeliveries.Queue,
+                Text = schedule.Prompt,
+                DisplayName = schedule.DisplayName,
+                ProfileHash = profileHash,
+                Attachments = 0,
+                Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
+                CreatedAt = _clock.GetUtcNow(),
+                Source = new InputSource { Kind = InputSources.Schedule, Id = schedule.Id, Title = schedule.Title },
+            });
+            if (added)
+                InboxChanged(plugin, schedule.Subject, conversationId, key);
+        }
+    }
+
+    /// <summary>Whether a wake of the schedule still waits in its conversation's inbox.</summary>
+    public bool WakeWaiting(string plugin, string conversationKey, string scheduleId) =>
+        _inbox.Of(plugin, conversationKey).Any(r => r.Source is { Kind: InputSources.Schedule } s && s.Id == scheduleId);
 
     /// <summary>The inbox of a person's conversation, oldest first.</summary>
     public IReadOnlyList<PendingInput> InboxOf(string plugin, string subject, string conversationId) =>
@@ -443,6 +494,7 @@ internal sealed class TurnManager : IDisposable
         Text = row.Text,
         MessageId = row.MessageId,
         Attachments = row.Attachments,
+        Source = row.Source,
         CreatedAt = row.CreatedAt,
     };
 
@@ -508,6 +560,9 @@ internal sealed class TurnManager : IDisposable
         await SettleAllowedAsync(plugin, subject, cancellationToken);
         return outcome;
     }
+
+    /// <summary>The conversations' schedules, which a turn's schedule tools act on; set by the book itself.</summary>
+    internal ScheduleBook? Schedules { get; set; }
 
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _clock.GetUtcNow();
@@ -739,7 +794,9 @@ internal sealed class TurnManager : IDisposable
             new ImageContext(turn.Plugin, request.Person.Subject, request.ConversationId, request.Person.DisplayName),
             PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions, request.Rules).Effect
                 == PermissionActions.Allow,
-            turn.Publish);
+            turn.Publish,
+            Schedules,
+            new ScheduleScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;
@@ -800,6 +857,7 @@ internal sealed class TurnManager : IDisposable
             Continuation = continued is not null,
             ContinuesKey = continued?.Turn!.TurnKey,
             Unattended = !turn.Attended,
+            Source = turn.Source is { } source ? new TurnSource(source.Kind, source.Id, source.Title) : null,
             MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
             Attachments = resumed?.Attachments ?? turn.Attachments,
             UserDisplay = request.Person.DisplayName,

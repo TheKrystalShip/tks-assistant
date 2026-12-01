@@ -180,6 +180,9 @@
                       "$ref": "#/components/schemas/QuestionFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/StepEndedFrame"
                     },
                     {
@@ -352,6 +355,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -633,6 +639,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PluginWork"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/{inputId}/check": {
+      "post": {
+        "tags": [
+          "turns"
+        ],
+        "operationId": "checkWork",
+        "parameters": [
+          {
+            "name": "inputId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkCheckPost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkCheckAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
                 }
               }
             }
@@ -1301,6 +1367,9 @@
                       "$ref": "#/components/schemas/QuestionFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/StepEndedFrame"
                     },
                     {
@@ -1589,6 +1658,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -3850,6 +3922,123 @@
         }
       }
     },
+    "/people/{subject}/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "schedules",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{conversationId}/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "conversationSchedules",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{conversationId}/schedules/{scheduleId}": {
+      "delete": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "removeSchedule",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/permissions/{id}": {
       "delete": {
         "tags": [
@@ -5577,6 +5766,15 @@
             "type": "boolean",
             "description": "True on a turn nobody started, which ran unattended; absent on a turn a person started.",
             "nullable": true
+          },
+          "source": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InputSource"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."
@@ -6098,6 +6296,24 @@
                 "createdAt": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "One of InputSources."
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "The id of what sent it in its conversation: the schedule\u0027s."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Its name as a person reads it: the schedule\u0027s title."
+                    }
+                  },
+                  "description": "Where an input came from when a person did not send it."
                 }
               },
               "description": "A message a conversation\u0027s inbox holds, not yet delivered."
@@ -6171,6 +6387,24 @@
           }
         },
         "description": "\u0060input.held\u0060 \u2014 the only frame of \u0060POST /turns\u0060 for a message sent while a turn runs on its conversation: the conversation\u0027s inbox holds it. A steer is delivered into turnId, which a surface follows to see it answered; a queued input waits for that turn to end and has a turn of its own, told on the person\u0027s event stream."
+      },
+      "InputSource": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "One of InputSources."
+          },
+          "id": {
+            "type": "string",
+            "description": "The id of what sent it in its conversation: the schedule\u0027s."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its name as a person reads it: the schedule\u0027s title."
+          }
+        },
+        "description": "Where an input came from when a person did not send it."
       },
       "JsonElement": {},
       "KeyedSyncEntry": {
@@ -6420,6 +6654,15 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "source": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InputSource"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "A message a conversation\u0027s inbox holds, not yet delivered."
@@ -7028,7 +7271,7 @@
             "items": {
               "$ref": "#/components/schemas/PermissionRule"
             },
-            "description": "The profile\u0027s default permission rules, OpenCode\u0027s agent permissions: what a tool\u0027s ask comes to when neither the plugin\u0027s rules for the person nor their saved approvals say otherwise. A permission with no rule asks.",
+            "description": "The profile\u0027s default permission rules, OpenCode\u0027s agent permissions: what a tool\u0027s ask comes to when neither the plugin\u0027s rules for the person nor their saved approvals say otherwise. A permission with no rule asks. A rule that asks and has a string? PermissionRule.Title is offered among every conversation\u0027s own rules.",
             "nullable": true
           },
           "unattended": {
@@ -7036,7 +7279,7 @@
             "items": {
               "$ref": "#/components/schemas/PermissionRule"
             },
-            "description": "The rules a turn no person is attached to runs under, OpenCode\u0027s unattended set: an ask they allow runs, and every other ask of such a turn is denied because nobody is present to answer it.",
+            "description": "The rules a turn nobody started runs under besides, OpenCode\u0027s unattended set, evaluated after the person\u0027s saved approvals and before the conversation\u0027s own rules: an ask they allow runs, a deny here holds against every rule a conversation allows, and what they leave to the person asks them.",
             "nullable": true
           }
         },
@@ -7360,6 +7603,24 @@
           "profileHash": {
             "type": "string",
             "description": "The hash of the profile it was sent under: the plugin\u0027s own, or one a client registered through it."
+          },
+          "source": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InputSource"
+              }
+            ],
+            "nullable": true
+          },
+          "check": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkCheck"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "A queued input whose turn is due, for the plugin to start."
@@ -7829,6 +8090,264 @@
           }
         },
         "description": "An allow rule an \u0060always\u0060 saved for a person, under the plugin it was given in."
+      },
+      "ScheduleCheckInfo": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "says": {
+            "type": "string",
+            "description": "How a person reads the check: \u0060Sunday Factory has no players\u0060."
+          }
+        },
+        "description": "A schedule\u0027s check: the read tool it calls and what it waits for, in words."
+      },
+      "ScheduleInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The plugin\u0027s id for the conversation it wakes."
+          },
+          "title": {
+            "type": "string",
+            "description": "A short name a person reads: \u0060Morning check\u0060."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What a wake says to the assistant."
+          },
+          "when": {
+            "type": "string",
+            "description": "When it fires, in words, in its time zone: \u0060Every day at 8:00 AM\u0060. A cron is never shown as one."
+          },
+          "kind": {
+            "type": "string",
+            "description": "\u0060once\u0060, \u0060every\u0060 or \u0060cron\u0060."
+          },
+          "zone": {
+            "type": "string",
+            "description": "The IANA time zone its times are read in."
+          },
+          "nextAt": {
+            "type": "string",
+            "description": "When it next fires; absent once it is over or removed.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "if": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleCheckInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "until": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleCheckInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "removedAt": {
+            "type": "string",
+            "description": "When it was removed; absent while it stands.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "removedBy": {
+            "type": "string",
+            "description": "\u0060person\u0060 or \u0060assistant\u0060; absent while it stands.",
+            "nullable": true
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleRunInfo"
+            },
+            "description": "What came of its latest due times, oldest first; at most twenty."
+          }
+        },
+        "description": "A schedule of a conversation, as a surface shows it."
+      },
+      "ScheduleList": {
+        "type": "object",
+        "properties": {
+          "schedules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleInfo"
+            }
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/schedules\u0060 and \u0060GET /people/{subject}/conversations/{id}/schedules\u0060."
+      },
+      "ScheduleRunInfo": {
+        "type": "object",
+        "properties": {
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "\u0060woke\u0060, \u0060skipped\u0060 (its \u0060if\u0060 did not match), \u0060ended\u0060 (its \u0060until\u0060 matched), \u0060missed\u0060 (it fired late, when the harness could) or \u0060failed\u0060."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What a person reads of it: the check\u0027s result, why it failed, when it ran.",
+            "nullable": true
+          }
+        },
+        "description": "What came of one due time of a schedule."
+      },
+      "SchedulesUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "schedules.updated"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "schedules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "conversationId": {
+                  "type": "string",
+                  "description": "The plugin\u0027s id for the conversation it wakes."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "A short name a person reads: \u0060Morning check\u0060."
+                },
+                "prompt": {
+                  "type": "string",
+                  "description": "What a wake says to the assistant."
+                },
+                "when": {
+                  "type": "string",
+                  "description": "When it fires, in words, in its time zone: \u0060Every day at 8:00 AM\u0060. A cron is never shown as one."
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "\u0060once\u0060, \u0060every\u0060 or \u0060cron\u0060."
+                },
+                "zone": {
+                  "type": "string",
+                  "description": "The IANA time zone its times are read in."
+                },
+                "nextAt": {
+                  "type": "string",
+                  "description": "When it next fires; absent once it is over or removed.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "if": {
+                  "type": "object",
+                  "properties": {
+                    "tool": {
+                      "type": "string"
+                    },
+                    "says": {
+                      "type": "string",
+                      "description": "How a person reads the check: \u0060Sunday Factory has no players\u0060."
+                    }
+                  },
+                  "description": "A schedule\u0027s check: the read tool it calls and what it waits for, in words."
+                },
+                "until": {
+                  "type": "object",
+                  "properties": {
+                    "tool": {
+                      "type": "string"
+                    },
+                    "says": {
+                      "type": "string",
+                      "description": "How a person reads the check: \u0060Sunday Factory has no players\u0060."
+                    }
+                  },
+                  "description": "A schedule\u0027s check: the read tool it calls and what it waits for, in words."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "removedAt": {
+                  "type": "string",
+                  "description": "When it was removed; absent while it stands.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "removedBy": {
+                  "type": "string",
+                  "description": "\u0060person\u0060 or \u0060assistant\u0060; absent while it stands.",
+                  "nullable": true
+                },
+                "runs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "due": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "outcome": {
+                        "type": "string",
+                        "description": "\u0060woke\u0060, \u0060skipped\u0060 (its \u0060if\u0060 did not match), \u0060ended\u0060 (its \u0060until\u0060 matched), \u0060missed\u0060 (it fired late, when the harness could) or \u0060failed\u0060."
+                      },
+                      "detail": {
+                        "type": "string",
+                        "description": "What a person reads of it: the check\u0027s result, why it failed, when it ran.",
+                        "nullable": true
+                      }
+                    },
+                    "description": "What came of one due time of a schedule."
+                  },
+                  "description": "What came of its latest due times, oldest first; at most twenty."
+                }
+              },
+              "description": "A schedule of a conversation, as a surface shows it."
+            },
+            "description": "The conversation\u0027s schedules as they now stand, removed ones included."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060schedules.updated\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s schedules changed or one fired."
       },
       "SpeechCapabilities": {
         "type": "object",
@@ -8726,6 +9245,24 @@
             "description": "True on a turn nobody started (a schedule\u0027s wake, an event), which runs unattended until it ends: its asks are evaluated against the profile\u0027s unattended set too. Absent on a turn a person started.",
             "nullable": true
           },
+          "source": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "One of InputSources."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of what sent it in its conversation: the schedule\u0027s."
+              },
+              "title": {
+                "type": "string",
+                "description": "Its name as a person reads it: the schedule\u0027s title."
+              }
+            },
+            "description": "Where an input came from when a person did not send it."
+          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -9037,6 +9574,29 @@
             "description": "The turn directly ahead of this one in the conversation, when another is running or waiting; absent when this one runs at once. This turn begins when that one ends.",
             "nullable": true
           },
+          "unattended": {
+            "type": "boolean",
+            "description": "True on a turn nobody started, which runs unattended; absent on one a person started.",
+            "nullable": true
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "One of InputSources."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of what sent it in its conversation: the schedule\u0027s."
+              },
+              "title": {
+                "type": "string",
+                "description": "Its name as a person reads it: the schedule\u0027s title."
+              }
+            },
+            "description": "Where an input came from when a person did not send it."
+          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -9173,6 +9733,42 @@
         },
         "description": "\u0060verify.called\u0060 \u2014 the model stopped on a turn that changed something, and the plugin, whose profile bool? PluginProfile.Verifies, is asked whether the work needs verifying first: Hermes Agent\u0027s \u0060pre_verify\u0060 hook. The plugin answers on the call\u0027s route with text, the note the model is sent back to the work with, or with no text to let the turn end. An answer that fails, or none within the default tool timeout, lets the turn end."
       },
+      "WorkCheck": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "A call of one of the profile\u0027s read tools a plugin makes before it starts a wake\u0027s turn."
+      },
+      "WorkCheckAnswer": {
+        "type": "object",
+        "properties": {
+          "wake": {
+            "type": "boolean",
+            "description": "Whether the plugin starts the input\u0027s turn; when false the inbox no longer holds it."
+          }
+        },
+        "description": "The answer to \u0060POST /work/{inputId}/check\u0060."
+      },
+      "WorkCheckPost": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What the tool returned."
+          },
+          "isError": {
+            "type": "boolean",
+            "description": "Whether the call failed; a check that failed wakes nobody and says why."
+          }
+        },
+        "description": "The body of \u0060POST /work/{inputId}/check\u0060: what the check\u0027s call answered."
+      },
       "WorkTurn": {
         "type": "object",
         "properties": {
@@ -9261,6 +9857,9 @@
     },
     {
       "name": "permissions"
+    },
+    {
+      "name": "schedules"
     }
   ]
 }

@@ -50,6 +50,19 @@ internal static class PermissionEndpoints
             .Produces<ConversationRuleList>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
+        routes.MapGet("/people/{subject}/schedules", SchedulesAsync)
+            .WithName("schedules").WithTags("schedules").PersonReachable()
+            .Produces<ScheduleList>();
+
+        routes.MapGet("/people/{subject}/conversations/{conversationId}/schedules", ConversationSchedulesAsync)
+            .WithName("conversationSchedules").WithTags("schedules").PersonReachable()
+            .Produces<ScheduleList>();
+
+        routes.MapDelete("/people/{subject}/conversations/{conversationId}/schedules/{scheduleId}", RemoveScheduleAsync)
+            .WithName("removeSchedule").WithTags("schedules").PersonReachable()
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapDelete("/people/{subject}/permissions/{id}", RemoveAsync)
             .WithName("removeApproval").WithTags(Tag).PersonReachable()
             .Produces(StatusCodes.Status204NoContent)
@@ -107,6 +120,22 @@ internal static class PermissionEndpoints
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(set.Value!, AgentContractsJsonContext.Default.ConversationRuleList);
     }
+
+    private static async Task<IResult> SchedulesAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.SchedulesAsync(PluginAuthentication.PluginOf(http), subject, http.RequestAborted),
+            AgentContractsJsonContext.Default.ScheduleList);
+
+    private static async Task<IResult> ConversationSchedulesAsync(
+        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.ConversationSchedulesAsync(PluginAuthentication.PluginOf(http), subject, conversationId, http.RequestAborted),
+            AgentContractsJsonContext.Default.ScheduleList);
+
+    private static async Task<IResult> RemoveScheduleAsync(
+        string subject, string conversationId, string scheduleId, HttpContext http, [FromServices] LocalHarness harness) =>
+        HarnessEndpoints.NoContentOr(await harness.RemoveScheduleAsync(
+            PluginAuthentication.PluginOf(http), subject, conversationId, scheduleId, http.RequestAborted));
 
     private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted));

@@ -452,6 +452,32 @@ internal sealed class PluginTurns
         }
     }
 
+    /// <summary>
+    /// Runs a wake's check: the named tool, a read tool of the profile, as <paramref name="person"/>, outside any turn. A
+    /// check that asks is refused, since nobody answers it. Answers the result's text and whether the call failed.
+    /// </summary>
+    internal async Task<(string Text, bool Failed)> CheckAsync(
+        PluginPerson person, string conversationId, WorkCheck check, CancellationToken cancellationToken)
+    {
+        if (!_tools.TryGetValue(check.Tool, out var tool)
+            || _registration.Profile.Tools.FirstOrDefault(t => t.Name == check.Tool) is not { Class: ToolClasses.Read })
+            return ($"{check.Tool} is not a read tool of this assistant.", true);
+        try
+        {
+            person = await _credentials.CurrentAsync(person, cancellationToken);
+            var context = new PluginToolContext(
+                person, conversationId, "", "check_" + Guid.NewGuid().ToString("N"), check.Tool,
+                (_, _) => Task.CompletedTask, _confirmations, cancellationToken, _logger, _cards,
+                (_, _) => Task.FromResult(new PermissionAnswer(false, PermissionActions.Deny, person)), attended: false);
+            var result = await tool.ExecuteAsync(check.Arguments, context);
+            return (result.Text, result.IsError);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ($"The check could not run: {ex.Message}", true);
+        }
+    }
+
     private async Task RunToolAsync(ActiveTurn turn, ToolCalledFrame call)
     {
         if (!TryBegin(turn.TurnId, call.CallId))

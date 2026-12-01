@@ -26,7 +26,7 @@ namespace TheKrystalShip.Llm.Conversation;
 /// requested before the call.
 /// </para>
 /// </summary>
-public sealed class SqliteConversationStore : IConversationStore, IAttachmentStore
+public sealed partial class SqliteConversationStore : IConversationStore, IAttachmentStore
 {
     private const string KindTurn = "turn";
     private const string KindCheckpoint = "checkpoint";
@@ -49,6 +49,11 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // A change to one of the conversation's own rules: a permission its turns may run without asking, allowed or
     // taken back, resolved latest-wins per permission. Bookkeeping about the conversation, as a preference is.
     private const string KindRule = "rule";
+    // A schedule of the conversation, made, removed, and what came of each of its due times: entries that never change,
+    // so a schedule travels with its conversation. Bookkeeping about the conversation, as a rule is.
+    private const string KindSchedule = "schedule";
+    private const string KindScheduleRemoved = "schedule-removed";
+    private const string KindScheduleRun = "schedule-run";
     // A conversation brought into being before it holds a turn, so "start a fresh conversation" is
     // something the leaf DID rather than an id a client is holding on to. Content, not bookkeeping: it
     // is what makes an empty conversation exist and list.
@@ -143,6 +148,9 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
             CREATE INDEX IF NOT EXISTS ix_conversation_turn_key
                 ON conversation_entries (plugin, conversation_id, json_extract(payload, '$.turnKey'))
                 WHERE kind IN ('started', 'step', 'result', 'turn');
+            -- The schedule entries, found across every conversation by the scheduler.
+            CREATE INDEX IF NOT EXISTS ix_conversation_schedules
+                ON conversation_entries (kind, id) WHERE kind IN ('schedule', 'schedule-removed', 'schedule-run');
             CREATE TABLE IF NOT EXISTS attachments (
                 plugin          TEXT    NOT NULL,
                 id              TEXT    NOT NULL,
@@ -388,7 +396,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved', 'rule')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -1749,7 +1757,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                     settled[resolved.Handle] = new ConfirmationResolution(resolved.Status, resolved.Result, createdAt);
                 continue;
             }
-            if (kind == KindPreference || kind == KindCreated || kind == KindRule)
+            if (kind is KindPreference or KindCreated or KindRule or KindSchedule or KindScheduleRemoved or KindScheduleRun)
             {
                 // Neither is a thing that was said. They carry their own payload shapes, so they must
                 // not reach the turn deserializer in the else-branch below, which would read one as a

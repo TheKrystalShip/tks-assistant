@@ -175,6 +175,9 @@ public sealed record AgentTurn
     /// <summary>Whether nobody started the turn: a schedule's wake, an event. Recorded with it.</summary>
     public bool Unattended { get; init; }
 
+    /// <summary>What started the turn when it was not the person; recorded with it.</summary>
+    public TurnSource? Source { get; init; }
+
     /// <summary>
     /// The message id the turn is recorded under (<see cref="ConversationTurnRecord.MessageId"/>): the id of the request
     /// that started the turn, or, for a resume, of the request that started the turn it resumes. Null when the host has none.

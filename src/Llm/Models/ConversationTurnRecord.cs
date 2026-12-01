@@ -188,7 +188,16 @@ public sealed record ConversationTurnRecord
 
     /// <summary>True on a turn nobody started, which ran unattended; null on a turn a person started.</summary>
     public bool? Unattended { get; init; }
+
+    /// <summary>What started the turn when it was not the person (<see cref="TurnSource"/>); null on a person's message.</summary>
+    public TurnSource? Source { get; init; }
 }
+
+/// <summary>What started a turn that no person's message started.</summary>
+/// <param name="Kind"><c>schedule</c>.</param>
+/// <param name="Id">The schedule's id in the conversation.</param>
+/// <param name="Title">The schedule's title.</param>
+public sealed record TurnSource(string Kind, string Id, string Title);
 
 /// <summary>
 /// A stop gate that sent the reply back and kept the turn going: <see cref="Gate"/> is one of <see cref="TurnGates"/>,

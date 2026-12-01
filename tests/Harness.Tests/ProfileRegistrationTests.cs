@@ -67,7 +67,7 @@ public class ProfileRegistrationTests
         var warm = fx.Scheduler.Warmups.Should().ContainSingle().Subject;
         warm.Family.Should().Be($"kgsm:{hash}");
         warm.SystemPrompt.Should().Contain("<plugin name=\"kgsm\">").And.Contain("You manage game servers.");
-        warm.Tools!.Select(t => t.Name).Should().Equal("remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "get_status");
+        warm.Tools!.Select(t => t.Name).Should().Equal("remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "get_status");
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public class ProfileRegistrationTests
 
         var warm = fx.Scheduler.Warmups.Single();
         warm.Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "use_skill", "get_status");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "use_skill", "get_status");
         warm.SystemPrompt.Should().Contain("<available_skills>").And.Contain("backup-guide");
     }
 }

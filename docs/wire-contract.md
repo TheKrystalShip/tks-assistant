@@ -618,6 +618,15 @@ the conversation, with an empty title. `POST` the same route with `{ permission,
 of that conversation alone, or takes it back, and answers the list; another permission is `400`. An ask a rule now
 allows goes on. A recorded call the conversation's rules allowed carries `permission.reply` `here`.
 
+`GET /schedules` answers `{ schedules }`, every standing schedule of the person's conversations, soonest first;
+`GET /conversations/{id}/schedules` a conversation's, removed ones included; `DELETE /conversations/{id}/schedules/{scheduleId}`
+removes one (`204`; `404` for none standing). A schedule is `{ id, conversationId, title, prompt, when, kind, zone,
+nextAt?, if?, until?, createdAt, removedAt?, removedBy?, runs }`: `when` is when it fires, in words; `if` and `until`
+are `{ tool, says }`; each of `runs` is `{ due, at, outcome, detail? }`, `outcome` one of `woke`, `skipped`, `ended`,
+`missed` and `failed`. A schedule's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn
+carry `unattended: true` and `source: { kind: "schedule", id, title }`, and an inbox row it waits as carries the same
+`source`. The assistant's `schedule_create` and `schedule_remove` results carry the schedule as their `card`.
+
 ### 7.2 A change: `POST /confirm`
 
 A change is an action with a clean undo that disturbs nobody, done at once (a server started, a list item
@@ -780,6 +789,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
 | `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
+| `schedules.updated` | `{ conversationId, schedules }` | a conversation's schedules as they now stand, after a change or a fire |
 | `permission.asked` | `{ request, conversationId, turnId }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream. A surface not on the turn answers it by `turnId` and `request.requestId` |
 | `permission.replied` | `{ requestId, callId, reply, message?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
 | `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change as on a turn's `tool.confirmation`, without its payload |

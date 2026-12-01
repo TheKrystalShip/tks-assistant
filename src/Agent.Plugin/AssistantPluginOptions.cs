@@ -76,6 +76,12 @@ public sealed class AssistantPluginOptions
     public TimeSpan RegistrationWatchInterval { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
+    /// How often the plugin asks the harness for its work besides when it registers and when a turn of its own ends: a
+    /// schedule's wake waits in a conversation nothing runs on until the plugin asks.
+    /// </summary>
+    public TimeSpan WorkPollInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// How long a finished turn stays known to the plugin, so its person can still reattach to it and
     /// read its frames. The harness keeps a turn's log for as long as its own <c>Harness:LogRetention</c>.
     /// </summary>

@@ -92,6 +92,7 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `POST /turns/{turnId}/tools/{callId}/progress` | report progress on a running call; `204` |
 | `GET /turns/{turnId}/pending` | the calls a turn waits on |
 | `GET /work` | what the plugin is to pick up: its running turns, its unfinished conversations and its queued messages that are due (§7) |
+| `POST /work/{inputId}/check` | what a schedule's wake's check answered; answers whether its turn starts (§7.1) |
 | `POST /complete` | a completion with no tools |
 | `GET /people/{subject}/conversations` | a person's conversations under the plugin (§9) |
 | `POST /people/{subject}/conversations` | start a conversation |
@@ -112,6 +113,9 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` | the person's answer to an ask (§6.2); `204` |
 | `GET /people/{subject}/permissions` | the profile's rules and the person's saved approvals (§6.2) |
 | `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
+| `GET /people/{subject}/schedules` | the standing schedules of the person's conversations (§5.8) |
+| `GET /people/{subject}/conversations/{id}/schedules` | a conversation's schedules (§5.8) |
+| `DELETE /people/{subject}/conversations/{id}/schedules/{scheduleId}` | remove a schedule; `204` (§5.8) |
 | `GET /people/{subject}/conversations/{id}/rules` | the rules a conversation offers and which it allows (§6.2) |
 | `POST /people/{subject}/conversations/{id}/rules` | allow one of a conversation's rules, or take it back (§6.2) |
 | `GET /review/people` | who has talked to the plugin's assistant (§9.3) |
@@ -728,7 +732,8 @@ the person reads it before their next words change it, and the person sends it n
   the turn carries its message id. One turn per queued message, in the order they came, and steers that arrive
   meanwhile reach that turn.
 - **The inbox is listed, changed and cancelled** by the person's routes (§2.1): `GET .../inbox` answers
-  `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt }] }`, oldest first; `PATCH .../inbox/{inputId}`
+  `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the schedule
+  that put a wake there, §5.8), oldest first; `PATCH .../inbox/{inputId}`
   with `{ delivery }` switches a message (a message with attachments or answers stays queued, and a steer for a turn
   that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
   Every change is told on the person's event stream as `inbox.updated`, which carries the whole inbox (§9.1).
@@ -804,6 +809,43 @@ the client-registered profiles of the plugin's people carry `interrupt` and the 
 
 `GET /turns/{turnId}/pending` answers `{ "calls": [ { callId, tool, arguments, secondsRemaining } ] }`:
 the calls the turn is waiting on, so a plugin that restarted mid-turn can answer them.
+
+### 5.8 Schedules
+
+After OpenCode's schedule tools, the harness runs `schedule_create`, `schedule_list` and `schedule_remove` for every
+profile, acting on the turn's own conversation alone. A schedule wakes that conversation with its `prompt`, unattended
+(§6.2): the plugin starts the wake's turn as the person, and its asks reach them by notification when nobody follows.
+
+- **When it fires** is one of: `in` (once, after a delay: `30m`, `2h`, `1d`), `at` (once, a local time
+  `2026-12-02T08:00` or the next time of day `08:00`), `every` (an interval of 5 minutes or more, first at `at` when
+  given) or `cron` (five fields, at least 5 minutes apart). Times of day and crons are read in the time zone the
+  making turn ran in, the person's (`TurnRequest.timeZone`, their `time-zone` field, or the host's).
+- **A check** is `if` (wake only when it matches) or `until` (end the schedule, without waking, once it matches), at most
+  one: `{ tool, arguments, matches, says }`, a call of one of the profile's read tools, a case-insensitive regular
+  expression matched against its result, and what a match means in the person's words. The harness evaluates it
+  without the model, from the result the plugin posts (§7.1); a check that fails wakes nobody.
+- **A schedule is an entry of its conversation** (`schedule`, `schedule-removed`, `schedule-run`), never changed, so
+  it syncs and moves with the conversation; only the conversation's home fires it. A conversation holds 20 standing
+  schedules at most. A profile a client registered (`toolTimeout: interrupt`) runs only while the client is there, so
+  `schedule_create` there is refused with the reason, which the model reads.
+- **A fire** puts a wake in the conversation's inbox, queued (§5.7), whether or not a turn runs there, with
+  `source: { kind: "schedule", id, title }`; its message id names the schedule and the due time. A wake runs after the
+  answer it was due during, as a person's queued message does. A schedule whose plugin has no profile here fires once
+  the plugin registers; one whose times passed while nothing could fire it fires once, `missed`, and the times it
+  missed collapse into that wake. A schedule whose last wake still waits records the new time `skipped`.
+- **What came of each time** is a run: `{ due, at, outcome, detail? }`, `outcome` one of `woke`, `skipped` (its `if`
+  did not match; `detail` is the result's first line), `ended` (its `until` matched; `detail` is its `says`), `missed`
+  or `failed`. A `once` is over once it fired.
+- **The wake's turn** carries `unattended: true` and `source` on `turn.admitted`, `turn.started` and its history; its
+  prompt is the schedule's.
+- **The person's routes**: `GET /people/{subject}/schedules` answers `{ schedules }`, every standing schedule of their
+  conversations under the plugin, soonest first; `GET /people/{subject}/conversations/{id}/schedules` a conversation's,
+  removed ones included, in the order they were made; `DELETE .../schedules/{scheduleId}` removes one (`204`, `404`
+  for none standing). A schedule is `{ id, conversationId, title, prompt, when, kind, zone, nextAt?, if?, until?,
+  createdAt, removedAt?, removedBy?, runs }`: `when` says when it fires in words, a cron included; `if` and `until` are
+  `{ tool, says }`; `runs` are its latest twenty. Every change and every fire is told on the person's event stream as
+  `schedules.updated` (`conversationId`, `schedules`). `schedule_create`'s and `schedule_remove`'s results carry the
+  schedule as their `card`, and `schedule_list`'s `{ schedules }`.
 
 ### 6.1 Changes
 
@@ -1006,11 +1048,17 @@ never shown it, and `GET /turns/{turnId}/pending` does not list it.
 
 - `queued`: each queued message whose turn is due (§5.7), the oldest of each conversation no turn takes input on and
   that holds no unfinished turn to resume first: `{ inputId, subject, displayName, conversationId, messageId,
-  profileHash }`. A plugin opens its turn with `POST /turns` and `inputId`, as its person; one under a client's profile
-  is the client's to open.
+  profileHash, source?, check? }`. A plugin opens its turn with `POST /turns` and `inputId`, as its person; one under a
+  client's profile is the client's to open. A schedule's wake (§5.8) carries `source` and is the plugin's whichever of
+  its profiles stood when it fired; one that carries `check` (`{ tool, arguments }`) is checked first: the plugin calls
+  that read tool as the person, outside any turn and refusing any ask, and posts `{ text, isError }` to
+  `POST /work/{inputId}/check`, which answers `{ wake }`. On `wake: false` the inbox no longer holds the wake;
+  a wake the inbox no longer holds is `409 input-unknown`.
 
 A plugin reads it when the harness takes a registration of its profile (its first, and each after the harness lost the
-profile, which is a harness that restarted) and when a turn of its own profile ends.
+profile, which is a harness that restarted), when a turn of its own profile ends, and every
+`Assistant:WorkPollInterval` (30 seconds by default), since a wake waits in a conversation nothing runs on until it
+asks.
 
 ## 8 · Completion
 
@@ -1065,7 +1113,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 
 | Frame | Fields | Raised when |
 |---|---|---|
-| `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait |
+| `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?`, `unattended?`, `source?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait; `unattended` and `source` mark a schedule's wake (§5.8) |
 | `turn.ended` | `conversationId`, `turnId`, `outcome` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`. It is raised before the turn behind it begins |
 | `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
@@ -1073,6 +1121,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
+| `schedules.updated` | `conversationId`, `schedules` | a conversation's schedules changed or one fired (§5.8) |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
 | `permission.asked` | `conversationId`, `turnId`, `request` | a call of one of the person's turns asks them (§6.2) |

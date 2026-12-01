@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 
@@ -30,6 +31,9 @@ internal sealed record InboxRow
     public required int Attachments { get; init; }
     public required string Request { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>What put the row in the inbox when the person did not: a schedule's wake, whose turn runs unattended.</summary>
+    public Agent.Contracts.InputSource? Source { get; init; }
 }
 
 /// <summary>
@@ -84,11 +88,21 @@ internal sealed class InboxStore
             CREATE INDEX IF NOT EXISTS ix_inbox_conversation ON inbox_entries (plugin, conversation_key, seq);
             """;
         cmd.ExecuteNonQuery();
+
+        // A file made before inputs had sources gains the column.
+        using var columns = connection.CreateCommand();
+        columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('inbox_entries') WHERE name = 'source';";
+        if (Convert.ToInt64(columns.ExecuteScalar()) == 0)
+        {
+            using var add = connection.CreateCommand();
+            add.CommandText = "ALTER TABLE inbox_entries ADD COLUMN source TEXT;";
+            add.ExecuteNonQuery();
+        }
     }
 
     private const string Columns =
         "id, plugin, subject, conversation_key, conversation_id, message_id, delivery, text, display_name, profile_hash, "
-        + "attachments, request, created_at";
+        + "attachments, request, created_at, source";
 
     /// <summary>Holds <paramref name="row"/>, or answers the row its message id already holds.</summary>
     public (InboxRow Row, bool Added) Add(InboxRow row)
@@ -103,7 +117,7 @@ internal sealed class InboxStore
             using var cmd = connection.CreateCommand();
             cmd.CommandText =
                 $"INSERT INTO inbox_entries ({Columns}) VALUES ($id, $plugin, $subject, $key, $cid, $message, $delivery, "
-                + "$text, $name, $hash, $attachments, $request, $at);";
+                + "$text, $name, $hash, $attachments, $request, $at, $source);";
             cmd.Parameters.AddWithValue("$id", row.Id);
             cmd.Parameters.AddWithValue("$plugin", row.Plugin);
             cmd.Parameters.AddWithValue("$subject", row.Subject);
@@ -117,6 +131,9 @@ internal sealed class InboxStore
             cmd.Parameters.AddWithValue("$attachments", row.Attachments);
             cmd.Parameters.AddWithValue("$request", row.Request);
             cmd.Parameters.AddWithValue("$at", row.CreatedAt.ToString("O"));
+            cmd.Parameters.AddWithValue("$source", row.Source is { } source
+                ? JsonSerializer.Serialize(source, Agent.Contracts.AgentContractsJsonContext.Default.InputSource)
+                : DBNull.Value);
             cmd.ExecuteNonQuery();
             return (row, true);
         }
@@ -234,6 +251,9 @@ internal sealed class InboxStore
                 Attachments = reader.GetInt32(10),
                 Request = reader.GetString(11),
                 CreatedAt = DateTimeOffset.Parse(reader.GetString(12), System.Globalization.CultureInfo.InvariantCulture),
+                Source = reader.IsDBNull(13)
+                    ? null
+                    : JsonSerializer.Deserialize(reader.GetString(13), Agent.Contracts.AgentContractsJsonContext.Default.InputSource),
             });
         return rows;
     }

@@ -1,3 +1,4 @@
+using TheKrystalShip.Harness.Schedules;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -43,6 +44,7 @@ public sealed class LocalHarness
     private readonly ProfileWarmer _warmer;
     private readonly SpeechService _speech;
     private readonly TurnManager _turns;
+    private readonly ScheduleBook _schedules;
     private readonly IAttachmentStore _attachments;
     private readonly IConversationStore _conversations;
     private readonly ILlmImageInput _images;
@@ -65,8 +67,9 @@ public sealed class LocalHarness
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, ISyncStore sync, PersonKnowledge person, IOptions<PersonOptions> personLimits,
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ILogger<LocalHarness> logger)
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, ILogger<LocalHarness> logger)
     {
+        _schedules = schedules;
         _personStore = personStore;
         _sync = sync;
         _person = person;
@@ -165,14 +168,15 @@ public sealed class LocalHarness
             };
         }
 
-        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken);
+        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source);
         if (queued is not null && started.Value is { Held: null })
             _turns.Delivered(plugin, queued);
         return started;
     }
 
     private async Task<Answer<Admittance>> StartAsync(
-        string plugin, TurnRequest request, RegisteredProfile profile, bool fromPerson, CancellationToken cancellationToken)
+        string plugin, TurnRequest request, RegisteredProfile profile, bool fromPerson, CancellationToken cancellationToken,
+        InputSource? source = null)
     {
 
         // A conversation runs on one harness. This one starts no turn, and resumes or continues none, on a conversation whose
@@ -228,7 +232,7 @@ public sealed class LocalHarness
         if (attached.Refusal is { } refusal)
             return Answer<Admittance>.Refused(refusal);
 
-        var admission = _turns.Admit(plugin, request, profile, attached.Value!);
+        var admission = _turns.Admit(plugin, request, profile, attached.Value!, source: source);
         return admission.QueueFull ? Answer<Admittance>.Refused(HarnessErrors.QueueFull) : Answer<Admittance>.Of(new Admittance(admission.Turn!));
     }
 
@@ -278,6 +282,20 @@ public sealed class LocalHarness
             });
         }
 
+        var queued = new List<QueuedWork>();
+        foreach (var r in _turns.Due(plugin, leftUnfinished))
+            queued.Add(new QueuedWork
+            {
+                InputId = r.Id,
+                Subject = r.Subject,
+                DisplayName = r.DisplayName,
+                ConversationId = r.ConversationId,
+                MessageId = r.MessageId,
+                ProfileHash = r.ProfileHash,
+                Source = r.Source,
+                Check = await _schedules.CheckOfAsync(plugin, r, cancellationToken),
+            });
+
         return new PluginWork
         {
             Running =
@@ -293,18 +311,7 @@ public sealed class LocalHarness
             ],
             Unfinished = unfinished,
             // A conversation with an unfinished turn resumes it first; what is queued on it is due after.
-            Queued =
-            [
-                .. _turns.Due(plugin, leftUnfinished).Select(r => new QueuedWork
-                {
-                    InputId = r.Id,
-                    Subject = r.Subject,
-                    DisplayName = r.DisplayName,
-                    ConversationId = r.ConversationId,
-                    MessageId = r.MessageId,
-                    ProfileHash = r.ProfileHash,
-                }),
-            ],
+            Queued = queued,
         };
     }
 
@@ -785,6 +792,33 @@ public sealed class LocalHarness
     /// <summary>Withdraws one of the person's saved approvals.</summary>
     public async Task<HarnessError?> RemoveApprovalAsync(string plugin, string subject, string id, CancellationToken cancellationToken) =>
         await _approvals.RemoveAsync(plugin, subject, id, cancellationToken) ? null : Error(HarnessErrors.NotFound);
+
+    // ---- schedules ----------------------------------------------------------------------------
+
+    /// <summary>A person's conversation's schedules, removed ones included, in the order they were made.</summary>
+    public async Task<ScheduleList> ConversationSchedulesAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        new() { Schedules = await _schedules.OfAsync(plugin, subject, conversationId, cancellationToken) };
+
+    /// <summary>Every schedule of the person's conversations under the plugin that still stands, soonest first.</summary>
+    public async Task<ScheduleList> SchedulesAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        new() { Schedules = await _schedules.StandingAsync(plugin, subject, cancellationToken) };
+
+    /// <summary>The person removes one of a conversation's schedules; <c>404</c> when it holds no standing one of that id.</summary>
+    public async Task<HarnessError?> RemoveScheduleAsync(
+        string plugin, string subject, string conversationId, string scheduleId, CancellationToken cancellationToken) =>
+        await _schedules.RemoveAsync(plugin, subject, conversationId, scheduleId, "person", cancellationToken) is null
+            ? Error(HarnessErrors.NotFound)
+            : null;
+
+    /// <summary>
+    /// Takes what a wake's check answered and says whether the plugin starts its turn; <c>409 input-unknown</c> when the
+    /// inbox no longer holds the wake.
+    /// </summary>
+    public async Task<Answer<WorkCheckAnswer>> CheckWorkAsync(string plugin, string inputId, WorkCheckPost post, CancellationToken cancellationToken) =>
+        await _schedules.CheckedAsync(plugin, inputId, post, cancellationToken) is { } answer
+            ? Answer<WorkCheckAnswer>.Of(answer)
+            : Answer<WorkCheckAnswer>.Refused(HarnessErrors.InputUnknown);
 
     // ---- a conversation's own rules -----------------------------------------------------------
 

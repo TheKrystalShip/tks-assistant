@@ -60,7 +60,23 @@ internal sealed class WorkPickup : IHostedService
         _turns.TurnEnded += Request;
         if (_registration.Hash is not null)
             Request();
+        _ = PollAsync();
         return Task.CompletedTask;
+    }
+
+    // A wake waits in a conversation nothing runs on until the plugin asks for its work.
+    private async Task PollAsync()
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(_options.WorkPollInterval);
+            while (await timer.WaitForNextTickAsync(_stopping.Token))
+                if (_registration.Hash is not null)
+                    Request();
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -115,7 +131,8 @@ internal sealed class WorkPickup : IHostedService
         // profile a client registered is the client's to start.
         foreach (var queued in work.Queued)
         {
-            if (queued.ProfileHash != own)
+            // A schedule's wake is the plugin's own whichever of its profiles stood when it fired.
+            if (queued.ProfileHash != own && queued.Source is null)
                 continue;
             if (await _credentials.HeldAsync(queued.Subject, queued.DisplayName, cancellationToken) is not { } sender)
             {
@@ -127,6 +144,15 @@ internal sealed class WorkPickup : IHostedService
 
             try
             {
+                // A wake's check runs before its turn, without the model; one that says no leaves the wake to the harness.
+                if (queued.Check is { } check)
+                {
+                    var (text, failed) = await _turns.CheckAsync(sender, queued.ConversationId, check, cancellationToken);
+                    var answer = await _harness.CheckWorkAsync(queued.InputId, new WorkCheckPost { Text = text, IsError = failed }, cancellationToken);
+                    if (!answer.Wake)
+                        continue;
+                }
+
                 var context = await _context.BuildAsync(sender, queued.ConversationId, cancellationToken);
                 await _turns.StartAsync(
                     new StartTurn(sender, queued.ConversationId, queued.MessageId, "", VoiceStyle: false, context, InputId: queued.InputId),

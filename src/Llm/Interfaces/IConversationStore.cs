@@ -283,6 +283,24 @@ public interface IConversationStore
     Task<IReadOnlyList<ConversationRuleState>> GetRulesAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
+    /// <summary>Adds a schedule to the conversation (<see cref="ScheduleSpec"/>), as an append.</summary>
+    Task AddScheduleAsync(string plugin, string conversationId, ScheduleSpec schedule, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes one of the conversation's schedules, by <paramref name="by"/> (<c>person</c> or <c>assistant</c>).</summary>
+    Task RemoveScheduleAsync(
+        string plugin, string conversationId, string scheduleId, string by, DateTimeOffset at,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Records what came of one due time of a schedule.</summary>
+    Task RecordScheduleRunAsync(string plugin, string conversationId, ScheduleRun run, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The schedules made in a conversation (<paramref name="conversationId"/>), in every conversation of a plugin, or,
+    /// with neither, in every conversation the store holds, in the order they were made, removed ones included.
+    /// </summary>
+    Task<IReadOnlyList<ScheduleState>> ListSchedulesAsync(
+        string? plugin, string? conversationId, CancellationToken cancellationToken = default);
+
     /// <summary>Records that the conversation allows <paramref name="permission"/>, or no longer does, as an append.</summary>
     Task SetRuleAsync(
         string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,

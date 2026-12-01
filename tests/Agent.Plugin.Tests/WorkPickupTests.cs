@@ -26,6 +26,19 @@ public class WorkPickupTests
             ValueTask.FromResult<PluginPerson?>(null);
     }
 
+    // Holds a session for everyone, as the notes plugin's own principal.
+    private sealed class HoldingEveryone : IPersonCredentials
+    {
+        public void Started(PluginPerson person)
+        {
+        }
+
+        public ValueTask<PluginPerson> CurrentAsync(PluginPerson person, CancellationToken cancellationToken) => ValueTask.FromResult(person);
+
+        public ValueTask<PluginPerson?> HeldAsync(string subject, string displayName, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<PluginPerson?>(new PluginPerson(subject, displayName, new Notes.NotesPrincipal(true)));
+    }
+
     private static WorkPickup PickupOf(PluginFixture fx) =>
         fx.PluginServices.GetServices<IHostedService>().OfType<WorkPickup>().Single();
 
@@ -126,5 +139,44 @@ public class WorkPickupTests
             "the resumed turn ends and nothing is left unfinished");
         var history = await fx.Browser().GetStringAsync("/assistant/conversations/c-resume");
         history.Should().Contain("Picked it up again.").And.NotContain("\"unfinished\"");
+    }
+
+    [Fact]
+    public async Task A_schedules_wake_runs_its_check_as_its_person_and_starts_an_unattended_turn_only_when_it_matches()
+    {
+        await using var fx = await new PluginFixture(services: services =>
+        {
+            services.RemoveAll<IPersonCredentials>();
+            services.AddSingleton<IPersonCredentials, HoldingEveryone>();
+        }).StartAsync();
+        await fx.WaitForRegistrationAsync();
+        fx.Scheduler.Enqueue(
+            Steps.Call(("schedule_create", """{"title":"Milk","prompt":"Remind me about milk","every":"15m","if":{"tool":"list_notes","matches":"milk","says":"milk is on the list"}}""")),
+            Steps.Say("Scheduled."));
+        await using (var made = await fx.Harness.OpenTurnAsync(new TurnRequest
+        {
+            MessageId = "m-schedule", ProfileHash = fx.Registration.Hash!, ConversationId = "c-wake",
+            Person = new TurnPerson { Subject = "u1", DisplayName = "Una" }, Prompt = "every 15 minutes, remind me if milk is listed",
+        }))
+            await foreach (var _ in made.ReadAsync())
+            {
+            }
+        var book = fx.HarnessServices.GetRequiredService<TheKrystalShip.Harness.Schedules.ScheduleBook>();
+        var clock = fx.HarnessServices.GetRequiredService<TimeProvider>();
+
+        await book.FireDueAsync(clock.GetUtcNow().AddMinutes(16), CancellationToken.None);
+        await PickupOf(fx).PickUpAsync(CancellationToken.None);
+        (await fx.Harness.WorkAsync()).Queued.Should().BeEmpty("a check that did not match leaves nothing to start");
+        fx.Scheduler.Requests.Should().HaveCount(2, "the model was not woken");
+
+        fx.Notes.Add("u1", "buy milk");
+        fx.Scheduler.Enqueue(Steps.Say("Milk is still on your list."));
+        await book.FireDueAsync(clock.GetUtcNow().AddMinutes(31), CancellationToken.None);
+        await PickupOf(fx).PickUpAsync(CancellationToken.None);
+
+        await Eventually.Holds(() => fx.Scheduler.Requests.Count == 3, "the wake's turn asks the model");
+        await Eventually.Holds(async () => (await fx.Harness.WorkAsync()).Running.Count == 0, "the wake's turn ends");
+        var history = await fx.Browser().GetStringAsync("/assistant/conversations/c-wake");
+        history.Should().Contain("Milk is still on your list.").And.Contain("\"unattended\":true");
     }
 }

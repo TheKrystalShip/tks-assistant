@@ -55,6 +55,14 @@ public sealed class HarnessClient(HttpClient http, IOptions<AssistantPluginOptio
         return await ReadAsync(response, Contracts.PluginWork, cancellationToken);
     }
 
+    /// <summary>Posts what a wake's check answered; answers whether its turn is to start.</summary>
+    public async Task<WorkCheckAnswer> CheckWorkAsync(string inputId, WorkCheckPost post, CancellationToken cancellationToken = default)
+    {
+        using var request = Request(HttpMethod.Post, HarnessRoutes.WorkCheck(inputId), JsonContent.Create(post, Contracts.WorkCheckPost));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        return await ReadAsync(response, Contracts.WorkCheckAnswer, cancellationToken);
+    }
+
     /// <summary>Reattaches to a turn's stream for a surface the plugin relays, replaying the frames after <paramref name="after"/>.</summary>
     public async Task<HarnessFrameStream> ReattachAsync(string turnId, long after, CancellationToken cancellationToken = default)
     {

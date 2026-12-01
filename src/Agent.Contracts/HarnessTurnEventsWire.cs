@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace TheKrystalShip.Agent.Contracts;
 
 // A turn seen from a person's other surfaces. The person's event stream carries a turn's start and end, so a
@@ -58,6 +60,12 @@ public sealed record TurnStartedEvent : HarnessFrame
     /// when this one runs at once. This turn begins when that one ends.
     /// </summary>
     public string? QueuedBehind { get; set; }
+
+    /// <summary>True on a turn nobody started, which runs unattended; absent on one a person started.</summary>
+    public bool? Unattended { get; set; }
+
+    /// <summary>What started the turn when it was not the person: a schedule's wake. Absent on a person's message.</summary>
+    public InputSource? Source { get; set; }
 }
 
 /// <summary><c>turn.ended</c> on a person's event stream — a turn of theirs finished, failed or was cancelled.</summary>
@@ -161,6 +169,61 @@ public sealed record QueuedWork
 
     /// <summary>The hash of the profile it was sent under: the plugin's own, or one a client registered through it.</summary>
     public string ProfileHash { get; set; } = "";
+
+    /// <summary>What put it in the inbox when it was not the person: a schedule's wake. Its turn runs unattended.</summary>
+    public InputSource? Source { get; set; }
+
+    /// <summary>
+    /// A check the plugin runs before it starts the turn, without the model: it calls the tool as the person and posts
+    /// the result to <c>POST /work/{inputId}/check</c>, which answers whether the turn is to start. Absent starts it.
+    /// </summary>
+    public WorkCheck? Check { get; set; }
+}
+
+/// <summary>Where an input came from when a person did not send it.</summary>
+public sealed record InputSource
+{
+    /// <summary>One of <see cref="InputSources"/>.</summary>
+    public string Kind { get; set; } = "";
+
+    /// <summary>The id of what sent it in its conversation: the schedule's.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>Its name as a person reads it: the schedule's title.</summary>
+    public string Title { get; set; } = "";
+}
+
+/// <summary>The kinds of <see cref="InputSource"/>.</summary>
+public static class InputSources
+{
+    /// <summary>A schedule of the conversation woke it.</summary>
+    public const string Schedule = "schedule";
+}
+
+/// <summary>A call of one of the profile's read tools a plugin makes before it starts a wake's turn.</summary>
+public sealed record WorkCheck
+{
+    public string Tool { get; set; } = "";
+
+    /// <summary>The tool's arguments, as the model wrote them when it made the schedule.</summary>
+    public JsonElement Arguments { get; set; }
+}
+
+/// <summary>The body of <c>POST /work/{inputId}/check</c>: what the check's call answered.</summary>
+public sealed record WorkCheckPost
+{
+    /// <summary>What the tool returned.</summary>
+    public string Text { get; set; } = "";
+
+    /// <summary>Whether the call failed; a check that failed wakes nobody and says why.</summary>
+    public bool IsError { get; set; }
+}
+
+/// <summary>The answer to <c>POST /work/{inputId}/check</c>.</summary>
+public sealed record WorkCheckAnswer
+{
+    /// <summary>Whether the plugin starts the input's turn; when false the inbox no longer holds it.</summary>
+    public bool Wake { get; set; }
 }
 
 /// <summary>A message a conversation's inbox holds, not yet delivered.</summary>
@@ -180,6 +243,9 @@ public sealed record PendingInput
     public int Attachments { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>What put it in the inbox when it was not the person: a schedule's wake.</summary>
+    public InputSource? Source { get; set; }
 }
 
 /// <summary>

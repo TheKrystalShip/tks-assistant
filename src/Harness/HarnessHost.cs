@@ -61,6 +61,7 @@ public static class HarnessHost
         services.AddSingleton<StatusReader>();
         services.AddHostedService<ImageSweep>();
         services.AddHostedService<BackendWatchWorker>();
+        services.AddHostedService<Harness.Schedules.ScheduleClock>();
 
         configure?.Invoke(builder);
 

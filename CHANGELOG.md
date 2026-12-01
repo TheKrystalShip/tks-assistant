@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 6.2.0, TheKrystalShip.Harness.Native 3.2.0, TheKrystalShip.Llm 10.14.0, TheKrystalShip.Agent.Contracts 3.14.0, TheKrystalShip.Agent.Plugin 1.8.0
+
+- **Schedules.** The harness runs OpenCode's `schedule_create`, `schedule_list` and `schedule_remove` for every profile,
+  on the turn's own conversation: once after a delay (`in`) or at a local time (`at`), every interval of 5 minutes or
+  more, or on a five-field cron, read in the person's time zone, with an `if` or `until` check (a read tool, a pattern
+  matched against its result, and what a match means in words). A schedule is a `schedule` entry of its conversation,
+  removed by a `schedule-removed` entry and run by `schedule-run` entries (`IConversationStore.AddScheduleAsync`,
+  `RemoveScheduleAsync`, `RecordScheduleRunAsync`, `ListSchedulesAsync`), so it syncs and moves with it; only the
+  conversation's home fires it. `ScheduleClock` fires what is due into the conversation's inbox as a wake
+  (`InputSource`, on `PendingInput`, `QueuedWork`, `turn.admitted`, `turn.started` and the history turn) whose turn
+  runs unattended; times missed while nothing could fire collapse into one late wake. `GET /people/{subject}/schedules`,
+  `GET` and `DELETE /people/{subject}/conversations/{id}/schedules[/{scheduleId}]` (`ScheduleList`, `ScheduleInfo`)
+  serve the person, and `schedules.updated` tells their surfaces. A profile a client registered cannot be scheduled.
+- **A wake's check runs in the plugin, without the model.** `QueuedWork.Check` names the read tool and its arguments;
+  the plugin calls it as the person, outside any turn, and posts the result to `POST /work/{inputId}/check`
+  (`WorkCheckPost`, `WorkCheckAnswer`), which says whether the turn starts and records a skip or an end otherwise.
+- **The plugin asks for its work every `WorkPollInterval`** (30 seconds), besides when it registers and when its turns
+  end, since a wake waits in a conversation nothing runs on.
+
 ## TheKrystalShip.Harness 6.1.0, TheKrystalShip.Harness.Native 3.1.0, TheKrystalShip.Llm 10.13.0, TheKrystalShip.Agent.Contracts 3.13.0, TheKrystalShip.Agent.Plugin 1.7.0
 
 - **A conversation has rules of its own.** It offers to allow each permission the profile's defaults ask about under a

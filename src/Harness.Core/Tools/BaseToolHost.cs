@@ -1,3 +1,4 @@
+using TheKrystalShip.Harness.Schedules;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
@@ -38,6 +39,8 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly ILlmImageInput _imageInput;
     private readonly ImageContext _imageContext;
     private readonly bool _mayDraw;
+    private readonly ScheduleBook? _schedules;
+    private readonly ScheduleScope? _scheduleScope;
 
     /// <param name="imageContext">Whose pictures the turn's image tools draw and show, and for which conversation.</param>
     /// <param name="mayDraw">Whether the plugin vouched that this person may draw pictures.</param>
@@ -66,8 +69,12 @@ internal sealed class BaseToolHost : IToolDispatcher
         ILlmImageInput imageInput,
         ImageContext imageContext,
         bool mayDraw,
-        Func<HarnessFrame, long> publish)
+        Func<HarnessFrame, long> publish,
+        ScheduleBook? schedules = null,
+        ScheduleScope? scheduleScope = null)
     {
+        _schedules = schedules;
+        _scheduleScope = scheduleScope;
         _images = images;
         _imageStore = imageStore;
         _imageInput = imageInput;
@@ -89,6 +96,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.FetchUrl
             or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
             or BaseTools.GenerateImage or BaseTools.ViewImage
+        || ScheduleTools.Handles(tool)
         || tool == SkillTools.Tool;
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -125,6 +133,11 @@ internal sealed class BaseToolHost : IToolDispatcher
 
             case BaseTools.ToolDescribe:
                 return _deferred.Describe(call.GetString("name"));
+
+            case ScheduleTools.Create or ScheduleTools.List or ScheduleTools.Remove:
+                return _schedules is null || _scheduleScope is null
+                    ? ToolOutput.Failure("This assistant keeps no schedules.")
+                    : await _schedules.RunAsync(call, _scheduleScope, cancellationToken);
 
             default:
                 return await _skills.ExecuteAsync(call, cancellationToken);

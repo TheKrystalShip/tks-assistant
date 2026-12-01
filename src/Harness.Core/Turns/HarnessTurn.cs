@@ -268,6 +268,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// </summary>
     public bool Attended { get; set; } = true;
 
+    /// <summary>What started the turn when it was not the person: a schedule's wake. Null on a person's message.</summary>
+    public InputSource? Source { get; init; }
+
     // ---- the log ------------------------------------------------------------------------------
 
     /// <summary>

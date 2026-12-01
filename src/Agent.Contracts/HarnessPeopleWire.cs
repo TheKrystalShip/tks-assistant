@@ -215,6 +215,9 @@ public sealed record HistoryTurn
 
     /// <summary>True on a turn nobody started, which ran unattended; absent on a turn a person started.</summary>
     public bool? Unattended { get; set; }
+
+    /// <summary>What started the turn when it was not the person: a schedule's wake; its prompt is the schedule's.</summary>
+    public InputSource? Source { get; set; }
 }
 
 /// <summary>A stop gate that sent a recorded turn's reply back.</summary>

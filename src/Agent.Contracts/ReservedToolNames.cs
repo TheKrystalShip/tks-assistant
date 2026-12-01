@@ -22,6 +22,9 @@ public static class ReservedToolNames
         "view_image",
         "read_result",
         "todowrite",
+        "schedule_create",
+        "schedule_list",
+        "schedule_remove",
         "pre_verify",
         "question",
     ];

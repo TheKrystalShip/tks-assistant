@@ -114,6 +114,20 @@ public static class HarnessRoutes
     public static string ConversationRules(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/rules";
 
+    /// <summary><c>GET</c>: every schedule of the person's conversations under the plugin (<see cref="ScheduleList"/>).</summary>
+    public static string Schedules(string subject) => $"/people/{Uri.EscapeDataString(subject)}/schedules";
+
+    /// <summary><c>GET</c>: a conversation's schedules (<see cref="ScheduleList"/>).</summary>
+    public static string ConversationSchedules(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/schedules";
+
+    /// <summary><c>DELETE</c>: removes one of a conversation's schedules.</summary>
+    public static string ConversationSchedule(string subject, string conversationId, string scheduleId) =>
+        $"{ConversationSchedules(subject, conversationId)}/{Uri.EscapeDataString(scheduleId)}";
+
+    /// <summary><c>POST</c>: what a wake's check answered (<see cref="WorkCheckPost"/>); answers whether its turn starts.</summary>
+    public static string WorkCheck(string inputId) => $"{Work}/{Uri.EscapeDataString(inputId)}/check";
+
     /// <summary><c>POST</c>: branches a conversation; the answer is the new conversation.</summary>
     public static string Branches(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/branches";
@@ -588,6 +602,7 @@ public static class FrameTypes
     public const string ConversationDeleted = "conversation.deleted";
     public const string ConversationSwitches = "conversation.switches";
     public const string ConversationRules = "conversation.rules";
+    public const string SchedulesUpdated = "schedules.updated";
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";
     public const string InboxUpdated = "inbox.updated";
@@ -644,6 +659,9 @@ public sealed record TurnAdmittedFrame : HarnessFrame
     /// evaluated against the profile's unattended set too. Absent on a turn a person started.
     /// </summary>
     public bool? Unattended { get; set; }
+
+    /// <summary>What started the turn when it was not the person: a schedule's wake. Absent on a person's message.</summary>
+    public InputSource? Source { get; set; }
 }
 
 /// <summary>

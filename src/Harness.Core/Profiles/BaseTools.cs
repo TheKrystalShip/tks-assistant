@@ -1,3 +1,4 @@
+using TheKrystalShip.Harness.Schedules;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
@@ -199,6 +200,9 @@ public sealed class BaseToolCatalog
         tools.Add(_askQuestion);
         tools.Add(ReadResultTool.Definition);
         tools.Add(TodoWriteTool.Definition);
+        tools.Add(ScheduleTools.CreateDefinition);
+        tools.Add(ScheduleTools.ListDefinition);
+        tools.Add(ScheduleTools.RemoveDefinition);
 
         if (_generateImage is not null && _viewImage is not null)
         {
