@@ -1,0 +1,157 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Assistant.Front.Harness;
+using TheKrystalShip.Assistant.Front.Identity;
+using TheKrystalShip.Assistant.Front.Presence;
+using TheKrystalShip.Assistant.Front.Push;
+using TheKrystalShip.Assistant.Front.Relay;
+using TheKrystalShip.Notifications;
+
+namespace TheKrystalShip.Assistant.Front;
+
+/// <summary>
+/// Builds the assistant's front service: the one service every person's chat talks to. It signs people in from the token they
+/// hold for a product's site, relays the wire contract to each site, and calls the harness.
+/// </summary>
+public static class FrontHost
+{
+    private const string PersonItem = "front.person";
+
+    /// <summary>
+    /// The front, ready to run. <paramref name="configure"/> runs after the front has registered its services, so a test
+    /// replaces a link by registering its own.
+    /// </summary>
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder(args);
+
+        builder.Logging.ClearProviders();
+        builder.Logging.AddSystemdConsole();
+
+        if (string.IsNullOrEmpty(builder.Configuration[WebHostDefaults.ServerUrlsKey]))
+            builder.WebHost.UseUrls(builder.Configuration[$"{FrontOptions.Section}:{nameof(FrontOptions.Listen)}"] ?? new FrontOptions().Listen);
+
+        var services = builder.Services;
+        services.Configure<FrontOptions>(builder.Configuration.GetSection(FrontOptions.Section));
+        services.AddOptions<FrontOptions>().Validate(Valid, "Front:Agents names an agent without its audience, application and origin, or two agents with one audience.").ValidateOnStart();
+
+        // A stream stays open for as long as a turn or a person's page does, so the harness's client has no timeout of its own.
+        services.AddSingleton(provider =>
+            new HarnessClient(
+                new HttpClient { BaseAddress = new Uri(provider.GetRequiredService<IOptions<FrontOptions>>().Value.Harness.Address), Timeout = Timeout.InfiniteTimeSpan },
+                provider.GetRequiredService<IOptions<FrontOptions>>()));
+        services.AddSingleton(provider =>
+            new AuthClient(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, provider.GetRequiredService<IOptions<FrontOptions>>()));
+        services.AddSingleton<SignIns>();
+        services.AddSingleton<GrantKeeper>();
+        services.AddSingleton<PresenceBook>();
+        services.AddSingleton<FrontEventHub>();
+        services.AddSingleton<AskBook>();
+        services.AddSingleton<Notices>();
+        services.AddSingleton<ITurnOutcomes, HarnessTurnOutcomes>();
+        services.AddSingleton<Away>();
+        services.AddSingleton<WatchStore>();
+        services.AddSingleton<PersonWatcher>();
+        services.AddHostedService(provider => provider.GetRequiredService<PersonWatcher>());
+        services.AddHostedService<AskPushWorker>();
+        services.AddSingleton<FrontRelay>();
+        services.AddSingleton<INotificationActionHandler, AskActions>();
+        AddNotifications(services);
+
+        configure?.Invoke(builder);
+
+        var app = builder.Build();
+        var options = app.Services.GetRequiredService<IOptions<FrontOptions>>().Value;
+        if (options.Harness.Key.Length == 0)
+            app.Logger.LogError("Front:Harness:Key is not set: the harness will refuse the front and the assistant is unavailable.");
+        if (options.Auth.Address.Length == 0 || options.Auth.ClientSecret.Length == 0)
+            app.Logger.LogError("Front:Auth is not set: nobody can be signed in.");
+
+        app.UseMiddleware<Cors>();
+        MapRoutes(app);
+        return app;
+    }
+
+    private static bool Valid(FrontOptions options) =>
+        options.Agents.Values.All(a => a.Audience.Length > 0 && a.Application.Length > 0 && a.Origin.Length > 0)
+        && options.Agents.Values.Select(a => a.Audience).Distinct(StringComparer.Ordinal).Count() == options.Agents.Count;
+
+    // The shared notification library, configured from the front's options: the history and the push subscriptions live in the
+    // data directory, and the buttons post to the front's own anonymous route.
+    private static void AddNotifications(IServiceCollection services)
+    {
+        services.AddNotifications(o => o.PushTitle = AskNotice.PushTitle);
+        services.AddOptions<NotificationsOptions>().Configure<IOptions<FrontOptions>>((o, front) =>
+        {
+            var value = front.Value;
+            o.StateDirectory = value.Push.Enabled ? value.DataDirectory : "";
+
+            // A front that keeps nothing tells nothing, so it declares no kind and a client offers no notification settings.
+            o.Kinds = string.IsNullOrWhiteSpace(o.StateDirectory) ? [] : [AskNotice.Kind, TurnEndNotice.Kind];
+            o.VapidKeysPath = value.Push.VapidKeysPath;
+            o.PushSubject = value.Push.Subject;
+            o.ActionBaseUrl = string.IsNullOrWhiteSpace(value.PublicBaseUrl) ? null : value.PublicBaseUrl.TrimEnd('/') + "/push/actions";
+        });
+    }
+
+    private static void MapRoutes(WebApplication app)
+    {
+        var relay = app.Services.GetRequiredService<FrontRelay>();
+        relay.Map(app);
+
+        // The library's signed-in routes, behind the front's own sign-in: a convention on a subgroup resolves the caller (and
+        // writes the 401, 403 or 502) before the library's handler runs. The button route is mapped outside it, anonymous: a
+        // service worker wakes with no page and no bearer, and the handle is the whole credential.
+        var signedIn = app.MapGroup("");
+        ((IEndpointConventionBuilder)signedIn).Add(builder =>
+        {
+            if (builder is not RouteEndpointBuilder { RequestDelegate: { } inner } route)
+                return;
+
+            route.RequestDelegate = relay.Authed(async (http, caller) =>
+            {
+                http.Items[PersonItem] = caller.Subject;
+                await inner(http);
+            });
+        });
+        signedIn.MapNotifications(http => http.Items[PersonItem] as string);
+        app.MapNotificationActions("/push/actions");
+
+        app.MapGet("/health", HealthAsync);
+    }
+
+    // Open, and no person's: whether the front is up, and whether the harness holds each agent's definition, which is what
+    // a chat reads to show the assistant as available. `?agent=` asks after one agent.
+    private static async Task HealthAsync(HttpContext http)
+    {
+        var options = http.RequestServices.GetRequiredService<IOptions<FrontOptions>>().Value;
+        var held = new Dictionary<string, string?>(StringComparer.Ordinal);
+        try
+        {
+            var list = await http.RequestServices.GetRequiredService<HarnessClient>().AgentsAsync(http.RequestAborted);
+            foreach (var id in options.Agents.Keys)
+                held[id] = list.Agents.FirstOrDefault(a => a.Id == id)?.ProfileHash;
+        }
+        catch (HarnessException)
+        {
+            foreach (var id in options.Agents.Keys)
+                held[id] = null;
+        }
+
+        var asked = http.Request.Query["agent"].ToString();
+        var registered = asked.Length > 0
+            ? held.TryGetValue(asked, out var one) && one is not null
+            : held.Count > 0 && held.Values.All(h => h is not null);
+        http.Response.ContentType = "application/json";
+        await http.Response.Body.WriteAsync(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new HealthBody("ok", registered, held), FrontJsonContext.Default.HealthBody));
+    }
+}

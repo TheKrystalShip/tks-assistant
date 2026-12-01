@@ -1,36 +1,47 @@
 # The assistant wire contract
 
-**Contract version 4.0.**
+**Contract version 5.0.**
 
-The HTTP contract every TheKrystalShip assistant serves to a browser or bot client. Clients consume it
+The HTTP contract the assistant's front service serves to a browser or bot client. Clients consume it
 on deploy cadences of their own, so the shapes here are the compatibility boundary: additive changes
 are free, anything else is a version bump.
 
-A product serves it as a **plugin** of the assistant harness. `TheKrystalShip.Agent.Plugin` maps the
-routes below (`MapAssistant`, under a prefix the product chooses; the paths here are relative to it),
-resolves the caller with the product's own sign-in, and relays to the harness for that person. The
-harness's routes (`harness-protocol.md`) are the plugin's input, and this document describes the routes
-a client calls. **The frames are the harness's own**: a turn's stream and a person's event stream carry the
-frames `harness-protocol.md` writes in §5, "The stream", and §9.1, under the same names with the same
-fields, so a surface reads the same frames whichever plugin and transport carry them. A product's own
-additions, whether request fields, routes or the shape of a tool's card, are documented by that product
-beside its code and are additive to this contract by the rules of §14.
+The **front** (`tks-assistant-front`, `src/Front`) is the one service every person's chat talks to, at one
+address of its own; the paths here are relative to it. It signs the caller in, opens the one agent the caller's
+site belongs to, and relays to the harness for that person (`harness-protocol.md`). **The frames are the
+harness's own**: a turn's stream and a person's event stream carry the frames `harness-protocol.md` writes in §5,
+"The stream", and §9.1, under the same names with the same fields, so a surface reads the same frames
+whichever transport carries them. A product's own additions to a tool's card are documented by that product
+beside its code and are additive to this contract by the rules of §13.
 
-How a caller authenticates is each product's own. Every route here requires a caller the product
-accepts and answers `401` without one. The harness never sees a caller's credential.
+**How a caller authenticates.** Every route here, except `GET /health` and the anonymous `POST /push/actions/{handle}`
+(§8), takes `Authorization: Bearer <token>`, the access token the person already holds for the product's site, and
+answers `401 unauthorized` without a valid one. The front exchanges it at the identity provider for an `assistant`
+token of the same person (RFC 8693), remembers the answer until it expires, and opens the agent whose audience the
+provider says the site's token carried: **a site's token opens its own agent and no other**, whatever the page sends.
+A caller never names an agent, and an agent header or query it sends is not read. The harness never sees the site's
+token. The first time the front sees a person, and again when the harness reports their grant has ended or gone
+unused, it hands the harness their `assistant` token, which starts the grant the agents act under when the person
+is not there. A person who does not hold the agent's product's `assistant.use` is `403 forbidden`.
 
 A browser client names the person's time zone on every call as `X-Time-Zone`, an IANA id
-(`Europe/Madrid`), absent where the browser names none. The package passes it through untouched; a
-product whose tools read or write times reads it in its sign-in, and a zone it does not know is no zone.
-A product reached across origins admits the header in its CORS policy.
+(`Europe/Madrid`), absent where the browser names none. A zone the front does not know is no zone.
+
+**CORS.** Each product site's origin is configured at the front and is the only origin allowed, with the request
+headers `Authorization`, `Content-Type`, `X-Time-Zone`, `X-Assistant-Origin`, `Last-Event-ID` and `Accept`, on every
+route. A bearer token is the only credential: no cookie is read, and no credentialed request is allowed.
+
+`GET /health` takes no credential and answers `{ status, registered, agents }`: `registered` is true while the
+harness holds the definition of every configured agent (of one, with `?agent=<id>`), and `agents` maps each agent's id
+to the hash of the profile the harness runs it under, absent while it holds none.
 
 This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
-**conversations**, **memory**, the **commands** and the **tool catalog**, what a person does when the assistant
+**conversations**, **memory**, the person's **profile**, the **commands**, what a person does when the assistant
 asks before it acts (**answering an ask**, `/turns/{turnId}/permissions/{requestId}`, and the **saved approvals**,
 `/permissions`) and about a change it made (**keeping or undoing it**, `POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
 the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
 read aloud, a recording heard, a window scanned, a line said (`/speech/*`), and **review**: reading
-conversations across people, for the people a product allows (`/review/*`, §12).
+conversations across people, for the people whose site token allows it (`/review/*`, §12).
 
 ---
 
@@ -57,12 +68,11 @@ Rules that hold for every frame on every stream:
 - **The response commits `200` on the first byte.** A failure after that is an in-band `turn.error` frame,
   never a status code. A failure before it is an ordinary 4xx/5xx with a JSON body (§11).
 - **A line beginning `:` is a keep-alive comment** carrying no data. Standard SSE parsers drop it. The
-  harness's `heartbeat` frame is the same thing and travels as one: the plugin writes it as a comment line.
-- **`seq` is the frame's position in its turn.** It ascends but is not contiguous: the plugin shows a
-  client fewer frames than the turn has (`verify.called`, a `tool.called` of a tool the plugin runs
-  itself, and heartbeats are not shown). A client keeps the `seq` of the last frame it received and
+  harness's `heartbeat` frame is the same thing and travels as one: the front writes it as a comment line.
+- **`seq` is the frame's position in its turn.** It ascends but is not contiguous: the front shows a
+  client fewer frames than the turn has (heartbeats and an in-process host's `tool.called` are not shown). A client keeps the `seq` of the last frame it received and
   reattaches from it (§3).
-- **What a surface is not shown, it never receives.** A change's `payload`, the plugin's own record of how
+- **What a surface is not shown, it never receives.** A change's `payload`, the agent's own record of how
   to reverse it, is removed from `tool.confirmation` and `confirmation.pending`.
 - Frames and bodies are camelCase.
 
@@ -82,7 +92,6 @@ Request body:
 | `style` | how the reply will be delivered: `"voice"` for one about to be read aloud, absent for the full written answer |
 | `speak` | `true` to have the reply read aloud as it is written: the stream carries `audio.delta` frames (§10). Honoured only for a caller reading the stream; a buffered request is never read to |
 | `speechFormat` | `"wav"` (the default; a browser decodes it as it is) or `"pcm"` (24 kHz mono signed 16-bit, for a voice channel). Any other value reads as `"wav"` |
-| `profileHash` | the hash of a profile the caller registered (§13); absent runs the plugin's own profile |
 | `delivery` | `"queue"` (the default) or `"steer"`: how the message reaches a conversation a turn runs on, below. Any other value, or one on a resume or a continuation, is `400` |
 
 **`style` describes the surface, not the person**: one assistant serves both, and a bot sends `"voice"`
@@ -92,14 +101,17 @@ system prompt only; the tools offered and the caller's authority are identical i
 
 **Thinking is not a turn field.** It is a switch the conversation carries, set by the `think` command
 (§6) and read when the turn runs, so two surfaces looking at one conversation cannot disagree about
-what it is set to. The one exception is a turn under a profile the caller registered, which may carry
-`switches.think` for that turn alone (§13).
+what it is set to.
+
+**Whether the person may draw is the front's to say.** The front tells the harness per turn, from the
+`assistant` token's `assistant:images` action, and the model is offered `generate_image` only when it is set.
+A body field naming a profile, context blocks, rules or switches is not read.
 
 A conversation runs **one turn at a time**, and every message reaches it through its inbox
 (`harness-protocol.md` §5.7). A message sent while a turn runs there is held: the answer is one `input.held` frame
 (`inputId`, `delivery`, `conversationId`, `turnId`) and nothing more, or `202` with that object for a buffered caller.
 A **steer** reaches the running turn before its next step, shown on that turn's stream as `input.delivered` at that
-point, and the turn's reply answers it; a **queued** message waits for the turn to end and the plugin then starts a
+point, and the turn's reply answers it; a **queued** message waits for the turn to end and the harness then starts a
 turn of its own for it, as the person, announced by `turn.started` like any other. A message with attachments or
 answers is queued whatever `delivery` says. Past what the inbox holds the answer is `409 queue-full`.
 
@@ -110,12 +122,11 @@ The turn's stream carries the harness's frames as they are, from `turn.admitted`
 surface draws are `turn.admitted`, `text.delta`, `text.reset`, `audio.delta`, `thinking.delta`,
 `context.compacting`, `step.ended`, `tool.started`, `tool.progress`, `tool.success`, `tool.failed`,
 `tool.confirmation`, `permission.asked`, `permission.replied`, `question`, `input.delivered`, `turn.gated`,
-`turn.resumed`, the `image.*` frames and `log.gap`; `tool.called` is
-added only on a turn whose tools run on the client (§13). A surface ignores a frame it does not draw.
+`turn.resumed`, the `image.*` frames and `log.gap`. A surface ignores a frame it does not draw.
 
-A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it. If the plugin loses its
-connection to the assistant mid-turn the stream ends with a `turn.error` whose `code` is `assistant_failed`.
-`seq` is the harness's; a frame the plugin writes itself for that loss takes the next one.
+A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it. If the front loses its
+connection to the harness mid-turn the stream ends with a `turn.error` whose `code` is `assistant_failed`.
+`seq` is the harness's; the frame the front writes itself for that loss takes the next one.
 
 A turn that opens while another is still ending on its conversation shows `turn.admitted` with `queuedBehind` and
 `ahead`, and nothing more until that one ends.
@@ -127,15 +138,14 @@ A client that leaves a stream ends nothing: the turn runs on and can be reattach
 `callId` pairs a call's frames. `tool.started` carries `arguments`, the JSON object the model sent, untouched.
 Every call has one, then a `tool.success` or a `tool.failed`: the assistant's own tools (`remember`, `forget`,
 `fetch_url`, `web_search`, `ask_question`, `read_result`, `todowrite`, `use_skill`, `tool_search`,
-`tool_describe`) and a call turned away before it ran (`refused: true` on its `tool.failed` when the
-product's per-message limits did it) start like any other. A step a running tool reports is a `tool.progress`
+`tool_describe`) and a call turned away before it ran (`refused: true` on its `tool.failed`) start like any other. A step a running tool reports is a `tool.progress`
 with the step's words in `text`, announced when it begins; there is no per-step completion frame, and the
 tool's own `tool.success` or `tool.failed` ends the series.
 
 `title` is the call as a person reads it: the tool's own title pattern filled from `arguments`
 (`Console of DeepCave, run 0`, `Web search "core keeper datapath"`, `Skill troubleshoot`). It is absent
 when the tool declares no title, or when an argument the title needs is missing; a client then names the
-call from `tool`, or from the description it has from `GET /tools` (§6). `class` is the tool's class,
+call from `tool`. `class` is the tool's class,
 `read`, `search`, `fetch`, `write` or `reversible`, which a client counts calls by.
 
 `text` is always present on `tool.success` and `tool.failed`: what the model was given. `tool.failed` means
@@ -166,7 +176,7 @@ data: {"type":"question","seq":4,"callId":"tc_0","questions":[
 
 | Field | Meaning |
 |---|---|
-| `callId` | the `ask_question` call, or the plugin tool's call, that asked; it also has a `tool.success`. The person's answers to a tool's question go to that tool, not through the model |
+| `callId` | the `ask_question` call, or the agent tool's call, that asked; it also has a `tool.success`. The person's answers to a tool's question go to that tool, not through the model |
 | `questions` | one to four, in the order to show them |
 | `question` | the question's text |
 | `header` | a short label (at most 30 characters) for a tab or chip; absent when there is none |
@@ -246,8 +256,8 @@ fetches it and shows the result, rather than pointing an `<img>` at it.
 
 ### 2.3 Pictures
 
-The assistant draws, when the host has an image daemon and the plugin's sign-in lets the person
-draw. A picture belongs to the conversation it was drawn for, as an attachment does, and is the person's
+The assistant draws, when the host has an image daemon and the person's `assistant` token lists
+`assistant:images`. A picture belongs to the conversation it was drawn for, as an attachment does, and is the person's
 to keep or discard.
 
 | Route | Takes → answers |
@@ -267,8 +277,8 @@ maxSteps, minCfg, maxCfg, minSide, maxSide, sideMultiple, maxSeed, maxJobs }`. `
 the host draws no pictures now. A client builds its form from these and sends nothing the limits refuse; the assistant
 checks again, and its check is the rule: a job that breaks a bound is `400 bad-request` whose `error` names each field.
 
-**The person is `403 forbidden` on `GET /images/presets` and `POST /images` when the product does not let them
-draw**, and the client then offers no form. Reading, keeping and discarding the pictures they have is open to every
+**The person is `403 forbidden` on `GET /images/presets` and `POST /images` when their `assistant` token does not list
+`assistant:images`**, and the client then offers no form. Reading, keeping and discarding the pictures they have is open to every
 signed-in person. A host without a daemon answers `503 images-unavailable`, and too many of the person's jobs at once is
 `409 queue-full`.
 
@@ -308,10 +318,9 @@ unrecognised code renders `message`.
 
 ### A reply that was reviewed
 
-The assistant checks its reply before the turn ends: a promise or an offer to look something up instead
-of looking, an offer to act instead of acting, a figure no tool reported, a claim of having acted when
-nothing was done, and, for a product that declares them, a name (a film, a server) that no tool returned.
-A reply that fails is written again, at most twice a turn:
+The harness checks a reply before the turn ends: a promise or an offer to look something up instead
+of looking, an offer to act instead of acting, and a run of four or more digits that appears nowhere in what the
+turn was given. A reply that fails is written again, at most twice a turn:
 
 - the rejected attempt's `text.delta` frames have been sent, followed by a line in italics that says it is
   being checked again (`*(Correction — that reply named something no tool returned. Checking again.)*`),
@@ -319,7 +328,7 @@ A reply that fails is written again, at most twice a turn:
   often after tool frames of its own. `turn.final`'s `text` and the conversation's record hold only the last attempt,
   so a client that does not know `text.reset` still ends on it when it draws `turn.final`'s `text`;
 - when the second attempt has the same fault the reply ends with a bold `**Correction — ...**` paragraph
-  naming what was unsupported (`**Correction — not from any tool result in this turn: Glass Anthem (2024).**
+  naming what was unsupported (`**Correction — not from any tool result in this turn: 2024.**
   Treat those as unverified.`), drawn as ordinary text.
 
 A reply read aloud has already spoken the sentences of the first attempt it completed; the sentence it
@@ -334,8 +343,7 @@ Without `Accept: text/event-stream` the answer is one object once the turn ends:
 ```
 
 A turn that fails is `502` with `{ "error": "<message>", "code": "assistant_failed" }`, and one that was
-cancelled is `409` with code `cancelled`. A buffered caller that goes away leaves its turn running, and the
-reply lands in the conversation as any other.
+cancelled is `409` with code `cancelled`. A buffered caller that goes away cancels its turn.
 
 ---
 
@@ -377,7 +385,7 @@ A person can have the assistant open in several places, and a turn opened in one
   being `running` or `queued`.
 - **Following** is `GET /turns/{turnId}/events?after=<seq>`, the same stream the opening surface reads,
   replayed from `after` (0 for all of it), so the second surface draws the reply frame by frame from
-  wherever it joined. It works for a turn opened before the plugin restarted, too. `DELETE /turns/{turnId}`
+  wherever it joined. It works for a turn opened before the front restarted, too. `DELETE /turns/{turnId}`
   cancels it from any surface. Both are the person's own turns only; another person's answers `404
   turn-unknown`.
 - A message sent to a conversation that is already answering a turn **is held in its inbox**, and every surface
@@ -392,12 +400,11 @@ A person can have the assistant open in several places, and a turn opened in one
 
 ## 4 · Conversations
 
-A conversation belongs to the product and the person. An id in a path reaches only the caller's own; an
+A conversation belongs to the agent and the person. An id in a path reaches only the caller's own; an
 id the caller has no history under reads as an empty one, never as somebody else's.
 
-The routes of §4 to §6 that the harness marks for a person (`harness-protocol.md` §2.1) are relayed as the
-harness serves them, for the signed-in person alone; a route the harness gains and marks is served by every
-product on the next registration. An address that is not one of them is `404 not-found`, whoever asks.
+The routes of §4 to §6 are relayed to the harness for the signed-in person alone. An address that is not a
+route of this contract is `404 not-found`, whoever asks.
 
 | Route | Body → answer |
 |---|---|
@@ -406,12 +413,10 @@ product on the next registration. An address that is not one of them is `404 not
 | `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..] }`, oldest first |
 | `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `DELETE /conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
-| `POST /conversations/{id}/move` | `{}` → `ConversationInfo`. Takes the conversation to the harness that answers (`harness-protocol.md` §9.6). `404 not-found` for a conversation the caller does not have, `409 turn-running` while a turn of it still runs there |
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
-| `POST /conversations/{id}/compact` | `{ profileHash? }` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the plugin's own profile, or under the profile `profileHash` names for a caller that registered one (§13). A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
+| `POST /conversations/{id}/compact` | `{}` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the agent's current profile. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
 
-`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, home, branchedFrom? }`. `home` is the harness the
-conversation runs on (`server`, or a phone's install id). `think` is the
+`ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, home, branchedFrom? }`. `think` is the
 switch the next turn would use, already resolved against the assistant's default, so what a client
 shows is what the next turn will run on. A surface displaying it states what it read, never what it
 last remembered, since any other surface may have moved it since.
@@ -425,10 +430,10 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 
 - `kind` is `turn` or `checkpoint` (a compaction wrote it). `recordId` is the id a `turn.final` frame reports
   as its `turnId`, and what the feedback route names; it is `0` on a checkpoint.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo` or `verify`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
-  A tool carries the field names of the live frames, with the product's `result` as `card`. A tool that
+  A tool carries the field names of the live frames, with the tool's `result` as `card`. A tool that
   made a change carries `confirmation`, the change's `{ handle, kind, verb, subject, target, summary, expiresAt, edits? }`
   and, once it ended, `resolution: { status, result?, at }` (§7). A tool that asked the person carries
   `permission`, `{ request: { requestId, permission, patterns, title, summary?, edits? }, reply, message? }`, so a
@@ -467,9 +472,8 @@ the conversation at the turn before the message and sends it to the branch as an
 ## 5 · Memory: `/memories`
 
 What the assistant has written down about a person, which its model writes and reads with its memory
-tools and the person reads, corrects and deletes here. **Memory is one set per person, shared by every
-product**: a memory a person's other assistants wrote is listed here, tagged with the product that made
-it.
+tools and the person reads, corrects and deletes here. **Memory is one set per person and agent**: an agent reads and writes only the lines its own id wrote, and
+this route lists those. The person's core profile (§5.1) is the one thing the agents share.
 
 | Route | Answers |
 |---|---|
@@ -485,7 +489,7 @@ it.
 - **`summary` is the line every later turn reads**; `body` is detail read on demand. A missing summary,
   and either one over its limit, is a `400` naming the limit.
 - **`source`** is `person` for a memory a person wrote or rewrote by hand and `conversation` for one the
-  assistant drew out of a chat. `plugin` is the product that wrote it.
+  assistant drew out of a chat. `plugin` is the id of the agent that wrote it.
 - **The cap counts memories, not writes.** A new one past `maxPerPerson` is `409 memory-full`;
   rewriting one at the cap is accepted, so somebody full can still correct a memory that is wrong.
 - **The limits describe the assistant**, so an editor reads its counters from here rather than
@@ -498,24 +502,25 @@ it.
 
 ### 5.1 · The person's profile: `/profile`
 
-What the person set about themselves: the fields of their profile this product reads, typed (a name, a home, the
-people close to them), which every turn reads and the assistant never writes. Like memory, it
-is one set per person, shared by every product; each product reads the base fields of the groups it names and
-its own (the harness protocol, §10.1).
+What the person set about themselves: the fields of their profile this agent reads, typed (a name, a home, the
+people close to them), which every turn reads and the assistant never writes. The core fields (what to call
+them, their languages and time zone, how they want answers) are shared by every agent; each agent reads the base
+fields of the groups it names and its own fields, which only it reads (the harness protocol, §10.1). The chat
+shows and sets them in its settings.
 
 | Route | Answers |
 |---|---|
-| `GET /profile` | `{ fields: [{ key, label, type, group, question, options?, deviceOnly? }], facts: [{ key, value?, entries?, writtenAt, plugin }] }` |
+| `GET /profile` | `{ fields: [{ key, label, type, group, question, options?, deviceOnly? }], facts: [{ key, value?, entries?, writtenAt, plugin }] }`, the fields grouped as the harness gives them |
 | `PUT /profile/{key}` | takes `{ value }`, or `{ entries }` for a list field; answers the fact as stored |
 | `DELETE /profile/{key}` | `204`, whether or not it held something |
 
 - **A value is stored in its type's form**, and one in another form is a `400` naming the form: a date
   `yyyy-MM-dd` (or `MM-dd`), a time `HH:mm`, hours `HH:mm-HH:mm`, a choice one of its `options`.
-- **A field the product does not read is `404`.**
+- **A field the agent does not read is `404`.**
 
 ---
 
-## 6 · Commands, tools and skills: `GET /commands`, `POST /commands/{name}`, `GET /tools`, `GET /skills`
+## 6 · Commands: `GET /commands`, `POST /commands/{name}`
 
 The commands a person can type at the assistant. A name that appears in `GET /commands` is a name
 `POST /commands/{name}` will honour.
@@ -556,16 +561,6 @@ different one and names it, because "start a fresh conversation" cannot mean the
 The answer comes back as the whole listing row, including its **name**, so the surface that started it
 shows what every other surface will read.
 
-`GET /tools` answers `{ tools: [{ name, description, class, deferred?, parameters: [{ name, description?, required, type, allowedValues? }] }] }`:
-the product's tool catalog, which is the same for every person. A person who may not run a tool is
-refused when the model calls it, with a `tool.failed` that names what they lack; the catalog itself
-never varies by person.
-
-`GET /skills` answers `{ skills: [{ name, description }] }`: the skills the product's profile registered,
-in its order, each a name of lowercase letters, digits and single hyphens and the one description the
-model reads for it. It is what the assistant knows how to do, in words a person can read; a skill's
-instructions are the model's and are not listed. Like the tool catalog it is the same for every person.
-
 ---
 
 ## 7 · Asks and changes
@@ -575,7 +570,7 @@ An action that changes something reaches the person in one of two ways.
 ### 7.1 An ask: `POST /turns/{turnId}/permissions/{requestId}`
 
 A call that would act asks first, from inside the turn, as OpenCode's tools do (kgsm-docs decisions 0110 and
-0114). The product's rules for the person, their saved approvals and the product's defaults decide whether the
+0114). The agent's rules for the person, their saved approvals and the agent's defaults decide whether the
 call runs without asking, is refused, or asks the person; the turn's stream then carries `permission.asked`
 and the call waits, for as long as the turn lasts, until the person answers. The frame's `request` is:
 
@@ -594,10 +589,10 @@ and the call waits, for as long as the turn lasts, until the person answers. The
 
 `POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`:
 
-- `once` lets the call go on, as the person who answered: the product resolves them from the session this
-  request carries, and the call checks what they may do then.
+- `once` lets the call go on, as the person who answered: the harness acts for them under their grant, and the
+  agent's server checks what they may do then.
 - `always` does the same and saves an allow rule for the ask's `always` patterns, kept for the person under the
-  product until they remove it; another ask of theirs that it now allows goes on too.
+  agent until they remove it; another ask of theirs that it now allows goes on too.
 - `reject` refuses the call, and every other ask the turn waits on. `message` is feedback the assistant reads in
   place of the call's result, and the turn goes on; without one the turn ends after the round.
 
@@ -605,15 +600,15 @@ Only the person whose turn asked may answer: anybody else, an unknown ask and an
 `404 permission-unknown`, and a reply that is not one of the three is `400`. The turn's stream and the person's
 event stream carry `permission.replied` whichever surface answered; on the person's stream it also names the
 conversation and the turn. An ask still waiting when its turn ends
-(it was cancelled, or the assistant restarted) is rejected.
+(it was cancelled, or the harness restarted) is rejected.
 
-`GET /permissions` answers `{ rules, approvals }`: the product's default rules, `[{ permission, pattern, action }]`
+`GET /permissions` answers `{ rules, approvals }`: the agent's default rules, `[{ permission, pattern, action }]`
 with `action` `allow`, `ask` or `deny`, and the person's saved approvals, newest first,
 `[{ id, permission, pattern, title, createdAt }]`. `DELETE /permissions/{id}` removes one (`204`; `404` for one
 the person does not hold).
 
 `GET /conversations/{id}/rules` answers `{ rules }`, the conversation's own rules: each `{ permission, title, allowed,
-changedAt? }`, a permission the product asks about by default under the title a person reads, then `*`, every ask of
+changedAt? }`, a permission the agent asks about by default under the title a person reads, then `*`, every ask of
 the conversation, with an empty title. `POST` the same route with `{ permission, allowed }` allows one, for every turn
 of that conversation alone, or takes it back, and answers the list; another permission is `400`. An ask a rule now
 allows goes on. A recorded call the conversation's rules allowed carries `permission.reply` `here`.
@@ -632,8 +627,8 @@ carry `unattended: true` and `source: { kind: "schedule", id, title }`, and an i
 A change is an action with a clean undo that disturbs nobody, done at once (a server started, a list item
 added). It reaches the person as a `tool.confirmation` frame whose `confirmation` has `kind: "change"`, and they keep it or undo it, and
 undoing it reverses it. **A change never expires.** It waits for the person's decision however long they take,
-across conversations, reloads and restarts of the product: what reverses it is a record the product attached,
-kept with the conversation.
+across conversations, reloads and restarts: what reverses it is a record the agent's tool attached, kept with the
+harness's conversation.
 
 The frame is `{ callId, tool, confirmation }`: `callId` is the call that made it, as in `tool.started`, and `tool`
 that tool's name. It follows that call's `tool.success`. The `confirmation` is:
@@ -642,31 +637,29 @@ that tool's name. It follows that call's `tool.success`. The `confirmation` is:
 |---|---|
 | `kind` | `change` |
 | `handle` | names the change: 32 hex characters, minted from a cryptographic source, single-use. This is what `POST /confirm` takes, and it is the whole capability |
-| `verb` | what the change did, in the product's vocabulary: `start`, `add` |
+| `verb` | what the change did, in the agent's vocabulary: `start`, `add` |
 | `subject` | what it is about |
 | `target` | what the outcome names |
 | `summary` | a sentence saying what was done |
 | `expiresAt` | the latest representable time: a change never lapses, and a client ignores the field |
 | `edits` | the change's edits, when it edited text: `[{ path, before, after, startLine? }]`. `path` names what was edited (for a game server, the file relative to the server's directory), `before` and `after` are the whole text, and `startLine`, when present, is the number of their first line in a longer text cut to its changed region. A client draws the diff, with line numbers, from them |
 
-`POST /confirm` takes `{ handle, decision, conversationId }`: `keep` or `undo`. `conversationId` names the
-conversation whose history holds the change, which the product may have to find it again from (it restarted
-since); for a change a branch inherited it is the conversation that made it, the `conversationId` of the history
-entry that holds the call (§4.1). Any other decision is `400` and consumes nothing. **Only the person it was made
-for can decide**, and the product checks what that person may do at the moment they decide. Everything that can
-refuse is decided before anything runs, so a refusal is a plain 4xx:
+`POST /confirm` takes `{ handle, decision, conversationId }`: `keep` or `undo`. `conversationId` is required and names the
+conversation whose history holds the change; for a change a branch inherited it is the conversation that made it,
+the `conversationId` of the history entry that holds the call (§4.1). Any other decision, or no conversation, is
+`400` and consumes nothing. **Only the person it was made for can decide**: a change is looked up under the
+signed-in person, so another person's handle is one nobody holds. The harness runs an undo over MCP as the person who
+decides, and the agent's server checks what they may do at that moment:
 
 | Status | Code | Meaning |
 |---|---|---|
-| 404 | `confirmation-unknown` | no change waits under that handle, or it is past the window in which a spent handle is still recognised |
-| 403 | `forbidden` | the change is somebody else's. The handle is left standing |
-| 409 | `confirmation-handled` | already decided, by a press that got there first |
+| 404 | `confirmation-unknown` | no undecided change waits under that handle: it is unknown, somebody else's, or already decided |
 
 `keep` answers `200` with `{ handle, decision: "keep", status: "kept", success: true, text }`, as the stream's one
 `result` frame when the caller asks for a stream. `undo` reverses the change **once** and answers its outcome:
 
 ```json
-{ "handle": "…", "decision": "undo", "status": "undone", "success": true, "text": "Stopped Ketchup.", "card": { } }
+{ "handle": "…", "decision": "undo", "status": "undone", "success": true, "text": "Stopped Ketchup." }
 ```
 
 - `text` is the outcome in words, and what the conversation records.
@@ -674,19 +667,17 @@ refuse is decided before anything runs, so a refusal is a plain 4xx:
   change touched was changed since.
 - `success` is whether the undo may be presented as having succeeded: true only when what it was meant to bring
   about was **observed**, or when it reported success and has nothing further to observe.
-- `card` is the product's structured result, when it has one.
 
 **An undo streams when asked to** (`Accept: text/event-stream`), because it can be slow and silent, and buffered
 into one response that silence is what an idle-connection reaper drops.
 
 | Frame | Meaning |
 |---|---|
-| `progress` | `{ label, status }`, a step of the work; `status` is always `active` |
-| `: keepalive` | a comment every 15 seconds |
+| `: keepalive` | a comment every 15 seconds while the undo runs |
 | `result` | terminal: the whole object above |
 
-**An undo runs to its end.** A caller that goes away does not stop it, and its outcome is recorded and sent to
-the person's other surfaces (§9) all the same.
+**An undo runs to its end.** A caller that goes away does not stop it, and the harness records its outcome and
+sends it to the person's other surfaces (§9) all the same.
 
 **The model hears what the person decided.** The next turn's reminder lists, under `<since_your_last_reply>`,
 the changes the person undid since the model's last reply, so it never goes on believing an undone change holds.
@@ -695,32 +686,41 @@ the changes the person undid since the model's last reply, so it never goes on b
 
 ## 8 · Notifications: `/notifications` and `/push/*`
 
-A person's notifications are a history kept a year by the product, shown in the chat's Notifications
-entry, and pushed to their phone. The product keeps them with `TheKrystalShip.Notifications`, and the
+A person's notifications are a history kept a year by the front, shown in the chat's Notifications
+entry, and pushed to their phone. The front keeps them with `TheKrystalShip.Notifications`, and the
 routes it serves (`GET /notifications`, `POST /notifications/read`, `GET /notifications/kinds`,
 `GET`/`PUT /notifications/preferences`, `GET /push/key`, `POST`/`DELETE /push/subscribe`,
 `GET /push/devices`, and the anonymous `POST /push/actions/{handle}`), their shapes, the `Notification`
 object and the push payload are the organisation's one notification contract
-(`kgsm-docs/reference/notifications.md`), mapped at the plugin's root and resolving their caller with
-`IPluginPeople` (`401`, `403`, `502` as everywhere). A product with nowhere to keep them (no
-`DataDirectory`, or push switched off) says so (`enabled: false`, an empty history) and takes no
-subscription.
+(`kgsm-docs/reference/notifications.md`), mapped at the front's root and resolving their caller as every route does
+(`401`, `403`, `502`). The history is one per person across agents; a row's `data` names its `agent`. A front with
+nowhere to keep them (no `Front:DataDirectory`, or push switched off) says so (`enabled: false`, an empty history)
+and takes no subscription.
 
-The push key pair is the file `Assistant:Push:VapidKeysPath` names (`vapid.json` in the product's
-`DataDirectory` when blank); a subscription is bound to it.
+The push key pair is the file `Front:Push:VapidKeysPath` names (`vapid.json` in `Front:DataDirectory` when blank); a
+subscription is bound to it. A subscription is made from a site's page and reaches the front across origins, so the
+site's service worker and page are among the origins CORS allows.
+
+**Presence and who is told.** The front follows each signed-in person's event stream at the harness, one per agent,
+for as long as it has seen them within `Front:WatchRetention`, and so learns of an ask that waits and of a turn that
+ends even when no surface is open. A person is **present** at an agent while any stream the front serves them under
+that agent is open (a turn's stream, a reattached turn, the event stream) and for `Front:Push:PresenceGraceSeconds`
+after the last one closes.
 
 ### The ask kind
 
-The plugin tells one kind, `proposal` ("Actions waiting on you"; switchable, on by default). **Recording
+The first kind is `proposal` ("Actions waiting on you"; switchable, on by default). **Recording
 is strict:** an ask the person was shown and that is still waiting once they have left every surface
 becomes one row, whether or not they have a device; a person who switched the kind off has neither the
 row nor the push. The trigger is presence, not a delay. A person is present while any stream of theirs is
 open (a turn's stream, the event stream) and for a grace period after the last one closes, and every
 stream shows an ask inline. An ask whose person is present is left alone and examined again, so somebody
-who walks away from one is told. It is told once, to the person it is waiting on and nobody else.
+who walks away from one is told. It is told once, to the person it is waiting on and nobody else, once it has waited at least
+`Front:Push:PollSeconds`. Opening the notification opens the conversation at the agent's own path on its product's
+site (`Front:Agents:<id>:ConversationPath`).
 
 The row is keyed `permission:<requestId>`: `text` is the ask's title as a question ("Clear the notebook?"),
-`detail` "Waiting on you" and the ask's summary, and `data` is `{ conversationId }`. **It is one row that
+`detail` "Waiting on you" and the ask's summary, and `data` is `{ agent, conversationId }`. **It is one row that
 changes as the ask settles**, `detail` stating how it ended, and nothing more is pushed:
 
 | Ending | `detail` |
@@ -738,6 +738,14 @@ and `detail` as the body, `tag` `permission:<requestId>`, and `actions` Allow on
 notification never carries the action's contents beyond its title and summary: nothing a product holds
 belongs in a push service or an OS's notification shade.
 
+### The finished kind
+
+The second kind is `finished` ("Work done while you were away"; switchable, on by default). A turn that ends while
+its person is away from the agent, by finishing or failing, becomes one row keyed `turn:<turnId>`: `text` is the
+reply's first line (cut at a word to fit a locked phone), `detail` "Done while you were away", and `data`
+`{ agent, conversationId }`; a turn that failed reads "The assistant stopped before it finished" with the reason. A
+turn the person cancelled, or watched end, tells nothing. A turn is told once.
+
 ### The buttons
 
 `POST /push/actions/{handle}` is the one anonymous route: a service worker wakes on a push with no page,
@@ -745,8 +753,8 @@ no bearer and nothing it could sign with, so each button carries a handle of its
 button, single-use. Taking one button takes both, and an ask answered anywhere else answers a later tap as
 already handled. **Two buttons, not three**: a notification carries at most two actions on the platforms the
 push reaches, so `always` and feedback are answered in the chat, which tapping the notification opens. The
-call goes on as the person whose turn asked, since a button presents no session. A button's address is
-`{Assistant:PublicBaseUrl}/push/actions/{handle}`; a plugin with no `PublicBaseUrl` pushes without buttons.
+answer reaches the harness as the person whose turn asked, since a button presents no token. A button's address is
+`{Front:PublicBaseUrl}/push/actions/{handle}`; a front with no `PublicBaseUrl` pushes without buttons.
 
 It always answers `200`, because the caller is a service worker with no user in front of it; every
 outcome is in the body:
@@ -772,7 +780,7 @@ change: which conversations exist, what they are called, which switches they sta
 on a decision. This stream is how they find out without asking each other.
 
 `Accept: text/event-stream`, the caller's credential, and the stream stays open. It is **person-scoped**:
-it carries the caller's own events and nothing else. Every event has a `seq` and an `id` equal to it,
+it carries the caller's own events with the caller's agent and nothing else. Every event has a `seq` and an `id` equal to it,
 ascending within the person's log. `GET /events?after=<seq>` (or `Last-Event-ID`) replays the events
 after `seq`; a position from a log that no longer holds it, because it is older than the bound or newer
 than anything recorded, opens the stream with `log.gap { firstSeq }` and replays from `firstSeq`, and a
@@ -793,7 +801,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `permission.asked` | `{ request, conversationId, turnId }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream. A surface not on the turn answers it by `turnId` and `request.requestId` |
 | `permission.replied` | `{ requestId, callId, reply, message?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
 | `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change as on a turn's `tool.confirmation`, without its payload |
-| `confirmation.running` | `{ conversationId, handle }` | the person undid it and the undo has started. The one frame here the plugin writes itself, with no `seq`, because only the product knows it |
+| `confirmation.running` | `{ conversationId, handle }` | the person undid it and the undo has started. The one frame here the front writes itself, with no `seq`, because only the front sees the undo start |
 | `confirmation.resolved` | `{ conversationId, handle, resolution }` | it was decided: `resolution` is `{ status, result?, at }` and `status` is `kept`, `undone` or `failed` |
 | `image.queued`, `image.progress`, `image.ready`, `image.failed` | as on a turn's stream | a picture job the person submitted with the form (§2.3) is waiting, drawing, drawn or failed. A job the assistant started in a turn reports on that turn's stream instead |
 | `image.kept` | `{ imageId, conversationId }` | the person kept a picture, here or on another surface |
@@ -808,7 +816,7 @@ be obtained and a second path for it could drift from the first.
 
 ## 10 · Speech: `/speech/*`
 
-Speech is an enhancement. A product whose assistant has no speech daemon behind it answers every route
+Speech is an enhancement. A host whose harness has no speech daemon behind it answers every route
 here as one that neither hears nor speaks, and a client that wants speech asks `GET /speech` first.
 
 | Route | Request | Answer |
@@ -825,14 +833,11 @@ here as one that neither hears nor speaks, and a client that wants speech asks `
   recognisable, which a quiet room is. A pass that did not happen is a refusal: `503 speech-unavailable`
   when there is nothing to hear with, `502 speech-failed` when it was tried and failed. A client that
   flattens the last two tells somebody they said nothing when the truth is that nobody listened.
-- **The recogniser is primed with the names the person's product knows.** The product's fixed
-  vocabulary and the live terms it supplies for this person (a server's name, a film's title) go to the
-  recogniser, which would otherwise spell them as ordinary words. A client cannot supply terms of its
-  own.
+- **The recogniser's vocabulary is the harness's.** A client cannot supply terms of its own.
 - **A scan never waits.** `outcome` is `ok` (the `text` and the `tokens`, each `{ text, startMs, endMs }`,
   are what the window held), `busy` (the recogniser was reading something else: offer the window again
   a moment later) or `unavailable`. All three are `200`.
-- **A line that cannot be said is `503 speech-unavailable`.** The voice is the product's.
+- **A line that cannot be said is `503 speech-unavailable`.**
 - A recording over three minutes, a window over ten seconds, no audio, a length that is not whole samples,
   and a line with no text or an unknown format are `400 bad-request`.
 
@@ -848,23 +853,22 @@ client shows as given, and `code` is what a client acts on.
 |---|---|---|
 | `unauthorized` | 401 | nobody is signed in |
 | `bad-request` | 400 | the body is missing a field or holds an unusable one; `error` names what |
-| `forbidden` | 403 | the caller is known and the product does not let them use the assistant (a token without the action the product asks), or the change is somebody else's (§7.2) |
-| `upstream-unavailable` | 502 | the product's sign-in could not ask the service that vouches for callers (checked before a token is judged bad) |
+| `forbidden` | 403 | the caller is known and may not do this: they do not hold the agent's product's `assistant.use`, the site's token opens no agent, or the route needs an action their token does not list (drawing, review) |
+| `upstream-unavailable` | 502 | the identity provider could not be asked who is calling (checked before a token is judged bad) |
 | `not-found` | 404 | the conversation, turn record or command does not exist for this caller, or the address is not a route of the assistant |
 | `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
 | `confirmation-unknown` | 404 | no change waits under that handle (§7.2) |
 | `permission-unknown` | 404 | nothing of the caller's waits on that answer: an unknown ask, an answered one, or another person's (§7.1) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
-| `conversation-elsewhere` | 409 | the conversation runs on another harness, named in the body's `home`; a turn is refused until the conversation is moved here |
 | `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
 | `attachment-refused` | 400, 413 | a file cannot be attached, or the files of a message are more than it carries (§2.2) |
-| `confirmation-handled` | 409 | the change was already decided (§7.2) |
 | `permission-replied` | 409 | the ask was answered on another surface a moment before (§7.1) |
+| `grant-ended` | 409 | the harness cannot act for the person until they sign in again |
 | `cancelled` | 409 | the buffered form of a turn that was cancelled |
-| `push-unavailable` | 503 | the product keeps no push subscriptions (§8) |
+| `push-unavailable` | 503 | the front keeps no push subscriptions (§8) |
 | `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |
 | `speech-failed` | 502 | the speech engine was asked and could not do it (§10) |
-| `assistant-unavailable` | 503 | the assistant cannot be used now: it is down, unreachable, or has no model to answer with |
+| `assistant-unavailable` | 503 | the assistant cannot be used now: the harness is down or unreachable, the agent's server has served no definition, or there is no model to answer with |
 | `assistant_failed` | 502 | the buffered form of a turn that failed |
 
 A client that meets an unrecognised code shows `error`.
@@ -875,9 +879,10 @@ A client that meets an unrecognised code shows `error`.
 
 Conversation review for the people a product lets read other people's conversations: an administrator
 tuning the assistant, an operator following up on a complaint. Read-only routes, relayed from the
-harness (`harness-protocol.md` §9.3 describes the shapes in full). **The product decides who may call
-them**, with `IPluginReviewAccess` against its own permissions; a product that registers none answers
-`403 forbidden` to everybody, and a caller nobody signed in is `401` as everywhere.
+harness (`harness-protocol.md` §9.3 describes the shapes in full), for the caller's agent. **The caller's site
+token decides**: it must list `<application>:assistant.review` for that agent's product (`galley:assistant.review`
+for the Galley agent), so a reviewer of one product never reads another's conversations. Without it the answer is
+`403 forbidden`, and a caller nobody signed in is `401` as everywhere.
 
 | Route | Answers |
 |---|---|
@@ -894,48 +899,7 @@ rather than drawing a zero.
 
 ---
 
-## 13 · Tools that run on the client
-
-A plugin that fronts an app which runs its own tools (`AssistantPluginOptions.ClientProfiles`) lets that app
-register a profile of its own, and the app runs every tool of that profile itself. Every tool of the plugin's
-own profile runs in the plugin's code, and its surfaces never see a `tool.called`. Without the option the
-routes below answer `404` and a `profileHash` in a turn is `400`.
-
-| Route | Takes → answers |
-|---|---|
-| `PUT /profiles` | a `PluginProfile` (`harness-protocol.md` §3; its `id` is replaced by the plugin's) → `200 { hash, personRoutes }`; a profile the harness refuses is `400 profile-invalid` naming each fault |
-| `POST /turn` with `profileHash` | the turn runs under that profile; a hash the plugin does not hold for the caller, or the harness no longer holds, is `409 profile-unknown`: the caller registers the profile again and retries. A profile the caller registers interrupts its turn when a tool call of it does not answer in time: the turn ends with `turn.error` `code: "interrupted"` and the call recorded as cut off (`harness-protocol.md` §5.6) |
-| `POST /turn` with `context`, `rules`, `switches` | what the turn adds under that profile, below; the same fields on any other turn are `400` naming the field |
-| `POST /turn` with `continue: true` | picks up the conversation's last turn when it was interrupted, or an unfinished turn another harness started, with no prompt of its own (`harness-protocol.md` §5.6); `409 nothing-to-continue` when the last turn is any other, and a prompt, answers or attachments with it are `400` |
-| `POST /conversations/{id}/compact` with `profileHash` | compacts under that profile; a hash the plugin does not hold for the caller is `409 profile-unknown` |
-| `POST /conversations/{id}/move` | takes the caller's conversation to the server's harness, whatever profile it runs under (`harness-protocol.md` §9.6); a later turn under the caller's profile runs there, and `409 conversation-elsewhere` with `home` answers a turn on a conversation that runs on a phone (the body is `{ error, code, home }`) |
-| `DELETE /conversations/{id}` | hides the conversation on the server's harness; `204` |
-| `GET /sync/{store}?after=&limit=` | what the server's harness holds of the caller's `conversations`, `memory`, `profile` or `approvals` after a cursor (`harness-protocol.md` §10.2); a page `{ entries, next, more }`, with `attachments` for the conversations; `400` for a negative cursor |
-| `POST /sync/{store}` | writes the entries of that store the server's harness lacks, under the caller's subject; `{ added, held, rejected, missing, invalid }`. The subject is the verified one, so a caller reads and writes its own stores and no other person's |
-| `POST /turns/{turnId}/tools/{callId}` | a `ToolResultPost` (`harness-protocol.md` §6) → `204`; the call goes on with the result |
-| `POST /turns/{turnId}/tools/{callId}/progress` | `{ text }` → `204`; the turn's stream carries a `tool.progress` |
-| `POST /turns/{turnId}/tools/{callId}/permission` | a `PermissionAskPost` → `200 { requestId, effect }`; `effect` is `allow`, `deny` or `ask`, and for `ask` the person answers on `POST /turns/{turnId}/permissions/{requestId}` (§7.1) and the stream carries `permission.replied` |
-
-A turn under such a profile may carry three more fields, each the harness's own (`harness-protocol.md` §5), and
-only a turn under one: a caller that knows what its person switched off narrows the turn, and never widens it.
-
-| Field | Meaning and limits |
-|---|---|
-| `context` | `[{ name, text }]`: live state for this turn, sent to the model after the plugin's own blocks and never recorded. At most `MaxClientContextBlocks` blocks (8), a name of at most 64 characters, at most `MaxClientContextChars` characters over every name and text (16000); beyond them `400` |
-| `rules` | `[{ permission, pattern, action }]`: permission rules for this turn, after the plugin's own. Only `deny` is taken, at most `MaxClientRules` (100), each field at most 200 characters. A rule whose action is `allow` or `ask` is `400` naming `rules`: the harness lets a deny in any set win, so a client's denial holds whatever the profile's or the person's rules say, while an allow or an ask of a client would loosen or contradict what the profile and the person decide. A denied tool still reaches the client as `tool.called`; the client's permission ask (above) answers `deny` and the model reads the harness's refusal |
-| `switches` | `{ think?, voiceStyle? }`: `think` is whether the model reasons before answering, for this turn; `voiceStyle` is the same as `style: "voice"` |
-
-A profile is held for the person who registered it, and the plugin keeps the most recent ones
-(`MaxClientProfilesPerPerson`); the harness keeps a plugin's recently used profiles by hash
-(`Harness:MaxProfilesPerPlugin`) and not across its own restart. On a turn under such a profile the stream
-carries each `tool.called` the harness writes, as the harness writes it (`harness-protocol.md` §6), after that
-call's `tool.started`; the caller answers on the routes above. Only the person whose turn it is reaches them:
-anybody else, and a turn of the plugin's own profile, answer `404 turn-unknown`. A result carries no change
-(`pending`): the plugin holds no code to undo what a client did.
-
----
-
-## 14 · Compatibility
+## 13 · Compatibility
 
 The contract version at the top of this document changes when a client must change with it.
 

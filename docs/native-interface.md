@@ -9,9 +9,12 @@ the prompts as `tks-harness-android-arm64-<version>.tar.gz` on the tag's release
 (`src/Shared/Sha256.cs`). On Android it checks certificates against the system's roots
 (`/system/etc/security/cacerts`), and it draws no pictures: the image tools are never offered.
 
-The calls are the plugin protocol's (`docs/harness-protocol.md`) made in process: the same contract types
-(`TheKrystalShip.Agent.Contracts`), the same frames, the same refusal codes (`HarnessErrors`). Everything a
-plugin does over HTTP it does here through one entry point; what differs is only how the bytes travel.
+The calls are the harness protocol's (`docs/harness-protocol.md`) made in process: the same contract types
+(`TheKrystalShip.Agent.Contracts`), the same frames, the same refusal codes (`HarnessErrors`). What the front does
+over HTTP the embedding app does here through one entry point; what differs is only how the bytes travel. The app
+is its own front and its own agent: it names its person, runs its own tools (the agent has no server, so its tools
+reach it as `tool.called` frames, `docs/harness-protocol.md` §6) and decides who may do what. There is no sign-in,
+grant or entitlement in process. A request's `plugin` is the id of the agent the call acts for.
 
 ## Exports
 
@@ -40,31 +43,30 @@ request could not be read.
 
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
-| `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | `PUT /profiles/{plugin}` |
+| `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | registers the agent's profile in process (`docs/harness-protocol.md` §3); an agent with a server has its definition read from it instead |
 | `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`; a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7) |
 | `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
 | `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
 | `turns.close` | `{ reader }` | `{}` | the stream closed |
 | `turns.cancel` | `{ plugin, turnId }` | `{}` | `DELETE /turns/{turnId}` |
-| `tools.answer` | `{ plugin, turnId, callId, result: ToolResultPost }` | `{}` | `POST /turns/{turnId}/tools/{callId}` |
-| `tools.progress` | `{ plugin, turnId, callId, text }` | `{}` | `POST …/tools/{callId}/progress` |
-| `tools.ask` | `{ plugin, turnId, callId, ask: PermissionAskPost }` | `{ decision: PermissionDecision }` | `POST …/tools/{callId}/permission` |
+| `tools.answer` | `{ plugin, turnId, callId, result: ToolResultPost }` | `{}` | the host's answer to a `tool.called` frame (§6) |
+| `tools.progress` | `{ plugin, turnId, callId, text }` | `{}` | a step of a running call, as `tool.progress` |
+| `tools.ask` | `{ plugin, turnId, callId, ask: PermissionAskPost }` | `{ decision: PermissionDecision }` | a running call's ask of the person (§6.2) |
 | `permissions.reply` | `{ plugin, subject, turnId, requestId, reply: PermissionReplyPost }` | `{}` | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` |
 | `conversations.compact` | `{ plugin, subject, conversationId, profileHash }` | `{ compaction: CompactionResult }` | `POST /people/{subject}/conversations/{id}/compact` |
 | `conversations.branch` | `{ plugin, subject, conversationId, branch: BranchConversationRequest }` | `{ conversation: ConversationInfo, created }` | `POST /people/{subject}/conversations/{id}/branches` |
-| `conversations.move` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationInfo }` | `POST /people/{subject}/conversations/{id}/move`; takes the conversation to this install (§9.6) |
-| `conversations.list` | `{ plugin, subject }` | `{ conversations: ConversationList }` | `GET /people/{subject}/conversations`: the person's conversations under the plugin, each with its home; hidden ones are included and marked `hidden` |
+| `conversations.list` | `{ plugin, subject }` | `{ conversations: ConversationList }` | `GET /people/{subject}/conversations`: the person's conversations under the agent, each with its home; hidden ones are included and marked `hidden` |
 | `conversations.read` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationHistory }` | `GET /people/{subject}/conversations/{id}`: one conversation's history, its home and its branches; an id with no history is an empty one |
 | `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | `DELETE /people/{subject}/conversations/{id}` |
 | `turns.rate` | `{ plugin, subject, conversationId, recordId, feedback: FeedbackRequest }` | `{}` | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` |
 | `attachments.upload` | `{ plugin, subject, name?, bytes }` (`bytes` base64) | `{ attachment: AttachmentInfo }` | `POST /people/{subject}/attachments?name=` |
-| `memories.list` | `{ subject }` | `{ memories: MemoryList }` | `GET /people/{subject}/memories` |
+| `memories.list` | `{ plugin, subject }` | `{ memories: MemoryList }` | `GET /people/{subject}/memories` |
 | `memories.write` | `{ plugin, subject, key, write: MemoryWrite }` | `{ memory: MemoryEntry }` | `PUT /people/{subject}/memories/{key}` |
-| `memories.forget` | `{ subject, key }` | `{}` | `DELETE /people/{subject}/memories/{key}` |
+| `memories.forget` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/memories/{key}` |
 | `person.read` | `{ plugin, subject }` | `{ person: PersonProfile }` | `GET /people/{subject}/profile` |
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
-| `work` | `{ plugin }` | `{ work: PluginWork }` | `GET /work` |
+| `work` | `{ plugin }` | `{ work: PluginWork }` | what the agent's conversations hold for the host to start: running turns, unfinished conversations and due queued messages with their schedule wakes' checks (`docs/harness-protocol.md` §7.1); the harness over HTTP starts this work itself |
 | `inbox.list` | `{ plugin, subject, conversationId }` | `{ inbox: ConversationInbox }` | `GET /people/{subject}/conversations/{id}/inbox` |
 | `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown` |
 | `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}` |
@@ -72,16 +74,6 @@ request could not be read.
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
 | `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | `GET /people/{subject}/conversations/{id}/rules` |
 | `rules.set` | `{ plugin, subject, conversationId, rule: { permission, allowed } }` | `{ rules: ConversationRuleList }` | `POST /people/{subject}/conversations/{id}/rules` |
-| `sync.conversations.pull` | `{ plugin, subject, after, limit? }` | `{ page: ConversationSyncPage }` | `GET /people/{subject}/sync/conversations?after=&limit=` (`docs/harness-protocol.md` §10.2) |
-| `sync.conversations.push` | `{ plugin, subject, push: ConversationSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/conversations` |
-| `sync.memory.pull` | `{ plugin, subject, after, limit? }` | `{ page: KeyedSyncPage }` | `GET /people/{subject}/sync/memory` |
-| `sync.memory.push` | `{ plugin, subject, push: KeyedSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/memory` |
-| `sync.profile.pull` | `{ plugin, subject, after, limit? }` | `{ page: KeyedSyncPage }` | `GET /people/{subject}/sync/profile` |
-| `sync.profile.push` | `{ plugin, subject, push: KeyedSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/profile` |
-| `sync.approvals.pull` | `{ plugin, subject, after, limit? }` | `{ page: ApprovalSyncPage }` | `GET /people/{subject}/sync/approvals` |
-| `sync.approvals.push` | `{ plugin, subject, push: ApprovalSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/approvals` |
-
-**The sync calls** carry the entries one harness holds after a cursor and write the ones another lacks: the install's harness is the phone's side of the exchange, the server's the other, and `subject` is each side's own person for it (the install's fixed person here, the signed-in person's tks-auth subject on the server). `after` is a row id of the install's database and a caller keeps, per server, the last `next` it has written to the server.
 
 **A reader is the person following.** While a turn has a reader open it counts as followed, as it counts an open
 stream; a turn runs to its end whether or not it has one. `turns.next` answers every frame after

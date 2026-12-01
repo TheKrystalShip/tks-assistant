@@ -5,6 +5,7 @@
   <Project Path="src/Agent.Mcp.Testing/TheKrystalShip.Agent.Mcp.Testing.csproj" />
   <Project Path="src/Agent.Mcp/TheKrystalShip.Agent.Mcp.csproj" />
   <Project Path="src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
+  <Project Path="src/Front/TheKrystalShip.Assistant.Front.csproj" />
   <Project Path="src/Harness/TheKrystalShip.Harness.csproj" />
   <Project Path="src/Harness.Core/TheKrystalShip.Harness.Core.csproj" />
   <Project Path="src/Harness.Native/TheKrystalShip.Harness.Native.csproj" />
@@ -14,6 +15,7 @@
   <Project Path="tests/Agent.Mcp.Sample/Agent.Mcp.Sample.csproj" />
   <Project Path="tests/Agent.Tests/Agent.Tests.csproj" />
   <Project Path="tests/Discord.Voice.Tests/Discord.Voice.Tests.csproj" />
+  <Project Path="tests/Front.Tests/Front.Tests.csproj" />
   <Project Path="tests/Harness.Native.Tests/Harness.Native.Tests.csproj" />
   <Project Path="tests/Harness.Tests/Harness.Tests.csproj" />
   <Project Path="tests/Llm.Tests/Llm.Tests.csproj" />

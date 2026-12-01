@@ -1,0 +1,55 @@
+[Unit]
+# The assistant's front service: the one service every person's chat talks to. It signs people in from the
+# token they hold for a product's site, relays the chat wire to each site and calls the harness, which it
+# reaches on loopback. Setup and configuration: deploy/README.md.
+Description=TheKrystalShip assistant front service
+Documentation=https://github.com/TheKrystalShip/tks-assistant
+After=network-online.target tks-assistant.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The fleet's service account. setup.sh renders the account the deploying user runs as.
+User=kgsm
+Group=kgsm
+
+# The settings file sits beside the binary and is found from the working directory.
+WorkingDirectory=/opt/tks-assistant-front
+ExecStart=/opt/tks-assistant-front/tks-assistant-front
+
+# Loopback: nginx is the public face.
+Environment=Front__Listen=http://127.0.0.1:8083
+
+# The notification history, the push subscriptions, the VAPID keys and the people followed: one directory in the
+# state directory systemd creates owned by the account above.
+StateDirectory=tks-assistant-front
+StateDirectoryMode=0700
+Environment=Front__DataDirectory=/var/lib/tks-assistant-front
+
+# The harness's address and the key it holds for this front, the identity provider and the assistant client's
+# secret, and each agent's audience, application and site origin. Host choices and secrets, so they live in
+# the env file.
+EnvironmentFile=/etc/tks-assistant-front/tks-assistant-front.env
+
+# Started means serving: the unit counts as started only once /health answers, retrying while the port is not
+# yet open.
+ExecStartPost=/usr/bin/curl -sf -o /dev/null --retry 50 --retry-delay 1 --retry-connrefused ${Front__Listen}/health
+TimeoutStartSec=60
+
+Restart=on-failure
+RestartSec=3
+
+# A resident AOT process of tens of megabytes, which an upload (at most 8 MB) grows for a moment.
+MemoryHigh=256M
+MemoryMax=384M
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

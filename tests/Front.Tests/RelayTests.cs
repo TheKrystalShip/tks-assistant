@@ -1,0 +1,340 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Assistant.Front.Identity;
+using TheKrystalShip.Assistant.Front.Relay;
+
+namespace TheKrystalShip.Assistant.Front.Tests;
+
+public class RelayTests
+{
+    internal static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
+
+    // What the harness answers a turn with: the frames a turn writes, as SSE.
+    internal static HttpResponseMessage Turn(string reply) => new()
+    {
+        Content = new StringContent(
+            string.Concat(
+                SurfaceStream.Encode(new TurnAdmittedFrame { Seq = 1, TurnId = "t1", ConversationId = "c1" }),
+                SurfaceStream.Encode(new TextDeltaFrame { Seq = 2, Text = reply }),
+                SurfaceStream.Encode(new TurnFinalFrame { Seq = 3, Text = reply, RecordId = 7 })),
+            Encoding.UTF8, "text/event-stream"),
+    };
+
+    [Fact]
+    public async Task A_request_with_no_token_is_refused_and_asks_the_harness_nothing()
+    {
+        await using var fx = new FrontFixture();
+
+        var response = await fx.Client().GetAsync("/conversations");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().Should().Be("Bearer");
+        fx.Harness.Calls.Should().BeEmpty();
+        fx.Auth.Exchanges.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_sites_token_reaches_its_own_agent_whatever_the_page_asks_for()
+    {
+        await using var fx = new FrontFixture();
+        var galley = fx.Auth.Site("una", FrontFixture.GalleyAudience);
+        var client = fx.Client(galley);
+        client.DefaultRequestHeaders.Add("X-Assistant-Agent", "kgsm");
+
+        (await client.GetAsync("/conversations?agent=kgsm")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("/memories")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var relayed = fx.Harness.Calls.Where(c => c.PathOnly is "/people/una/conversations" or "/people/una/memories").ToList();
+        relayed.Should().HaveCount(2);
+        relayed.Should().OnlyContain(c => c.Agent == "galley");
+        relayed.Should().OnlyContain(c => c.Authorization == "Bearer front-key");
+    }
+
+    [Fact]
+    public async Task Another_products_token_reaches_that_products_agent_and_nothing_of_the_first()
+    {
+        await using var fx = new FrontFixture();
+
+        await fx.Client(fx.Auth.Site("una", FrontFixture.KgsmAudience)).GetAsync("/conversations");
+        await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
+
+        fx.Harness.Calls.Where(c => c.PathOnly == "/people/una/conversations").Select(c => c.Agent)
+            .Should().Equal("kgsm", "galley");
+    }
+
+    [Fact]
+    public async Task A_person_the_front_has_not_seen_has_their_grant_handed_to_the_harness_with_their_assistant_token()
+    {
+        await using var fx = new FrontFixture();
+        var site = fx.Auth.Site("una", FrontFixture.GalleyAudience);
+
+        await fx.Client(site).GetAsync("/conversations");
+
+        var caller = await fx.Services.GetRequiredService<SignIns>().ResolveAsync(site.Token, CancellationToken.None);
+        var calls = fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/grants/")).ToList();
+        calls.Select(c => (c.Method, c.PathOnly)).Should().Equal(("GET", "/grants/una"), ("PUT", "/grants/una"));
+        calls[1].Authorization.Should().Be("Bearer front-key");
+        JsonSerializer.Deserialize(calls[1].Body, AgentContractsJsonContext.Default.GrantStart)!.Token.Should().Be(caller.AssistantToken);
+        calls.Max(c => fx.Harness.Calls.ToList().IndexOf(c)).Should().BeLessThan(
+            fx.Harness.Calls.ToList().FindIndex(c => c.PathOnly == "/people/una/conversations"), "the grant stands before the first relayed call");
+    }
+
+    [Fact]
+    public async Task A_grant_that_stands_is_asked_after_at_most_once_an_interval_and_is_started_again_only_when_it_has_ended()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience, lives: TimeSpan.FromHours(2)));
+        int Puts() => fx.Harness.Calls.Count(c => c is { Method: "PUT" } && c.PathOnly == "/grants/una");
+        int Gets() => fx.Harness.Calls.Count(c => c is { Method: "GET" } && c.PathOnly == "/grants/una");
+
+        await client.GetAsync("/conversations");
+        await client.GetAsync("/conversations");
+        (Gets(), Puts()).Should().Be((1, 1));
+
+        // Within the interval nothing is asked; past it the harness is asked, and a grant that stands is left alone.
+        fx.Harness.Grant = new GrantState { Active = true, StartedAt = fx.Clock.GetUtcNow(), UsedAt = fx.Clock.GetUtcNow() };
+        fx.Clock.Advance(TimeSpan.FromSeconds(31));
+        await client.GetAsync("/conversations");
+        (Gets(), Puts()).Should().Be((2, 1));
+
+        // The harness learned the grant ended: the next look hands it the person's token again.
+        fx.Harness.Grant = new GrantState { Active = false, EndedAt = fx.Clock.GetUtcNow(), EndedBecause = "revoked" };
+        fx.Clock.Advance(TimeSpan.FromSeconds(31));
+        await client.GetAsync("/conversations");
+        (Gets(), Puts()).Should().Be((3, 2));
+
+        // A grant long unused is started again too.
+        fx.Harness.Grant = new GrantState { Active = true, StartedAt = fx.Clock.GetUtcNow() - TimeSpan.FromDays(3), UsedAt = fx.Clock.GetUtcNow() - TimeSpan.FromHours(13) };
+        fx.Clock.Advance(TimeSpan.FromSeconds(31));
+        await client.GetAsync("/conversations");
+        (Gets(), Puts()).Should().Be((4, 3));
+    }
+
+    [Fact]
+    public async Task No_token_reaches_a_log()
+    {
+        await using var fx = new FrontFixture();
+        var site = fx.Auth.Site("una", FrontFixture.GalleyAudience);
+        fx.Harness.Answer("GET", "/people/una/conversations", 503, """{"error":"agent-unavailable"}""");
+
+        await fx.Client(site).GetAsync("/conversations");
+        var caller = await fx.Services.GetRequiredService<SignIns>().ResolveAsync(site.Token, CancellationToken.None);
+
+        fx.Logs.Lines.Should().NotBeEmpty();
+        fx.Logs.Lines.Should().NotContain(l => l.Contains(site.Token) || l.Contains(caller.AssistantToken) || l.Contains("front-key"));
+    }
+
+    [Fact]
+    public async Task Reviewing_others_conversations_takes_the_agents_review_action_in_the_site_token()
+    {
+        await using var fx = new FrontFixture();
+        var plain = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience, ["galley:recipes.read"]));
+        var reviewer = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience, ["galley:assistant.review"]));
+        var otherProductsReviewer = fx.Client(fx.Auth.Site("kai", FrontFixture.KgsmAudience, ["galley:assistant.review"]));
+
+        (await plain.GetAsync("/review/people")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await otherProductsReviewer.GetAsync("/review/people")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.StartsWith("/review"));
+
+        (await reviewer.GetAsync("/review/conversations?person=una&limit=5")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await reviewer.GetAsync("/review/people/una/conversations/c1")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await reviewer.GetAsync("/review/people/una/conversations/c1/attachments/a1")).Headers.CacheControl!.ToString().Should().Contain("immutable");
+
+        var reviewed = fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/review")).ToList();
+        reviewed.Select(c => c.Path).Should().Equal(
+            "/review/conversations?person=una&limit=5", "/review/people/una/conversations/c1", "/review/people/una/conversations/c1/attachments/a1");
+        reviewed.Should().OnlyContain(c => c.Agent == "galley");
+    }
+
+    [Fact]
+    public async Task Drawing_takes_the_assistant_token_s_images_action_and_a_turn_says_whether_the_person_may()
+    {
+        await using var fx = new FrontFixture();
+        fx.Auth.AssistantActions = subject => subject == "rae" ? ["assistant:images"] : [];
+        fx.Harness.Answer("POST", "/turns", _ => Turn("hello"));
+        var una = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        var rae = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience));
+
+        (await una.GetAsync("/images/presets")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await una.PostAsync("/images", Json("""{"conversationId":"c1","job":{"prompt":"a cat"}}"""))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.EndsWith("/images/presets") || c.PathOnly.EndsWith("/images"));
+
+        (await rae.GetAsync("/images/presets")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await rae.PostAsync("/images", Json("""{"conversationId":"c1","job":{"prompt":"a cat"}}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
+        fx.Harness.Calls.Should().Contain(c => c.Method == "POST" && c.Path == "/people/rae/images");
+
+        // Reading the pictures they hold is open to everybody signed in.
+        (await una.GetAsync("/conversations/c1/images")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await una.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        await rae.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        var turns = fx.Harness.Calls.Where(c => c.Method == "POST" && c.Path == "/turns")
+            .Select(c => JsonSerializer.Deserialize(c.Body, AgentContractsJsonContext.Default.TurnRequest)!).ToList();
+        turns.Select(t => (t.Person.Subject, t.MayDraw)).Should().Equal(("una", false), ("rae", true));
+    }
+
+    [Fact]
+    public async Task A_turn_is_opened_for_the_signed_in_person_and_answered_buffered_or_as_a_stream()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("POST", "/turns", _ => Turn("Hi Una"));
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        client.DefaultRequestHeaders.Add("X-Time-Zone", "Europe/Madrid");
+
+        var buffered = await client.PostAsync("/turn", Json("""{"prompt":"hello","conversationId":"c1","messageId":"m1","style":"voice"}"""));
+        buffered.StatusCode.Should().Be(HttpStatusCode.OK);
+        var answer = await buffered.Content.ReadFromJsonAsync(FrontJsonContext.Default.TurnAnswerBody);
+        (answer!.Text, answer.TurnId).Should().Be(("Hi Una", 7));
+
+        var request = JsonSerializer.Deserialize(
+            fx.Harness.Calls.Single(c => c.Path == "/turns").Body, AgentContractsJsonContext.Default.TurnRequest)!;
+        (request.Person.Subject, request.Person.DisplayName, request.ConversationId, request.MessageId, request.Prompt, request.TimeZone)
+            .Should().Be(("una", "Person una", "c1", "m1", "hello", "Europe/Madrid"));
+        request.Switches.VoiceStyle.Should().BeTrue();
+        request.ProfileHash.Should().BeEmpty("the turn runs under the agent's current profile");
+
+        using var streamed = new HttpRequestMessage(HttpMethod.Post, "/turn") { Content = Json("""{"prompt":"hello"}""") };
+        streamed.Headers.Accept.ParseAdd("text/event-stream");
+        var response = await client.SendAsync(streamed);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("text/event-stream");
+        var text = await response.Content.ReadAsStringAsync();
+        text.Should().Contain("event: turn.admitted").And.Contain("event: text.delta").And.Contain("event: turn.final");
+    }
+
+    [Fact]
+    public async Task A_turn_needs_a_prompt_unless_answers_or_attachments_carry_the_message()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+
+        (await client.PostAsync("/turn", Json("{}"))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsync("/turn", Json("""{"prompt":"x","resume":true}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsync("/turn", Json("""{"prompt":"x","delivery":"later"}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        fx.Harness.Calls.Should().NotContain(c => c.Path == "/turns");
+    }
+
+    [Fact]
+    public async Task A_message_the_inbox_holds_is_answered_accepted_to_a_buffered_caller()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("POST", "/turns", _ => new HttpResponseMessage
+        {
+            Content = new StringContent(
+                SurfaceStream.Encode(new InputHeldFrame { Seq = 1, InputId = "i1", Delivery = "queue", ConversationId = "c1", TurnId = "t1" }),
+                Encoding.UTF8, "text/event-stream"),
+        });
+
+        var response = await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).PostAsync("/turn", Json("""{"prompt":"more"}"""));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("\"inputId\":\"i1\"");
+    }
+
+    [Fact]
+    public async Task The_profile_routes_relay_to_the_harness_s_with_the_same_bodies()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+
+        await client.GetAsync("/profile");
+        await client.PutAsync("/profile/home", Json("""{"entries":[{"name":"Home","address":"1 Main St"}]}"""));
+        await client.PutAsync("/profile/name", Json("""{"value":"Una"}"""));
+        await client.DeleteAsync("/profile/name");
+
+        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/people/una/profile")).Select(c => (c.Method, c.Path, c.Body, c.Agent)).Should().Equal(
+            ("GET", "/people/una/profile", "", "galley"),
+            ("PUT", "/people/una/profile/home", """{"entries":[{"name":"Home","address":"1 Main St"}]}""", "galley"),
+            ("PUT", "/people/una/profile/name", """{"value":"Una"}""", "galley"),
+            ("DELETE", "/people/una/profile/name", "", "galley"));
+    }
+
+    [Fact]
+    public async Task A_refusal_of_the_harness_is_answered_in_the_wire_contract_s_words()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        fx.Harness.Answer("GET", "/people/una/conversations", 403, """{"error":"not-entitled"}""");
+        fx.Harness.Answer("GET", "/people/una/memories", 503, """{"error":"agent-unavailable"}""");
+
+        var forbidden = await client.GetAsync("/conversations");
+        forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await forbidden.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"forbidden\"");
+
+        var unavailable = await client.GetAsync("/memories");
+        unavailable.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        (await unavailable.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"assistant-unavailable\"");
+    }
+
+    [Fact]
+    public async Task A_change_is_kept_or_undone_through_the_harness_as_the_person()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/h1", 200,
+            """{"status":"undone","result":"Restored it","at":"2026-12-01T12:00:00+00:00"}""");
+        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/gone", 404, """{"error":"not-found"}""");
+
+        var undone = await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"undo","conversationId":"c1"}"""));
+        var result = await undone.Content.ReadFromJsonAsync(FrontJsonContext.Default.ConfirmResultFrame);
+        (result!.Status, result.Success, result.Text, result.Decision).Should().Be(("undone", true, "Restored it", "undo"));
+        fx.Harness.Calls.Single(c => c.PathOnly.EndsWith("/confirmations/h1")).Body.Should().Contain("\"decision\":\"undo\"");
+
+        (await client.PostAsync("/confirm", Json("""{"handle":"gone","decision":"keep","conversationId":"c1"}"""))).StatusCode
+            .Should().Be(HttpStatusCode.NotFound);
+        (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"maybe","conversationId":"c1"}"""))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"keep"}"""))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task An_answer_to_an_ask_goes_to_the_harness_as_the_person()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", 204, "");
+
+        (await client.PostAsync("/turns/t1/permissions/r1", Json("""{"reply":"once"}"""))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.PostAsync("/turns/t1/permissions/r1", Json("""{"reply":"sometimes"}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        fx.Harness.Calls.Single(c => c.PathOnly == "/people/una/turns/t1/permissions/r1").Body.Should().Contain("\"reply\":\"once\"");
+    }
+
+    [Fact]
+    public async Task Health_says_registered_while_the_harness_holds_each_agents_definition()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client();
+
+        var held = await (await client.GetAsync("/health")).Content.ReadFromJsonAsync(FrontJsonContext.Default.HealthBody);
+        (held!.Status, held.Registered).Should().Be(("ok", true));
+
+        fx.Harness.ProfileHash = null;
+        var unheld = await (await client.GetAsync("/health?agent=galley")).Content.ReadFromJsonAsync(FrontJsonContext.Default.HealthBody);
+        unheld!.Registered.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task An_upload_is_relayed_as_the_file_it_is_and_one_past_the_bound_is_refused_unread()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        fx.Harness.Answer("POST", "/people/una/attachments", 200, """{"id":"a1","kind":"text","name":"n.txt","mimeType":"text/plain","size":5}""");
+
+        var uploaded = await client.PostAsync("/attachments?name=n.txt", new StringContent("hello", Encoding.UTF8, "text/plain"));
+        uploaded.StatusCode.Should().Be(HttpStatusCode.OK);
+        var call = fx.Harness.Calls.Single(c => c.PathOnly == "/people/una/attachments");
+        (call.Path, call.Body, call.Agent).Should().Be(("/people/una/attachments?name=n.txt", "hello", "galley"));
+
+        var tooLarge = await client.PostAsync("/attachments?name=big", new ByteArrayContent(new byte[AttachmentUploads.MaxBytes + 1]));
+        tooLarge.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        (await tooLarge.Content.ReadAsStringAsync()).Should().Contain("attachment-refused");
+        fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/attachments").Should().Be(1);
+    }
+}

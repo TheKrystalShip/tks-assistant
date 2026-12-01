@@ -3,6 +3,31 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-assistant-front 1.0.0-dev.1
+
+- **The front service**, `src/Front` (`tks-assistant-front`, Native AOT, `TheKrystalShip.Assistant.Front`): the one service every person's
+  chat talks to. It is built from the relay half of `TheKrystalShip.Agent.Plugin` and serves `docs/wire-contract.md` 5.0 over the
+  harness's routes, with the harness reachable only on loopback.
+- **Sign-in.** A site's access token as a bearer is exchanged at the identity provider (RFC 8693, as the `assistant` client) for
+  an `assistant` token of the same person, remembered by a hash of the site's token until it expires. The audience the provider
+  says the site's token carried maps to the agent (`Front:Agents:<id>:Audience`), which is the only agent the request reaches and
+  goes to the harness as `X-Assistant-Agent`. The person's `assistant` token starts their grant at the harness
+  (`PUT /grants/{subject}`) the first time they are seen and whenever the harness says it has ended or gone unused.
+- **Actions.** Review needs `<application>:assistant.review` in the site's token, drawing needs `assistant:images` in the
+  `assistant` token and is passed as `TurnRequest.MayDraw`.
+- **CORS** allows each agent's configured site origin with `Authorization`, `Content-Type`, `X-Time-Zone`, `X-Assistant-Origin`,
+  `Last-Event-ID` and `Accept`; bearer only.
+- **Presence and push.** The front follows each person's event stream at the harness per agent (the people followed are kept
+  across restarts), and tells an ask waiting on a person who has left, with Allow once and Reject, and a turn that ended while
+  they were away, opening the conversation at the agent's `ConversationPath` on its site.
+- **The person's profile** is relayed: `GET /profile`, `PUT /profile/{key}` and `DELETE /profile/{key}`.
+- **Deploy files** in `deploy/front/`: the unit, its env template, an nginx vhost template for the public name, `setup.sh` and
+  `deploy.sh`. The harness's deploy files name the front's key file (`Harness__FrontKeysPath`, `front-keys`).
+- **Not served:** client-run tools and `PUT /profiles`, `profileHash`, `context`, `rules` and `switches` on a turn, the sync routes,
+  `POST /conversations/{id}/move`, the `verify` frames, `GET /tools` and `GET /skills`.
+- **Removed:** `TheKrystalShip.Agent.Plugin` and `docs/writing-a-plugin.md`. `docs/harness-protocol.md`, `docs/wire-contract.md`,
+  `docs/native-interface.md` and the README describe the harness, the front and the agents.
+
 ## TheKrystalShip.Harness 7.0.0-dev.1, TheKrystalShip.Harness.Native 4.0.0-dev.1, TheKrystalShip.Llm 11.0.0-dev.1, TheKrystalShip.Agent 9.0.0-dev.1, TheKrystalShip.Agent.Contracts 4.0.0-dev.1
 
 - **The harness is the MCP client of each product's agent.** `Assistant:Agents:<id>` names an agent's display name, MCP

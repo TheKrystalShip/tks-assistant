@@ -1,24 +1,25 @@
 # tks-assistant
 
-The organization's assistant: one central service, the **harness** (`tks-assistant`), that every product
-reaches over HTTP, and the libraries it is built from. The harness owns everything an assistant is
-apart from its domain: the turn loop, the model backends and their slots, the base prompt, the
-conversations, skills and the reply guards. A product is a **plugin**: a thin service that registers
-its own prompt, tools and skills, fronts its people, and runs its own tools when the harness asks.
-Several projects, one repository.
+The organization's assistant: one **harness** (`tks-assistant`) that every product's agent runs in, one **front
+service** (`tks-assistant-front`) that every person's chat talks to, and the libraries they are built from. The
+harness owns everything an assistant is apart from its domain: the turn loop, the model backends and their slots, the
+base prompt, the conversations, memory, skills and the reply guards. A product is an **agent**: its prompt, skills
+and tools are an MCP server of the product's own, which the harness reads and calls as the person. The front signs
+people in, relays the chat wire to each product's site, and is the harness's only caller. Several projects, one
+repository.
 
 ## Projects
 
 | Project | What it is |
 |---|---|
 | `src/Harness` | The application: `tks-assistant`, the central assistant service. Ahead-of-time compiled; not a package. |
-| `TheKrystalShip.Harness.Core` | The harness without a transport: turns, profiles, the base prompt, permission, tools, attachments and conversations, with no web framework. `LocalHarness` is what a plugin does with it, called in process; `src/Harness` serves it over HTTP. Not a package. |
+| `TheKrystalShip.Harness.Core` | The harness without a transport: turns, profiles, the base prompt, permission, tools, attachments and conversations, with no web framework. `LocalHarness` is what the routes do, called in process; `src/Harness` serves it over HTTP. Not a package. |
+| `src/Front` | The application: `tks-assistant-front`, the service every person's chat talks to. It signs people in from the token they hold for a product's site, relays the wire contract and calls the harness. Ahead-of-time compiled; not a package. |
 | `src/Harness.Native` | `libtksharness.so`: the core behind a C interface, ahead-of-time compiled, for an app's own process, with the model on the host's LiteRT-LM engine (`docs/native-interface.md`). `scripts/build-android.sh` builds it for Android. Not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
-| `TheKrystalShip.Agent.Contracts` | The wire contract between the harness and its plugins: the profile a plugin registers, the turn request, the frames of a turn's stream, the tool result a plugin posts back and the completion request, with the source-generated JSON context both sides serialize them with. The package a plugin compiles against. |
-| `TheKrystalShip.Agent.Plugin` | The framework a product is a plugin with: a tool declared once as a type (its description, argument record and handler, with the schema, argument reader and registry written by the source generator the package carries), guards and speech declared on the builder, the host (settings file, logging, options, `/health`, relayed routes), the profile registered and kept registered, tuning mode, a tool's asks and the person's answers, the undo of a change, notifications for the asks waiting on a person who has walked away, and the routes its people call, relayed to the harness. `docs/writing-a-plugin.md` is the way to write one. |
-| `TheKrystalShip.Agent.Plugin.Testing` | What a plugin tests itself with: a tool run with arguments as a model writes them and a stand-in principal, replay of the HTTP a plugin's tools make upstream, and the behavioural suite runner (cases as data, run against a live harness, reporting pass rate, tool choice and turn latency). |
-| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the gate, review and skills a plugin's profile drives, memory tools and the command catalog. |
+| `TheKrystalShip.Agent.Contracts` | The contract types the harness, the front and an embedding app share: the profile an agent's definition is read into, the turn request, the frames of a turn's stream, the agents and grants, with the source-generated JSON context all sides serialize them with. |
+| `TheKrystalShip.Agent.Mcp`, `TheKrystalShip.Agent.Mcp.Testing` | A product's agent server over the Model Context Protocol, and the conformance suite it passes. |
+| `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the review and skills an agent's profile drives, memory tools and the command catalog. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
 
 Libraries are consumed as versioned `PackageReference`s from the org feed
@@ -27,21 +28,22 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 
 Two contracts:
 
-- **`docs/harness-protocol.md`** is the contract between a plugin and the harness: authentication,
-  profiles, turns, the frames of a turn's stream, tool calls, permission and asks, changes, replay and
-  cancellation, and the per-person event stream.
-- **`docs/wire-contract.md`** is the contract every plugin serves to a browser or bot: the turn stream
-  (the harness's own frames, relayed as they are) and its reattach, conversations, memory, commands and the tool catalog, answering an ask and the saved
-  approvals, keeping or undoing a change, notifications and the event stream. `TheKrystalShip.Agent.Plugin` serves it. A product's own
-  additions are documented by that product.
+- **`docs/harness-protocol.md`** is the contract between the front and the harness: authentication, agents and
+  grants, turns, the frames of a turn's stream, permission and asks, changes, replay and cancellation, and the
+  per-person event stream.
+- **`docs/wire-contract.md`** is the contract the front serves to a browser or bot: the turn stream (the harness's own
+  frames, relayed as they are) and its reattach, conversations, memory, the person's profile, commands, answering an
+  ask and the saved approvals, keeping or undoing a change, notifications, the event stream, speech and review.
 
 ## Deploying
 
-The repository deploys two projects, each on the KGSM deploy template (`setup.sh` once, `deploy.sh`
+The repository deploys three projects, each on the KGSM deploy template (`setup.sh` once, `deploy.sh`
 after, no sudo); `deploy/README.md` indexes them.
 
 - **The harness**, `tks-assistant` (`deploy/harness/`, `packaging/harness/`): `tks-assistant.service` on
-  `127.0.0.1:8082`, plugin keys, the model-server key and LAN access.
+  `127.0.0.1:8082`, the front's key, the model-server key and LAN access.
+- **The front service**, `tks-assistant-front` (`deploy/front/`): `tks-assistant-front.service` on
+  `127.0.0.1:8083` behind nginx at its public name, its settings file and its state directory.
 - **The model server**, `tks-model-server` (`deploy/model-server/`, `packaging/model-server/`):
   llama.cpp holding the chat model the harness answers every assistant turn with, on loopback with one
   key per client, loaded at boot and never unloaded, one slot per assistant's prompt family. `deploy/model-server/README.md` holds its flags, the
@@ -142,12 +144,12 @@ owns that loop and nothing about what the tools do:
   the model read it, under the id it read it by (`RecordedToolCall.CallId`, `Read`); a call recorded
   without them replays against a placeholder. `ConversationCompactor` folds the front of a long
   conversation into a checkpoint summary, keeping a verbatim tail, without deleting anything.
-- **Conversations belong to a plugin.** A conversation is the pair (plugin, conversation id):
-  every store call names the plugin it acts for, and the same id under two plugins is two
+- **Conversations belong to an agent.** A conversation is the pair (agent, conversation id):
+  every store call names the agent it acts for, and the same id under two agents is two
   conversations. `AgentTurn.Plugin` says whose a turn is.
 - **Memory belongs to a person.** `SqliteMemoryStore` keys a note by an opaque subject string and
-  records the plugin that wrote it. A person's notes are one set across plugins: reading returns
-  all of them, each tagged with its source, and the cap counts all of them.
+  records the agent that wrote it. An agent reads only the notes its own id wrote, and the cap counts
+  that agent's.
 - **What a person set about themselves.** `SqlitePersonStore` keeps a person's profile fields (one value or a
   list of entries per key), append-only and latest-wins per key, in the same file. What a field means is the
   host's.
@@ -261,7 +263,7 @@ each request whether the request fits and, when it does not, what to drop.
 
 ### What the host supplies, per turn
 
-Everything in `AgentTurn` is policy, and all of it is the host's (the harness, for a plugin's turn):
+Everything in `AgentTurn` is policy, and all of it is the host's (the harness, for an agent's turn):
 
 | Field | What it is for |
 |---|---|
@@ -301,7 +303,7 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 |---|---|
 | `Prompts` | `PromptDirectory`: prompt text read from disk on every call, blank counted as absent, with an optional variant subdirectory that answers first. |
 | `Replies` | The checks a reply is held to before a turn ends on it, `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`, and `MeasuringToolDispatcher`, which feeds every tool result to the figures check. |
-| `Profiles` | `ProfileValidator`, `ProfileGate` and `ProfileReplyReview`: a plugin's profile checked, and turned into the per-message gate and the reply review of a turn. |
+| `Profiles` | `ProfileValidator` and `ProfileReplyReview`: an agent's profile checked, and turned into the reply review of a turn. |
 | `Skills` | `SkillCatalog`, the `<available_skills>` prompt block, and `SkillTools`, the base tool `use_skill`. |
 | `Memory` | `MemoryTools`: `remember` and `forget`, lines of free text over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
 | `Commands` | `ChatCommandCatalog`: the commands a deployment answers to, filtered to what a caller holds, and `BaselineCommands`, the ones every assistant offers. |
@@ -314,8 +316,7 @@ None of them takes an owner: the host opens `MemoryOwner.BeginTurn` with the own
 conversation the turn runs in, in the flow the dispatcher runs on, and every call outside such a scope
 refuses. Whether a model is handed them at all is its catalog's to say, and what they are called
 there is passed to each call, so a refusal pointing at another of them names it the way the model
-knows it. `MemoryTools` is built for a plugin, which it records on every line it writes, and a line another
-plugin wrote is shown with that plugin named.
+knows it. `MemoryTools` is built for an agent, which it records on every line it writes, and reads only the lines that agent wrote.
 
 ### The text and the decisions live in code
 
@@ -333,43 +334,30 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
   what the turn was given. `MeasuredValues` is that record: open it when the turn starts, seeded with
   the request, the instructions and the context, and note every tool's answer into it from the
   dispatcher.
-- **`UnbackedActionClaim`** — a first-person claim of having acted, on a turn that acted on nothing.
-  The shapes a claim takes are the library's; the verbs are the host's (`ActionClaimWords`), because a
-  game server is stopped and a film is paused, and one list covering both would flag honest replies
-  in each.
 - **`UnreadResults`** — a reply that says the answer was not found while the turn's latest web search
   pointed at a page of results it did not read. Sent back once with the call that reads it; never corrected.
   The search's page opening and its pointer to the next page are worded there, beside the check.
 - **`DeferredLook`** — a reply that stops on a promise or an offer to look something up, when the
   assistant has the tools to look. Sent back up to twice to make the calls; never corrected.
-- **`DeferredOffer`** — a reply that offers an action instead of calling the tool for it, on a turn that
-  acted on nothing, in the host's own offered verbs. Sent back to call the tool (an action that needs the
-  person's approval asks them), drop the offer, or ask.
 
 `ReplyGuard.Review` gives each check one second attempt, taking the rejected reply back, and then a
-correction appended to the reply (none for the deferred checks and the unread results, whose second reply stands), asking
-them in order so a check about whether the work was done precedes one about how it was described.
+correction appended to the reply (none for the deferred look and the unread results, whose second reply stands).
 
 ```csharp
 using var given = MeasuredValues.BeginTurn(prompt, systemPrompt, context);
 var turn = new AgentTurn
 {
     // ...
-    ReviewReply = ReplyGuard.Review(
-    [
-        ReplyChecks.DeferredLook(),
-        ReplyChecks.DeferredOffer(DeferredOffer.For("stop|restart"), () => dispatcher.Acted),
-        ReplyChecks.FabricatedFigures(),
-        ReplyChecks.UnbackedAction(myClaimWords, prompt, () => dispatcher.Acted),
-    ]),
+    ReviewReply = ReplyGuard.Review([ReplyChecks.DeferredLook(), ReplyChecks.FabricatedFigures()]),
 };
 ```
 
-### A plugin's profile drives the turn
+### An agent's profile drives the turn
 
-A plugin registers a static **profile** (`TheKrystalShip.Agent.Contracts.PluginProfile`) and the
-harness derives the rest from it. The JSON a plugin sends, camelCase, unknown fields ignored and every
-field optional but the names:
+The harness reads each agent's definition from its MCP server and builds a static **profile**
+(`TheKrystalShip.Agent.Contracts.PluginProfile`) from it; an app that embeds the harness registers one in process.
+The turn derives the rest from the profile. Its JSON, camelCase, unknown fields ignored and every field optional but
+the names:
 
 ```json
 {
@@ -397,23 +385,13 @@ field optional but the names:
   "skills": [
     { "name": "backups", "description": "How backups are taken and restored.", "body": "...", "references": { "restore.md": "..." } }
   ],
-  "guards": {
-    "fabricatedFigures": true,
-    "actionClaims": { "completedVerbs": ["stopped", "backed up"], "offeredVerbs": ["stop", "back up"] },
-    "claims": [ { "name": "servers", "pattern": "server (?<name>[a-z]+) is", "group": "name", "against": "toolResultsAndContext" } ],
-    "perMessageLimits": { "write": 3, "search": 4, "fetch": 2 }
-  }
+  "guards": { "fabricatedFigures": true }
 }
 ```
 
 - **`ProfileValidator`** returns every problem, each naming the tool or skill at fault.
-- **`ProfileGate`** is the per-message gate of one turn: calls counted per tool class against
-  `perMessageLimits`, a repeated search or fetch refused without being counted. It never authorizes;
-  the plugin refuses at execution.
-- **`ProfileReplyReview`** builds `AgentTurn.ReviewReply` from `guards`: the figures check over
-  `MeasuredValues` (fed by wrapping the dispatcher in `MeasuringToolDispatcher`) and the unbacked-action
-  check over the profile's verbs, and one claim check per entry of `guards.claims` (a name in the reply
-  that no tool returned; `docs/harness-protocol.md` section 3.1).
+- **`ProfileReplyReview`** builds `AgentTurn.ReviewReply` from `guards`: the figures check over `MeasuredValues`
+  (fed by wrapping the dispatcher in `MeasuringToolDispatcher`).
 - **Skills** follow [agentskills.io](https://agentskills.io/specification). `SkillCatalog.Render`
   puts names and descriptions in the prompt; `SkillTools` is `use_skill(name, file?)`, which returns a
   body into the conversation, where it replays verbatim until a compaction checkpoint, and answers a
@@ -427,230 +405,151 @@ whitespace.
 `src/Harness` builds `tks-assistant`: an ASP.NET Core minimal-API application, compiled ahead of time,
 with source-generated JSON and options binding throughout. It listens on `127.0.0.1:8082` by default
 (`Harness:Listen`). It is a transport over `TheKrystalShip.Harness.Core` (`src/Harness.Core`), which holds
-everything below but the routes, plugin keys, status, the image sweep, the backend watch and the speech and
+everything below but the routes, the front's keys, status, the image sweep, the backend watch and the speech and
 image daemons' clients; the core registers with `AddHarnessCore` and references no web framework, so a host
-without HTTP embeds it. Every route a plugin calls answers through `LocalHarness`, the same calls a host makes
+without HTTP embeds it. Every route answers through `LocalHarness`, the same calls a host makes
 in process, and maps each refusal's code to its status. The harness holds:
 
 - **The loop and the backends.** `TheKrystalShip.Llm`'s streaming loop over its scheduler: one slot per
   profile's prompt family, warm-up on registration and after a backend restart (a timer asks the
   backend whether it restarted, `Harness:BackendCheckInterval`), the pre-flight context budget.
-- **The profile registry.** Each plugin's profile, validated, keyed by plugin id and content hash.
+- **The agents.** `Assistant:Agents:<id>` names an agent's display name, MCP server address, audience and
+  application. The harness reads each server's definition (instructions, tools, skills) with the `assistant`
+  client's own credentials, builds the profile, and reads it again when its time to live runs out. A profile is keyed
+  by agent id and content hash; a hidden tool is never offered to the model. `GET /agents` lists them.
+- **The grants.** The harness holds one standing grant per person at the identity provider, started from the
+  person's live `assistant` token (`PUT /grants/{subject}`), kept at mode 0600 and never logged. For each call to
+  an agent's server it exchanges the grant for the product's access token, so the call acts as the person, and
+  everything for one person runs one at a time. A person's route acts only when the identity provider says they
+  hold the agent's product's `assistant.use`.
 - **The prompt.** A base prompt per model family from the prompts directory beside the binary, the
-  plugin's appendix and the skills catalog, the same bytes every turn.
-- **The turns.** One at a time per conversation, each with a numbered, bounded log that a plugin
-  reattaches to and replays, and tool calls sent to the plugin as frames on the turn's own stream.
-- **The reply guards.** The per-message gate and the figures and action-claim checks, driven by the
-  profile's data.
+  agent's appendix and the skills catalog, the same bytes every turn.
+- **The turns.** One at a time per conversation, each with a numbered, bounded log that the front
+  reattaches to and replays. A tool call is an MCP call that carries the conversation and whether anyone is
+  watching; a permission ask is an elicitation the permission engine answers.
+- **Its own work.** Queued input, schedule wakes and unfinished turns are started by the harness under the
+  person's grant, and a schedule's check runs as the person.
+- **The reply guards.** The fabricated-figures check and the deferred-look check, for every agent.
 - **Permission, after OpenCode** (kgsm-docs decisions 0110 and 0114). Rules of a permission, a pattern and
-  an action, from the profile, the plugin's rules for the person, the person's saved approvals and, for a
-  turn nobody is attached to, the unattended set: deny first, then the last match, and no match asks. A
-  running call asks on `POST /turns/{turnId}/tools/{callId}/permission`; an ask the rules leave to the person
-  is sent as `permission.asked`, the call waits with its timeout stopped, and the person's `once`, `always`
-  (saved as an entry of `approval_entries`) or `reject` reaches the call as `permission.replied`. The model reads
-  OpenCode's words for a denial and a rejection, and a rejection without feedback ends the turn.
-- **Changes, recorded and never reversed here.** A reversible tool's result carries a descriptor of a change
-  the person may undo and the plugin's payload for undoing it. The harness stores it with the recorded call,
-  sends it on the turn's stream, serves the undecided ones back to the plugin, and records how it ended
-  (kept, undone, failed), so a transcript shows what became of every change.
+  an action, from the profile, the person's saved approvals and, for a turn nobody is attached to, the unattended
+  set: deny first, then the last match, and no match asks. An ask the rules leave to the person is sent as
+  `permission.asked`, the call waits with its timeout stopped, and the person's `once`, `always` (saved as an entry
+  of `approval_entries`) or `reject` reaches the call as `permission.replied`. The model reads OpenCode's words for
+  a denial and a rejection, and a rejection without feedback ends the turn.
+- **Changes.** A reversible tool's result names its undo call. The harness stores it with the recorded call, sends
+  the change on the turn's stream, and runs the undo over MCP as the person when they decide
+  (`POST /people/{subject}/conversations/{id}/confirmations/{handle}`), recording how it ended (kept, undone,
+  failed).
 - **Event streams per person.** A numbered, bounded, replayable log of each person's conversation-level
-  changes (started, updated, deleted, switches, a change made or settled, an ask waiting or answered), which
-  a plugin relays so one person's surfaces stay in step.
-- **Conversations** in the SQLite file `Conversation:DatabasePath` names, filed under the plugin and
-  the person (the tks-auth subject a plugin names), so a plugin lists, reads, hides, rates and compacts
+  changes (started, updated, deleted, switches, a change made or settled, an ask waiting or answered) for each
+  agent, which the front relays so one person's surfaces stay in step.
+- **Conversations** in the SQLite file `Conversation:DatabasePath` names, filed under the agent and
+  the person (the tks-auth subject the front names), so the front lists, reads, hides, rates and compacts
   its people's conversations by subject.
 - **Attachments**, pictures and text files a person sends with a message, uploaded before the turn
   that names them and kept in the same database for as long as that turn's record. A picture is a PNG
   or a JPEG with what the camera wrote beside it taken out; a text file is UTF-8, within a token cap a
   message's files share. The model reads a file as a fenced block before the prompt and a picture
   beside it (`docs/harness-protocol.md` §9.4).
-- **Memory**, one set per person shared by every plugin, each memory tagged with the plugin that
-  wrote it. The model saves and removes lines with `remember` and `forget` and reads them all in the `<memory>`
-  block before the conversation, within a share of the slot's window; the person's own profile fields stand in
-  `<person>`, set through a plugin's screens; a plugin relays the memory and profile routes to its people.
+- **Memory**, one set per person and agent. The model saves and removes lines with `remember` and `forget`
+  and reads its agent's in the `<memory>` block before the conversation, within a share of the slot's window.
+  The person's profile fields stand in `<person>`: the core fields are shared by every agent, an agent's own
+  are read by that agent alone, and the chat's settings set them.
 - **Base tools** the harness runs itself, always offered and described tersely with their limits:
   the memory tools, `fetch_url` (http and https text only, never a private or loopback address, with
   byte and time caps and a head-and-tail window on a long page), `web_search` (Tavily, offered only
   with `WebSearch:ApiKey`, under one daily budget `WebSearch:MaxCallsPerDay` that survives a restart),
-  `generate_image` and `view_image` (offered with `Images:SocketPath`), `tool_search` and `tool_describe` for
-  a profile's deferred tools, and `use_skill`.
-- **The base commands** (`help`, `new`, `compact`, `memory`, `think`) a plugin relays; its own
-  commands are its own.
+  `generate_image` and `view_image` (offered with `Images:SocketPath`, and `generate_image` only on a turn whose
+  `mayDraw` the front set), `tool_search` and `tool_describe` for a profile's deferred tools, and `use_skill`.
+- **The base commands** (`help`, `new`, `compact`, `memory`, `think`) the front relays.
 - **Speech**, as the speech daemon's one client over its unix socket (`Speech:SocketPath`,
   `Speech:Enabled`). A turn with `speak` is read aloud sentence by sentence as `audio.delta` frames, the
   final frame held until the last sentence is out; five routes (`/speech`, `/speech/wake`,
-  `/speech/transcribe`, `/speech/scan`, `/speech/say`) hear and say for a plugin, primed with its
-  profile's vocabulary and voiced in its profile's voice. Every path answers with an absence, never an
-  exception, on a host without a daemon, a model or a card.
+  `/speech/transcribe`, `/speech/scan`, `/speech/say`) hear and say. Every path answers with an absence,
+  never an exception, on a host without a daemon, a model or a card.
 - **Pictures**, as the image daemon's one client over its unix socket (`Images:SocketPath`, set by the
   service unit; `Images:Enabled`). The `generate_image` tool draws one picture from a prompt, a preset, an
   aspect and a seed, the `view_image` tool shows the model a picture it drew, and the person's form submits the
   same job on `POST /people/{subject}/images`. A picture is kept with its conversation, undecided until the
-  person keeps or discards it, and an undecided one is removed after `Images:UndecidedRetention`. The tool is
-  offered only to a turn whose rules allow `generate_image`, which the plugin sends for a person it vouches for.
-  Progress is `image.*` frames. `docs/harness-protocol.md` §13.
+  person keeps or discards it, and an undecided one is removed after `Images:UndecidedRetention`. Progress is
+  `image.*` frames. `docs/harness-protocol.md` §13.
 - **Metering.** A `step.ended` frame closes every model request with its prompt, cached and
-  completion tokens, accumulated per plugin; `GET /status` reports the backend, the slots, each
-  profile's warmth and the prefix reuse ratio of each plugin.
+  completion tokens, accumulated per agent; `GET /status` reports the backend, the slots, each
+  profile's warmth and the prefix reuse ratio of each agent.
 
 Its routes, at a high level:
 
 | Route | Purpose |
 |---|---|
 | `GET /health` | open |
-| `GET /status` | backend, scheduler, profiles, per-plugin usage and the speech daemon |
-| `PUT /profiles/{plugin}` | register a plugin's profile |
+| `GET /status` | backend, scheduler, profiles, per-agent usage and the speech daemon |
+| `GET /agents` | the agents, with the profile each runs under now |
+| `PUT /grants/{subject}`, `GET /grants/{subject}` | start or renew a person's grant from their `assistant` token, and say where it stands |
 | `POST /turns` | open a turn; the response is its event stream |
 | `GET /turns/{turnId}/events` | reattach and replay |
 | `DELETE /turns/{turnId}` | cancel |
-| `POST /turns/{turnId}/tools/{callId}` and `.../progress` | answer a tool call, or report on it |
-| `GET /turns/{turnId}/pending` | the calls a turn waits on |
 | `POST /complete` | a completion with no tools |
-| `/people/{subject}/conversations[/{id}[/branches, /compact, /turns/{recordId}/feedback]]` | a person's conversations |
+| `/people/{subject}/conversations[/{id}[/branches, /compact, /turns/{recordId}/feedback, /confirmations/{handle}]]` | a person's conversations |
 | `/people/{subject}/memories[/{key}]` and `GET /memories/limits` | a person's memories |
+| `/people/{subject}/profile[/{key}]` | the person's profile fields |
 | `POST /people/{subject}/attachments`, `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}` and `GET /attachments/limits` | the files a person attaches to a message |
 | `/people/{subject}/images[/presets]`, `/people/{subject}/conversations/{id}/images[/{imageId}[/keep, /discard]]` | the pictures a person draws, keeps and discards |
+| `/review/...` | an agent's conversations across people |
 | `GET /commands` and `POST /commands/{name}` | the base commands |
 | `GET /speech`, `POST /speech/wake`, `/speech/transcribe`, `/speech/scan`, `/speech/say` | speech |
 
-Every route but `/health` needs a plugin key (`Authorization: Bearer`), from a key file
-(`Harness:PluginKeysPath`) read again when it changes. The harness never sees a person's token and
-never decides what a person may do: the plugin fronts every route and refuses at execution.
+Every route but `/health` needs a front key (`Authorization: Bearer`), from a key file
+(`Harness:FrontKeysPath`) read again when it changes, and every route but `/agents` and `/grants` names the agent in
+`X-Assistant-Agent`. The harness never sees a person's site token and never decides who a person is: the front has
+signed them in, and the harness asks the identity provider whether they hold the agent before it acts for them.
 `docs/harness-protocol.md` holds the routes, frames, timeouts, idempotency and replay in full, and
 `docs/harness-openapi.json` is its OpenAPI document, generated by `tests/Harness.Tests` from the routes
 and the contract types and checked against the committed copy
 (`TKS_UPDATE_OPENAPI=1 dotnet test tests/Harness.Tests` regenerates it).
-
-The contract types are `TheKrystalShip.Agent.Contracts`; a plugin compiles against them.
 
 ```bash
 dotnet run --project src/Harness                      # listens on 127.0.0.1:8082
 dotnet publish src/Harness -c Release -r linux-x64    # the ahead-of-time binary, prompts beside it
 ```
 
-## `TheKrystalShip.Agent.Plugin`
+## The front service
 
-A plugin is its domain plus a few lines of wiring. The package supplies the rest: an ASP.NET Core
-library that references `TheKrystalShip.Agent.Contracts`, `TheKrystalShip.Notifications`
-and the shared framework, annotated for ahead-of-time compilation with no
-analyzer warning.
+`src/Front` builds `tks-assistant-front`: an ASP.NET Core minimal-API application, compiled ahead of time, that
+every person's chat calls at an origin of its own (`Front:Listen`, `127.0.0.1:8083` by default, behind nginx). It
+serves the routes of `docs/wire-contract.md`; the harness is reachable only on loopback and only with the front's key.
 
-**What a plugin writes**
+- **Sign-in.** A request carries the person's access token for a product's site as a bearer. The front exchanges it
+  at the identity provider (RFC 8693, as the `assistant` application's confidential client) for an `assistant` token
+  of the same person, remembers the answer by a hash of the site's token until the earlier of the two expires, and
+  never logs or stores a token. The provider names the audience the site's token carried; `Front:Agents:<id>:Audience`
+  maps it to the agent, and that agent is the only one the request reaches, whatever the page sends. It goes to the
+  harness as `X-Assistant-Agent`.
+- **The grant.** The first time the front sees a person, whenever the harness says their grant has ended, and when it has
+  gone unused for `Front:GrantRenewAfter`, it hands the harness the person's `assistant` token
+  (`PUT /grants/{subject}`). It asks how the grant stands at most once per `Front:GrantCheckInterval`.
+- **Actions.** Review of other people's conversations needs `<application>:assistant.review` in the site's token;
+  drawing needs `assistant:images` in the `assistant` token, and a turn tells the harness (`mayDraw`).
+- **Relay.** Every route of the contract is a relay of the harness's route for the signed-in person and agent: the turn
+  and its stream, reattach and cancel, conversations, memory, the person's profile, commands, asks, changes, uploads,
+  pictures, speech, review and the event stream, with what a person is not shown (a change's payload, an in-process
+  host's `tool.called`) dropped by type.
+- **CORS.** Each agent's `Origin` is allowed, with `Authorization`, `Content-Type`, `X-Time-Zone`,
+  `X-Assistant-Origin`, `Last-Event-ID` and `Accept`; no cookie is read and no credentialed request is allowed.
+- **Presence and push.** The front follows each person's event stream at the harness, per agent, for as long as it has
+  seen them within `Front:WatchRetention` (the people followed are kept in `Front:DataDirectory`). A person is present
+  at an agent while any stream the front serves them under it is open, and for `Front:Push:PresenceGraceSeconds` after.
+  An ask waiting on a person who has left, and a turn that ended while they were away, become notifications
+  (`TheKrystalShip.Notifications`) and pushes to their devices, an ask with Allow once and Reject buttons that answer
+  it at the harness as the person. A notification opens the conversation at `Front:Agents:<id>:ConversationPath` on
+  the product's site.
 
-- **A directory** holding the prose of its profile: `prompt.md` (the appendix to the base prompt) and
-  `skills/<name>/SKILL.md` for each [Agent Skill](https://agentskills.io/specification), with the files
-  under its `references/` as its reference files. `PluginProfileLoader` reads them. The tool catalog,
-  the reply-guard data and the speech are declared in code on the plugin's builder
-  (`docs/writing-a-plugin.md`), and the `PluginProfile` is those plus the directory.
-- **Its tools**: an `IPluginTool` (`Name`, `ExecuteAsync(JsonElement arguments, PluginToolContext)`), or a
-  delegate. The context carries the person who opened the turn (subject, display name and the plugin's
-  own principal object), the conversation, `ReportProgressAsync` and a cancellation token that fires
-  when the turn is cancelled. A tool answers `PluginToolResult` (`Text` for the model, `Card` for the
-  person's surface, `IsError`, `Terminate`). A tool that throws becomes an error result naming it.
-- **Its asks**: a tool that acts asks first, `await context.AskAsync(new PermissionAsk { Title, Summary,
-  Patterns, Edits })`, as an OpenCode tool calls `ctx.ask`. It returns once the rules or the person decide,
-  with the person the call goes on as (the one who answered, as the plugin resolved them from the session
-  their answer carried); a denial or a rejection throws `PermissionRefusal`. A tool's default rule is its
-  attribute's `Permission`; `ITurnRules` (`AddTurnRules<T>()`) writes what the person may do as rules sent
-  with each turn, and `.Unattended(...)` declares the unattended set. An ask that a push's button may not
-  answer, because the action needs a credential only the person's session holds, says `Notification = false`.
-- **Its reversible tools**: a tool whose catalog class is `reversible` makes a change at once and answers
-  `context.Changed(...)`, with its `edits` the person sees as a diff and a payload the harness keeps with the
-  conversation. The tool implements `IChangeTool`: `ReverseAsync` reverses an undone change from that payload,
-  after a restart too, getting a `ChangeRun` with the person who undid it. Nothing expires.
-- **Its sign-in**: `AddTksAuthPeople(...)` for a product on the organization's identity provider (one
-  setup, one `TksPrincipal`, `401`, `403` and `502` fixed; `docs/writing-a-plugin.md`), or its own
-  `IPluginPeople.ResolveAsync(HttpContext)` returning the subject, display name and the principal, or null
-  for `401`. The harness never sees what it checks.
-- **Optionally its live context**: `IPluginTurnContext.BuildAsync`, the blocks the model reads after
-  the conversation on each turn, built only from what that person may see.
-
-```csharp
-var builder = WebApplication.CreateSlimBuilder(args);
-builder.Services.AddSingleton<NoteBook>();
-builder.Services.AddAssistantPlugin(builder.Configuration)   // Assistant:PluginId, HarnessAddress, PluginKey, Directory, DataDirectory
-    .AddTool<AddNote>()
-    .AddTool<ListNotes>()
-    .AddTool<ClearNotes>()                                   // a tool that asks
-    .AddTurnContext<NotebookContext>()
-    .AddPeople<SessionPeople>();
-
-var app = builder.Build();
-app.MapAssistant("/assistant");
-app.Run();
+```bash
+dotnet run --project src/Front                                  # listens on 127.0.0.1:8083
+dotnet publish src/Front -c Release -r linux-x64                # the ahead-of-time binary
+dotnet test tests/Front.Tests                                   # the front's suite, with the harness in process
 ```
 
-**What the package does**
-
-- **Registers the profile** when the host starts, retrying with a growing wait while the harness is
-  unreachable, and again whenever a request names a hash the harness answers `profile-unknown` for (a
-  harness restart): it registers and tries the request once more. Registering a profile the harness
-  already holds changes nothing there.
-- **Checks the catalog against the handlers** at startup. A tool in the catalog with no handler, or a
-  handler the catalog does not list, stops the host from starting and names the tool.
-- **Holds each turn's stream** from the moment it opens it until it ends. A `tool.called` frame runs the
-  tool and posts the result with its duration; cancelling the turn, or the harness ending it, cancels
-  the tools still running. A person's own stream is a second attachment to the harness's replayable
-  log, so a person who leaves or reconnects interrupts nothing and is replayed what they missed.
-- **Runs a call at most once per process, and only while the harness lists it as pending.** A replayed
-  backlog (a reattach, or a message id retried after the plugin restarted) never repeats an answered
-  call. When the harness cannot say what is pending, a tool declared `replay: false` (a tool that acts) is
-  refused with an error result and never runs twice; other tools run.
-- **Asks and answers.** A tool's ask is posted to the harness and, when the person is asked, waits for the
-  `permission.replied` the turn's stream carries. `POST /turns/{turnId}/permissions/{requestId}` takes the
-  person's answer: only the person whose turn asked may give it, and the call goes on as them. `GET` and
-  `DELETE /permissions` are the person's saved approvals, relayed.
-- **Holds a change for its undo.** A change is a 32-hex handle from a cryptographic source, bound to the
-  person it was made for, single-use, never expiring. The tool's result carries a descriptor (`handle`,
-  `kind`, `verb`, `subject`, `target`, `summary`, `edits`) and the payload, which the harness records; a change
-  this process no longer holds is held again from the harness. `POST /confirm { handle, decision }` takes
-  `keep` or `undo`: only the person it was made for may decide (`403` otherwise, and the handle stands), and a
-  second press is `409`. An undo runs once with its progress streamed to the caller, under the plugin's
-  lifetime so a caller that leaves does not stop it, and records the ending at the harness.
-- **Notifies.** Through `TheKrystalShip.Notifications`: an ask whose person has no stream open is recorded as
-  a row of the `proposal` kind ("Actions waiting on you") in their notification history (and pushed to their
-  devices), and the row is rewritten as the ask settles. The history, the push subscriptions and the VAPID
-  pair are kept in `DataDirectory`; a plugin with no `DataDirectory` has no notifications. The anonymous
-  `POST /push/actions/{handle}` redeems a button: Allow once lets the call go on as the person whose turn
-  asked, Reject rejects it. Buttons post to `PublicBaseUrl` (the plugin's public address, prefix included);
-  blank sends none. Options are `Push:Enabled`, `Subject` (the VAPID contact),
-  `PresenceGraceSeconds` and `PollSeconds`. A plugin that puts its own authentication in front of the
-  route group exempts `POST {prefix}/push/actions/*`.
-- **Relays the person's event stream** as `GET /events`, with the plugin's own events added (an undo that has
-  started to run) and the plugin's presence tracking fed by every stream it holds open.
-- **Speaks and hears through the harness.** A turn that sets `speak` relays the harness's `audio.delta`
-  frames to its client, and the plugin's `Speech(...)` declaration
-  gives the profile its Kokoro voice and fixed vocabulary. `{prefix}/speech`, `/speech/wake`,
-  `/speech/transcribe`, `/speech/scan` and `/speech/say` sit behind the plugin's own sign-in and relay to
-  the harness; a transcription carries the terms an optional `ISpeechVocabulary`
-  (`AddSpeechVocabulary<T>()`) supplies for that person, in the `X-Speech-Vocabulary` header, and a
-  client cannot send terms of its own. `PluginSpeech` is the same surface for the plugin's own process,
-  a Discord bot for one: capabilities, wake, transcribe (words, an empty string for a quiet room, null
-  for a pass that did not happen), scan and say.
-- **Relays attachments.** `{prefix}/attachments` uploads a file for the signed-in person, read to at most
-  `AttachmentUploads.MaxBytes` (8 MB) and never past it, whatever the host's own request limit, and the harness decides what it is; a turn's
-  `attachments` names the uploads, and an attachment reads back for its person, or for a reviewer the
-  plugin's `IPluginReviewAccess` admits, as bytes that are `private, immutable` and `nosniff`.
-- **Serves the routes its people call** (`docs/wire-contract.md`) under the prefix given to
-  `MapAssistant`: the turn (streamed or buffered) and its attachments, cancel and reattach,
-  conversations, memory, commands and the tool catalog, answers, changes, push, events and speech, and for a plugin whose
-  people run tools of their own, the routes of a profile the client registers (`wire-contract.md` §13). Each resolves its caller with `IPluginPeople`,
-  acts for that person's subject and answers a refusal as `{ error, code }`. Every route of the harness
-  that the harness marks for a person (it publishes them when the profile is registered) is relayed with
-  no code of the plugin's: the site's path is the harness's without `/people/{subject}`, the subject is the
-  verified one, and a route the harness does not mark is `404`. A harness that cannot be
-  used is `503 assistant-unavailable`. `MapAssistant` returns the route group, so the plugin adds its
-  own conventions to it.
-- **Offers the harness client** (`HarnessClient`, over the contract types, the key sent only as the
-  bearer token) for anything else a plugin asks the harness, such as `CompleteAsync` for a tool that
-  needs the model.
-
-`tests/Agent.Plugin.Tests` is the package's suite and holds the reference plugin (a notebook with a tool that
-writes, one that changes and one that asks, a skill and a live context block) on a test server, talking to a real
-in-process harness over a scripted model.
-
-The Discord half of a voice, listening in a voice channel and waking on a trigger word, is
-`TheKrystalShip.Discord.Voice`, below.
+The settings are the `Front` section; `deploy/front/tks-assistant-front.env.example` documents every key.
 
 ## `TheKrystalShip.Discord.Voice`
 

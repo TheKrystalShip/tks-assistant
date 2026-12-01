@@ -14,7 +14,7 @@
 #   * the service is stopped for the swap and started again on the new build,
 #   * the deploy is verified by an actual 200 from GET /health.
 #
-# Neither the plugin key file nor the env file is touched: they hold secrets and live in
+# Neither the front key file nor the env file is touched: they hold secrets and live in
 # /etc/tks-assistant. The conversation store lives in the unit's state directory, which a deploy never
 # writes.
 #

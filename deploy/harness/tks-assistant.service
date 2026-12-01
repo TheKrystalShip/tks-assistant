@@ -1,8 +1,7 @@
 [Unit]
 # The assistant harness: the one service every product's assistant plugs into. It holds the agent loop,
-# the conversations, the memory and the base tools, and talks to the organization's model server; a
-# plugin (a product) brings its own tools and keeps its own people. Setup and configuration:
-# README.md beside this file.
+# the conversations, the memory and the base tools, and talks to the organization's model server; each
+# product's agent is an MCP server it calls as the person. Setup and configuration: deploy/README.md.
 Description=TheKrystalShip assistant harness
 Documentation=https://github.com/TheKrystalShip/tks-assistant
 # Soft ordering: the harness starts and answers /health without a model server, and reports the

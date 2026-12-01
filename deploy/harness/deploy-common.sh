@@ -92,10 +92,10 @@ health_probe() {
     curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$(listen_port)/health" 2>/dev/null
 }
 
-# The plugin keys: one "<plugin-id> <key>" per line, read again by the harness whenever the file
-# changes, so adding or withdrawing a plugin needs no restart. Readable by the account the harness runs
+# The front's keys: one "<name> <key>" per line, read again by the harness whenever the file
+# changes, so adding or withdrawing a key needs no restart. Readable by the account the harness runs
 # as, and by nobody else.
-KEY_FILE="$(env_value Harness__PluginKeysPath "${ENV_DIR}/plugin-keys")"
+KEY_FILE="$(env_value Harness__FrontKeysPath "${ENV_DIR}/front-keys")"
 
 # Whether the harness listens beyond this machine.
 listens_beyond_loopback() {
@@ -117,13 +117,13 @@ setup_project_extras() {
     # there. Its keys are secrets an administrator adds; nothing here writes one. With none in it the
     # harness answers every request but /health with 401.
     if ! $SUDO test -e "$KEY_FILE"; then
-        log "creating ${KEY_FILE} (no plugin has a key yet — the harness refuses every request but /health)"
-        printf '# One line per key: <plugin-id> <key>. A plugin may hold several, which is how a key is rotated.\n' \
+        log "creating ${KEY_FILE} (the front has no key yet — the harness refuses every request but /health)"
+        printf '# One line per key: <name> <key>. The front may hold several, which is how a key is rotated.\n' \
             | $SUDO install -m 0640 -g "$DEPLOY_GROUP" /dev/stdin "$KEY_FILE"
     fi
 
     # The machines allowed to reach the port, admitted through ufw and nothing else — on a host whose
-    # firewall is its only perimeter, the plugin key alone is not the boundary. A rule is added once; an
+    # firewall is its only perimeter, the front's key alone is not the boundary. A rule is added once; an
     # address dropped from the list keeps its rule until `ufw delete` removes it.
     local allow port addr
     allow="$(env_value TKS_ASSISTANT_ALLOW_FROM "")"
