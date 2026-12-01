@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.3.0, Harness.Native 4.3.0, Llm 14.0.0, Agent.Contracts 4.3.0, front 1.3.0: what the harness owes a person, where an answer came from, rule changes in the history
+
+- **Notices** (decision 0148). The harness keeps a notice for each ask waiting on a person and each end of a run with
+  something to say, in its store, due once the person's quiet hours end, and settled when the ask is answered or
+  lapses or the person opens the conversation. `GET /people/{subject}/notices` lists what is due,
+  `PUT /people/{subject}/notices/{id}/told` records one told, and `notice.due` on the person's stream says when one is.
+- **The front keeps no notice.** It reads what is due when it follows a person and on `notice.due`, records a notice
+  told without a push when the person is at the chat, pushes it when they are away and then records it, and tells again
+  what it pushed and could not record. A restart of either side loses nothing owed.
+- **An answer records its surface** (decision 0149): `source` and `repliedAt` on the reply, the history's permission
+  and `permission.replied`. The front names the site it came through (`SiteName` per agent) or "a notification".
+- **Rule changes reach the history** as entries of kind `rule` (`{ permission, title, allowed }`), among the turns.
+- **Llm 14.0.0:** `IConversationStore` gains `ListRuleChangesAsync`.
+
 ## TheKrystalShip.Harness 7.2.0, Harness.Native 4.2.0, Llm 13.0.0, Agent.Contracts 4.2.0, front 1.2.0: rewinding a conversation in place
 
 - **A turn may take its conversation back** (decision 0147). `TurnRequest.rewindThrough` names the last turn the
