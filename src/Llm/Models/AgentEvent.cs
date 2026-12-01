@@ -82,9 +82,6 @@ public static class TurnGates
 {
     /// <summary>The todo list still had items pending or in progress.</summary>
     public const string Todo = "todo";
-
-    /// <summary>The plugin's verification found the work not done.</summary>
-    public const string Verify = "verify";
 }
 
 /// <summary>

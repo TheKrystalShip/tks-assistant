@@ -1,0 +1,362 @@
+extern alias Sample;
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using Sample::TheKrystalShip.Agent.Mcp.Sample;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Assistant;
+using TheKrystalShip.Harness.Profiles;
+
+namespace TheKrystalShip.Harness.Tests;
+
+/// <summary>
+/// The harness as the MCP client of a product's agent, against the sample's server running in process: it reads the
+/// definition, calls tools as the person, answers asks and questions, undoes changes, and keeps its own work going under
+/// the person's grant.
+/// </summary>
+public class McpAgentTests
+{
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    // ---- the definition -----------------------------------------------------------------------
+
+    [Fact]
+    public async Task The_definition_is_read_into_the_profile_a_turn_runs_on()
+    {
+        await using var world = new McpWorld();
+
+        var info = await world.Definitions.ReadAsync("sample", CancellationToken.None);
+
+        info.Problem.Should().BeNull();
+        var registered = world.Harness.Services.GetRequiredService<ProfileRegistry>().Find("sample", info.ProfileHash!)!;
+        var profile = registered.Profile;
+        profile.PromptAppendix.Should().Be("You help a person keep their recipe book. Search before you change anything.");
+        (profile.Steps, profile.BudgetWarningRatio).Should().Be((12, 0.75));
+        profile.Tools.Select(t => (t.Name, t.Class)).Should().BeEquivalentTo(
+        [
+            ("list_recipes", ToolClasses.Search),
+            ("delete_recipe", ToolClasses.Write),
+            ("rename_recipe", ToolClasses.Reversible),
+            ("pick_cuisine", ToolClasses.Read),
+        ]);
+        profile.Tools.Single(t => t.Name == "list_recipes").Title.Should().Be("Recipes about {query}");
+        profile.Tools.Select(t => t.Name).Should().NotContain("undo_rename_recipe", "a hidden tool is never offered to the model");
+        var skill = profile.Skills.Should().ContainSingle().Subject;
+        skill.Name.Should().Be("weeknight-dinners");
+        skill.AllowedTools.Should().Equal("list_recipes", "pick_cuisine");
+        skill.Body.Should().StartWith("# Weeknight dinners");
+        registered.Family.Should().Be($"sample:{info.ProfileHash}");
+    }
+
+    [Fact]
+    public async Task A_definition_read_again_unchanged_keeps_its_prompt_family_and_a_changed_one_is_a_new_family()
+    {
+        await using var world = new McpWorld();
+        var first = (await world.Definitions.ReadAsync("sample", CancellationToken.None)).ProfileHash;
+
+        var again = (await world.Definitions.ReadAsync("sample", CancellationToken.None)).ProfileHash;
+        world.Tap.Respond = text => text.Replace("keep their recipe book", "cook dinner", StringComparison.Ordinal);
+        var changed = await world.Definitions.ReadAsync("sample", CancellationToken.None);
+
+        again.Should().Be(first);
+        changed.ProfileHash.Should().NotBe(first);
+        var registry = world.Harness.Services.GetRequiredService<ProfileRegistry>();
+        registry.Find("sample", first!).Should().NotBeNull("the old family stays for the turns still running on it");
+        registry.Current("sample")!.Hash.Should().Be(changed.ProfileHash);
+        world.Identity.Definitions.Should().Be(3, "each read is made with the assistant's own token, which names no person");
+    }
+
+    [Fact]
+    public async Task A_definition_that_cannot_be_read_leaves_the_earlier_profile_standing_and_says_why()
+    {
+        await using var world = new McpWorld();
+        var first = (await world.Definitions.ReadAsync("sample", CancellationToken.None)).ProfileHash;
+        world.Identity.RefuseDefinitions = true;
+
+        var failed = await world.Definitions.ReadAsync("sample", CancellationToken.None);
+
+        failed.Problem.Should().NotBeNullOrEmpty();
+        failed.ProfileHash.Should().Be(first);
+        world.Harness.Services.GetRequiredService<ProfileRegistry>().Current("sample")!.Hash.Should().Be(first);
+        (await world.Client().GetFromJsonAsync("/agents", AgentContractsJsonContext.Default.AgentList))!.Agents
+            .Should().ContainSingle(a => a.Id == "sample" && a.Problem != null);
+    }
+
+    // ---- a call -------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_call_runs_on_the_server_as_the_person_with_its_provenance_and_the_result_reaches_the_model()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("list_recipes", """{"query":"pan"}""")), Steps.Say("One recipe."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Select(f => f.Type).Should().NotContain(FrameTypes.ToolCalled, "the harness runs the call, no host does");
+        var progress = frames.Single(f => f.Type == FrameTypes.ToolProgress);
+        progress.Str("text").Should().Be("Searched the book");
+        var success = frames.Single(f => f.Type == FrameTypes.ToolSuccess);
+        success.Str("text").Should().Contain("pancakes");
+        frames.Last().Str("text").Should().Be("One recipe.");
+        world.Harness.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.Tool && m.Content.Contains("pancakes"));
+
+        var call = world.Tap.Bodies.Single(b => b.Contains("\"tools/call\"") && b.Contains("list_recipes"));
+        var meta = JsonDocument.Parse(call).RootElement.GetProperty("params").GetProperty("_meta").GetProperty("com.thekrystalship/call");
+        (meta.GetProperty("conversationId").GetString(), meta.GetProperty("attended").GetBoolean()).Should().Be(("c1", true));
+        meta.GetProperty("turnId").GetString().Should().Be(frames.First().Str("turnId"));
+        meta.GetProperty("callId").GetString().Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task A_person_the_server_refuses_gets_the_refusal_in_words_and_the_model_reads_it()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("rename_recipe", """{"id":"nope","title":"x"}""")), Steps.Say("There is no such recipe."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        var failed = frames.Single(f => f.Type == FrameTypes.ToolFailed);
+        failed.Str("text").Should().Contain("There is no recipe 'nope'");
+    }
+
+    // ---- an ask -------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task An_ask_a_rule_settles_is_answered_without_the_person_and_the_tool_goes_on()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        using var client = world.Client();
+        var rules = await client.GetFromJsonAsync(HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.ConversationRuleList);
+        var offered = rules!.Rules.Single(r => r.Permission == "delete_recipe");
+        (await client.PostAsJsonAsync(
+            HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"),
+            new ConversationRulePost { Permission = offered.Permission, Allowed = true },
+            AgentContractsJsonContext.Default.ConversationRulePost)).EnsureSuccessStatusCode();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"pancakes"}""")), Steps.Say("Deleted."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Select(f => f.Type).Should().NotContain(FrameTypes.PermissionAsked);
+        frames.Single(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("Deleted Pancakes");
+        world.Recipes.Find("pancakes").Should().BeNull();
+        frames.Single(f => f.Type == FrameTypes.ToolSuccess).Data.GetProperty("allowedHere").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("once", true)]
+    [InlineData("reject", false)]
+    public async Task An_ask_no_rule_settles_waits_for_the_person_and_their_answer_goes_back_to_the_tool(string reply, bool deleted)
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"pancakes"}""")), Steps.Say("Done."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
+        var turnId = before.First().Str("turnId")!;
+        world.Recipes.Find("pancakes").Should().NotBeNull("nothing changes before the person has answered");
+        var request = asked.Data.GetProperty("request");
+        request.GetProperty("permission").GetString().Should().Be("delete_recipe");
+        request.GetProperty("title").GetString().Should().Be("Delete Pancakes");
+
+        using var client = world.Client();
+        (await client.PostAsJsonAsync(
+            HarnessRoutes.PermissionReply(McpWorld.Subject, turnId, request.GetProperty("requestId").GetString()!),
+            new PermissionReplyPost { Reply = reply },
+            AgentContractsJsonContext.Default.PermissionReplyPost)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var rest = await stream.ReadToEndAsync();
+
+        (world.Recipes.Find("pancakes") is null).Should().Be(deleted);
+        rest.Select(f => f.Type).Should().Contain(deleted ? FrameTypes.ToolSuccess : FrameTypes.ToolFailed);
+    }
+
+    [Fact]
+    public async Task An_ask_on_a_turn_nobody_started_waits_for_the_person_however_long_they_take()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"ramen"}""")), Steps.Say("Done."));
+        var turns = world.Harness.Services.GetRequiredService<LocalHarness>();
+        await using var follower = await SseStream.OpenAsync(
+            world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(McpWorld.Subject)));
+
+        // A wake is a turn nobody started: its ask is the person's, wherever they are.
+        var started = await turns.StartTurnAsync(
+            "sample",
+            new TurnRequest
+            {
+                MessageId = "m-wake", ConversationId = "c1", Prompt = "clean up",
+                Person = new TurnPerson { Subject = McpWorld.Subject, DisplayName = "Una" },
+            },
+            CancellationToken.None);
+        started.Refusal.Should().BeNull();
+
+        var (asked, _) = await follower.UntilAsync(FrameTypes.PermissionAsked);
+        world.Recipes.Find("ramen").Should().NotBeNull();
+        asked.Str("turnId").Should().Be(started.Value!.TurnId);
+    }
+
+    [Fact]
+    public async Task A_request_state_the_server_no_longer_takes_sends_the_call_again_and_the_tool_asks_again()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        using var client = world.Client();
+        var rules = await client.GetFromJsonAsync(HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.ConversationRuleList);
+        await client.PostAsJsonAsync(
+            HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"),
+            new ConversationRulePost { Permission = rules!.Rules.Single(r => r.Permission == "delete_recipe").Permission, Allowed = true },
+            AgentContractsJsonContext.Default.ConversationRulePost);
+        world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"carbonara"}""")), Steps.Say("Deleted."));
+
+        // The first retry carries a state that is not the server's own.
+        var spoiled = false;
+        var before = world.Tap.Bodies.Count;
+        world.Tap.Rewrite = body =>
+        {
+            if (spoiled || !body.Contains("\"requestState\"", StringComparison.Ordinal))
+                return body;
+            spoiled = true;
+            return System.Text.RegularExpressions.Regex.Replace(body, "\"requestState\":\"[^\"]*\"", "\"requestState\":\"spoiled\"");
+        };
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        spoiled.Should().BeTrue();
+        frames.Single(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("Deleted Carbonara");
+        world.Recipes.Find("carbonara").Should().BeNull();
+        world.Tap.Bodies.Skip(before).Count(b => b.Contains("\"tools/call\"") && b.Contains("delete_recipe")).Should().Be(4, "the call, its retry with the spoiled state, the call again with none, and its retry with the state it was given");
+    }
+
+    // ---- a question ---------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_question_ends_the_turn_and_the_persons_answers_resume_the_tool_on_their_next_message()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("pick_cuisine", "{}")));
+
+        await using (var first = await world.OpenTurnAsync(hash))
+        {
+            var frames = await first.ReadToEndAsync();
+
+            var question = frames.Single(f => f.Type == FrameTypes.Question);
+            var asked = question.Data.GetProperty("questions").EnumerateArray().ToList();
+            asked.Should().HaveCount(2);
+            asked[0].GetProperty("question").GetString().Should().Be("Cuisine");
+            asked[0].GetProperty("options").EnumerateArray().Select(o => o.GetProperty("label").GetString())
+                .Should().Equal("American", "Japanese", "Italian");
+            asked[1].GetProperty("custom").GetBoolean().Should().BeTrue();
+            frames.Last().Type.Should().Be(FrameTypes.TurnFinal);
+        }
+
+        world.Harness.Scheduler.Enqueue(Steps.Say("Ramen it is."));
+        await using var second = await world.OpenTurnAsync(
+            hash, messageId: "m2", prompt: "", shape: r => r.Answers =
+            [
+                new QuestionAnswer { Question = "Cuisine", Labels = ["Japanese"] },
+                new QuestionAnswer { Question = "Anything it must have?", Text = "no fish" },
+            ]);
+        var rest = await second.ReadToEndAsync();
+
+        rest.Single(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("ramen");
+        rest.Last().Str("text").Should().Be("Ramen it is.");
+        var again = world.Tap.Bodies.Last(b => b.Contains("\"tools/call\"") && b.Contains("pick_cuisine"));
+        again.Should().Contain("requestState").And.Contain("\"japanese\"").And.Contain("no fish");
+    }
+
+    // ---- undo ---------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_change_keeps_its_undo_with_the_conversation_and_the_person_undoes_it_over_mcp()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("rename_recipe", """{"id":"ramen","title":"Shoyu Ramen"}""")), Steps.Say("Renamed."));
+        await using (var stream = await world.OpenTurnAsync(hash))
+        {
+            var frames = await stream.ReadToEndAsync();
+            frames.Single(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("Renamed Ramen to Shoyu Ramen");
+            frames.Should().ContainSingle(f => f.Type == FrameTypes.ToolConfirmation);
+        }
+
+        world.Recipes.Find("ramen")!.Title.Should().Be("Shoyu Ramen");
+        using var client = world.Client();
+        var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.HeldChanges))!.Changes
+            .Should().ContainSingle().Subject;
+        held.Tool.Should().Be("rename_recipe");
+        (held.Confirmation.Verb, held.Confirmation.Subject, held.Confirmation.Target).Should().Be(("rename", "Ramen", "Shoyu Ramen"));
+        held.Confirmation.Payload!.Value.GetProperty("tool").GetString().Should().Be("undo_rename_recipe");
+
+        var undone = await client.PostAsJsonAsync(
+            HarnessRoutes.Confirmation(McpWorld.Subject, held.ConversationId, held.Confirmation.Handle),
+            new ConfirmationOutcomePost { Decision = ConfirmationDecisions.Undo },
+            AgentContractsJsonContext.Default.ConfirmationOutcomePost);
+
+        undone.StatusCode.Should().Be(HttpStatusCode.OK);
+        var resolution = (await undone.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ConfirmationResolution))!;
+        (resolution.Status, resolution.Result).Should().Be((ConfirmationStatuses.Undone, "Restored the title Ramen."));
+        world.Recipes.Find("ramen")!.Title.Should().Be("Ramen");
+        (await client.GetFromJsonAsync(HarnessRoutes.Changes(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.HeldChanges))!.Changes
+            .Should().BeEmpty("the change is decided");
+        var undoCall = world.Tap.Bodies.Last(b => b.Contains("undo_rename_recipe"));
+        undoCall.Should().Contain("\"id\":\"ramen\"");
+    }
+
+    [Fact]
+    public async Task Undoing_a_change_after_the_grant_ended_fails_in_words_and_changes_nothing()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("rename_recipe", """{"id":"ramen","title":"Shoyu Ramen"}""")), Steps.Say("Renamed."));
+        await using (var stream = await world.OpenTurnAsync(hash))
+            await stream.ReadToEndAsync();
+        using var client = world.Client();
+        var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.HeldChanges))!.Changes.Single();
+        world.Identity.End(McpWorld.Subject);
+        // A product token already out lives its five minutes; the undo is made after it has lapsed.
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(10));
+
+        var undone = await client.PostAsJsonAsync(
+            HarnessRoutes.Confirmation(McpWorld.Subject, held.ConversationId, held.Confirmation.Handle),
+            new ConfirmationOutcomePost { Decision = ConfirmationDecisions.Undo },
+            AgentContractsJsonContext.Default.ConfirmationOutcomePost);
+
+        (await undone.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ConfirmationResolution))!.Status
+            .Should().Be(ConfirmationStatuses.Failed);
+        world.Recipes.Find("ramen")!.Title.Should().Be("Shoyu Ramen");
+    }
+
+    // ---- the guard every agent keeps ----------------------------------------------------------
+
+    [Fact]
+    public async Task A_figure_no_tool_of_the_turn_reported_is_sent_back_for_an_agent_served_over_mcp_too()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(
+            Steps.Call(("list_recipes", """{"query":"pan"}""")),
+            Steps.Say("The book holds 48213 recipes."),
+            Steps.Say("The book holds one pancake recipe."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Last().Str("text").Should().Be("The book holds one pancake recipe.");
+        world.Harness.Scheduler.Requests.Should().HaveCount(3);
+        world.Harness.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Content.Contains("48213", StringComparison.Ordinal));
+    }
+}

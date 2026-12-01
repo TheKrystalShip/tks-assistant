@@ -29,9 +29,7 @@ public sealed class PluginProfileTests
             {"name":"backups","description":"Backing up.","body":"Steps.","references":{"a.md":"Alpha"}}
           ],
           "guards": {
-            "fabricatedFigures": false,
-            "actionClaims": {"completedVerbs":["stopped"],"offeredVerbs":["stop"],"correction":"No.","retryNotice":"Again."},
-            "perMessageLimits": {"write": 2, "search": 3}
+            "fabricatedFigures": false
           }
         }
         """;
@@ -55,8 +53,6 @@ public sealed class PluginProfileTests
         tool.Parameters.GetProperty("required")[0].GetString().Should().Be("instance");
         profile.Skills.Single().References["a.md"].Should().Be("Alpha");
         profile.Guards.FabricatedFigures.Should().BeFalse();
-        profile.Guards.ActionClaims!.CompletedVerbs.Should().Equal("stopped");
-        profile.Guards.PerMessageLimits.Should().BeEquivalentTo(new Dictionary<string, int> { ["write"] = 2, ["search"] = 3 });
     }
 
     [Fact]
@@ -77,8 +73,6 @@ public sealed class PluginProfileTests
         profile.Version.Should().BeEmpty();
         profile.Skills.Should().BeEmpty();
         profile.Guards.FabricatedFigures.Should().BeTrue();
-        profile.Guards.ActionClaims.Should().BeNull();
-        profile.Guards.PerMessageLimits.Should().BeEmpty();
     }
 
     [Fact]
@@ -127,7 +121,7 @@ public sealed class PluginProfileTests
 
         var json = profile.ToJson();
 
-        json.Should().Contain("\"promptAppendix\"").And.Contain("\"perMessageLimits\"").And.Contain("\"class\":\"write\"");
+        json.Should().Contain("\"promptAppendix\"").And.Contain("\"class\":\"write\"");
         PluginProfile.FromJson(json)!.ToJson().Should().Be(json);
         PluginProfile.FromJson(json)!.ContentHash().Should().Be(profile.ContentHash());
     }
@@ -136,7 +130,7 @@ public sealed class PluginProfileTests
     public void TheHash_IsStable_AcrossPropertyOrderAndWhitespace()
     {
         var reordered = """
-            {"guards":{"perMessageLimits":{"search":3,"write":2},"actionClaims":{"retryNotice":"Again.","correction":"No.","offeredVerbs":["stop"],"completedVerbs":["stopped"]},"fabricatedFigures":false},
+            {"guards":{"fabricatedFigures":false},
              "skills":[{"references":{"a.md":"Alpha"},"body":"Steps.","description":"Backing up.","name":"backups"}],
              "tools":[{"deferred":true,"timeoutSeconds":30,"resultLimit":4000,"replay":false,"parallel":false,"class":"write",
                        "parameters":{"required":["instance"],"properties":{"instance":{"type":"string"}},"type":"object"},
@@ -152,7 +146,7 @@ public sealed class PluginProfileTests
     {
         var minimal = PluginProfile.FromJson("""{"id":"p"}""")!;
         var spelledOut = PluginProfile.FromJson("""
-            {"id":"p","version":"","promptAppendix":"","tools":[],"skills":[],"guards":{"fabricatedFigures":true,"perMessageLimits":{}}}
+            {"id":"p","version":"","promptAppendix":"","tools":[],"skills":[],"guards":{"fabricatedFigures":true}}
             """)!;
 
         spelledOut.ContentHash().Should().Be(minimal.ContentHash());

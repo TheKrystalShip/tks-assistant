@@ -25,7 +25,7 @@ public class MemoryTests
     }
 
     [Fact]
-    public async Task A_memory_written_through_one_plugin_is_listed_through_another_with_its_source()
+    public async Task An_agent_lists_the_memories_it_wrote_with_their_source_and_no_other_agents()
     {
         await using var fx = new HarnessFixture();
 
@@ -33,12 +33,26 @@ public class MemoryTests
             .StatusCode.Should().Be(HttpStatusCode.OK);
         await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Fridays." }, plugin: HarnessFixture.MoviesKey);
 
-        var list = await ListAsync(fx, plugin: HarnessFixture.MoviesKey);
+        var own = await ListAsync(fx);
+        var other = await ListAsync(fx, plugin: HarnessFixture.MoviesKey);
 
-        list.Memories.Select(m => (m.Key, m.Plugin)).Should().BeEquivalentTo(
-            [("favourite-game", "kgsm"), ("film-night", "movies")]);
-        list.Memories.First(m => m.Key == "favourite-game").Should().Match<MemoryEntry>(
-            m => m.Body == "For tests." && m.Source == "person");
+        own.Memories.Select(m => (m.Key, m.Plugin)).Should().Equal([("favourite-game", "kgsm")]);
+        own.Memories.Single().Should().Match<MemoryEntry>(m => m.Body == "For tests." && m.Source == "person");
+        other.Memories.Select(m => (m.Key, m.Plugin)).Should().Equal([("film-night", "movies")]);
+    }
+
+    [Fact]
+    public async Task An_agent_neither_rewrites_nor_forgets_a_memory_another_agent_wrote()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "tz", new MemoryWrite { Summary = "Lives in Girona." });
+
+        var rewrite = await PutAsync(fx, "tz", new MemoryWrite { Summary = "Moved to Lisbon." }, plugin: HarnessFixture.MoviesKey);
+        using (var movies = fx.Client(HarnessFixture.MoviesKey))
+            (await movies.DeleteAsync(HarnessRoutes.Memory(Una, "tz"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        rewrite.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ListAsync(fx)).Memories.Should().ContainSingle().Which.Summary.Should().Be("Lives in Girona.");
     }
 
     [Fact]
@@ -55,12 +69,12 @@ public class MemoryTests
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "tz", new MemoryWrite { Summary = "Lives in Girona." });
-        await PutAsync(fx, "tz", new MemoryWrite { Summary = "Moved to Lisbon." }, plugin: HarnessFixture.MoviesKey);
+        await PutAsync(fx, "tz", new MemoryWrite { Summary = "Moved to Lisbon." });
 
         var list = await ListAsync(fx);
         var memory = list.Memories.Should().ContainSingle().Subject;
         memory.Summary.Should().Be("Moved to Lisbon.");
-        memory.Plugin.Should().Be("movies");
+        memory.Plugin.Should().Be("kgsm");
 
         using var client = fx.Client();
         (await client.DeleteAsync(HarnessRoutes.Memory(Una, "tz"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -111,12 +125,13 @@ public class MemoryTests
     // ---- in a turn ----------------------------------------------------------------------------
 
     [Fact]
-    public async Task The_memory_block_carries_the_saved_lines_newest_first_dated_naming_other_plugins()
+    public async Task The_memory_block_carries_the_agents_own_saved_lines_newest_first_and_dated()
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "older", new MemoryWrite { Summary = "Likes Factorio." });
         await Task.Delay(20);
-        await PutAsync(fx, "newer", new MemoryWrite { Summary = "Plays Fridays." }, plugin: HarnessFixture.MoviesKey);
+        await PutAsync(fx, "newer", new MemoryWrite { Summary = "Plays Fridays." });
+        await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Watches comedies." }, plugin: HarnessFixture.MoviesKey);
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
@@ -126,11 +141,10 @@ public class MemoryTests
         messages[^1].Content.Should().NotContain("Factorio");
         var block = messages[1].Content;
         block.Should().StartWith("<memory>\nSaved from earlier conversations with remember, newest first. Use the lines that bear on the request; some may be outdated. forget removes a line that is wrong:\n")
-            .And.EndWith("</memory>").And.NotContain("<person>");
+            .And.EndWith("</memory>").And.NotContain("<person>").And.NotContain("comedies");
         block.IndexOf("Plays Fridays.", StringComparison.Ordinal).Should().BePositive()
             .And.BeLessThan(block.IndexOf("Likes Factorio.", StringComparison.Ordinal));
-        block.Should().MatchRegex(@"- Plays Fridays\. \(saved [A-Z][a-z]+day 2026-\d\d-\d\d, via movies\)");
-        block.Split('\n').Single(l => l.Contains("Likes Factorio.", StringComparison.Ordinal)).Should().NotContain("via");
+        block.Should().MatchRegex(@"- Plays Fridays\. \(saved [A-Z][a-z]+day 2026-\d\d-\d\d\)");
     }
 
     [Fact]

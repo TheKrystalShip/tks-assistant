@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Models;
@@ -43,8 +45,7 @@ public class InboxTests
 
     private static async Task<PluginWork> WorkAsync(HarnessFixture fx)
     {
-        using var client = fx.Client();
-        return (await client.GetFromJsonAsync(HarnessRoutes.Work, AgentContractsJsonContext.Default.PluginWork))!;
+        return await fx.Services.GetRequiredService<LocalHarness>().WorkAsync("kgsm");
     }
 
     private static async Task<ConversationHistory> HistoryAsync(HarnessFixture fx)

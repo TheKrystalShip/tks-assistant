@@ -10,6 +10,7 @@ using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
@@ -42,7 +43,6 @@ public sealed class LocalHarness
 
     private readonly ProfileRegistry _registry;
     private readonly ProfileWarmer _warmer;
-    private readonly SpeechService _speech;
     private readonly TurnManager _turns;
     private readonly ScheduleBook _schedules;
     private readonly IAttachmentStore _attachments;
@@ -55,28 +55,28 @@ public sealed class LocalHarness
     private readonly MemoryOptions _memoryLimits;
     private readonly IApprovalStore _approvals;
     private readonly IPersonStore _personStore;
-    private readonly ISyncStore _sync;
     private readonly PersonKnowledge _person;
     private readonly PersonOptions _personLimits;
     private readonly HarnessOptions _options;
     private readonly bool _thinkDefault;
     private readonly ILogger<LocalHarness> _logger;
+    private readonly IAgentTools? _agents;
 
     internal LocalHarness(
-        ProfileRegistry registry, ProfileWarmer warmer, SpeechService speech, TurnManager turns,
+        ProfileRegistry registry, ProfileWarmer warmer, TurnManager turns,
         IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
-        IApprovalStore approvals, IPersonStore personStore, ISyncStore sync, PersonKnowledge person, IOptions<PersonOptions> personLimits,
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, ILogger<LocalHarness> logger)
+        IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, ILogger<LocalHarness> logger,
+        IAgentTools? agents = null)
     {
+        _agents = agents;
         _schedules = schedules;
         _personStore = personStore;
-        _sync = sync;
         _person = person;
         _personLimits = personLimits.Value;
         _registry = registry;
         _warmer = warmer;
-        _speech = speech;
         _turns = turns;
         _attachments = attachments;
         _conversations = conversations;
@@ -92,6 +92,16 @@ public sealed class LocalHarness
         _logger = logger;
     }
 
+    /// <summary>
+    /// Raised, with the agent's id, when work may be waiting to start: a turn ended, or a wake was held in an inbox. What
+    /// <see cref="WorkAsync"/> answers is then worth reading.
+    /// </summary>
+    public event Action<string>? WorkChanged
+    {
+        add => _turns.WorkChanged += value;
+        remove => _turns.WorkChanged -= value;
+    }
+
     // ---- profiles -----------------------------------------------------------------------------
 
     /// <summary>Registers <paramref name="plugin"/>'s profile, warming its prompt the first time; answers its hash.</summary>
@@ -100,7 +110,7 @@ public sealed class LocalHarness
         Registration registration;
         try
         {
-            registration = _registry.Register(plugin, profile, await _speech.ProblemsAsync(profile, cancellationToken));
+            registration = _registry.Register(plugin, profile);
         }
         catch (AssistantTextUnavailableException ex)
         {
@@ -148,10 +158,12 @@ public sealed class LocalHarness
         if (_turns.FindByMessage(plugin, request.Person.Subject, request.MessageId) is { } opened)
             return Answer<Admittance>.Of(new Admittance(opened));
 
-        if (_registry.Find(plugin, request.ProfileHash) is not { } profile)
+        // A turn that names no profile runs under the agent's current one.
+        if ((string.IsNullOrWhiteSpace(request.ProfileHash) ? _registry.Current(plugin) : _registry.Find(plugin, request.ProfileHash))
+            is not { } profile)
             return Answer<Admittance>.Refused(HarnessErrors.ProfileUnknown);
 
-        // A queued input's turn is the input's message, with the context and rules of the request that starts it.
+        // A queued input's turn is the input's message, as the inbox holds it.
         InboxRow? queued = null;
         if (request.InputId is { } inputId)
         {
@@ -161,8 +173,6 @@ public sealed class LocalHarness
             request = input.Request with
             {
                 ProfileHash = request.ProfileHash,
-                Context = request.Context,
-                Rules = request.Rules,
                 Delivery = null,
                 InputId = null,
             };
@@ -346,9 +356,6 @@ public sealed class LocalHarness
     public HarnessError? ReportProgress(string plugin, string turnId, string callId, string text) =>
         _turns.Find(plugin, turnId) is { } turn ? OutcomeOf(turn.Progress(callId, text)) : Error(HarnessErrors.TurnUnknown);
 
-    /// <summary>The calls a turn is waiting on.</summary>
-    public PendingToolCalls? Pending(string plugin, string turnId) => _turns.Find(plugin, turnId)?.Pending();
-
     /// <summary>A running call asks before it acts: the rules decide, or the person is asked.</summary>
     public async Task<Answer<PermissionDecision>> AskAsync(
         string plugin, string turnId, string callId, PermissionAskPost post, CancellationToken cancellationToken)
@@ -395,50 +402,6 @@ public sealed class LocalHarness
     /// </summary>
     internal Task<string> PlaceAsync(string plugin, string conversationKey, CancellationToken cancellationToken) =>
         _conversations.PlaceAsync(plugin, conversationKey, Home, cancellationToken);
-
-    /// <summary>
-    /// Moves a person's conversation here: writes a <c>moved</c> entry naming this harness, so its next turn runs
-    /// here and every other harness refuses one. A conversation that already runs here is answered unchanged. One
-    /// this harness holds nothing of, or holds only the move that names another harness (its turns not yet synced
-    /// here), is taken here all the same: the client names a conversation it knows, and its next turn here is the
-    /// conversation's first on this harness. A conversation that lives elsewhere while a turn of it still runs or
-    /// waits on this harness (a turn that began before the conversation moved away) is refused with
-    /// <c>turn-running</c>: a move never cuts a turn off, and the caller moves it again once the turn has ended or
-    /// been cancelled. A hidden conversation moves and stays hidden.
-    /// </summary>
-    public async Task<Answer<ConversationInfo>> MoveConversationHereAsync(
-        string plugin, string subject, string id, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(subject))
-            return Answer<ConversationInfo>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
-        var key = ConversationKeys.Of(subject, id);
-        var row = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), includeDeleted: true, cancellationToken))
-            .FirstOrDefault(r => r.ConversationId == key);
-        if (row is null)
-        {
-            if (await _conversations.MoveAsync(plugin, key, Home, cancellationToken))
-                _events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Moved });
-            return Answer<ConversationInfo>.Of(new ConversationInfo
-            {
-                Id = id,
-                Title = ConversationTitle.NewConversation,
-                Think = _thinkDefault,
-                Home = Home,
-            });
-        }
-
-        if ((row.Home ?? Home) != Home)
-        {
-            if (_turns.Busy(plugin, key))
-                return Answer<ConversationInfo>.Refused(HarnessErrors.TurnRunning);
-            if (await _conversations.MoveAsync(plugin, key, Home, cancellationToken))
-                _events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = id, Change = ConversationChanges.Moved });
-        }
-
-        row = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), includeDeleted: true, cancellationToken))
-            .First(r => r.ConversationId == key);
-        return Answer<ConversationInfo>.Of(ConversationShapes.InfoOf(row, subject, _thinkDefault, Home));
-    }
 
     /// <summary>
     /// Lists a person's conversations under the plugin, each with its home. A hidden conversation is left out unless
@@ -615,6 +578,64 @@ public sealed class LocalHarness
         return null;
     }
 
+    // ---- changes ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The person's decision on a change of their conversation. Keeping it records that. Undoing it runs the change's undo
+    /// call, which the harness kept with the conversation, on the agent's server as the person who decides, and records
+    /// what came of it. A change an in-process host made is undone by that host, which records the outcome itself
+    /// (<see cref="ConfirmationOutcomePost.Status"/>).
+    /// </summary>
+    public async Task<Answer<ConfirmationResolution>> DecideChangeAsync(
+        string plugin, string subject, string conversationId, string handle, string decision, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<ConfirmationResolution>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (!ConfirmationDecisions.All.Contains(decision))
+            return Answer<ConfirmationResolution>.Refused(
+                HarnessErrors.BadRequest, $"decision is one of {string.Join(", ", ConfirmationDecisions.All)}.");
+
+        var key = ConversationKeys.Of(subject, conversationId);
+        var held = (await _conversations.GetHistoryAsync(plugin, key, cancellationToken))
+            .Where(e => e.Turn is not null)
+            .SelectMany(e => e.Turn!.Tools)
+            .Select(t => t.Pending)
+            .FirstOrDefault(p => p is { IsChange: true, Resolution: null } && p.Handle == handle);
+        if (held is null)
+            return Answer<ConfirmationResolution>.Refused(HarnessErrors.NotFound, "The conversation holds no undecided change by that handle.");
+
+        string status;
+        string? result = null;
+        if (decision == ConfirmationDecisions.Keep)
+        {
+            status = ConfirmationStatuses.Kept;
+        }
+        else if (_agents is null || !_agents.Serves(plugin) || held.Payload is not { } undo)
+        {
+            return Answer<ConfirmationResolution>.Refused(
+                HarnessErrors.BadRequest, "This change is undone by the app that made it, which records how it ended.");
+        }
+        else
+        {
+            var undone = await _agents.UndoAsync(plugin, subject, conversationId, undo, cancellationToken);
+            status = undone.IsError || undone.GrantEnded ? ConfirmationStatuses.Failed : ConfirmationStatuses.Undone;
+            result = undone.Text;
+        }
+
+        return Answer<ConfirmationResolution>.Of(await RecordChangeAsync(plugin, subject, conversationId, handle, status, result, cancellationToken));
+    }
+
+    /// <summary>Records how a change ended and tells the person's surfaces.</summary>
+    public async Task<ConfirmationResolution> RecordChangeAsync(
+        string plugin, string subject, string conversationId, string handle, string status, string? result,
+        CancellationToken cancellationToken)
+    {
+        await _conversations.RecordConfirmationAsync(plugin, ConversationKeys.Of(subject, conversationId), handle, status, result, cancellationToken);
+        var resolution = new ConfirmationResolution { Status = status, Result = result, At = _turns.Now };
+        _events.Publish(plugin, subject, new ConfirmationResolvedEvent { ConversationId = conversationId, Handle = handle, Resolution = resolution });
+        return resolution;
+    }
+
     // ---- attachments --------------------------------------------------------------------------
 
     /// <summary>Takes a file a person attaches, for a turn of theirs to name; answers what it was taken as.</summary>
@@ -644,12 +665,12 @@ public sealed class LocalHarness
 
     // ---- memory -------------------------------------------------------------------------------
 
-    /// <summary>What the person's memory holds.</summary>
-    public async Task<Answer<MemoryList>> ListMemoriesAsync(string subject, CancellationToken cancellationToken)
+    /// <summary>What the person's memory holds for <paramref name="plugin"/>: the lines that agent wrote.</summary>
+    public async Task<Answer<MemoryList>> ListMemoriesAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(subject))
             return Answer<MemoryList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
-        var standing = await _memories.ListAsync(subject, cancellationToken);
+        var standing = (await _memories.ListAsync(subject, cancellationToken)).Where(m => m.Plugin == plugin);
         return Answer<MemoryList>.Of(new MemoryList { Memories = [.. standing.Select(MemoryEntryOf)] });
     }
 
@@ -679,6 +700,10 @@ public sealed class LocalHarness
             return Answer<MemoryEntry>.Refused(
                 HarnessErrors.BadRequest, $"That body is {body.Length} characters and the limit is {_memoryLimits.MaxBodyLength}. Keep what matters and drop the rest.");
 
+        // A line another agent wrote under the key is that agent's: this one neither reads nor rewrites it.
+        if (await _memories.GetAsync(subject, sanitized, cancellationToken) is { } held && held.Plugin != plugin)
+            return Answer<MemoryEntry>.Refused(HarnessErrors.NotFound, "That memory belongs to another agent.");
+
         var record = new Llm.Models.MemoryRecord(sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null, plugin);
         // A refusal is only ever a new memory past the cap; a rewrite goes through at the cap.
         if (!await _memories.WriteAsync(subject, record, cancellationToken))
@@ -689,12 +714,14 @@ public sealed class LocalHarness
         return Answer<MemoryEntry>.Of(MemoryEntryOf(record));
     }
 
-    /// <summary>Forgets a memory; forgetting what is already forgotten is the state asked for.</summary>
-    public async Task<HarnessError?> ForgetMemoryAsync(string subject, string key, CancellationToken cancellationToken)
+    /// <summary>Forgets a memory of <paramref name="plugin"/>'s; forgetting what is already forgotten is the state asked for.</summary>
+    public async Task<HarnessError?> ForgetMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(subject))
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
-        if (MemoryKey.Sanitize(key) is { } sanitized)
+        // A line another agent wrote is not this agent's to see, so forgetting it is the state already asked for.
+        if (MemoryKey.Sanitize(key) is { } sanitized
+            && await _memories.GetAsync(subject, sanitized, cancellationToken) is { } held && held.Plugin == plugin)
             await _memories.ForgetAsync(subject, sanitized, cancellationToken);
         return null;
     }
@@ -874,150 +901,6 @@ public sealed class LocalHarness
             .DistinctBy(r => r.Permission, StringComparer.Ordinal)
             .Append((ConversationRules.EveryAsk, ""));
 
-    // ---- sync ---------------------------------------------------------------------------------
-
-    /// <summary>The most entries a page of a sync read holds.</summary>
-    public const int MaxSyncPage = 1000;
-
-    /// <summary>The entries of a sync read when the caller names no limit.</summary>
-    public const int DefaultSyncPage = 200;
-
-    /// <summary>
-    /// The person's conversations of <paramref name="plugin"/> after <paramref name="after"/>, with the attachments
-    /// their turns name. A conversation that names no home is first given this harness's, so the side that reads
-    /// the entries is the side that sends them as its own.
-    /// </summary>
-    public async Task<Answer<ConversationSyncPage>> PullConversationsAsync(
-        string plugin, string subject, long after, int? limit, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, after) is { } refusal)
-            return Answer<ConversationSyncPage>.Refused(refusal.Error, refusal.Message);
-
-        var scope = ConversationKeys.ScopeOf(subject);
-        await _sync.StampAsync(plugin, scope, Home, cancellationToken);
-        var page = await _sync.ReadConversationsAsync(plugin, scope, after, PageOf(limit), cancellationToken);
-        return Answer<ConversationSyncPage>.Of(new ConversationSyncPage
-        {
-            Entries = [.. page.Entries.Select(e => new ConversationSyncEntry
-            {
-                Hash = e.Hash, Row = e.Row, Conversation = e.Conversation, Kind = e.Kind, CreatedAt = e.CreatedAt,
-                Payload = e.Payload, ReplayFrom = e.ReplayFrom,
-            })],
-            Attachments = [.. page.Attachments.Select(a => new AttachmentSyncEntry
-            {
-                Hash = a.Hash, Conversation = a.Conversation, Id = a.Id, Kind = a.Kind, Name = a.Name, MimeType = a.MimeType,
-                Size = a.Size, CreatedAt = a.CreatedAt, Bytes = a.Bytes,
-            })],
-            Next = page.Next,
-            More = page.More,
-        });
-    }
-
-    /// <summary>Writes the conversation entries and attachments the person's conversations of <paramref name="plugin"/> lack.</summary>
-    public async Task<Answer<SyncWriteResult>> PushConversationsAsync(
-        string plugin, string subject, ConversationSyncPush push, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, 0) is { } refusal)
-            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
-
-        var written = await _sync.WriteConversationsAsync(
-            plugin, ConversationKeys.ScopeOf(subject),
-            [.. push.Entries.Select(e => new Llm.Models.SyncConversationEntry(
-                e.Hash, e.Row, e.Conversation, e.Kind, e.CreatedAt, e.Payload, e.ReplayFrom))],
-            [.. push.Attachments.Select(a => new Llm.Models.SyncAttachment(
-                a.Hash, a.Conversation, a.Id, a.Kind, a.Name, a.MimeType, a.Size, a.CreatedAt, a.Bytes))],
-            cancellationToken);
-        return Answer<SyncWriteResult>.Of(ResultOf(written));
-    }
-
-    /// <summary>The person's memory after <paramref name="after"/>, whichever plugin wrote each line.</summary>
-    public async Task<Answer<KeyedSyncPage>> PullMemoryAsync(string subject, long after, int? limit, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, after) is { } refusal)
-            return Answer<KeyedSyncPage>.Refused(refusal.Error, refusal.Message);
-        return Answer<KeyedSyncPage>.Of(PageOf(await _sync.ReadMemoryAsync(subject, after, PageOf(limit), cancellationToken)));
-    }
-
-    public async Task<Answer<SyncWriteResult>> PushMemoryAsync(string subject, KeyedSyncPush push, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, 0) is { } refusal)
-            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
-        return Answer<SyncWriteResult>.Of(ResultOf(await _sync.WriteMemoryAsync(subject, EntriesOf(push), cancellationToken)));
-    }
-
-    /// <summary>
-    /// The person's profile after <paramref name="after"/>: the base fields that stay off no device, and
-    /// <paramref name="plugin"/>'s own fields.
-    /// </summary>
-    public async Task<Answer<KeyedSyncPage>> PullProfileAsync(string plugin, string subject, long after, int? limit, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, after) is { } refusal)
-            return Answer<KeyedSyncPage>.Refused(refusal.Error, refusal.Message);
-        return Answer<KeyedSyncPage>.Of(PageOf(await _sync.ReadProfileAsync(
-            subject, key => PersonFieldCatalog.Syncs(plugin, key), after, PageOf(limit), cancellationToken)));
-    }
-
-    public async Task<Answer<SyncWriteResult>> PushProfileAsync(string plugin, string subject, KeyedSyncPush push, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, 0) is { } refusal)
-            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
-        return Answer<SyncWriteResult>.Of(ResultOf(await _sync.WriteProfileAsync(
-            subject, key => PersonFieldCatalog.Syncs(plugin, key), EntriesOf(push), cancellationToken)));
-    }
-
-    /// <summary>The person's saved approvals under <paramref name="plugin"/>, granted and removed, after <paramref name="after"/>.</summary>
-    public async Task<Answer<ApprovalSyncPage>> PullApprovalsAsync(string plugin, string subject, long after, int? limit, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, after) is { } refusal)
-            return Answer<ApprovalSyncPage>.Refused(refusal.Error, refusal.Message);
-
-        var page = await _sync.ReadApprovalsAsync(plugin, subject, after, PageOf(limit), cancellationToken);
-        return Answer<ApprovalSyncPage>.Of(new ApprovalSyncPage
-        {
-            Entries = [.. page.Entries.Select(e => new ApprovalSyncEntry
-            {
-                Hash = e.Hash, Row = e.Row, Permission = e.Permission, Pattern = e.Pattern, Kind = e.Kind, Title = e.Title, CreatedAt = e.CreatedAt,
-            })],
-            Next = page.Next,
-            More = page.More,
-        });
-    }
-
-    public async Task<Answer<SyncWriteResult>> PushApprovalsAsync(string plugin, string subject, ApprovalSyncPush push, CancellationToken cancellationToken)
-    {
-        if (SyncRefusal(subject, 0) is { } refusal)
-            return Answer<SyncWriteResult>.Refused(refusal.Error, refusal.Message);
-        return Answer<SyncWriteResult>.Of(ResultOf(await _sync.WriteApprovalsAsync(
-            plugin, subject,
-            [.. push.Entries.Select(e => new Llm.Models.SyncApprovalEntry(e.Hash, e.Row, e.Permission, e.Pattern, e.Kind, e.Title, e.CreatedAt))],
-            cancellationToken)));
-    }
-
-    private static HarnessError? SyncRefusal(string subject, long after) =>
-        string.IsNullOrWhiteSpace(subject) ? Error(HarnessErrors.BadRequest, "The person's subject is required.")
-        : after < 0 ? Error(HarnessErrors.BadRequest, "The cursor is a row id and is not negative.")
-        : null;
-
-    private static int PageOf(int? limit) => Math.Clamp(limit ?? DefaultSyncPage, 1, MaxSyncPage);
-
-    private static KeyedSyncPage PageOf(Llm.Models.SyncKeyedPage page) => new()
-    {
-        Entries = [.. page.Entries.Select(e => new KeyedSyncEntry
-        {
-            Hash = e.Hash, Row = e.Row, Plugin = e.Plugin, Key = e.Key, Kind = e.Kind, CreatedAt = e.CreatedAt, Payload = e.Payload,
-        })],
-        Next = page.Next,
-        More = page.More,
-    };
-
-    private static IReadOnlyList<Llm.Models.SyncKeyedEntry> EntriesOf(KeyedSyncPush push) =>
-        [.. push.Entries.Select(e => new Llm.Models.SyncKeyedEntry(e.Hash, e.Row, e.Plugin, e.Key, e.Kind, e.CreatedAt, e.Payload))];
-
-    private static SyncWriteResult ResultOf(Llm.Models.SyncWritten written) => new()
-    {
-        Added = written.Added, Held = written.Held, Rejected = written.Rejected, Missing = written.Missing, Invalid = written.Invalid,
-    };
-
     // ---- checks -------------------------------------------------------------------------------
 
     private static List<string> TurnProblems(TurnRequest request)
@@ -1025,8 +908,6 @@ public sealed class LocalHarness
         var problems = new List<string>();
         if (string.IsNullOrWhiteSpace(request.MessageId) || request.MessageId.Length > 200)
             problems.Add("messageId is required and at most 200 characters");
-        if (string.IsNullOrWhiteSpace(request.ProfileHash))
-            problems.Add("profileHash is required");
         if (string.IsNullOrWhiteSpace(request.ConversationId) || request.ConversationId.Length > 200)
             problems.Add("conversationId is required and at most 200 characters");
         else if (request.ConversationId.Contains('/'))
@@ -1063,9 +944,6 @@ public sealed class LocalHarness
         }
 
         problems.AddRange(AnswerText.Problems(request.Answers));
-        if (request.Rules is { Count: > 500 })
-            problems.Add("rules: at most 500");
-        problems.AddRange(PermissionRules.Problems("rules", request.Rules));
         if (request.Speak && !SpeechFormats.IsKnown(request.SpeechFormat))
             problems.Add($"speechFormat must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
         if (request.TimeZone is not null && !TurnZone.IsKnown(request.TimeZone))

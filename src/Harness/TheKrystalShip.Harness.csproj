@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>6.2.0</Version>
+    <Version>7.0.0-dev.1</Version>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -26,11 +26,12 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TheKrystalShip.Harness.Tests" />
-    <InternalsVisibleTo Include="TheKrystalShip.Agent.Plugin.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The speech and image daemons' clients, behind their unix sockets. -->
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Skills" Version="2.4.0" />
     <PackageReference Include="TheKrystalShip.Voice" Version="2.0.0" />
     <PackageReference Include="TheKrystalShip.Vision" Version="1.0.0-dev.1" />
   </ItemGroup>
@@ -40,6 +41,10 @@
     <ProjectReference Include="..\Agent\TheKrystalShip.Agent.csproj" />
     <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
     <ProjectReference Include="..\Llm\TheKrystalShip.Llm.csproj" />
+
+    <!-- The records of the assistant's MCP conventions, which the harness's client reads and writes the
+         com.thekrystalship/ keys with. -->
+    <ProjectReference Include="..\Agent.Mcp\TheKrystalShip.Agent.Mcp.csproj" />
   </ItemGroup>
 
   <!-- The base prompts sit beside the binary, where the operator can read and tune them. -->

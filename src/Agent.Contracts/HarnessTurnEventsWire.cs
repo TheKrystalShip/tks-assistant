@@ -113,7 +113,7 @@ public sealed record WorkTurn
 
     public string ConversationId { get; set; } = "";
 
-    /// <summary>The hash of the profile the turn runs under: the plugin's own, or one a client registered through it.</summary>
+    /// <summary>The hash of the profile the turn runs under.</summary>
     public string ProfileHash { get; set; } = "";
 }
 
@@ -167,7 +167,7 @@ public sealed record QueuedWork
     /// <summary>The message id it was sent with, which its turn carries.</summary>
     public string MessageId { get; set; } = "";
 
-    /// <summary>The hash of the profile it was sent under: the plugin's own, or one a client registered through it.</summary>
+    /// <summary>The hash of the profile it was sent under.</summary>
     public string ProfileHash { get; set; } = "";
 
     /// <summary>What put it in the inbox when it was not the person: a schedule's wake. Its turn runs unattended.</summary>

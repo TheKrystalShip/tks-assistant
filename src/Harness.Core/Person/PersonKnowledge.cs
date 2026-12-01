@@ -50,13 +50,14 @@ public sealed class PersonKnowledge(
     /// <summary>
     /// The blocks a turn of <paramref name="profile"/> reads before its conversation: <c>person</c>, the fields the
     /// person set, a line each; and <c>memory</c>, the saved lines newest first within a share of the window, each with
-    /// the day it was saved in <paramref name="zone"/> (and the product that saved it, when another did), those past the share counted. Null when
+    /// the day it was saved in <paramref name="zone"/>, those past the share counted; only the lines the agent wrote itself. Null when
     /// there is neither. They stand before the conversation, where a small model reads them.
     /// </summary>
     public async Task<string?> PreambleAsync(PluginProfile profile, string plugin, string subject, TimeZoneInfo zone, CancellationToken cancellationToken)
     {
         var facts = await FactsAsync(profile, subject, cancellationToken);
-        var lines = await memories.ListAsync(subject, cancellationToken);
+        // An agent reads the lines its own id wrote, and no other agent's.
+        var lines = (await memories.ListAsync(subject, cancellationToken)).Where(m => m.Plugin == plugin).ToList();
         if (facts.Count == 0 && lines.Count == 0)
             return null;
 
@@ -75,8 +76,7 @@ public sealed class PersonKnowledge(
             var used = 0;
             foreach (var line in lines)
             {
-                var via = string.Equals(line.Plugin, plugin, StringComparison.Ordinal) ? "" : $", via {line.Plugin}";
-                var text = $"- {line.Summary} (saved {Day(line.WrittenAt, zone)}{via})\n";
+                var text = $"- {line.Summary} (saved {Day(line.WrittenAt, zone)})\n";
                 if (listed > 0 && used + text.Length > budget)
                     break;
                 block.Append(text);

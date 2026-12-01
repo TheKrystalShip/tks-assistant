@@ -68,7 +68,7 @@ public sealed record UploadCall(string Plugin, string Subject, string? Name, byt
 
 public sealed record UploadReply(AttachmentInfo? Attachment, HarnessError? Error);
 
-public sealed record MemoriesCall(string Subject);
+public sealed record MemoriesCall(string Plugin, string Subject);
 
 public sealed record MemoriesReply(MemoryList? Memories, HarnessError? Error);
 
@@ -76,7 +76,7 @@ public sealed record WriteMemoryCall(string Plugin, string Subject, string Key, 
 
 public sealed record MemoryReply(MemoryEntry? Memory, HarnessError? Error);
 
-public sealed record ForgetMemoryCall(string Subject, string Key);
+public sealed record ForgetMemoryCall(string Plugin, string Subject, string Key);
 
 public sealed record PersonCall(string Plugin, string Subject);
 
@@ -121,10 +121,6 @@ public sealed record BranchReply(ConversationInfo? Conversation, bool Created, H
 
 public sealed record RateCall(string Plugin, string Subject, string ConversationId, long RecordId, FeedbackRequest Feedback);
 
-public sealed record MoveCall(string Plugin, string Subject, string ConversationId);
-
-public sealed record MoveReply(ConversationInfo? Conversation, HarnessError? Error);
-
 public sealed record HideCall(string Plugin, string Subject, string ConversationId);
 
 public sealed record ReadConversationCall(string Plugin, string Subject, string ConversationId);
@@ -134,23 +130,6 @@ public sealed record ReadConversationReply(ConversationHistory? Conversation, Ha
 public sealed record ListConversationsCall(string Plugin, string Subject);
 
 public sealed record ListConversationsReply(ConversationList? Conversations, HarnessError? Error);
-
-/// <summary>The cursor and page size of a sync read; <paramref name="Plugin"/> is the plugin the entries are of.</summary>
-public sealed record SyncPullCall(string Plugin, string Subject, long After, int? Limit);
-
-public sealed record SyncConversationsReply(ConversationSyncPage? Page, HarnessError? Error);
-
-public sealed record SyncKeyedReply(KeyedSyncPage? Page, HarnessError? Error);
-
-public sealed record SyncApprovalsReply(ApprovalSyncPage? Page, HarnessError? Error);
-
-public sealed record SyncPushConversationsCall(string Plugin, string Subject, ConversationSyncPush Push);
-
-public sealed record SyncPushKeyedCall(string Plugin, string Subject, KeyedSyncPush Push);
-
-public sealed record SyncPushApprovalsCall(string Plugin, string Subject, ApprovalSyncPush Push);
-
-public sealed record SyncWriteReply(SyncWriteResult? Result, HarnessError? Error);
 
 /// <summary>The reply of a method that answers nothing but whether it was refused.</summary>
 public sealed record DoneReply(HarnessError? Error);
@@ -202,20 +181,10 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(BranchCall))]
 [JsonSerializable(typeof(BranchReply))]
 [JsonSerializable(typeof(RateCall))]
-[JsonSerializable(typeof(MoveCall))]
-[JsonSerializable(typeof(MoveReply))]
 [JsonSerializable(typeof(HideCall))]
 [JsonSerializable(typeof(ReadConversationCall))]
 [JsonSerializable(typeof(ReadConversationReply))]
 [JsonSerializable(typeof(ListConversationsCall))]
 [JsonSerializable(typeof(ListConversationsReply))]
-[JsonSerializable(typeof(SyncPullCall))]
-[JsonSerializable(typeof(SyncConversationsReply))]
-[JsonSerializable(typeof(SyncKeyedReply))]
-[JsonSerializable(typeof(SyncApprovalsReply))]
-[JsonSerializable(typeof(SyncPushConversationsCall))]
-[JsonSerializable(typeof(SyncPushKeyedCall))]
-[JsonSerializable(typeof(SyncPushApprovalsCall))]
-[JsonSerializable(typeof(SyncWriteReply))]
 [JsonSerializable(typeof(DoneReply))]
 internal sealed partial class NativeJsonContext : JsonSerializerContext;

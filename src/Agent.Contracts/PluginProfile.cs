@@ -10,9 +10,10 @@ namespace TheKrystalShip.Agent.Contracts;
 // text, which is the case the compatibility rule exists for.
 
 /// <summary>
-/// What a plugin registers with the harness: the prompt text it adds to the base assistant, the tools
-/// it runs, the skills it offers and the data the harness's reply guards need. A profile is static
-/// between turns; the harness keys it by plugin id and <see cref="ContentHash"/>.
+/// An agent's profile: the prompt text it adds to the base assistant, the tools it runs, the skills it offers and
+/// the data the harness's reply guards need. The harness builds it from the agent's MCP definition, or an app that
+/// embeds the harness registers one in process. A profile is static between turns; the harness keys it by agent id
+/// and <see cref="ContentHash"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,9 +59,6 @@ public sealed record PluginProfile
     /// <summary>The data the harness's reply guards and per-message gate are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 
-    /// <summary>The voice and the fixed vocabulary of the plugin's speech; absent leaves both to the harness's defaults.</summary>
-    public ProfileSpeech? Speech { get; set; }
-
     /// <summary>
     /// The most model requests one turn makes, the last of them with tools disabled; absent leaves a turn
     /// unlimited, ended by the model or by the loop guard. An agent's <c>steps</c> in OpenCode.
@@ -75,17 +73,9 @@ public sealed record PluginProfile
     public double? BudgetWarningRatio { get; set; }
 
     /// <summary>
-    /// Whether the plugin answers <c>verify.called</c>, Hermes Agent's <c>pre_verify</c> hook: when the model stops
-    /// on a turn that changed something, the harness asks the plugin whether the work needs verifying first.
-    /// Absent or false asks nothing.
-    /// </summary>
-    public bool? Verifies { get; set; }
-
-    /// <summary>
     /// What a tool call that does not answer in time does to its turn: <see cref="ToolTimeouts.Error"/> (the default when
     /// absent) tells the model the tool did not answer and the turn goes on; <see cref="ToolTimeouts.Interrupt"/> ends the
     /// turn as interrupted, with the call recorded as cut off, so the model does not go on without the call's answer.
-    /// The client-registered profiles of a plugin's people are registered with the second; the plugin's own are not.
     /// </summary>
     public string? ToolTimeout { get; set; }
 
@@ -257,111 +247,12 @@ public sealed record ProfileSkill
     public IReadOnlyList<string>? AllowedTools { get; set; }
 }
 
-/// <summary>
-/// The data the harness's guards run on. It holds no code: the harness owns the checks and the
-/// profile supplies the words and numbers they need.
-/// </summary>
+/// <summary>The checks the harness holds an agent's replies to, as data.</summary>
 public sealed record ProfileGuards
 {
     /// <summary>
-    /// Whether a reply is held to the figures the turn was given. Applies to a turn that called a tool.
+    /// Whether a reply is held to the figures the turn was given: a run of four or more digits that appears
+    /// nowhere in what the turn was given is sent back once and then corrected. Applies to a turn that called a tool.
     /// </summary>
     public bool FabricatedFigures { get; set; } = true;
-
-    /// <summary>The words the plugin's claims of acting are made in; null leaves claims unchecked.</summary>
-    public ActionClaimGuard? ActionClaims { get; set; }
-
-    /// <summary>
-    /// Patterns for the claims a reply makes that must come from what the turn was given: the titles of
-    /// films, the names of servers. Null leaves none checked, and a profile without it hashes as before.
-    /// </summary>
-    public IReadOnlyList<ClaimPattern>? Claims { get; set; }
-
-    /// <summary>
-    /// The most calls of a tool class one user message may make, by class name (<see cref="ToolClasses"/>).
-    /// A class absent here is unlimited.
-    /// </summary>
-    public IReadOnlyDictionary<string, int> PerMessageLimits { get; set; } = new Dictionary<string, int>();
-}
-
-/// <summary>What a <see cref="ClaimPattern"/>'s claims are held to (<see cref="ClaimPattern.Against"/>).</summary>
-public static class ClaimSources
-{
-    /// <summary>The results of the tools called this turn.</summary>
-    public const string ToolResults = "toolResults";
-
-    /// <summary>The results of the tools called this turn and the context blocks the plugin sent with it.</summary>
-    public const string ToolResultsAndContext = "toolResultsAndContext";
-
-    public static IReadOnlyList<string> All { get; } = [ToolResults, ToolResultsAndContext];
-}
-
-/// <summary>
-/// A shape of claim a reply makes that has to be backed. The harness finds every capture of
-/// <see cref="Pattern"/> in the reply; each must appear in what <see cref="Against"/> names, compared
-/// without regard to case, spacing, punctuation or accents. A reply with a capture that does not is sent
-/// back once, naming the unsupported claims, and corrected if the second attempt has the same fault.
-/// What the person wrote, and what the conversation already said, also back a claim: repeating them is
-/// not inventing.
-/// </summary>
-public sealed record ClaimPattern
-{
-    /// <summary>Names the pattern in the harness's log: lowercase letters, digits and hyphens.</summary>
-    public string Name { get; set; } = "";
-
-    /// <summary>
-    /// A .NET regular expression, matched against the reply with a timeout. A pattern that does not
-    /// compile, or that backtracks catastrophically on a probe, is refused at registration. The capture
-    /// <see cref="Group"/> must be the claim and nothing around it: words captured with it have to be in
-    /// the tool results too.
-    /// </summary>
-    public string Pattern { get; set; } = "";
-
-    /// <summary>The capture that is the claim: a group name or number. Empty is the whole match.</summary>
-    public string Group { get; set; } = "";
-
-    /// <summary>One of <see cref="ClaimSources"/>; empty is <see cref="ClaimSources.ToolResults"/>.</summary>
-    public string Against { get; set; } = "";
-
-    /// <summary>Whether <see cref="Pattern"/> ignores case.</summary>
-    public bool CaseInsensitive { get; set; }
-
-    /// <summary>
-    /// The sentence that ends the note sent back to the model, in the plugin's words ("Name only titles a
-    /// tool returned, or say you could not find it."); empty uses the harness's.
-    /// </summary>
-    public string Advice { get; set; } = "";
-}
-
-/// <summary>
-/// The domain words of the unbacked-action check: a reply that says the assistant did something, on a
-/// turn that ran nothing, is sent back once and then corrected. The shapes of a claim are
-/// the harness's; the verbs are the plugin's, because a game server is stopped and a film is paused.
-/// </summary>
-public sealed record ActionClaimGuard
-{
-    /// <summary>
-    /// First-person verbs, past tense, that assert a completed act: <c>stopped</c>, <c>backed up</c>. A space in a phrase matches any run of spaces and hyphens.
-    /// </summary>
-    public IReadOnlyList<string> CompletedVerbs { get; set; } = [];
-
-    /// <summary>
-    /// The bare verbs an offer is made with: <c>stop</c>, <c>back up</c>. "I can stop that" is an offer and
-    /// never a claim.
-    /// </summary>
-    public IReadOnlyList<string> OfferedVerbs { get; set; } = [];
-
-    /// <summary>
-    /// Phrases that assert an action happened or is waiting, whoever the subject and whatever the voice:
-    /// <c>waiting for your approval</c>, <c>is queued</c>. They are matched anywhere in a reply, outside a
-    /// sentence that offers or conditions the act ("I can have it queued", "once you approve, it is queued"). A space in a phrase matches any run of spaces and
-    /// hyphens. Null names none, and a guard without it hashes as before.
-    /// </summary>
-    public IReadOnlyList<string>? ClaimPhrases { get; set; }
-
-    /// <summary>Appended to a reply whose claim nothing backs; empty uses the harness's sentence.</summary>
-    public string Correction { get; set; } = "";
-
-    /// <summary>Shown in place of the correction when the turn is given a second attempt; empty uses the harness's sentence.</summary>
-    public string RetryNotice { get; set; } = "";
 }

@@ -22,7 +22,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="tks-assistant" />
     <InternalsVisibleTo Include="TheKrystalShip.Harness.Tests" />
-    <InternalsVisibleTo Include="TheKrystalShip.Agent.Plugin.Tests" />
     <InternalsVisibleTo Include="TheKrystalShip.Harness.Native.Tests" />
   </ItemGroup>
 

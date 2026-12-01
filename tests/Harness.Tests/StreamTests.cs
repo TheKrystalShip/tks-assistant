@@ -99,7 +99,6 @@ public class StreamTests
         events.Status.Should().Be(HttpStatusCode.NotFound);
         using var other = fx.Client(HarnessFixture.MoviesKey);
         (await other.DeleteAsync(HarnessRoutes.Turn(turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await other.GetAsync(HarnessRoutes.Pending(turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         using var owner = fx.Client();
         (await owner.DeleteAsync(HarnessRoutes.Turn(turnId))).StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -144,7 +143,6 @@ public class StreamTests
         rest.Last().Type.Should().Be("turn.error");
         (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "late" })).StatusCode
             .Should().Be(HttpStatusCode.Conflict);
-        (await fx.PendingAsync(turnId)).Calls.Should().BeEmpty();
     }
 
     [Fact]

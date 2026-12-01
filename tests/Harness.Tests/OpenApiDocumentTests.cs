@@ -105,7 +105,7 @@ public class OpenApiDocumentTests
         {
             Title = "tks-assistant harness",
             Version = "1.0.0-dev",
-            Description = "The central assistant service. docs/harness-protocol.md is the prose of this contract.",
+            Description = "The central assistant service. kgsm-docs/reference/assistant-harness-protocol.md is the prose of this contract.",
         };
 
         document.Components ??= new OpenApiComponents();
@@ -174,8 +174,8 @@ public class OpenApiDocumentTests
 
         paths.Should().Contain(
         [
-            "/health", "/status", "/profiles/{plugin}", "/turns", "/turns/{turnId}/events", "/turns/{turnId}",
-            "/turns/{turnId}/tools/{callId}", "/turns/{turnId}/tools/{callId}/progress", "/turns/{turnId}/pending",
+            "/health", "/status", "/turns", "/turns/{turnId}/events", "/turns/{turnId}",
+            "/agents", "/grants/{subject}",
             "/complete", "/commands", "/commands/{name}", "/memories/limits",
             "/people/{subject}/conversations", "/people/{subject}/conversations/{id}",
             "/people/{subject}/conversations/{id}/compact",
@@ -192,9 +192,9 @@ public class OpenApiDocumentTests
 
         schemas.Should().Contain(
         [
-            "TurnAdmittedFrame", "TextDeltaFrame", "StepEndedFrame", "ToolCalledFrame", "VerifyCalledFrame", "ToolSuccessFrame",
+            "TurnAdmittedFrame", "TextDeltaFrame", "StepEndedFrame", "ToolCalledFrame", "ToolSuccessFrame",
             "ToolFailedFrame", "TurnFinalFrame", "TurnErrorFrame", "LogGapFrame", "HeartbeatFrame",
-            "TurnRequest", "PluginProfile", "ToolResultPost", "HarnessStatus", "MemoryEntry", "ConversationHistory",
+            "TurnRequest", "AgentList", "GrantState", "HarnessStatus", "MemoryEntry", "ConversationHistory",
             "AudioDeltaFrame", "SpeechCapabilities", "SpeechTranscript", "SpeechScanResult", "SpeechSayRequest",
         ]);
     }

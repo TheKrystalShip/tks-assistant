@@ -63,7 +63,6 @@ internal static class SpeechEndpoints
     private static async Task<IResult> TranscribeAsync(
         HttpContext http,
         [FromServices] SpeechService speech,
-        [FromServices] ProfileRegistry profiles,
         [FromHeader(Name = HarnessRoutes.SpeechVocabularyHeader)] string? vocabulary)
     {
         if (!speech.Available)
@@ -86,8 +85,7 @@ internal static class SpeechEndpoints
         if (pcm.Length % 2 != 0)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The audio is not 16-bit samples.");
 
-        var fixedTerms = profiles.Current(PluginAuthentication.PluginOf(http))?.Profile.Speech?.Vocabulary ?? [];
-        var transcription = await speech.TranscribeAsync(pcm, fixedTerms, live, http.RequestAborted);
+        var transcription = await speech.TranscribeAsync(pcm, live, http.RequestAborted);
 
         // Three outcomes that are not the same thing: words, an empty transcript (a pass that heard
         // nothing), and a pass that did not happen. Flattening the last two tells somebody they said
@@ -123,7 +121,7 @@ internal static class SpeechEndpoints
     }
 
     private static async Task<IResult> SayAsync(
-        HttpContext http, [FromServices] SpeechService speech, [FromServices] ProfileRegistry profiles)
+        HttpContext http, [FromServices] SpeechService speech)
     {
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.SpeechSayRequest);
         if (request is null)
@@ -139,8 +137,7 @@ internal static class SpeechEndpoints
         if (problems.Count > 0)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
 
-        var voice = profiles.Current(PluginAuthentication.PluginOf(http))?.Profile.Speech?.Voice;
-        var audio = await speech.SayAsync(request.Text, request.Format, string.IsNullOrWhiteSpace(voice) ? null : voice, http.RequestAborted);
+        var audio = await speech.SayAsync(request.Text, request.Format, http.RequestAborted);
         return audio is { Length: > 0 }
             ? Results.Bytes(audio, SpeechMimeTypes.Of(request.Format))
             : Unavailable("The speech engine could not say that.");

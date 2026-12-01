@@ -19,10 +19,11 @@ public sealed class HarnessOptions
     public string Listen { get; set; } = "http://127.0.0.1:8082";
 
     /// <summary>
-    /// The plugin key file: one <c>&lt;plugin-id&gt; &lt;key&gt;</c> per line, <c>#</c> comments and blank
-    /// lines ignored, read again whenever the file changes.
+    /// The front's key file: one <c>&lt;name&gt; &lt;key&gt;</c> per line, <c>#</c> comments and blank
+    /// lines ignored, read again whenever the file changes. A key identifies the front that calls the harness;
+    /// the agent and the person each request acts for are named in the request.
     /// </summary>
-    public string PluginKeysPath { get; set; } = "/etc/tks-assistant/plugin-keys";
+    public string FrontKeysPath { get; set; } = "/etc/tks-assistant/front-keys";
 
     /// <summary>
     /// The name this harness gives itself in a conversation's <c>moved</c> entries: <c>server</c> on a host, and

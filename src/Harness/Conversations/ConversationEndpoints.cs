@@ -31,19 +31,19 @@ internal static class ConversationEndpoints
         const string Tag = "conversations";
 
         routes.MapGet("/people/{subject}/conversations", ListAsync)
-            .WithName("listConversations").PersonReachable().WithTags(Tag)
+            .WithName("listConversations").WithTags(Tag)
             .Produces<ConversationList>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations", StartAsync)
-            .WithName("startConversation").PersonReachable().WithTags(Tag)
+            .WithName("startConversation").WithTags(Tag)
             .Accepts<StartConversationRequest>(Json)
             .Produces<ConversationInfo>()
             .Produces<ConversationInfo>(StatusCodes.Status201Created)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations/{id}/branches", BranchAsync)
-            .WithName("branchConversation").PersonReachable().WithTags(Tag)
+            .WithName("branchConversation").WithTags(Tag)
             .Accepts<BranchConversationRequest>(Json)
             .Produces<ConversationInfo>()
             .Produces<ConversationInfo>(StatusCodes.Status201Created)
@@ -51,24 +51,17 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapGet("/people/{subject}/conversations/{id}", ReadAsync)
-            .WithName("readConversation").PersonReachable().WithTags(Tag)
+            .WithName("readConversation").WithTags(Tag)
             .Produces<ConversationHistory>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapDelete("/people/{subject}/conversations/{id}", DeleteAsync)
-            .WithName("deleteConversation").PersonReachable().WithTags(Tag)
+            .WithName("deleteConversation").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
-        routes.MapPost("/people/{subject}/conversations/{id}/move", MoveAsync)
-            .WithName("moveConversation").PersonReachable().WithTags(Tag)
-            .Produces<ConversationInfo>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
-
         routes.MapPost("/people/{subject}/conversations/{id}/turns/{recordId:long}/feedback", FeedbackAsync)
-            .WithName("rateTurn").PersonReachable().WithTags(Tag)
+            .WithName("rateTurn").WithTags(Tag)
             .Accepts<FeedbackRequest>(Json)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
@@ -77,8 +70,10 @@ internal static class ConversationEndpoints
         routes.MapPost("/people/{subject}/conversations/{id}/confirmations/{handle}", ConfirmationAsync)
             .WithName("recordConfirmation").WithTags(Tag)
             .Accepts<ConfirmationOutcomePost>(Json)
+            .Produces<Agent.Contracts.ConfirmationResolution>()
             .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapGet("/people/{subject}/conversations/{id}/changes", ChangesAsync)
             .WithName("readHeldChanges").WithTags(Tag)
@@ -91,7 +86,7 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations/{id}/compact", CompactAsync)
-            .WithName("compactConversation").PersonReachable().WithTags(Tag)
+            .WithName("compactConversation").WithTags(Tag)
             .Accepts<CompactRequest>(Json)
             .Produces<CompactionResult>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
@@ -110,7 +105,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         var list = await harness.ListConversationsAsync(
-            PluginAuthentication.PluginOf(http), subject, includeHidden: false, http.RequestAborted);
+            FrontAuthentication.AgentOf(http), subject, includeHidden: false, http.RequestAborted);
         return list.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(list.Value!, AgentContractsJsonContext.Default.ConversationList);
@@ -140,7 +135,7 @@ internal static class ConversationEndpoints
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                 "conversationId is at most 200 characters and holds no '/'.");
 
-        var plugin = PluginAuthentication.PluginOf(http);
+        var plugin = FrontAuthentication.AgentOf(http);
         var key = ConversationKeys.Of(subject, id);
         var created = await store.CreateConversationAsync(plugin, key, http.RequestAborted);
         if (created)
@@ -175,7 +170,7 @@ internal static class ConversationEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a branch request.");
 
-        var branched = await harness.BranchConversationAsync(PluginAuthentication.PluginOf(http), subject, id, request, http.RequestAborted);
+        var branched = await harness.BranchConversationAsync(FrontAuthentication.AgentOf(http), subject, id, request, http.RequestAborted);
         if (branched.Refusal is { } refusal)
             return HarnessEndpoints.Refusal(refusal);
         return Results.Json(
@@ -195,7 +190,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         var read = await harness.ReadConversationAsync(
-            PluginAuthentication.PluginOf(http), subject, id, clock.GetUtcNow(), http.RequestAborted);
+            FrontAuthentication.AgentOf(http), subject, id, clock.GetUtcNow(), http.RequestAborted);
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.ConversationHistory);
@@ -213,7 +208,7 @@ internal static class ConversationEndpoints
         if (Blank(subject))
             return NoSubject();
 
-        var entries = await store.GetHistoryAsync(PluginAuthentication.PluginOf(http), ConversationKeys.Of(subject, id), http.RequestAborted);
+        var entries = await store.GetHistoryAsync(FrontAuthentication.AgentOf(http), ConversationKeys.Of(subject, id), http.RequestAborted);
         // A change a branch inherits is addressed to the conversation that made it, where its decision is recorded.
         var key = ConversationKeys.Of(subject, id);
         var held = entries
@@ -240,23 +235,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         return HarnessEndpoints.NoContentOr(
-            await harness.HideConversationAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted));
-    }
-
-    // The conversation moves to this harness: the harness taking it writes the move.
-    private static async Task<IResult> MoveAsync(
-        string subject,
-        string id,
-        HttpContext http,
-        [FromServices] LocalHarness harness)
-    {
-        if (Blank(subject))
-            return NoSubject();
-
-        var moved = await harness.MoveConversationHereAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted);
-        return moved.Refusal is { } refusal
-            ? HarnessEndpoints.Refusal(refusal)
-            : Results.Json(moved.Value!, AgentContractsJsonContext.Default.ConversationInfo);
+            await harness.HideConversationAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted));
     }
 
     private static async Task<IResult> FeedbackAsync(
@@ -275,36 +254,37 @@ internal static class ConversationEndpoints
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a feedback request.");
 
         return HarnessEndpoints.NoContentOr(
-            await harness.RateTurnAsync(PluginAuthentication.PluginOf(http), subject, id, recordId, request, http.RequestAborted));
+            await harness.RateTurnAsync(FrontAuthentication.AgentOf(http), subject, id, recordId, request, http.RequestAborted));
     }
 
+    // A decision acts on the change: keeping it records that, undoing it calls its undo on the agent's server as the person.
+    // A status alone records an outcome the caller already brought about, as an app that embeds the harness does.
     private static async Task<IResult> ConfirmationAsync(
         string subject,
         string id,
         string handle,
         HttpContext http,
-        [FromServices] IConversationStore store,
-        [FromServices] PersonEvents events,
-        [FromServices] TimeProvider clock)
+        [FromServices] LocalHarness harness)
     {
         if (Blank(subject))
             return NoSubject();
 
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConfirmationOutcomePost);
+        var plugin = FrontAuthentication.AgentOf(http);
+        if (request?.Decision is { } decision)
+        {
+            var decided = await harness.DecideChangeAsync(plugin, subject, id, handle, decision, http.RequestAborted);
+            return decided.Refusal is { } refusal
+                ? HarnessEndpoints.Refusal(refusal)
+                : Results.Json(decided.Value!, AgentContractsJsonContext.Default.ConfirmationResolution);
+        }
+
         if (request is null || !ConfirmationStatuses.All.Contains(request.Status))
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
-                $"status must be one of {string.Join(", ", ConfirmationStatuses.All)}.");
+                $"decision is one of {string.Join(", ", ConfirmationDecisions.All)}, or status is one of {string.Join(", ", ConfirmationStatuses.All)}.");
 
-        var plugin = PluginAuthentication.PluginOf(http);
-        await store.RecordConfirmationAsync(
-            plugin, ConversationKeys.Of(subject, id), handle, request.Status, request.Result, http.RequestAborted);
-        events.Publish(plugin, subject, new ConfirmationResolvedEvent
-        {
-            ConversationId = id,
-            Handle = handle,
-            Resolution = new Agent.Contracts.ConfirmationResolution { Status = request.Status, Result = request.Result, At = clock.GetUtcNow() },
-        });
+        await harness.RecordChangeAsync(plugin, subject, id, handle, request.Status, request.Result, http.RequestAborted);
         return Results.NoContent();
     }
 
@@ -325,7 +305,7 @@ internal static class ConversationEndpoints
         var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
 
         await TurnStream.WriteAsync(
-            http, events.Follow(PluginAuthentication.PluginOf(http), subject), after, options.Value.Heartbeat);
+            http, events.Follow(FrontAuthentication.AgentOf(http), subject), after, options.Value.Heartbeat);
     }
 
     private static async Task<IResult> CompactAsync(
@@ -339,7 +319,7 @@ internal static class ConversationEndpoints
 
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.CompactRequest);
         var compacted = await harness.CompactAsync(
-            PluginAuthentication.PluginOf(http), subject, id, request?.ProfileHash ?? "", http.RequestAborted);
+            FrontAuthentication.AgentOf(http), subject, id, request?.ProfileHash ?? "", http.RequestAborted);
         return compacted.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(compacted.Value!, AgentContractsJsonContext.Default.CompactionResult);

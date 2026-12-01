@@ -5,16 +5,13 @@ namespace TheKrystalShip.Agent.Contracts;
 // person's to keep or discard; one they leave undecided is removed after a while.
 
 /// <summary>
-/// What a person may be given by the harness beyond chatting, as the tokens a marked person route requires
-/// (<see cref="PersonRoute.Capability"/>); on a turn it is a rule of <see cref="TurnRequest.Rules"/>.
+/// What a person may be given by the harness beyond chatting, as the tokens the front checks before it relays a
+/// route; on a turn the front says it in <see cref="TurnRequest.MayDraw"/>.
 /// </summary>
 public static class HarnessCapabilities
 {
-    /// <summary>Drawing pictures: the routes that submit a job, and the <c>generate_image</c> rule of a turn.</summary>
+    /// <summary>Drawing pictures: the routes that submit a job, and the model's <c>generate_image</c> tool on a turn.</summary>
     public const string Images = "images";
-
-    /// <summary>Syncing the person's stores with a second harness of theirs: the <c>/people/{subject}/sync/{store}</c> routes.</summary>
-    public const string Sync = "sync";
 }
 
 /// <summary>The shapes a picture is asked for in, in <see cref="ImageJobBody.Aspect"/>.</summary>

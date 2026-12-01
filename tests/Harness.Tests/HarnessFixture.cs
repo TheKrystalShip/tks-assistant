@@ -10,12 +10,40 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Assistant;
+using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Tests;
+
+/// <summary>
+/// The identity provider as the harness's tests see it: every person holds every agent's product, unless a test narrows what
+/// <see cref="Holds"/> says. It answers nothing else.
+/// </summary>
+internal sealed class FakeAuth : HttpMessageHandler
+{
+    /// <summary>The applications a person holds.</summary>
+    public Func<string, IReadOnlyList<string>> Holds { get; set; } = _ => ["kgsm", "cinema"];
+
+    /// <summary>How many times the entitlement lookup was asked.</summary>
+    public int Lookups { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.RequestUri!.AbsolutePath != "/assistant/entitlements")
+            return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+
+        Lookups++;
+        var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement;
+        var subject = body.GetProperty("subject").GetString()!;
+        var applications = string.Join(",", Holds(subject).Select(id => $$"""{"id":"{{id}}","name":"{{id}}","audience":"{{id}}","action":"{{id}}:assistant.use"}"""));
+        return new HttpResponseMessage { Content = new StringContent($$"""{"subject":"{{subject}}","applications":[{{applications}}]}""", Encoding.UTF8, "application/json") };
+    }
+}
 
 /// <summary>A window that never changes.</summary>
 internal sealed class FixedWindow(int tokens) : ILlmContextWindow
@@ -55,10 +83,15 @@ internal sealed class FakeImages : ILlmImageInput
     public Task<ImageInput> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Input);
 }
 
-/// <summary>A clock that stands still, in UTC wherever the tests run.</summary>
+/// <summary>A clock that stands still until a test moves it, in UTC wherever the tests run.</summary>
 internal sealed class FixedClock : TimeProvider
 {
-    public override DateTimeOffset GetUtcNow() => new(2026, 10, 9, 14, 3, 0, TimeSpan.Zero);
+    private TimeSpan _moved;
+
+    public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 10, 9, 14, 3, 0, TimeSpan.Zero) + _moved;
+
+    /// <summary>Moves the clock on.</summary>
+    public void Advance(TimeSpan by) => _moved += by;
 
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 }
@@ -91,7 +124,15 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
         var configuration = new Dictionary<string, string?>
         {
-            ["Harness:PluginKeysPath"] = KeysPath,
+            ["Harness:FrontKeysPath"] = KeysPath,
+
+            // Two agents with no server of their own: their tools reach an in-process host as tool.called frames.
+            ["Assistant:Auth:Address"] = "http://auth.test",
+            ["Assistant:Agents:kgsm:Name"] = "KGSM",
+            ["Assistant:Agents:kgsm:Application"] = "kgsm",
+            ["Assistant:Agents:movies:Name"] = "Movies",
+            ["Assistant:Agents:movies:Application"] = "cinema",
+            ["Assistant:GrantsPath"] = Path.Combine(Root, "grants.db"),
             ["Harness:PromptsDirectory"] = PromptsDirectory,
             ["Harness:BackendCheckInterval"] = "00:00:00",
             ["Harness:Heartbeat"] = "00:00:20",
@@ -119,8 +160,11 @@ internal sealed class HarnessFixture : IAsyncDisposable
             builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(1_000_000));
             builder.Services.RemoveAll<ILlmImageInput>();
             builder.Services.AddSingleton<ILlmImageInput>(Images);
+            builder.Services.RemoveAll<AuthClient>();
+            builder.Services.AddSingleton(provider =>
+                new AuthClient(new HttpClient(Auth), provider.GetRequiredService<IOptions<AssistantOptions>>()));
             builder.Services.RemoveAll<TimeProvider>();
-            builder.Services.AddSingleton<TimeProvider>(new FixedClock());
+            builder.Services.AddSingleton<TimeProvider>(Clock);
             if (speech is not null)
             {
                 builder.Services.RemoveAll<ISpeechBackend>();
@@ -141,6 +185,12 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
     public string KeysPath { get; }
 
+    /// <summary>The identity provider the harness asks: every person holds every agent unless a test says otherwise.</summary>
+    public FakeAuth Auth { get; } = new();
+
+    /// <summary>The clock the harness keeps.</summary>
+    public FixedClock Clock { get; } = new();
+
     public FakeScheduler Scheduler { get; } = new();
 
     public FakeTopology Topology { get; } = new();
@@ -149,25 +199,27 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
     public IServiceProvider Services => _app.Services;
 
-    /// <summary>A client for the plugin holding <paramref name="key"/>; null sends no key.</summary>
-    public HttpClient Client(string? key = KgsmKey)
+    /// <summary>
+    /// A client for the front, acting for the agent <paramref name="key"/> names (<see cref="KgsmKey"/> is the agent
+    /// <c>kgsm</c>, <see cref="MoviesKey"/> is <c>movies</c>); null sends no key.
+    /// </summary>
+    public HttpClient Client(string? key = KgsmKey, string? agent = null)
     {
         var client = _app.GetTestClient();
         if (key is not null)
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        agent ??= key == MoviesKey ? "movies" : "kgsm";
+        client.DefaultRequestHeaders.Add(FrontAuthentication.AgentHeader, agent);
         return client;
     }
 
-    /// <summary>Registers <paramref name="profile"/> and returns its hash.</summary>
+    /// <summary>Registers <paramref name="profile"/> as an agent's, in process, and returns its hash.</summary>
     public async Task<string> RegisterAsync(PluginProfile profile, string? key = KgsmKey)
     {
-        using var client = Client(key);
-        var response = await client.PutAsync(
-            HarnessRoutes.Profile(profile.Id),
-            JsonContent.Create(profile, AgentContractsJsonContext.Default.PluginProfile));
-        response.EnsureSuccessStatusCode();
-        var registered = await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ProfileRegistered);
-        return registered!.Hash;
+        var registered = await Services.GetRequiredService<LocalHarness>().RegisterProfileAsync(
+            key == MoviesKey ? "movies" : profile.Id, profile, CancellationToken.None);
+        registered.Refusal.Should().BeNull();
+        return registered.Value!;
     }
 
     /// <summary>Opens a turn and returns its stream.</summary>
@@ -178,7 +230,7 @@ internal sealed class HarnessFixture : IAsyncDisposable
         string conversation = "c1",
         string? key = KgsmKey,
         Action<TurnRequest>? shape = null,
-        bool asPlugin = false)
+        string? agent = null)
     {
         var request = new TurnRequest
         {
@@ -190,8 +242,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
         };
         shape?.Invoke(request);
         return SseStream.OpenAsync(
-            Client(key),
-            new HttpRequestMessage(HttpMethod.Post, asPlugin ? HarnessRoutes.TurnsForPlugin : HarnessRoutes.Turns)
+            Client(key, agent),
+            new HttpRequestMessage(HttpMethod.Post, HarnessRoutes.Turns)
             {
                 Content = JsonContent.Create(request, AgentContractsJsonContext.Default.TurnRequest),
             });
@@ -200,28 +252,38 @@ internal sealed class HarnessFixture : IAsyncDisposable
     public Task<SseStream> ReattachAsync(string turnId, long after = 0, string? key = KgsmKey) =>
         SseStream.OpenAsync(Client(key), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.Events(turnId, after)));
 
-    public async Task<HttpResponseMessage> PostResultAsync(
-        string turnId, string callId, ToolResultPost post, string? key = KgsmKey)
+    /// <summary>The result of a call, given as the in-process host that owns the tool gives it; the answer is what its HTTP route answered.</summary>
+    public Task<HttpResponseMessage> PostResultAsync(string turnId, string callId, ToolResultPost post, string? key = KgsmKey) =>
+        Task.FromResult(Answer(Services.GetRequiredService<LocalHarness>().AnswerTool(key == MoviesKey ? "movies" : "kgsm", turnId, callId, post)));
+
+    /// <summary>A step of a running call, reported as the in-process host that owns the tool reports it.</summary>
+    public Task<HttpResponseMessage> PostProgressAsync(string turnId, string callId, string text, string? key = KgsmKey) =>
+        Task.FromResult(Answer(Services.GetRequiredService<LocalHarness>().ReportProgress(key == MoviesKey ? "movies" : "kgsm", turnId, callId, text)));
+
+    /// <summary>A running call asks whether it may go on, as the in-process host that owns the tool asks.</summary>
+    public async Task<HttpResponseMessage> AskAsync(string turnId, string callId, PermissionAskPost post, string? key = KgsmKey)
     {
-        using var client = Client(key);
-        return await client.PostAsync(
-            HarnessRoutes.ToolResult(turnId, callId),
-            JsonContent.Create(post, AgentContractsJsonContext.Default.ToolResultPost));
+        var asked = await Services.GetRequiredService<LocalHarness>().AskAsync(
+            key == MoviesKey ? "movies" : "kgsm", turnId, callId, post, CancellationToken.None);
+        return asked.Refusal is { } refusal
+            ? Answer(refusal)
+            : new HttpResponseMessage { Content = JsonContent.Create(asked.Value!, AgentContractsJsonContext.Default.PermissionDecision) };
     }
 
-    public async Task<HttpResponseMessage> PostProgressAsync(string turnId, string callId, string text, string? key = KgsmKey)
-    {
-        using var client = Client(key);
-        return await client.PostAsync(
-            HarnessRoutes.ToolProgress(turnId, callId),
-            JsonContent.Create(new ToolProgressPost { Text = text }, AgentContractsJsonContext.Default.ToolProgressPost));
-    }
+    private static HttpResponseMessage Answer(HarnessError? refusal) =>
+        refusal is null
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.NoContent)
+            : new HttpResponseMessage((System.Net.HttpStatusCode)StatusOf(refusal.Error))
+            {
+                Content = JsonContent.Create(refusal, AgentContractsJsonContext.Default.HarnessError),
+            };
 
-    public async Task<PendingToolCalls> PendingAsync(string turnId, string? key = KgsmKey)
+    private static int StatusOf(string error) => error switch
     {
-        using var client = Client(key);
-        return (await client.GetFromJsonAsync(HarnessRoutes.Pending(turnId), AgentContractsJsonContext.Default.PendingToolCalls))!;
-    }
+        HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown => 404,
+        HarnessErrors.CallClosed => 409,
+        _ => 400,
+    };
 
     /// <summary>
     /// Stops a running turn as a harness shutting down stops it, the one way a turn is given up without its person

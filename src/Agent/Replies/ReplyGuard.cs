@@ -82,25 +82,9 @@ public static class ReplyChecks
 {
     public const string FabricatedFigureName = "fabricated-figure";
 
-    public const string UnbackedActionName = "unbacked-action";
-
     public const string DeferredLookName = "deferred-look";
 
-    public const string DeferredOfferName = "deferred-offer";
-
     public const string UnreadResultsName = "unread-results";
-
-    /// <summary>
-    /// A reply that offers an action instead of calling the tool for it (<see cref="DeferredOffer"/>), on
-    /// a turn that has run nothing. Once the turn has acted, an offer of the next step is left
-    /// alone. A second reply with the same fault stands as written.
-    /// </summary>
-    /// <param name="offer">The detector, built from the assistant's own offered verbs.</param>
-    /// <param name="turnActed">Whether the turn has carried out anything yet, read when the reply is reviewed.</param>
-    public static ReplyCheck DeferredOffer(DeferredOffer offer, Func<bool> turnActed) => new(DeferredOfferName, reply =>
-        !turnActed() && offer.In(reply) is { } offered
-            ? new ReplyFault(Replies.DeferredOffer.NudgeFor(offered), Replies.DeferredOffer.RetryNotice, "", offered)
-            : null);
 
     /// <summary>
     /// A reply that says the answer was not found while the turn's latest search pointed at a page it did not read
@@ -142,47 +126,4 @@ public static class ReplyChecks
                 FabricatedFigureClaim.Correction,
                 string.Join(", ", unbacked));
     });
-
-    /// <summary>
-    /// A claim in the reply that nothing the turn was given backs (<see cref="UnsupportedClaim"/>). Asked
-    /// on every turn, tool or none: a name stated with no tool called is backed by nothing but what the
-    /// person and the conversation already said. Reads <see cref="MeasuredValues"/>, so the turn must be open.
-    /// </summary>
-    public static ReplyCheck UnsupportedClaims(UnsupportedClaim claim, string userPrompt) =>
-        new(ClaimNamePrefix + claim.Pattern.Name, reply =>
-    {
-        var backing = MeasuredValues.ByTools + "\n" + MeasuredValues.HistoryGiven + "\n" + userPrompt
-                      + (claim.AgainstContext ? "\n" + MeasuredValues.ContextGiven : "");
-        var unsupported = claim.UnsupportedIn(reply, backing);
-        return unsupported.Count == 0
-            ? null
-            : new ReplyFault(
-                claim.NudgeFor(unsupported), UnsupportedClaim.RetryNotice, UnsupportedClaim.CorrectionFor(unsupported),
-                string.Join("; ", unsupported));
-    });
-
-    /// <summary>What a claim check's name begins with; the pattern's own name follows.</summary>
-    public const string ClaimNamePrefix = "claim:";
-
-    /// <summary>
-    /// A claim of having acted, on a turn that has so far acted on nothing.
-    /// </summary>
-    /// <param name="claim">The assistant's own words for acting.</param>
-    /// <param name="userPrompt">The request, restated to the model in the nudge.</param>
-    /// <param name="turnActed">
-    /// Whether the turn has carried out anything yet, read at the moment the reply is reviewed.
-    /// While it is true this check never speaks, so it can never contradict a real act.
-    /// </param>
-    /// <param name="turnRefused">
-    /// Whether a call of the turn was refused by a rule or by the person. The model is then told to say what
-    /// happened and not to try again, since the nudge to make the call would retry what the person turned down.
-    /// </param>
-    public static ReplyCheck UnbackedAction(
-        UnbackedActionClaim claim, string userPrompt, Func<bool> turnActed, Func<bool>? turnRefused = null) =>
-        new(UnbackedActionName, reply =>
-            turnActed() || !claim.IsPresentIn(reply)
-                ? null
-                : new ReplyFault(
-                    turnRefused?.Invoke() == true ? UnbackedActionClaim.RefusedNudge : UnbackedActionClaim.NudgeFor(userPrompt),
-                    claim.RetryNotice, claim.Correction));
 }

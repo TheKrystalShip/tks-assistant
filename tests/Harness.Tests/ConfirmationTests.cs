@@ -87,7 +87,6 @@ public class ConfirmationTests
 
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain("only a reversible tool makes a change, and get_status is not one");
-        (await fx.PendingAsync(turnId)).Calls.Should().ContainSingle("the call is still waiting for a valid answer");
     }
 
     [Fact]

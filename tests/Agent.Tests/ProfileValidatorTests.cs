@@ -15,12 +15,7 @@ public sealed class ProfileValidatorTests
     public void ASoundProfile_HasNoProblems()
     {
         var profile = TestProfile.Sample(
-            skills: [TestProfile.Skill() with { References = new Dictionary<string, string> { ["refs/a.md"] = "x" } }],
-            guards: new ProfileGuards
-            {
-                ActionClaims = new ActionClaimGuard { CompletedVerbs = ["stopped", "backed up"], OfferedVerbs = ["stop"] },
-                PerMessageLimits = new Dictionary<string, int> { ["write"] = 3, ["search"] = 4 },
-            });
+            skills: [TestProfile.Skill() with { References = new Dictionary<string, string> { ["refs/a.md"] = "x" } }]);
 
         Validate(profile).Should().BeEmpty();
     }
@@ -163,23 +158,6 @@ public sealed class ProfileValidatorTests
         var skill = TestProfile.Skill("refs") with { References = new Dictionary<string, string> { [path] = "x" } };
 
         Validate(TestProfile.Sample(skills: [skill])).Should().ContainSingle(e => e.StartsWith("skill 'refs':"));
-    }
-
-    [Fact]
-    public void Guards_AreChecked()
-    {
-        var profile = TestProfile.Sample(guards: new ProfileGuards
-        {
-            PerMessageLimits = new Dictionary<string, int> { ["nonsense"] = 1, ["write"] = -1 },
-            ActionClaims = new ActionClaimGuard { CompletedVerbs = [], OfferedVerbs = ["st.*op"] },
-        });
-
-        var errors = Validate(profile);
-
-        errors.Should().Contain(e => e.Contains("'nonsense'"));
-        errors.Should().Contain(e => e.Contains("'write'") && e.Contains("negative"));
-        errors.Should().Contain(e => e.Contains("at least one completed verb"));
-        errors.Should().Contain(e => e.Contains("offered verb 'st.*op'"));
     }
 
     [Theory]

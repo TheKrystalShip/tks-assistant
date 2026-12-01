@@ -21,11 +21,11 @@ internal static class ImageEndpoints
     public static void MapImages(this IEndpointRouteBuilder routes)
     {
         routes.MapGet("/people/{subject}/images/presets", PresetsAsync)
-            .WithName("imagePresets").PersonReachable(capability: HarnessCapabilities.Images).WithTags(Tag)
+            .WithName("imagePresets").WithTags(Tag)
             .Produces<ImagePresets>();
 
         routes.MapPost("/people/{subject}/images", SubmitAsync)
-            .WithName("submitImage").PersonReachable(capability: HarnessCapabilities.Images).WithTags(Tag)
+            .WithName("submitImage").WithTags(Tag)
             .Accepts<ImageRequest>(Json)
             .Produces<ImageAccepted>(StatusCodes.Status202Accepted)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
@@ -33,26 +33,26 @@ internal static class ImageEndpoints
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
 
         routes.MapDelete("/people/{subject}/images/{imageId}", CancelAsync)
-            .WithName("cancelImage").PersonReachable().WithTags(Tag)
+            .WithName("cancelImage").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapGet("/people/{subject}/conversations/{id}/images", ListAsync)
-            .WithName("listImages").PersonReachable().WithTags(Tag)
+            .WithName("listImages").WithTags(Tag)
             .Produces<ImageList>();
 
         routes.MapGet("/people/{subject}/conversations/{id}/images/{imageId}", ReadAsync)
-            .WithName("readImage").PersonReachable(download: true).WithTags(Tag)
+            .WithName("readImage").WithTags(Tag)
             .Produces(StatusCodes.Status200OK)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapPost("/people/{subject}/conversations/{id}/images/{imageId}/keep", KeepAsync)
-            .WithName("keepImage").PersonReachable().WithTags(Tag)
+            .WithName("keepImage").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapPost("/people/{subject}/conversations/{id}/images/{imageId}/discard", DiscardAsync)
-            .WithName("discardImage").PersonReachable().WithTags(Tag)
+            .WithName("discardImage").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
@@ -79,7 +79,7 @@ internal static class ImageEndpoints
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                 "conversationId is required, at most 200 characters, and may not contain '/'.");
 
-        var context = new ImageContext(PluginAuthentication.PluginOf(http), subject, request.ConversationId, "");
+        var context = new ImageContext(FrontAuthentication.AgentOf(http), subject, request.ConversationId, "");
         var (imageId, refusal) = await images.SubmitAsync(context, request.Job, http.RequestAborted);
         if (imageId is not null)
             return Results.Json(new ImageAccepted { ImageId = imageId }, AgentContractsJsonContext.Default.ImageAccepted, statusCode: StatusCodes.Status202Accepted);
@@ -93,19 +93,19 @@ internal static class ImageEndpoints
     }
 
     private static IResult CancelAsync(string subject, string imageId, HttpContext http, [FromServices] ImageService images) =>
-        images.Cancel(PluginAuthentication.PluginOf(http), subject, imageId)
+        images.Cancel(FrontAuthentication.AgentOf(http), subject, imageId)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture job.");
 
     private static async Task<IResult> ListAsync(string subject, string id, HttpContext http, [FromServices] ImageService images) =>
         Results.Json(
-            await images.ListAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted),
+            await images.ListAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted),
             AgentContractsJsonContext.Default.ImageList);
 
     // The person's own, and a review's: only a picture of this conversation, or of one it is made from.
     private static async Task<IResult> ReadAsync(string subject, string id, string imageId, HttpContext http, [FromServices] ImageService images)
     {
-        if (await images.HeldAsync(PluginAuthentication.PluginOf(http), subject, id, imageId, http.RequestAborted) is not { } stored)
+        if (await images.HeldAsync(FrontAuthentication.AgentOf(http), subject, id, imageId, http.RequestAborted) is not { } stored)
             return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture.");
 
         http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
@@ -114,13 +114,13 @@ internal static class ImageEndpoints
 
     private static async Task<IResult> KeepAsync(
         string subject, string id, string imageId, HttpContext http, [FromServices] ImageService images) =>
-        await images.KeepAsync(PluginAuthentication.PluginOf(http), subject, id, imageId, http.RequestAborted)
+        await images.KeepAsync(FrontAuthentication.AgentOf(http), subject, id, imageId, http.RequestAborted)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture.");
 
     private static async Task<IResult> DiscardAsync(
         string subject, string id, string imageId, HttpContext http, [FromServices] ImageService images) =>
-        await images.DiscardAsync(PluginAuthentication.PluginOf(http), subject, id, imageId, http.RequestAborted)
+        await images.DiscardAsync(FrontAuthentication.AgentOf(http), subject, id, imageId, http.RequestAborted)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture.");
 

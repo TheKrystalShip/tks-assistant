@@ -70,7 +70,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
             return $"Error: that is {text.Length} characters and a saved line is at most {options.MaxSummaryLength}. "
                  + "Save the fact itself, shorter.";
 
-        var standing = await memories.ListAsync(owner, cancellationToken);
+        var standing = await OwnLinesAsync(owner, cancellationToken);
         if (standing.FirstOrDefault(m => Same(m.Summary, text)) is { } known)
             return $"Already saved: {known.Summary}";
 
@@ -104,7 +104,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
         if (text.Length == 0)
             return $"Error: {names.Forget} needs text: words from the saved line to remove.";
 
-        var standing = await memories.ListAsync(owner, cancellationToken);
+        var standing = await OwnLinesAsync(owner, cancellationToken);
         var matching = standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
         if (matching.Count == 1 && await memories.ForgetAsync(owner, matching[0].Key, cancellationToken))
             return ToolOutput.Card(
@@ -120,6 +120,10 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
                 : $"No saved line holds \"{text}\". The saved lines:\n")
             + string.Join("\n", among.Select(m => "- " + m.Summary));
     }
+
+    // An agent reads and writes only the lines its own id wrote.
+    private async Task<IReadOnlyList<MemoryRecord>> OwnLinesAsync(string owner, CancellationToken cancellationToken) =>
+        [.. (await memories.ListAsync(owner, cancellationToken)).Where(m => m.Plugin == plugin)];
 
     private static string Line(string? text) =>
         string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

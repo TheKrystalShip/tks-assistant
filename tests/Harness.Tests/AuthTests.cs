@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Auth;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -28,10 +31,10 @@ public class AuthTests
 
         var responses = new[]
         {
-            await client.PutAsync(HarnessRoutes.Profile("kgsm"), JsonContent.Create(Profiles.Kgsm(), AgentContractsJsonContext.Default.PluginProfile)),
             await client.PostAsync(HarnessRoutes.Turns, JsonContent.Create(new TurnRequest(), AgentContractsJsonContext.Default.TurnRequest)),
             await client.PostAsync(HarnessRoutes.Complete, JsonContent.Create(new CompleteRequest(), AgentContractsJsonContext.Default.CompleteRequest)),
-            await client.GetAsync(HarnessRoutes.Pending("t_x")),
+            await client.GetAsync("/agents"),
+            await client.PutAsync("/grants/user-1", JsonContent.Create(new GrantStart { Token = "x" }, AgentContractsJsonContext.Default.GrantStart)),
             await client.DeleteAsync(HarnessRoutes.Turn("t_x")),
         };
 
@@ -41,52 +44,51 @@ public class AuthTests
     }
 
     [Fact]
-    public async Task A_route_naming_another_plugin_is_forbidden()
+    public async Task A_request_names_the_agent_it_acts_for()
     {
         await using var fx = new HarnessFixture();
-        using var client = fx.Client(HarnessFixture.KgsmKey);
-        var movies = Profiles.Kgsm() with { Id = "movies" };
+        using var named = fx.Client(HarnessFixture.KgsmKey, agent: "not-an-agent");
+        using var none = fx.Client(HarnessFixture.KgsmKey);
+        none.DefaultRequestHeaders.Remove(FrontAuthentication.AgentHeader);
 
-        var response = await client.PutAsync(
-            HarnessRoutes.Profile("movies"), JsonContent.Create(movies, AgentContractsJsonContext.Default.PluginProfile));
+        var unknown = await named.DeleteAsync(HarnessRoutes.Turn("t_x"));
+        var missing = await none.DeleteAsync(HarnessRoutes.Turn("t_x"));
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        var body = await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
-        body!.Error.Should().Be(HarnessErrors.Forbidden);
+        unknown.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await missing.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
+            .Should().Be(HarnessErrors.AgentUnknown);
     }
 
     [Fact]
-    public async Task The_key_decides_the_plugin()
+    public async Task One_front_key_reaches_every_agent_and_each_agent_keeps_its_own_turns()
     {
         await using var fx = new HarnessFixture();
-        var movies = Profiles.Kgsm() with { Id = "movies" };
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var turnId = (await stream.UntilAsync("turn.admitted")).Found.Str("turnId")!;
 
-        var hash = await fx.RegisterAsync(movies, HarnessFixture.MoviesKey);
+        using var other = fx.Client(HarnessFixture.KgsmKey, agent: "movies");
+        var elsewhere = await other.DeleteAsync(HarnessRoutes.Turn(turnId));
 
-        hash.Should().Be(movies.ContentHash());
+        elsewhere.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task Keys_are_read_again_when_the_file_changes()
     {
         await using var fx = new HarnessFixture();
-        var added = Profiles.Kgsm() with { Id = "added" };
         using (var before = fx.Client("key-for-added"))
-        {
-            var denied = await before.PutAsync(
-                HarnessRoutes.Profile("added"), JsonContent.Create(added, AgentContractsJsonContext.Default.PluginProfile));
-            denied.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        }
+            (await before.GetAsync("/agents")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        // One plugin's line removed, another added; the modification time moves so the change is seen.
-        await File.WriteAllTextAsync(fx.KeysPath, $"added key-for-added\nmovies {HarnessFixture.MoviesKey}\n");
+        // One front's line removed, another added; the modification time moves so the change is seen.
+        await File.WriteAllTextAsync(fx.KeysPath, "added key-for-added\n");
         File.SetLastWriteTimeUtc(fx.KeysPath, DateTime.UtcNow.AddMinutes(1));
 
-        (await fx.RegisterAsync(added, "key-for-added")).Should().NotBeEmpty();
+        using var added = fx.Client("key-for-added");
+        (await added.GetAsync("/agents")).StatusCode.Should().Be(HttpStatusCode.OK);
         using var revoked = fx.Client(HarnessFixture.KgsmKey);
-        var response = await revoked.PutAsync(
-            HarnessRoutes.Profile("kgsm"), JsonContent.Create(Profiles.Kgsm(), AgentContractsJsonContext.Default.PluginProfile));
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await revoked.GetAsync("/agents")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -96,20 +98,73 @@ public class AuthTests
         File.Delete(fx.KeysPath);
 
         using var client = fx.Client(HarnessFixture.KgsmKey);
-        var response = await client.PutAsync(
-            HarnessRoutes.Profile("kgsm"), JsonContent.Create(Profiles.Kgsm(), AgentContractsJsonContext.Default.PluginProfile));
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.GetAsync("/agents")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
-    public async Task A_plugin_may_hold_several_keys()
+    public async Task A_front_may_hold_several_keys()
     {
         await using var fx = new HarnessFixture();
-        await File.WriteAllTextAsync(fx.KeysPath, $"kgsm {HarnessFixture.KgsmKey}\nkgsm second-key\n");
+        await File.WriteAllTextAsync(fx.KeysPath, $"front {HarnessFixture.KgsmKey}\nfront second-key\n");
         File.SetLastWriteTimeUtc(fx.KeysPath, DateTime.UtcNow.AddMinutes(1));
 
-        (await fx.RegisterAsync(Profiles.Kgsm(), "second-key")).Should().NotBeEmpty();
-        (await fx.RegisterAsync(Profiles.Kgsm(), HarnessFixture.KgsmKey)).Should().NotBeEmpty();
+        using var first = fx.Client(HarnessFixture.KgsmKey);
+        using var second = fx.Client("second-key");
+
+        (await first.GetAsync("/agents")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await second.GetAsync("/agents")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_person_who_does_not_hold_the_agents_product_is_refused_on_every_route_naming_them()
+    {
+        await using var fx = new HarnessFixture();
+        fx.Auth.Holds = subject => subject == "user-1" ? ["cinema"] : ["kgsm", "cinema"];
+        using var client = fx.Client(HarnessFixture.KgsmKey);
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        var responses = new[]
+        {
+            await client.GetAsync(HarnessRoutes.Conversations("user-1")),
+            await client.GetAsync(HarnessRoutes.Memories("user-1")),
+            await client.GetAsync(HarnessRoutes.Permissions("user-1")),
+            await client.PostAsync(
+                HarnessRoutes.Turns,
+                JsonContent.Create(
+                    new TurnRequest
+                    {
+                        MessageId = "m1", ProfileHash = hash, ConversationId = "c1",
+                        Person = new TurnPerson { Subject = "user-1", DisplayName = "Una" }, Prompt = "hi",
+                    },
+                    AgentContractsJsonContext.Default.TurnRequest)),
+        };
+
+        responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Forbidden);
+        (await responses[0].Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
+            .Should().Be(HarnessErrors.NotEntitled);
+
+        // The same person holds the other agent's product, and a person who holds this one reaches it.
+        using var movies = fx.Client(HarnessFixture.KgsmKey, agent: "movies");
+        (await movies.GetAsync(HarnessRoutes.Conversations("user-1"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync(HarnessRoutes.Conversations("user-2"))).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task An_entitlement_is_trusted_for_a_short_while_and_asked_again_after_it()
+    {
+        await using var fx = new HarnessFixture();
+        using var client = fx.Client(HarnessFixture.KgsmKey);
+
+        (await client.GetAsync(HarnessRoutes.Conversations("user-1"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync(HarnessRoutes.Memories("user-1"))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        fx.Auth.Lookups.Should().Be(1, "the answer is held for a moment");
+
+        // The clock the harness keeps is the test's, and it stands still, so the answer lapses only when it is told to.
+        fx.Clock.Advance(TimeSpan.FromMinutes(2));
+        fx.Auth.Holds = _ => [];
+        (await client.GetAsync(HarnessRoutes.Conversations("user-1"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        fx.Auth.Lookups.Should().Be(2);
     }
 }

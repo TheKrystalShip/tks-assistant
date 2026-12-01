@@ -11,22 +11,14 @@ using TheKrystalShip.Llm.Interfaces;
 namespace TheKrystalShip.Harness.Permissions;
 
 /// <summary>
-/// Permission's routes (decisions 0110 and 0114): a running call's ask, the person's answer to one, and the
-/// rules and saved approvals a person's turns run under.
+/// Permission's routes (decisions 0110, 0114 and 0142): the person's answer to an ask, and the rules and saved
+/// approvals a person's turns run under.
 /// </summary>
 internal static class PermissionEndpoints
 {
     public static void MapPermissions(this IEndpointRouteBuilder routes)
     {
         const string Tag = "permissions";
-
-        routes.MapPost("/turns/{turnId}/tools/{callId}/permission", AskAsync)
-            .WithName("askPermission").WithTags(Tag)
-            .Accepts<PermissionAskPost>("application/json")
-            .Produces<PermissionDecision>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
 
         routes.MapPost("/people/{subject}/turns/{turnId}/permissions/{requestId}", ReplyAsync)
             .WithName("replyPermission").WithTags(Tag)
@@ -37,51 +29,36 @@ internal static class PermissionEndpoints
             .Produces<HarnessError>(StatusCodes.Status409Conflict);
 
         routes.MapGet("/people/{subject}/permissions", ListAsync)
-            .WithName("permissions").WithTags(Tag).PersonReachable()
+            .WithName("permissions").WithTags(Tag)
             .Produces<PermissionList>();
 
         routes.MapGet("/people/{subject}/conversations/{conversationId}/rules", ConversationRulesAsync)
-            .WithName("conversationRules").WithTags(Tag).PersonReachable()
+            .WithName("conversationRules").WithTags(Tag)
             .Produces<ConversationRuleList>();
 
         routes.MapPost("/people/{subject}/conversations/{conversationId}/rules", SetConversationRuleAsync)
-            .WithName("setConversationRule").WithTags(Tag).PersonReachable()
+            .WithName("setConversationRule").WithTags(Tag)
             .Accepts<ConversationRulePost>("application/json")
             .Produces<ConversationRuleList>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapGet("/people/{subject}/schedules", SchedulesAsync)
-            .WithName("schedules").WithTags("schedules").PersonReachable()
+            .WithName("schedules").WithTags("schedules")
             .Produces<ScheduleList>();
 
         routes.MapGet("/people/{subject}/conversations/{conversationId}/schedules", ConversationSchedulesAsync)
-            .WithName("conversationSchedules").WithTags("schedules").PersonReachable()
+            .WithName("conversationSchedules").WithTags("schedules")
             .Produces<ScheduleList>();
 
         routes.MapDelete("/people/{subject}/conversations/{conversationId}/schedules/{scheduleId}", RemoveScheduleAsync)
-            .WithName("removeSchedule").WithTags("schedules").PersonReachable()
+            .WithName("removeSchedule").WithTags("schedules")
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapDelete("/people/{subject}/permissions/{id}", RemoveAsync)
-            .WithName("removeApproval").WithTags(Tag).PersonReachable()
+            .WithName("removeApproval").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
-    }
-
-    private static async Task<IResult> AskAsync(
-        string turnId, string callId, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        var post = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.PermissionAskPost);
-        if (post is null)
-            return harness.Find(PluginAuthentication.PluginOf(http), turnId) is null
-                ? HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown)
-                : HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not an ask.");
-
-        var asked = await harness.AskAsync(PluginAuthentication.PluginOf(http), turnId, callId, post, http.RequestAborted);
-        return asked.Refusal is { } refusal
-            ? HarnessEndpoints.Refusal(refusal)
-            : Results.Json(asked.Value!, AgentContractsJsonContext.Default.PermissionDecision);
     }
 
     private static async Task<IResult> ReplyAsync(
@@ -94,18 +71,18 @@ internal static class PermissionEndpoints
                 $"reply is one of {string.Join(", ", PermissionReplies.All)}.");
 
         return HarnessEndpoints.NoContentOr(
-            await harness.ReplyAsync(PluginAuthentication.PluginOf(http), subject, turnId, requestId, post, http.RequestAborted));
+            await harness.ReplyAsync(FrontAuthentication.AgentOf(http), subject, turnId, requestId, post, http.RequestAborted));
     }
 
     private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ListApprovalsAsync(PluginAuthentication.PluginOf(http), subject, http.RequestAborted),
+            await harness.ListApprovalsAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.PermissionList);
 
     private static async Task<IResult> ConversationRulesAsync(
         string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ListConversationRulesAsync(PluginAuthentication.PluginOf(http), subject, conversationId, http.RequestAborted),
+            await harness.ListConversationRulesAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
             AgentContractsJsonContext.Default.ConversationRuleList);
 
     private static async Task<IResult> SetConversationRuleAsync(
@@ -115,7 +92,7 @@ internal static class PermissionEndpoints
         if (post is null || string.IsNullOrWhiteSpace(post.Permission))
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body names no permission.");
 
-        var set = await harness.SetConversationRuleAsync(PluginAuthentication.PluginOf(http), subject, conversationId, post, http.RequestAborted);
+        var set = await harness.SetConversationRuleAsync(FrontAuthentication.AgentOf(http), subject, conversationId, post, http.RequestAborted);
         return set.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(set.Value!, AgentContractsJsonContext.Default.ConversationRuleList);
@@ -123,20 +100,20 @@ internal static class PermissionEndpoints
 
     private static async Task<IResult> SchedulesAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.SchedulesAsync(PluginAuthentication.PluginOf(http), subject, http.RequestAborted),
+            await harness.SchedulesAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.ScheduleList);
 
     private static async Task<IResult> ConversationSchedulesAsync(
         string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ConversationSchedulesAsync(PluginAuthentication.PluginOf(http), subject, conversationId, http.RequestAborted),
+            await harness.ConversationSchedulesAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
             AgentContractsJsonContext.Default.ScheduleList);
 
     private static async Task<IResult> RemoveScheduleAsync(
         string subject, string conversationId, string scheduleId, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveScheduleAsync(
-            PluginAuthentication.PluginOf(http), subject, conversationId, scheduleId, http.RequestAborted));
+            FrontAuthentication.AgentOf(http), subject, conversationId, scheduleId, http.RequestAborted));
 
     private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted));
+        HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted));
 }

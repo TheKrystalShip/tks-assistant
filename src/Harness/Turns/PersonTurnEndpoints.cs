@@ -36,11 +36,11 @@ internal static class PersonTurnEndpoints
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapGet("/people/{subject}/conversations/{id}/inbox", Inbox)
-            .WithName("conversationInbox").PersonReachable().WithTags(InboxTag)
+            .WithName("conversationInbox").WithTags(InboxTag)
             .Produces<ConversationInbox>();
 
         routes.MapPatch("/people/{subject}/conversations/{id}/inbox/{inputId}", ChangeInputAsync)
-            .WithName("changeInput").PersonReachable().WithTags(InboxTag)
+            .WithName("changeInput").WithTags(InboxTag)
             .Accepts<InboxDeliveryPatch>("application/json")
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
@@ -48,7 +48,7 @@ internal static class PersonTurnEndpoints
 
         // Cancelling what the inbox no longer holds (delivered, or cancelled already) changes nothing, as in OpenCode.
         routes.MapDelete("/people/{subject}/conversations/{id}/inbox/{inputId}", CancelInput)
-            .WithName("cancelInput").PersonReachable().WithTags(InboxTag)
+            .WithName("cancelInput").WithTags(InboxTag)
             .Produces(StatusCodes.Status204NoContent);
     }
 
@@ -56,7 +56,7 @@ internal static class PersonTurnEndpoints
 
     private static IResult Inbox(string subject, string id, HttpContext http, [FromServices] TurnManager turns) =>
         Results.Json(
-            new ConversationInbox { Inputs = turns.InboxOf(PluginAuthentication.PluginOf(http), subject, id) },
+            new ConversationInbox { Inputs = turns.InboxOf(FrontAuthentication.AgentOf(http), subject, id) },
             AgentContractsJsonContext.Default.ConversationInbox);
 
     private static async Task<IResult> ChangeInputAsync(
@@ -67,14 +67,14 @@ internal static class PersonTurnEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The delivery is steer or queue.");
 
-        return turns.ChangeInput(PluginAuthentication.PluginOf(http), subject, id, inputId, patch.Delivery)
+        return turns.ChangeInput(FrontAuthentication.AgentOf(http), subject, id, inputId, patch.Delivery)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.InputUnknown);
     }
 
     private static IResult CancelInput(string subject, string id, string inputId, HttpContext http, [FromServices] TurnManager turns)
     {
-        turns.CancelInput(PluginAuthentication.PluginOf(http), subject, id, inputId);
+        turns.CancelInput(FrontAuthentication.AgentOf(http), subject, id, inputId);
         return Results.NoContent();
     }
 
@@ -88,7 +88,7 @@ internal static class PersonTurnEndpoints
             {
                 Turns =
                 [
-                    .. turns.OpenTurnsOf(PluginAuthentication.PluginOf(http), subject).Select(t => new RunningTurn
+                    .. turns.OpenTurnsOf(FrontAuthentication.AgentOf(http), subject).Select(t => new RunningTurn
                     {
                         TurnId = t.Id,
                         ConversationId = t.Request.ConversationId,
@@ -133,7 +133,7 @@ internal static class PersonTurnEndpoints
 
     // The plugin's turn, when it is the subject's own.
     private static HarnessTurn? Own(TurnManager turns, HttpContext http, string subject, string turnId) =>
-        turns.Find(PluginAuthentication.PluginOf(http), turnId) is { } turn
+        turns.Find(FrontAuthentication.AgentOf(http), turnId) is { } turn
         && string.Equals(turn.Request.Person.Subject, subject, StringComparison.Ordinal)
             ? turn
             : null;

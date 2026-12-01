@@ -2,7 +2,7 @@
   "openapi": "3.0.4",
   "info": {
     "title": "tks-assistant harness",
-    "description": "The central assistant service. docs/harness-protocol.md is the prose of this contract.",
+    "description": "The central assistant service. kgsm-docs/reference/assistant-harness-protocol.md is the prose of this contract.",
     "version": "1.0.0-dev"
   },
   "paths": {
@@ -25,66 +25,6 @@
           }
         },
         "security": []
-      }
-    },
-    "/profiles/{plugin}": {
-      "put": {
-        "tags": [
-          "profiles"
-        ],
-        "operationId": "registerProfile",
-        "parameters": [
-          {
-            "name": "plugin",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PluginProfile"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileRegistered"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/turns": {
@@ -232,9 +172,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -409,9 +346,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -453,248 +387,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/turns/{turnId}/tools/{callId}": {
-      "post": {
-        "tags": [
-          "tool calls"
-        ],
-        "operationId": "answerToolCall",
-        "parameters": [
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "callId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ToolResultPost"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/turns/{turnId}/tools/{callId}/progress": {
-      "post": {
-        "tags": [
-          "tool calls"
-        ],
-        "operationId": "reportToolProgress",
-        "parameters": [
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "callId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ToolProgressPost"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/turns/{turnId}/pending": {
-      "get": {
-        "tags": [
-          "tool calls"
-        ],
-        "operationId": "pendingToolCalls",
-        "parameters": [
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PendingToolCalls"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/work": {
-      "get": {
-        "tags": [
-          "turns"
-        ],
-        "operationId": "work",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PluginWork"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/work/{inputId}/check": {
-      "post": {
-        "tags": [
-          "turns"
-        ],
-        "operationId": "checkWork",
-        "parameters": [
-          {
-            "name": "inputId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkCheckPost"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkCheckAnswer"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -1029,74 +721,6 @@
         }
       }
     },
-    "/people/{subject}/conversations/{id}/move": {
-      "post": {
-        "tags": [
-          "conversations"
-        ],
-        "operationId": "moveConversation",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConversationInfo"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/people/{subject}/conversations/{id}/turns/{recordId}/feedback": {
       "post": {
         "tags": [
@@ -1210,11 +834,31 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmationResolution"
+                }
+              }
+            }
+          },
           "204": {
             "description": "No Content"
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1419,9 +1063,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -1712,9 +1353,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VerifyCalledFrame"
                     }
                   ]
                 }
@@ -2360,422 +1998,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/sync/conversations": {
-      "get": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pullConversations",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConversationSyncPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pushConversations",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConversationSyncPush"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncWriteResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/sync/memory": {
-      "get": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pullMemory",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KeyedSyncPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pushMemory",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KeyedSyncPush"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncWriteResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/sync/profile": {
-      "get": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pullProfile",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KeyedSyncPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pushProfile",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KeyedSyncPush"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncWriteResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/sync/approvals": {
-      "get": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pullApprovals",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalSyncPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sync"
-        ],
-        "operationId": "pushApprovals",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApprovalSyncPush"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncWriteResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -3641,84 +2863,6 @@
         }
       }
     },
-    "/turns/{turnId}/tools/{callId}/permission": {
-      "post": {
-        "tags": [
-          "permissions"
-        ],
-        "operationId": "askPermission",
-        "parameters": [
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "callId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PermissionAskPost"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PermissionDecision"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/people/{subject}/turns/{turnId}/permissions/{requestId}": {
       "post": {
         "tags": [
@@ -4079,135 +3223,173 @@
           }
         }
       }
+    },
+    "/agents": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "agents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grants/{subject}": {
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "startGrant",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "grant",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantState"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
-      "ActionClaimGuard": {
+      "AgentInfo": {
         "type": "object",
         "properties": {
-          "completedVerbs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "First-person verbs, past tense, that assert a completed act: \u0060stopped\u0060, \u0060backed up\u0060. A space in a phrase matches any run of spaces and hyphens."
+          "id": {
+            "type": "string",
+            "description": "The agent\u0027s id, which every conversation, memory line, approval and schedule is filed under."
           },
-          "offeredVerbs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The bare verbs an offer is made with: \u0060stop\u0060, \u0060back up\u0060. \u0022I can stop that\u0022 is an offer and never a claim."
+          "name": {
+            "type": "string",
+            "description": "What a person is shown."
           },
-          "claimPhrases": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Phrases that assert an action happened or is waiting, whoever the subject and whatever the voice: \u0060waiting for your approval\u0060, \u0060is queued\u0060. They are matched anywhere in a reply, outside a sentence that offers or conditions the act (\u0022I can have it queued\u0022, \u0022once you approve, it is queued\u0022). A space in a phrase matches any run of spaces and hyphens. Null names none, and a guard without it hashes as before.",
+          "application": {
+            "type": "string",
+            "description": "The application at the identity provider whose \u0060assistant.use\u0060 action opens the agent."
+          },
+          "profileHash": {
+            "type": "string",
+            "description": "The content hash of the profile the agent\u0027s turns run under now; absent while the harness has read no definition from the agent\u0027s server. A turn names it, or names none to run under the current one.",
             "nullable": true
           },
-          "correction": {
+          "readAt": {
             "type": "string",
-            "description": "Appended to a reply whose claim nothing backs; empty uses the harness\u0027s sentence."
+            "description": "When the definition was last read; absent when it never was.",
+            "format": "date-time",
+            "nullable": true
           },
-          "retryNotice": {
+          "problem": {
             "type": "string",
-            "description": "Shown in place of the correction when the turn is given a second attempt; empty uses the harness\u0027s sentence."
+            "description": "Why the last read failed; absent when it succeeded.",
+            "nullable": true
           }
         },
-        "description": "The domain words of the unbacked-action check: a reply that says the assistant did something, on a turn that ran nothing, is sent back once and then corrected. The shapes of a claim are the harness\u0027s; the verbs are the plugin\u0027s, because a game server is stopped and a film is paused."
+        "description": "An agent the harness serves: one product\u0027s assistant, read from that product\u0027s MCP server."
       },
-      "ApprovalSyncEntry": {
+      "AgentList": {
         "type": "object",
         "properties": {
-          "hash": {
-            "type": "string"
-          },
-          "row": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "permission": {
-            "type": "string"
-          },
-          "pattern": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "description": "\u0060granted\u0060 or \u0060removed\u0060."
-          },
-          "title": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          }
-        },
-        "description": "An approval entry of the calling plugin: granted or removed."
-      },
-      "ApprovalSyncPage": {
-        "type": "object",
-        "properties": {
-          "entries": {
+          "agents": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ApprovalSyncEntry"
-            }
-          },
-          "next": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "description": "The answer to \u0060GET /people/{subject}/sync/approvals\u0060."
-      },
-      "ApprovalSyncPush": {
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ApprovalSyncEntry"
+              "$ref": "#/components/schemas/AgentInfo"
             }
           }
         },
-        "description": "The body of \u0060POST /people/{subject}/sync/approvals\u0060."
-      },
-      "AskedQuestion": {
-        "type": "object",
-        "properties": {
-          "question": {
-            "type": "string",
-            "description": "The question, complete and specific."
-          },
-          "header": {
-            "type": "string",
-            "description": "A short label for the question, for a tab or a chip and for the rendered answer; absent when the question is short enough to stand in for it.",
-            "nullable": true
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuestionOption"
-            },
-            "description": "The choices, two to six, the recommended one first."
-          },
-          "multiple": {
-            "type": "boolean",
-            "description": "Whether the person may pick more than one option."
-          },
-          "custom": {
-            "type": "boolean",
-            "description": "Whether the person may answer in their own words instead of, or as well as, picking."
-          }
-        },
-        "description": "One question the model put to the person."
+        "description": "The answer to \u0060GET /agents\u0060."
       },
       "AttachmentInfo": {
         "type": "object",
@@ -4282,44 +3464,6 @@
           }
         },
         "description": "What a message may carry: the answer of \u0060GET /attachments/limits\u0060, which a surface offers its person what to attach by and checks a file against before it uploads it."
-      },
-      "AttachmentSyncEntry": {
-        "type": "object",
-        "properties": {
-          "hash": {
-            "type": "string",
-            "description": "SHA-256 over the plugin and the attachment\u0027s id."
-          },
-          "conversation": {
-            "type": "string",
-            "description": "The plugin\u0027s id of the conversation that claimed it."
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "mimeType": {
-            "type": "string"
-          },
-          "size": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "bytes": {
-            "type": "string",
-            "description": "The file\u0027s bytes, base64 in JSON.",
-            "format": "byte"
-          }
-        },
-        "description": "An attachment a conversation\u0027s turn names, with its bytes."
       },
       "AudioDeltaFrame": {
         "type": "object",
@@ -4426,36 +3570,6 @@
           }
         },
         "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
-      },
-      "ClaimPattern": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Names the pattern in the harness\u0027s log: lowercase letters, digits and hyphens."
-          },
-          "pattern": {
-            "type": "string",
-            "description": "A .NET regular expression, matched against the reply with a timeout. A pattern that does not compile, or that backtracks catastrophically on a probe, is refused at registration. The capture group must be the claim and nothing around it: words captured with it have to be in the tool results too."
-          },
-          "group": {
-            "type": "string",
-            "description": "The capture that is the claim: a group name or number. Empty is the whole match."
-          },
-          "against": {
-            "type": "string",
-            "description": "One of ClaimSources; empty is toolResults."
-          },
-          "caseInsensitive": {
-            "type": "boolean",
-            "description": "Whether pattern ignores case."
-          },
-          "advice": {
-            "type": "string",
-            "description": "The sentence that ends the note sent back to the model, in the plugin\u0027s words (\u0022Name only titles a tool returned, or say you could not find it.\u0022); empty uses the harness\u0027s."
-          }
-        },
-        "description": "A shape of claim a reply makes that has to be backed. The harness finds every capture of pattern in the reply; each must appear in what against names, compared without regard to case, spacing, punctuation or accents. A reply with a capture that does not is sent back once, naming the unsupported claims, and corrected if the second attempt has the same fault. What the person wrote, and what the conversation already said, also back a claim: repeating them is not inventing."
       },
       "CommandInfo": {
         "type": "object",
@@ -4722,9 +3836,14 @@
       "ConfirmationOutcomePost": {
         "type": "object",
         "properties": {
+          "decision": {
+            "type": "string",
+            "description": "One of ConfirmationDecisions: the harness acts on the person\u0027s decision and answers the resolution. Absent, status records an outcome the caller already brought about.",
+            "nullable": true
+          },
           "status": {
             "type": "string",
-            "description": "One of ConfirmationStatuses."
+            "description": "One of ConfirmationStatuses; read only when string? ConfirmationOutcomePost.Decision is absent."
           },
           "result": {
             "type": "string",
@@ -4732,7 +3851,7 @@
             "nullable": true
           }
         },
-        "description": "The body of the request that records how a change ended."
+        "description": "The body of the request that decides a change, or records how an app embedding the harness decided it."
       },
       "ConfirmationPendingEvent": {
         "type": "object",
@@ -4903,20 +4022,6 @@
           }
         },
         "description": "\u0060confirmation.resolved\u0060 \u2014 a change was kept or undone."
-      },
-      "ContextBlock": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "What the block is, as the model reads it: \u0060servers\u0060, \u0060now-playing\u0060."
-          },
-          "text": {
-            "type": "string",
-            "description": "The block\u0027s text."
-          }
-        },
-        "description": "A named block of live state the plugin sends with a turn."
       },
       "ConversationDeletedEvent": {
         "type": "object",
@@ -5253,89 +4358,6 @@
         },
         "description": "\u0060conversation.switches\u0060 \u2014 where a conversation\u0027s switches now stand, resolved as the list resolves them."
       },
-      "ConversationSyncEntry": {
-        "type": "object",
-        "properties": {
-          "hash": {
-            "type": "string",
-            "description": "The entry\u0027s name: SHA-256 over its columns, the same on every side that holds it."
-          },
-          "row": {
-            "type": "integer",
-            "description": "The row the sender holds the entry at; the cursor of the page it is on.",
-            "format": "int64"
-          },
-          "conversation": {
-            "type": "string",
-            "description": "The plugin\u0027s id of the conversation, without the person\u0027s scope."
-          },
-          "kind": {
-            "type": "string",
-            "description": "The entry\u0027s kind: \u0060turn\u0060, \u0060started\u0060, \u0060step\u0060, \u0060result\u0060, \u0060checkpoint\u0060, \u0060moved\u0060, \u0060deleted\u0060 and the rest of the stored kinds."
-          },
-          "createdAt": {
-            "type": "string",
-            "description": "The writer\u0027s clock, as stored: ISO 8601 in UTC with seven fractional digits."
-          },
-          "payload": {
-            "type": "string",
-            "description": "The stored payload, with the person\u0027s scope and the row ids in it replaced by the id and the hash they name."
-          },
-          "replayFrom": {
-            "type": "string",
-            "description": "The hash of the entry a checkpoint replays from; absent on every other entry.",
-            "nullable": true
-          }
-        },
-        "description": "A conversation entry: the plugin\u0027s own conversation id and the stored columns, never the person."
-      },
-      "ConversationSyncPage": {
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConversationSyncEntry"
-            },
-            "description": "The entries after the cursor, oldest first; a reference points at an entry earlier in the order."
-          },
-          "attachments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttachmentSyncEntry"
-            },
-            "description": "The attachments the entries\u0027 turns name."
-          },
-          "next": {
-            "type": "integer",
-            "description": "The cursor to ask after for the next page: the last row the page scanned.",
-            "format": "int64"
-          },
-          "more": {
-            "type": "boolean",
-            "description": "Whether rows remain after next."
-          }
-        },
-        "description": "The answer to \u0060GET /people/{subject}/sync/conversations\u0060."
-      },
-      "ConversationSyncPush": {
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConversationSyncEntry"
-            }
-          },
-          "attachments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttachmentSyncEntry"
-            }
-          }
-        },
-        "description": "The body of \u0060POST /people/{subject}/sync/conversations\u0060: entries in the order they were read, so a reference follows what it names."
-      },
       "ConversationUpdatedEvent": {
         "type": "object",
         "properties": {
@@ -5375,6 +4397,49 @@
           }
         },
         "description": "The body of the request that rates a turn."
+      },
+      "GrantStart": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The access token. Never logged and never stored; it is the subject of one exchange."
+          }
+        },
+        "description": "The body of \u0060PUT /people/{subject}/grant\u0060: a live access token of the person for the assistant application, which the harness trades at the identity provider for the person\u0027s standing grant."
+      },
+      "GrantState": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Whether the harness holds a grant for the person that has not ended."
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "When the grant was started.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "usedAt": {
+            "type": "string",
+            "description": "When the identity provider last accepted the grant\u0027s use or renewal.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedAt": {
+            "type": "string",
+            "description": "When the grant ended; absent while it has not.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedBecause": {
+            "type": "string",
+            "description": "Why it ended, as the identity provider said; absent while it has not.",
+            "nullable": true
+          }
+        },
+        "description": "Where a person\u0027s grant stands. Never carries the grant itself."
       },
       "HarnessError": {
         "type": "object",
@@ -6407,68 +5472,6 @@
         "description": "Where an input came from when a person did not send it."
       },
       "JsonElement": {},
-      "KeyedSyncEntry": {
-        "type": "object",
-        "properties": {
-          "hash": {
-            "type": "string"
-          },
-          "row": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "plugin": {
-            "type": "string",
-            "description": "The plugin that wrote the entry; empty on a clearing."
-          },
-          "key": {
-            "type": "string",
-            "description": "The memory\u0027s key, or the profile field\u0027s store key (a base field\u0027s key, or \u0060{plugin}.{key}\u0060 for a plugin\u0027s own)."
-          },
-          "kind": {
-            "type": "string",
-            "description": "A memory\u0027s \u0060write\u0060 or \u0060forgotten\u0060; a profile field\u0027s \u0060write\u0060 or \u0060cleared\u0060."
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "payload": {
-            "type": "string"
-          }
-        },
-        "description": "A memory entry or a profile entry: a write or a clearing under a key, by whichever plugin made it."
-      },
-      "KeyedSyncPage": {
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/KeyedSyncEntry"
-            }
-          },
-          "next": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "description": "The answer to \u0060GET /people/{subject}/sync/memory\u0060 and \u0060/sync/profile\u0060."
-      },
-      "KeyedSyncPush": {
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/KeyedSyncEntry"
-            }
-          }
-        },
-        "description": "The body of \u0060POST /people/{subject}/sync/memory\u0060 and \u0060/sync/profile\u0060."
-      },
       "LogGapFrame": {
         "type": "object",
         "properties": {
@@ -6667,85 +5670,6 @@
         },
         "description": "A message a conversation\u0027s inbox holds, not yet delivered."
       },
-      "PendingToolCall": {
-        "type": "object",
-        "properties": {
-          "callId": {
-            "type": "string"
-          },
-          "tool": {
-            "type": "string"
-          },
-          "arguments": {
-            "$ref": "#/components/schemas/JsonElement"
-          },
-          "secondsRemaining": {
-            "type": "integer",
-            "description": "The seconds left before the harness answers the call itself, counted from the latest progress.",
-            "format": "int32"
-          }
-        },
-        "description": "A tool call the turn is waiting on."
-      },
-      "PendingToolCalls": {
-        "type": "object",
-        "properties": {
-          "calls": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PendingToolCall"
-            }
-          }
-        },
-        "description": "The answer to \u0060GET /turns/{turnId}/pending\u0060."
-      },
-      "PermissionAskPost": {
-        "type": "object",
-        "properties": {
-          "permission": {
-            "type": "string",
-            "description": "The permission asked for; the call\u0027s tool when absent.",
-            "nullable": true
-          },
-          "patterns": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "What the call acts on; each is evaluated, and one denied denies the call."
-          },
-          "always": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The patterns an \u0060always\u0060 saves an allow rule for; IReadOnlyList\u0026lt;string\u0026gt; PermissionAskPost.Patterns when absent.",
-            "nullable": true
-          },
-          "title": {
-            "type": "string",
-            "description": "The action as a person reads it, a short line: \u0060Stop Valheim\u0060."
-          },
-          "summary": {
-            "type": "string",
-            "description": "A sentence the person decides on.",
-            "nullable": true
-          },
-          "edits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ChangeEdit"
-            },
-            "description": "What the call would edit, each text whole before and after, for a surface to show as a diff.",
-            "nullable": true
-          },
-          "notification": {
-            "type": "boolean",
-            "description": "Whether a push notification\u0027s buttons may answer it. A tool whose action runs only with a credential the person presents sets false, and the push it gets carries no buttons."
-          }
-        },
-        "description": "The body of \u0060POST /turns/{turnId}/tools/{callId}/permission\u0060: a running call asks whether it may go on, as an OpenCode tool calls \u0060ctx.ask\u0060."
-      },
       "PermissionAskedFrame": {
         "type": "object",
         "properties": {
@@ -6843,20 +5767,6 @@
           }
         },
         "description": "\u0060permission.asked\u0060 \u2014 a call waits on the person\u0027s answer. On a person\u0027s event stream it also names the conversation and the turn it waits in."
-      },
-      "PermissionDecision": {
-        "type": "object",
-        "properties": {
-          "requestId": {
-            "type": "string",
-            "description": "The ask\u0027s id, which its \u0060permission.asked\u0060 and \u0060permission.replied\u0060 frames carry."
-          },
-          "effect": {
-            "type": "string",
-            "description": "allow (go on), deny (stop; the harness writes what the model reads), or ask (the person was asked; wait for \u0060permission.replied\u0060 on the turn\u0027s stream)."
-          }
-        },
-        "description": "The answer to PermissionAskPost."
       },
       "PermissionList": {
         "type": "object",
@@ -7164,314 +6074,6 @@
         },
         "description": "What a person set about themselves, as one plugin reads it: the fields the plugin reads, and the ones that hold something among them."
       },
-      "PersonRoute": {
-        "type": "object",
-        "properties": {
-          "method": {
-            "type": "string",
-            "description": "The HTTP method."
-          },
-          "template": {
-            "type": "string",
-            "description": "The harness\u0027s route template, such as \u0060/people/{subject}/conversations/{id}/branches\u0060."
-          },
-          "download": {
-            "type": "boolean",
-            "description": "Whether the answer is a file (an attachment): it never changes under its address, and a browser takes it as the type it is named and nothing else."
-          },
-          "capability": {
-            "type": "string",
-            "description": "The HarnessCapabilities token a person must hold for the plugin to relay the route, or absent when any signed-in person may reach it. The plugin answers a person without it \u0060403\u0060.",
-            "nullable": true
-          }
-        },
-        "description": "A route of the harness that a person may reach through a plugin\u0027s site. A plugin relays it for the signed-in person alone: template names the person by \u0060{subject}\u0060 where the harness reads them from the path, and the plugin fills that with the subject it has verified and with nothing the caller wrote."
-      },
-      "PluginProfile": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "The plugin\u0027s identifier: the key its conversations, tools and skills are namespaced by."
-          },
-          "version": {
-            "type": "string",
-            "description": "The plugin\u0027s own version string, informational; the hash identifies the content."
-          },
-          "promptAppendix": {
-            "type": "string",
-            "description": "The plugin\u0027s domain instructions, appended to the base system prompt."
-          },
-          "tools": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProfileTool"
-            },
-            "description": "The tools the plugin runs, in the order the model is offered them."
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProfileSkill"
-            },
-            "description": "The skills the plugin offers, loaded on demand."
-          },
-          "personGroups": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The groups of the harness\u0027s base person fields the plugin\u0027s turns read beside core, which every plugin reads; null reads the core group alone, and a profile without it hashes as before.",
-            "nullable": true
-          },
-          "personFields": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PersonField"
-            },
-            "description": "The plugin\u0027s own person fields, read only by its turns; null declares none, and a profile without it hashes as before.",
-            "nullable": true
-          },
-          "guards": {
-            "$ref": "#/components/schemas/ProfileGuards"
-          },
-          "speech": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ProfileSpeech"
-              }
-            ],
-            "nullable": true
-          },
-          "steps": {
-            "type": "integer",
-            "description": "The most model requests one turn makes, the last of them with tools disabled; absent leaves a turn unlimited, ended by the model or by the loop guard. An agent\u0027s \u0060steps\u0060 in OpenCode.",
-            "format": "int32",
-            "nullable": true
-          },
-          "budgetWarningRatio": {
-            "type": "number",
-            "description": "The share of int? PluginProfile.Steps at which the turn\u0027s latest tool result tells the model how many it has used, once per turn, strictly between 0 and 1; absent, or with no int? PluginProfile.Steps, no notice is given. Hermes Agent\u0027s \u0060budget_warning_ratio\u0060.",
-            "format": "double",
-            "nullable": true
-          },
-          "verifies": {
-            "type": "boolean",
-            "description": "Whether the plugin answers \u0060verify.called\u0060, Hermes Agent\u0027s \u0060pre_verify\u0060 hook: when the model stops on a turn that changed something, the harness asks the plugin whether the work needs verifying first. Absent or false asks nothing.",
-            "nullable": true
-          },
-          "toolTimeout": {
-            "type": "string",
-            "description": "What a tool call that does not answer in time does to its turn: error (the default when absent) tells the model the tool did not answer and the turn goes on; interrupt ends the turn as interrupted, with the call recorded as cut off, so the model does not go on without the call\u0027s answer. The client-registered profiles of a plugin\u0027s people are registered with the second; the plugin\u0027s own are not.",
-            "nullable": true
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PermissionRule"
-            },
-            "description": "The profile\u0027s default permission rules, OpenCode\u0027s agent permissions: what a tool\u0027s ask comes to when neither the plugin\u0027s rules for the person nor their saved approvals say otherwise. A permission with no rule asks. A rule that asks and has a string? PermissionRule.Title is offered among every conversation\u0027s own rules.",
-            "nullable": true
-          },
-          "unattended": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PermissionRule"
-            },
-            "description": "The rules a turn nobody started runs under besides, OpenCode\u0027s unattended set, evaluated after the person\u0027s saved approvals and before the conversation\u0027s own rules: an ask they allow runs, a deny here holds against every rule a conversation allows, and what they leave to the person asks them.",
-            "nullable": true
-          }
-        },
-        "description": "What a plugin registers with the harness: the prompt text it adds to the base assistant, the tools it runs, the skills it offers and the data the harness\u0027s reply guards need. A profile is static between turns; the harness keys it by plugin id and contentHash()."
-      },
-      "PluginWork": {
-        "type": "object",
-        "properties": {
-          "running": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WorkTurn"
-            }
-          },
-          "unfinished": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UnfinishedWork"
-            }
-          },
-          "queued": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QueuedWork"
-            },
-            "description": "The queued inputs whose turn is due, each the oldest of a conversation whose turn has closed to input or that nothing runs on: the plugin starts each with string? TurnRequest.InputId."
-          }
-        },
-        "description": "The answer to \u0060GET /work\u0060: what the plugin is to pick up at the harness, every person\u0027s. Its turns running or waiting, which it reads again when it holds no reader of them, and the conversations this harness left unfinished, which it resumes."
-      },
-      "ProfileGuards": {
-        "type": "object",
-        "properties": {
-          "fabricatedFigures": {
-            "type": "boolean",
-            "description": "Whether a reply is held to the figures the turn was given. Applies to a turn that called a tool."
-          },
-          "actionClaims": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ActionClaimGuard"
-              }
-            ],
-            "nullable": true
-          },
-          "claims": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClaimPattern"
-            },
-            "description": "Patterns for the claims a reply makes that must come from what the turn was given: the titles of films, the names of servers. Null leaves none checked, and a profile without it hashes as before.",
-            "nullable": true
-          },
-          "perMessageLimits": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "integer",
-              "format": "int32"
-            },
-            "description": "The most calls of a tool class one user message may make, by class name (ToolClasses). A class absent here is unlimited."
-          }
-        },
-        "description": "The data the harness\u0027s guards run on. It holds no code: the harness owns the checks and the profile supplies the words and numbers they need."
-      },
-      "ProfileRegistered": {
-        "type": "object",
-        "properties": {
-          "hash": {
-            "type": "string",
-            "description": "The profile\u0027s content hash: what a plugin names it by when it opens a turn."
-          },
-          "personRoutes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PersonRoute"
-            },
-            "description": "The routes of the harness a person may reach through a plugin\u0027s site, each marked as such by the harness itself. Absent from a harness that does not publish them.",
-            "nullable": true
-          }
-        },
-        "description": "The answer to registering a profile."
-      },
-      "ProfileSkill": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Lowercase letters, digits and single hyphens, not starting or ending with a hyphen; at most maxNameLength characters."
-          },
-          "description": {
-            "type": "string",
-            "description": "What the skill does and when to use it; at most maxDescriptionLength characters."
-          },
-          "body": {
-            "type": "string",
-            "description": "The skill\u0027s instructions, markdown."
-          },
-          "references": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Reference files by relative path, each loadable on its own."
-          },
-          "allowedTools": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The tools the skill uses (the Agent Skills \u0060allowed-tools\u0060 field), by name; each must be a tool of the profile. Loading the skill brings the description and schema of those that are deferred, as \u0060tool_describe\u0060 would, and makes them callable. Null names none, and a skill without it hashes as before.",
-            "nullable": true
-          }
-        },
-        "description": "A skill in the Agent Skills form (agentskills.io): a name, a description, markdown instructions and reference files beside them. Only the name and description sit in the prompt; the body is loaded when the model asks for it."
-      },
-      "ProfileSpeech": {
-        "type": "object",
-        "properties": {
-          "voice": {
-            "type": "string",
-            "description": "The Kokoro voice the plugin\u0027s replies and lines are spoken in; absent speaks in the daemon\u0027s own voice. A name the daemon does not list is refused at registration while the list is readable.",
-            "nullable": true
-          },
-          "vocabulary": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Terms the plugin\u0027s people say that a recogniser would otherwise spell as ordinary words: product names, a trigger phrase. A transcription adds the live ones."
-          }
-        },
-        "description": "What a plugin\u0027s profile says about its speech."
-      },
-      "ProfileTool": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "What the model calls the tool: lowercase letters, digits and underscores."
-          },
-          "description": {
-            "type": "string",
-            "description": "What the tool does, as the model reads it."
-          },
-          "parameters": {
-            "$ref": "#/components/schemas/JsonElement"
-          },
-          "class": {
-            "type": "string",
-            "description": "One of ToolClasses."
-          },
-          "title": {
-            "type": "string",
-            "description": "How a person\u0027s surface titles one call of the tool, as a pattern filled from the call\u0027s arguments: \u0060{name}\u0060 is an argument\u0027s value, and a part in square brackets is left out when an argument it names is absent (\u0060Console of {server}[, run {run}]\u0060). Never shown to the model. Null names the call by the tool.",
-            "nullable": true
-          },
-          "parallel": {
-            "type": "boolean",
-            "description": "Whether a call may run alongside other calls of the same round."
-          },
-          "replay": {
-            "type": "boolean",
-            "description": "Whether a call of this tool may run when the harness cannot say whether it is still pending, as after the plugin reconnects."
-          },
-          "resultLimit": {
-            "type": "integer",
-            "description": "The most characters of a result the model is shown; the harness default applies when null.",
-            "format": "int32",
-            "nullable": true
-          },
-          "timeoutSeconds": {
-            "type": "integer",
-            "description": "The seconds a call may stay unanswered before the harness answers it with a failure; the harness default applies when null.",
-            "format": "int32",
-            "nullable": true
-          },
-          "deferred": {
-            "type": "boolean",
-            "description": "Whether the tool is kept out of the catalog and reached through tool search."
-          },
-          "repeatable": {
-            "type": "boolean",
-            "description": "Whether the tool is a poller, called again with the same arguments to watch something change: the loop guard does not count an unchanged answer to it as a loop."
-          },
-          "failureTolerant": {
-            "type": "boolean",
-            "description": "Whether the tool\u0027s failure is a finding rather than a fault (a check that reports a problem, a test that fails): failures of it with different arguments are never a reason for the loop guard to stop the turn."
-          }
-        },
-        "description": "One tool a plugin runs when the harness sends a call for it."
-      },
       "QuestionAnswer": {
         "type": "object",
         "properties": {
@@ -7564,66 +6166,6 @@
           }
         },
         "description": "\u0060question\u0060 \u2014 the model, or one of the plugin\u0027s tools, asked the person one to four questions. The turn ends after the call\u0027s \u0060tool.success\u0060 with its normal \u0060turn.final\u0060, which holds no reply text; the answer is the person\u0027s next message. Answers to a tool\u0027s question go to that tool (IReadOnlyList\u0026lt;QuestionAnswer\u0026gt;? ToolCalledFrame.Answers), not through the model."
-      },
-      "QuestionOption": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": "string",
-            "description": "The choice, a few words. It is also what the answer names it by."
-          },
-          "description": {
-            "type": "string",
-            "description": "What picking it means; absent when the label says it.",
-            "nullable": true
-          }
-        },
-        "description": "One choice of a question."
-      },
-      "QueuedWork": {
-        "type": "object",
-        "properties": {
-          "inputId": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string",
-            "description": "The person who sent it."
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "messageId": {
-            "type": "string",
-            "description": "The message id it was sent with, which its turn carries."
-          },
-          "profileHash": {
-            "type": "string",
-            "description": "The hash of the profile it was sent under: the plugin\u0027s own, or one a client registered through it."
-          },
-          "source": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/InputSource"
-              }
-            ],
-            "nullable": true
-          },
-          "check": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/WorkCheck"
-              }
-            ],
-            "nullable": true
-          }
-        },
-        "description": "A queued input whose turn is due, for the plugin to start."
       },
       "ReviewConversation": {
         "type": "object",
@@ -8722,41 +7264,6 @@
         },
         "description": "\u0060step.ended\u0060 \u2014 one model request of the turn finished. A turn has one for every request it made, ending in a tool round or in the reply; a request whose backend reported no usage has none."
       },
-      "SyncWriteResult": {
-        "type": "object",
-        "properties": {
-          "added": {
-            "type": "integer",
-            "description": "Entries and attachments written.",
-            "format": "int32"
-          },
-          "held": {
-            "type": "integer",
-            "description": "Entries and attachments already held, left as they are.",
-            "format": "int32"
-          },
-          "rejected": {
-            "type": "integer",
-            "description": "Entries the sync does not carry: a device-only field, another plugin\u0027s own field.",
-            "format": "int32"
-          },
-          "missing": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Hashes of entries whose reference to another entry is not held; written once the referenced entry is held."
-          },
-          "invalid": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Hashes of entries whose columns do not hash to the name they came with."
-          }
-        },
-        "description": "What a write did. Writing the same entries again adds none."
-      },
       "TextDeltaFrame": {
         "type": "object",
         "properties": {
@@ -8813,27 +7320,6 @@
           }
         },
         "description": "\u0060thinking.delta\u0060 \u2014 one slice of the model\u0027s reasoning."
-      },
-      "ToolAsk": {
-        "type": "object",
-        "properties": {
-          "questions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AskedQuestion"
-            },
-            "description": "The questions, within the bounds of \u0060ask_question\u0060: one to four, each with two to six options."
-          },
-          "resume": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/JsonElement"
-              }
-            ],
-            "nullable": true
-          }
-        },
-        "description": "A question a plugin\u0027s tool puts to the person instead of a result, sent in ToolAsk? ToolResultPost.Ask. The harness sends IReadOnlyList\u0026lt;AskedQuestion\u0026gt; ToolAsk.Questions as a \u0060question\u0060 frame, ends the turn, and keeps JsonElement? ToolAsk.Resume with the call in the conversation. The person\u0027s answers reach the tool in the next turn as a \u0060tool.called\u0060 frame carrying both."
       },
       "ToolCalledFrame": {
         "type": "object",
@@ -9072,71 +7558,6 @@
           }
         },
         "description": "\u0060tool.progress\u0060 \u2014 a running tool reported a step."
-      },
-      "ToolProgressPost": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "The step, for a surface to show."
-          }
-        },
-        "description": "The body of \u0060POST /turns/{turnId}/tools/{callId}/progress\u0060."
-      },
-      "ToolResultPost": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "What the model reads."
-          },
-          "card": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/JsonElement"
-              }
-            ],
-            "nullable": true
-          },
-          "outcome": {
-            "type": "string",
-            "description": "One line for the person\u0027s surface on what came of the call (\u00223 matches\u0022), never shown to the model.",
-            "nullable": true
-          },
-          "isError": {
-            "type": "boolean",
-            "description": "Whether the call failed. The model reads text either way."
-          },
-          "terminate": {
-            "type": "boolean",
-            "description": "Whether the turn ends once the round this call belongs to is over. It ends when every result of the round sets it."
-          },
-          "durationMs": {
-            "type": "integer",
-            "description": "How long the tool ran, as the plugin measured it; absent uses the harness\u0027s own measurement.",
-            "format": "int64",
-            "nullable": true
-          },
-          "pending": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PendingConfirmation"
-              }
-            ],
-            "nullable": true
-          },
-          "ask": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ToolAsk"
-              }
-            ],
-            "nullable": true
-          }
-        },
-        "description": "The body of \u0060POST /turns/{turnId}/tools/{callId}\u0060: the plugin\u0027s answer to a call."
       },
       "ToolStartedFrame": {
         "type": "object",
@@ -9436,7 +7857,7 @@
           },
           "profileHash": {
             "type": "string",
-            "description": "The hash the turn runs under."
+            "description": "The profile the turn runs under, named by its content hash; blank runs it under the agent\u0027s current profile."
           },
           "conversationId": {
             "type": "string",
@@ -9473,13 +7894,6 @@
             "description": "The files the person sent with the message, by the ids their uploads answered (\u0060POST /people/{subject}/attachments\u0060), in the order they attached them. Each is the person\u0027s own, uploaded through the calling plugin, and named by no other conversation. Absent or empty attaches nothing.",
             "nullable": true
           },
-          "context": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ContextBlock"
-            },
-            "description": "Live state for this turn only; never recorded in the conversation."
-          },
           "switches": {
             "$ref": "#/components/schemas/TurnSwitches"
           },
@@ -9487,13 +7901,9 @@
             "type": "boolean",
             "description": "Whether the reply is read aloud as it is written: the harness wakes the speech daemon when the turn starts and sends an \u0060audio.delta\u0060 frame for each sentence. On a host without speech the turn runs as an unspoken one."
           },
-          "rules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PermissionRule"
-            },
-            "description": "What this person may do, as the plugin\u0027s authorization writes it: permission rules evaluated with the profile\u0027s own and the person\u0027s saved approvals whenever a tool of the turn asks. A tool the rules deny outright is not offered; \u0060generate_image\u0060 is offered only when they allow it. Absent adds none.",
-            "nullable": true
+          "mayDraw": {
+            "type": "boolean",
+            "description": "Whether the person may draw pictures on this turn, which the front decides from the person\u0027s actions. The model is offered \u0060generate_image\u0060 only when it is set."
           },
           "speechFormat": {
             "type": "string",
@@ -9654,143 +8064,6 @@
           }
         },
         "description": "Token accounting for a model call, in tokens."
-      },
-      "UnfinishedWork": {
-        "type": "object",
-        "properties": {
-          "subject": {
-            "type": "string",
-            "description": "The person the conversation belongs to."
-          },
-          "displayName": {
-            "type": "string",
-            "description": "What the person is called, as the turn\u0027s head recorded it; absent when it recorded none.",
-            "nullable": true
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "messageId": {
-            "type": "string",
-            "description": "The message id the unfinished turn was started with; absent when it was started with none.",
-            "nullable": true
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "description": "A conversation whose newest turn this harness started and left unfinished, for the plugin to resume."
-      },
-      "VerifyCalledFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "verify.called"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string",
-            "description": "Names the ask: its answer is posted to it."
-          },
-          "calls": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "callId": {
-                  "type": "string"
-                },
-                "tool": {
-                  "type": "string"
-                },
-                "arguments": {},
-                "isError": {
-                  "type": "boolean",
-                  "description": "Whether the call failed or was refused."
-                }
-              },
-              "description": "One call of the turn, as VerifyCalledFrame carries it."
-            },
-            "description": "The turn\u0027s calls so far, in the order they ran."
-          },
-          "reply": {
-            "type": "string",
-            "description": "The reply the model stopped on."
-          },
-          "attempt": {
-            "type": "integer",
-            "description": "How many times the plugin has sent this turn back already, from 0.",
-            "format": "int32"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060verify.called\u0060 \u2014 the model stopped on a turn that changed something, and the plugin, whose profile bool? PluginProfile.Verifies, is asked whether the work needs verifying first: Hermes Agent\u0027s \u0060pre_verify\u0060 hook. The plugin answers on the call\u0027s route with text, the note the model is sent back to the work with, or with no text to let the turn end. An answer that fails, or none within the default tool timeout, lets the turn end."
-      },
-      "WorkCheck": {
-        "type": "object",
-        "properties": {
-          "tool": {
-            "type": "string"
-          },
-          "arguments": {
-            "$ref": "#/components/schemas/JsonElement"
-          }
-        },
-        "description": "A call of one of the profile\u0027s read tools a plugin makes before it starts a wake\u0027s turn."
-      },
-      "WorkCheckAnswer": {
-        "type": "object",
-        "properties": {
-          "wake": {
-            "type": "boolean",
-            "description": "Whether the plugin starts the input\u0027s turn; when false the inbox no longer holds it."
-          }
-        },
-        "description": "The answer to \u0060POST /work/{inputId}/check\u0060."
-      },
-      "WorkCheckPost": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "What the tool returned."
-          },
-          "isError": {
-            "type": "boolean",
-            "description": "Whether the call failed; a check that failed wakes nobody and says why."
-          }
-        },
-        "description": "The body of \u0060POST /work/{inputId}/check\u0060: what the check\u0027s call answered."
-      },
-      "WorkTurn": {
-        "type": "object",
-        "properties": {
-          "turnId": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string",
-            "description": "The person the turn acts for."
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "profileHash": {
-            "type": "string",
-            "description": "The hash of the profile the turn runs under: the plugin\u0027s own, or one a client registered through it."
-          }
-        },
-        "description": "A turn of the plugin\u0027s that is running or waiting at the harness, which the plugin reads to run its tools."
       }
     },
     "securitySchemes": {
@@ -9811,13 +8084,7 @@
       "name": "service"
     },
     {
-      "name": "profiles"
-    },
-    {
       "name": "turns"
-    },
-    {
-      "name": "tool calls"
     },
     {
       "name": "completion"
@@ -9841,9 +8108,6 @@
       "name": "person"
     },
     {
-      "name": "sync"
-    },
-    {
       "name": "commands"
     },
     {
@@ -9860,6 +8124,9 @@
     },
     {
       "name": "schedules"
+    },
+    {
+      "name": "agents"
     }
   ]
 }

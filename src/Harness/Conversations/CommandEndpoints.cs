@@ -40,7 +40,7 @@ internal static class CommandEndpoints
 
         routes.MapGet(HarnessRoutes.Commands, () =>
                 Results.Json(new CommandList { Commands = Infos }, AgentContractsJsonContext.Default.CommandList))
-            .WithName("listCommands").PersonReachable().WithTags(Tag)
+            .WithName("listCommands").WithTags(Tag)
             .Produces<CommandList>();
 
         routes.MapPost("/commands/{name}", RunAsync)
@@ -75,8 +75,10 @@ internal static class CommandEndpoints
         if (command.Options.Count > 0 && !ChatCommandCatalog.TryReadState(request.Argument, out requested))
             return Bad($"/{command.Name} takes {ChatCommandCatalog.On} or {ChatCommandCatalog.Off}, or nothing at all to toggle it.");
 
-        var plugin = PluginAuthentication.PluginOf(http);
+        var plugin = FrontAuthentication.AgentOf(http);
         var subject = request.Subject;
+        if (await FrontAuthentication.EntitlementAsync(http, subject) is { } entitlement)
+            return HarnessEndpoints.Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
         var conversationId = request.ConversationId?.Trim();
 
         switch (command.Name)
@@ -86,7 +88,7 @@ internal static class CommandEndpoints
 
             case BaselineCommands.Memory:
             {
-                var standing = (await memories.ListAsync(subject, http.RequestAborted)).Select(MemoryEndpoints.EntryOf).ToList();
+                var standing = (await memories.ListAsync(subject, http.RequestAborted)).Where(m => m.Plugin == plugin).Select(MemoryEndpoints.EntryOf).ToList();
                 var known = (await harness.ReadPersonAsync(plugin, subject, http.RequestAborted)).Value!;
                 return Ok(new CommandResult
                 {

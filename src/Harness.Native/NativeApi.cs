@@ -221,12 +221,6 @@ internal static class NativeCalls
                     new BranchReply(answer.Value?.Conversation, answer.Value?.Created ?? false, answer.Refusal),
                     NativeJsonContext.Default.BranchReply);
             }
-            case "conversations.move":
-            {
-                var call = Read(json, NativeJsonContext.Default.MoveCall);
-                var answer = await harness.MoveConversationHereAsync(call.Plugin, call.Subject, call.ConversationId, none);
-                return Reply(new MoveReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MoveReply);
-            }
             case "conversations.list":
             {
                 var call = Read(json, NativeJsonContext.Default.ListConversationsCall);
@@ -259,7 +253,8 @@ internal static class NativeCalls
             }
             case "memories.list":
             {
-                var answer = await harness.ListMemoriesAsync(Read(json, NativeJsonContext.Default.MemoriesCall).Subject, none);
+                var listed = Read(json, NativeJsonContext.Default.MemoriesCall);
+                var answer = await harness.ListMemoriesAsync(listed.Plugin, listed.Subject, none);
                 return Reply(new MemoriesReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MemoriesReply);
             }
             case "memories.write":
@@ -271,7 +266,7 @@ internal static class NativeCalls
             case "memories.forget":
             {
                 var call = Read(json, NativeJsonContext.Default.ForgetMemoryCall);
-                return Reply(new DoneReply(await harness.ForgetMemoryAsync(call.Subject, call.Key, none)), NativeJsonContext.Default.DoneReply);
+                return Reply(new DoneReply(await harness.ForgetMemoryAsync(call.Plugin, call.Subject, call.Key, none)), NativeJsonContext.Default.DoneReply);
             }
             case "person.read":
             {
@@ -289,54 +284,6 @@ internal static class NativeCalls
             {
                 var call = Read(json, NativeJsonContext.Default.ClearPersonFactCall);
                 return Reply(new DoneReply(await harness.ClearPersonFactAsync(call.Plugin, call.Subject, call.Key, none)), NativeJsonContext.Default.DoneReply);
-            }
-            case "sync.conversations.pull":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPullCall);
-                var answer = await harness.PullConversationsAsync(call.Plugin, call.Subject, call.After, call.Limit, none);
-                return Reply(new SyncConversationsReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncConversationsReply);
-            }
-            case "sync.conversations.push":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPushConversationsCall);
-                var answer = await harness.PushConversationsAsync(call.Plugin, call.Subject, call.Push, none);
-                return Reply(new SyncWriteReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncWriteReply);
-            }
-            case "sync.memory.pull":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPullCall);
-                var answer = await harness.PullMemoryAsync(call.Subject, call.After, call.Limit, none);
-                return Reply(new SyncKeyedReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncKeyedReply);
-            }
-            case "sync.memory.push":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPushKeyedCall);
-                var answer = await harness.PushMemoryAsync(call.Subject, call.Push, none);
-                return Reply(new SyncWriteReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncWriteReply);
-            }
-            case "sync.profile.pull":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPullCall);
-                var answer = await harness.PullProfileAsync(call.Plugin, call.Subject, call.After, call.Limit, none);
-                return Reply(new SyncKeyedReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncKeyedReply);
-            }
-            case "sync.profile.push":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPushKeyedCall);
-                var answer = await harness.PushProfileAsync(call.Plugin, call.Subject, call.Push, none);
-                return Reply(new SyncWriteReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncWriteReply);
-            }
-            case "sync.approvals.pull":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPullCall);
-                var answer = await harness.PullApprovalsAsync(call.Plugin, call.Subject, call.After, call.Limit, none);
-                return Reply(new SyncApprovalsReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncApprovalsReply);
-            }
-            case "sync.approvals.push":
-            {
-                var call = Read(json, NativeJsonContext.Default.SyncPushApprovalsCall);
-                var answer = await harness.PushApprovalsAsync(call.Plugin, call.Subject, call.Push, none);
-                return Reply(new SyncWriteReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SyncWriteReply);
             }
             case "inbox.list":
             {

@@ -32,6 +32,12 @@ public static class ScheduleOutcomes
 
     /// <summary>It could not fire: the reason is in <see cref="ScheduleRun.Detail"/>.</summary>
     public const string Failed = "failed";
+
+    /// <summary>
+    /// It is due and the person's grant has ended, so nothing can run as them. The due time is not spent: the schedule
+    /// fires, late, once the person signs in again.
+    /// </summary>
+    public const string Suspended = "suspended";
 }
 
 /// <summary>

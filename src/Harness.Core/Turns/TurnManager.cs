@@ -93,6 +93,7 @@ internal sealed class TurnManager : IDisposable
     private readonly TimeProvider _clock;
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
+    private readonly IAgentTools? _agents;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -125,8 +126,10 @@ internal sealed class TurnManager : IDisposable
         InboxStore inbox,
         TimeProvider clock,
         ILogger<TurnManager> logger,
-        ILogger<HarnessTurn> turnLogger)
+        ILogger<HarnessTurn> turnLogger,
+        IAgentTools? agents = null)
     {
+        _agents = agents;
         _approvals = approvals;
         _inbox = inbox;
         _clock = clock;
@@ -287,7 +290,7 @@ internal sealed class TurnManager : IDisposable
             if (_inbox.Of(plugin, key).Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
                 return new HoldOutcome(null, taking, Full: true);
 
-            var stored = request with { Context = [], Rules = null, Delivery = null, InputId = null };
+            var stored = request with { Delivery = null, InputId = null };
             var (row, added) = _inbox.Add(new InboxRow
             {
                 Id = "in_" + Guid.NewGuid().ToString("N"),
@@ -349,6 +352,8 @@ internal sealed class TurnManager : IDisposable
             if (added)
                 InboxChanged(plugin, schedule.Subject, conversationId, key);
         }
+
+        WorkChanged?.Invoke(plugin);
     }
 
     /// <summary>Whether a wake of the schedule still waits in its conversation's inbox.</summary>
@@ -561,6 +566,12 @@ internal sealed class TurnManager : IDisposable
         return outcome;
     }
 
+    /// <summary>
+    /// Raised, with the agent's id, when work may be waiting to start: a turn ended, so the input its conversation held can
+    /// go on, or an input was queued or a wake was held in a conversation's inbox.
+    /// </summary>
+    public event Action<string>? WorkChanged;
+
     /// <summary>The conversations' schedules, which a turn's schedule tools act on; set by the book itself.</summary>
     internal ScheduleBook? Schedules { get; set; }
 
@@ -651,6 +662,7 @@ internal sealed class TurnManager : IDisposable
             _usage.TurnEnded(turn.Plugin);
             turn.Finish();
             ReleaseLane(turn, lane);
+            WorkChanged?.Invoke(turn.Plugin);
             RetainAudio(turn);
             _ = RetireAsync(turn);
         }
@@ -792,8 +804,8 @@ internal sealed class TurnManager : IDisposable
             _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,
             _images, _imageStore, _imageInput,
             new ImageContext(turn.Plugin, request.Person.Subject, request.ConversationId, request.Person.DisplayName),
-            PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions, request.Rules).Effect
-                == PermissionActions.Allow,
+            request.MayDraw
+                && PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions).Effect != PermissionActions.Deny,
             turn.Publish,
             Schedules,
             new ScheduleScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
@@ -814,7 +826,7 @@ internal sealed class TurnManager : IDisposable
             }
         }
 
-        var plugin = new PluginToolDispatcher(turn, baseTools, _options.DefaultToolTimeout, resume);
+        var plugin = new AgentToolDispatcher(turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume);
         var dispatcher = new MeasuringToolDispatcher(plugin);
 
         // The conversation's own switch applies when the turn does not set one.
@@ -822,13 +834,11 @@ internal sealed class TurnManager : IDisposable
 
         // What the reply answers: a continuation answers the turn it picks up after.
         var userText = resumed?.Entry.Turn!.UserPrompt ?? continued?.Turn!.UserPrompt ?? AnswerText.Of(request.Prompt, request.Answers);
-        var gate = new ProfileGate(registered.Profile);
         var review = ProfileReplyReview.Create(
-            registered.Profile, userText, gate,
+            registered.Profile,
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
-                turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution),
-            () => turn.Refused);
+                turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution));
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, registered.Prompt.SystemPrompt);
@@ -837,7 +847,6 @@ internal sealed class TurnManager : IDisposable
         foreach (var done in resumed?.Rounds.SelectMany(r => r.Results) ?? [])
         {
             MeasuredValues.Note(done.Summary);
-            gate.Observe(done.Name.Name, done.IsError, done.Pending is not null);
         }
 
         // What backs a claim beside the tools' results: the live context, and what the conversation said
@@ -865,7 +874,6 @@ internal sealed class TurnManager : IDisposable
             Preamble = preamble,
             Tools = registered.Prompt.Tools,
             ExtraTools = deferred.Any ? deferred.Offered : null,
-            Gate = gate.Gate,
             ReviewReply = review,
             Think = request.Switches.Think ?? preferences.Think ?? _backend.Think,
             PromptFamily = registered.Family,
@@ -878,7 +886,6 @@ internal sealed class TurnManager : IDisposable
             HardStopWhen = () => !turn.Followed,
             Steps = registered.Profile.Steps,
             BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
-            Verify = registered.Profile.Verifies == true ? plugin.VerifyAsync : null,
             Steers = (closing, _) => ValueTask.FromResult(TakeSteers(turn, closing)),
         };
 
@@ -888,7 +895,6 @@ internal sealed class TurnManager : IDisposable
         await using var spoken = request.Speak
             ? _speech.Begin(
                 request.SpeechFormat,
-                registered.Profile.Speech?.Voice,
                 (mime, audio) => turn.Publish(new AudioDeltaFrame { Mime = mime, Data = Convert.ToBase64String(audio) }),
                 token)
             : null;
@@ -916,10 +922,6 @@ internal sealed class TurnManager : IDisposable
                 ending = final;
             else if (frame is not null)
                 turn.Publish(frame);
-
-            // Before the next event is pulled, so the reply that follows is reviewed against what this call came to.
-            if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolName: { } called })
-                gate.Observe(called.Name, agentEvent.ToolIsError, agentEvent.ToolPending is not null);
 
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } changed, ToolIsError: false })
                 Changed(turn, agentEvent, changed);

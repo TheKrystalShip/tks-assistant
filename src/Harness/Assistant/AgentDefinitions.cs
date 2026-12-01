@@ -1,0 +1,221 @@
+using System.Text.Json;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using ModelContextProtocol;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Extensions.Skills;
+using ModelContextProtocol.Protocol;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Agent.Mcp;
+
+using ToolClasses = TheKrystalShip.Agent.Contracts.ToolClasses;
+
+namespace TheKrystalShip.Harness.Assistant;
+
+/// <summary>
+/// Reads each agent's definition from its MCP server, with the assistant's own token, and registers it as the profile the
+/// agent's turns run on. A definition is the same for everyone, so an agent is one prompt family: a changed definition has
+/// a new content hash and so a new family, and what was cached for the old one is left to age.
+/// </summary>
+/// <remarks>
+/// The definition is the server's instructions, its <c>com.thekrystalship/agent</c> settings, its tools with their
+/// annotations and <c>com.thekrystalship/tool</c> settings, and its skills. A tool the server marks hidden (an undo tool)
+/// is never offered to the model. A read that fails leaves the profile registered before standing.
+/// </remarks>
+internal sealed class AgentDefinitions(
+    AuthClient auth, AgentHttp http, LocalHarness harness, IOptions<AssistantOptions> options, TimeProvider clock,
+    ILogger<AgentDefinitions> logger)
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, AgentInfo> _info = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TimeSpan> _ttl = new(StringComparer.Ordinal);
+
+    /// <summary>The agents, with where each one's definition stands.</summary>
+    public IReadOnlyList<AgentInfo> All()
+    {
+        lock (_gate)
+            return [.. options.Value.Agents.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => InfoOf(a.Key, a.Value))];
+    }
+
+    /// <summary>How long the agent's last definition may be trusted; the retry interval when the last read failed.</summary>
+    public TimeSpan NextRead(string agent)
+    {
+        lock (_gate)
+            return _ttl.TryGetValue(agent, out var ttl) ? ttl : options.Value.DefinitionRetry;
+    }
+
+    /// <summary>
+    /// Reads the agent's definition and registers it. Answers where the definition stands afterwards: a failed read is
+    /// in <see cref="AgentInfo.Problem"/> and leaves the earlier profile in force.
+    /// </summary>
+    public async Task<AgentInfo> ReadAsync(string agent, CancellationToken cancellationToken)
+    {
+        var configured = options.Value.Agents[agent];
+        try
+        {
+            var (profile, ttl) = await DefineAsync(agent, configured, cancellationToken);
+            var registered = await harness.RegisterProfileAsync(agent, profile, cancellationToken);
+            if (registered.Refusal is { } refusal)
+                throw new InvalidOperationException(
+                    "The definition is not a profile: " + string.Join("; ", refusal.Problems ?? [refusal.Message ?? refusal.Error]));
+
+            lock (_gate)
+            {
+                _info[agent] = new AgentInfo
+                {
+                    Id = agent,
+                    Name = configured.Name,
+                    Application = configured.Application,
+                    ProfileHash = registered.Value,
+                    ReadAt = clock.GetUtcNow(),
+                };
+                _ttl[agent] = ttl;
+            }
+
+            logger.LogInformation("Read the definition of {Agent} as {Hash}", agent, registered.Value);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            lock (_gate)
+            {
+                var before = _info.GetValueOrDefault(agent);
+                _info[agent] = new AgentInfo
+                {
+                    Id = agent,
+                    Name = configured.Name,
+                    Application = configured.Application,
+                    ProfileHash = before?.ProfileHash,
+                    ReadAt = before?.ReadAt,
+                    Problem = ex is AuthException or InvalidOperationException or McpException or HttpRequestException or JsonException
+                        ? ex.Message
+                        : ex.GetType().Name,
+                };
+                _ttl.Remove(agent);
+            }
+
+            logger.LogWarning("Could not read the definition of {Agent}: {Reason}", agent, ex.Message);
+        }
+
+        lock (_gate)
+            return InfoOf(agent, configured);
+    }
+
+    private AgentInfo InfoOf(string agent, AgentOptions configured) =>
+        _info.GetValueOrDefault(agent)
+        ?? new AgentInfo { Id = agent, Name = configured.Name, Application = configured.Application };
+
+    private async Task<(PluginProfile Profile, TimeSpan Ttl)> DefineAsync(string agent, AgentOptions configured, CancellationToken cancellationToken)
+    {
+        var token = await auth.ClientTokenAsync(configured.Audience, cancellationToken);
+        await using var client = await McpConnection.OpenAsync(http, configured, token.Token, handlers: null, questions: null, cancellationToken);
+
+        var discovered = await client.SendRequestAsync<DiscoverRequestParams, DiscoverResult>(
+            RequestMethods.ServerDiscover, new DiscoverRequestParams(), cancellationToken: cancellationToken);
+        var settings = discovered.Meta?[McpKeys.Agent] is { } node
+            ? JsonSerializer.Deserialize(node, AgentMcpJsonContext.Default.AgentSettings)
+            : null;
+
+        var tools = new List<ProfileTool>();
+        foreach (var listed in await client.ListToolsAsync(cancellationToken: cancellationToken))
+        {
+            var tool = listed.ProtocolTool;
+            var how = tool.Meta?[McpKeys.Tool] is { } meta
+                ? JsonSerializer.Deserialize(meta, AgentMcpJsonContext.Default.ToolSettings)
+                : null;
+            if (how is { Hidden: true })
+                continue;
+
+            tools.Add(new ProfileTool
+            {
+                Name = tool.Name,
+                Description = tool.Description ?? "",
+                Parameters = tool.InputSchema.ValueKind == JsonValueKind.Object ? tool.InputSchema.Clone() : new ProfileTool().Parameters,
+                Class = how?.Class ?? ClassOf(tool.Annotations),
+                Title = how?.CallTitle,
+                Parallel = how?.Parallel ?? true,
+                Replay = how?.Replay ?? true,
+                ResultLimit = how?.ResultLimit,
+                TimeoutSeconds = how?.TimeoutSeconds,
+                Deferred = how?.Deferred ?? false,
+                Repeatable = how?.Repeatable ?? false,
+                FailureTolerant = how?.FailureTolerant ?? false,
+            });
+        }
+
+        var skills = new List<ProfileSkill>();
+#pragma warning disable MCPEXP005 // the skills extension is experimental
+        if (client.ServerCapabilities.SupportsSkills())
+            foreach (var skill in await client.ListSkillsAsync(cancellationToken: cancellationToken))
+                skills.Add(await SkillOfAsync(client, skill, cancellationToken));
+#pragma warning restore MCPEXP005
+
+        var cap = options.Value.DefinitionTtlCap;
+        var ttl = discovered.TimeToLive is { } served && served > TimeSpan.Zero && served < cap ? served : cap;
+
+        return (new PluginProfile
+        {
+            Id = agent,
+            Version = "mcp",
+            PromptAppendix = discovered.Instructions ?? "",
+            Tools = tools,
+            Skills = skills,
+            PersonGroups = settings?.PersonGroups,
+            PersonFields = settings?.PersonFields,
+            Steps = settings?.Steps,
+            BudgetWarningRatio = settings?.BudgetWarningRatio,
+            Permissions = settings?.Permissions,
+            Unattended = settings?.Unattended,
+        }, ttl);
+    }
+
+#pragma warning disable MCPEXP005 // the skills extension is experimental
+    private static async Task<ProfileSkill> SkillOfAsync(McpClient client, Skill skill, CancellationToken cancellationToken)
+    {
+        var root = skill.Uri.EndsWith("SKILL.md", StringComparison.Ordinal) ? skill.Uri[..^"SKILL.md".Length] : skill.Uri.TrimEnd('/') + "/";
+        var body = "";
+        var references = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in skill.Resources.Entries ?? [])
+        {
+            var read = await client.ReadSkillResourceAsync(skill, file.Uri, cancellationToken: cancellationToken);
+            var text = string.Concat(read.Contents.OfType<TextResourceContents>().Select(c => c.Text));
+            if (file.Uri.EndsWith("/SKILL.md", StringComparison.Ordinal) && file.Uri.StartsWith(root, StringComparison.Ordinal)
+                && file.Uri.Length == root.Length + "SKILL.md".Length)
+                body = WithoutFrontmatter(text);
+            else if (file.Uri.StartsWith(root, StringComparison.Ordinal))
+                references[file.Uri[root.Length..]] = text;
+        }
+
+        return new ProfileSkill
+        {
+            Name = skill.Name ?? "",
+            Description = skill.Description ?? "",
+            Body = body,
+            References = references,
+            AllowedTools = skill.AllowedTools is { Length: > 0 } allowed
+                ? [.. allowed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)]
+                : null,
+        };
+    }
+#pragma warning restore MCPEXP005
+
+    private static string WithoutFrontmatter(string markdown)
+    {
+        var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        if (lines.Length == 0 || lines[0].TrimEnd() != "---")
+            return markdown.Trim();
+        var end = Array.FindIndex(lines, 1, l => l.TrimEnd() == "---");
+        return end < 0 ? markdown.Trim() : string.Join('\n', lines[(end + 1)..]).Trim();
+    }
+
+    // The class an annotation set says when the server wrote no settings of its own.
+    private static string ClassOf(ToolAnnotations? annotations) => annotations switch
+    {
+        { ReadOnlyHint: true } => ToolClasses.Read,
+        { DestructiveHint: false } => ToolClasses.Reversible,
+        { ReadOnlyHint: false } => ToolClasses.Write,
+        _ => ToolClasses.Read,
+    };
+}

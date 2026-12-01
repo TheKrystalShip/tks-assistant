@@ -32,6 +32,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Harness\TheKrystalShip.Harness.csproj" />
+
+    <!-- A product's agent server the harness's MCP client is tested against: the sample, and the kit that runs it
+         in process behind a fake issuer. The sample's own Program stands apart from the harness's. -->
+    <ProjectReference Include="..\..\src\Agent.Mcp.Testing\TheKrystalShip.Agent.Mcp.Testing.csproj" />
+    <ProjectReference Include="..\Agent.Mcp.Sample\Agent.Mcp.Sample.csproj" Aliases="Sample" />
   </ItemGroup>
 
   <ItemGroup>

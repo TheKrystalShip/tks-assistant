@@ -14,6 +14,7 @@ using TheKrystalShip.Harness.Prompts;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
@@ -75,11 +76,11 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
-            sp.GetRequiredService<ILogger<ScheduleBook>>()));
+            sp.GetRequiredService<ILogger<ScheduleBook>>(),
+            sp.GetService<IAgentGrants>()));
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),
-            sp.GetRequiredService<SpeechService>(),
             sp.GetRequiredService<TurnManager>(),
             sp.GetRequiredService<IAttachmentStore>(),
             sp.GetRequiredService<IConversationStore>(),
@@ -91,13 +92,13 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(),
             sp.GetRequiredService<IApprovalStore>(),
             sp.GetRequiredService<IPersonStore>(),
-            sp.GetRequiredService<ISyncStore>(),
             sp.GetRequiredService<PersonKnowledge>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.PersonOptions>>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(),
             sp.GetRequiredService<ScheduleBook>(),
-            sp.GetRequiredService<ILogger<LocalHarness>>()));
+            sp.GetRequiredService<ILogger<LocalHarness>>(),
+            sp.GetService<IAgentTools>()));
         return services;
     }
 

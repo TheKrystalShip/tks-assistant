@@ -118,40 +118,20 @@ internal sealed class SpeechService
         return status;
     }
 
-    // ---- voices -------------------------------------------------------------------------------
-
-    /// <summary>
-    /// The faults of the speech settings of <paramref name="profile"/>: a voice the daemon does not list.
-    /// A daemon whose list cannot be read refuses nothing.
-    /// </summary>
-    public async Task<IReadOnlyList<string>> ProblemsAsync(PluginProfile profile, CancellationToken cancellationToken)
-    {
-        if (profile.Speech?.Voice is not { Length: > 0 } voice || !Available)
-            return [];
-
-        if (await _backend.VoicesAsync(cancellationToken) is not { Count: > 0 } voices)
-            return [];
-
-        return voices.Contains(voice, StringComparer.OrdinalIgnoreCase)
-            ? []
-            : [$"speech.voice: '{voice}' is not an installed voice"];
-    }
-
     // ---- transcribing and scanning ------------------------------------------------------------
 
     /// <summary>
-    /// Reads a recording. The priming text is composed from the profile's vocabulary and the live terms;
-    /// a transcript that is only that text coming back is an empty one.
+    /// Reads a recording. The priming text is composed from the live terms; a transcript that is only that text
+    /// coming back is an empty one.
     /// </summary>
     public async Task<Transcription> TranscribeAsync(
-        byte[] pcm16k, IEnumerable<string> fixedTerms, IEnumerable<string> liveTerms, CancellationToken cancellationToken)
+        byte[] pcm16k, IEnumerable<string> liveTerms, CancellationToken cancellationToken)
     {
         if (!Available)
             return new Transcription(TranscriptionKind.Unavailable, "");
 
-        // Every term goes in as a spoken name, the fixed ones first: the priming is pretending to be the
-        // transcript of a moment ago, and the wording of "the servers are" belongs to one product.
-        var priming = SpokenVocabulary.Compose([.. fixedTerms, .. liveTerms], [], []);
+        // Every term goes in as a spoken name: the priming is pretending to be the transcript of a moment ago.
+        var priming = SpokenVocabulary.Compose([.. liveTerms], [], []);
 
         var (outcome, text) = await _backend.TranscribeAsync(pcm16k, priming, cancellationToken);
         switch (outcome)
@@ -201,9 +181,9 @@ internal sealed class SpeechService
     // ---- saying -------------------------------------------------------------------------------
 
     /// <summary>Says <paramref name="text"/> in <paramref name="format"/>; null when it could not be said.</summary>
-    public Task<byte[]?> SayAsync(string text, string format, string? voice, CancellationToken cancellationToken) =>
+    public Task<byte[]?> SayAsync(string text, string format, CancellationToken cancellationToken) =>
         Available
-            ? _backend.SynthesizeAsync(text, FormatOf(format), voice, cancellationToken)
+            ? _backend.SynthesizeAsync(text, FormatOf(format), voice: null, cancellationToken)
             : Task.FromResult<byte[]?>(null);
 
     /// <summary>
@@ -211,13 +191,13 @@ internal sealed class SpeechService
     /// cannot speak, which leaves the turn unspoken.
     /// </summary>
     public SpokenTurn? Begin(
-        string format, string? voice, Action<string, byte[]> emit, CancellationToken cancellationToken)
+        string format, Action<string, byte[]> emit, CancellationToken cancellationToken)
     {
         if (!Available)
             return null;
 
         _backend.Wake();
-        return new SpokenTurn(_backend, FormatOf(format), SpeechMimeTypes.Of(format), voice, emit, _logger, cancellationToken);
+        return new SpokenTurn(_backend, FormatOf(format), SpeechMimeTypes.Of(format), voice: null, emit, _logger, cancellationToken);
     }
 
     private static SpeechProtocol.Format FormatOf(string? format) =>

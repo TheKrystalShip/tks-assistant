@@ -4,9 +4,6 @@
   <Project Path="src/Agent.Mcp.Generator/TheKrystalShip.Agent.Mcp.Generator.csproj" />
   <Project Path="src/Agent.Mcp.Testing/TheKrystalShip.Agent.Mcp.Testing.csproj" />
   <Project Path="src/Agent.Mcp/TheKrystalShip.Agent.Mcp.csproj" />
-  <Project Path="src/Agent.Plugin.Generator/TheKrystalShip.Agent.Plugin.Generator.csproj" />
-  <Project Path="src/Agent.Plugin/TheKrystalShip.Agent.Plugin.csproj" />
-  <Project Path="src/Agent.Plugin.Testing/TheKrystalShip.Agent.Plugin.Testing.csproj" />
   <Project Path="src/Discord.Voice/TheKrystalShip.Discord.Voice.csproj" />
   <Project Path="src/Harness/TheKrystalShip.Harness.csproj" />
   <Project Path="src/Harness.Core/TheKrystalShip.Harness.Core.csproj" />
@@ -15,9 +12,6 @@
   <Project Path="tests/Agent.Mcp.Generator.Tests/Agent.Mcp.Generator.Tests.csproj" />
   <Project Path="tests/Agent.Mcp.Sample.Tests/Agent.Mcp.Sample.Tests.csproj" />
   <Project Path="tests/Agent.Mcp.Sample/Agent.Mcp.Sample.csproj" />
-  <Project Path="tests/Agent.Plugin.Generator.Tests/Agent.Plugin.Generator.Tests.csproj" />
-  <Project Path="tests/Agent.Plugin.SampleTools/Agent.Plugin.SampleTools.csproj" />
-  <Project Path="tests/Agent.Plugin.Tests/Agent.Plugin.Tests.csproj" />
   <Project Path="tests/Agent.Tests/Agent.Tests.csproj" />
   <Project Path="tests/Discord.Voice.Tests/Discord.Voice.Tests.csproj" />
   <Project Path="tests/Harness.Native.Tests/Harness.Native.Tests.csproj" />

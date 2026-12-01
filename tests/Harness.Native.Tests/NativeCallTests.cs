@@ -172,11 +172,11 @@ public sealed class NativeCallTests : IDisposable
         written.Error.Should().BeNull();
         written.Memory!.Source.Should().Be("person");
 
-        var listed = Read(await CallAsync("memories.list", new MemoriesCall("owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply);
+        var listed = Read(await CallAsync("memories.list", new MemoriesCall(Plugin, "owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply);
         listed.Memories!.Memories.Should().ContainSingle(m => m.Key == "colour" && m.Summary == "Likes green.");
 
-        await CallAsync("memories.forget", new ForgetMemoryCall("owner", "colour"), NativeJsonContext.Default.ForgetMemoryCall);
-        Read(await CallAsync("memories.list", new MemoriesCall("owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply)
+        await CallAsync("memories.forget", new ForgetMemoryCall(Plugin, "owner", "colour"), NativeJsonContext.Default.ForgetMemoryCall);
+        Read(await CallAsync("memories.list", new MemoriesCall(Plugin, "owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply)
             .Memories!.Memories.Should().BeEmpty();
     }
 
@@ -273,40 +273,6 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
-    public async Task AConversation_NamesTheInstallsIdAsItsHome_RefusesATurnOnceItMovedAway_AndTakesItBackWhenMovedHere_EvenOneItHoldsNothingOf()
-    {
-        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
-        var store = _services.GetRequiredService<IConversationStore>();
-        var key = Conversations.ConversationKeys.Of("owner", "c1");
-        (await store.GetHomeAsync(Plugin, key)).Should().Be(PhoneHome);
-
-        await store.MoveAsync(Plugin, key, "server");
-        var hash = Read(
-            await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
-            NativeJsonContext.Default.RegisterProfileReply).Hash!;
-        var request = new TurnRequest
-        {
-            MessageId = "m2", ProfileHash = hash, ConversationId = "c1", Person = new TurnPerson { Subject = "owner" }, Prompt = "again",
-        };
-        var refused = Read(
-            await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall),
-            NativeJsonContext.Default.StartTurnReply);
-        refused.Error!.Error.Should().Be(HarnessErrors.ConversationElsewhere);
-        refused.Error.Home.Should().Be("server");
-
-        var moved = Read(
-            await CallAsync("conversations.move", new MoveCall(Plugin, "owner", "c1"), NativeJsonContext.Default.MoveCall),
-            NativeJsonContext.Default.MoveReply);
-        moved.Error.Should().BeNull();
-        moved.Conversation!.Home.Should().Be(PhoneHome);
-        await TurnAsync("c1", "m3", "and again", "Yes.");
-
-        // One the install holds nothing of (the server's turns never reached it) is taken here all the same.
-        Read(await CallAsync("conversations.move", new MoveCall(Plugin, "owner", "nope"), NativeJsonContext.Default.MoveCall), NativeJsonContext.Default.MoveReply)
-            .Conversation!.Home.Should().Be(PhoneHome);
-    }
-
-    [Fact]
     public async Task HidingAConversation_TakesItOutOfTheList_AndKeepsItsEntries()
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
@@ -370,38 +336,6 @@ public sealed class NativeCallTests : IDisposable
         Read(
             await CallAsync("conversations.read", new ReadConversationCall(Plugin, "", "c1"), NativeJsonContext.Default.ReadConversationCall),
             NativeJsonContext.Default.ReadConversationReply)
-            .Error!.Error.Should().Be(HarnessErrors.BadRequest);
-    }
-
-    [Fact]
-    public async Task TheSyncCalls_ReadTheStoresAfterACursor_AndWritingWhatIsHeldAddsNothing()
-    {
-        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
-        await CallAsync("memories.write", new WriteMemoryCall(Plugin, "owner", "colour", new MemoryWrite { Summary = "Likes green." }), NativeJsonContext.Default.WriteMemoryCall);
-        var pull = new SyncPullCall(Plugin, "owner", 0, 100);
-
-        var conversations = Read(await CallAsync("sync.conversations.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncConversationsReply);
-        var memory = Read(await CallAsync("sync.memory.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncKeyedReply);
-        var profile = Read(await CallAsync("sync.profile.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncKeyedReply);
-        var approvals = Read(await CallAsync("sync.approvals.pull", pull, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncApprovalsReply);
-
-        conversations.Page!.Entries.Select(e => e.Kind).Should().Contain(["moved", "turn"]);
-        conversations.Page.Entries.Should().OnlyContain(e => e.Conversation == "c1");
-        memory.Page!.Entries.Should().ContainSingle().Which.Key.Should().Be("colour");
-        profile.Page!.Entries.Should().BeEmpty();
-        approvals.Page!.Entries.Should().BeEmpty();
-
-        var pushed = Read(
-            await CallAsync("sync.conversations.push", new SyncPushConversationsCall(Plugin, "owner",
-                new ConversationSyncPush { Entries = conversations.Page.Entries, Attachments = conversations.Page.Attachments }), NativeJsonContext.Default.SyncPushConversationsCall),
-            NativeJsonContext.Default.SyncWriteReply);
-        pushed.Result!.Added.Should().Be(0);
-        pushed.Result.Held.Should().Be(conversations.Page.Entries.Count);
-        Read(
-            await CallAsync("sync.memory.push", new SyncPushKeyedCall(Plugin, "owner", new KeyedSyncPush { Entries = memory.Page.Entries }), NativeJsonContext.Default.SyncPushKeyedCall),
-            NativeJsonContext.Default.SyncWriteReply).Result!.Held.Should().Be(1);
-
-        Read(await CallAsync("sync.memory.pull", pull with { After = -1 }, NativeJsonContext.Default.SyncPullCall), NativeJsonContext.Default.SyncKeyedReply)
             .Error!.Error.Should().Be(HarnessErrors.BadRequest);
     }
 

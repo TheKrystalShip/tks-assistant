@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Models;
 
@@ -208,8 +210,7 @@ public class ResumeTests
 
     private static async Task<PluginWork> WorkAsync(HarnessFixture fx)
     {
-        using var client = fx.Client();
-        return (await client.GetFromJsonAsync(HarnessRoutes.Work, AgentContractsJsonContext.Default.PluginWork))!;
+        return await fx.Services.GetRequiredService<LocalHarness>().WorkAsync("kgsm");
     }
 
     [Fact]

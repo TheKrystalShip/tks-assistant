@@ -14,19 +14,12 @@ namespace TheKrystalShip.Agent.Tests;
 /// </summary>
 public sealed class ProfileReplyReviewTests
 {
-    private static readonly ActionClaimGuard Claims = new()
-    {
-        CompletedVerbs = ["stopped", "backed up"],
-        OfferedVerbs = ["stage", "stop", "back up"],
-    };
-
-    private static PluginProfile Profile(bool figures = true, ActionClaimGuard? claims = null) =>
-        TestProfile.Sample(guards: new ProfileGuards { FabricatedFigures = figures, ActionClaims = claims });
+    private static PluginProfile Profile(bool figures = true) =>
+        TestProfile.Sample(guards: new ProfileGuards { FabricatedFigures = figures });
 
     private static Func<string, ReplyReview> Review(
-        PluginProfile profile, Func<bool>? acted = null,
-        Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
-        ProfileReplyReview.Create(profile, "stop the server", acted ?? (() => false), observed);
+        PluginProfile profile, Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
+        ProfileReplyReview.Create(profile, observed);
 
     [Fact]
     public void AFigureNoToolReported_SendsTheTurnBackOnce_ThenCorrectsIt()
@@ -81,89 +74,22 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Fact]
-    public void AClaimOfActing_OnATurnThatActedOnNothing_IsSentBackThenCorrected()
+    public void AnAgentsReplyThatPromisesToLookSomethingUp_IsSentBackTwice()
     {
-        var observed = new List<(string Check, ReplyResolution Resolution)>();
-        var review = Review(Profile(claims: Claims), observed: (check, _, resolution) => observed.Add((check.Name, resolution)));
+        var review = Review(TestProfile.Sample());
 
-        var first = review("I've stopped the server for you.");
-        first.WantsRetry.Should().BeTrue();
-        first.Nudge.Should().Contain("stop the server");
-        first.Amendment.Should().Be(ProfileReplyReview.DefaultRetryNotice);
-
-        var second = review("I've stopped the server for you.");
-        second.HasAmendment.Should().BeTrue();
-        second.Amendment.Should().Be(ProfileReplyReview.DefaultCorrection);
-
-        observed.Should().Equal(
-            (ReplyChecks.UnbackedActionName, ReplyResolution.RePrompted),
-            (ReplyChecks.UnbackedActionName, ReplyResolution.Corrected));
+        review("Let me check that for you.").WantsRetry.Should().BeTrue();
+        review("Let me check that for you.").WantsRetry.Should().BeTrue();
+        review("Let me check that for you.").WantsRetry.Should().BeFalse();
     }
 
     [Fact]
-    public void AClaimOfActing_OnATurnThatActed_IsAccepted()
+    public void TheChecksAProfileAsksFor_AreTheHarnessOwn_AndNoneIsAClaimOfActing()
     {
-        Review(Profile(claims: Claims), acted: () => true)("I've stopped the server.").Should().Be(ReplyReview.Accept);
-    }
-
-    [Fact]
-    public void AnOffer_IsNotAClaim_ButIsSentBackToBeTaken()
-    {
-        var review = Review(Profile(claims: Claims))("I can stop it if you want. Should I stage that?");
-
-        review.WantsRetry.Should().BeTrue();
-        review.Nudge.Should().StartWith("Your previous reply offered an action instead of taking it");
-    }
-
-    [Fact]
-    public void APhraseVerb_MatchesAcrossSpacesAndHyphens()
-    {
-        var review = Review(Profile(claims: Claims));
-
-        review("I have backed-up the world.").WantsRetry.Should().BeTrue();
-    }
-
-    [Fact]
-    public void TheProfilesOwnSentences_AreUsed()
-    {
-        var claims = Claims with { Correction = " [none]", RetryNotice = " [again]" };
-        var review = Review(Profile(claims: claims));
-
-        review("I've stopped it.").Amendment.Should().Be(" [again]");
-        review("I've stopped it.").Amendment.Should().Be(" [none]");
-    }
-
-    [Fact]
-    public void WithoutClaimWords_NoClaimIsChecked()
-    {
-        Review(Profile(claims: null))("I've stopped the server.").Should().Be(ReplyReview.Accept);
-    }
-
-    [Fact]
-    public void APhrasesVerbs_AreMatchedLiterally()
-    {
-        var claims = new ActionClaimGuard { CompletedVerbs = ["st.p"], OfferedVerbs = [] };
-        var review = Review(Profile(claims: claims));
-
-        review("I've stop the server.").Should().Be(ReplyReview.Accept);
-        review("I've st.p it.").WantsRetry.Should().BeTrue();
-    }
-
-    [Fact]
-    public void TheGatesKnowledgeOfActing_BacksTheClaimCheck()
-    {
-        var profile = Profile(claims: Claims);
-        var gate = new ProfileGate(profile);
-        var review = ProfileReplyReview.Create(profile, "stop it", gate);
-
-        review("I've stopped it.").WantsRetry.Should().BeTrue();
-
-        gate.Evaluate(LlmToolCall.Create(new Tool("stop_server")));
-        gate.Observe("stop_server", isError: true, pending: false);
-        ProfileReplyReview.Create(profile, "stop it", gate)("I've stopped it.").WantsRetry.Should().BeTrue("a call that failed backs no claim");
-
-        gate.Observe("stop_server", isError: false, pending: true);
-        ProfileReplyReview.Create(profile, "stop it", gate)("I've stopped it.").Should().Be(ReplyReview.Accept);
+        ProfileReplyReview.Checks(Profile()).Select(c => c.Name)
+            .Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName, ReplyChecks.FabricatedFigureName);
+        ProfileReplyReview.Checks(Profile(figures: false)).Select(c => c.Name)
+            .Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName);
     }
 
     [Fact]

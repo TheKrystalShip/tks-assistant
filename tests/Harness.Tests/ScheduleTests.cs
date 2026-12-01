@@ -38,17 +38,15 @@ public class ScheduleTests
 
     private static async Task<PluginWork> WorkAsync(HarnessFixture fx)
     {
-        using var client = fx.Client();
-        return (await client.GetFromJsonAsync(HarnessRoutes.Work, Json.PluginWork))!;
+        return await fx.Services.GetRequiredService<LocalHarness>().WorkAsync("kgsm");
     }
 
     private static async Task<WorkCheckAnswer> CheckAsync(HarnessFixture fx, string inputId, string text, bool failed = false)
     {
-        using var client = fx.Client();
-        var response = await client.PostAsync(
-            HarnessRoutes.WorkCheck(inputId), JsonContent.Create(new WorkCheckPost { Text = text, IsError = failed }, Json.WorkCheckPost));
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        return (await response.Content.ReadFromJsonAsync(Json.WorkCheckAnswer))!;
+        var answer = await fx.Services.GetRequiredService<LocalHarness>().CheckWorkAsync(
+            "kgsm", inputId, new WorkCheckPost { Text = text, IsError = failed }, CancellationToken.None);
+        answer.Refusal.Should().BeNull();
+        return answer.Value!;
     }
 
     private static Task FireAsync(HarnessFixture fx, DateTimeOffset at) =>

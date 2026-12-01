@@ -17,9 +17,6 @@ public class SpeechTests
 {
     private const string TwoSentences = "The first sentence is long enough to say. The second sentence is long enough as well.";
 
-    private static PluginProfile WithSpeech(string? voice = null, params string[] vocabulary) =>
-        Profiles.Kgsm() with { Speech = new ProfileSpeech { Voice = voice, Vocabulary = vocabulary } };
-
     private static IReadOnlyList<string> SentencesOf(string text)
     {
         var splitter = new SpokenSentences();
@@ -61,7 +58,7 @@ public class SpeechTests
     {
         var speech = new FakeSpeechBackend();
         await using var fx = new HarnessFixture(speech: speech);
-        var hash = await fx.RegisterAsync(WithSpeech(voice: "af_sky"));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences, pieces: 8));
 
         await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
@@ -80,25 +77,8 @@ public class SpeechTests
         frames.FindLastIndex(f => f.Type == "audio.delta").Should().BeLessThan(frames.Count - 1);
 
         speech.Wakes.Should().Be(1);
-        speech.Said.Select(s => s.Voice).Should().OnlyContain(v => v == "af_sky");
+        speech.Said.Select(s => s.Voice).Should().OnlyContain(v => v == null, "the daemon speaks in its own voice");
         speech.Said.Select(s => s.Format).Should().OnlyContain(f => f == SpeechProtocol.Format.Wav);
-    }
-
-    [Fact]
-    public async Task A_spoken_turn_nobody_follows_is_not_read_aloud()
-    {
-        var speech = new FakeSpeechBackend();
-        await using var fx = new HarnessFixture(speech: speech);
-        var hash = await fx.RegisterAsync(WithSpeech(voice: "af_sky"));
-        fx.Scheduler.Enqueue(Steps.Say(TwoSentences, pieces: 8));
-
-        // Only the plugin reads the turn, to run its tools: no person follows it.
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true, asPlugin: true);
-        var frames = await stream.ReadToEndAsync();
-
-        frames.Should().NotContain(f => f.Type == "audio.delta");
-        frames.Last().Str("text").Should().Be(TwoSentences);
-        speech.Said.Should().BeEmpty();
     }
 
     [Fact]
@@ -473,21 +453,19 @@ public class SpeechTests
         var priming = SpokenVocabulary.Compose(["Ketchup", "Heat", "Alpha"], [], []);
         var speech = new FakeSpeechBackend { Hearing = (SpeechProtocol.Outcome.Done, priming) };
         await using var fx = new HarnessFixture(speech: speech);
-        await fx.RegisterAsync(WithSpeech(null, "Ketchup", "Heat", "Alpha"));
 
-        var response = await TranscribeAsync(fx, Audio(32_000));
+        var response = await TranscribeAsync(fx, Audio(32_000), SpeechVocabularyHeader.Encode(["Ketchup", "Heat", "Alpha"]));
 
         (await TextOf(response)).Should().BeEmpty();
         speech.Heard.Single().Priming.Should().Be(priming);
     }
 
     [Fact]
-    public async Task The_profiles_vocabulary_and_the_live_terms_prime_the_recogniser_together()
+    public async Task The_live_terms_prime_the_recogniser_once_each_whatever_their_case()
     {
         var speech = new FakeSpeechBackend { Hearing = (SpeechProtocol.Outcome.Done, "hello") };
         await using var fx = new HarnessFixture(speech: speech);
-        await fx.RegisterAsync(WithSpeech(null, "Ketchup", "Marble"));
-        var header = SpeechVocabularyHeader.Encode(["Heat", "ketchup", "  ", "Alien"]);
+        var header = SpeechVocabularyHeader.Encode(["Ketchup", "Marble", "Heat", "ketchup", "  ", "Alien"]);
 
         var response = await TranscribeAsync(fx, Audio(32_000), header);
 
@@ -519,18 +497,6 @@ public class SpeechTests
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         speech.Heard.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_plugin_is_primed_with_its_own_vocabulary_alone()
-    {
-        var speech = new FakeSpeechBackend { Hearing = (SpeechProtocol.Outcome.Done, "hello") };
-        await using var fx = new HarnessFixture(speech: speech);
-        await fx.RegisterAsync(WithSpeech(null, "Ketchup"));
-
-        await TranscribeAsync(fx, Audio(32_000), key: HarnessFixture.MoviesKey);
-
-        speech.Heard.Single().Priming.Should().BeEmpty();
     }
 
     [Fact]
@@ -708,18 +674,17 @@ public class SpeechTests
     }
 
     [Fact]
-    public async Task A_line_is_said_in_the_plugins_voice_and_comes_back_as_audio()
+    public async Task A_line_is_said_in_the_daemons_own_voice_and_comes_back_as_audio()
     {
         var speech = new FakeSpeechBackend();
         await using var fx = new HarnessFixture(speech: speech);
-        await fx.RegisterAsync(WithSpeech("am_adam"));
 
         var response = await SayAsync(fx, "Server started.");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Content.Headers.ContentType!.MediaType.Should().Be("audio/wav");
         FakeSpeechBackend.Spoken(await response.Content.ReadAsByteArrayAsync()).Should().Be("Server started.");
-        speech.Said.Should().ContainSingle().Which.Should().Be(("Server started.", SpeechProtocol.Format.Wav, "am_adam"));
+        speech.Said.Should().ContainSingle().Which.Should().Be(("Server started.", SpeechProtocol.Format.Wav, (string?)null));
     }
 
     [Fact]
@@ -784,76 +749,6 @@ public class SpeechTests
         await using var fx = new HarnessFixture(speech: new FakeSpeechBackend());
 
         (await SayAsync(fx, new string('a', SpeechLimits.MaxSayCharacters + 1))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-    }
-
-    // ---- the profile's voice ------------------------------------------------------------------
-
-    private static async Task<HttpResponseMessage> PutAsync(HarnessFixture fx, PluginProfile profile)
-    {
-        using var client = fx.Client();
-        return await client.PutAsync(
-            HarnessRoutes.Profile(profile.Id), JsonContent.Create(profile, AgentContractsJsonContext.Default.PluginProfile));
-    }
-
-    [Fact]
-    public async Task A_voice_the_daemon_does_not_list_is_refused_at_registration()
-    {
-        await using var fx = new HarnessFixture(speech: new FakeSpeechBackend());
-
-        var response = await PutAsync(fx, WithSpeech("af_nobody"));
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var error = (await ErrorOf(response))!;
-        error.Error.Should().Be(HarnessErrors.ProfileInvalid);
-        error.Problems.Should().ContainSingle().Which.Should().Contain("af_nobody");
-    }
-
-    [Fact]
-    public async Task A_voice_the_daemon_lists_is_accepted_whatever_its_case()
-    {
-        await using var fx = new HarnessFixture(speech: new FakeSpeechBackend());
-
-        (await PutAsync(fx, WithSpeech("AM_Adam"))).StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    [Fact]
-    public async Task A_voice_is_accepted_when_the_list_of_voices_cannot_be_read()
-    {
-        await using var fx = new HarnessFixture(speech: new FakeSpeechBackend { Voices = null });
-
-        (await PutAsync(fx, WithSpeech("af_nobody"))).StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    [Fact]
-    public async Task A_voice_is_accepted_on_a_host_without_speech()
-    {
-        await using var fx = new HarnessFixture();
-
-        (await PutAsync(fx, WithSpeech("af_nobody"))).StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    [Fact]
-    public async Task A_profile_that_names_no_voice_never_asks_the_daemon_for_its_list()
-    {
-        var speech = new FakeSpeechBackend();
-        await using var fx = new HarnessFixture(speech: speech);
-
-        (await PutAsync(fx, WithSpeech(null, "Ketchup"))).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        speech.VoiceReads.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task The_speech_settings_are_part_of_the_profiles_hash()
-    {
-        await using var fx = new HarnessFixture();
-
-        var plain = await fx.RegisterAsync(Profiles.Kgsm());
-        var voiced = await fx.RegisterAsync(WithSpeech("am_adam"));
-        var termed = await fx.RegisterAsync(WithSpeech("am_adam", "Ketchup"));
-
-        new[] { plain, voiced, termed }.Distinct().Should().HaveCount(3);
-        Profiles.Kgsm().ContentHash().Should().Be(plain, "a profile with no speech hashes as it did before the field existed");
     }
 
     // ---- status -------------------------------------------------------------------------------

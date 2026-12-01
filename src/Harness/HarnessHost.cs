@@ -5,14 +5,20 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
+using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Conversation;
 
 namespace TheKrystalShip.Harness;
 
-/// <summary>Builds the harness served over HTTP: the core, the daemons behind their sockets, plugin keys and the routes.</summary>
+/// <summary>
+/// Builds the harness served over HTTP: the core, the daemons behind their sockets, the front's keys, the agents it reaches
+/// over MCP as the people it holds grants for, and the routes.
+/// </summary>
 public static class HarnessHost
 {
     /// <summary>
@@ -57,7 +63,8 @@ public static class HarnessHost
 
         services.AddHarnessCore(builder.Configuration);
 
-        services.AddSingleton<PluginKeyStore>();
+        services.AddSingleton<FrontKeyStore>();
+        services.AddAssistant(builder.Configuration);
         services.AddSingleton<StatusReader>();
         services.AddHostedService<ImageSweep>();
         services.AddHostedService<BackendWatchWorker>();
@@ -66,8 +73,43 @@ public static class HarnessHost
         configure?.Invoke(builder);
 
         var app = builder.Build();
-        app.Use(PluginAuthentication.InvokeAsync);
+        app.Use(FrontAuthentication.InvokeAsync);
         app.MapHarness();
         return app;
+    }
+}
+
+/// <summary>The services of the assistant service: the grants, the agents' definitions and the MCP client that runs their tools.</summary>
+internal static class AssistantServices
+{
+    public static IServiceCollection AddAssistant(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.Section));
+
+        services.AddSingleton(provider =>
+            new AuthClient(new HttpClient(), provider.GetRequiredService<IOptions<AssistantOptions>>()));
+        services.AddSingleton(_ => new AgentHttp(new HttpClient()));
+        services.AddSingleton(provider =>
+        {
+            var configured = provider.GetRequiredService<IOptions<AssistantOptions>>().Value.GrantsPath;
+            if (string.IsNullOrWhiteSpace(configured))
+            {
+                var database = provider.GetRequiredService<IOptions<ConversationOptions>>().Value.DatabasePath;
+                var directory = string.IsNullOrWhiteSpace(database) ? AppContext.BaseDirectory : Path.GetDirectoryName(Path.GetFullPath(database));
+                configured = Path.Combine(directory ?? AppContext.BaseDirectory, "assistant-grants.db");
+            }
+
+            return new GrantStore(configured);
+        });
+        services.AddSingleton<GrantBook>();
+        services.AddSingleton<IAgentGrants>(provider => provider.GetRequiredService<GrantBook>());
+        services.AddSingleton<EntitlementBook>();
+        services.AddSingleton<AgentDefinitions>();
+        services.AddSingleton<McpAgentTools>();
+        services.AddSingleton<IAgentTools>(provider => provider.GetRequiredService<McpAgentTools>());
+        services.AddSingleton<WorkDriver>();
+        services.AddHostedService(provider => provider.GetRequiredService<WorkDriver>());
+        services.AddHostedService<DefinitionReader>();
+        return services;
     }
 }

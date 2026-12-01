@@ -3,6 +3,51 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.0.0-dev.1, TheKrystalShip.Harness.Native 4.0.0-dev.1, TheKrystalShip.Llm 11.0.0-dev.1, TheKrystalShip.Agent 9.0.0-dev.1, TheKrystalShip.Agent.Contracts 4.0.0-dev.1
+
+- **The harness is the MCP client of each product's agent.** `Assistant:Agents:<id>` names an agent's display name, MCP
+  server address (`Url`), audience and application; `Assistant:Auth` names tks-auth's address and the `assistant`
+  client's id and secret. An agent with no `Url` is an in-process host's, whose tools reach it as `tool.called` frames.
+- **Definitions.** With the assistant's own client-credentials token the harness reads each server's `server/discover`
+  (instructions, `com.thekrystalship/agent`), `tools/list` (annotations, `com.thekrystalship/tool`) and skills, builds the
+  profile the loop runs on, and reads it again when `ttlMs` runs out (at most `Assistant:DefinitionTtlCap`). A profile's
+  content hash names its prompt family, so a changed definition is a new family; the profile registered last is the
+  agent's current one. A hidden tool is never offered to the model. `GET /agents` lists the agents with their current
+  profile hash and what the last read said.
+- **The person's grant.** `PUT /grants/{subject}` with `{ "token" }` (the person's live `assistant`
+  access token) starts or renews their grant at tks-auth; `GET /grants/{subject}` says where it stands and never returns it.
+  Grants are kept in a file of their own (`Assistant:GrantsPath`, mode 0600) and never logged. Starting, renewing and trading
+  a grant run one at a time per person; product tokens are cached until `Assistant:TokenSkew` before they expire; a grant
+  not renewed for `Assistant:GrantRenewAfter` is renewed on its next use.
+- **Entitlement.** A route that names a person (`/people/{subject}/...`, a turn's person, a command's) acts only when
+  tks-auth's entitlement lookup says the person holds the agent's application; the answer is trusted for at most a minute.
+  A request names its agent in `X-Assistant-Agent`; the key identifies the front and no longer an agent. `403 not-entitled`,
+  `400 agent-unknown`, `503 identity-unavailable`.
+- **Tool calls over MCP** carry `com.thekrystalship/call` and run as the person. MCP progress reaches the call's progress line
+  and idle clock; the result's `content`, `isError` and `com.thekrystalship/result` (card, outcome, terminate, change) are
+  read; `timeoutSeconds` is honoured. A permission ask goes through the permission engine and answers `accept { reply }`;
+  a question ends the turn on the question card and the person's next message sends the call again with the server's
+  request state and their answers; a state the server refuses (`com.thekrystalship/ask-expired`) sends the call again with
+  none.
+- **Undo.** A change keeps its undo call with the conversation. `POST /people/{subject}/conversations/{id}/confirmations/{handle}`
+  with `{ "decision": "keep" | "undo" }` records the decision, and an undo is run on the agent's server as the person who
+  decides. `{ "status" }` alone still records an outcome an in-process host brought about.
+- **The harness drives its own work.** It starts queued input, schedule wakes and unfinished turns itself, under the person's
+  grant, and runs a schedule's `if` or `until` check by calling the agent's read tool as the person. A schedule due while its
+  person's grant has ended is `suspended` once and says so in its conversation, and fires late when they sign in again.
+- **Memory is per agent.** An agent reads and writes only the lines its own id wrote; the core profile stays shared.
+- **A turn may name no profile**, which runs it under the agent's current one. `TurnRequest.MayDraw` says the person may
+  draw pictures on the turn.
+- **Removed:** `GET /work` and `POST /work/{inputId}/check` (`LocalHarness.WorkAsync` and `CheckWorkAsync` stay for an app
+  that embeds the harness, and the harness's own driver uses them); `PUT /profiles/{plugin}`, `POST /turns/{id}/tools/{callId}`
+  and its `progress` and `permission` routes, `GET /turns/{id}/pending`, `reader=plugin`; the sync routes and
+  `/people/{subject}/conversations/{id}/move`; plugin keys per plugin (`Harness:FrontKeysPath` names the front's keys);
+  `TurnRequest.Context` and `Rules`; the unbacked-action-claim guard, claim patterns and per-message limits; the verifier
+  (`verify.called`, the `verify` stop gate); the per-profile speech voice and vocabulary. The fabricated-figures guard runs
+  for every agent.
+- **`TheKrystalShip.Agent.Plugin` is no longer part of the solution.** Its source stays for the front to be built from;
+  `Agent.Plugin.Generator`, `Agent.Plugin.Testing` and the plugin test projects are deleted.
+
 ## TheKrystalShip.Agent.Mcp 1.0.0-dev.1, TheKrystalShip.Agent.Mcp.Testing 1.0.0-dev.1
 
 - **An agent's MCP server, on the official MCP C# SDK.** `AddAgentMcp` and `MapAgentMcp` serve MCP revision

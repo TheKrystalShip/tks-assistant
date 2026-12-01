@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Models;
 
@@ -104,15 +106,12 @@ public class SkillToolsTests
     public async Task An_allowed_tool_the_profile_lacks_is_refused_at_registration()
     {
         await using var fx = new HarnessFixture();
-        using var client = fx.Client();
         var profile = Profile("restore_backup", "teleport");
 
-        var response = await client.PutAsync(
-            HarnessRoutes.Profile(profile.Id), JsonContent.Create(profile, AgentContractsJsonContext.Default.PluginProfile));
+        var error = (await fx.Services.GetRequiredService<LocalHarness>().RegisterProfileAsync(profile.Id, profile, CancellationToken.None)).Refusal;
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var error = await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
-        error!.Problems.Should().ContainSingle().Which.Should().Contain("skill 'backup-guide'").And.Contain("'teleport'");
+        error!.Error.Should().Be(HarnessErrors.ProfileInvalid);
+        error.Problems.Should().ContainSingle().Which.Should().Contain("skill 'backup-guide'").And.Contain("'teleport'");
     }
 
     [Fact]

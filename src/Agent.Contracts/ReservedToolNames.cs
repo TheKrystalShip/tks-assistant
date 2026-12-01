@@ -25,7 +25,6 @@ public static class ReservedToolNames
         "schedule_create",
         "schedule_list",
         "schedule_remove",
-        "pre_verify",
         "question",
     ];
 

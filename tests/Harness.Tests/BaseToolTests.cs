@@ -152,7 +152,7 @@ public class BaseToolTests
             BaseTools.Remember, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
             BaseTools.AskQuestion, BaseTools.ReadResult, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Remove,
-            TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question", "pre_verify",
+            TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",
         ];
 
         ReservedToolNames.All.Should().BeEquivalentTo(runs);

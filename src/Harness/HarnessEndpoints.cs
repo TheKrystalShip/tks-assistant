@@ -20,7 +20,7 @@ using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Status;
-using TheKrystalShip.Harness.Sync;
+using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
@@ -29,8 +29,8 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness;
 
 /// <summary>
-/// The harness's routes (<c>docs/harness-protocol.md</c>). Authentication has already named the plugin
-/// behind every request except <c>/health</c>; each route acts only for that plugin.
+/// The harness's routes (<c>reference/assistant-harness-protocol.md</c>). Authentication has already named the agent
+/// behind every request except <c>/health</c>, the agents and the grants; each route acts only for that agent.
 /// </summary>
 internal static class HarnessEndpoints
 {
@@ -42,13 +42,6 @@ internal static class HarnessEndpoints
         routes.MapGet(HarnessRoutes.Health, () => Results.Text("ok"))
             .WithName("health").WithTags("service")
             .Produces<string>(StatusCodes.Status200OK, "text/plain");
-
-        routes.MapPut("/profiles/{plugin}", PutProfileAsync)
-            .WithName("registerProfile").WithTags("profiles")
-            .Accepts<PluginProfile>(Json)
-            .Produces<ProfileRegistered>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status403Forbidden);
 
         routes.MapPost(HarnessRoutes.Turns, PostTurnAsync)
             .WithName("openTurn").WithTags("turns")
@@ -67,36 +60,6 @@ internal static class HarnessEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
-        routes.MapPost("/turns/{turnId}/tools/{callId}", PostToolResultAsync)
-            .WithName("answerToolCall").WithTags("tool calls")
-            .Accepts<ToolResultPost>(Json)
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
-
-        routes.MapPost("/turns/{turnId}/tools/{callId}/progress", PostToolProgressAsync)
-            .WithName("reportToolProgress").WithTags("tool calls")
-            .Accepts<ToolProgressPost>(Json)
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
-
-        routes.MapGet("/turns/{turnId}/pending", GetPending)
-            .WithName("pendingToolCalls").WithTags("tool calls")
-            .Produces<PendingToolCalls>()
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
-        routes.MapGet(HarnessRoutes.Work, GetWorkAsync)
-            .WithName("work").WithTags("turns")
-            .Produces<PluginWork>();
-
-        routes.MapPost(HarnessRoutes.Work + "/{inputId}/check", PostWorkCheckAsync)
-            .WithName("checkWork").WithTags("turns")
-            .Accepts<WorkCheckPost>(Json)
-            .Produces<WorkCheckAnswer>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
-
         routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync)
             .WithName("complete").WithTags("completion")
             .Accepts<CompleteRequest>(Json)
@@ -110,36 +73,13 @@ internal static class HarnessEndpoints
         routes.MapReview();
         routes.MapMemory();
         routes.MapPerson();
-        routes.MapSync();
         routes.MapCommands();
         routes.MapStatus();
         routes.MapSpeech();
         routes.MapAttachments();
         routes.MapImages();
         routes.MapPermissions();
-    }
-
-    // ---- profiles -----------------------------------------------------------------------------
-
-    private static async Task<IResult> PutProfileAsync(
-        string plugin,
-        HttpContext http,
-        [FromServices] LocalHarness harness,
-        [FromServices] EndpointDataSource endpoints)
-    {
-        if (!string.Equals(plugin, PluginAuthentication.PluginOf(http), StringComparison.Ordinal))
-            return Refusal(StatusCodes.Status403Forbidden, HarnessErrors.Forbidden);
-
-        var profile = await ReadAsync(http, AgentContractsJsonContext.Default.PluginProfile);
-        if (profile is null)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a profile.");
-
-        var registered = await harness.RegisterProfileAsync(plugin, profile, http.RequestAborted);
-        return registered.Refusal is { } refusal
-            ? Refusal(refusal)
-            : Results.Json(
-                new ProfileRegistered { Hash = registered.Value!, PersonRoutes = PersonRoutes.Of(endpoints) },
-                AgentContractsJsonContext.Default.ProfileRegistered);
+        routes.MapAssistant();
     }
 
     // ---- turns --------------------------------------------------------------------------------
@@ -153,7 +93,10 @@ internal static class HarnessEndpoints
         if (request is null)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a turn request.");
 
-        var admitted = await harness.AdmitAsync(PluginAuthentication.PluginOf(http), request, http.RequestAborted);
+        if (await FrontAuthentication.EntitlementAsync(http, request.Person.Subject) is { } entitlement)
+            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
+
+        var admitted = await harness.AdmitAsync(FrontAuthentication.AgentOf(http), request, http.RequestAborted);
         if (admitted.Refusal is { } refusal)
             return Refusal(refusal);
 
@@ -164,9 +107,7 @@ internal static class HarnessEndpoints
             return Results.Empty;
         }
 
-        // `reader=plugin` is the plugin reading the turn to run its tools; any other reader is a person's surface.
-        var surface = http.Request.Query["reader"].ToString() != "plugin";
-        await TurnStream.WriteAsync(http, admitted.Value!.Turn, after: 0, options.Value.Heartbeat, surface);
+        await TurnStream.WriteAsync(http, admitted.Value!.Turn, after: 0, options.Value.Heartbeat);
         return Results.Empty;
     }
 
@@ -176,7 +117,7 @@ internal static class HarnessEndpoints
         [FromServices] LocalHarness harness,
         [FromServices] IOptions<HarnessOptions> options)
     {
-        if (harness.Find(PluginAuthentication.PluginOf(http), turnId) is not { } turn)
+        if (harness.Find(FrontAuthentication.AgentOf(http), turnId) is not { } turn)
             return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
 
         // `after` names the last frame the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
@@ -185,59 +126,13 @@ internal static class HarnessEndpoints
             named = http.Request.Headers["Last-Event-ID"].ToString();
         var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
 
-        // `reader=plugin` is the plugin reading the turn again to run its tools; any other reader is a surface it relays.
-        var surface = http.Request.Query["reader"].ToString() != "plugin";
-        await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat, surface);
+        await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat);
         return Results.Empty;
     }
 
-    private static async Task<IResult> GetWorkAsync(HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(await harness.WorkAsync(PluginAuthentication.PluginOf(http), http.RequestAborted), AgentContractsJsonContext.Default.PluginWork);
-
-    private static async Task<IResult> PostWorkCheckAsync(string inputId, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        if (await ReadAsync(http, AgentContractsJsonContext.Default.WorkCheckPost) is not { } post)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a check's result.");
-        var answer = await harness.CheckWorkAsync(PluginAuthentication.PluginOf(http), inputId, post, http.RequestAborted);
-        return answer.Refusal is { } refusal
-            ? Refusal(refusal)
-            : Results.Json(answer.Value!, AgentContractsJsonContext.Default.WorkCheckAnswer);
-    }
-
     private static IResult DeleteTurn(string turnId, HttpContext http, [FromServices] LocalHarness harness) =>
-        harness.Cancel(PluginAuthentication.PluginOf(http), turnId)
+        harness.Cancel(FrontAuthentication.AgentOf(http), turnId)
             ? Results.NoContent()
-            : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-
-    // ---- tool calls ---------------------------------------------------------------------------
-
-    private static async Task<IResult> PostToolResultAsync(
-        string turnId, string callId, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        var post = await ReadAsync(http, AgentContractsJsonContext.Default.ToolResultPost);
-        if (post is null)
-            return harness.Find(PluginAuthentication.PluginOf(http), turnId) is null
-                ? Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown)
-                : Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a tool result.");
-
-        return NoContentOr(harness.AnswerTool(PluginAuthentication.PluginOf(http), turnId, callId, post));
-    }
-
-    private static async Task<IResult> PostToolProgressAsync(
-        string turnId, string callId, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        var post = await ReadAsync(http, AgentContractsJsonContext.Default.ToolProgressPost);
-        if (post is null)
-            return harness.Find(PluginAuthentication.PluginOf(http), turnId) is null
-                ? Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown)
-                : Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a progress report.");
-
-        return NoContentOr(harness.ReportProgress(PluginAuthentication.PluginOf(http), turnId, callId, post.Text));
-    }
-
-    private static IResult GetPending(string turnId, HttpContext http, [FromServices] LocalHarness harness) =>
-        harness.Pending(PluginAuthentication.PluginOf(http), turnId) is { } pending
-            ? Results.Json(pending, AgentContractsJsonContext.Default.PendingToolCalls)
             : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
 
     // ---- completion ---------------------------------------------------------------------------
@@ -269,7 +164,9 @@ internal static class HarnessEndpoints
         if (problems.Count > 0)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
 
-        if (registry.Find(PluginAuthentication.PluginOf(http), request.ProfileHash ?? "") is not { } profile)
+        if ((string.IsNullOrWhiteSpace(request.ProfileHash)
+                ? registry.Current(FrontAuthentication.AgentOf(http))
+                : registry.Find(FrontAuthentication.AgentOf(http), request.ProfileHash)) is not { } profile)
             return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
 
         var result = await scheduler.ChatAsync(
@@ -345,6 +242,10 @@ internal static class HarnessEndpoints
     {
         HarnessErrors.Unauthorized => StatusCodes.Status401Unauthorized,
         HarnessErrors.Forbidden => StatusCodes.Status403Forbidden,
+        HarnessErrors.NotEntitled => StatusCodes.Status403Forbidden,
+        HarnessErrors.GrantEnded => StatusCodes.Status409Conflict,
+        HarnessErrors.AgentUnavailable or HarnessErrors.IdentityUnavailable => StatusCodes.Status503ServiceUnavailable,
+        HarnessErrors.AgentUnknown => StatusCodes.Status400BadRequest,
         HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown or HarnessErrors.PermissionUnknown or HarnessErrors.NotFound
             => StatusCodes.Status404NotFound,
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied

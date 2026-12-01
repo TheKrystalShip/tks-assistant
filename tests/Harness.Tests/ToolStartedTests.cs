@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -71,13 +73,10 @@ public class ToolStartedTests
     public async Task A_title_that_names_no_argument_of_its_tool_is_refused_at_registration()
     {
         await using var fx = new HarnessFixture();
-        using var client = fx.Client(HarnessFixture.KgsmKey);
         var profile = Profiles.Kgsm(Profiles.Tool("get_status") with { Title = "Status of {server}" });
 
-        var response = await client.PutAsync(
-            HarnessRoutes.Profile(profile.Id), JsonContent.Create(profile, AgentContractsJsonContext.Default.PluginProfile));
+        var refused = (await fx.Services.GetRequiredService<LocalHarness>().RegisterProfileAsync(profile.Id, profile, CancellationToken.None)).Refusal;
 
-        response.IsSuccessStatusCode.Should().BeFalse();
-        (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Problems.Should().ContainMatch("*the title names 'server'*");
+        refused!.Problems.Should().ContainMatch("*the title names 'server'*");
     }
 }

@@ -1,0 +1,210 @@
+using System.Text.Json;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Turns;
+
+/// <summary>
+/// Runs a turn's tool calls: the harness's own tools in this process, an MCP agent's tools on its server as the
+/// person, and every other tool by announcing the call on the turn's stream to the in-process host that owns it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A call to an agent's tool the harness runs itself (<see cref="IAgentTools"/>) is made as the person, and what
+/// the call asks while it runs goes through the turn: its progress restarts the call's idle clock, its permission
+/// asks go through the permission engine, and its question ends the turn as <c>ask_question</c> does.
+/// A call to any other tool is a <c>tool.called</c> frame; the host that owns the tool runs it and answers.
+/// </para>
+/// <para>
+/// Either way the wait is idle-based: it ends when the call has had neither an answer nor a progress report
+/// for the tool's timeout (the profile's <c>timeoutSeconds</c> for the tool, or the harness default), and
+/// the model is then given an error result. An answer that arrives late finds the call closed.
+/// </para>
+/// <para>
+/// On a profile whose <c>toolTimeout</c> is <c>interrupt</c>, a timed-out call is returned as an interrupting output
+/// (<see cref="ToolOutput.Interrupts"/>), which ends the turn as interrupted instead of going on with the model.
+/// </para>
+/// <para>
+/// A cancelled turn abandons its waiting calls by throwing, as a dispatcher does for a cancellation.
+/// </para>
+/// </remarks>
+internal sealed class AgentToolDispatcher(
+    HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
+    string timeZone, ToolResume? resume = null) : IToolDispatcher
+{
+    public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
+    {
+        if (BaseToolHost.Handles(call.Name))
+            return await baseTools.ExecuteAsync(call, cancellationToken);
+
+        var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds
+            ? TimeSpan.FromSeconds(seconds)
+            : defaultTimeout;
+        var delivers = resume is not null && call.Id == resume.CallId ? resume : null;
+        var callId = call.Id ?? Guid.NewGuid().ToString("N");
+        var serves = agents is not null && agents.Serves(turn.Plugin);
+        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, delivers, announce: !serves);
+        var interrupts = turn.Profile.Profile.ToolTimeout == ToolTimeouts.Interrupt;
+
+        // The call runs beside the wait, which is the one place a timeout or a cancelled turn ends it.
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            if (serves)
+                _ = RunAsync(agents!, pending, delivers, running.Token);
+
+            var output = await WaitAsync(pending, cancellationToken, interrupts);
+            return delivers is null ? output : Delivered(call, delivers, output);
+        }
+        catch
+        {
+            turn.Abandon(pending);
+            throw;
+        }
+        finally
+        {
+            await running.CancelAsync();
+        }
+    }
+
+    // Runs the call on the agent's server and answers it, as a host that owns the tool posts its result.
+    private async Task RunAsync(IAgentTools agents, ToolCall pending, ToolResume? delivers, CancellationToken cancellationToken)
+    {
+        var started = Environment.TickCount64;
+        ToolResultPost post;
+        try
+        {
+            var result = await agents.CallAsync(
+                new AgentCall
+                {
+                    Agent = turn.Plugin,
+                    Subject = turn.Request.Person.Subject,
+                    Tool = pending.Tool,
+                    Arguments = pending.Arguments,
+                    ConversationId = turn.Request.ConversationId,
+                    TurnId = turn.Id,
+                    CallId = pending.Id,
+                    Attended = turn.Attended,
+                    TimeZone = timeZone,
+                    Resume = delivers is null ? null : new AgentResume(delivers.Payload, delivers.Answers),
+                },
+                new CallSession(turn, pending, turns),
+                cancellationToken);
+            post = PostOf(result, Environment.TickCount64 - started);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            post = new ToolResultPost
+            {
+                Text = $"Error: the {pending.Tool} tool could not be run: {ex.Message}",
+                IsError = true,
+                DurationMs = Environment.TickCount64 - started,
+            };
+        }
+
+        turn.Answer(pending.Id, post);
+    }
+
+    private static ToolResultPost PostOf(AgentCallResult result, long durationMs) => new()
+    {
+        Text = result.GrantEnded
+            ? $"Error: {result.Text}"
+            : result.Text,
+        IsError = result.IsError || result.GrantEnded,
+        Card = result.Card,
+        Outcome = result.Outcome,
+        Terminate = result.Terminate || result.GrantEnded,
+        DurationMs = durationMs,
+        Ask = result.IsError || result.GrantEnded ? null : result.Question,
+        Pending = result.Change is { } change && !result.IsError ? ConfirmationOf(change) : null,
+    };
+
+    private static Agent.Contracts.PendingConfirmation ConfirmationOf(AgentChange change) => new()
+    {
+        Handle = "chg_" + Guid.NewGuid().ToString("N"),
+        Kind = ConfirmationKinds.Change,
+        Verb = change.Verb,
+        Subject = change.Subject,
+        Target = change.Target ?? change.Subject,
+        Summary = change.Summary,
+        Edits = change.Edits,
+        Payload = change.Undo,
+        ExpiresAt = DateTimeOffset.MaxValue,
+    };
+
+    // What the model reads of a call that delivered the person's answers: the answers, then what the tool
+    // returned. A tool that asks again keeps its new question as the result.
+    private static ToolOutput Delivered(LlmToolCall call, ToolResume resume, ToolOutput output)
+    {
+        if (output.Question is { Asks: true } asked)
+            return output with { Question = asked with { Answers = true } };
+
+        return output with
+        {
+            Summary = ToolQuestion.AnsweredText(call.Name.Name, AnswerText.Of("", resume.Answers), output.Summary),
+            Question = new ToolQuestion(Answers: true),
+        };
+    }
+
+    private async Task<ToolOutput> WaitAsync(ToolCall pending, CancellationToken cancellationToken, bool interrupts)
+    {
+        while (true)
+        {
+            var remaining = pending.Timeout - TimeSpan.FromMilliseconds(pending.IdleMs);
+            if (remaining <= TimeSpan.Zero)
+                break;
+
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var elapsed = Task.Delay(remaining, waiting.Token);
+            var done = await Task.WhenAny(pending.Result.Task, elapsed);
+            await waiting.CancelAsync();
+            if (done == pending.Result.Task)
+                return await pending.Result.Task;
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        // An answer that landed as the clock ran out wins; otherwise the call is closed so a later answer is refused.
+        if (!turn.TryTimeout(pending))
+            return await pending.Result.Task;
+
+        return new ToolOutput(ToolHeadline.Lead(
+            $"Error: The {pending.Tool} tool did not answer within {Math.Max(1, (int)pending.Timeout.TotalSeconds)} seconds, "
+            + "so the call was abandoned. Tell the user it did not respond, or try something else.",
+            isError: true, pending: null), IsError: true, Interrupts: interrupts);
+    }
+
+    /// <summary>What a running call asks of its turn: the progress line, and the permission engine.</summary>
+    private sealed class CallSession(HarnessTurn turn, ToolCall call, TurnManager turns) : IAgentCallSession
+    {
+        public void Progress(string text) => turn.Progress(call.Id, text);
+
+        public async Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken)
+        {
+            var (outcome, decision) = await turns.AskAsync(turn, call.Id, ask, cancellationToken);
+            if (outcome != CallOutcome.Accepted || decision is null)
+                return PermissionReplies.Reject;
+
+            switch (decision.Effect)
+            {
+                case PermissionActions.Allow:
+                    return PermissionReplies.Once;
+                case PermissionActions.Deny:
+                    return PermissionReplies.Reject;
+            }
+
+            // The person decides; the turn's end settles the ask as a rejection, so the wait always ends.
+            if (turn.ReplyTo(decision.RequestId) is not { } waiting)
+                return PermissionReplies.Reject;
+            var settled = await waiting.WaitAsync(cancellationToken);
+            return settled.Reply;
+        }
+    }
+}

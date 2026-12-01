@@ -102,7 +102,6 @@ public class TurnTests
         await using var stream = await fx.OpenTurnAsync(
             hash, prompt: "status?", shape: r =>
             {
-                r.Context = [new ContextBlock { Name = "servers", Text = "terraria: up" }];
                 r.Switches = new TurnSwitches { VoiceStyle = true };
             });
         await stream.ReadToEndAsync();
@@ -119,7 +118,7 @@ public class TurnTests
         user.Content.Should().StartWith("status?\n\n<system-reminder>");
         user.Content.Should().Contain("The current time is 2026-10-09 14:03 +00:00 (Friday).");
         user.Content.Should().Contain("The reply will be spoken aloud");
-        user.Content.Should().Contain("<context name=\"servers\">\nterraria: up\n</context>");
+        user.Content.Should().NotContain("<context");
     }
 
     private static async Task<string> ReminderOfAsync(
@@ -192,15 +191,13 @@ public class TurnTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using (var first = await fx.OpenTurnAsync(
-            hash, messageId: "m1", prompt: "first", shape: r => r.Context = [new ContextBlock { Name = "servers", Text = "old state" }]))
+        await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "first"))
             await first.ReadToEndAsync();
         await using (var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "second"))
             await second.ReadToEndAsync();
 
         var history = fx.Scheduler.Requests.Last().Messages;
         history.Select(m => m.Content).Should().Contain("first");
-        history.Where(m => m.Content.Contains("old state")).Should().BeEmpty();
         history.Count(m => m.Content.Contains("<system-reminder>")).Should().Be(1);
     }
 
@@ -261,26 +258,6 @@ public class TurnTests
         result.Str("text").Should().Contain("Back up before changing anything.");
         result.Long("durationMs").Should().BeGreaterThanOrEqualTo(0);
         frames.Last().Type.Should().Be("turn.final");
-    }
-
-    [Fact]
-    public async Task A_refused_call_is_answered_to_the_model_and_never_reaches_the_plugin()
-    {
-        await using var fx = new HarnessFixture();
-        var profile = Profiles.Kgsm(Profiles.Tool("stop_server", ToolClasses.Write));
-        profile.Guards.PerMessageLimits = new Dictionary<string, int> { [ToolClasses.Write] = 0 };
-        var hash = await fx.RegisterAsync(profile);
-        fx.Scheduler.Enqueue(Steps.Call(("stop_server", """{"name":"x"}""")), Steps.Say("I cannot do that."));
-
-        await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
-
-        frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Select(f => f.Type).Should().NotContain("tool.success");
-        var refused = frames.Single(f => f.Type == "tool.failed");
-        refused.Str("text").Should().Contain("Refused");
-        refused.Data.GetProperty("refused").GetBoolean().Should().BeTrue();
-        frames.Last().Str("text").Should().Be("I cannot do that.");
     }
 
     [Fact]

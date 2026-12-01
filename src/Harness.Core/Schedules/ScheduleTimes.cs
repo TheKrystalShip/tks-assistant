@@ -20,7 +20,9 @@ public static class ScheduleTimes
             return null;
 
         var spec = state.Spec;
-        var last = state.Runs.Count > 0 ? state.Runs.Max(r => r.Due) : (DateTimeOffset?)null;
+        // A suspended run spent nothing: the time it stood for is still due.
+        var spent = state.Runs.Where(r => r.Outcome != ScheduleOutcomes.Suspended).ToList();
+        var last = spent.Count > 0 ? spent.Max(r => r.Due) : (DateTimeOffset?)null;
         switch (spec.Kind)
         {
             case ScheduleKinds.Once:

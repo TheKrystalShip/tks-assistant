@@ -27,13 +27,14 @@ public sealed record RegisteredProfile(
 public sealed record Registration(IReadOnlyList<string> Problems, RegisteredProfile? Profile, bool Added);
 
 /// <summary>
-/// The profiles plugins have registered, by plugin id and content hash. They live in memory: a plugin
-/// registers again when the harness restarts, which a turn that names an unknown hash prompts it to do.
+/// The profiles agents have registered, by agent id and content hash. They live in memory: a definition is read again
+/// when the harness restarts, and an in-process host registers again.
 /// </summary>
 public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComposer composer)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, List<RegisteredProfile>> _byPlugin = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _current = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Validates <paramref name="profile"/> and keeps it. A profile with a hash already registered is
@@ -59,12 +60,16 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
         lock (_gate)
         {
             if (Touch(plugin, hash) is { } existing)
+            {
+                _current[plugin] = hash;
                 return new Registration([], existing, false);
+            }
 
             var registered = new RegisteredProfile(plugin, hash, FamilyOf(plugin, hash), profile, composer.Compose(profile));
             if (!_byPlugin.TryGetValue(plugin, out var kept))
                 _byPlugin[plugin] = kept = [];
             kept.Add(registered);
+            _current[plugin] = hash;
             while (kept.Count > Math.Max(1, options.Value.MaxProfilesPerPlugin))
                 kept.RemoveAt(0);
 
@@ -80,13 +85,17 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
     }
 
     /// <summary>
-    /// The profile <paramref name="plugin"/> used or registered last, or null when it has none. A route that
-    /// names no profile acts under this one.
+    /// The profile <paramref name="plugin"/> registered last, or null when it has none: the agent's definition as it stands.
+    /// A turn that names no profile runs under this one; a turn that names an older one still runs under that.
     /// </summary>
     public RegisteredProfile? Current(string plugin)
     {
         lock (_gate)
-            return _byPlugin.TryGetValue(plugin, out var kept) && kept.Count > 0 ? kept[^1] : null;
+            return _byPlugin.TryGetValue(plugin, out var kept)
+                && _current.TryGetValue(plugin, out var hash)
+                && kept.FirstOrDefault(r => r.Hash == hash) is { } current
+                    ? current
+                    : null;
     }
 
     /// <summary>Every registered profile, ordered by plugin and then least to most recently used.</summary>
@@ -123,12 +132,5 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
         Tools = profile.Tools ?? [],
         Skills = profile.Skills ?? [],
         Guards = profile.Guards ?? new ProfileGuards(),
-        Speech = profile.Speech is null
-            ? null
-            : profile.Speech with
-            {
-                Voice = string.IsNullOrWhiteSpace(profile.Speech.Voice) ? null : profile.Speech.Voice.Trim(),
-                Vocabulary = profile.Speech.Vocabulary ?? [],
-            },
     };
 }

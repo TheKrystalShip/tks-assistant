@@ -91,9 +91,6 @@ public class LlmAgentOptions
     /// <summary>How many times a turn is sent back over its todo list; Hermes's kanban guard allows two.</summary>
     public int TodoStopNudges { get; set; } = 2;
 
-    /// <summary>How many times a turn is sent back by the plugin's verification hook; Hermes allows three.</summary>
-    public int VerifyStopNudges { get; set; } = 3;
-
     /// <summary>
     /// What the model is told, once a turn, when it writes nothing right after tool results. It reads as
     /// the harness's (<c>&lt;reply-review&gt;</c>), never as the person.

@@ -252,34 +252,6 @@ public class ToolCallTests
     }
 
     [Fact]
-    public async Task Pending_lists_the_calls_a_turn_waits_on()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status", timeoutSeconds: 30)));
-        fx.Scheduler.Enqueue(
-            Steps.Call(("get_status", """{"name":"a"}"""), ("get_status", """{"name":"b"}""")),
-            Steps.Say("ok"));
-
-        await using var stream = await fx.OpenTurnAsync(hash);
-        var (first, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-        var second = (await stream.UntilAsync(FrameTypes.ToolCalled)).Found;
-
-        var pending = await fx.PendingAsync(turnId);
-
-        pending.Calls.Select(c => c.CallId).Should().BeEquivalentTo([first.Str("callId"), second.Str("callId")]);
-        pending.Calls.Should().OnlyContain(c => c.Tool == "get_status" && c.SecondsRemaining > 0 && c.SecondsRemaining <= 30);
-        pending.Calls.Select(c => c.Arguments.GetProperty("name").GetString()).Should().BeEquivalentTo(["a", "b"]);
-
-        await fx.PostResultAsync(turnId, first.Str("callId")!, new ToolResultPost { Text = "one" });
-        (await fx.PendingAsync(turnId)).Calls.Select(c => c.CallId).Should().Equal(second.Str("callId"));
-
-        await fx.PostResultAsync(turnId, second.Str("callId")!, new ToolResultPost { Text = "two" });
-        await stream.ReadToEndAsync();
-        (await fx.PendingAsync(turnId)).Calls.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task A_round_whose_every_result_terminates_ends_the_turn()
     {
         await using var fx = new HarnessFixture();

@@ -16,46 +16,15 @@ public static class HarnessRoutes
     /// <summary><c>POST</c>: opens a turn and answers with its event stream.</summary>
     public const string Turns = "/turns";
 
-    /// <summary>
-    /// <c>POST</c>: opens a turn, read by the plugin to run its tools; the harness does not count that reader as a
-    /// person following the turn.
-    /// </summary>
-    public const string TurnsForPlugin = "/turns?reader=plugin";
-
-    /// <summary><c>GET</c>: what the plugin is to pick up: its turns running at the harness, and the conversations left unfinished.</summary>
-    public const string Work = "/work";
-
     /// <summary><c>POST</c>: a completion with no tools.</summary>
     public const string Complete = "/complete";
-
-    /// <summary><c>PUT</c>: registers the plugin's profile.</summary>
-    public static string Profile(string plugin) => $"/profiles/{Uri.EscapeDataString(plugin)}";
 
     /// <summary><c>GET</c>: reattaches to a turn's stream, replaying the frames after <paramref name="after"/>.</summary>
     public static string Events(string turnId, long after = 0) =>
         $"/turns/{Uri.EscapeDataString(turnId)}/events?after={after}";
 
-    /// <summary>
-    /// <c>GET</c>: reattaches to a turn's stream as the plugin, to run the turn's tools; the harness does not count this
-    /// reader as a person following the turn.
-    /// </summary>
-    public static string PluginEvents(string turnId, long after = 0) => Events(turnId, after) + "&reader=plugin";
-
     /// <summary><c>DELETE</c>: cancels a turn.</summary>
     public static string Turn(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}";
-
-    /// <summary><c>POST</c>: answers a tool call.</summary>
-    public static string ToolResult(string turnId, string callId) =>
-        $"/turns/{Uri.EscapeDataString(turnId)}/tools/{Uri.EscapeDataString(callId)}";
-
-    /// <summary><c>POST</c>: reports progress of a tool call that is still running.</summary>
-    public static string ToolProgress(string turnId, string callId) => ToolResult(turnId, callId) + "/progress";
-
-    /// <summary><c>GET</c>: the tool calls a turn is waiting on.</summary>
-    public static string Pending(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}/pending";
-
-    /// <summary><c>POST</c>: a running call asks whether it may go on (<see cref="PermissionAskPost"/>).</summary>
-    public static string PermissionAsk(string turnId, string callId) => ToolResult(turnId, callId) + "/permission";
 
     /// <summary><c>POST</c>: the person answers an ask of one of their turns (<see cref="PermissionReplyPost"/>).</summary>
     public static string PermissionReply(string subject, string turnId, string requestId) =>
@@ -125,23 +94,9 @@ public static class HarnessRoutes
     public static string ConversationSchedule(string subject, string conversationId, string scheduleId) =>
         $"{ConversationSchedules(subject, conversationId)}/{Uri.EscapeDataString(scheduleId)}";
 
-    /// <summary><c>POST</c>: what a wake's check answered (<see cref="WorkCheckPost"/>); answers whether its turn starts.</summary>
-    public static string WorkCheck(string inputId) => $"{Work}/{Uri.EscapeDataString(inputId)}/check";
-
     /// <summary><c>POST</c>: branches a conversation; the answer is the new conversation.</summary>
     public static string Branches(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/branches";
-
-    /// <summary><c>POST</c>: moves a conversation to the harness that answers; the answer is the conversation.</summary>
-    public static string Move(string subject, string conversationId) =>
-        $"{Conversation(subject, conversationId)}/move";
-
-    /// <summary>
-    /// <c>GET</c> reads what the harness holds of one <see cref="SyncStores"/> after a cursor (<c>after</c> and
-    /// <c>limit</c> in the query); <c>POST</c> writes the entries it lacks.
-    /// </summary>
-    public static string Sync(string subject, string store) =>
-        $"/people/{Uri.EscapeDataString(subject)}/sync/{Uri.EscapeDataString(store)}";
 
     /// <summary><c>GET</c>: the people who have talked to the plugin's assistant.</summary>
     public const string ReviewPeople = "/review/people";
@@ -264,7 +219,22 @@ public static class HarnessErrors
     /// <summary>The key is missing or unknown.</summary>
     public const string Unauthorized = "unauthorized";
 
-    /// <summary>The route names a plugin other than the key's.</summary>
+    /// <summary>The request names no agent, or one this harness does not serve.</summary>
+    public const string AgentUnknown = "agent-unknown";
+
+    /// <summary>The person does not hold the agent's product at the identity provider, so the agent is not theirs to reach.</summary>
+    public const string NotEntitled = "not-entitled";
+
+    /// <summary>The person's grant has ended or was never started: the agent cannot act as them until they sign in again.</summary>
+    public const string GrantEnded = "grant-ended";
+
+    /// <summary>The agent's server cannot be reached or has served no definition yet.</summary>
+    public const string AgentUnavailable = "agent-unavailable";
+
+    /// <summary>The identity provider could not be reached or refused the harness.</summary>
+    public const string IdentityUnavailable = "identity-unavailable";
+
+    /// <summary>The request is not one the key may make.</summary>
     public const string Forbidden = "forbidden";
 
     /// <summary>The profile hash is not registered; the plugin registers its profile and tries again.</summary>
@@ -356,46 +326,6 @@ public sealed record HarnessError
     public string? Home { get; set; }
 }
 
-/// <summary>The answer to registering a profile.</summary>
-public sealed record ProfileRegistered
-{
-    /// <summary>The profile's content hash: what a plugin names it by when it opens a turn.</summary>
-    public string Hash { get; set; } = "";
-
-    /// <summary>
-    /// The routes of the harness a person may reach through a plugin's site, each marked as such by the
-    /// harness itself. Absent from a harness that does not publish them.
-    /// </summary>
-    public IReadOnlyList<PersonRoute>? PersonRoutes { get; set; }
-}
-
-/// <summary>
-/// A route of the harness that a person may reach through a plugin's site. A plugin relays it for the
-/// signed-in person alone: <see cref="Template"/> names the person by <c>{subject}</c> where the
-/// harness reads them from the path, and the plugin fills that with the subject it has verified and with
-/// nothing the caller wrote.
-/// </summary>
-public sealed record PersonRoute
-{
-    /// <summary>The HTTP method.</summary>
-    public string Method { get; set; } = "";
-
-    /// <summary>The harness's route template, such as <c>/people/{subject}/conversations/{id}/branches</c>.</summary>
-    public string Template { get; set; } = "";
-
-    /// <summary>
-    /// Whether the answer is a file (an attachment): it never changes under its address, and a browser
-    /// takes it as the type it is named and nothing else.
-    /// </summary>
-    public bool Download { get; set; }
-
-    /// <summary>
-    /// The <see cref="HarnessCapabilities"/> token a person must hold for the plugin to relay the route, or
-    /// absent when any signed-in person may reach it. The plugin answers a person without it <c>403</c>.
-    /// </summary>
-    public string? Capability { get; set; }
-}
-
 /// <summary>The person a turn is for, as the plugin has verified them.</summary>
 public sealed record TurnPerson
 {
@@ -404,16 +334,6 @@ public sealed record TurnPerson
 
     /// <summary>For display and attribution only; never authority.</summary>
     public string DisplayName { get; set; } = "";
-}
-
-/// <summary>A named block of live state the plugin sends with a turn.</summary>
-public sealed record ContextBlock
-{
-    /// <summary>What the block is, as the model reads it: <c>servers</c>, <c>now-playing</c>.</summary>
-    public string Name { get; set; } = "";
-
-    /// <summary>The block's text.</summary>
-    public string Text { get; set; } = "";
 }
 
 /// <summary>What this turn chooses for itself.</summary>
@@ -435,7 +355,7 @@ public sealed record TurnRequest
     /// </summary>
     public string MessageId { get; set; } = "";
 
-    /// <summary>The <see cref="ProfileRegistered.Hash"/> the turn runs under.</summary>
+    /// <summary>The profile the turn runs under, named by its content hash; blank runs it under the agent's current profile.</summary>
     public string ProfileHash { get; set; } = "";
 
     /// <summary>The plugin's own id for the conversation; the harness files the history under the plugin and this.</summary>
@@ -484,9 +404,6 @@ public sealed record TurnRequest
     /// </summary>
     public IReadOnlyList<string>? Attachments { get; set; }
 
-    /// <summary>Live state for this turn only; never recorded in the conversation.</summary>
-    public IReadOnlyList<ContextBlock> Context { get; set; } = [];
-
     /// <summary>The turn's switches.</summary>
     public TurnSwitches Switches { get; set; } = new();
 
@@ -498,11 +415,10 @@ public sealed record TurnRequest
     public bool Speak { get; set; }
 
     /// <summary>
-    /// What this person may do, as the plugin's authorization writes it: permission rules evaluated with the
-    /// profile's own and the person's saved approvals whenever a tool of the turn asks. A tool the rules deny
-    /// outright is not offered; <c>generate_image</c> is offered only when they allow it. Absent adds none.
+    /// Whether the person may draw pictures on this turn, which the front decides from the person's actions. The
+    /// model is offered <c>generate_image</c> only when it is set.
     /// </summary>
-    public IReadOnlyList<PermissionRule>? Rules { get; set; }
+    public bool MayDraw { get; set; }
 
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; <c>wav</c> for a browser, <c>pcm</c> for a voice channel.</summary>
     public string SpeechFormat { get; set; } = SpeechFormats.Wav;
@@ -579,7 +495,6 @@ public static class FrameTypes
     public const string StepEnded = "step.ended";
     public const string ToolStarted = "tool.started";
     public const string ToolCalled = "tool.called";
-    public const string VerifyCalled = "verify.called";
     public const string ToolProgress = "tool.progress";
     public const string ToolSuccess = "tool.success";
     public const string ToolFailed = "tool.failed";
@@ -816,44 +731,6 @@ public sealed record ToolStartedFrame : HarnessFrame
 }
 
 /// <summary>
-/// <c>verify.called</c> — the model stopped on a turn that changed something, and the plugin, whose profile
-/// <see cref="PluginProfile.Verifies"/>, is asked whether the work needs verifying first: Hermes Agent's
-/// <c>pre_verify</c> hook. The plugin answers on the call's route with <see cref="ToolResultPost.Text"/>, the note
-/// the model is sent back to the work with, or with no text to let the turn end. An answer that fails, or none
-/// within the default tool timeout, lets the turn end.
-/// </summary>
-public sealed record VerifyCalledFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.VerifyCalled;
-
-    /// <summary>Names the ask: its answer is posted to it.</summary>
-    public string CallId { get; set; } = "";
-
-    /// <summary>The turn's calls so far, in the order they ran.</summary>
-    public IReadOnlyList<VerifiedCall> Calls { get; set; } = [];
-
-    /// <summary>The reply the model stopped on.</summary>
-    public string Reply { get; set; } = "";
-
-    /// <summary>How many times the plugin has sent this turn back already, from 0.</summary>
-    public int Attempt { get; set; }
-}
-
-/// <summary>One call of the turn, as <see cref="VerifyCalledFrame"/> carries it.</summary>
-public sealed record VerifiedCall
-{
-    public string CallId { get; set; } = "";
-
-    public string Tool { get; set; } = "";
-
-    /// <summary>The arguments the call ran with.</summary>
-    public JsonElement Arguments { get; set; }
-
-    /// <summary>Whether the call failed or was refused.</summary>
-    public bool IsError { get; set; }
-}
-
-/// <summary>
 /// <c>tool.called</c> — the model called one of the plugin's tools. The plugin runs it as the person
 /// who opened the turn and answers with <see cref="ToolResultPost"/>.
 /// </summary>
@@ -1031,23 +908,6 @@ public sealed record ToolProgressPost
 {
     /// <summary>The step, for a surface to show.</summary>
     public string Text { get; set; } = "";
-}
-
-/// <summary>A tool call the turn is waiting on.</summary>
-public sealed record PendingToolCall
-{
-    public string CallId { get; set; } = "";
-    public string Tool { get; set; } = "";
-    public JsonElement Arguments { get; set; }
-
-    /// <summary>The seconds left before the harness answers the call itself, counted from the latest progress.</summary>
-    public int SecondsRemaining { get; set; }
-}
-
-/// <summary>The answer to <c>GET /turns/{turnId}/pending</c>.</summary>
-public sealed record PendingToolCalls
-{
-    public IReadOnlyList<PendingToolCall> Calls { get; set; } = [];
 }
 
 /// <summary>One message of a completion request.</summary>

@@ -9,57 +9,38 @@ namespace TheKrystalShip.Agent.Tests;
 /// </summary>
 public sealed class ReplyGuardTests
 {
-    private static readonly UnbackedActionClaim Claim = new(new ActionClaimWords
-    {
-        CompletedVerbs = "paused",
-        OfferedVerbs = "pause",
-        Correction = "\n\nCorrection: nothing was paused.",
-        RetryNotice = "\n\n(Pausing it properly now.)\n\n",
-    });
+    private static ReplyCheck Faulty(string name, int attempts = 1) =>
+        new(name, reply => reply.Contains("bad", StringComparison.Ordinal)
+            ? new ReplyFault($"nudge {name}", $"notice {name}", $"fix {name}")
+            : null, attempts);
 
     [Fact]
     public void A_fault_buys_one_second_attempt_and_then_a_correction()
     {
-        var review = ReplyGuard.Review([ReplyChecks.UnbackedAction(Claim, "pause it", () => false)]);
+        var review = ReplyGuard.Review([Faulty("a")]);
 
-        var first = review("I've paused it.");
+        var first = review("bad");
         first.WantsRetry.Should().BeTrue();
-        first.Nudge.Should().Contain("\"pause it\"");
-        first.Amendment.Should().Be(Claim.RetryNotice);
+        first.Nudge.Should().Be("nudge a");
+        first.Amendment.Should().Be("notice a");
 
-        var second = review("I've paused it.");
+        var second = review("bad");
         second.WantsRetry.Should().BeFalse();
-        second.Amendment.Should().Be(Claim.Correction);
+        second.Amendment.Should().Be("fix a");
     }
 
     [Fact]
-    public void A_claim_on_a_turn_whose_call_was_refused_is_sent_back_to_say_so_and_not_to_call_again()
+    public void A_check_may_ask_for_more_attempts_before_the_correction()
     {
-        var review = ReplyGuard.Review([ReplyChecks.UnbackedAction(Claim, "pause it", () => false, () => true)]);
+        var review = ReplyGuard.Review([Faulty("a", attempts: 2)]);
 
-        var first = review("I've paused it.");
-
-        first.WantsRetry.Should().BeTrue();
-        first.Nudge.Should().Be(UnbackedActionClaim.RefusedNudge);
-        first.Nudge.Should().Contain("Do not call it again");
-        first.Nudge.Should().NotContain("reply with the tool call");
+        review("bad").WantsRetry.Should().BeTrue();
+        review("bad").WantsRetry.Should().BeTrue();
+        review("bad").WantsRetry.Should().BeFalse();
     }
 
     [Fact]
-    public void A_sound_reply_is_accepted() =>
-        ReplyGuard.Review([ReplyChecks.UnbackedAction(Claim, "pause it", () => false)])("I can pause it.")
-            .Should().Be(ReplyReview.Accept);
-
-    [Fact]
-    public void The_action_check_never_speaks_once_the_turn_has_acted()
-    {
-        var acted = false;
-        var review = ReplyGuard.Review([ReplyChecks.UnbackedAction(Claim, "pause it", () => acted)]);
-
-        acted = true;
-
-        review("I've paused it.").Should().Be(ReplyReview.Accept);
-    }
+    public void A_sound_reply_is_accepted() => ReplyGuard.Review([Faulty("a")])("fine").Should().Be(ReplyReview.Accept);
 
     [Fact]
     public void Each_check_has_its_own_second_attempt_and_the_first_in_order_answers()

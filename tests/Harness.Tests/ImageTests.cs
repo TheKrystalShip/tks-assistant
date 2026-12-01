@@ -51,7 +51,7 @@ public sealed class ImageTests
     }
 
     private static Task<SseStream> DrawAsync(HarnessFixture fx, string hash, string conversation = "c1", string messageId = "m1") =>
-        fx.OpenTurnAsync(hash, messageId: messageId, conversation: conversation, shape: r => r.Rules = [new PermissionRule { Permission = "generate_image", Action = PermissionActions.Allow }]);
+        fx.OpenTurnAsync(hash, messageId: messageId, conversation: conversation, shape: r => r.MayDraw = true);
 
     private static Task<SseStream> FollowAsync(HarnessFixture fx) =>
         SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Subject)));
@@ -560,28 +560,4 @@ public sealed class ImageTests
     }
 
     // ---- the contract -------------------------------------------------------------------------
-
-    [Fact]
-    public async Task The_routes_that_draw_are_marked_for_the_plugin_to_withhold_and_the_rest_for_any_signed_in_person()
-    {
-        await using var fx = Fixture(new FakeImageBackend());
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        using var client = fx.Client();
-        var registered = await (await client.PutAsync(
-            HarnessRoutes.Profile("kgsm"), JsonContent.Create(Profiles.Kgsm(), AgentContractsJsonContext.Default.PluginProfile)))
-            .Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ProfileRegistered);
-        var routes = registered!.PersonRoutes!;
-
-        routes.Where(r => r.Capability == HarnessCapabilities.Images).Select(r => (r.Method, r.Template)).Should().BeEquivalentTo(
-        [
-            ("GET", "/people/{subject}/images/presets"),
-            ("POST", "/people/{subject}/images"),
-        ]);
-        routes.Should().Contain(r => r.Method == "GET" && r.Template.EndsWith("/images/{imageId}", StringComparison.Ordinal) && r.Download && r.Capability == null);
-        routes.Should().Contain(r => r.Method == "POST" && r.Template.EndsWith("/keep", StringComparison.Ordinal) && r.Capability == null);
-        routes.Should().Contain(r => r.Method == "POST" && r.Template.EndsWith("/discard", StringComparison.Ordinal));
-        routes.Should().Contain(r => r.Method == "DELETE" && r.Template == "/people/{subject}/images/{imageId}");
-        routes.Should().NotContain(r => r.Template.StartsWith("/review", StringComparison.Ordinal));
-        hash.Should().NotBeNullOrEmpty();
-    }
 }

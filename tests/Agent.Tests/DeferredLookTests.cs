@@ -75,9 +75,9 @@ public sealed class DeferredLookTests
         var withTools = TestProfile.Sample(guards: new TheKrystalShip.Agent.Contracts.ProfileGuards { FabricatedFigures = false });
         var toolless = withTools with { Tools = [] };
 
-        TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(withTools, "x", () => false).Select(c => c.Name)
+        TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(withTools).Select(c => c.Name)
             .Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName);
-        TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(toolless, "x", () => false).Select(c => c.Name)
+        TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(toolless).Select(c => c.Name)
             .Should().Equal([ReplyChecks.UnreadResultsName], "a search is a base tool, offered without the plugin's");
     }
 }

@@ -139,10 +139,31 @@ public sealed record HeldChanges
     public IReadOnlyList<HeldChange> Changes { get; set; } = [];
 }
 
-/// <summary>The body of the request that records how a change ended.</summary>
+/// <summary>The decisions a person makes on a change, as <see cref="ConfirmationOutcomePost.Decision"/> names them.</summary>
+public static class ConfirmationDecisions
+{
+    /// <summary>The person keeps the change.</summary>
+    public const string Keep = "keep";
+
+    /// <summary>The person undoes the change: the harness calls its undo on the agent's server as them.</summary>
+    public const string Undo = "undo";
+
+    /// <summary>Every decision.</summary>
+    public static IReadOnlyList<string> All { get; } = [Keep, Undo];
+}
+
+/// <summary>
+/// The body of the request that decides a change, or records how an app embedding the harness decided it.
+/// </summary>
 public sealed record ConfirmationOutcomePost
 {
-    /// <summary>One of <see cref="ConfirmationStatuses"/>.</summary>
+    /// <summary>
+    /// One of <see cref="ConfirmationDecisions"/>: the harness acts on the person's decision and answers the
+    /// resolution. Absent, <see cref="Status"/> records an outcome the caller already brought about.
+    /// </summary>
+    public string? Decision { get; set; }
+
+    /// <summary>One of <see cref="ConfirmationStatuses"/>; read only when <see cref="Decision"/> is absent.</summary>
     public string Status { get; set; } = "";
 
     /// <summary>What running the action came to; absent when it never ran.</summary>

@@ -39,15 +39,13 @@ public class StopGateTests
         return TestContext.RoomyAgent(TestScheduler.Over(client), _dispatcher, _store, Options.Create(new LlmAgentOptions()));
     }
 
-    private static AgentTurn Turn(
-        Func<TurnVerification, CancellationToken, Task<string?>>? verify = null, int? steps = null, string prompt = "do the thing") => new()
+    private static AgentTurn Turn(int? steps = null, string prompt = "do the thing") => new()
     {
         Plugin = "tests",
         ConversationId = Conversation,
         UserPrompt = prompt,
         SystemPrompt = "system",
         Tools = [Start, Status, TodoWriteTool.Definition],
-        Verify = verify,
         Steps = steps,
     };
 
@@ -189,72 +187,6 @@ public class StopGateTests
 
         client.Sent.Should().HaveCount(2);
         events.Last().Text.Should().Be("Done.");
-    }
-
-    // ── the verification gate ───────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task TheVerificationHook_IsAskedWithTheTurnsCalls_AndItsNoteSendsTheTurnBack()
-    {
-        var asked = new List<TurnVerification>();
-        Task<string?> Verify(TurnVerification v, CancellationToken _)
-        {
-            asked.Add(v);
-            return Task.FromResult<string?>(v.Calls.Any(c => c.Name.Name == "server_status") ? null : "Read ketchup's status before saying it is up.");
-        }
-
-        var client = new ScriptedClient(
-            CallRound("start_server", """{"server":"ketchup"}"""),
-            TextRound("Ketchup is up."),
-            CallRound("server_status", """{"server":"ketchup"}"""),
-            TextRound("Ketchup is up and reports healthy."));
-
-        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn(Verify)));
-
-        asked.Should().HaveCount(2);
-        asked[0].Reply.Should().Be("Ketchup is up.");
-        asked[0].Attempt.Should().Be(0);
-        asked[0].Calls.Select(c => c.Name.Name).Should().Equal("start_server");
-        asked[1].Attempt.Should().Be(1);
-        LastUser(client.Sent[2]).Should().Be("Read ketchup's status before saying it is up.");
-        events.Last().Text.Should().Be("Ketchup is up.\n\nKetchup is up and reports healthy.");
-    }
-
-    [Fact]
-    public async Task ATurnThatChangedNothing_DoesNotAskTheHook()
-    {
-        var asked = 0;
-        var client = new ScriptedClient(CallRound("server_status", """{"server":"ketchup"}"""), TextRound("It is up."));
-
-        await DrainAsync(CreateAgent(client).RunStreamAsync(Turn((_, _) => { asked++; return Task.FromResult<string?>("verify"); })));
-
-        asked.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task AHookThatFails_LetsTheTurnEnd()
-    {
-        var client = new ScriptedClient(CallRound("start_server", """{"server":"ketchup"}"""), TextRound("Started."));
-
-        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn((_, _) => throw new InvalidOperationException("the plugin went away"))));
-
-        client.Sent.Should().HaveCount(2);
-        events.Last().Text.Should().Be("Started.");
-    }
-
-    [Fact]
-    public async Task TheHook_SendsTheTurnBackThreeTimesAtMost()
-    {
-        var client = new ScriptedClient(
-            CallRound("start_server", """{"server":"ketchup"}"""),
-            TextRound("one"), TextRound("two"), TextRound("three"), TextRound("four"));
-
-        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn((_, _) => Task.FromResult<string?>("Verify it."))));
-
-        client.Sent.Should().HaveCount(5);
-        events.Last().Text.Should().Be("one\n\ntwo\n\nthree\n\nfour");
     }
 
     // ── the fallback ────────────────────────────────────────────────────────────────────────────

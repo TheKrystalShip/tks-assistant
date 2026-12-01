@@ -34,30 +34,30 @@ internal static class MemoryEndpoints
         const string Tag = "memory";
 
         routes.MapGet("/people/{subject}/memories", ListAsync)
-            .WithName("listMemories").PersonReachable().WithTags(Tag)
+            .WithName("listMemories").WithTags(Tag)
             .Produces<MemoryList>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapGet(HarnessRoutes.MemoryLimits, GetLimits)
-            .WithName("memoryLimits").PersonReachable().WithTags(Tag)
+            .WithName("memoryLimits").WithTags(Tag)
             .Produces<MemoryLimits>();
 
         routes.MapPut("/people/{subject}/memories/{key}", PutAsync)
-            .WithName("writeMemory").PersonReachable().WithTags(Tag)
+            .WithName("writeMemory").WithTags(Tag)
             .Accepts<MemoryWrite>("application/json")
             .Produces<MemoryEntry>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status409Conflict);
 
         routes.MapDelete("/people/{subject}/memories/{key}", DeleteAsync)
-            .WithName("forgetMemory").PersonReachable().WithTags(Tag)
+            .WithName("forgetMemory").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
     }
 
     private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
     {
-        var listed = await harness.ListMemoriesAsync(subject, http.RequestAborted);
+        var listed = await harness.ListMemoriesAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted);
         return listed.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(listed.Value!, AgentContractsJsonContext.Default.MemoryList);
@@ -81,14 +81,14 @@ internal static class MemoryEndpoints
         if (request is null)
             return Bad("The body is not a memory.");
 
-        var written = await harness.WriteMemoryAsync(PluginAuthentication.PluginOf(http), subject, key, request, http.RequestAborted);
+        var written = await harness.WriteMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, request, http.RequestAborted);
         return written.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(written.Value!, AgentContractsJsonContext.Default.MemoryEntry);
     }
 
     private static async Task<IResult> DeleteAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.ForgetMemoryAsync(subject, key, http.RequestAborted));
+        HarnessEndpoints.NoContentOr(await harness.ForgetMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted));
 
     internal static MemoryEntry EntryOf(MemoryRecord memory) => LocalHarness.MemoryEntryOf(memory);
 

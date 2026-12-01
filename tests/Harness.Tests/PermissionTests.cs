@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Llm.Models;
@@ -32,8 +34,7 @@ public class PermissionTests
     private static async Task<(HttpStatusCode Status, PermissionDecision? Decision)> AskAsync(
         HarnessFixture fx, string turnId, string callId, PermissionAskPost ask)
     {
-        using var client = fx.Client();
-        var response = await client.PostAsync(HarnessRoutes.PermissionAsk(turnId, callId), JsonContent.Create(ask, Json.PermissionAskPost));
+        var response = await fx.AskAsync(turnId, callId, ask);
         return (response.StatusCode, response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync(Json.PermissionDecision) : null);
     }
 
@@ -159,27 +160,6 @@ public class PermissionTests
         decision!.Effect.Should().Be(PermissionActions.Allow);
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
         (await stream.ReadToEndAsync()).Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
-    }
-
-    [Fact]
-    public async Task A_deny_in_the_plugins_rules_for_the_person_wins_over_the_profiles_allow_and_the_model_reads_the_rule()
-    {
-        await using var fx = new HarnessFixture();
-        var hash = await fx.RegisterAsync(Profile(Rule("server_action", "*", PermissionActions.Allow)));
-        fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("You may not."));
-        await using var stream = await fx.OpenTurnAsync(
-            hash, shape: r => r.Rules = [Rule("server_action", "valheim", PermissionActions.Deny)]);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-
-        var (_, decision) = await AskAsync(fx, turnId, called.Str("callId")!, Stop());
-        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "denied", IsError = true });
-
-        decision!.Effect.Should().Be(PermissionActions.Deny);
-        (await stream.ReadToEndAsync()).Last().Str("text").Should().Be("You may not.");
-        fx.Scheduler.Requests.Last().Messages.Should().Contain(m =>
-            m.Role == LlmRole.Tool && m.Content.Contains("The user has specified a rule which prevents you from using this specific tool call.")
-            && m.Content.Contains("deny server_action on valheim"));
     }
 
     [Fact]
@@ -427,76 +407,11 @@ public class PermissionTests
     public async Task A_profile_with_a_rule_that_has_no_known_action_is_refused()
     {
         await using var fx = new HarnessFixture();
-        using var client = fx.Client();
 
-        var response = await client.PutAsync(
-            HarnessRoutes.Profile("kgsm"),
-            JsonContent.Create(Profile(Rule("server_action", "*", "maybe")), Json.PluginProfile));
+        var registered = await fx.Services.GetRequiredService<LocalHarness>().RegisterProfileAsync(
+            "kgsm", Profile(Rule("server_action", "*", "maybe")), CancellationToken.None);
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("permissions[0].action");
-    }
-}
-
-/// <summary>The rules of 0110 themselves, after OpenCode's <c>evaluate</c>.</summary>
-public class PermissionRuleTests
-{
-    private static PermissionRule Rule(string permission, string pattern, string action) =>
-        new() { Permission = permission, Pattern = pattern, Action = action };
-
-    [Fact]
-    public void No_matching_rule_asks()
-    {
-        PermissionRules.Evaluate("server_action", ["valheim"], [Rule("other", "*", "allow")]).Effect.Should().Be("ask");
-    }
-
-    [Fact]
-    public void The_last_matching_rule_of_all_the_sets_decides()
-    {
-        PermissionRules.Evaluate("server_action", ["valheim"],
-            [Rule("server_action", "*", "allow")], [Rule("server_action", "val*", "ask")]).Effect.Should().Be("ask");
-        PermissionRules.Evaluate("server_action", ["valheim"],
-            [Rule("server_action", "val*", "ask")], [Rule("*", "*", "allow")]).Effect.Should().Be("allow");
-    }
-
-    [Fact]
-    public void A_deny_in_any_set_is_evaluated_first()
-    {
-        var verdict = PermissionRules.Evaluate("server_action", ["valheim"],
-            [Rule("server_action", "valheim", "deny")], [Rule("server_action", "*", "allow")]);
-
-        verdict.Effect.Should().Be("deny");
-        verdict.Denying.Should().ContainSingle(r => r.Pattern == "valheim");
-    }
-
-    [Fact]
-    public void One_pattern_denied_denies_the_request_and_every_pattern_must_be_allowed_to_allow_it()
-    {
-        PermissionRules.Evaluate("server_action", ["valheim", "terraria"],
-            [Rule("server_action", "*", "allow"), Rule("server_action", "terraria", "deny")]).Effect.Should().Be("deny");
-        PermissionRules.Evaluate("server_action", ["valheim", "terraria"],
-            [Rule("server_action", "valheim", "allow")]).Effect.Should().Be("ask");
-    }
-
-    [Theory]
-    [InlineData("*", "anything", true)]
-    [InlineData("val*", "valheim", true)]
-    [InlineData("val*", "terraria", false)]
-    [InlineData("v?lheim", "valheim", true)]
-    [InlineData("*heim", "valheim", true)]
-    [InlineData("valheim", "Valheim", false)]
-    [InlineData("a*b*c", "aXXbYYc", true)]
-    [InlineData("a*b*c", "aXXbYY", false)]
-    public void A_wildcard_is_OpenCodes(string wildcard, string value, bool matches)
-    {
-        PermissionRules.Matches(wildcard, value).Should().Be(matches);
-    }
-
-    [Fact]
-    public void The_denial_names_the_rules_that_matched()
-    {
-        PermissionRules.Denied([Rule("server_action", "valheim", "deny")]).Should().Be(
-            "The user has specified a rule which prevents you from using this specific tool call. "
-            + "Here are some of the relevant rules: deny server_action on valheim.");
+        registered.Refusal!.Error.Should().Be(HarnessErrors.ProfileInvalid);
+        registered.Refusal.Problems.Should().Contain(p => p.Contains("permissions[0].action"));
     }
 }

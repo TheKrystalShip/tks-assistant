@@ -26,17 +26,17 @@ internal static class AttachmentEndpoints
         const string Tag = "attachments";
 
         routes.MapGet("/attachments/limits", LimitsAsync)
-            .WithName("attachmentLimits").PersonReachable().WithTags(Tag)
+            .WithName("attachmentLimits").WithTags(Tag)
             .Produces<AttachmentLimits>();
 
         routes.MapPost("/people/{subject}/attachments", UploadAsync)
-            .WithName("uploadAttachment").PersonReachable().WithTags(Tag)
+            .WithName("uploadAttachment").WithTags(Tag)
             .Produces<AttachmentInfo>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status413PayloadTooLarge);
 
         routes.MapGet("/people/{subject}/conversations/{id}/attachments/{attachmentId}", ReadAsync)
-            .WithName("readAttachment").PersonReachable(download: true).WithTags(Tag)
+            .WithName("readAttachment").WithTags(Tag)
             .Produces(StatusCodes.Status200OK)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
@@ -89,7 +89,7 @@ internal static class AttachmentEndpoints
         LocalHarness harness,
         AttachmentOptions limits)
     {
-        var plugin = PluginAuthentication.PluginOf(http);
+        var plugin = FrontAuthentication.AgentOf(http);
 
         // The harness reads a request body of a few megabytes at most; an upload alone reads as much as
         // the largest file it takes.
@@ -141,7 +141,7 @@ internal static class AttachmentEndpoints
         string subject, string id, string attachmentId, HttpContext http,
         [FromServices] IAttachmentStore store, [FromServices] IConversationStore conversations)
     {
-        var plugin = PluginAuthentication.PluginOf(http);
+        var plugin = FrontAuthentication.AgentOf(http);
         var key = ConversationKeys.Of(subject, id);
         var stored = await store.GetAsync(plugin, attachmentId, http.RequestAborted);
         if (stored is null

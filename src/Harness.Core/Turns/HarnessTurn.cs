@@ -79,13 +79,10 @@ internal interface IFrameLog
     long LastSeq { get; }
 }
 
-/// <summary>A call the model made to one of the plugin's tools, waiting for the plugin's answer.</summary>
-internal sealed class ToolCall(string id, string tool, JsonElement arguments, TimeSpan timeout, bool verifies = false)
+/// <summary>A call the model made to one of the agent's tools, waiting for its answer.</summary>
+internal sealed class ToolCall(string id, string tool, JsonElement arguments, TimeSpan timeout)
 {
     public string Id { get; } = id;
-
-    /// <summary>Whether the call is a <c>verify.called</c> ask rather than a call of one of the plugin's tools.</summary>
-    public bool Verifies { get; } = verifies;
     public string Tool { get; } = tool;
     public JsonElement Arguments { get; } = arguments;
 
@@ -119,6 +116,9 @@ internal sealed class ToolCall(string id, string tool, JsonElement arguments, Ti
 internal sealed class PendingAsk(PermissionRequest request)
 {
     public PermissionRequest Request { get; } = request;
+
+    /// <summary>Completes with the reply once the ask is answered or its turn ends, which settles it as a rejection.</summary>
+    public TaskCompletionSource<SettledAsk> Settled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>One of <see cref="PermissionReplies"/>; null while it waits.</summary>
     public string? Reply { get; set; }
@@ -415,7 +415,11 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             foreach (var call in waiting)
                 call.State = CallState.Cancelled;
             foreach (var ask in _asks.Values.Where(a => a.Reply is null))
+            {
                 ask.Reply = PermissionReplies.Reject;
+                ask.Settled.TrySetResult(new SettledAsk(ask.Request, PermissionReplies.Reject, null));
+            }
+
             Wake();
         }
 
@@ -428,58 +432,29 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // ---- tool calls ---------------------------------------------------------------------------
 
     /// <summary>
-    /// Registers a call to a plugin's tool and sends it to the plugin as a <c>tool.called</c> frame. A call
-    /// that delivers <paramref name="resume"/> carries the person's answers and what the tool kept when it asked.
+    /// Registers a call to a tool of the agent. A call an in-process host runs is announced as a <c>tool.called</c>
+    /// frame, which carries the person's answers and what the tool kept when it asked when the call delivers
+    /// <paramref name="resume"/>; a call the harness runs itself over MCP is not announced
+    /// (<paramref name="announce"/> false).
     /// </summary>
-    public ToolCall OpenCall(string callId, string tool, JsonElement arguments, TimeSpan timeout, ToolResume? resume = null)
+    public ToolCall OpenCall(
+        string callId, string tool, JsonElement arguments, TimeSpan timeout, ToolResume? resume = null, bool announce = true)
     {
         var call = new ToolCall(callId, tool, arguments, timeout);
         lock (_gate)
             _calls[callId] = call;
 
-        Publish(new ToolCalledFrame
-        {
-            CallId = callId,
-            Tool = tool,
-            Arguments = arguments,
-            Answers = resume?.Answers,
-            Resume = resume?.Payload,
-        });
+        if (announce)
+            Publish(new ToolCalledFrame
+            {
+                CallId = callId,
+                Tool = tool,
+                Arguments = arguments,
+                Answers = resume?.Answers,
+                Resume = resume?.Payload,
+            });
         return call;
     }
-
-    /// <summary>
-    /// Registers an ask of the plugin's verification hook and sends it as a <c>verify.called</c> frame. Its
-    /// answer comes on the route a tool's does.
-    /// </summary>
-    public ToolCall OpenVerify(TurnVerification asked, TimeSpan timeout)
-    {
-        var callId = "verify_" + Guid.NewGuid().ToString("N");
-        var call = new ToolCall(callId, ReservedVerify, default, timeout, verifies: true);
-        lock (_gate)
-            _calls[callId] = call;
-
-        Publish(new VerifyCalledFrame
-        {
-            CallId = callId,
-            Calls =
-            [
-                .. asked.Calls.Select(c => new VerifiedCall
-                {
-                    CallId = c.CallId ?? "",
-                    Tool = c.Name.Name,
-                    Arguments = c.Arguments,
-                    IsError = c.IsError,
-                }),
-            ],
-            Reply = asked.Reply,
-            Attempt = asked.Attempt,
-        });
-        return call;
-    }
-
-    /// <summary>The name a verification ask goes by where a tool's name would stand.</summary>
-    internal const string ReservedVerify = "pre_verify";
 
     /// <summary>The tool the call named, or null when the turn has no such call.</summary>
     public string? ToolOf(string callId)
@@ -504,13 +479,6 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             call.State = CallState.Answered;
         }
 
-        // A verification answer is a note for the model and nothing more.
-        if (call.Verifies)
-        {
-            call.Result.TrySetResult(new ToolOutput(post.Text ?? "", IsError: post.IsError));
-            return CallOutcome.Accepted;
-        }
-
         if (call.Refusal is { } refusal)
         {
             call.Result.TrySetResult(new ToolOutput(
@@ -533,7 +501,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // ---- asks ---------------------------------------------------------------------------------
 
     /// <summary>
-    /// Evaluates a running call's ask against the profile's rules, the turn's rules from the plugin, the person's
+    /// Evaluates a running call's ask against the profile's rules, the person's
     /// <paramref name="approvals"/>, on a turn nobody started the unattended set, and last the conversation's own
     /// rules (<paramref name="here"/>), which only allow. A call they allow only because of the conversation's rules
     /// is recorded as allowed here. An ask they leave to the person is sent as <c>permission.asked</c> and returned;
@@ -559,7 +527,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         string effect;
         lock (_gate)
         {
-            if (!_calls.TryGetValue(callId, out var call) || call.Verifies)
+            if (!_calls.TryGetValue(callId, out var call))
                 return (CallOutcome.Unknown, null, null);
             if (call.State != CallState.Pending || call.Asking)
                 return (CallOutcome.Closed, null, null);
@@ -597,17 +565,11 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         return (CallOutcome.Accepted, decision, request);
     }
 
-    /// <summary>
-    /// Whether a call of the turn was refused by a rule or by the person: what the reply review reads, so a claim
-    /// of having done it is answered with what happened instead of a nudge to make the call.
-    /// </summary>
-    public bool Refused
+    /// <summary>The reply to the ask <paramref name="requestId"/>, once it is answered; a turn that ends first rejects it.</summary>
+    public Task<SettledAsk>? ReplyTo(string requestId)
     {
-        get
-        {
-            lock (_gate)
-                return _calls.Values.Any(c => c.Refusal is not null);
-        }
+        lock (_gate)
+            return _asks.TryGetValue(requestId, out var ask) ? ask.Settled.Task : null;
     }
 
     /// <summary>Whether the turn put the ask <paramref name="requestId"/>, answered or not.</summary>
@@ -684,14 +646,14 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         return settled;
     }
 
-    // The sets an ask of this turn is evaluated against, in order: the profile's defaults, the plugin's rules for the
-    // person, their saved approvals, the unattended set on a turn nobody started, and the conversation's own rules.
+    // The sets an ask of this turn is evaluated against, in order: the profile's defaults, the person's saved
+    // approvals, the unattended set on a turn nobody started, and the conversation's own rules.
     private PermissionVerdict Evaluate(
         string permission, IReadOnlyList<string> patterns, IReadOnlyList<PermissionRule> approvals,
         IReadOnlyList<PermissionRule>? here = null) =>
         PermissionRules.Evaluate(
             permission, patterns,
-            Profile.Profile.Permissions, Request.Rules, approvals, Attended ? null : Profile.Profile.Unattended, here);
+            Profile.Profile.Permissions, approvals, Attended ? null : Profile.Profile.Unattended, here);
 
     private static Llm.Models.ToolPermission Recorded(PermissionRequest request, string reply, string? message) =>
         new(request.RequestId, request.Permission, request.Patterns, request.Title, request.Summary,
@@ -705,6 +667,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     {
         ask.Reply = reply;
         ask.Message = message;
+        ask.Settled.TrySetResult(new SettledAsk(ask.Request, reply, message));
         if (!_calls.TryGetValue(ask.Request.CallId, out var call))
             return;
 
@@ -786,29 +749,6 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         {
             if (call.State == CallState.Pending)
                 call.State = CallState.Cancelled;
-        }
-    }
-
-    /// <summary>The calls waiting on the plugin, oldest first.</summary>
-    public PendingToolCalls Pending()
-    {
-        lock (_gate)
-        {
-            return new PendingToolCalls
-            {
-                Calls =
-                [
-                    .. _calls.Values
-                        .Where(c => c.State == CallState.Pending && !c.Verifies)
-                        .Select(c => new PendingToolCall
-                        {
-                            CallId = c.Id,
-                            Tool = c.Tool,
-                            Arguments = c.Arguments,
-                            SecondsRemaining = (int)Math.Max(0, Math.Ceiling((c.Timeout.TotalMilliseconds - c.IdleMs) / 1000)),
-                        }),
-                ],
-            };
         }
     }
 }

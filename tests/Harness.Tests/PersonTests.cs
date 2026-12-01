@@ -81,13 +81,11 @@ public class PersonTests
                 new PersonField { Key = "Bad Key", Label = "" },
             ],
         };
-        using var client = fx.Client();
 
-        var response = await client.PutAsync(
-            HarnessRoutes.Profile("kgsm"), JsonContent.Create(profile, AgentContractsJsonContext.Default.PluginProfile));
+        var refused = (await fx.Services.GetRequiredService<LocalHarness>().RegisterProfileAsync("kgsm", profile, CancellationToken.None)).Refusal!;
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var problems = (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Problems!;
+        refused.Error.Should().Be(HarnessErrors.ProfileInvalid);
+        var problems = refused.Problems!;
         problems.Should().Contain(p => p.Contains("'hobbies'"))
             .And.Contain(p => p.Contains("personFields[0]") && p.Contains("base field"))
             .And.Contain(p => p.Contains("personFields[1]") && p.Contains("2 to"))

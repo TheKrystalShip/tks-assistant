@@ -58,9 +58,8 @@ namespace TheKrystalShip.Llm.Agent;
 /// calls with the results the model read, and the final reply of prior turns, after the latest
 /// checkpoint summary (<see cref="Conversation.ModelContextProjection"/>).
 ///
-/// When the model stops calling tools, Hermes's stop gates run before the turn may end: a todo list with
-/// items unfinished (<see cref="TodoWriteTool"/>), then the plugin's verification hook
-/// (<see cref="AgentTurn.Verify"/>), each a bounded number of times, then the reply review. A gate that
+/// When the model stops calling tools, a stop gate runs before the turn may end: a todo list with
+/// items unfinished (<see cref="TodoWriteTool"/>), a bounded number of times, then the reply review. A gate that
 /// fires sends its note as a user message and the turn goes on; the reply it stopped on stays the start of
 /// the turn's reply, a paragraph before what the model writes next, and is the whole reply should the turn
 /// reach its step limit.
@@ -158,7 +157,6 @@ public class LlmAgent : ILlmAgent
         // did. They stay the start of the reply, as Hermes keeps each as a message the person sees, and what
         // the model writes after a gate follows them.
         var todoNudges = 0;
-        var verifyNudges = 0;
         var gated = new StringBuilder();
         // Where the step budget was last reset: a delivery of steered messages resets it once, as OpenCode's does.
         var budgetStart = 0;
@@ -501,17 +499,6 @@ public class LlmAgent : ILlmAgent
                         _logger.LogInformation(
                             "Conversation {Conversation} stopped with {Count} todo item(s) unfinished; sending it back ({Attempt} of {Max})",
                             turn.ConversationId, unfinished.Count, todoNudges, _options.TodoStopNudges);
-                    }
-                    else if (turn.Verify is { } verify && verifyNudges < _options.VerifyStopNudges
-                             && trajectory.Any(c => !c.IsError && ToolTraits.Of(tools.FirstOrDefault(t => t.Name == c.Name.Name)).Mutating)
-                             && await VerifiedAsync(verify, new TurnVerification([.. trajectory], text, verifyNudges), turn, cancellationToken) is { } verifyNote)
-                    {
-                        verifyNudges++;
-                        note = verifyNote;
-                        sentBack = new TurnGate(TurnGates.Verify, [], trajectory.Count, DateTimeOffset.UtcNow);
-                        _logger.LogInformation(
-                            "The plugin's verification sent conversation {Conversation} back ({Attempt} of {Max})",
-                            turn.ConversationId, verifyNudges, _options.VerifyStopNudges);
                     }
 
                     if (note is not null)
@@ -1016,30 +1003,6 @@ public class LlmAgent : ILlmAgent
         return working.Any(m => m.Role == LlmRole.User && m.Content.Contains(TodoWriteTool.SnapshotHeader, StringComparison.Ordinal))
             ? null
             : snapshot;
-    }
-
-    /// <summary>
-    /// The note the plugin's verification hook answers with; null when it has none, or fails, which lets the
-    /// turn end as Hermes's does.
-    /// </summary>
-    private async Task<string?> VerifiedAsync(
-        Func<TurnVerification, CancellationToken, Task<string?>> verify, TurnVerification asked, AgentTurn turn,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var note = await verify(asked, cancellationToken);
-            return string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "The verification hook of conversation {Conversation} failed; the turn ends", turn.ConversationId);
-            return null;
-        }
     }
 
     /// <summary>

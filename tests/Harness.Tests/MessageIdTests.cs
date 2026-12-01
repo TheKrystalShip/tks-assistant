@@ -6,6 +6,8 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
+using TheKrystalShip.Harness.Conversations;
+
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
@@ -60,7 +62,7 @@ public class MessageIdTests
         await using var fx = new HarnessFixture();
         await fx.Services.GetRequiredService<IConversationStore>().AppendTurnAsync(Plugin, new ConversationTurnRecord
         {
-            ConversationId = SyncTests.KeyOf(Una, "c1"),
+            ConversationId = ConversationKeys.Of(Una, "c1"),
             StartedAt = DateTimeOffset.UnixEpoch,
             CompletedAt = DateTimeOffset.UnixEpoch,
             UserPrompt = "made from a form",

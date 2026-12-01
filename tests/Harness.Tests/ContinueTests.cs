@@ -64,76 +64,11 @@ public class ContinueTests
         }
     }
 
-    private static async Task MoveAsync(HarnessFixture fx, string person)
-    {
-        using var client = fx.Client();
-        (await client.PostAsync(HarnessRoutes.Move(person, "c1"), new StringContent("{}"))).StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
     private static async Task<IReadOnlyList<string?>> OutcomesAsync(HarnessFixture fx, string person)
     {
         using var client = fx.Client();
         var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation(person, "c1"), Json.ConversationHistory);
         return history!.Entries.Where(e => e.Kind == "turn").Select(e => e.Turn!.Outcome).ToList();
-    }
-
-    private static async Task<string> ReplayAsync(HarnessFixture fx, string person) =>
-        System.Text.Json.JsonSerializer.Serialize(await fx.Services.GetRequiredService<IConversationStore>()
-            .GetModelContextAsync(Plugin, SyncTests.KeyOf(person, "c1")));
-
-    [Fact]
-    public async Task A_continuation_on_another_harness_reads_the_unfinished_turn_and_writes_nothing_into_it()
-    {
-        await using var server = new HarnessFixture();
-        await using var phone = new HarnessFixture(OnAPhone);
-        var serverHash = await server.RegisterAsync(Profiles.Kgsm());
-        var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
-        await CutAsync(server, serverHash, ServerPerson);
-        await SyncTests.SyncAsync(server, ServerPerson, phone, PhonePerson);
-        await MoveAsync(phone, PhonePerson);
-
-        phone.Scheduler.Enqueue(Steps.Say("I do not know whether it ran."));
-        await using var stream = await phone.OpenTurnAsync(
-            phoneHash, "p1", "", "c1", shape: r =>
-            {
-                r.Continue = true;
-                r.Person = Person(PhonePerson);
-            });
-        var frames = await stream.ReadToEndAsync();
-
-        stream.Status.Should().Be(HttpStatusCode.OK);
-        frames.Select(f => f.Type).Should().NotContain(FrameTypes.ToolCalled);
-        frames.Last().Type.Should().Be(FrameTypes.TurnFinal);
-        var sent = phone.Scheduler.Requests.Last().Messages;
-        sent.Where(m => m.Role == LlmRole.User).Should().Contain(m => m.Content.Contains("how is terraria", StringComparison.Ordinal));
-        sent.Single(m => m.Role == LlmRole.Tool).Content.Should().Contain("cut off before this call answered");
-
-        // The server takes the continuation back, and its own turn is as it was: still unfinished, nothing ended.
-        await SyncTests.SyncAsync(phone, PhonePerson, server, ServerPerson);
-        (await OutcomesAsync(server, ServerPerson)).Should().Equal("unfinished", "ok");
-        (await OutcomesAsync(phone, PhonePerson)).Should().Equal("unfinished", "ok");
-        (await ReplayAsync(phone, PhonePerson)).Should().Be(await ReplayAsync(server, ServerPerson));
-    }
-
-    [Fact]
-    public async Task A_prompt_on_a_conversation_whose_last_turn_another_harness_left_unfinished_writes_nothing_into_it()
-    {
-        await using var server = new HarnessFixture();
-        await using var phone = new HarnessFixture(OnAPhone);
-        var serverHash = await server.RegisterAsync(Profiles.Kgsm());
-        var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
-        await CutAsync(server, serverHash, ServerPerson);
-        await SyncTests.SyncAsync(server, ServerPerson, phone, PhonePerson);
-        await MoveAsync(phone, PhonePerson);
-
-        phone.Scheduler.Enqueue(Steps.Say("And now?"));
-        await using (var stream = await phone.OpenTurnAsync(phoneHash, "p1", "and now?", "c1", shape: r => r.Person = Person(PhonePerson)))
-            await stream.ReadToEndAsync();
-
-        (await OutcomesAsync(phone, PhonePerson)).Should().Equal("unfinished", "ok");
-        var sent = phone.Scheduler.Requests.Last().Messages;
-        sent.Where(m => m.Role == LlmRole.User).Should().Contain(m => m.Content.Contains("how is terraria", StringComparison.Ordinal));
-        sent.Single(m => m.Role == LlmRole.Tool).Content.Should().Contain("cut off before this call answered");
     }
 
     [Fact]
@@ -162,43 +97,6 @@ public class ContinueTests
         stream.Status.Should().Be(HttpStatusCode.BadRequest);
         (await stream.Response.Content.ReadFromJsonAsync(Json.HarnessError))!.Problems
             .Should().ContainSingle().Which.Should().Contain("continues a turn");
-    }
-
-    [Fact]
-    public async Task A_continuation_does_not_run_a_call_that_has_a_result_and_shows_a_cut_call_as_cut()
-    {
-        await using var server = new HarnessFixture();
-        await using var phone = new HarnessFixture(OnAPhone);
-        var serverHash = await server.RegisterAsync(Profiles.Kgsm());
-        var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
-
-        server.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
-        await using (var stream = await server.OpenTurnAsync(serverHash, "m1", "how is terraria", "c1", shape: r => r.Person = Person(ServerPerson)))
-        {
-            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-            server.Scheduler.Enqueue(Steps.Call(("get_status", Second)));
-            (await server.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "running" }))
-                .StatusCode.Should().Be(HttpStatusCode.NoContent);
-            await stream.UntilAsync(FrameTypes.ToolCalled);
-            server.Abandon(before.First().Str("turnId")!);
-        }
-        await WhenNothingRunsAsync(server, ServerPerson);
-        await SyncTests.SyncAsync(server, ServerPerson, phone, PhonePerson);
-        await MoveAsync(phone, PhonePerson);
-
-        phone.Scheduler.Enqueue(Steps.Say("Only the first ran."));
-        await using var continued = await phone.OpenTurnAsync(
-            phoneHash, "p1", "", "c1", shape: r =>
-            {
-                r.Continue = true;
-                r.Person = Person(PhonePerson);
-            });
-        var frames = await continued.ReadToEndAsync();
-
-        frames.Select(f => f.Type).Should().NotContain(FrameTypes.ToolCalled);
-        frames.Last().Type.Should().Be(FrameTypes.TurnFinal);
-        phone.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content)
-            .Should().Equal("running", CutNote);
     }
 
     [Fact]
@@ -253,31 +151,5 @@ public class ContinueTests
         frames.Last().Str("text").Should().Be("It did not answer.");
         fx.Scheduler.Requests.Should().HaveCount(2);
         (await OutcomesAsync(fx, ServerPerson)).Should().Equal("ok");
-    }
-
-    [Fact]
-    public async Task A_continuation_carries_the_message_id_of_its_own_request_beside_the_turn_it_picks_up()
-    {
-        await using var server = new HarnessFixture();
-        await using var phone = new HarnessFixture(OnAPhone);
-        var serverHash = await server.RegisterAsync(Profiles.Kgsm());
-        var phoneHash = await phone.RegisterAsync(Profiles.Kgsm());
-        await CutAsync(server, serverHash, ServerPerson);
-        await SyncTests.SyncAsync(server, ServerPerson, phone, PhonePerson);
-        await MoveAsync(phone, PhonePerson);
-
-        phone.Scheduler.Enqueue(Steps.Say("I do not know whether it ran."));
-        await using (var stream = await phone.OpenTurnAsync(
-            phoneHash, "p1", "", "c1", shape: r =>
-            {
-                r.Continue = true;
-                r.Person = Person(PhonePerson);
-            }))
-            await stream.ReadToEndAsync();
-
-        using var client = phone.Client();
-        var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation(PhonePerson, "c1"), Json.ConversationHistory);
-        history!.Entries.Select(e => e.Turn!.MessageId).Should().Equal("m1", "p1");
-        history.Entries[1].Turn!.Continues.Should().NotBeNull();
     }
 }

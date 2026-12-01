@@ -31,17 +31,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
-
-    <!-- The generator is built beside the package and carried in it as an analyzer; this project does not
-         use it. -->
-    <ProjectReference Include="..\Agent.Plugin.Generator\TheKrystalShip.Agent.Plugin.Generator.csproj"
-                      ReferenceOutputAssembly="false" PrivateAssets="all" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="..\Agent.Plugin.Generator\bin\$(Configuration)\netstandard2.0\TheKrystalShip.Agent.Plugin.Generator.dll"
-          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="build\TheKrystalShip.Agent.Plugin.targets" Pack="true" PackagePath="build" />
   </ItemGroup>
 
   <ItemGroup>
@@ -50,10 +39,6 @@
     <!-- Microsoft.Data.Sqlite asks for the 2.1 native bundle at a floor that carries GHSA-2m69-gcr7-jv3q;
          naming the patched 2.1 release here lifts every plugin that takes this package onto it. -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="TheKrystalShip.Agent.Plugin.Tests" />
   </ItemGroup>
 
 </Project>

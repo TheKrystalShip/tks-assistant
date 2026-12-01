@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
@@ -47,8 +48,9 @@ public sealed class ScheduleBook
 
     internal ScheduleBook(
         IConversationStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
-        IOptions<HarnessOptions> options, ILogger<ScheduleBook> logger)
+        IOptions<HarnessOptions> options, ILogger<ScheduleBook> logger, IAgentGrants? grants = null)
     {
+        _grants = grants;
         _store = store;
         _events = events;
         _turns = turns;
@@ -60,6 +62,8 @@ public sealed class ScheduleBook
     }
 
     /// <summary>Raised when a schedule is made or removed, so the clock looks again at what is due.</summary>
+    private readonly IAgentGrants? _grants;
+
     internal event Action? Changed;
 
     private string Home => string.IsNullOrWhiteSpace(_options.Home) ? HarnessOptions.DefaultHome : _options.Home;
@@ -99,7 +103,7 @@ public sealed class ScheduleBook
 
     private async Task<ToolOutput> CreateAsync(LlmToolCall call, ScheduleScope scope, CancellationToken cancellationToken)
     {
-        // A profile a client registered runs only while the client is there: nothing could run a wake's tools.
+        // A profile whose tools run on the person's device runs only while the device is there: nothing could run a wake's tools.
         if (scope.Profile.ToolTimeout == ToolTimeouts.Interrupt)
             return ToolOutput.Failure(
                 "Nothing can wake this conversation: its tools run on the person's device, which is not always there. "
@@ -328,7 +332,8 @@ public sealed class ScheduleBook
 
     /// <summary>
     /// Fires every schedule of this harness's conversations that is due at <paramref name="now"/>, and answers when the
-    /// next one is due. A schedule whose plugin has no profile here waits for it; one whose time passed fires once, late.
+    /// next one is due. A schedule whose plugin has no profile here waits for it, as does one whose person has no grant; one
+    /// whose time passed fires once, late.
     /// </summary>
     internal async Task<DateTimeOffset?> FireDueAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -372,6 +377,17 @@ public sealed class ScheduleBook
         var conversationId = ConversationKeys.IdOf(spec.Subject, state.ConversationKey);
         var stands = ScheduleTimes.Latest(spec, due, now);
         var late = now - due > ScheduleTimes.Grace;
+
+        // Nothing runs as a person whose grant has ended. The conversation is told once, and the schedule waits: it
+        // fires, late, when the person signs in again.
+        if (_grants is not null && !_grants.Holds(state.Plugin, spec.Subject))
+        {
+            if (state.Runs.Count == 0 || state.Runs[^1].Outcome != ScheduleOutcomes.Suspended)
+                await RecordAsync(state, conversationId, new ScheduleRun(
+                    spec.Id, stands, now, ScheduleOutcomes.Suspended,
+                    "the assistant's access to your account has ended; sign in again and this schedule goes on"), cancellationToken);
+            return;
+        }
         if (_turns.WakeWaiting(state.Plugin, state.ConversationKey, spec.Id))
         {
             await RecordAsync(state, conversationId, new ScheduleRun(spec.Id, stands, now, ScheduleOutcomes.Skipped, "its last wake still waits"), cancellationToken);

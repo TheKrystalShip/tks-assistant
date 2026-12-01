@@ -119,22 +119,6 @@ public static class SpeechVocabularyHeader
     }
 }
 
-/// <summary>What a plugin's profile says about its speech.</summary>
-public sealed record ProfileSpeech
-{
-    /// <summary>
-    /// The Kokoro voice the plugin's replies and lines are spoken in; absent speaks in the daemon's own
-    /// voice. A name the daemon does not list is refused at registration while the list is readable.
-    /// </summary>
-    public string? Voice { get; set; }
-
-    /// <summary>
-    /// Terms the plugin's people say that a recogniser would otherwise spell as ordinary words: product
-    /// names, a trigger phrase. A transcription adds the live ones.
-    /// </summary>
-    public IReadOnlyList<string> Vocabulary { get; set; } = [];
-}
-
 /// <summary>The answer to <c>GET /speech</c>: what can be done now, measured without loading anything.</summary>
 public sealed record SpeechCapabilities
 {

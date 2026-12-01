@@ -52,7 +52,7 @@ internal static class ReviewEndpoints
 
     private static async Task<IResult> PeopleAsync(HttpContext http, [FromServices] IConversationStore store)
     {
-        var rows = await store.ListAllConversationsAsync(PluginAuthentication.PluginOf(http), true, http.RequestAborted);
+        var rows = await store.ListAllConversationsAsync(FrontAuthentication.AgentOf(http), true, http.RequestAborted);
         var people = rows
             .GroupBy(r => PersonOf(r.ConversationId))
             .Select(g => new ReviewPerson
@@ -93,7 +93,7 @@ internal static class ReviewEndpoints
 
         var person = query["person"].ToString();
         var rows = await store.ListAllConversationsAsync(
-            PluginAuthentication.PluginOf(http), deleted != ReviewDeleted.Exclude, http.RequestAborted);
+            FrontAuthentication.AgentOf(http), deleted != ReviewDeleted.Exclude, http.RequestAborted);
         var matching = rows
             .Where(r => person.Length == 0 || PersonOf(r.ConversationId) == person)
             .Where(r => deleted != ReviewDeleted.Only || r.Deleted)
@@ -116,7 +116,7 @@ internal static class ReviewEndpoints
         string subject, string id, HttpContext http,
         [FromServices] IConversationStore store, [FromServices] TimeProvider clock)
     {
-        var plugin = PluginAuthentication.PluginOf(http);
+        var plugin = FrontAuthentication.AgentOf(http);
         var key = ConversationKeys.Of(subject, id);
         var summary = (await store.ListAllConversationsAsync(plugin, true, http.RequestAborted))
             .FirstOrDefault(r => r.ConversationId == key);
@@ -147,7 +147,7 @@ internal static class ReviewEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "from and until are ISO 8601 dates or times.");
 
-        var turns = await store.ListTurnsAsync(PluginAuthentication.PluginOf(http), from, until, http.RequestAborted);
+        var turns = await store.ListTurnsAsync(FrontAuthentication.AgentOf(http), from, until, http.RequestAborted);
         return Results.Json(UsageOf(turns, from, until), AgentContractsJsonContext.Default.ReviewUsage);
     }
 
