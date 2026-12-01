@@ -3,6 +3,28 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.1.0, Harness.Native 4.1.0, Llm 12.0.0, Agent 9.1.0, Agent.Contracts 4.1.0, front 1.1.0: sub-agents and the memory review
+
+- **Sub-agents.** The harness runs OpenCode's `subagent` tool for every agent (`agent`, `description`, `prompt`,
+  `sessionID`). A sub-agent is a child conversation of the same person and agent on the parent's profile, so it shares
+  the parent's prompt family and slot; the call returns at once. Each time the child goes idle its whole last answer,
+  uncut, reaches the parent's inbox as OpenCode's `<background-result kind="subagent">` message, with what the person
+  wrote to the child since its last report. A child copies its parent's conversation rules, runs attended or not as the
+  run that started it, and refuses `subagent`, `ask_question`, `remember` and `forget` while keeping them in its catalog.
+  Depth 1; at most 10 children of a conversation work at once. Stopping a parent's turn stops its children.
+- **Wire:** `SubagentInfo`, the `subagents.updated` frame, `ConversationInfo.subagent`, `subagentsWorking`,
+  `subagentAsking`, `ConversationHistory.subagent` and `subagents`, the `subagent` and `subagent-report` input sources,
+  and `InputSource.attended`, `told` and `text`. The front relays the frame.
+- **The memory review.** After every tenth turn the person started in a conversation, the harness reviews it in the
+  background on the conversation's own prompt family, with Hermes's memory review prompt made for one memory, only
+  `remember` and `forget`, and at most 16 model calls. Each of its calls quotes the message or result it learned from,
+  which the harness finds and records as the line's source, refusing a quote the conversation does not hold. A review
+  that wrote something leaves a `review` history entry listing what it remembered and forgot, each with its key and
+  source. Turns nobody started neither count nor are reviewed, and a sub-agent's conversation is never reviewed.
+- **A memory line names its source** (`MemoryEntry.from`): the message of the turn that saved it, or the quoted entry.
+- **Llm 12.0.0:** `IConversationStore` gains the sub-agent and review members, so a store of another's making must
+  implement them.
+
 ## TheKrystalShip.Harness 7.0.0, Harness.Native 4.0.0, Llm 11.0.0, Agent 9.0.0, Agent.Contracts 4.0.0, Agent.Mcp 1.0.0, Agent.Mcp.Testing 1.0.0, front 1.0.0
 
 - **Released: the assistant as one service with an agent per product.** These versions release the prereleases below
