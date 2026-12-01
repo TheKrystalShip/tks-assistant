@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Plugin.Testing 1.2.0
+
+- **Built against `TheKrystalShip.Agent.Plugin` 1.8.0**, whose `PluginToolContext.ForTesting` takes whether the turn is
+  attended. `ToolTest.RunAsync` calls that signature, so a plugin on Agent.Plugin 1.7.0 or later runs its tool tests
+  with this version; on an earlier Testing every `ToolTest` call throws `MissingMethodException`.
+
 ## TheKrystalShip.Harness 6.2.0, TheKrystalShip.Harness.Native 3.2.0, TheKrystalShip.Llm 10.14.0, TheKrystalShip.Agent.Contracts 3.14.0, TheKrystalShip.Agent.Plugin 1.8.0
 
 - **Schedules.** The harness runs OpenCode's `schedule_create`, `schedule_list` and `schedule_remove` for every profile,
