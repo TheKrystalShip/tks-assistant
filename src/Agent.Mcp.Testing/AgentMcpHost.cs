@@ -66,8 +66,8 @@ public sealed class AgentMcpHost<TEntryPoint> : IDisposable
     public IServiceProvider Services => _factory.Services;
 
     /// <summary>A person's token: the person, the assistant as actor, and the person's actions.</summary>
-    public string PersonToken(string? subject = null) =>
-        Issuer.Mint(subject ?? _subject, actions: _actions, actor: AgentMcpOptions.DefaultAssistantClientId);
+    public string PersonToken(string? subject = null, TimeSpan? lifetime = null) =>
+        Issuer.Mint(subject ?? _subject, actions: _actions, actor: AgentMcpOptions.DefaultAssistantClientId, lifetime: lifetime);
 
     /// <summary>A person's token listing <paramref name="actions"/>, for a call as someone who holds less than the usual person.</summary>
     public string PersonToken(string subject, IReadOnlyList<string> actions) =>
@@ -89,6 +89,10 @@ public sealed class AgentMcpHost<TEntryPoint> : IDisposable
     /// <summary>A fake harness holding the person's token.</summary>
     public Task<HarnessClient> ConnectPersonAsync(ElicitationScript? script = null, params DelegatingHandler[] handlers) =>
         HarnessClient.ConnectAsync(Http(handlers), PersonToken(), script);
+
+    /// <summary>A fake harness holding a person's token that lasts <paramref name="lifetime"/> on the server's clock.</summary>
+    public Task<HarnessClient> ConnectPersonAsync(TimeSpan lifetime) =>
+        HarnessClient.ConnectAsync(Http([]), PersonToken(lifetime: lifetime), null);
 
     /// <summary>A fake harness holding the assistant's own token.</summary>
     public Task<HarnessClient> ConnectAssistantAsync() => HarnessClient.ConnectAsync(Http(), AssistantToken());

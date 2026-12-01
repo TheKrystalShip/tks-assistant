@@ -61,10 +61,25 @@ public sealed class HarnessClient : IAsyncDisposable
 
     private readonly McpClient _client;
 
+    // Each call that collects progress names its own token. One handler serves the client's whole life, so a progress
+    // notification the transport dispatches after the call's answer still reaches the call's log.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ProgressLog> _progress = new(StringComparer.Ordinal);
+    private readonly IAsyncDisposable _progressHandler;
+
     private HarnessClient(McpClient client, ElicitationScript script)
     {
         _client = client;
         Script = script;
+        _progressHandler = client.RegisterNotificationHandler(
+            NotificationMethods.ProgressNotification,
+            (notification, _) =>
+            {
+                if (JsonSerializer.Deserialize(notification.Params, ProgressInfo) is { } reported
+                    && reported.ProgressToken.ToString() is { } token
+                    && _progress.TryGetValue(token, out var log))
+                    log.Add(reported.Progress);
+                return default;
+            });
     }
 
     /// <summary>What the harness answers and saw.</summary>
@@ -130,16 +145,12 @@ public sealed class HarnessClient : IAsyncDisposable
         string tool, IDictionary<string, JsonElement>? arguments = null, CallMeta? call = null,
         ProgressLog? progress = null)
     {
-        await using var registration = progress is null
-            ? null
-            : _client.RegisterNotificationHandler(
-                NotificationMethods.ProgressNotification,
-                (notification, _) =>
-                {
-                    if (JsonSerializer.Deserialize(notification.Params, ProgressInfo) is { } reported)
-                        progress.Add(reported.Progress);
-                    return default;
-                });
+        string? token = null;
+        if (progress is not null)
+        {
+            token = "progress-" + Guid.NewGuid().ToString("N");
+            _progress[token] = progress;
+        }
 
         return await _client.CallToolAsync(new CallToolRequestParams
         {
@@ -147,7 +158,7 @@ public sealed class HarnessClient : IAsyncDisposable
             Arguments = arguments,
             Meta = new JsonObject
             {
-                ["progressToken"] = progress is null ? null : "progress-1",
+                ["progressToken"] = token,
                 [McpKeys.Call] = JsonSerializer.SerializeToNode(
                     call ?? new CallMeta
                     {
@@ -235,7 +246,11 @@ public sealed class HarnessClient : IAsyncDisposable
 #pragma warning restore MCPEXP002
     }
 
-    public ValueTask DisposeAsync() => _client.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _progressHandler.DisposeAsync();
+        await _client.DisposeAsync();
+    }
 }
 
 /// <summary>What an <c>events/stream</c> sent, as it arrives; a test awaits the frames it expects.</summary>

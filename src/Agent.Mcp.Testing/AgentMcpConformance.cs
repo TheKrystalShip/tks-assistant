@@ -566,7 +566,10 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         if (Events is not { } events || !StreamsOrSkip(events))
             return;
 
-        await using var person = await Host.ConnectPersonAsync();
+        // The token lasts half a day, short of the stream's longest life, so the stream still ends with it; the clock moved on
+        // below to reach the heartbeat, five seconds a step, takes thousands of steps to get there however long the server
+        // takes to arm its beat.
+        await using var person = await Host.ConnectPersonAsync(lifetime: TimeSpan.FromHours(12));
         var stream = person.StreamEvents(events.Name, events.Arguments, heartbeatMs: 5_000);
 
         var waiting = stream.NextAsync<EventActive>();
