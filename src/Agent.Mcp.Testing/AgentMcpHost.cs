@@ -60,7 +60,12 @@ public sealed class AgentMcpHost<TEntryPoint> : IDisposable
     public TestIssuer Issuer { get; }
 
     /// <summary>The server's clock.</summary>
-    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 7, 28, 9, 0, 0, TimeSpan.Zero));
+    public FakeTimeProvider Time => _time;
+
+    private readonly ObservedClock _time = new(new DateTimeOffset(2026, 7, 28, 9, 0, 0, TimeSpan.Zero));
+
+    /// <summary>Completes once the server has a timer armed that fires <paramref name="due"/> from the moment it was armed.</summary>
+    public Task TimerArmedAsync(TimeSpan due) => _time.ArmedAsync(due);
 
     /// <summary>The running server's services.</summary>
     public IServiceProvider Services => _factory.Services;
