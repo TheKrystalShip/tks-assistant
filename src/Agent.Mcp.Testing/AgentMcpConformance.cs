@@ -566,10 +566,7 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         if (Events is not { } events || !StreamsOrSkip(events))
             return;
 
-        // The token lasts half a day, short of the stream's longest life, so the stream still ends with it; the clock moved on
-        // below to reach the heartbeat, five seconds a step, takes thousands of steps to get there however long the server
-        // takes to arm its beat.
-        await using var person = await Host.ConnectPersonAsync(lifetime: TimeSpan.FromHours(12));
+        await using var person = await Host.ConnectPersonAsync();
         var stream = person.StreamEvents(events.Name, events.Arguments, heartbeatMs: 5_000);
 
         var waiting = stream.NextAsync<EventActive>();
@@ -585,16 +582,12 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         Assert.False(string.IsNullOrEmpty(delivered.EventId));
         Assert.False(string.IsNullOrEmpty(delivered.Cursor));
 
-        // A quiet stretch is a heartbeat carrying the position checked up to.
-        // The server arms its heartbeat after it has sent the occurrence, so the clock moves on until the beat arrives.
+        // A quiet stretch is a heartbeat carrying the position checked up to. The server arms its beat after it has sent the
+        // occurrence; the clock moves one beat on once the server has armed it, so the move lands on the beat.
         var beating = stream.NextAsync<EventHeartbeat>();
-        using var giveUp = new CancellationTokenSource(Guard);
-        while (!beating.IsCompleted)
-        {
-            giveUp.Token.ThrowIfCancellationRequested();
-            Time.Advance(TimeSpan.FromSeconds(5));
-            await Task.Yield();
-        }
+        await Host.TimerArmedAsync(TimeSpan.FromMilliseconds(active.HeartbeatMs)).WaitAsync(Guard);
+        Time.Advance(TimeSpan.FromMilliseconds(active.HeartbeatMs));
+        await beating.WaitAsync(Guard);
 
         var beat = await beating;
         Assert.False(string.IsNullOrEmpty(beat.Cursor));
