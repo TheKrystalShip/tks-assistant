@@ -2,12 +2,12 @@ using System.Text.Json;
 
 namespace TheKrystalShip.Agent.Contracts;
 
-// The bodies and frames a plugin and the harness exchange once a profile is registered. They follow
+// The bodies and frames the front and the harness exchange once an agent's definition is read. They follow
 // the compatibility rule of PluginProfile: a reader ignores every property it does not know, and a
 // field added to any type has a default that means "as before". The members have public setters for the
 // reason the profile's do. docs/harness-protocol.md is the prose of this contract.
 
-/// <summary>The paths of the harness's routes, so a plugin's client and the harness cannot disagree on one.</summary>
+/// <summary>The paths of the harness's routes, so the front's client and the harness cannot disagree on one.</summary>
 public static class HarnessRoutes
 {
     /// <summary><c>GET</c>: whether the harness is up. The one route that needs no key.</summary>
@@ -242,7 +242,7 @@ public static class HarnessErrors
     /// <summary>The request is not one the key may make.</summary>
     public const string Forbidden = "forbidden";
 
-    /// <summary>The profile hash is not registered; the plugin registers its profile and tries again.</summary>
+    /// <summary>The profile hash is not registered; the agent's definition is read again and the request is sent again.</summary>
     public const string ProfileUnknown = "profile-unknown";
 
     /// <summary>The profile failed validation; <see cref="HarnessError.Problems"/> names each fault.</summary>
@@ -919,6 +919,12 @@ public sealed record CompleteRequest
     public string ProfileHash { get; set; } = "";
 
     public IReadOnlyList<CompleteMessage> Messages { get; set; } = [];
+
+    /// <summary>
+    /// The person the completion is for, when it is for one: the harness completes only for a person who holds the agent's
+    /// product. Absent for the front's own needs.
+    /// </summary>
+    public string? Subject { get; set; }
 
     /// <summary>The most tokens the reply may run to; absent leaves it unbounded.</summary>
     public int? MaxTokens { get; set; }

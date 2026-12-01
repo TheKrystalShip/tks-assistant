@@ -76,7 +76,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
         {
             // The store refuses a new line at its limit: the oldest makes room.
             if (standing.MinBy(m => m.WrittenAt) is not { } oldest
-                || !await memories.ForgetAsync(owner, oldest.Key, cancellationToken)
+                || !await memories.ForgetAsync(owner, plugin, oldest.Key, cancellationToken)
                 || !await memories.WriteAsync(owner, memory, cancellationToken))
                 return $"Error: the line could not be saved. Use {names.Forget} on one that no longer matters, then save it again.";
             dropped = oldest.Summary;
@@ -100,7 +100,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
 
         var standing = await OwnLinesAsync(owner, cancellationToken);
         var matching = standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (matching.Count == 1 && await memories.ForgetAsync(owner, matching[0].Key, cancellationToken))
+        if (matching.Count == 1 && await memories.ForgetAsync(owner, plugin, matching[0].Key, cancellationToken))
             return ToolOutput.Card(
                 $"Forgotten: {matching[0].Summary}",
                 new MemoryCard { Action = MemoryCard.Forgotten, Key = matching[0].Key, Summary = matching[0].Summary },
@@ -117,7 +117,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
 
     // An agent reads and writes only the lines its own id wrote.
     private async Task<IReadOnlyList<MemoryRecord>> OwnLinesAsync(string owner, CancellationToken cancellationToken) =>
-        [.. (await memories.ListAsync(owner, cancellationToken)).Where(m => m.Plugin == plugin)];
+        [.. await memories.ListAsync(owner, plugin, cancellationToken)];
 
     private static string Line(string? text) =>
         string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

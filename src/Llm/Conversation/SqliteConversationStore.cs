@@ -74,6 +74,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     private const string KindMoved = "moved";
 
     private readonly string _connectionString;
+    private readonly TimeProvider _clock;
 
     // The answer a call that was never seen answered is read as (ConversationOptions).
     private readonly string _cutCallNote;
@@ -81,8 +82,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // SQLite is single-writer; serialise writes so concurrent turns never hit "database is locked".
     private readonly object _writeGate = new();
 
-    public SqliteConversationStore(IOptions<ConversationOptions> options)
+    public SqliteConversationStore(IOptions<ConversationOptions> options, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         var value = options.Value;
         _cutCallNote = value.CutCallNote;
 
@@ -278,13 +280,13 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     public Task AddCheckpointAsync(
         string plugin, string conversationId, string summary, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () =>
-            Insert(Required(plugin), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary));
+            Insert(Required(plugin), conversationId, KindCheckpoint, _clock.GetUtcNow(), summary));
 
     public Task AddCheckpointAsync(
         string plugin, string conversationId, string summary, long? replayFromTurnId,
         CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () =>
-            Insert(Required(plugin), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, summary, replayFromTurnId));
+            Insert(Required(plugin), conversationId, KindCheckpoint, _clock.GetUtcNow(), summary, replayFromTurnId));
 
     public Task<ConversationReplay> GetReplayAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
@@ -295,13 +297,13 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         // this folds it into silence — the same boundary, the same append, and one code path deciding
         // where a replay begins.
         Complete(cancellationToken, () =>
-            Insert(Required(plugin), conversationId, KindCheckpoint, DateTimeOffset.UtcNow, string.Empty));
+            Insert(Required(plugin), conversationId, KindCheckpoint, _clock.GetUtcNow(), string.Empty));
 
     public Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         // Append-only tombstone: hides the conversation from ListConversations while keeping every turn
         // in the log. The payload is empty — the marker's kind and position (newest id) are all that matter.
         Complete(cancellationToken, () =>
-            Insert(Required(plugin), conversationId, KindDeleted, DateTimeOffset.UtcNow, string.Empty));
+            Insert(Required(plugin), conversationId, KindDeleted, _clock.GetUtcNow(), string.Empty));
 
     public Task<bool> SetTurnFeedbackAsync(
         string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
@@ -316,7 +318,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         // A decision on a call a branch inherits is recorded under the conversation that made the call.
         Complete(cancellationToken, () => Insert(
             Required(plugin), HomeOfHandle(plugin, conversationId, handle, upTo: null) ?? conversationId,
-            KindConfirmation, DateTimeOffset.UtcNow,
+            KindConfirmation, _clock.GetUtcNow(),
             JsonSerializer.Serialize(new ConfirmationPayload(handle, status, result), StoreJsonContext.Default.ConfirmationPayload)));
 
     public Task<string?> FindChangeConversationAsync(string plugin, string handle, CancellationToken cancellationToken = default) =>
@@ -1057,7 +1059,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                 cmd.Parameters.AddWithValue("$name", attachment.Name);
                 cmd.Parameters.AddWithValue("$mime", attachment.MimeType);
                 cmd.Parameters.AddWithValue("$size", attachment.Size);
-                cmd.Parameters.AddWithValue("$createdAt", DateTimeOffset.UtcNow.ToString("O"));
+                cmd.Parameters.AddWithValue("$createdAt", _clock.GetUtcNow().ToString("O"));
                 cmd.Parameters.AddWithValue("$bytes", bytes);
                 cmd.ExecuteNonQuery();
             }
@@ -1207,7 +1209,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         var payload = JsonSerializer.Serialize(
             new FeedbackPayload(turnId, rating, string.IsNullOrWhiteSpace(note) ? null : note.Trim()),
             StoreJsonContext.Default.FeedbackPayload);
-        Insert(plugin, home, KindFeedback, DateTimeOffset.UtcNow, payload);
+        Insert(plugin, home, KindFeedback, _clock.GetUtcNow(), payload);
         return true;
     }
 
@@ -1271,7 +1273,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         if (delta.Think is null)
             return;
 
-        Insert(plugin, conversationId, KindPreference, DateTimeOffset.UtcNow,
+        Insert(plugin, conversationId, KindPreference, _clock.GetUtcNow(),
             JsonSerializer.Serialize(new PreferencePayload(delta.Think), StoreJsonContext.Default.PreferencePayload));
     }
 
@@ -1303,7 +1305,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             cmd.Parameters.AddWithValue("$plugin", plugin);
             cmd.Parameters.AddWithValue("$cid", conversationId);
             cmd.Parameters.AddWithValue("$kind", KindCreated);
-            cmd.Parameters.AddWithValue("$createdAt", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("$createdAt", _clock.GetUtcNow().ToString("O"));
             cmd.ExecuteNonQuery();
             return true;
         }
@@ -1463,7 +1465,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             if (throughRecordId is { } through && HomeOfTurn(plugin, parentId, through, upTo: null) is null)
                 return BranchOutcome.NotATurn;
 
-            Insert(plugin, branchId, KindBranched, DateTimeOffset.UtcNow,
+            Insert(plugin, branchId, KindBranched, _clock.GetUtcNow(),
                 JsonSerializer.Serialize(new BranchPayload(parentId, throughRecordId), StoreJsonContext.Default.BranchPayload));
             return BranchOutcome.Created;
         }
@@ -2058,13 +2060,13 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             // A call the turn made and never saw answered replays as one that was cut off, not as one never made.
             foreach (var round in Rounds(steps, results))
                 foreach (var call in round.Calls.Where(c => round.Results.All(r => r.CallId != c.Id)))
-                    Insert(plugin, conversationId, KindResult, DateTimeOffset.UtcNow, JsonSerializer.Serialize(
-                        new TurnResult(key, conversationId, DateTimeOffset.UtcNow,
+                    Insert(plugin, conversationId, KindResult, _clock.GetUtcNow(), JsonSerializer.Serialize(
+                        new TurnResult(key, conversationId, _clock.GetUtcNow(),
                             new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id)),
                         StoreJsonContext.Default.TurnResult));
 
             // The end names the steps by key and holds none of them, so the results are stored once.
-            var now = DateTimeOffset.UtcNow;
+            var now = _clock.GetUtcNow();
             Insert(plugin, conversationId, KindTurn, now, JsonSerializer.Serialize(
                 head with { Outcome = TurnOutcome.Interrupted, CompletedAt = now, Iterations = steps.Count(s => s.Steer is null), Tools = [] },
                 StoreJsonContext.Default.ConversationTurnRecord));

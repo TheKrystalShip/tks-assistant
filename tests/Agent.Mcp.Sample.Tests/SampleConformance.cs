@@ -13,6 +13,10 @@ public class SampleConformance : AgentMcpConformance<Program>
 {
     protected override string Audience => "sample";
 
+    protected override string Application => "sample";
+
+    protected override Func<IServiceProvider, CallMeta?> ObservedCall => services => services.GetRequiredService<SampleWorld>().ObservedCall;
+
     protected override IReadOnlyList<string> Actions => [SampleActions.Edit];
 
     protected override ReadCase Read => new(

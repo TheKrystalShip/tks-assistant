@@ -79,11 +79,12 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
 
     /// <summary>Decides a change of a person's conversation: keeps it, or has the harness undo it as them.</summary>
     public async Task<ConfirmationResolution> DecideChangeAsync(
-        string agent, string subject, string conversationId, string handle, string decision, CancellationToken cancellationToken)
+        string agent, string subject, string conversationId, string handle, string decision, string? timeZone,
+        CancellationToken cancellationToken)
     {
         using var request = Request(
             agent, HttpMethod.Post, HarnessRoutes.Confirmation(subject, conversationId, handle),
-            JsonContent.Create(new ConfirmationOutcomePost { Decision = decision }, Contracts.ConfirmationOutcomePost));
+            JsonContent.Create(new ConfirmationOutcomePost { Decision = decision, TimeZone = timeZone }, Contracts.ConfirmationOutcomePost));
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
         return await ReadAsync(response, Contracts.ConfirmationResolution, cancellationToken);
     }

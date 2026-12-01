@@ -38,7 +38,7 @@ public class ConversationRouteTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SpeakAsync(fx, hash, "chat-a", "first question");
-        await Task.Delay(20);
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await SpeakAsync(fx, hash, "chat-b", "second question");
 
         var list = await ListAsync(fx);

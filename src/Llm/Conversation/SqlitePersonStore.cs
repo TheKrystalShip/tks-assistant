@@ -23,11 +23,13 @@ public sealed class SqlitePersonStore : IPersonStore
     private const string KindCleared = "cleared";
 
     private readonly string _connectionString;
+    private readonly TimeProvider _clock;
     private readonly string _databasePath;
     private readonly Lock _writeGate = new();
 
-    public SqlitePersonStore(IOptions<ConversationOptions> conversation, IOptions<PersonOptions> options)
+    public SqlitePersonStore(IOptions<ConversationOptions> conversation, IOptions<PersonOptions> options, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _databasePath = string.IsNullOrWhiteSpace(conversation.Value.DatabasePath)
             ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
             : conversation.Value.DatabasePath;
@@ -107,7 +109,7 @@ public sealed class SqlitePersonStore : IPersonStore
             if (Standing(person, section).FirstOrDefault(row => row.Key == key) is not { } stood)
                 return null;
 
-            Insert(person, string.Empty, section, key, KindCleared, DateTimeOffset.UtcNow, string.Empty);
+            Insert(person, string.Empty, section, key, KindCleared, _clock.GetUtcNow(), string.Empty);
             return stood;
         }
     }

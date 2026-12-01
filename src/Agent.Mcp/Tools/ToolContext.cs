@@ -87,8 +87,12 @@ public sealed class ToolContext
         var key = NextKey();
         var withPermission = string.IsNullOrWhiteSpace(ask.Permission) ? ask with { Permission = ToolName } : ask;
         var digest = DigestOf(withPermission);
-        if (Answered(key) is { } answered && string.Equals(answered.AskDigest, digest, StringComparison.Ordinal))
-            return ValueTask.FromResult(ReplyOf(answered));
+        var earlier = Answered(key);
+        if (earlier is not null && string.Equals(earlier.AskDigest, digest, StringComparison.Ordinal))
+            return ValueTask.FromResult(ReplyOf(earlier));
+
+        // An earlier ask answered with other content is put again, and says so.
+        var reasked = earlier?.AskDigest is not null;
 
         var parameters = new ElicitRequestParams
         {
@@ -107,7 +111,8 @@ public sealed class ToolContext
             },
             Meta = new JsonObject
             {
-                [McpKeys.Permission] = JsonSerializer.SerializeToNode(withPermission, AgentMcpJsonContext.Default.PermissionAskPost),
+                [McpKeys.Permission] = JsonSerializer.SerializeToNode(
+                    reasked ? withPermission with { Reasked = true } : withPermission, AgentMcpJsonContext.Default.PermissionAskPost),
             },
         };
         throw InputRequired(key, parameters, digest);

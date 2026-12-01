@@ -229,7 +229,7 @@ internal static class NativeCalls
             case "conversations.read":
             {
                 var call = Read(json, NativeJsonContext.Default.ReadConversationCall);
-                var answer = await harness.ReadConversationAsync(call.Plugin, call.Subject, call.ConversationId, DateTimeOffset.UtcNow, none);
+                var answer = await harness.ReadConversationAsync(call.Plugin, call.Subject, call.ConversationId, harness.Now, none);
                 return Reply(new ReadConversationReply(answer.Value, answer.Refusal), NativeJsonContext.Default.ReadConversationReply);
             }
             case "conversations.hide":

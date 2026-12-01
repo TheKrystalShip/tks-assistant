@@ -100,13 +100,7 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
                     Detail = AskNotice.Detail(waiting.Request),
                     Data = DataOf(waiting.Agent, waiting.ConversationId),
                     Url = site.ConversationUrl(waiting.ConversationId),
-                    Buttons = waiting.Request.Notification
-                        ?
-                        [
-                            new NotificationButton("Allow once", AskNotice.OnceButton, waiting.Request.RequestId, DateTimeOffset.MaxValue),
-                            new NotificationButton("Reject", AskNotice.RejectButton, waiting.Request.RequestId, DateTimeOffset.MaxValue),
-                        ]
-                        : [],
+                    Buttons = ButtonsOf(waiting.Request),
                 },
                 ct);
             return true;
@@ -116,6 +110,15 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
             logger.LogWarning(ex, "Could not record a waiting ask of {Tool}", waiting.Request.Tool);
             return false;
         }
+    }
+
+    // Reject is always offered. Allow once is offered only for an ask a notification's button may allow.
+    private static NotificationButton[] ButtonsOf(PermissionRequest request)
+    {
+        var reject = new NotificationButton("Reject", AskNotice.RejectButton, request.RequestId, DateTimeOffset.MaxValue);
+        return request.Notification
+            ? [new NotificationButton("Allow once", AskNotice.OnceButton, request.RequestId, DateTimeOffset.MaxValue), reject]
+            : [reject];
     }
 
     /// <summary>States how an ask that was told ended. Only the row is rewritten; nothing is pushed.</summary>

@@ -75,6 +75,7 @@ public class LlmAgent : ILlmAgent
     private readonly LlmAgentOptions _options;
     private readonly string _cutCallNote;
     private readonly ILogger<LlmAgent> _logger;
+    private readonly TimeProvider _clock;
 
     public LlmAgent(
         IBackendScheduler scheduler,
@@ -85,8 +86,10 @@ public class LlmAgent : ILlmAgent
         ILlmImageInput images,
         IOptions<LlmAgentOptions> options,
         IOptions<ConversationOptions> conversation,
-        ILogger<LlmAgent> logger)
+        ILogger<LlmAgent> logger,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _scheduler = scheduler;
         _dispatcher = dispatcher;
         _conversationStore = conversationStore;
@@ -127,9 +130,9 @@ public class LlmAgent : ILlmAgent
         AgentTurn turn,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var startedAt = turn.Resume?.Entry.Turn?.StartedAt ?? DateTimeOffset.UtcNow;
+        var startedAt = turn.Resume?.Entry.Turn?.StartedAt ?? _clock.GetUtcNow();
         var trajectory = new List<RecordedToolCall>();
-        var log = new TurnLog(_conversationStore, turn, startedAt, turn.Resume?.TurnKey, _logger);
+        var log = new TurnLog(_conversationStore, turn, startedAt, turn.Resume?.TurnKey, _logger, _clock);
         var iterationsRun = 0;
         // The model's reasoning across the WHOLE turn (every round), captured for the record only —
         // never replayed into the model's context.
@@ -176,7 +179,7 @@ public class LlmAgent : ILlmAgent
         if (turn.Resume is { } resumed)
         {
             await ResumeAsync(resumed, log, working, trajectory, held);
-            log.Resumes.Add(new TurnResume(trajectory.Count, DateTimeOffset.UtcNow));
+            log.Resumes.Add(new TurnResume(trajectory.Count, _clock.GetUtcNow()));
         }
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
         // stable one that pairs its tool.start with its tool.result.
@@ -491,7 +494,7 @@ public class LlmAgent : ILlmAgent
                     if (TodoWriteTool.Active(todos?.Todos) is { Count: > 0 } unfinished && todoNudges < _options.TodoStopNudges)
                     {
                         todoNudges++;
-                        sentBack = new TurnGate(TurnGates.Todo, [.. unfinished.Select(t => t.Content)], trajectory.Count, DateTimeOffset.UtcNow);
+                        sentBack = new TurnGate(TurnGates.Todo, [.. unfinished.Select(t => t.Content)], trajectory.Count, _clock.GetUtcNow());
                         note = _options.TodoStopNote.Replace(
                             "{items}", string.Join("\n", unfinished.Select(t => $"- {t.Content} ({t.Status})")), StringComparison.Ordinal);
                         _logger.LogInformation(
@@ -1045,7 +1048,7 @@ public class LlmAgent : ILlmAgent
         for (var i = 0; i < taken.Count; i++)
         {
             var input = taken[i];
-            var steer = new TurnSteer(input.Text, input.MessageId, DateTimeOffset.UtcNow, trajectory.Count, replyAt);
+            var steer = new TurnSteer(input.Text, input.MessageId, _clock.GetUtcNow(), trajectory.Count, replyAt);
             var read = SteerMarker.Wrap(input.Text);
             if (replyAt is not null && i == taken.Count - 1)
                 read += "\n\n" + _options.LateSteerNote;
@@ -1063,7 +1066,7 @@ public class LlmAgent : ILlmAgent
     /// nothing a reader needs is missing from the end.
     /// </summary>
     private sealed class TurnLog(
-        IConversationStore store, AgentTurn turn, DateTimeOffset startedAt, string? resumedKey, ILogger logger)
+        IConversationStore store, AgentTurn turn, DateTimeOffset startedAt, string? resumedKey, ILogger logger, TimeProvider clock)
     {
         private int _thinkingWritten;
 
@@ -1104,7 +1107,7 @@ public class LlmAgent : ILlmAgent
                 var written = thinking.ToString(_thinkingWritten, thinking.Length - _thinkingWritten);
                 await store.AppendTurnStepAsync(
                     turn.Plugin,
-                    new TurnStep(Key, turn.ConversationId, DateTimeOffset.UtcNow, [.. calls], written.Length == 0 ? null : written),
+                    new TurnStep(Key, turn.ConversationId, clock.GetUtcNow(), [.. calls], written.Length == 0 ? null : written),
                     CancellationToken.None);
                 _thinkingWritten = thinking.Length;
             }
@@ -1160,7 +1163,7 @@ public class LlmAgent : ILlmAgent
             try
             {
                 await store.AppendTurnResultAsync(
-                    turn.Plugin, new TurnResult(Key, turn.ConversationId, DateTimeOffset.UtcNow, call), CancellationToken.None);
+                    turn.Plugin, new TurnResult(Key, turn.ConversationId, clock.GetUtcNow(), call), CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -1210,7 +1213,7 @@ public class LlmAgent : ILlmAgent
                 ConversationId = turn.ConversationId,
                 UserDisplay = turn.UserDisplay,
                 StartedAt = startedAt,
-                CompletedAt = DateTimeOffset.UtcNow,
+                CompletedAt = _clock.GetUtcNow(),
                 UserPrompt = turn.UserPrompt,
                 Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
                 // Prefer the host's template fingerprint (tracks prompt EDITS, not injected lists);

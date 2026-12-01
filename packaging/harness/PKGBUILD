@@ -3,7 +3,7 @@
 # Build from this directory:  cd packaging/harness && makepkg
 #
 # The assistant harness: the Native-AOT `tks-assistant` binary with its settings file and base prompts,
-# the unit, its env template and an empty plugin key file. Compiles nothing. CI publishes the binary
+# the unit, its env template and an empty front key file. Compiles nothing. CI publishes the binary
 # first (the release workflow does exactly what deploy/harness/deploy.sh does), and this places the
 # result, so the packaged bytes are the tested bytes. Point KGSM_STAGE at that publish output, or leave
 # it unset to use ../../artifacts/publish, which is where deploy.sh leaves one.
@@ -63,11 +63,11 @@ package() {
     install -Dm640 -g 0 "${repo}/deploy/harness/tks-assistant.env.example" \
         "${pkgdir}/etc/${pkgname}/${pkgname}.env"
 
-    # The plugin key file, created once and never touched again: no package may carry a credential, and
+    # The front key file, created once and never touched again: no package may carry a credential, and
     # an upgrade must not empty the keys an administrator added. The harness reads it as the service
     # account.
     install -Dm644 /dev/stdin "${pkgdir}/usr/lib/tmpfiles.d/${pkgname}.conf" <<'TMPFILES'
-f /etc/tks-assistant/plugin-keys 0640 root kgsm - # One line per key: <plugin-id> <key>. A plugin may hold several, which is how a key is rotated.\n
+f /etc/tks-assistant/front-keys 0640 root kgsm - # One line per key: <name> <key>. The front may hold several, which is how a key is rotated.\n
 TMPFILES
 
     install -Dm644 "${repo}/deploy/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"

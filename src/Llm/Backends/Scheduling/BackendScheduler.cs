@@ -38,6 +38,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     private readonly IBackendTopology _topology;
     private readonly SchedulerOptions _options;
     private readonly ILogger<BackendScheduler> _logger;
+    private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _shutdown = new();
 
     private readonly object _gate = new();
@@ -58,8 +59,10 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         ILlmClient client,
         IBackendTopology topology,
         IOptions<SchedulerOptions> options,
-        ILogger<BackendScheduler> logger)
+        ILogger<BackendScheduler> logger,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _client = client;
         _topology = topology;
         _options = options.Value;
@@ -222,7 +225,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
             }
 
             lock (_gate)
-                _warmedAt[payload.Family] = DateTimeOffset.UtcNow;
+                _warmedAt[payload.Family] = _clock.GetUtcNow();
             return Result.Success(true);
         }
     }

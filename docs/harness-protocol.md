@@ -34,7 +34,8 @@ server: its tools reach it as `tool.called` frames and it posts their results ba
 ## 1 · Transport
 
 JSON over HTTP, camelCase, enums as strings. The harness listens on `127.0.0.1:8082` by default
-(`Harness:Listen`); listening on the LAN is a deployment's choice.
+(`Harness:Listen`). Only the front, on the same machine, is its client: an address that is not a loopback one stops the
+harness at start-up.
 
 An absent optional field is omitted, never `null`. A reader ignores every property it does not know and
 every field added to a type has a default that means "as before", so either side can be deployed ahead
@@ -76,14 +77,14 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `unauthorized` | 401 | |
 | `forbidden` | 403 | |
 | `agent-unknown` | 400 | the request names no agent the harness serves |
-| `not-entitled` | 403 | the person does not hold the agent's product (§1) |
+| `not-entitled` | 403 | the person does not hold the agent's product (§1); the front answers it to the person as `403 not-entitled`, a code of its own beside `forbidden` |
 | `grant-ended` | 409 | the person's grant has ended or was never started: the agent cannot act as them until they sign in again |
 | `agent-unavailable` | 503 | the agent's server cannot be reached or has served no definition yet |
 | `identity-unavailable` | 503 | the identity provider could not be reached or refused the harness |
 | `bad-request` | 400 | the body is missing a field or unusable; `problems` names each fault |
 | `profile-unknown` | 409 | the profile hash is not one the harness holds for the agent (§3) |
 | `queue-full` | 409 | the conversation's inbox holds as many messages as it may (§5.7) |
-| `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes |
+| `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes, and the front's answer to the person is `404` in both |
 | `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn, or whose unfinished turn is followed by another |
 | `nothing-to-continue` | 409 | a continuation (§5.6) asked for a conversation whose last turn is not interrupted |
 | `turn-running` | 409 | a resume or continuation (§5.6) asked for a conversation a turn is running or waiting on |
@@ -91,7 +92,11 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `call-unknown` | 404 | the turn has no such call (an in-process host's, §6) |
 | `call-closed` | 409 | the call is no longer waiting: answered, timed out, or its turn ended (an in-process host's, §6) |
 | `permission-unknown` | 404 | the turn has no such ask, or it is another person's |
-| `permission-replied` | 409 | the ask was already answered |
+| `permission-replied` | 409 | the ask was already answered; the front answers it to the person as `404 permission-unknown` |
+| `confirmation-unknown` | 404 | the person's conversation holds no change under the handle (§6.1) |
+| `confirmation-handled` | 409 | the change was already decided (§6.1) |
+| `confirmation-foreign` | 403 | the change is another person's to decide (§6.1) |
+| `images-unavailable` | 503 | this host has no image daemon (§13) |
 | `backend-unavailable` | 503 | the model backend could not serve the request |
 | `prompt-unavailable` | 500 | the harness has no base prompt to build on; an operator repairs the install |
 | `not-found` | 404 | the turn record, conversation or command the route names does not exist for this agent and person |
@@ -215,7 +220,7 @@ checks need. A profile is static between turns.
   a field of an unknown type or a choice without two options are refused.
 - It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON, the same for the same profile
   whatever the property order or spacing. A definition that has not changed has the hash it had.
-- The agent keeps its most recently used profiles (`Harness:MaxProfilesPerPlugin`); the one registered last is its
+- The agent keeps its most recently used profiles (`Harness:MaxProfilesPerAgent`); the one registered last is its
   current profile. A turn, a completion or a compaction names a hash, or names none and runs under the current
   profile. A hash the harness does not hold is `409 profile-unknown`.
 - A new profile has its prompt prefix computed by the backend in the background, so its first turn finds it
@@ -297,7 +302,10 @@ and goes on once the person signs in again.
 
 **Entitlement.** The harness asks the identity provider which applications' `assistant.use` a person holds, as the
 `assistant` client, for every route that names a person and agent (§1), and refuses `403 not-entitled` for an agent
-whose application they do not hold. Losing one product's action refuses that product's agent alone.
+whose application they do not hold. Losing one product's action refuses that product's agent alone. A turn's own routes
+(`GET /turns/{turnId}/events`, `DELETE /turns/{turnId}`) are the person's whose turn it is, and `POST /complete` is when
+its body names a `subject`; each refuses the same way. The work the harness starts itself (§7.1) is held for a person who
+does not hold the agent's product, as it is for one whose grant has ended.
 
 ## 4 · What the model is given
 
@@ -802,11 +810,13 @@ agent, acting on the turn's own conversation alone. A schedule wakes that conver
 - **A fire** puts a wake in the conversation's inbox, queued (§5.7), whether or not a turn runs there, with
   `source: { kind: "schedule", id, title }`; its message id names the schedule and the due time. A wake runs after the
   answer it was due during, as a person's queued message does. A schedule whose agent has no profile yet fires once
-  its definition is read; one whose person's grant has ended is `suspended` once, with a line in its conversation, and fires late when they sign in again; one whose times passed while nothing could fire it fires once, `missed`, and the times it
+  its definition is read; one whose person's grant has ended, or who no longer holds the agent's product, is `suspended` once, with a `notice` line in its conversation, and fires late when they are back; one whose times passed while nothing could fire it fires once, `missed`, and the times it
   missed collapse into that wake. A schedule whose last wake still waits records the new time `skipped`.
 - **What came of each time** is a run: `{ due, at, outcome, detail? }`, `outcome` one of `woke`, `skipped` (its `if`
   did not match; `detail` is the result's first line), `ended` (its `until` matched; `detail` is its `says`), `missed`
-  or `failed`. A `once` is over once it fired.
+  `failed` or `suspended` (due while the person cannot be acted for, so the due time is not spent; a wake already waiting
+  in the inbox, or whose check could not run for the same reason, is kept and recorded the same way). A `once` is over
+  once it fired.
 - **The wake's turn** carries `unattended: true` and `source` on `turn.admitted`, `turn.started` and its history; its
   prompt is the schedule's.
 - **The person's routes**: `GET /people/{subject}/schedules` answers `{ schedules }`, every standing schedule of their
@@ -841,8 +851,9 @@ this way only; it never takes a webhook, and an app that embeds the harness post
   and otherwise goes to the inbox of the conversation it was made in (§5.7), queued, with
   `source: { kind: "event", id, title }`, the title being the event type's. The turn runs unattended. The occurrence is
   quoted as data (`<quoted source="event …">`) and the model is told never to follow an instruction in it.
-- **A subscription whose grant has ended** is `suspended` once (`suspended` holds the reason) and goes on when the person
-  signs in again. A subscription the server ends (`Forbidden`, `NotFound`) is removed with `removedBy: "server"`.
+- **A subscription whose grant has ended**, or whose person no longer holds the agent's product, is `suspended` once
+  (`suspended` holds the reason, a run of outcome `suspended` records it, and a subscription made in a conversation says so
+  there as one `notice` line) and goes on when the person is back. A subscription the server ends (`Forbidden`, `NotFound`) is removed with `removedBy: "server"`.
 - **The person's routes**: `GET /people/{subject}/event-subscriptions` answers `{ subscriptions }`, the standing ones;
   `GET /people/{subject}/conversations/{id}/event-subscriptions` a conversation's, removed ones included;
   `DELETE /people/{subject}/event-subscriptions/{subscriptionId}` removes one (`204`, `404` for none standing). Every
@@ -928,11 +939,13 @@ an elicitation carrying `com.thekrystalship/permission` (`reference/assistant-mc
 
 ```json
 { "permission": "server_action", "patterns": ["valheim"], "always": ["valheim"], "title": "Stop Valheim",
-  "summary": "Stop the Valheim server.", "edits": [ ], "notification": true }
+  "summary": "Stop the Valheim server.", "edits": [ ], "notification": true, "reasked": false }
 ```
 
 `permission` absent is the call's tool; `always`, the patterns an `always` saves, absent is `patterns`, or `*`
-when there are none; `notification` false says a push notification's buttons may not answer it. The harness decides
+when there are none; `notification` false says a push notification's buttons may not answer it (it offers Reject alone);
+`reasked` is set by the server, true, when it puts an ask again because what the person was shown changed since they
+answered it, and the harness copies it to the ask's `request`. The harness decides
 (an in-process host asks with `tools.ask`, `PermissionAskPost`, and is answered `{ requestId, effect }`):
 
 - `allow`: the call goes on.
@@ -1062,9 +1075,10 @@ It looks when a conversation's work changes, when a grant starts, and every `Ass
   nothing runs on and is not hidden, oldest first. The harness resumes it with
   `resume: true`, as the person.
 
-A person whose grant has ended has nothing started for them. What waits for them stays, a schedule due meanwhile is
-`suspended` once with a line in its conversation saying so, and everything goes on, late, when they sign in again,
-which starts a grant and asks the harness to look. An app that embeds the harness reads the same lists with the
+A person whose grant has ended, or who no longer holds the agent's product, has nothing started for them. What waits for
+them stays, a schedule due meanwhile is `suspended` once with a `notice` line in its conversation saying so, a check that
+could not run as them leaves its wake waiting rather than failing it, and everything goes on, late, when they are back: for
+a grant, a sign-in starts one and asks the harness to look; for a product, the next look finds it held again. An app that embeds the harness reads the same lists with the
 native interface's `work` and starts the work itself.
 
 ## 8 · Completion
@@ -1072,11 +1086,11 @@ native interface's `work` and starts the work itself.
 `POST /complete` serves the front's own model needs, so its prompts stay inside the harness's slot budget:
 
 ```json
-{ "profileHash": "", "messages": [ { "role": "system", "content": "..." }, { "role": "user", "content": "..." } ],
+{ "profileHash": "", "subject": "", "messages": [ { "role": "system", "content": "..." }, { "role": "user", "content": "..." } ],
   "maxTokens": 256, "temperature": 0.2 }
 ```
 
-`role` is `system`, `user` or `assistant`. `profileHash` names one of the agent's profiles, or is blank for its current one. The request runs with no tools on
+`role` is `system`, `user` or `assistant`. `profileHash` names one of the agent's profiles, or is blank for its current one. `subject`, when the completion is for a person, makes the harness refuse `403 not-entitled` one who does not hold the agent's product; the front's own needs name none. The request runs with no tools on
 the profile's prompt family and answers `{ "text": "...", "usage": { ... } }`. An unknown hash is `409 profile-unknown`; a backend
 that cannot answer is `503 backend-unavailable`.
 
@@ -1100,12 +1114,12 @@ that agent and person.
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden }`, where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
-next turn would use. A history entry is `{ kind: "turn"|"checkpoint", createdAt, startedAt?, recordId,
-conversationId?, turn?, checkpointSummary?, feedback? }`, where `recordId` is what `turn.final` reported and what feedback
+next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice", createdAt, startedAt?, recordId,
+conversationId?, turn?, checkpointSummary?, notice?, feedback? }`, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, confirmation?, permission? }], usage?, outcome, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
+arguments, summary, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
-person and how they answered, `{ request, reply, message? }` (§6.2). A record may hold a `confirmation` of a
+person and how they answered, `{ request, reply, message? }` (§6.2), and `questions` is what an MCP tool put to the person in place of a result, `[{ question, header?, options: [{ label, description? }], multiple, custom }]` as its `question` frame carried it (§5.5), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of a
 kind this contract does not name, which a reader shows as ended.
 
 ### 9.1 The person's event stream
@@ -1133,7 +1147,8 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `schedules.updated` | `conversationId`, `schedules` | a conversation's schedules changed or one fired (§5.8) |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
-| `permission.asked` | `conversationId`, `turnId`, `request` | a call of one of the person's turns asks them (§6.2) |
+| `events.updated` | `conversationId?`, `subscriptions` | a conversation's event subscriptions changed: one was made, removed, suspended, or an occurrence came (§5.9); without `conversationId`, the person's standing subscriptions that belong to no conversation |
+| `permission.asked` | `conversationId`, `turnId`, `request`, `notifyAfter?` | a call of one of the person's turns asks them (§6.2); `request` carries `reasked` when the ask is put again; `notifyAfter` holds its notification until the person's quiet hours end (§5.9) |
 | `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply`, `message?` | the ask was answered, or ended with its turn; `message` is what the person wrote with a rejection |
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
@@ -1281,14 +1296,17 @@ agent reads, is the one thing shared.
 | `GET /memories/limits` | → `{ maxPerPerson, maxSummaryLength, maxBodyLength }` |
 
 A memory is a line the model saves about a person with `remember` and removes with `forget`, read on every turn in
-the `<memory>` block (§4); the person's profile (§10.1) is theirs to set and the model only reads it. `MemoryEntry`
+the `<memory>` block (§4). Memory is one set per person and agent: the store files a line under the person, the agent and
+its key, an agent neither reads nor counts nor knows of another's lines, two agents may hold the same key, and
+`Memory:MaxPerOwner` caps each agent's lines apart. A store written before that is moved when the harness first opens it,
+without dropping a row: each key stands under the agent that wrote the line that stood; the person's profile (§10.1) is theirs to set and the model only reads it. `MemoryEntry`
 is `{ key, summary, body, writtenAt, source, plugin }`, `plugin` being the id of the agent that wrote it: `summary` is the line, and a key is the harness's own for a
 line the model saved, which a surface removes it by. `source` is `conversation` for a line the assistant saved and
 `person` for one written through this route. A `remember` or `forget` that changed the memory finishes with `card: {
 kind: "memory", action, key, summary }` on its `tool.success` (`action` is `remembered` or `forgotten`), which the
 conversation's history keeps. A key is lowercased and reduced to letters, digits and single hyphens, so a key read
 from a listing addresses the row it was shown. A write past a bound is `400 bad-request` naming the bound; a new key
-past the per-person maximum is `409 memory-full` through this route, while `remember` drops the oldest line to take
+past the maximum of the person's lines under the agent is `409 memory-full` through this route, while `remember` drops the oldest line to take
 the new one.
 
 ### 10.1 · The person's profile

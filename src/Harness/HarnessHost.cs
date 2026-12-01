@@ -21,6 +21,25 @@ namespace TheKrystalShip.Harness;
 /// </summary>
 public static class HarnessHost
 {
+    /// <summary>Refuses a listen address that is not on this machine alone: every address must be a loopback one.</summary>
+    /// <exception cref="InvalidOperationException">An address is not loopback.</exception>
+    internal static void RequireLoopback(string urls)
+    {
+        foreach (var url in urls.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            // Kestrel's wildcard forms (+, *, 0.0.0.0, [::]) do not parse as a host here, and are all non-loopback.
+            var host = Uri.TryCreate(url.Replace("://+", "://wildcard", StringComparison.Ordinal).Replace("://*", "://wildcard", StringComparison.Ordinal), UriKind.Absolute, out var uri)
+                ? uri.Host
+                : url;
+            var loopback = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var address) && System.Net.IPAddress.IsLoopback(address));
+            if (!loopback)
+                throw new InvalidOperationException(
+                    $"Harness:Listen '{url}' is not a loopback address. The harness is reached by the front on this machine only; "
+                    + "listen on http://127.0.0.1:<port>.");
+        }
+    }
+
     /// <summary>
     /// The harness, ready to run. <paramref name="configure"/> runs after the harness has registered
     /// its services, so a test replaces a backend by registering its own.
@@ -32,11 +51,13 @@ public static class HarnessHost
         builder.Logging.ClearProviders();
         builder.Logging.AddSystemdConsole();
 
-        // The listen address is the harness's own setting unless the host was given one outright.
-        if (string.IsNullOrEmpty(builder.Configuration[WebHostDefaults.ServerUrlsKey]))
-            builder.WebHost.UseUrls(
-                builder.Configuration[$"{HarnessOptions.Section}:{nameof(HarnessOptions.Listen)}"]
-                ?? new HarnessOptions().Listen);
+        // The listen address is the harness's own setting unless the host was given one outright. Only the front, on this
+        // machine, reaches the harness: an address beyond loopback is refused.
+        var listen = builder.Configuration[WebHostDefaults.ServerUrlsKey] is { Length: > 0 } given
+            ? given
+            : builder.Configuration[$"{HarnessOptions.Section}:{nameof(HarnessOptions.Listen)}"] ?? new HarnessOptions().Listen;
+        RequireLoopback(listen);
+        builder.WebHost.UseUrls(listen);
 
         // A profile can carry skills with bodies, so the bound is generous. An attachment's upload raises it
         // for its own request to the largest file it takes.
@@ -103,8 +124,9 @@ internal static class AssistantServices
             return new GrantStore(configured);
         });
         services.AddSingleton<GrantBook>();
-        services.AddSingleton<IAgentGrants>(provider => provider.GetRequiredService<GrantBook>());
         services.AddSingleton<EntitlementBook>();
+        services.AddSingleton<StandingBook>();
+        services.AddSingleton<IAgentGrants>(provider => provider.GetRequiredService<StandingBook>());
         services.AddSingleton<AgentDefinitions>();
         services.AddSingleton<McpAgentTools>();
         services.AddSingleton<IAgentTools>(provider => provider.GetRequiredService<McpAgentTools>());

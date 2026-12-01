@@ -13,10 +13,10 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Conversations;
 
 /// <summary>
-/// What a plugin's reviewers read across every person of the plugin: who has talked to it, their
-/// conversations (hidden ones too, flagged), one transcript in full and the plugin's usage over a window.
-/// Every route is scoped to the calling plugin by its key, like all the rest. The harness never decides
-/// who may review: the plugin does, in front of its relay of these routes.
+/// What an agent's reviewers read across every person of the agent: who has talked to it, their
+/// conversations (hidden ones too, flagged), one transcript in full and the agent's usage over a window.
+/// Every route is scoped to the agent the request names, like all the rest. The harness never decides
+/// who may review: the front does, from the site token's review action, in front of its relay of these routes.
 /// </summary>
 internal static class ReviewEndpoints
 {

@@ -40,10 +40,12 @@ internal sealed class AgentMcpRuntime(
     public SessionsOptions Sessions => sessions.Value;
 
     /// <summary>
-    /// The caller a validated token is, or null when it is neither kind. The assistant's own token carries
-    /// <c>tks_principal: "client"</c>, no actor, and the assistant as its <c>client_id</c>; its <c>sub</c> is never read as
-    /// a person, so Auth.Sessions' person reader is not asked about it. A person's token names the assistant as actor
-    /// (<c>act</c>, which Auth.Sessions reads as <see cref="SessionPerson.Via"/>).
+    /// The caller a validated token is, or null when it is neither kind. The assistant's own token is exactly a client's:
+    /// <c>tks_principal: "client"</c>, the assistant as <c>client_id</c> and as <c>sub</c>, no actor and no actions; its
+    /// <c>sub</c> is never read as a person, so Auth.Sessions' person reader is not asked about it, and a token that
+    /// carries more than that is refused rather than read as the assistant's. A person's token names the assistant as
+    /// actor (<c>act</c>, which Auth.Sessions reads as <see cref="SessionPerson.Via"/>) and lists the product's
+    /// <c>assistant.use</c> action.
     /// </summary>
     public Caller? Identify(ClaimsPrincipal? user)
     {
@@ -51,19 +53,26 @@ internal sealed class AgentMcpRuntime(
         if (identity is null)
             return null;
 
-        if (identity.FindFirst(ClientPrincipalClaim) is not null)
+        var configured = Sessions;
+        if (identity.FindFirst(ClientPrincipalClaim) is { } principal)
         {
-            return identity.FindFirst("act") is null
-                && string.Equals(identity.FindFirst("client_id")?.Value, Options.AssistantClientId, StringComparison.Ordinal)
+            var assistant = Options.AssistantClientId;
+            return string.Equals(principal.Value, ClientPrincipal, StringComparison.Ordinal)
+                && identity.FindFirst("act") is null
+                && string.Equals(identity.FindFirst("client_id")?.Value, assistant, StringComparison.Ordinal)
+                && string.Equals(identity.FindFirst("sub")?.Value, assistant, StringComparison.Ordinal)
+                && !identity.FindAll(configured.ActionsClaim).Any(c => !string.IsNullOrWhiteSpace(c.Value) && c.Value.Trim() != "[]")
                 ? new Caller(CallerKind.Assistant, null)
                 : null;
         }
 
-        var configured = Sessions;
         if (SessionPerson.From(identity, configured.ActionsClaim, configured.DeclaredActions) is not { } person)
             return null;
-        return string.Equals(person.Via, Options.AssistantClientId, StringComparison.Ordinal) ? new Caller(CallerKind.Person, person) : null;
+        return string.Equals(person.Via, Options.AssistantClientId, StringComparison.Ordinal) && person.Holds(Options.UseAction)
+            ? new Caller(CallerKind.Person, person)
+            : null;
     }
 
     private const string ClientPrincipalClaim = "tks_principal";
+    private const string ClientPrincipal = "client";
 }

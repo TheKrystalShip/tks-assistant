@@ -173,9 +173,10 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private int _surfaces;
     private long _audioBytes;
 
-    public HarnessTurn(string id, string plugin, TurnRequest request, RegisteredProfile profile, HarnessOptions options, ILogger logger)
+    public HarnessTurn(string id, string plugin, TurnRequest request, RegisteredProfile profile, HarnessOptions options, ILogger logger, TimeProvider clock)
     {
         Id = id;
+        StartedAt = clock.GetUtcNow();
         Plugin = plugin;
         Request = request;
         Profile = profile;
@@ -187,7 +188,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     public string Id { get; }
 
     /// <summary>When the turn was opened.</summary>
-    public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset StartedAt { get; }
 
     /// <summary>The turn directly ahead of this one in its conversation when it was opened; null if none was.</summary>
     public string? QueuedBehind { get; set; }
@@ -527,6 +528,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             Summary = string.IsNullOrWhiteSpace(post.Summary) ? null : post.Summary.Trim(),
             Edits = post.Edits is { Count: > 0 } edits ? edits : null,
             Notification = post.Notification,
+            Reasked = post.Reasked,
         };
 
         string effect;
@@ -708,8 +710,13 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         return new ToolOutput(
             QuestionTool.AskedByTool(tool, questions), post.Card, Terminate: true, DurationMs: post.DurationMs,
             EndsTurn: true, Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim(),
-            Question: new ToolQuestion(ask.Resume, Asks: true));
+            Question: new ToolQuestion(ask.Resume, Asks: true, Questions: [.. questions.Select(PromptOf)]));
     }
+
+    // What the conversation keeps of a question, to draw its card again from the history.
+    private static AskedPrompt PromptOf(AskedQuestion question) =>
+        new(question.Question, question.Header, [.. question.Options.Select(o => new AskedChoice(o.Label, o.Description))],
+            question.Multiple, question.Custom);
 
     /// <summary>The loop's form of a descriptor a plugin posted.</summary>
     internal static Llm.Models.PendingConfirmation? PendingOf(Agent.Contracts.PendingConfirmation? pending) =>

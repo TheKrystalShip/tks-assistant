@@ -163,6 +163,9 @@ public sealed record ConfirmationOutcomePost
     /// </summary>
     public string? Decision { get; set; }
 
+    /// <summary>The deciding person's IANA time zone, which an undo runs in; blank is UTC.</summary>
+    public string? TimeZone { get; set; }
+
     /// <summary>One of <see cref="ConfirmationStatuses"/>; read only when <see cref="Decision"/> is absent.</summary>
     public string Status { get; set; } = "";
 

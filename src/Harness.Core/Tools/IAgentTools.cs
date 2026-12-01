@@ -24,10 +24,12 @@ public interface IAgentTools
 
     /// <summary>
     /// Calls the undo <paramref name="undo"/> of a change, as the harness kept it, on <paramref name="agent"/>'s server as
-    /// the person <paramref name="subject"/> who decides. Nobody is asked anything while it runs.
+    /// the person <paramref name="subject"/> who decides, in their <paramref name="timeZone"/>. An ask the undo makes goes
+    /// to <paramref name="session"/>, which answers it for the person deciding.
     /// </summary>
     Task<AgentCallResult> UndoAsync(
-        string agent, string subject, string conversationId, JsonElement undo, CancellationToken cancellationToken);
+        string agent, string subject, string conversationId, JsonElement undo, string timeZone, IAgentCallSession session,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>A tool call to run on an agent's server, and the provenance it carries.</summary>
@@ -120,15 +122,52 @@ public sealed record AgentCallResult
     /// <summary>Whether the call could not run because the person's grant has ended.</summary>
     public bool GrantEnded { get; init; }
 
+    /// <summary>Whether the call could not run because the person no longer holds the agent's product.</summary>
+    public bool NotEntitled { get; init; }
+
+    /// <summary>Whether nothing could be done as the person: their grant has ended or they no longer hold the product.</summary>
+    public bool Suspended => GrantEnded || NotEntitled;
+
     public static AgentCallResult Failure(string text) => new() { Text = text, IsError = true };
 }
 
-/// <summary>Whether the harness holds a standing grant for a person, which is what lets it act as them without them present.</summary>
+/// <summary>Whether the harness may act as a person for an agent, and if not, why.</summary>
+public enum AgentStanding
+{
+    /// <summary>The harness holds the person's grant and the person holds the agent's product.</summary>
+    Active,
+
+    /// <summary>The person's grant has ended or was never started: they must sign in again.</summary>
+    GrantEnded,
+
+    /// <summary>The person no longer holds the agent's product.</summary>
+    NotEntitled,
+
+    /// <summary>The identity provider could not be asked, so nothing is known; nothing is started and nothing is recorded.</summary>
+    Unknown,
+}
+
+/// <summary>
+/// Whether the harness may act as a person for an agent without them present: it holds their grant, the grant has not
+/// ended, and they still hold the agent's product.
+/// </summary>
 public interface IAgentGrants
 {
     /// <summary>
-    /// Whether the harness can act as the person for <paramref name="agent"/>: it holds their grant and the grant has not
-    /// ended, or the agent's tools are an in-process host's, which acts for its own person.
+    /// Where the person stands with <paramref name="agent"/>. An agent whose tools are an in-process host's acts for its
+    /// own person, who is always <see cref="AgentStanding.Active"/>.
     /// </summary>
-    bool Holds(string agent, string subject);
+    Task<AgentStanding> StandingAsync(string agent, string subject, CancellationToken cancellationToken);
+}
+
+/// <summary>The words a person reads when work is held because of where they stand.</summary>
+public static class AgentStandings
+{
+    /// <summary>The sentence a suspended schedule or subscription carries; null when nothing is held.</summary>
+    public static string? SuspendedBecause(this AgentStanding standing, string what) => standing switch
+    {
+        AgentStanding.GrantEnded => $"the assistant's access to your account has ended; sign in again and this {what} goes on",
+        AgentStanding.NotEntitled => $"you no longer have access to this assistant; this {what} goes on if it is given back",
+        _ => null,
+    };
 }

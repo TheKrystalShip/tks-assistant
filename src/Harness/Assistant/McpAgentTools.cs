@@ -59,7 +59,8 @@ internal sealed class McpAgentTools(
     }
 
     public async Task<AgentCallResult> UndoAsync(
-        string agent, string subject, string conversationId, JsonElement undo, CancellationToken cancellationToken)
+        string agent, string subject, string conversationId, JsonElement undo, string timeZone, IAgentCallSession session,
+        CancellationToken cancellationToken)
     {
         var call = JsonSerializer.Deserialize(undo, AgentMcpJsonContext.Default.UndoCall);
         if (call is null || call.Tool.Length == 0)
@@ -71,10 +72,10 @@ internal sealed class McpAgentTools(
             TurnId = "undo",
             CallId = "undo_" + Guid.NewGuid().ToString("N"),
             Attended = true,
-            TimeZone = "UTC",
+            TimeZone = timeZone,
         };
         var arguments = JsonSerializer.SerializeToElement(call.Arguments, AgentMcpJsonContext.Default.DictionaryStringJsonElement);
-        return await RunAsync(agent, subject, call.Tool, arguments, meta, session: null, resume: null, cancellationToken);
+        return await RunAsync(agent, subject, call.Tool, arguments, meta, session, resume: null, cancellationToken);
     }
 
     private async Task<AgentCallResult> RunAsync(
@@ -101,7 +102,7 @@ internal sealed class McpAgentTools(
             }
             catch (AuthException ex) when (ex.Failure == AuthFailure.NotEntitled)
             {
-                return AgentCallResult.Failure($"The person does not have access to the {configured.Name} assistant, so nothing was done.");
+                return AgentCallResult.Failure($"The person does not have access to the {configured.Name} assistant, so nothing was done.") with { NotEntitled = true };
             }
             catch (AuthException)
             {
@@ -114,6 +115,10 @@ internal sealed class McpAgentTools(
             {
                 var result = await link.RunAsync(scope, client => client.CallToolAsync(Request(tool, arguments, meta, state), cancellationToken).AsTask());
                 return Read(result);
+            }
+            catch (McpException) when (scope.Unsupported is { } unsupported)
+            {
+                return AgentCallResult.Failure($"The {tool} tool could not finish: {unsupported} Nothing was done. Tell the person it cannot be done here.");
             }
             catch (McpException) when (scope.Question is { } asked)
             {
@@ -236,8 +241,13 @@ internal sealed class McpAgentTools(
                 ElicitRequestParams.UntitledSingleSelectEnumSchema s => ("single", s.Enum.Select(o => new QuestionChoice { Value = o, Title = o }).ToArray()),
                 ElicitRequestParams.TitledMultiSelectEnumSchema m => ("multiple", m.Items.AnyOf.Select(o => new QuestionChoice { Value = o.Const, Title = o.Title }).ToArray()),
                 ElicitRequestParams.UntitledMultiSelectEnumSchema m => ("multiple", m.Items.Enum.Select(o => new QuestionChoice { Value = o, Title = o }).ToArray()),
-                _ => ("text", []),
+                ElicitRequestParams.StringSchema => ("text", []),
+                _ => ("unsupported", []),
             };
+            if (kind == "unsupported")
+                return AgentCallResult.Failure(
+                    $"The {tool} tool asked for \"{(string.IsNullOrWhiteSpace(schema.Title) ? key : schema.Title!.Trim())}\" as a number or a yes or no, "
+                    + "which the chat cannot put to a person. Nothing was done. Tell the person it cannot be done here.");
             var title = string.IsNullOrWhiteSpace(schema.Title) ? key : schema.Title!.Trim();
             fields.Add(new Assistant.QuestionField { Key = key, Title = title, Kind = kind, Options = options });
 

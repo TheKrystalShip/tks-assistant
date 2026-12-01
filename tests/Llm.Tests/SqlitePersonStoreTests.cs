@@ -66,6 +66,6 @@ public sealed class SqlitePersonStoreTests : IDisposable
         await Create().WriteFactAsync("alice", Fact("name", "Alice"));
 
         (await Create().ListFactsAsync("alice")).Single().Value.Should().Be("Alice");
-        (await memories.ListAsync("alice")).Should().ContainSingle();
+        (await memories.ListAsync("alice", "tests")).Should().ContainSingle();
     }
 }

@@ -61,6 +61,20 @@ public class PermissionTests
     }
 
     [Fact]
+    public async Task An_ask_put_again_because_what_the_person_saw_changed_says_so_on_its_frame()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Valheim is stopped."));
+        await using var open = stream;
+
+        await AskAsync(fx, turnId, callId, Stop() with { Reasked = true });
+
+        var (asked, _) = await stream.UntilAsync(FrameTypes.PermissionAsked);
+        asked.Data.GetProperty("request").GetProperty("reasked").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task An_ask_no_rule_decides_is_put_to_the_person_and_their_answer_reaches_the_call_and_the_record()
     {
         await using var fx = new HarnessFixture();

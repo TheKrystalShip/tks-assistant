@@ -41,6 +41,15 @@ public sealed class AgentMcpOptions
     /// </summary>
     public string? StateKey { get; set; }
 
+    /// <summary>
+    /// The product's application id at the identity provider, such as <c>galley</c>. A person's token is taken only when it
+    /// lists <c>{Application}:assistant.use</c>, the action that opens the agent to a person. Required.
+    /// </summary>
+    public string Application { get; set; } = "";
+
+    /// <summary>The action a person's token lists to use the agent.</summary>
+    internal string UseAction => $"{Application}:assistant.use";
+
     /// <summary>The identity provider's client id for the assistant.</summary>
     public string AssistantClientId { get; set; } = DefaultAssistantClientId;
 

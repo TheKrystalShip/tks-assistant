@@ -2,14 +2,14 @@ using System.Text.Json;
 
 namespace TheKrystalShip.Agent.Contracts;
 
-// The routes a plugin relays to its people: conversations, memory and commands, each addressed by the
+// The routes the front relays to its people: conversations, memory and commands, each addressed by the
 // person's tks-auth subject, plus the harness's status. They follow the compatibility rule of
 // PluginProfile. docs/harness-protocol.md is the prose of this contract.
 
-/// <summary>One conversation of a person under the calling plugin, as a history list shows it.</summary>
+/// <summary>One conversation of a person under the calling agent, as a history list shows it.</summary>
 public sealed record ConversationInfo
 {
-    /// <summary>The plugin's own id for the conversation: what its turns name as <c>conversationId</c>.</summary>
+    /// <summary>The agent's own id for the conversation: what its turns name as <c>conversationId</c>.</summary>
     public string Id { get; set; } = "";
 
     /// <summary>What the conversation is called: its first prompt, shortened, or <c>New chat</c> while it holds no turn.</summary>
@@ -68,7 +68,7 @@ public sealed record BranchLink
 public sealed record BranchConversationRequest
 {
     /// <summary>
-    /// The id the plugin wants for the branch. Absent lets the harness mint one. An id that already is this
+    /// The id the caller wants for the branch. Absent lets the harness mint one. An id that already is this
     /// branch, cut at the same turn, is answered with that conversation unchanged.
     /// </summary>
     public string? ConversationId { get; set; }
@@ -90,7 +90,7 @@ public sealed record ConversationList
 public sealed record StartConversationRequest
 {
     /// <summary>
-    /// The id the plugin wants for the conversation. Absent lets the harness mint one. An id the person
+    /// The id the caller wants for the conversation. Absent lets the harness mint one. An id the person
     /// already has is answered with that conversation unchanged.
     /// </summary>
     public string? ConversationId { get; set; }
@@ -113,10 +113,21 @@ public sealed record ConversationHistory
     public IReadOnlyList<BranchLink> Branches { get; set; } = [];
 }
 
-/// <summary>An entry of a conversation's history: a turn, or a checkpoint a compaction wrote.</summary>
+/// <summary>The kinds of <see cref="HistoryEntry.Kind"/>.</summary>
+public static class HistoryEntryKinds
+{
+    public const string Turn = "turn";
+
+    public const string Checkpoint = "checkpoint";
+
+    /// <summary>One line the harness tells the person in the conversation, such as a schedule that is suspended.</summary>
+    public const string Notice = "notice";
+}
+
+/// <summary>An entry of a conversation's history: a turn, a checkpoint a compaction wrote, or a notice.</summary>
 public sealed record HistoryEntry
 {
-    /// <summary><c>turn</c> or <c>checkpoint</c>.</summary>
+    /// <summary><c>turn</c>, <c>checkpoint</c> or <c>notice</c> (<see cref="HistoryEntryKinds"/>).</summary>
     public string Kind { get; set; } = "";
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -140,6 +151,9 @@ public sealed record HistoryEntry
 
     /// <summary>The compaction summary, on a checkpoint.</summary>
     public string? CheckpointSummary { get; set; }
+
+    /// <summary>The line the harness tells the person, on a notice.</summary>
+    public string? Notice { get; set; }
 
     public HistoryFeedback? Feedback { get; set; }
 }
@@ -178,8 +192,8 @@ public sealed record HistoryTurn
     public string? Continues { get; set; }
 
     /// <summary>
-    /// The message id the turn was started with, as its plugin's request named it. A resumed turn carries the id of the
-    /// request that started it; absent on a turn no plugin request started.
+    /// The message id the turn was started with, as its request named it. A resumed turn carries the id of the
+    /// request that started it; absent on a turn no request started.
     /// </summary>
     public string? MessageId { get; set; }
 
@@ -270,7 +284,7 @@ public sealed record HistoryTool
     /// <summary>The tool's line on what came of the call; absent when it wrote none.</summary>
     public string? Outcome { get; set; }
 
-    /// <summary>The structured result the plugin sent for a surface, untouched.</summary>
+    /// <summary>The structured result the agent's server sent for a surface, untouched.</summary>
     public JsonElement? Card { get; set; }
 
     public bool IsError { get; set; }
@@ -282,6 +296,12 @@ public sealed record HistoryTool
 
     /// <summary>What the call asked the person and how they answered; absent on a call that asked nobody.</summary>
     public PermissionOutcome? Permission { get; set; }
+
+    /// <summary>
+    /// The questions an MCP tool put to the person in place of a result, as the question card shows them, so a reloaded
+    /// conversation draws the card again; absent on a call that put none.
+    /// </summary>
+    public IReadOnlyList<AskedQuestion>? Questions { get; set; }
 }
 
 /// <summary>A person's verdict on one recorded turn.</summary>
@@ -343,11 +363,11 @@ public sealed record MemoryEntry
     /// <summary><c>person</c> for one written through the memory routes, <c>conversation</c> for one the assistant wrote.</summary>
     public string Source { get; set; } = "";
 
-    /// <summary>The plugin that wrote it.</summary>
+    /// <summary>The agent that wrote it.</summary>
     public string Plugin { get; set; } = "";
 }
 
-/// <summary>A person's memories from every plugin, most recently written first.</summary>
+/// <summary>A person's memories under one agent, most recently written first.</summary>
 public sealed record MemoryList
 {
     public IReadOnlyList<MemoryEntry> Memories { get; set; } = [];
@@ -366,7 +386,7 @@ public sealed record MemoryWrite
 /// <summary>What a memory may weigh.</summary>
 public sealed record MemoryLimits
 {
-    /// <summary>The most memories one person may hold, across every plugin.</summary>
+    /// <summary>The most memories one person may hold under one agent.</summary>
     public int MaxPerPerson { get; set; }
 
     public int MaxSummaryLength { get; set; }
@@ -413,7 +433,7 @@ public sealed record CommandList
 /// <summary>The body of the request that runs a command.</summary>
 public sealed record CommandRequest
 {
-    /// <summary>Who runs it, as the plugin has verified them.</summary>
+    /// <summary>Who runs it, as the agent has verified them.</summary>
     public string Subject { get; set; } = "";
 
     /// <summary>The conversation the command acts on; required by the commands that act on one.</summary>
@@ -466,7 +486,7 @@ public sealed record HarnessStatus
 
     public IReadOnlyList<StatusProfile> Profiles { get; set; } = [];
 
-    /// <summary>Every plugin that has registered a profile or run a turn since the harness started.</summary>
+    /// <summary>Every agent that has read a definition or run a turn since the harness started.</summary>
     public IReadOnlyList<StatusPluginUsage> Usage { get; set; } = [];
 
     /// <summary>The speech daemon as the harness last read it.</summary>
@@ -548,7 +568,7 @@ public sealed record StatusProfile
     public bool Warm { get; set; }
 }
 
-/// <summary>What one plugin's turns have cost since the harness started.</summary>
+/// <summary>What one agent's turns have cost since the harness started.</summary>
 public sealed record StatusPluginUsage
 {
     public string Plugin { get; set; } = "";
@@ -596,7 +616,7 @@ public sealed record AttachmentInfo
 public static class AttachmentUploads
 {
     /// <summary>
-    /// The largest upload body the harness or a plugin reads, in bytes: the largest picture a message
+    /// The largest upload body the harness or the front reads, in bytes: the largest picture a message
     /// may carry by default. A surface shrinks a picture to the size the model reads it at before it
     /// uploads it (2048 pixels on its longer side), which comes to a megabyte or so; this is the room
     /// for one that has not.

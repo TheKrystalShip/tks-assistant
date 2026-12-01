@@ -5,7 +5,7 @@ namespace TheKrystalShip.Llm.Models;
 /// <summary>What came of one occurrence of a subscription, or of a gap in what its server held.</summary>
 /// <param name="At">When it was handled.</param>
 /// <param name="EventId">The occurrence's id; null on a gap.</param>
-/// <param name="Outcome"><c>woke</c>, <c>opened</c>, <c>truncated</c> or <c>failed</c>.</param>
+/// <param name="Outcome"><c>woke</c>, <c>opened</c>, <c>truncated</c>, <c>failed</c> or <c>suspended</c>.</param>
 /// <param name="Detail">What a person reads of it.</param>
 public sealed record EventRun(DateTimeOffset At, string? EventId, string Outcome, string? Detail);
 

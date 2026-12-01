@@ -68,8 +68,8 @@ public sealed class HarnessOptions
     /// <summary>How many turns may wait behind the running one on a conversation before a new one is refused.</summary>
     public int MaxQueuedTurnsPerConversation { get; set; } = 3;
 
-    /// <summary>How many registered profiles of one plugin are kept; the least recently used are dropped past it.</summary>
-    public int MaxProfilesPerPlugin { get; set; } = 8;
+    /// <summary>How many profiles of one agent are kept; the least recently used are dropped past it.</summary>
+    public int MaxProfilesPerAgent { get; set; } = 8;
 
     /// <summary>How often the backend is asked whether it restarted. Zero turns the check off.</summary>
     public TimeSpan BackendCheckInterval { get; set; } = TimeSpan.FromSeconds(30);

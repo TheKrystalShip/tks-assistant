@@ -11,6 +11,7 @@ using Sample::TheKrystalShip.Agent.Mcp.Sample;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -277,6 +278,110 @@ public class McpAgentTests
         rest.Last().Str("text").Should().Be("Ramen it is.");
         var again = world.Tap.Bodies.Last(b => b.Contains("\"tools/call\"") && b.Contains("pick_cuisine"));
         again.Should().Contain("requestState").And.Contain("\"japanese\"").And.Contain("no fish");
+    }
+
+    [Fact]
+    public async Task A_question_is_kept_with_its_call_so_a_reloaded_conversation_draws_the_card()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("pick_cuisine", "{}")));
+        await using (var first = await world.OpenTurnAsync(hash))
+            await first.ReadToEndAsync();
+
+        using var client = world.Client();
+        var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.ConversationHistory))!;
+
+        var call = history.Entries.Single(e => e.Kind == HistoryEntryKinds.Turn).Turn!.Tools.Single();
+        call.Tool.Should().Be("pick_cuisine");
+        var questions = call.Questions.Should().NotBeNull().And.HaveCount(2).And.Subject.ToList();
+        questions[0].Question.Should().Be("Cuisine");
+        questions[0].Options.Select(o => o.Label).Should().Equal("American", "Japanese", "Italian");
+        questions[1].Custom.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_form_the_chat_cannot_show_ends_the_call_in_words_the_model_reads()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Tap.Respond = text => text.Replace("\"note\":{\"type\":\"string\"", "\"note\":{\"type\":\"number\"", StringComparison.Ordinal);
+        world.Harness.Scheduler.Enqueue(Steps.Call(("pick_cuisine", "{}")), Steps.Say("Cannot do that here."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Should().NotContain(f => f.Type == FrameTypes.Question);
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text")
+            .Should().Contain("Anything it must have?").And.Contain("a number or a yes or no").And.Contain("Nothing was done");
+    }
+
+    [Fact]
+    public async Task A_form_that_asks_several_things_at_once_is_declined_in_words_not_silently()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Tap.Respond = text => text.Replace(
+            "\"inputRequests\":{\"input-0\":",
+            "\"inputRequests\":{\"input-1\":{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Also?\","
+            + "\"requestedSchema\":{\"type\":\"object\",\"properties\":{\"extra\":{\"type\":\"string\"}}}}},\"input-0\":",
+            StringComparison.Ordinal);
+        world.Harness.Scheduler.Enqueue(Steps.Call(("pick_cuisine", "{}")), Steps.Say("Cannot do that here."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Should().NotContain(f => f.Type == FrameTypes.Question);
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("2 questions at once").And.Contain("Nothing was done");
+    }
+
+    private static async Task<(HttpClient Client, HeldChange Held)> RenamedAsync(McpWorld world)
+    {
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Call(("rename_recipe", """{"id":"ramen","title":"Shoyu Ramen"}""")), Steps.Say("Renamed."));
+        await using (var stream = await world.OpenTurnAsync(hash))
+            await stream.ReadToEndAsync();
+        world.Recipes.UndoAsks = true;
+        var client = world.Client();
+        var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.HeldChanges))!.Changes.Single();
+        return (client, held);
+    }
+
+    private static async Task<ConfirmationResolution> UndoAsync(HttpClient client, HeldChange held) =>
+        (await (await client.PostAsJsonAsync(
+            HarnessRoutes.Confirmation(McpWorld.Subject, held.ConversationId, held.Confirmation.Handle),
+            new ConfirmationOutcomePost { Decision = ConfirmationDecisions.Undo, TimeZone = "Asia/Tokyo" },
+            AgentContractsJsonContext.Default.ConfirmationOutcomePost)).Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ConfirmationResolution))!;
+
+    [Fact]
+    public async Task An_ask_an_undo_makes_is_rejected_when_nothing_the_person_saved_allows_it_and_the_change_stands()
+    {
+        await using var world = new McpWorld();
+        var (client, held) = await RenamedAsync(world);
+        using var _ = client;
+
+        var refused = await UndoAsync(client, held);
+
+        (refused.Status, refused.Result).Should().Be((ConfirmationStatuses.Failed, "The undo of ramen was not allowed, so nothing was done."));
+        world.Recipes.Find("ramen")!.Title.Should().Be("Shoyu Ramen");
+    }
+
+    [Fact]
+    public async Task An_undo_runs_in_the_deciding_persons_time_zone_and_an_ask_it_makes_is_answered_by_their_approvals()
+    {
+        await using var world = new McpWorld();
+        var (client, held) = await RenamedAsync(world);
+        using var _ = client;
+        await world.Harness.Services.GetRequiredService<IApprovalStore>().SaveAsync(
+            "sample", McpWorld.Subject, "undo_rename_recipe", "ramen", "Restore ramen", world.Harness.Clock.GetUtcNow());
+
+        var undone = await UndoAsync(client, held);
+
+        undone.Status.Should().Be(ConfirmationStatuses.Undone);
+        world.Recipes.Find("ramen")!.Title.Should().Be("Ramen");
+        var call = world.Tap.Bodies.Last(b => b.Contains("\"tools/call\"") && b.Contains("undo_rename_recipe"));
+        JsonDocument.Parse(call).RootElement.GetProperty("params").GetProperty("_meta").GetProperty("com.thekrystalship/call")
+            .GetProperty("timeZone").GetString().Should().Be("Asia/Tokyo");
     }
 
     // ---- undo ---------------------------------------------------------------------------------

@@ -42,6 +42,12 @@ public sealed class SampleWorld(AgentEventHub events)
             return _recipes.GetValueOrDefault(id);
     }
 
+    /// <summary>Whether undoing a rename asks the person first.</summary>
+    public bool UndoAsks { get; set; }
+
+    /// <summary>The provenance the last search arrived with.</summary>
+    public CallMeta? ObservedCall { get; set; }
+
     /// <summary>The bearer token the last read of the kitchen log arrived with, which the upstream took as the reader's own.</summary>
     public string? LastReader { get; private set; }
 

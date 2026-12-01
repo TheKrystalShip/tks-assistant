@@ -53,6 +53,9 @@ internal sealed class CallScope(string token, IAgentCallSession? session = null,
 
     /// <summary>The question the call ended on, when it did.</summary>
     public CapturedQuestion? Question { get; internal set; }
+
+    /// <summary>What the server asked that the chat cannot put to a person, which the call ended on instead; the model reads it.</summary>
+    public string? Unsupported { get; internal set; }
 }
 
 /// <summary>
@@ -285,7 +288,8 @@ internal sealed class AgentLinks(
 /// transport reads the server's answer first: a result whose one input request is such a question is left, with the server's
 /// sealed request state, in the <see cref="CallScope"/> of the call that sent the request, and the caller is given an error
 /// to end the call on. The harness sends the call again when the person has answered, with the state and the answers.
-/// A permission ask, and every other message, passes untouched.
+/// A form the chat cannot show (several inputs at once, an input that is not an elicitation) ends the call on an error that
+/// says so, in <see cref="CallScope.Unsupported"/>. A permission ask, and every other message, passes untouched.
 /// </summary>
 internal sealed class QuestionEndsCallTransport(IClientTransport inner) : IClientTransport
 {
@@ -361,10 +365,22 @@ internal sealed class QuestionEndsCallTransport(IClientTransport inner) : IClien
             if (message is not JsonRpcResponse { Result: JsonObject result } response
                 || !_owner._sent.TryRemove(response.Id, out var scope)
                 || result["resultType"]?.GetValue<string>() != "input_required"
-                || JsonSerializer.Deserialize(result, InputRequired) is not { InputRequests: { Count: 1 } requests } required
-                || requests.Single() is not { Value.ElicitationParams: { } elicitation } entry
-                || elicitation.Meta?[McpKeys.Permission] is not null)
+                || JsonSerializer.Deserialize(result, InputRequired) is not { InputRequests: { } requests } required
+                || requests.Values.Any(r => r.ElicitationParams?.Meta?[McpKeys.Permission] is not null))
                 return message;
+
+            if (requests.Count != 1 || requests.Single() is not { Value.ElicitationParams: { } elicitation } entry)
+            {
+                scope.Unsupported = requests.Count == 1
+                    ? "The tool asked for input the chat cannot put to a person."
+                    : $"The tool asked {requests.Count} questions at once, which the chat cannot put to a person.";
+                return new JsonRpcError
+                {
+                    Id = response.Id,
+                    Error = new JsonRpcErrorDetail { Code = (int)McpErrorCode.InternalError, Message = Marker },
+                    Context = response.Context,
+                };
+            }
 
             scope.Question = new CapturedQuestion(entry.Key, elicitation, required.RequestState);
             return new JsonRpcError

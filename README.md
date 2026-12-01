@@ -41,7 +41,7 @@ The repository deploys three projects, each on the KGSM deploy template (`setup.
 after, no sudo); `deploy/README.md` indexes them.
 
 - **The harness**, `tks-assistant` (`deploy/harness/`, `packaging/harness/`): `tks-assistant.service` on
-  `127.0.0.1:8082`, the front's key, the model-server key and LAN access.
+  `127.0.0.1:8082`, the front's key and the model-server key.
 - **The front service**, `tks-assistant-front` (`deploy/front/`): `tks-assistant-front.service` on
   `127.0.0.1:8083` behind nginx at its public name, its settings file and its state directory.
 - **The model server**, `tks-model-server` (`deploy/model-server/`, `packaging/model-server/`):
@@ -145,9 +145,9 @@ owns that loop and nothing about what the tools do:
 - **Conversations belong to an agent.** A conversation is the pair (agent, conversation id):
   every store call names the agent it acts for, and the same id under two agents is two
   conversations. `AgentTurn.Plugin` says whose a turn is.
-- **Memory belongs to a person.** `SqliteMemoryStore` keys a note by an opaque subject string and
-  records the agent that wrote it. An agent reads only the notes its own id wrote, and the cap counts
-  that agent's.
+- **Memory belongs to a person and an agent.** `SqliteMemoryStore` keys a note by an opaque subject string, the
+  agent that wrote it and its key. An agent reads only the notes its own id wrote, the same key under two agents is
+  two notes, and the cap counts each agent's.
 - **What a person set about themselves.** `SqlitePersonStore` keeps a person's profile fields (one value or a
   list of entries per key), append-only and latest-wins per key, in the same file. What a field means is the
   host's.

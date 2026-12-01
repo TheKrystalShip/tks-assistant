@@ -264,11 +264,45 @@ public class RelayTests
 
         var forbidden = await client.GetAsync("/conversations");
         forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await forbidden.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"forbidden\"");
+        (await forbidden.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"not-entitled\"");
 
         var unavailable = await client.GetAsync("/memories");
         unavailable.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         (await unavailable.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"assistant-unavailable\"");
+    }
+
+    [Fact]
+    public async Task A_person_whose_site_token_lacks_the_agents_use_action_is_refused_on_every_signed_in_route()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience, ["galley:recipes.read"], mayUse: false));
+
+        var refused = new[]
+        {
+            await client.GetAsync("/conversations"),
+            await client.GetAsync("/memories/limits"),
+            await client.GetAsync("/attachments/limits"),
+            await client.GetAsync("/commands"),
+            await client.GetAsync("/tools"),
+            await client.GetAsync("/skills"),
+            await client.GetAsync("/speech"),
+            await client.PostAsync("/speech/say", Json("{}")),
+            await client.GetAsync("/review/people"),
+            await client.PostAsync("/turn", Json("""{"prompt":"hi"}""")),
+            await client.GetAsync("/turns/t1/events"),
+            await client.DeleteAsync("/turns/t1"),
+            await client.PostAsync("/turns/t1/permissions/r1", Json("""{"reply":"once"}""")),
+            await client.PostAsync("/confirm", Json("""{"handle":"h","decision":"keep","conversationId":"c1"}""")),
+            await client.GetAsync("/events"),
+            await client.GetAsync("/notifications"),
+            await client.GetAsync("/push/key"),
+            await client.GetAsync("/push/devices"),
+        };
+
+        refused.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Forbidden);
+        foreach (var response in refused)
+            (await response.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"not-entitled\"");
+        fx.Harness.Calls.Should().BeEmpty("nothing of theirs reaches the harness, and no grant is started for them");
     }
 
     [Fact]
@@ -295,7 +329,7 @@ public class RelayTests
 
         (await DecideAsync("gone")).Should().Be((HttpStatusCode.NotFound, "confirmation-unknown"));
         (await DecideAsync("done")).Should().Be((HttpStatusCode.Conflict, "confirmation-handled"));
-        (await DecideAsync("theirs")).Should().Be((HttpStatusCode.Forbidden, "forbidden"));
+        (await DecideAsync("theirs")).Should().Be((HttpStatusCode.Forbidden, "confirmation-foreign"));
         (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"maybe","conversationId":"c1"}"""))).StatusCode
             .Should().Be(HttpStatusCode.BadRequest);
         (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"keep"}"""))).StatusCode

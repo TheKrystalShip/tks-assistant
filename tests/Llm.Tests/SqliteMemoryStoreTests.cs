@@ -38,9 +38,9 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     public void UnknownOwner_RemembersNothing()
     {
         var store = Create();
-        store.List("web:nobody").Should().BeEmpty();
-        store.Get("web:nobody", "anything").Should().BeNull();
-        store.Count("web:nobody").Should().Be(0);
+        store.List("web:nobody", TestPlugin).Should().BeEmpty();
+        store.Get("web:nobody", TestPlugin, "anything").Should().BeNull();
+        store.Count("web:nobody", TestPlugin).Should().Be(0);
     }
 
     [Fact]
@@ -50,12 +50,12 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Write("web:alice", Memory("factorio-for-tests", "Tests with Factorio.", "The long version."))
             .Should().BeTrue();
 
-        var got = store.Get("web:alice", "factorio-for-tests");
+        var got = store.Get("web:alice", TestPlugin, "factorio-for-tests");
         got.Should().NotBeNull();
         got!.Summary.Should().Be("Tests with Factorio.");
         got.Body.Should().Be("The long version.");
         got.Origin.Should().Be("web:alice:chat1");
-        store.List("web:alice").Should().ContainSingle();
+        store.List("web:alice", TestPlugin).Should().ContainSingle();
     }
 
     [Fact]
@@ -65,9 +65,9 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Write("web:alice", Memory("game", "Prefers Factorio."));
         store.Write("web:alice", Memory("game", "Prefers Terraria now."));
 
-        store.List("web:alice").Should().ContainSingle()
+        store.List("web:alice", TestPlugin).Should().ContainSingle()
             .Which.Summary.Should().Be("Prefers Terraria now.");
-        store.Count("web:alice").Should().Be(1);
+        store.Count("web:alice", TestPlugin).Should().Be(1);
     }
 
     [Fact]
@@ -76,10 +76,10 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         var store = Create();
         store.Write("web:alice", Memory("game"));
 
-        store.Forget("web:alice", "game").Should().BeTrue();
-        store.Get("web:alice", "game").Should().BeNull();
-        store.List("web:alice").Should().BeEmpty();
-        store.Count("web:alice").Should().Be(0);
+        store.Forget("web:alice", TestPlugin, "game").Should().BeTrue();
+        store.Get("web:alice", TestPlugin, "game").Should().BeNull();
+        store.List("web:alice", TestPlugin).Should().BeEmpty();
+        store.Count("web:alice", TestPlugin).Should().Be(0);
 
         // Append-only: the tombstone hid the memory, it did not remove the row that carried it. A row
         // count over the raw table is the only way to see that from outside the resolved view.
@@ -90,7 +90,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     public void Forget_UnknownKey_ReportsIt()
     {
         var store = Create();
-        store.Forget("web:alice", "never-written").Should().BeFalse();
+        store.Forget("web:alice", TestPlugin, "never-written").Should().BeFalse();
     }
 
     [Fact]
@@ -98,11 +98,11 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     {
         var store = Create();
         store.Write("web:alice", Memory("game", "First."));
-        store.Forget("web:alice", "game");
+        store.Forget("web:alice", TestPlugin, "game");
         store.Write("web:alice", Memory("game", "Second.")).Should().BeTrue();
 
-        store.Get("web:alice", "game")!.Summary.Should().Be("Second.");
-        store.Count("web:alice").Should().Be(1);
+        store.Get("web:alice", TestPlugin, "game")!.Summary.Should().Be("Second.");
+        store.Count("web:alice", TestPlugin).Should().Be(1);
     }
 
     [Fact]
@@ -112,9 +112,9 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Write("web:alice", Memory("game", "Alice's."));
         store.Write("web:bob", Memory("game", "Bob's."));
 
-        store.Get("web:alice", "game")!.Summary.Should().Be("Alice's.");
-        store.Get("web:bob", "game")!.Summary.Should().Be("Bob's.");
-        store.List("web:alice").Should().ContainSingle();
+        store.Get("web:alice", TestPlugin, "game")!.Summary.Should().Be("Alice's.");
+        store.Get("web:bob", TestPlugin, "game")!.Summary.Should().Be("Bob's.");
+        store.List("web:alice", TestPlugin).Should().ContainSingle();
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Write("web:alice", Memory("game", "Alice's."));
         store.Write("web:alice2", Memory("game", "Alice2's."));
 
-        store.List("web:alice").Should().ContainSingle()
+        store.List("web:alice", TestPlugin).Should().ContainSingle()
             .Which.Summary.Should().Be("Alice's.");
     }
 
@@ -135,8 +135,8 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         var store = Create();
         store.Write("room:g1-v42", Memory("channel-rules"));
 
-        store.List("room:g1-v42").Should().ContainSingle();
-        store.List("web:alice").Should().BeEmpty();
+        store.List("room:g1-v42", TestPlugin).Should().ContainSingle();
+        store.List("web:alice", TestPlugin).Should().BeEmpty();
     }
 
     [Fact]
@@ -149,13 +149,13 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
         // A fourth distinct key is refused rather than evicting the oldest.
         store.Write("web:alice", Memory("four")).Should().BeFalse();
-        store.Get("web:alice", "one").Should().NotBeNull();
-        store.Count("web:alice").Should().Be(3);
+        store.Get("web:alice", TestPlugin, "one").Should().NotBeNull();
+        store.Count("web:alice", TestPlugin).Should().Be(3);
 
         // Correcting an existing memory adds nothing to the count, so it is allowed at the cap —
         // otherwise a full owner could never fix a memory that is wrong.
         store.Write("web:alice", Memory("two", "Corrected.")).Should().BeTrue();
-        store.Get("web:alice", "two")!.Summary.Should().Be("Corrected.");
+        store.Get("web:alice", TestPlugin, "two")!.Summary.Should().Be("Corrected.");
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Write("web:alice", Memory("two"));
         store.Write("web:alice", Memory("three")).Should().BeFalse();
 
-        store.Forget("web:alice", "one");
+        store.Forget("web:alice", TestPlugin, "one");
         store.Write("web:alice", Memory("three")).Should().BeTrue();
     }
 
@@ -179,7 +179,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Write("web:alice", older);
         store.Write("web:alice", newer);
 
-        store.List("web:alice").Select(m => m.Key).Should().Equal("newer", "older");
+        store.List("web:alice", TestPlugin).Select(m => m.Key).Should().Equal("newer", "older");
     }
 
     [Fact]
@@ -187,14 +187,14 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     {
         var first = Create();
         first.Write("web:alice", Memory("game", "Prefers Factorio."));
-        first.Forget("web:alice", "game");
+        first.Forget("web:alice", TestPlugin, "game");
         first.Write("web:alice", Memory("other", "Something else."));
 
         // A second instance over the same file resolves to exactly the same standing memories.
         var second = Create();
-        second.List("web:alice").Should().ContainSingle()
+        second.List("web:alice", TestPlugin).Should().ContainSingle()
             .Which.Key.Should().Be("other");
-        second.Get("web:alice", "game").Should().BeNull();
+        second.Get("web:alice", TestPlugin, "game").Should().BeNull();
     }
 
     [Fact]
@@ -204,53 +204,48 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         var store = Create();
         store.Write("", Memory("game")).Should().BeFalse();
         store.Write("web:alice", Memory("")).Should().BeFalse();
-        store.Forget("", "game").Should().BeFalse();
-        store.List("").Should().BeEmpty();
-        store.Get("", "game").Should().BeNull();
+        store.Forget("", TestPlugin, "game").Should().BeFalse();
+        store.List("", TestPlugin).Should().BeEmpty();
+        store.Get("", TestPlugin, "game").Should().BeNull();
     }
 
-    /// <summary>
-    /// A person's memory is one set for every plugin: whichever plugin asks reads all of it, each
-    /// note tagged with the plugin that wrote it.
-    /// </summary>
+    /// <summary>A person's memory is one set for each agent: an agent reads only the lines it wrote.</summary>
     [Fact]
-    public void ReadingAPersonsMemories_ReturnsEveryPluginsNotes_TaggedWithTheirSource()
+    public void AnAgentReadsOnlyItsOwnLines()
     {
         var store = Create();
         store.Write("sub-1", Memory("kgsm-pref", "Tests with Factorio.", plugin: "kgsm"));
         store.Write("sub-1", Memory("movie-pref", "Likes subtitles on.", plugin: "moviebot"));
 
-        var listed = store.List("sub-1");
-
-        listed.Should().HaveCount(2);
-        listed.Single(m => m.Key == "kgsm-pref").Plugin.Should().Be("kgsm");
-        listed.Single(m => m.Key == "movie-pref").Plugin.Should().Be("moviebot");
-        store.Get("sub-1", "movie-pref")!.Plugin.Should().Be("moviebot");
-        store.Count("sub-1").Should().Be(2);
+        store.List("sub-1", "kgsm").Should().ContainSingle().Which.Key.Should().Be("kgsm-pref");
+        store.List("sub-1", "moviebot").Should().ContainSingle().Which.Plugin.Should().Be("moviebot");
+        store.Get("sub-1", "kgsm", "movie-pref").Should().BeNull("the line is another agent's, and its key says nothing of it");
+        store.Count("sub-1", "kgsm").Should().Be(1);
     }
 
     [Fact]
-    public void ARewrite_ByAnotherPlugin_SupersedesTheKey_AndTakesOverItsSource()
+    public void TwoAgentsHoldTheSameKeyApart()
     {
         var store = Create();
         store.Write("sub-1", Memory("language", "Prefers English.", plugin: "kgsm"));
         store.Write("sub-1", Memory("language", "Prefers Spanish.", plugin: "moviebot"));
 
-        var standing = store.List("sub-1").Should().ContainSingle().Subject;
-        standing.Summary.Should().Be("Prefers Spanish.");
-        standing.Plugin.Should().Be("moviebot");
+        store.Get("sub-1", "kgsm", "language")!.Summary.Should().Be("Prefers English.");
+        store.Get("sub-1", "moviebot", "language")!.Summary.Should().Be("Prefers Spanish.");
+
+        store.Forget("sub-1", "kgsm", "language").Should().BeTrue();
+        store.Get("sub-1", "moviebot", "language")!.Summary.Should().Be("Prefers Spanish.", "forgetting is the agent's own");
     }
 
     [Fact]
-    public void TheCap_CountsAPersonsNotesAcrossPlugins()
+    public void TheCap_CountsEachAgentsLinesApart()
     {
         var store = Create(maxPerOwner: 2);
         store.Write("sub-1", Memory("a", plugin: "kgsm")).Should().BeTrue();
-        store.Write("sub-1", Memory("b", plugin: "moviebot")).Should().BeTrue();
-
+        store.Write("sub-1", Memory("b", plugin: "kgsm")).Should().BeTrue();
         store.Write("sub-1", Memory("c", plugin: "kgsm")).Should().BeFalse();
-        // A rewrite adds nothing to the count, so a person at the cap can still correct a note, whoever
-        // wrote it first.
+
+        store.Write("sub-1", Memory("c", plugin: "moviebot")).Should().BeTrue("another agent's lines are not counted");
         store.Write("sub-1", Memory("b", "Corrected.", plugin: "kgsm")).Should().BeTrue();
     }
 
@@ -261,6 +256,108 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         var act = () => store.Write("sub-1", Memory("a", plugin: ""));
         act.Should().Throw<ArgumentException>();
     }
+
+    // ---- a file written before memory was per agent --------------------------------------------
+
+    // The earlier shape: one standing line per person and key whichever agent wrote it, and a forgetting that names no agent.
+    private void WriteEarlierFile(params (string Person, string Plugin, string Key, string Kind, string At, string Payload)[] rows)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}");
+        connection.Open();
+        using var create = connection.CreateCommand();
+        create.CommandText =
+            """
+            PRAGMA user_version = 2;
+            CREATE TABLE memory_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, person TEXT NOT NULL, plugin TEXT NOT NULL, memory_key TEXT NOT NULL,
+                kind TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);
+            CREATE INDEX ix_memory_person ON memory_entries (person, memory_key, id);
+            """;
+        create.ExecuteNonQuery();
+        foreach (var row in rows)
+        {
+            using var insert = connection.CreateCommand();
+            insert.CommandText =
+                "INSERT INTO memory_entries (person, plugin, memory_key, kind, created_at, payload) VALUES ($p, $g, $k, $kind, $at, $payload);";
+            insert.Parameters.AddWithValue("$p", row.Person);
+            insert.Parameters.AddWithValue("$g", row.Plugin);
+            insert.Parameters.AddWithValue("$k", row.Key);
+            insert.Parameters.AddWithValue("$kind", row.Kind);
+            insert.Parameters.AddWithValue("$at", row.At);
+            insert.Parameters.AddWithValue("$payload", row.Payload);
+            insert.ExecuteNonQuery();
+        }
+    }
+
+    private static string Payload(string summary) => $"{{\"summary\":\"{summary}\",\"body\":\"\",\"origin\":null}}";
+
+    private int Scalar(string sql)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}");
+        connection.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = sql;
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+
+    [Fact]
+    public void AFileOfTheEarlierShape_KeepsEveryRowAndEveryLineThatStood()
+    {
+        WriteEarlierFile(
+            ("sub-1", "kgsm", "diet", "write", "2026-01-01T10:00:00.0000000+00:00", Payload("Eats fish.")),
+            ("sub-1", "kgsm", "game", "write", "2026-01-02T10:00:00.0000000+00:00", Payload("Plays Factorio.")),
+            ("sub-1", "moviebot", "film", "write", "2026-01-03T10:00:00.0000000+00:00", Payload("Likes noir.")),
+            ("sub-1", "kgsm", "old", "write", "2026-01-04T10:00:00.0000000+00:00", Payload("Will be forgotten.")),
+            ("sub-1", "", "old", "forgotten", "2026-01-05T10:00:00.0000000+00:00", ""),
+            ("sub-2", "moviebot", "film", "write", "2026-01-06T10:00:00.0000000+00:00", Payload("Likes comedies.")));
+        var before = Scalar("SELECT COUNT(*) FROM memory_entries");
+
+        var store = Create();
+
+        Scalar("SELECT COUNT(*) FROM memory_entries").Should().BeGreaterThanOrEqualTo(before, "no row is dropped");
+        Scalar("SELECT COUNT(*) FROM memory_entries WHERE kind = 'write'").Should().Be(5, "every write is still in the log");
+        Scalar("PRAGMA user_version").Should().Be(StoreSchemaVersion);
+        store.List("sub-1", "kgsm").Select(m => m.Key).Should().BeEquivalentTo("diet", "game");
+        store.List("sub-1", "moviebot").Select(m => m.Key).Should().Equal("film");
+        store.List("sub-2", "moviebot").Should().ContainSingle().Which.Summary.Should().Be("Likes comedies.");
+        store.Get("sub-1", "kgsm", "old").Should().BeNull("a line forgotten before stays forgotten");
+        store.Count("sub-1", "kgsm").Should().Be(2);
+    }
+
+    [Fact]
+    public void AFileOfTheEarlierShape_DoesNotBringBackALineAnotherAgentSupersededOrForgot()
+    {
+        // Under the earlier shape the latest write of a key stood whichever agent wrote it: moviebot's rewrite of
+        // "language" replaced kgsm's, so only moviebot's line stood, and it was then forgotten.
+        WriteEarlierFile(
+            ("sub-1", "kgsm", "language", "write", "2026-01-01T10:00:00.0000000+00:00", Payload("Prefers English.")),
+            ("sub-1", "moviebot", "language", "write", "2026-01-02T10:00:00.0000000+00:00", Payload("Prefers Spanish.")),
+            ("sub-1", "kgsm", "colour", "write", "2026-01-01T11:00:00.0000000+00:00", Payload("Likes red.")),
+            ("sub-1", "moviebot", "colour", "write", "2026-01-02T11:00:00.0000000+00:00", Payload("Likes blue.")),
+            ("sub-1", "", "colour", "forgotten", "2026-01-03T11:00:00.0000000+00:00", ""));
+
+        var store = Create();
+
+        store.List("sub-1", "kgsm").Should().BeEmpty("kgsm's line of each key had been replaced before");
+        store.List("sub-1", "moviebot").Should().ContainSingle().Which.Key.Should().Be("language");
+        store.Get("sub-1", "moviebot", "colour").Should().BeNull();
+    }
+
+    [Fact]
+    public void TheMigrationRunsOnce_AndTheStoreWritesAfterIt()
+    {
+        WriteEarlierFile(("sub-1", "kgsm", "diet", "write", "2026-01-01T10:00:00.0000000+00:00", Payload("Eats fish.")));
+        Create();
+        var rows = Scalar("SELECT COUNT(*) FROM memory_entries");
+
+        var again = Create();
+
+        Scalar("SELECT COUNT(*) FROM memory_entries").Should().Be(rows, "a file already moved is not moved again");
+        again.Write("sub-1", Memory("game", "Plays Factorio.", plugin: "kgsm")).Should().BeTrue();
+        again.List("sub-1", "kgsm").Should().HaveCount(2);
+    }
+
+    private const int StoreSchemaVersion = 3;
 
     /// <summary>Rows in the raw append-only table for one key — how a test sees that nothing was
     /// removed, since every read path resolves the log rather than exposing it.</summary>

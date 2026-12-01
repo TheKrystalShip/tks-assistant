@@ -88,7 +88,7 @@ internal static class CommandEndpoints
 
             case BaselineCommands.Memory:
             {
-                var standing = (await memories.ListAsync(subject, http.RequestAborted)).Where(m => m.Plugin == plugin).Select(MemoryEndpoints.EntryOf).ToList();
+                var standing = (await memories.ListAsync(subject, plugin, http.RequestAborted)).Select(MemoryEndpoints.EntryOf).ToList();
                 var known = (await harness.ReadPersonAsync(plugin, subject, http.RequestAborted)).Value!;
                 return Ok(new CommandResult
                 {

@@ -147,9 +147,9 @@ public sealed record UnfinishedWork
 }
 
 /// <summary>
-/// The answer to <c>GET /work</c>: what the plugin is to pick up at the harness, every person's. Its turns running or
-/// waiting, which it reads again when it holds no reader of them, and the conversations this harness left unfinished,
-/// which it resumes.
+/// What the harness is to pick up for an agent, every person's: the agent's turns running or waiting, and the
+/// conversations this harness left unfinished, which it resumes itself. An app that embeds the harness reads the same
+/// list and starts the work itself.
 /// </summary>
 public sealed record PluginWork
 {
@@ -186,8 +186,8 @@ public sealed record QueuedWork
     public InputSource? Source { get; set; }
 
     /// <summary>
-    /// A check the plugin runs before it starts the turn, without the model: it calls the tool as the person and posts
-    /// the result to <c>POST /work/{inputId}/check</c>, which answers whether the turn is to start. Absent starts it.
+    /// A check run before the turn starts, without the model: the tool is called as the person and its result is weighed
+    /// against the schedule's pattern, which answers whether the turn is to start. Absent starts it.
     /// </summary>
     public WorkCheck? Check { get; set; }
 }
@@ -224,7 +224,7 @@ public sealed record WorkCheck
     public JsonElement Arguments { get; set; }
 }
 
-/// <summary>The body of <c>POST /work/{inputId}/check</c>: what the check's call answered.</summary>
+/// <summary>What a wake's check call answered, as the harness weighs it.</summary>
 public sealed record WorkCheckPost
 {
     /// <summary>What the tool returned.</summary>
@@ -234,10 +234,10 @@ public sealed record WorkCheckPost
     public bool IsError { get; set; }
 }
 
-/// <summary>The answer to <c>POST /work/{inputId}/check</c>.</summary>
+/// <summary>What a wake's check came to.</summary>
 public sealed record WorkCheckAnswer
 {
-    /// <summary>Whether the plugin starts the input's turn; when false the inbox no longer holds it.</summary>
+    /// <summary>Whether the input's turn starts; when false the inbox no longer holds it.</summary>
     public bool Wake { get; set; }
 }
 

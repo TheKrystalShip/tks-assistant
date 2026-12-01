@@ -271,6 +271,14 @@ public sealed class ScheduleBook
         [.. (await _store.ListSchedulesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken))
             .Select(s => InfoOf(s, conversationId))];
 
+    /// <summary>The lines a conversation's history carries for its schedules that were suspended, in the order they were.</summary>
+    internal async Task<IReadOnlyList<(DateTimeOffset At, string Text)>> NoticesAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        [.. (await _store.ListSchedulesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken))
+            .SelectMany(s => s.Runs.Where(r => r.Outcome == ScheduleOutcomes.Suspended)
+                .Select(r => (r.At, $"The schedule {s.Spec.Title} is suspended: {r.Detail}.")))
+            .OrderBy(n => n.At)];
+
     /// <summary>Every schedule of the person's conversations under the plugin that still stands, soonest first.</summary>
     public async Task<IReadOnlyList<ScheduleInfo>> StandingAsync(string plugin, string subject, CancellationToken cancellationToken) =>
         [.. (await _store.ListSchedulesAsync(plugin, null, cancellationToken))
@@ -371,15 +379,19 @@ public sealed class ScheduleBook
         var stands = ScheduleTimes.Latest(spec, due, now);
         var late = now - due > ScheduleTimes.Grace;
 
-        // Nothing runs as a person whose grant has ended. The conversation is told once, and the schedule waits: it
-        // fires, late, when the person signs in again.
-        if (_grants is not null && !_grants.Holds(state.Plugin, spec.Subject))
+        // Nothing runs as a person whose grant has ended or who no longer holds the product. The conversation is told
+        // once, and the schedule waits: it fires, late, when the person is back.
+        if (_grants is not null)
         {
-            if (state.Runs.Count == 0 || state.Runs[^1].Outcome != ScheduleOutcomes.Suspended)
-                await RecordAsync(state, conversationId, new ScheduleRun(
-                    spec.Id, stands, now, ScheduleOutcomes.Suspended,
-                    "the assistant's access to your account has ended; sign in again and this schedule goes on"), cancellationToken);
-            return;
+            var standing = await _grants.StandingAsync(state.Plugin, spec.Subject, cancellationToken);
+            if (standing == AgentStanding.Unknown)
+                return;
+            if (standing.SuspendedBecause("schedule") is { } because)
+            {
+                if (state.Runs.Count == 0 || state.Runs[^1].Outcome != ScheduleOutcomes.Suspended)
+                    await RecordAsync(state, conversationId, new ScheduleRun(spec.Id, stands, now, ScheduleOutcomes.Suspended, because), cancellationToken);
+                return;
+            }
         }
         if (_turns.WakeWaiting(state.Plugin, state.ConversationKey, spec.Id))
         {
@@ -452,6 +464,26 @@ public sealed class ScheduleBook
         if (run.Outcome == ScheduleOutcomes.Ended)
             Changed?.Invoke();
         return new WorkCheckAnswer { Wake = wake };
+    }
+
+    /// <summary>
+    /// Records that a wake waiting in the inbox cannot start because the person cannot be acted for. The wake stays; the
+    /// schedule says so once.
+    /// </summary>
+    internal async Task SuspendWakeAsync(string plugin, string inputId, AgentStanding standing, CancellationToken cancellationToken)
+    {
+        if (standing.SuspendedBecause("schedule") is not { } because
+            || _turns.QueuedInput(plugin, inputId) is not { Row: { Source: { Kind: InputSources.Schedule } source } row })
+            return;
+
+        var state = (await _store.ListSchedulesAsync(plugin, row.ConversationKey, cancellationToken)).FirstOrDefault(s => s.Spec.Id == source.Id);
+        if (state is null || (state.Runs.Count > 0 && state.Runs[^1].Outcome == ScheduleOutcomes.Suspended))
+            return;
+
+        var now = _clock.GetUtcNow();
+        var due = state.Runs.Count > 0 ? state.Runs[^1].Due : now;
+        await RecordAsync(state, ConversationKeys.IdOf(state.Spec.Subject, row.ConversationKey),
+            new ScheduleRun(state.Spec.Id, due, now, ScheduleOutcomes.Suspended, because), cancellationToken);
     }
 
     private static bool Matches(string pattern, string text)

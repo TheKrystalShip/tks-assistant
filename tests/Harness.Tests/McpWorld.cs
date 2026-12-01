@@ -219,21 +219,50 @@ internal sealed class McpWorld : IAsyncDisposable
 {
     public const string Subject = "user-1";
 
+    private readonly bool _ownsServer = true;
+
     public McpWorld(Action<IServiceCollection>? serverServices = null)
     {
-        Server = new AgentMcpHost<SampleProgram>("sample", Subject, [SampleActions.Edit], serverServices);
+        Server = new AgentMcpHost<SampleProgram>("sample", "sample", Subject, [SampleActions.Edit], serverServices);
         Identity = new FakeIdentity(Server);
-        Harness = new HarnessFixture(
-            new Dictionary<string, string?>
-            {
-                ["Assistant:Agents:sample:Name"] = "Recipes",
-                ["Assistant:Agents:sample:Url"] = "http://localhost/mcp",
-                ["Assistant:Agents:sample:Audience"] = "sample",
-                ["Assistant:Agents:sample:Application"] = "sample",
+        Tap = new WireTap();
+        Harness = HarnessOver(null);
+    }
 
-                // A test reads the definition and starts the work itself, so each happens when it says.
-                ["Assistant:Background"] = "false",
-            },
+    /// <summary>
+    /// The harness started again over what <paramref name="previous"/> left: the same database and grants file, the same
+    /// agent's server and identity provider, and nothing in memory. The earlier harness is left running, which a test that
+    /// restarts it disposes itself.
+    /// </summary>
+    public McpWorld(McpWorld previous)
+    {
+        _ownsServer = false;
+        Server = previous.Server;
+        Identity = previous.Identity;
+        Tap = new WireTap();
+        Harness = HarnessOver(previous.Harness.Root);
+    }
+
+    private HarnessFixture HarnessOver(string? earlierRoot)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Assistant:Agents:sample:Name"] = "Recipes",
+            ["Assistant:Agents:sample:Url"] = "http://localhost/mcp",
+            ["Assistant:Agents:sample:Audience"] = "sample",
+            ["Assistant:Agents:sample:Application"] = "sample",
+
+            // A test reads the definition and starts the work itself, so each happens when it says.
+            ["Assistant:Background"] = "false",
+        };
+        if (earlierRoot is not null)
+        {
+            settings["Conversation:DatabasePath"] = Path.Combine(earlierRoot, "state.db");
+            settings["Assistant:GrantsPath"] = Path.Combine(earlierRoot, "grants.db");
+        }
+
+        return new HarnessFixture(
+            settings,
             configure: builder =>
             {
                 builder.Services.RemoveAll<AuthClient>();
@@ -247,7 +276,7 @@ internal sealed class McpWorld : IAsyncDisposable
 
     public FakeIdentity Identity { get; }
 
-    public WireTap Tap { get; } = new();
+    public WireTap Tap { get; }
 
     public HarnessFixture Harness { get; }
 
@@ -274,6 +303,7 @@ internal sealed class McpWorld : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Harness.DisposeAsync();
-        Server.Dispose();
+        if (_ownsServer)
+            Server.Dispose();
     }
 }

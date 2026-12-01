@@ -270,7 +270,7 @@ internal static class ConversationEndpoints
         var plugin = FrontAuthentication.AgentOf(http);
         if (request?.Decision is { } decision)
         {
-            var decided = await harness.DecideChangeAsync(plugin, subject, id, handle, decision, http.RequestAborted);
+            var decided = await harness.DecideChangeAsync(plugin, subject, id, handle, decision, http.RequestAborted, request.TimeZone);
             return decided.Refusal is { } refusal
                 ? HarnessEndpoints.Refusal(refusal)
                 : Results.Json(decided.Value!, AgentContractsJsonContext.Default.ConfirmationResolution);

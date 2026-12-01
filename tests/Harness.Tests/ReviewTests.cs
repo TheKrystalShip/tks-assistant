@@ -35,9 +35,11 @@ public class ReviewTests
         var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SpeakAsync(fx, hash, "una", "Una", "c1", "first of una");
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await SpeakAsync(fx, hash, "bo:b", "Bo", "c1", "first of bo");
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await SpeakAsync(fx, hash, "una", "Una", "c2", "second of una");
-        await Task.Delay(20);
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await SpeakAsync(fx, hash, "bo:b", "Bo", "c1", "bo again");
         return (fx, hash);
     }

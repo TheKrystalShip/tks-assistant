@@ -39,7 +39,7 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
     /// <summary>
     /// Validates <paramref name="profile"/> and keeps it. A profile with a hash already registered is
     /// left as it is and reported as not added. The plugin keeps its most recently used profiles, up to
-    /// <see cref="HarnessOptions.MaxProfilesPerPlugin"/>.
+    /// <see cref="HarnessOptions.MaxProfilesPerAgent"/>.
     /// </summary>
     /// <param name="plugin">The plugin the key belongs to; the profile's id must be the same.</param>
     /// <param name="profile">The profile as the plugin sent it.</param>
@@ -68,7 +68,7 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
                 _byPlugin[plugin] = kept = [];
             kept.Add(registered);
             _current[plugin] = hash;
-            while (kept.Count > Math.Max(1, options.Value.MaxProfilesPerPlugin))
+            while (kept.Count > Math.Max(1, options.Value.MaxProfilesPerAgent))
                 kept.RemoveAt(0);
 
             return new Registration([], registered, true);

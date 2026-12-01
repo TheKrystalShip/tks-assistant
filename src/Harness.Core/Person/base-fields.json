@@ -7,6 +7,7 @@
   { "key": "answer-length", "label": "Answers", "type": "choice", "group": "core", "question": "Do you like short answers or detailed ones?", "options": ["brief", "detailed"] },
   { "key": "units", "label": "Units", "type": "choice", "group": "core", "question": "Metric or imperial units?", "options": ["metric", "imperial"] },
   { "key": "clock", "label": "Clock", "type": "choice", "group": "core", "question": "Do you read times on a 24-hour or a 12-hour clock?", "options": ["24-hour", "12-hour"] },
+  { "key": "quiet-hours", "label": "Quiet hours", "type": "hours", "group": "core", "question": "When should I never interrupt you?" },
 
   { "key": "birthday", "label": "Birthday", "type": "date", "group": "about", "question": "When is your birthday?" },
 
@@ -21,7 +22,6 @@
 
   { "key": "wake-time", "label": "Wakes", "type": "time", "group": "day", "question": "When do you usually wake up?" },
   { "key": "sleep-time", "label": "Sleeps", "type": "time", "group": "day", "question": "When do you usually go to sleep?" },
-  { "key": "quiet-hours", "label": "Quiet hours", "type": "hours", "group": "day", "question": "When should I never interrupt you?" },
 
   { "key": "travel", "label": "Gets around by", "type": "choice", "group": "travel", "question": "How do you usually get around?", "options": ["car", "public transport", "walking", "bike"] },
   { "key": "drives", "label": "Drives", "type": "choice", "group": "travel", "question": "Do you drive?", "options": ["yes", "no"] },

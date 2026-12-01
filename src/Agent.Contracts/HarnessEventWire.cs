@@ -76,6 +76,9 @@ public static class EventOutcomes
     public const string Opened = "opened";
     public const string Truncated = "truncated";
     public const string Failed = "failed";
+
+    /// <summary>Nothing is delivered because the person's grant has ended or they no longer hold the product.</summary>
+    public const string Suspended = "suspended";
 }
 
 /// <summary>The answer of <c>GET /people/{subject}/event-subscriptions</c> and <c>GET /people/{subject}/conversations/{id}/event-subscriptions</c>.</summary>

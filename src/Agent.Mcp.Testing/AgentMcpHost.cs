@@ -23,18 +23,24 @@ public sealed class AgentMcpHost<TEntryPoint> : IDisposable
     private readonly WebApplicationFactory<TEntryPoint> _factory;
     private readonly string _subject;
     private readonly IReadOnlyList<string> _actions;
+    private readonly string _application;
 
-    /// <param name="audience">The product's application: the audience its tokens are minted for.</param>
+    /// <summary>The action that opens a product's agent to a person.</summary>
+    public static string UseActionOf(string application) => $"{application}:assistant.use";
+
+    /// <param name="audience">The audience the product's tokens are minted for.</param>
+    /// <param name="application">The product's application id: its <c>assistant.use</c> action is on every person's token the host mints.</param>
     /// <param name="subject">The person the calls run as.</param>
     /// <param name="actions">The actions the person's token lists.</param>
     /// <param name="configureServices">Adds to the server's services before it starts.</param>
     /// <param name="sessionsSection">The configuration section the product's session options (<c>Issuer</c>, <c>Audience</c>) bind from.</param>
     public AgentMcpHost(
-        string audience, string subject, IReadOnlyList<string> actions, Action<IServiceCollection>? configureServices = null,
-        string sessionsSection = DefaultSessionsSection)
+        string audience, string application, string subject, IReadOnlyList<string> actions,
+        Action<IServiceCollection>? configureServices = null, string sessionsSection = DefaultSessionsSection)
     {
         _subject = subject;
-        _actions = actions;
+        _application = application;
+        _actions = [.. actions, UseActionOf(application)];
         Issuer = new TestIssuer(audience);
         _factory = new WebApplicationFactory<TEntryPoint>().WithWebHostBuilder(host =>
         {
@@ -65,7 +71,11 @@ public sealed class AgentMcpHost<TEntryPoint> : IDisposable
 
     /// <summary>A person's token listing <paramref name="actions"/>, for a call as someone who holds less than the usual person.</summary>
     public string PersonToken(string subject, IReadOnlyList<string> actions) =>
-        Issuer.Mint(subject, actions: actions, actor: AgentMcpOptions.DefaultAssistantClientId);
+        Issuer.Mint(subject, actions: [.. actions, UseActionOf(_application)], actor: AgentMcpOptions.DefaultAssistantClientId);
+
+    /// <summary>A person's token that does not list the product's <c>assistant.use</c> action, as the identity provider never mints.</summary>
+    public string PersonTokenWithoutUse(string? subject = null) =>
+        Issuer.Mint(subject ?? _subject, actions: [.. _actions.Where(a => a != UseActionOf(_application))], actor: AgentMcpOptions.DefaultAssistantClientId);
 
     /// <summary>The assistant's own token: no person, the assistant client's credentials.</summary>
     public string AssistantToken() =>

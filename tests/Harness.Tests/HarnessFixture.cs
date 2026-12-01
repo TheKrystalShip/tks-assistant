@@ -116,11 +116,11 @@ internal sealed class HarnessFixture : IAsyncDisposable
         Speech = speech;
         Root = Path.Combine(Path.GetTempPath(), "harness-" + Guid.NewGuid().ToString("N"));
         PromptsDirectory = Path.Combine(Root, "prompts");
-        KeysPath = Path.Combine(Root, "plugin-keys");
+        KeysPath = Path.Combine(Root, "front-keys");
         Directory.CreateDirectory(PromptsDirectory);
         File.WriteAllText(Path.Combine(PromptsDirectory, "base.default.md"), "BASE-DEFAULT");
         File.WriteAllText(Path.Combine(PromptsDirectory, "base.gemma.md"), "BASE-GEMMA");
-        File.WriteAllText(KeysPath, $"# plugins\n\nkgsm {KgsmKey}\nmovies {MoviesKey}\n");
+        File.WriteAllText(KeysPath, $"# the front's keys, one per agent the tests drive\n\nkgsm {KgsmKey}\nmovies {MoviesKey}\n");
 
         var configuration = new Dictionary<string, string?>
         {

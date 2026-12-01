@@ -29,8 +29,17 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
 {
     private AgentMcpHost<TEntryPoint>? _host;
 
-    /// <summary>The audience the product's tokens are minted for: its application.</summary>
+    /// <summary>The audience the product's tokens are minted for.</summary>
     protected abstract string Audience { get; }
+
+    /// <summary>The product's application id at the identity provider: <c>{Application}:assistant.use</c> opens its agent.</summary>
+    protected abstract string Application { get; }
+
+    /// <summary>
+    /// The provenance the product's tools last saw (<see cref="ToolContext.Call"/>), read from the running server's services:
+    /// what a read call's <c>com.thekrystalship/call</c> carried.
+    /// </summary>
+    protected abstract Func<IServiceProvider, CallMeta?> ObservedCall { get; }
 
     /// <summary>A read call, with what its result must show.</summary>
     protected abstract ReadCase Read { get; }
@@ -78,7 +87,7 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
 
     public Task InitializeAsync()
     {
-        _host = new AgentMcpHost<TEntryPoint>(Audience, Subject, Actions, ConfigureServices, SessionsSection);
+        _host = new AgentMcpHost<TEntryPoint>(Audience, Application, Subject, Actions, ConfigureServices, SessionsSection);
         return Task.CompletedTask;
     }
 
@@ -178,6 +187,16 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_person_who_lacks_the_products_use_action_is_refused()
+    {
+        using var http = Http();
+        var without = Host.PersonTokenWithoutUse();
+
+        Assert.Equal(HttpStatusCode.Forbidden, await PostDiscoverAsync(http, without));
+        Assert.Equal(HttpStatusCode.OK, await PostDiscoverAsync(http, PersonToken()));
+    }
+
+    [Fact]
     public async Task A_token_of_neither_kind_is_refused()
     {
         using var http = Http();
@@ -207,6 +226,24 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
 
         Assert.NotEqual(true, result.IsError);
         Read.Verify(result);
+    }
+
+    [Fact]
+    public async Task The_calls_provenance_reaches_the_tool()
+    {
+        var sent = new CallMeta
+        {
+            ConversationId = "conversation-provenance",
+            TurnId = "turn-provenance",
+            CallId = "call-provenance",
+            Attended = false,
+            TimeZone = "Asia/Tokyo",
+        };
+        await using var person = await HarnessClient.ConnectAsync(Http(), PersonToken());
+
+        await person.CallAsync(Read.Tool, Read.Arguments, sent);
+
+        Assert.Equal(sent, ObservedCall(Services));
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -246,6 +283,8 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         Assert.Equal(2, script.Seen.Count);
         Assert.NotEqual(
             script.Seen[0].Meta![McpKeys.Permission]!.ToJsonString(), script.Seen[1].Meta![McpKeys.Permission]!.ToJsonString());
+        Assert.NotEqual(true, script.Seen[0].Meta![McpKeys.Permission]!["reasked"]?.GetValue<bool>());
+        Assert.Equal(true, script.Seen[1].Meta![McpKeys.Permission]!["reasked"]?.GetValue<bool>());
         Assert.False(Ask.Ran(Services), "A change the person was shown is not made under their answer to another.");
     }
 
@@ -558,7 +597,7 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
         Assert.False(string.IsNullOrEmpty(beat.Cursor));
 
         // The stream lasts as long as the token that opened it; the client reconnects with a new one and its cursor.
-        Time.SetUtcNow(DateTimeOffset.UtcNow.AddHours(1));
+        Time.Advance(TimeSpan.FromDays(2));
         await stream.Completion.WaitAsync(Guard);
     }
 

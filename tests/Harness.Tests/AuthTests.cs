@@ -167,4 +167,63 @@ public class AuthTests
         (await client.GetAsync(HarnessRoutes.Conversations("user-1"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         fx.Auth.Lookups.Should().Be(2);
     }
+
+    [Fact]
+    public async Task A_person_who_lost_the_product_is_refused_a_running_turns_events_and_cancel_and_the_routes_that_name_them()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var turnId = (await stream.UntilAsync("turn.admitted")).Found.Str("turnId")!;
+        using var client = fx.Client(HarnessFixture.KgsmKey);
+        (await client.GetAsync(HarnessRoutes.PersonTurns("user-1"))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        fx.Clock.Advance(TimeSpan.FromMinutes(2));
+        fx.Auth.Holds = _ => ["cinema"];
+
+        var refused = new[]
+        {
+            await client.GetAsync(HarnessRoutes.Events(turnId)),
+            await client.DeleteAsync(HarnessRoutes.Turn(turnId)),
+            await client.PostAsync(
+                HarnessRoutes.Complete,
+                JsonContent.Create(
+                    new CompleteRequest { Subject = "user-1", Messages = [new CompleteMessage { Role = "user", Content = "hi" }] },
+                    AgentContractsJsonContext.Default.CompleteRequest)),
+            await client.GetAsync(HarnessRoutes.Schedules("user-1")),
+            await client.GetAsync(HarnessRoutes.ConversationSchedules("user-1", "c1")),
+            await client.GetAsync(HarnessRoutes.EventSubscriptions("user-1")),
+            await client.GetAsync(HarnessRoutes.Images("user-1")),
+            await client.GetAsync(HarnessRoutes.ImagePresets("user-1")),
+            await client.PostAsync("/people/user-1/attachments?name=a.txt", new ByteArrayContent("hello"u8.ToArray())),
+            await client.PostAsync(
+                HarnessRoutes.Command("help"),
+                JsonContent.Create(new CommandRequest { Subject = "user-1" }, AgentContractsJsonContext.Default.CommandRequest)),
+            await client.GetAsync(HarnessRoutes.PersonTurnEvents("user-1", turnId)),
+            await client.DeleteAsync(HarnessRoutes.PersonTurnCancel("user-1", turnId)),
+        };
+
+        refused.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Forbidden);
+        foreach (var response in refused)
+            (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error.Should().Be(HarnessErrors.NotEntitled);
+
+        // The turn is still the person's own and goes on to be read once they hold the product again.
+        fx.Clock.Advance(TimeSpan.FromMinutes(2));
+        fx.Auth.Holds = _ => ["kgsm", "cinema"];
+        (await client.DeleteAsync(HarnessRoutes.Turn(turnId))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task A_completion_that_names_no_person_needs_no_entitlement()
+    {
+        await using var fx = new HarnessFixture();
+        fx.Auth.Holds = _ => [];
+        using var client = fx.Client(HarnessFixture.KgsmKey);
+
+        var response = await client.PostAsync(
+            HarnessRoutes.Complete,
+            JsonContent.Create(new CompleteRequest { Messages = [new CompleteMessage { Role = "user", Content = "hi" }] }, AgentContractsJsonContext.Default.CompleteRequest));
+
+        response.StatusCode.Should().NotBe(HttpStatusCode.Forbidden);
+    }
 }

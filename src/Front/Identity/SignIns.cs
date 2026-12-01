@@ -5,6 +5,8 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Assistant.Front.Identity;
 
 /// <summary>
@@ -68,6 +70,14 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
         if (string.IsNullOrWhiteSpace(siteToken))
             throw new SignInException(401, "unauthorized", "Sign in to use the assistant.");
 
+        var caller = await ResolveTokenAsync(siteToken, cancellationToken);
+        if (!caller.SiteActions.Contains(caller.AgentOptions.UseAction))
+            throw new SignInException(403, HarnessErrors.NotEntitled, "You may not use this assistant.");
+        return caller;
+    }
+
+    private async Task<Caller> ResolveTokenAsync(string siteToken, CancellationToken cancellationToken)
+    {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(siteToken)));
         if (Recall(key) is { } held)
             return held;

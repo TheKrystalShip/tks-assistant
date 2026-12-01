@@ -87,6 +87,12 @@ public sealed record PermissionAskPost
     /// the person presents sets false, and the push it gets carries no buttons.
     /// </summary>
     public bool Notification { get; set; } = true;
+
+    /// <summary>
+    /// Whether the ask is put again because what the person was shown changed since they answered it. An MCP server sets it
+    /// in <c>com.thekrystalship/permission</c> when it asks again; the harness copies it to <see cref="PermissionRequest.Reasked"/>.
+    /// </summary>
+    public bool Reasked { get; set; }
 }
 
 /// <summary>The answer to <see cref="PermissionAskPost"/>.</summary>
@@ -128,6 +134,9 @@ public sealed record PermissionRequest
 
     /// <summary>Whether a push notification's buttons may answer it.</summary>
     public bool Notification { get; set; } = true;
+
+    /// <summary>True when the ask is put again because what the person was shown changed since they answered it.</summary>
+    public bool Reasked { get; set; }
 }
 
 /// <summary>

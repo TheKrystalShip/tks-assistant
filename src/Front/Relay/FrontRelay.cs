@@ -374,7 +374,7 @@ internal sealed class FrontRelay(
             hub.Publish(caller.Agent, caller.Subject, SurfaceStream.Encode(
                 new ConfirmationRunningFrame { ConversationId = body.ConversationId, Handle = body.Handle }));
 
-        var work = DecideAsync(caller, body.ConversationId, body.Handle, decision);
+        var work = DecideAsync(caller, body.ConversationId, body.Handle, decision, TimeZoneOf(http));
         if (!WantsStream(http))
         {
             await WriteConfirmationAsync(http, await work);
@@ -407,11 +407,11 @@ internal sealed class FrontRelay(
     // What the harness answered to a decision: the result, or the refusal with its status.
     private sealed record Decided(int Status, ConfirmResultFrame? Result, RefusalBody? Refusal);
 
-    private async Task<Decided> DecideAsync(Caller caller, string conversationId, string handle, string decision)
+    private async Task<Decided> DecideAsync(Caller caller, string conversationId, string handle, string decision, string? timeZone)
     {
         try
         {
-            var resolution = await harness.DecideChangeAsync(caller.Agent, caller.Subject, conversationId, handle, decision, CancellationToken.None);
+            var resolution = await harness.DecideChangeAsync(caller.Agent, caller.Subject, conversationId, handle, decision, timeZone, CancellationToken.None);
             var undone = resolution.Status == ConfirmationStatuses.Undone;
             return new Decided(StatusCodes.Status200OK, new ConfirmResultFrame
             {
@@ -434,7 +434,7 @@ internal sealed class FrontRelay(
         }
         catch (HarnessException ex) when (ex.Error == HarnessErrors.ConfirmationForeign)
         {
-            return new Decided(StatusCodes.Status403Forbidden, null, new RefusalBody("That change is not yours to decide.", HarnessErrors.Forbidden));
+            return new Decided(StatusCodes.Status403Forbidden, null, new RefusalBody("That change is not yours to decide.", HarnessErrors.ConfirmationForeign));
         }
         catch (HarnessException ex)
         {

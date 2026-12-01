@@ -3,6 +3,63 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.0.0, Harness.Native 4.0.0, Llm 11.0.0, Agent 9.0.0, Agent.Contracts 4.0.0, Agent.Mcp 1.0.0, Agent.Mcp.Testing 1.0.0, front 1.0.0
+
+- **Released: the assistant as one service with an agent per product.** These versions release the prereleases below
+  them:
+  - the harness is each agent's MCP client;
+  - the front signs people in by exchanging their site's token, and refuses anyone without the agent's
+    `assistant.use`;
+  - each product serves its agent through `TheKrystalShip.Agent.Mcp`, which now requires the agent's application
+    (`AgentMcpOptions.Application`) and refuses a person without its `assistant.use`;
+  - memory is per agent;
+  - events from outside are MCP Events;
+  - an unattended run can stay silent;
+  - quiet hours hold its notification;
+  - work for a person whose grant ended, or who lost the agent, is held as suspended and says so in its
+    conversation.
+
+  The harness listens on loopback only.
+
+## TheKrystalShip.Harness 7.0.0-dev.5, front 1.0.0-dev.6, Agent.Contracts 4.0.0-dev.4, Llm 11.0.0-dev.4, Agent 9.0.0-dev.3, Harness.Native 4.0.0-dev.4, Agent.Mcp 1.0.0-dev.5, Agent.Mcp.Testing 1.0.0-dev.5: entitlement everywhere, memory per agent in the store, work held for a person it may not act for
+
+- **The front refuses every signed-in route with `403 not-entitled`** unless the site token lists the agent application's
+  `<app>:assistant.use`: the relayed routes, the turn routes and the notification and push routes alike. `not-entitled` and
+  `confirmation-foreign` are codes of their own beside `forbidden`.
+- **The harness checks the person on a turn's own routes.** `GET /turns/{turnId}/events` and `DELETE /turns/{turnId}` act only
+  for a person who holds the agent's product, and `POST /complete` does when its body names a `subject`.
+- **Work nobody watches runs only for a person the harness may act for**: it holds their grant and they still hold the
+  agent's product. A schedule's fire, a queued wake, an unfinished turn and an event subscription held for one who does
+  not are `suspended` (a schedule's run, a subscription's `suspended` and a run of outcome `suspended`), say so once in
+  their conversation as a history entry of kind `notice`, and go on when the person is back. A check that meets an ended
+  grant leaves its wake waiting instead of failing it.
+- **Memory is per agent in the store.** `IMemoryStore` takes the agent on every read, forget and count; the key and the cap
+  are the agent's own, and an agent cannot tell another holds a key. The store's schema moves to version 3 when a file of the
+  earlier version is opened: one transaction, which only appends the tombstones that keep each line that stood standing under
+  the agent that wrote it, and drops no row.
+- **A grant's renewal is held before anything else is done.** The new refresh token replaces the spent one in memory first, the
+  store is written to match and a failed write is tried again by the next change; a renewal the provider refuses as ended ends
+  the grant.
+- **An undo runs in the deciding person's time zone** (`ConfirmationOutcomePost.timeZone`, which the front sends from
+  `X-Time-Zone`), and an ask it makes is answered from the person's saved approvals and the conversation's rules.
+- **A form the chat cannot show ends the call in words.** A number or a yes-or-no field, several inputs at once, or an input
+  that is not an elicitation is declined with an error the model reads, and nothing is done.
+- **History carries what a reloaded conversation needs**: `questions` on a tool that put questions to the person, `notice`
+  entries, and `PermissionRequest.reasked` on an ask put again because what the person was shown changed.
+- **A push for an ask a button may not allow offers Reject**, and only Allow once is left out.
+- **Quiet hours move to the core group**, so every agent reads the field and every site's form shows it.
+- **The harness listens on loopback only** and stops at start-up on any other `Harness:Listen`; the deploy loses its LAN
+  option and its firewall step. `MaxProfilesPerPlugin` is `MaxProfilesPerAgent`.
+- **Agent.Mcp**: the assistant's own token must be exactly a client's (`tks_principal: "client"`, `client_id` and `sub` the
+  assistant, no `act`, no actions); a person's token must list `{Application}:assistant.use`, so `AgentMcpOptions.Application`
+  is required; a 401 at the endpoint names the protected resource metadata in `WWW-Authenticate`; the assistant's token
+  lists event types; an ask put again says so in `com.thekrystalship/permission` as `reasked`.
+- **Agent.Mcp.Testing**: `Application` and `ObservedCall` are the product's to supply; the kit gains the cases that a
+  person without `<app>:assistant.use` is refused and that `com.thekrystalship/call` reaches the tool, and `AgentMcpHost`
+  takes the application id.
+- **Owned clocks**: the conversation, memory, person and approval stores, the agent loop, the scheduler and the harness's turns
+  take the `TimeProvider`.
+
 ## TheKrystalShip.Agent.Mcp 1.0.0-dev.4, Agent.Mcp.Testing 1.0.0-dev.4: event types read as the polling person
 
 - **A poll-function event type.** `AgentMcpOptions.AddEvent(new AgentPollEventDeclaration<TArgs, TPayload> { Name, Description,

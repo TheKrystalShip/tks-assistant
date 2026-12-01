@@ -1,9 +1,9 @@
 namespace TheKrystalShip.Agent.Contracts;
 
 /// <summary>
-/// The names a plugin's tool may not take: the tools the harness offers and the ones it keeps for itself,
-/// so adding a base tool never collides with a plugin already registered. The harness refuses a profile
-/// that uses one, and the plugin package's build fails on a tool declared with one.
+/// The names an agent's tool may not take: the tools the harness offers and the ones it keeps for itself,
+/// so adding a base tool never collides with an agent already served. The harness refuses a definition
+/// that uses one, and the agent package's build fails on a tool declared with one.
 /// </summary>
 public static class ReservedToolNames
 {

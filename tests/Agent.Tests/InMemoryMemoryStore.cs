@@ -4,43 +4,45 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Agent.Tests;
 
 /// <summary>
-/// An <see cref="IMemoryStore"/> held in a dictionary — the durable store's resolved behaviour without a
+/// An <see cref="IMemoryStore"/> held in a dictionary: the durable store's resolved behaviour without a
 /// database file. Its append-only shape is not modelled, because nothing above the store can observe it:
-/// a caller sees only what stands, which is what the tests here assert on. The synchronous reads
+/// a caller sees only what stands, which is what the tests here assert on. Memory is per agent, so a line
+/// is filed under the person, the agent that wrote it and its key. The synchronous reads
 /// (<see cref="Get"/>, <see cref="List"/>, <see cref="Count"/>) are the same answers without an
 /// <c>await</c>, for a test that only looks.
 /// </summary>
 internal sealed class InMemoryMemoryStore(int maxPerPerson = 64) : IMemoryStore
 {
-    private readonly Dictionary<string, Dictionary<string, MemoryRecord>> _byPerson = [];
+    private readonly Dictionary<(string Person, string Agent), Dictionary<string, MemoryRecord>> _held = [];
 
-    private Dictionary<string, MemoryRecord> Person(string person) =>
-        _byPerson.TryGetValue(person, out var owned) ? owned : _byPerson[person] = [];
+    private Dictionary<string, MemoryRecord> Held(string person, string agent) =>
+        _held.TryGetValue((person, agent), out var owned) ? owned : _held[(person, agent)] = [];
 
-    public IReadOnlyList<MemoryRecord> List(string person) =>
-        string.IsNullOrEmpty(person)
+    public IReadOnlyList<MemoryRecord> List(string person, string agent) =>
+        string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent)
             ? []
-            : [.. Person(person).Values.OrderByDescending(m => m.WrittenAt).ThenBy(m => m.Key)];
+            : [.. Held(person, agent).Values.OrderByDescending(m => m.WrittenAt).ThenBy(m => m.Key)];
 
-    public MemoryRecord? Get(string person, string key) =>
-        string.IsNullOrEmpty(person) || string.IsNullOrEmpty(key)
+    public MemoryRecord? Get(string person, string agent, string key) =>
+        string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || string.IsNullOrEmpty(key)
             ? null
-            : Person(person).GetValueOrDefault(key);
+            : Held(person, agent).GetValueOrDefault(key);
 
-    public int Count(string person) => string.IsNullOrEmpty(person) ? 0 : Person(person).Count;
+    public int Count(string person, string agent) =>
+        string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) ? 0 : Held(person, agent).Count;
 
-    public Task<IReadOnlyList<MemoryRecord>> ListAsync(string person, CancellationToken cancellationToken = default) =>
-        Task.FromResult(List(person));
+    public Task<IReadOnlyList<MemoryRecord>> ListAsync(string person, string agent, CancellationToken cancellationToken = default) =>
+        Task.FromResult(List(person, agent));
 
-    public Task<MemoryRecord?> GetAsync(string person, string key, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Get(person, key));
+    public Task<MemoryRecord?> GetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Get(person, agent, key));
 
     public Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(memory.Key))
+        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(memory.Key) || string.IsNullOrEmpty(memory.Plugin))
             return Task.FromResult(false);
 
-        var owned = Person(person);
+        var owned = Held(person, memory.Plugin);
         if (!owned.ContainsKey(memory.Key) && owned.Count >= maxPerPerson)
             return Task.FromResult(false);
 
@@ -48,9 +50,9 @@ internal sealed class InMemoryMemoryStore(int maxPerPerson = 64) : IMemoryStore
         return Task.FromResult(true);
     }
 
-    public Task<bool> ForgetAsync(string person, string key, CancellationToken cancellationToken = default) =>
-        Task.FromResult(!string.IsNullOrEmpty(person) && !string.IsNullOrEmpty(key) && Person(person).Remove(key));
+    public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(!string.IsNullOrEmpty(person) && !string.IsNullOrEmpty(agent) && !string.IsNullOrEmpty(key) && Held(person, agent).Remove(key));
 
-    public Task<int> CountAsync(string person, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Count(person));
+    public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Count(person, agent));
 }

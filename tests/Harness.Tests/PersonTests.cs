@@ -50,6 +50,10 @@ public class PersonTests
         PersonFieldCatalog.Base.Where(f => f.Group == "health").Should().NotBeEmpty().And.OnlyContain(f => f.DeviceOnly == true);
 
         PersonFieldCatalog.For(Profiles.Kgsm()).Select(f => f.Field.Group).Should().OnlyContain(g => g == PersonGroups.Core);
+
+        // Quiet hours hold what every agent tells the person, so every agent reads them and every site's form shows them.
+        PersonFieldCatalog.For(Profiles.Kgsm()).Select(f => f.Key).Should().Contain(TheKrystalShip.Harness.Turns.QuietHours.Field);
+        PersonFieldCatalog.Base.Single(f => f.Key == TheKrystalShip.Harness.Turns.QuietHours.Field).Group.Should().Be(PersonGroups.Core);
         PersonFieldCatalog.For(Reading("places")).Select(f => f.Key).Should().Contain(["name", "home", "places"]);
     }
 

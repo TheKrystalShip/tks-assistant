@@ -1,5 +1,5 @@
 # The preset policy in kgsm-base leaves this unit off. A host runs the harness because somebody chose to
-# give it a model and plugins, so the package installs it and the administrator enables it.
+# give it a model and a front, so the package installs it and the administrator enables it.
 #
 # post_install only: an administrator's enable or disable survives every later version.
 
@@ -14,12 +14,11 @@ post_install() {
        /etc/tks-model-server/api-keys, restarting the model server afterwards.
     2. Set the same key and the model server's address in /etc/tks-assistant/tks-assistant.env
        (Llm__LlamaCpp__ApiKey, Llm__Endpoint).
-    3. Give each product a key, one "<plugin-id> <key>" line in /etc/tks-assistant/plugin-keys. The
-       harness reads the file again when it changes.
+    3. Give the front a key, one "front <key>" line in /etc/tks-assistant/front-keys, and the same key
+       as Front__Harness__Key. The harness reads the file again when it changes.
     4. Load it at boot and now:   systemctl enable --now tks-assistant
 
-  It listens on 127.0.0.1:8082. To serve plugins on other machines, set Harness__Listen in the env file
-  and admit those machines in the firewall.
+  It listens on 127.0.0.1:8082, and only on loopback: the front on this machine is its one client.
 
 MSG
 }

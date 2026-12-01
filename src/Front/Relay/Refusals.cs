@@ -36,7 +36,9 @@ internal static class Refusals
                 return (StatusCodes.Status502BadGateway, new RefusalBody(
                     "Sign-in is unavailable right now. Try again in a moment.", "upstream-unavailable"));
             case HarnessErrors.NotEntitled:
-                return (StatusCodes.Status403Forbidden, new RefusalBody("You may not use this assistant.", HarnessErrors.Forbidden));
+                return (StatusCodes.Status403Forbidden, new RefusalBody("You may not use this assistant.", HarnessErrors.NotEntitled));
+            case HarnessErrors.ConfirmationForeign:
+                return (StatusCodes.Status403Forbidden, new RefusalBody("That change is not yours to decide.", HarnessErrors.ConfirmationForeign));
             case HarnessErrors.GrantEnded:
                 return (StatusCodes.Status409Conflict, new RefusalBody(
                     "The assistant cannot act for you until you sign in again.", HarnessErrors.GrantEnded));

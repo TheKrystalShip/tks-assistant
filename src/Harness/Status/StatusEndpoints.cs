@@ -7,7 +7,7 @@ using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Harness.Status;
 
-/// <summary>The harness's status route: any valid plugin key may read it.</summary>
+/// <summary>The harness's status route: any valid front key may read it.</summary>
 internal static class StatusEndpoints
 {
     public static void MapStatus(this IEndpointRouteBuilder routes) =>

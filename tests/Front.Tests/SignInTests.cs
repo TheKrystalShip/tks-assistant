@@ -52,6 +52,17 @@ public class SignInTests
     }
 
     [Fact]
+    public async Task A_token_that_does_not_list_the_agents_use_action_opens_nothing()
+    {
+        await using var fx = new FrontFixture();
+        var without = fx.Auth.Site("una", FrontFixture.GalleyAudience, ["kgsm:assistant.use", "galley:recipes.read"], mayUse: false);
+
+        var refused = await SignIns(fx).Invoking(s => s.ResolveAsync(without.Token, CancellationToken.None)).Should().ThrowAsync<SignInException>();
+
+        (refused.Which.Status, refused.Which.Code).Should().Be((403, "not-entitled"), "another product's use action is not this product's");
+    }
+
+    [Fact]
     public async Task The_same_site_token_is_exchanged_once_until_it_expires()
     {
         await using var fx = new FrontFixture();

@@ -246,6 +246,14 @@ public sealed class EventBook
         string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
         [.. (await _store.ListAsync(plugin, subject, cancellationToken)).Where(s => s.ConversationId == conversationId).Select(s => InfoOf(s))];
 
+    /// <summary>The lines a conversation's history carries for its subscriptions that were suspended, in the order they were.</summary>
+    internal async Task<IReadOnlyList<(DateTimeOffset At, string Text)>> NoticesAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        [.. (await _store.ListAsync(plugin, subject, cancellationToken)).Where(s => s.ConversationId == conversationId)
+            .SelectMany(s => s.Runs.Where(r => r.Outcome == EventOutcomes.Suspended)
+                .Select(r => (r.At, $"The subscription {s.Title} is suspended: {r.Detail}.")))
+            .OrderBy(n => n.At)];
+
     /// <summary>Every subscription of the person under the agent that still stands, in the order they were made.</summary>
     public async Task<IReadOnlyList<EventSubscriptionInfo>> StandingAsync(string plugin, string subject, CancellationToken cancellationToken) =>
         [.. (await _store.ListAsync(plugin, subject, cancellationToken)).Where(s => s.RemovedAt is null).Select(s => InfoOf(s))];
@@ -439,14 +447,18 @@ public sealed class EventBook
         MaxAge = MaxReplayAge,
     };
 
-    // Whether the person's grant lets the harness follow the subscription; one that ended is suspended, one that is back resumes.
+    // Whether the person's standing lets the harness follow the subscription; one that cannot is suspended, one that is back resumes.
     private async Task<bool> HoldsAsync(EventSubscriptionRecord sub, CancellationToken cancellationToken)
     {
-        if (_grants is null || _grants.Holds(sub.Plugin, sub.Subject))
+        if (_grants is null)
             return true;
 
-        if (sub.Suspended is null)
-            await SuspendAsync(sub, "the assistant's access to your account has ended; sign in again and this subscription goes on", cancellationToken);
+        var standing = await _grants.StandingAsync(sub.Plugin, sub.Subject, cancellationToken);
+        if (standing == AgentStanding.Active)
+            return true;
+
+        if (standing.SuspendedBecause("subscription") is { } because && sub.Suspended is null)
+            await SuspendAsync(sub, because, cancellationToken);
         return false;
     }
 
@@ -456,7 +468,11 @@ public sealed class EventBook
         if (await _store.GetAsync(sub.Plugin, sub.Id, cancellationToken) is not { RemovedAt: null, Suspended: null } standing)
             return;
 
-        var suspended = standing with { Suspended = because };
+        var suspended = standing with
+        {
+            Suspended = because,
+            Runs = [.. standing.Runs, new EventRun(_clock.GetUtcNow(), null, EventOutcomes.Suspended, because)],
+        };
         await _store.SaveAsync(suspended, cancellationToken);
         await PublishAsync(suspended, cancellationToken);
     }
@@ -468,10 +484,10 @@ public sealed class EventBook
         switch (failure)
         {
             case AgentEventFailure.GrantEnded:
-                await SuspendAsync(sub, "the assistant's access to your account has ended; sign in again and this subscription goes on", cancellationToken);
+                await SuspendAsync(sub, AgentStanding.GrantEnded.SuspendedBecause("subscription")!, cancellationToken);
                 return null;
             case AgentEventFailure.NotEntitled:
-                await SuspendAsync(sub, "you no longer have access to this assistant", cancellationToken);
+                await SuspendAsync(sub, AgentStanding.NotEntitled.SuspendedBecause("subscription")!, cancellationToken);
                 return null;
             case AgentEventFailure.Forbidden or AgentEventFailure.Gone:
             {

@@ -12,7 +12,9 @@ namespace TheKrystalShip.Llm.Models;
 /// </param>
 /// <param name="Asks">Whether the call put a question to the person and the turn ended on it.</param>
 /// <param name="Answers">Whether the call delivered the person's answers to its tool.</param>
-public sealed record ToolQuestion(JsonElement? Resume = null, bool Asks = false, bool Answers = false)
+/// <param name="Questions">The questions the call put to the person, as they were shown; null on a call that put none.</param>
+public sealed record ToolQuestion(
+    JsonElement? Resume = null, bool Asks = false, bool Answers = false, IReadOnlyList<AskedPrompt>? Questions = null)
 {
     /// <summary>
     /// What the model reads of a call that asked, now and wherever the turn is replayed: the question was
@@ -28,3 +30,16 @@ public sealed record ToolQuestion(JsonElement? Resume = null, bool Asks = false,
     public static string AnsweredText(string tool, string answers, string result) =>
         $"{answers}\nThe {tool} tool took these answers and returned:\n{result}";
 }
+
+/// <summary>One question a tool put to the person, as the question card shows it.</summary>
+/// <param name="Question">The question.</param>
+/// <param name="Header">A short label; null when the question stands in for it.</param>
+/// <param name="Options">The choices.</param>
+/// <param name="Multiple">Whether the person may pick more than one.</param>
+/// <param name="Custom">Whether the person may answer in their own words.</param>
+public sealed record AskedPrompt(string Question, string? Header, IReadOnlyList<AskedChoice> Options, bool Multiple, bool Custom);
+
+/// <summary>One choice of an <see cref="AskedPrompt"/>.</summary>
+/// <param name="Label">The choice, a few words.</param>
+/// <param name="Description">What picking it means; null when the label says it.</param>
+public sealed record AskedChoice(string Label, string? Description);

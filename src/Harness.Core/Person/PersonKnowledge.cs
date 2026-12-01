@@ -57,7 +57,7 @@ public sealed class PersonKnowledge(
     {
         var facts = await FactsAsync(profile, subject, cancellationToken);
         // An agent reads the lines its own id wrote, and no other agent's.
-        var lines = (await memories.ListAsync(subject, cancellationToken)).Where(m => m.Plugin == plugin).ToList();
+        var lines = (await memories.ListAsync(subject, plugin, cancellationToken)).ToList();
         if (facts.Count == 0 && lines.Count == 0)
             return null;
 

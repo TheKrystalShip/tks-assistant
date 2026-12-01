@@ -5,11 +5,11 @@ using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Harness.Person;
 
-/// <summary>A field a plugin's turns read, with the key the store files it under.</summary>
+/// <summary>A field an agent's turns read, with the key the store files it under.</summary>
 /// <param name="Field">The field as declared.</param>
 /// <param name="StoreKey">
-/// The key in the person's store: the field's own for a base field, the plugin's id and the key for the
-/// plugin's own, so two plugins' fields of one name never meet.
+/// The key in the person's store: the field's own for a base field, the agent's id and the key for the
+/// agent's own, so two agents' fields of one name never meet.
 /// </param>
 public sealed record ReadField(PersonField Field, string StoreKey)
 {
@@ -17,13 +17,13 @@ public sealed record ReadField(PersonField Field, string StoreKey)
 }
 
 /// <summary>
-/// The person fields there are: the harness's base fields, read from the data it ships, and each plugin's own.
-/// A plugin's turns read the base fields of <see cref="PersonGroups.Core"/> and of the groups its profile names,
+/// The person fields there are: the harness's base fields, read from the data it ships, and each agent's own.
+/// An agent's turns read the base fields of <see cref="PersonGroups.Core"/> and of the groups its definition names,
 /// then its own fields.
 /// </summary>
 public static partial class PersonFieldCatalog
 {
-    /// <summary>The most fields of its own a plugin may declare.</summary>
+    /// <summary>The most fields of its own an agent may declare.</summary>
     public const int MaxPluginFields = 32;
 
     private const int MaxLabelLength = 60;

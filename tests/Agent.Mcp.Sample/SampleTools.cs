@@ -18,7 +18,9 @@ public sealed partial class ListRecipesTool : AgentTool<ListRecipesArgs>
 {
     protected override async ValueTask<ToolOutcome> RunAsync(ListRecipesArgs args, ToolContext context)
     {
-        var found = context.Services.GetRequiredService<SampleWorld>().Search(args.Query, args.Limit);
+        var world = context.Services.GetRequiredService<SampleWorld>();
+        world.ObservedCall = context.Call;
+        var found = world.Search(args.Query, args.Limit);
         await context.ReportProgressAsync(1, 1, "Searched the book");
         return context.Ok(new RecipeList([.. found], found.Count));
     }
@@ -81,13 +83,26 @@ public sealed partial class RenameRecipeTool : AgentTool<RenameRecipeArgs>
 [Description("Restores a recipe's earlier title. Called by the person's undo, never by the model.")]
 public sealed partial class UndoRenameRecipeTool : AgentTool<UndoRenameArgs>
 {
-    protected override ValueTask<ToolOutcome> RunAsync(UndoRenameArgs args, ToolContext context)
+    protected override async ValueTask<ToolOutcome> RunAsync(UndoRenameArgs args, ToolContext context)
     {
         context.Require(SampleActions.Edit);
-        var before = context.Services.GetRequiredService<SampleWorld>().Rename(args.Id, args.Title);
-        return ValueTask.FromResult(before is null
+        var world = context.Services.GetRequiredService<SampleWorld>();
+        if (world.UndoAsks)
+        {
+            var reply = await context.AskAsync(new PermissionAskPost
+            {
+                Patterns = [args.Id],
+                Title = $"Restore {args.Id}",
+                Summary = $"Restore the title of {args.Id}.",
+            });
+            if (reply == AskReply.Reject)
+                return ToolOutcome.Error($"The undo of {args.Id} was not allowed, so nothing was done.");
+        }
+
+        var before = world.Rename(args.Id, args.Title);
+        return before is null
             ? ToolOutcome.Error($"There is no recipe '{args.Id}'.")
-            : ToolOutcome.Text($"Restored the title {args.Title}."));
+            : ToolOutcome.Text($"Restored the title {args.Title}.").WithOutcome(context.Call.TimeZone);
     }
 }
 

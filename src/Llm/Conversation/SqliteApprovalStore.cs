@@ -28,11 +28,13 @@ public sealed class SqliteApprovalStore : IApprovalStore
     private const string KindRemoved = "removed";
 
     private readonly string _connectionString;
+    private readonly TimeProvider _clock;
     private readonly string _databasePath;
     private readonly object _writeGate = new();
 
-    public SqliteApprovalStore(IOptions<ConversationOptions> conversation)
+    public SqliteApprovalStore(IOptions<ConversationOptions> conversation, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _databasePath = string.IsNullOrWhiteSpace(conversation.Value.DatabasePath)
             ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
             : conversation.Value.DatabasePath;
@@ -161,7 +163,7 @@ public sealed class SqliteApprovalStore : IApprovalStore
                 if (held is null)
                     return false;
 
-                Append(connection, plugin, person, held.Permission, held.Pattern, KindRemoved, held.Title, DateTimeOffset.UtcNow);
+                Append(connection, plugin, person, held.Permission, held.Pattern, KindRemoved, held.Title, _clock.GetUtcNow());
                 return true;
             }
         });

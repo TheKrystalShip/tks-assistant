@@ -186,6 +186,73 @@ public class McpGrantTests
         await first;
     }
 
+    // ---- renewal ------------------------------------------------------------------------------
+
+    private static GrantBook ReopenedGrants(McpWorld world) =>
+        new(
+            new AuthClient(new HttpClient(world.Identity), world.Harness.Services.GetRequiredService<IOptions<AssistantOptions>>()),
+            new GrantStore(Path.Combine(world.Harness.Root, "grants.db")), world.Harness.Services.GetRequiredService<IOptions<AssistantOptions>>(),
+            world.Harness.Clock, NullLogger<GrantBook>.Instance);
+
+    [Fact]
+    public async Task A_renewed_grant_that_could_not_be_written_is_held_and_never_presented_in_its_spent_form()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        await using var world = new McpWorld();
+        await world.ReadyAsync();
+        var path = Path.Combine(world.Harness.Root, "grants.db");
+        world.Harness.Clock.Advance(TimeSpan.FromDays(2));
+
+        // Connections are pooled with the file open for writing; closing them makes the next one open it as it now is.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.SetUnixFileMode(path, UnixFileMode.UserRead);
+        try
+        {
+            // The provider spends the grant's refresh token and answers the next; the store cannot take it.
+            await world.Grants.ProductTokenAsync("user-1", "sample", CancellationToken.None);
+            world.Grants.Unsaved.Should().Equal("user-1");
+
+            // The next use presents the new token, not the spent one: nothing is renewed again and the grant stands.
+            world.Harness.Clock.Advance(TimeSpan.FromMinutes(10));
+            await world.Grants.ProductTokenAsync("user-1", "another-product", CancellationToken.None);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            foreach (var side in new[] { path + "-wal", path + "-shm" }.Where(File.Exists))
+                File.Delete(side);
+        }
+
+        world.Identity.Renewals.Should().Be(1);
+        world.Grants.Holds("user-1").Should().BeTrue();
+
+        // Once the store takes a write, the grant held is the one it keeps, across a restart.
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(10));
+        await world.Grants.ProductTokenAsync("user-1", "sample", CancellationToken.None);
+        world.Grants.Unsaved.Should().BeEmpty();
+        (await ReopenedGrants(world).ProductTokenAsync("user-1", "sample", CancellationToken.None)).Should().NotBeNullOrEmpty();
+        world.Identity.Renewals.Should().Be(1, "the restarted harness presents the token the first renewal answered");
+    }
+
+    [Fact]
+    public async Task A_renewal_the_provider_refuses_as_ended_ends_the_grant_so_the_person_is_asked_to_sign_in()
+    {
+        await using var world = new McpWorld();
+        await world.ReadyAsync();
+        world.Identity.End("user-1");
+        world.Harness.Clock.Advance(TimeSpan.FromDays(2));
+
+        var refused = await Assert.ThrowsAsync<AuthException>(() => world.Grants.ProductTokenAsync("user-1", "sample", CancellationToken.None));
+
+        refused.Failure.Should().Be(AuthFailure.GrantEnded);
+        world.Grants.Holds("user-1").Should().BeFalse();
+        world.Grants.StateOf("user-1").EndedAt.Should().Be(world.Harness.Clock.GetUtcNow());
+        ReopenedGrants(world).Holds("user-1").Should().BeFalse("the end is kept, so a restart does not present the spent token");
+    }
+
     // ---- when a grant ends --------------------------------------------------------------------
 
     [Fact]
@@ -202,8 +269,8 @@ public class McpGrantTests
         frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("no longer has access").And.Contain("sign in again");
         world.Recipes.Find("ramen").Should().NotBeNull();
         var state = world.Grants.StateOf("user-1");
-        (state.Active, state.EndedBecause).Should().Be((false, state.EndedBecause));
-        state.EndedAt.Should().NotBeNull();
+        (state.Active, state.EndedBecause).Should().Be((false, "The grant has ended."));
+        state.EndedAt.Should().Be(world.Harness.Clock.GetUtcNow());
         world.Grants.Holds("user-1").Should().BeFalse();
     }
 

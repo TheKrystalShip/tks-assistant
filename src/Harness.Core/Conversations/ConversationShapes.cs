@@ -84,6 +84,16 @@ internal static class ConversationShapes
                 DurationMs = call.DurationMs,
                 Confirmation = ConfirmationOf(call.Pending),
                 Permission = PermissionOf(call.Permission),
+                Questions = call.Question is { Asks: true, Questions: { } asked }
+                    ? [.. asked.Select(q => new AskedQuestion
+                    {
+                        Question = q.Question,
+                        Header = q.Header,
+                        Options = [.. q.Options.Select(o => new QuestionOption { Label = o.Label, Description = o.Description })],
+                        Multiple = q.Multiple,
+                        Custom = q.Custom,
+                    })]
+                    : null,
             }),
         ],
         Usage = TurnManager.UsageOf(turn.Usage),

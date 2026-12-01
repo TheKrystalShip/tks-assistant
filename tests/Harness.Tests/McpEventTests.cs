@@ -251,6 +251,35 @@ public class McpEventTests
     }
 
     [Fact]
+    public async Task A_harness_started_again_resumes_a_subscription_from_the_cursor_the_store_kept()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        await SubscribeAsync(world, hash, French);
+        world.Recipes.Add(new Recipe("crepes", "Crepes", "french"));
+        await PollAsync(world);
+        var kept = (await TheSubscriptionAsync(world)).Cursor;
+        kept.Should().NotBeNullOrEmpty();
+
+        // Nothing is held in memory by the harness that starts again: the subscription, its cursor and the ids it delivered are the
+        // store's, and the person's grant is the grants file's.
+        await using var restarted = new McpWorld(world);
+        await restarted.Definitions.ReadAsync("sample", CancellationToken.None);
+        restarted.Grants.Holds(Una).Should().BeTrue("the grant is kept in its file");
+        restarted.Recipes.Add(new Recipe("galette", "Galette", "french"));
+        restarted.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
+        var polls = restarted.Tap.Bodies.Count(b => b.Contains("\"events/poll\""));
+
+        await Book(restarted).PollDueAsync(restarted.Harness.Clock.GetUtcNow(), CancellationToken.None);
+
+        restarted.Tap.Bodies.Count(b => b.Contains("\"events/poll\"")).Should().Be(polls + 1);
+        restarted.Tap.Bodies.Last(b => b.Contains("\"events/poll\"")).Should().Contain($"\"cursor\":\"{kept}\"");
+        var sub = await TheSubscriptionAsync(restarted);
+        sub.Seen.Should().Equal("added-crepes", "added-galette");
+        sub.Runs.Select(r => r.Outcome).Should().Equal(EventOutcomes.Woke, EventOutcomes.Woke);
+    }
+
+    [Fact]
     public async Task A_cursor_the_server_cannot_serve_is_recorded_as_truncated()
     {
         await using var world = new McpWorld();

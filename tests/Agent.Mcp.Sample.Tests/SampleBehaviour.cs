@@ -13,7 +13,7 @@ namespace TheKrystalShip.Agent.Mcp.Sample.Tests;
 public sealed class SampleBehaviour
 {
     private static AgentMcpHost<Program> Host(params string[] actions) =>
-        new("sample", "person-1", actions);
+        new("sample", "sample", "person-1", actions);
 
     [Fact]
     public async Task The_assistants_own_token_reads_the_skills()
@@ -230,5 +230,61 @@ public sealed class SampleBehaviour
         var forbidden = await Assert.ThrowsAsync<McpProtocolException>(() => person.PollEventAsync("recipe.cooked"));
         Assert.Equal(EventProtocol.Forbidden, (int)forbidden.ErrorCode);
     }
-}
 
+    // ---- the assistant's own token is exactly a client's ---------------------------------------
+
+    private static async Task<HttpResponseMessage> DiscoverAsync(HttpClient http, string? token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+        if (token is not null)
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return await http.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task A_client_token_carrying_more_than_the_assistants_is_refused()
+    {
+        using var host = Host();
+        using var http = host.Http();
+        var client = new Dictionary<string, string> { ["tks_principal"] = "client" };
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await DiscoverAsync(http, host.AssistantToken())).StatusCode);
+
+        // Another client's id, a sub that is not the assistant, an actor, actions, or a principal that is not "client".
+        var another = host.Issuer.Mint("assistant", clientId: "another-client", claims: client);
+        var notAssistantSub = host.Issuer.Mint("someone", clientId: "assistant", claims: client);
+        var withActor = host.Issuer.Mint("assistant", clientId: "assistant", actor: "assistant", claims: client);
+        var withActions = host.Issuer.Mint("assistant", clientId: "assistant", actions: [SampleActions.Edit], claims: client);
+        var otherPrincipal = host.Issuer.Mint("assistant", clientId: "assistant", claims: new Dictionary<string, string> { ["tks_principal"] = "person" });
+        foreach (var token in new[] { another, notAssistantSub, withActor, withActions, otherPrincipal })
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await DiscoverAsync(http, token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unauthenticated_call_is_answered_with_the_protected_resource_metadata_address()
+    {
+        using var host = Host();
+        using var http = host.Http();
+
+        var refused = await DiscoverAsync(http, null);
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, refused.StatusCode);
+        var challenge = Assert.Single(refused.Headers.WwwAuthenticate);
+        Assert.Equal("Bearer", challenge.Scheme);
+        Assert.Equal($"resource_metadata=\"http://localhost{AgentMcpExtensions.ResourceMetadataPath}\"", challenge.Parameter);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await http.GetAsync(AgentMcpExtensions.ResourceMetadataPath)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_assistants_own_token_lists_the_event_types()
+    {
+        using var host = Host();
+        await using var assistant = await host.ConnectAssistantAsync();
+
+        Assert.NotEmpty((await assistant.ListEventsAsync()).Events);
+    }
+}

@@ -97,18 +97,6 @@ health_probe() {
 # as, and by nobody else.
 KEY_FILE="$(env_value Harness__FrontKeysPath "${ENV_DIR}/front-keys")"
 
-# Whether the harness listens beyond this machine.
-listens_beyond_loopback() {
-    local host
-    host="${1:-$(listen_address)}"
-    host="${host#*://}"
-    host="${host%:*}"
-    case "$host" in
-        127.*|localhost|::1|"[::1]") return 1 ;;
-        *)                           return 0 ;;
-    esac
-}
-
 # Anything else one-shot and privileged this project needs provisioned. setup.sh calls it once
 # the units are live; deploy.sh never does. Keep it idempotent — setup.sh is re-runnable. Use
 # "$SUDO" for privileged steps.
@@ -120,24 +108,6 @@ setup_project_extras() {
         log "creating ${KEY_FILE} (the front has no key yet — the harness refuses every request but /health)"
         printf '# One line per key: <name> <key>. The front may hold several, which is how a key is rotated.\n' \
             | $SUDO install -m 0640 -g "$DEPLOY_GROUP" /dev/stdin "$KEY_FILE"
-    fi
-
-    # The machines allowed to reach the port, admitted through ufw and nothing else — on a host whose
-    # firewall is its only perimeter, the front's key alone is not the boundary. A rule is added once; an
-    # address dropped from the list keeps its rule until `ufw delete` removes it.
-    local allow port addr
-    allow="$(env_value TKS_ASSISTANT_ALLOW_FROM "")"
-    port="$(listen_port)"
-    if [[ -n "$allow" ]]; then
-        if command -v ufw >/dev/null && $SUDO ufw status 2>/dev/null | grep -q '^Status: active'; then
-            for addr in $allow; do
-                log "admitting ${addr} to port ${port}/tcp through ufw"
-                $SUDO ufw allow proto tcp from "$addr" to any port "$port" comment "$PROJECT" >/dev/null
-            done
-        else
-            warn "TKS_ASSISTANT_ALLOW_FROM is set but ufw is not active here — admit ${allow} to"
-            warn "port ${port}/tcp in whatever firewall this host has."
-        fi
     fi
 }
 # ── END PROJECT BLOCK ─────────────────────────────────────────────────────────

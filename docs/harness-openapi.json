@@ -358,6 +358,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -390,6 +400,16 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found",
@@ -3572,6 +3592,36 @@
         },
         "description": "The answer to \u0060GET /agents\u0060."
       },
+      "AskedQuestion": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "The question, complete and specific."
+          },
+          "header": {
+            "type": "string",
+            "description": "A short label for the question, for a tab or a chip and for the rendered answer; absent when the question is short enough to stand in for it.",
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionOption"
+            },
+            "description": "The choices, two to six, the recommended one first."
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "Whether the person may pick more than one option."
+          },
+          "custom": {
+            "type": "boolean",
+            "description": "Whether the person may answer in their own words instead of, or as well as, picking."
+          }
+        },
+        "description": "One question the model put to the person."
+      },
       "AttachmentInfo": {
         "type": "object",
         "properties": {
@@ -3676,7 +3726,7 @@
         "properties": {
           "conversationId": {
             "type": "string",
-            "description": "The id the plugin wants for the branch. Absent lets the harness mint one. An id that already is this branch, cut at the same turn, is answered with that conversation unchanged.",
+            "description": "The id the caller wants for the branch. Absent lets the harness mint one. An id that already is this branch, cut at the same turn, is answered with that conversation unchanged.",
             "nullable": true
           },
           "throughRecordId": {
@@ -3821,7 +3871,7 @@
         "properties": {
           "subject": {
             "type": "string",
-            "description": "Who runs it, as the plugin has verified them."
+            "description": "Who runs it, as the agent has verified them."
           },
           "conversationId": {
             "type": "string",
@@ -3981,6 +4031,11 @@
               "$ref": "#/components/schemas/CompleteMessage"
             }
           },
+          "subject": {
+            "type": "string",
+            "description": "The person the completion is for, when it is for one: the harness completes only for a person who holds the agent\u0027s product. Absent for the front\u0027s own needs.",
+            "nullable": true
+          },
           "maxTokens": {
             "type": "integer",
             "description": "The most tokens the reply may run to; absent leaves it unbounded.",
@@ -4020,6 +4075,11 @@
           "decision": {
             "type": "string",
             "description": "One of ConfirmationDecisions: the harness acts on the person\u0027s decision and answers the resolution. Absent, status records an outcome the caller already brought about.",
+            "nullable": true
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "The deciding person\u0027s IANA time zone, which an undo runs in; blank is UTC.",
             "nullable": true
           },
           "status": {
@@ -4317,7 +4377,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The plugin\u0027s own id for the conversation: what its turns name as \u0060conversationId\u0060."
+            "description": "The agent\u0027s own id for the conversation: what its turns name as \u0060conversationId\u0060."
           },
           "title": {
             "type": "string",
@@ -4354,7 +4414,7 @@
             "description": "Whether the person hid the conversation. A listing that leaves hidden conversations out never sets it; the native listing that includes them does, so a surface can take a hidden conversation off its own list."
           }
         },
-        "description": "One conversation of a person under the calling plugin, as a history list shows it."
+        "description": "One conversation of a person under the calling agent, as a history list shows it."
       },
       "ConversationList": {
         "type": "object",
@@ -4866,7 +4926,7 @@
             "items": {
               "$ref": "#/components/schemas/StatusPluginUsage"
             },
-            "description": "Every plugin that has registered a profile or run a turn since the harness started."
+            "description": "Every agent that has read a definition or run a turn since the harness started."
           },
           "speech": {
             "$ref": "#/components/schemas/StatusSpeech"
@@ -4925,7 +4985,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "\u0060turn\u0060 or \u0060checkpoint\u0060."
+            "description": "\u0060turn\u0060, \u0060checkpoint\u0060 or \u0060notice\u0060 (HistoryEntryKinds)."
           },
           "createdAt": {
             "type": "string",
@@ -4961,6 +5021,11 @@
             "description": "The compaction summary, on a checkpoint.",
             "nullable": true
           },
+          "notice": {
+            "type": "string",
+            "description": "The line the harness tells the person, on a notice.",
+            "nullable": true
+          },
           "feedback": {
             "type": "object",
             "oneOf": [
@@ -4971,7 +5036,7 @@
             "nullable": true
           }
         },
-        "description": "An entry of a conversation\u0027s history: a turn, or a checkpoint a compaction wrote."
+        "description": "An entry of a conversation\u0027s history: a turn, a checkpoint a compaction wrote, or a notice."
       },
       "HistoryFeedback": {
         "type": "object",
@@ -5120,6 +5185,14 @@
               }
             ],
             "nullable": true
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskedQuestion"
+            },
+            "description": "The questions an MCP tool put to the person in place of a result, as the question card shows them, so a reloaded conversation draws the card again; absent on a call that put none.",
+            "nullable": true
           }
         },
         "description": "One tool call of a recorded turn, with the field names of the live tool frames."
@@ -5175,7 +5248,7 @@
           },
           "messageId": {
             "type": "string",
-            "description": "The message id the turn was started with, as its plugin\u0027s request named it. A resumed turn carries the id of the request that started it; absent on a turn no plugin request started.",
+            "description": "The message id the turn was started with, as its request named it. A resumed turn carries the id of the request that started it; absent on a turn no request started.",
             "nullable": true
           },
           "steers": {
@@ -5896,7 +5969,7 @@
           },
           "plugin": {
             "type": "string",
-            "description": "The plugin that wrote it."
+            "description": "The agent that wrote it."
           }
         },
         "description": "One thing the assistant remembers about a person."
@@ -5906,7 +5979,7 @@
         "properties": {
           "maxPerPerson": {
             "type": "integer",
-            "description": "The most memories one person may hold, across every plugin.",
+            "description": "The most memories one person may hold under one agent.",
             "format": "int32"
           },
           "maxSummaryLength": {
@@ -5930,7 +6003,7 @@
             }
           }
         },
-        "description": "A person\u0027s memories from every plugin, most recently written first."
+        "description": "A person\u0027s memories under one agent, most recently written first."
       },
       "MemoryWrite": {
         "type": "object",
@@ -6123,6 +6196,10 @@
               "notification": {
                 "type": "boolean",
                 "description": "Whether a push notification\u0027s buttons may answer it."
+              },
+              "reasked": {
+                "type": "boolean",
+                "description": "True when the ask is put again because what the person was shown changed since they answered it."
               }
             },
             "description": "An ask put to the person, as every frame and record carries it."
@@ -6291,6 +6368,10 @@
           "notification": {
             "type": "boolean",
             "description": "Whether a push notification\u0027s buttons may answer it."
+          },
+          "reasked": {
+            "type": "boolean",
+            "description": "True when the ask is put again because what the person was shown changed since they answered it."
           }
         },
         "description": "An ask put to the person, as every frame and record carries it."
@@ -6549,6 +6630,21 @@
           }
         },
         "description": "\u0060question\u0060 \u2014 the model, or one of the plugin\u0027s tools, asked the person one to four questions. The turn ends after the call\u0027s \u0060tool.success\u0060 with its normal \u0060turn.final\u0060, which holds no reply text; the answer is the person\u0027s next message. Answers to a tool\u0027s question go to that tool (IReadOnlyList\u0026lt;QuestionAnswer\u0026gt;? ToolCalledFrame.Answers), not through the model."
+      },
+      "QuestionOption": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "The choice, a few words. It is also what the answer names it by."
+          },
+          "description": {
+            "type": "string",
+            "description": "What picking it means; absent when the label says it.",
+            "nullable": true
+          }
+        },
+        "description": "One choice of a question."
       },
       "ReviewConversation": {
         "type": "object",
@@ -7396,7 +7492,7 @@
         "properties": {
           "conversationId": {
             "type": "string",
-            "description": "The id the plugin wants for the conversation. Absent lets the harness mint one. An id the person already has is answered with that conversation unchanged.",
+            "description": "The id the caller wants for the conversation. Absent lets the harness mint one. An id the person already has is answered with that conversation unchanged.",
             "nullable": true
           }
         },
@@ -7473,7 +7569,7 @@
             "nullable": true
           }
         },
-        "description": "What one plugin\u0027s turns have cost since the harness started."
+        "description": "What one agent\u0027s turns have cost since the harness started."
       },
       "StatusProfile": {
         "type": "object",

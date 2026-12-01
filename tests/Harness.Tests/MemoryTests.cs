@@ -42,17 +42,28 @@ public class MemoryTests
     }
 
     [Fact]
-    public async Task An_agent_neither_rewrites_nor_forgets_a_memory_another_agent_wrote()
+    public async Task Each_agent_holds_its_own_lines_under_a_key_and_the_other_never_learns_of_them()
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "tz", new MemoryWrite { Summary = "Lives in Girona." });
 
-        var rewrite = await PutAsync(fx, "tz", new MemoryWrite { Summary = "Moved to Lisbon." }, plugin: HarnessFixture.MoviesKey);
+        var elsewhere = await PutAsync(fx, "tz", new MemoryWrite { Summary = "Moved to Lisbon." }, plugin: HarnessFixture.MoviesKey);
         using (var movies = fx.Client(HarnessFixture.MoviesKey))
             (await movies.DeleteAsync(HarnessRoutes.Memory(Una, "tz"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        rewrite.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        elsewhere.StatusCode.Should().Be(HttpStatusCode.OK, "the key is the other agent's own, and nothing says another agent holds it");
         (await ListAsync(fx)).Memories.Should().ContainSingle().Which.Summary.Should().Be("Lives in Girona.");
+        (await ListAsync(fx, plugin: HarnessFixture.MoviesKey)).Memories.Should().BeEmpty("the other agent forgot its own line");
+    }
+
+    [Fact]
+    public async Task The_cap_is_each_agents_own()
+    {
+        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Memory:MaxPerOwner"] = "1" });
+        await PutAsync(fx, "one", new MemoryWrite { Summary = "ok" });
+
+        (await PutAsync(fx, "two", new MemoryWrite { Summary = "ok" })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await PutAsync(fx, "two", new MemoryWrite { Summary = "ok" }, plugin: HarnessFixture.MoviesKey)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -129,7 +140,7 @@ public class MemoryTests
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "older", new MemoryWrite { Summary = "Likes Factorio." });
-        await Task.Delay(20);
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await PutAsync(fx, "newer", new MemoryWrite { Summary = "Plays Fridays." });
         await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Watches comedies." }, plugin: HarnessFixture.MoviesKey);
         var hash = await fx.RegisterAsync(Profiles.Kgsm());

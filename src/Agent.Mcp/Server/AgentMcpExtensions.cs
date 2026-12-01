@@ -44,6 +44,8 @@ public static class AgentMcpExtensions
 
         if (options.Json is null)
             throw new InvalidOperationException("AgentMcpOptions.Json names the product's JSON context.");
+        if (string.IsNullOrWhiteSpace(options.Application))
+            throw new InvalidOperationException("AgentMcpOptions.Application names the product's application at the identity provider.");
         if (string.IsNullOrWhiteSpace(options.Instructions))
             throw new InvalidOperationException("AgentMcpOptions.Instructions holds the agent's instructions.");
 
@@ -63,6 +65,27 @@ public static class AgentMcpExtensions
             provider.GetService<TimeProvider>() ?? TimeProvider.System, provider.GetRequiredService<IOptions<SessionsOptions>>(), events));
         services.AddSingleton(provider => new AgentEventHub(provider.GetRequiredService<AgentMcpRuntime>()));
         services.AddSingleton<IStartupFilter, StateKeyCheck>();
+
+        // A 401 at the MCP endpoint names the protected resource's metadata (RFC 9728), where a client finds the issuer.
+        services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, bearer =>
+        {
+            bearer.Events ??= new JwtBearerEvents();
+            var inner = bearer.Events.OnChallenge;
+            bearer.Events.OnChallenge = async context =>
+            {
+                if (inner is not null)
+                    await inner(context);
+                if (context.Handled || context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMarker>() is null)
+                    return;
+
+                context.HandleResponse();
+                var request = context.Request;
+                var error = context.AuthenticateFailure is null ? "" : ", error=\"invalid_token\"";
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers.WWWAuthenticate =
+                    $"Bearer resource_metadata=\"{request.Scheme}://{request.Host}{request.PathBase}{ResourceMetadataPath}\"{error}";
+            };
+        });
 
         var settings = SettingsOf(options, tools);
 
@@ -133,7 +156,7 @@ public static class AgentMcpExtensions
         };
         endpoints.MapGet(ResourceMetadataPath, metadata).AllowAnonymous();
 
-        return endpoints.MapMcp(pattern).RequireAuthorization(policy);
+        return endpoints.MapMcp(pattern).RequireAuthorization(policy).WithMetadata(new McpEndpointMarker());
     }
 
     private static byte[] StateKeyOf(IConfiguration? configuration, string section, AgentMcpOptions options)
@@ -204,6 +227,9 @@ public static class AgentMcpExtensions
         meta[McpKeys.Agent] = JsonSerializer.SerializeToNode(settings, AgentMcpJsonContext.Default.AgentSettings);
         result["_meta"] = meta;
     }
+
+    // Marks the MCP endpoint, so a challenge there carries the resource metadata and one elsewhere is the product's own.
+    private sealed class McpEndpointMarker;
 
     // The state key is read when the host starts, so a missing one stops it rather than the first ask.
     private sealed class StateKeyCheck(AgentMcpRuntime runtime) : IStartupFilter

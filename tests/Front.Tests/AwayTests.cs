@@ -86,6 +86,21 @@ public class AwayTests
         draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(("Allow once", "once", "r1"), ("Reject", "reject", "r1"));
     }
 
+    [Fact]
+    public async Task An_ask_a_button_may_not_allow_still_offers_reject()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+        var away = AwayOf(fx);
+
+        await away.HandleAsync("galley", "una", Ask(buttons: false), CancellationToken.None);
+        fx.Clock.Advance(TimeSpan.FromSeconds(6));
+        await away.SweepAsync(CancellationToken.None);
+
+        var (_, draft) = notifier.Told.Should().ContainSingle().Subject;
+        draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(("Reject", "reject", "r1"));
+    }
+
     private static TurnEndedEvent Ended(string turnId = "t9", bool? silent = null, DateTimeOffset? notifyAfter = null) => new()
     {
         ConversationId = "c1",

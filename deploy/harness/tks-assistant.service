@@ -22,8 +22,7 @@ Group=kgsm
 WorkingDirectory=/opt/tks-assistant
 ExecStart=/opt/tks-assistant/tks-assistant
 
-# Loopback by default. Listening on the LAN is the env file's choice (Harness__Listen), together with
-# TKS_ASSISTANT_ALLOW_FROM for the firewall.
+# Loopback only: the harness refuses to start on any other address. The front, on this machine, is its one client.
 Environment=Harness__Listen=http://127.0.0.1:8082
 
 # The image daemon's socket: with it the assistant draws pictures. A host without the daemon sets

@@ -230,7 +230,7 @@ internal sealed class TurnManager : IDisposable
             lane.Count++;
             var subject = request.Person.Subject;
             HarnessTurn? created = null;
-            turn = created = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger)
+            turn = created = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger, _clock)
             {
                 PersonFollows = () => _events.Followed(plugin, subject),
                 ClosingInput = () => CloseInput(created!),

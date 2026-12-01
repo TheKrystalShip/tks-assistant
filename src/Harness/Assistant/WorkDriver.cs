@@ -14,11 +14,12 @@ namespace TheKrystalShip.Harness.Assistant;
 /// <see cref="AssistantOptions.WorkInterval"/>.
 /// </summary>
 /// <remarks>
-/// A person whose grant has ended has nothing started for them: what waits for them stays, and goes on once they sign in
-/// again, which starts a grant and so asks the driver to look.
+/// A person whose grant has ended, or who no longer holds the agent's product, has nothing started for them: what waits for
+/// them stays, a schedule's wake is recorded as suspended, and it all goes on once they are back, which for a grant is a
+/// sign-in that starts one and so asks the driver to look.
 /// </remarks>
 internal sealed class WorkDriver(
-    LocalHarness harness, IAgentTools tools, GrantBook grants, IOptions<AssistantOptions> options, TimeProvider clock,
+    LocalHarness harness, IAgentTools tools, GrantBook grants, StandingBook standings, IOptions<AssistantOptions> options, TimeProvider clock,
     ILogger<WorkDriver> logger) : BackgroundService
 {
     private readonly SemaphoreSlim _asked = new(0);
@@ -84,8 +85,13 @@ internal sealed class WorkDriver(
         var work = await harness.WorkAsync(agent, cancellationToken);
         foreach (var queued in work.Queued)
         {
-            if (!grants.Holds(agent, queued.Subject))
+            var standing = await standings.StandingAsync(agent, queued.Subject, cancellationToken);
+            if (standing != AgentStanding.Active)
+            {
+                if (standing != AgentStanding.Unknown)
+                    await harness.SuspendWorkAsync(agent, queued.InputId, standing, cancellationToken);
                 continue;
+            }
 
             // A wake's check runs before its turn, as the person; one that says no leaves the wake to the harness.
             if (queued.Check is { } check)
@@ -105,9 +111,18 @@ internal sealed class WorkDriver(
                     },
                     new NoSession(),
                     cancellationToken);
+
+                // A check that could not run as the person leaves the wake waiting; it is not a check that failed.
+                if (result.Suspended)
+                {
+                    await harness.SuspendWorkAsync(
+                        agent, queued.InputId, result.GrantEnded ? AgentStanding.GrantEnded : AgentStanding.NotEntitled, cancellationToken);
+                    continue;
+                }
+
                 var answer = await harness.CheckWorkAsync(
                     agent, queued.InputId,
-                    new WorkCheckPost { Text = result.Text, IsError = result.IsError || result.GrantEnded },
+                    new WorkCheckPost { Text = result.Text, IsError = result.IsError },
                     cancellationToken);
                 if (answer.Value?.Wake != true)
                     continue;
@@ -131,7 +146,7 @@ internal sealed class WorkDriver(
 
         foreach (var left in work.Unfinished)
         {
-            if (!grants.Holds(agent, left.Subject))
+            if (await standings.StandingAsync(agent, left.Subject, cancellationToken) != AgentStanding.Active)
                 continue;
 
             var started = await harness.StartTurnAsync(

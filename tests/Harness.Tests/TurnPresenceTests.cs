@@ -46,7 +46,7 @@ public class TurnPresenceTests
         started.Str("startedBy").Should().Be("Una");
         started.Str("turnId").Should().StartWith("t_");
         started.Data.TryGetProperty("queuedBehind", out _).Should().BeFalse("it ran at once");
-        DateTimeOffset.Parse(started.Str("startedAt")!).Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
+        DateTimeOffset.Parse(started.Str("startedAt")!).Should().Be(fx.Clock.GetUtcNow(), "the turn is stamped by the harness's clock");
         var ended = await NextOfAsync(other, FrameTypes.TurnEnded);
         ended.Str("turnId").Should().Be(started.Str("turnId"));
         ended.Str("conversationId").Should().Be("c7");

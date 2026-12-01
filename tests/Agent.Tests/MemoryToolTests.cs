@@ -32,7 +32,7 @@ public sealed class MemoryToolTests
     private static LlmToolCall Call(string name, string? text) =>
         LlmToolCall.Create(new Tool(name), new Dictionary<string, string?> { ["text"] = text });
 
-    private IReadOnlyList<MemoryRecord> Saved(string owner) => _memories.ListAsync(owner).GetAwaiter().GetResult();
+    private IReadOnlyList<MemoryRecord> Saved(string owner) => _memories.ListAsync(owner, Plugin).GetAwaiter().GetResult();
 
     [Fact]
     public void A_line_is_saved_for_the_turns_owner_as_written()

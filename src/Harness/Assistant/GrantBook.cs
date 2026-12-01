@@ -27,8 +27,10 @@ namespace TheKrystalShip.Harness.Assistant;
 /// <b>A token is never logged</b>, and no message of this class carries one.
 /// </para>
 /// </remarks>
-internal sealed class GrantBook : IAgentGrants
+internal sealed class GrantBook
 {
+    private const int StoreAttempts = 3;
+
     private readonly AuthClient _auth;
     private readonly GrantStore _store;
     private readonly AssistantOptions _options;
@@ -37,6 +39,7 @@ internal sealed class GrantBook : IAgentGrants
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _waiting = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GrantRecord> _grants = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _unsaved = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Subject, string Audience), (string Token, DateTimeOffset Until)> _tokens = new();
 
     public GrantBook(
@@ -53,11 +56,6 @@ internal sealed class GrantBook : IAgentGrants
 
     /// <summary>Raised, with the person's subject, when a grant is started: what waited on the person can go on.</summary>
     public event Action<string>? Started;
-
-    /// <inheritdoc />
-    public bool Holds(string agent, string subject) =>
-        !(_options.Agents.TryGetValue(agent, out var configured) && !string.IsNullOrWhiteSpace(configured.Url))
-        || Holds(subject);
 
     /// <summary>Whether the person's grant is held and has not ended.</summary>
     public bool Holds(string subject) => _grants.TryGetValue(subject, out var grant) && grant.EndedAt is null;
@@ -138,10 +136,14 @@ internal sealed class GrantBook : IAgentGrants
             End(grant, because);
     }
 
+    // The provider spends the refresh token it is given and answers the next one, so the answer is held and persisted before
+    // anything else is done: the spent token is never presented again, whatever the store does. A renewal the provider
+    // refuses as an ended grant ends it here, and the person is asked to sign in.
     private async Task<GrantRecord> RenewAsync(GrantRecord grant, CancellationToken cancellationToken)
     {
         var issued = await _auth.RenewGrantAsync(grant.RefreshToken, cancellationToken);
         var renewed = grant with { RefreshToken = issued.Token, UsedAt = _clock.GetUtcNow() };
+        _grants[grant.Subject] = renewed;
         Keep(renewed);
         return renewed;
     }
@@ -153,11 +155,33 @@ internal sealed class GrantBook : IAgentGrants
         _logger.LogInformation("The assistant grant of {Subject} has ended: {Because}", grant.Subject, because);
     }
 
+    // The grant held in memory is the one the provider last answered. The store is written to match, and a write that fails is
+    // tried again by the next change, so a grant is lost only when the process ends before any write succeeds.
     private void Keep(GrantRecord grant)
     {
-        _store.Write(grant);
         _grants[grant.Subject] = grant;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                _store.Write(grant);
+                _unsaved.TryRemove(grant.Subject, out _);
+                return;
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
+            {
+                _unsaved[grant.Subject] = 0;
+                if (attempt == StoreAttempts)
+                {
+                    _logger.LogError(ex, "The assistant grant of {Subject} could not be written; it is held in memory", grant.Subject);
+                    return;
+                }
+            }
+        }
     }
+
+    /// <summary>The subjects whose latest grant is held in memory and is not yet in the store.</summary>
+    internal IReadOnlyCollection<string> Unsaved => [.. _unsaved.Keys];
 
     private void ForgetTokens(string subject)
     {

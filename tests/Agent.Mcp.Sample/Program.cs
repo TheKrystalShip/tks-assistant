@@ -11,6 +11,7 @@ builder.Services.AddSingleton<SampleWorld>();
 builder.Services.AddAgentMcp(o =>
 {
     o.Json = SampleJsonContext.Default;
+    o.Application = "sample";
     o.Instructions = "You help a person keep their recipe book. Search before you change anything.";
     o.Agent = new AgentSettings { Steps = 12, BudgetWarningRatio = 0.75 };
     o.SkillsDirectory = Path.Combine(AppContext.BaseDirectory, "skills");

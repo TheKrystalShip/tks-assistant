@@ -53,11 +53,13 @@ internal static class HarnessEndpoints
         routes.MapGet("/turns/{turnId}/events", GetEventsAsync)
             .WithName("turnEvents").WithTags("turns")
             .Produces<string>(StatusCodes.Status200OK, EventStream)
+            .Produces<HarnessError>(StatusCodes.Status403Forbidden)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
-        routes.MapDelete("/turns/{turnId}", DeleteTurn)
+        routes.MapDelete("/turns/{turnId}", DeleteTurnAsync)
             .WithName("cancelTurn").WithTags("turns")
             .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status403Forbidden)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync)
@@ -119,6 +121,8 @@ internal static class HarnessEndpoints
     {
         if (harness.Find(FrontAuthentication.AgentOf(http), turnId) is not { } turn)
             return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+        if (await FrontAuthentication.EntitlementAsync(http, turn.Request.Person.Subject) is { } entitlement)
+            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
 
         // `after` names the last frame the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
         var named = http.Request.Query["after"].ToString();
@@ -130,10 +134,17 @@ internal static class HarnessEndpoints
         return Results.Empty;
     }
 
-    private static IResult DeleteTurn(string turnId, HttpContext http, [FromServices] LocalHarness harness) =>
-        harness.Cancel(FrontAuthentication.AgentOf(http), turnId)
+    private static async Task<IResult> DeleteTurnAsync(string turnId, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        if (harness.Find(FrontAuthentication.AgentOf(http), turnId) is not { } turn)
+            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+        if (await FrontAuthentication.EntitlementAsync(http, turn.Request.Person.Subject) is { } entitlement)
+            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
+
+        return harness.Cancel(FrontAuthentication.AgentOf(http), turnId)
             ? Results.NoContent()
             : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
+    }
 
     // ---- completion ---------------------------------------------------------------------------
 
@@ -145,6 +156,10 @@ internal static class HarnessEndpoints
         var request = await ReadAsync(http, AgentContractsJsonContext.Default.CompleteRequest);
         if (request is null)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a completion request.");
+
+        if (!string.IsNullOrWhiteSpace(request.Subject)
+            && await FrontAuthentication.EntitlementAsync(http, request.Subject) is { } entitlement)
+            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
 
         var messages = new List<LlmMessage>();
         var problems = new List<string>();

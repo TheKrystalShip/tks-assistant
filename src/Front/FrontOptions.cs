@@ -98,6 +98,9 @@ public sealed class FrontAgentOptions
     /// </summary>
     public string ConversationPath { get; set; } = "/?conversation={conversationId}";
 
+    /// <summary>The action that opens this agent to a person at all.</summary>
+    internal string UseAction => $"{Application}:assistant.use";
+
     /// <summary>The action that opens review for this agent.</summary>
     internal string ReviewAction => $"{Application}:assistant.review";
 

@@ -43,8 +43,7 @@ restart.
 
 | Key | Meaning |
 |---|---|
-| `Harness__Listen` | The address served. `http://127.0.0.1:8082` by default. |
-| `TKS_ASSISTANT_ALLOW_FROM` | Machines admitted through ufw when the harness listens beyond loopback. |
+| `Harness__Listen` | The address served, which must be a loopback one: the harness refuses to start otherwise. `http://127.0.0.1:8082` by default. |
 | `Harness__FrontKeysPath` | The front's key file, `/etc/tks-assistant/front-keys` by default. |
 | `Llm__Endpoint` | The model server, `http://127.0.0.1:8081` by default. |
 | `Llm__LlamaCpp__ApiKey` | The key the model server holds for this harness. |
@@ -69,14 +68,6 @@ key is a line in `/etc/tks-model-server/api-keys` under the comment `# tks-assis
 server reads its key file only when it starts, so adding the line takes `model-server/deploy.sh`, which
 restarts the server when that file changed. A restart empties every slot, and each assistant's next turn
 re-reads its prompt once.
-
-## LAN access
-
-The harness listens on loopback. To serve a front on another machine, set `Harness__Listen` to
-`http://0.0.0.0:8082` and name the machines in `TKS_ASSISTANT_ALLOW_FROM`, then re-run `harness/setup.sh`
-(it admits each address through ufw) and `harness/deploy.sh` (it restarts the unit). The front's key is not
-the only boundary on a host whose firewall is its perimeter. A machine dropped from the list keeps its
-rule until `ufw delete` removes it.
 
 ## Checking it
 

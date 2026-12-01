@@ -63,8 +63,11 @@ internal sealed class FakeAuth(FakeTimeProvider clock) : HttpMessageHandler
     public Dictionary<string, string> LastForm { get; private set; } = [];
 
     /// <summary>Mints a site token for <paramref name="subject"/> that the provider will recognise.</summary>
-    public SiteToken Site(string subject, string audience, string[]? actions = null, TimeSpan? lives = null)
+    public SiteToken Site(string subject, string audience, string[]? actions = null, TimeSpan? lives = null, bool mayUse = true)
     {
+        var application = audience == FrontFixture.GalleyAudience ? "galley" : audience == FrontFixture.KgsmAudience ? "kgsm" : null;
+        if (mayUse && application is not null)
+            actions = [.. actions ?? [], $"{application}:assistant.use"];
         var expires = clock.GetUtcNow() + (lives ?? TimeSpan.FromMinutes(5));
         var token = Jwt(subject, expires, actions ?? [], name: "Person " + subject, jti: _site.Count.ToString());
         var site = new SiteToken(token, subject, audience, actions ?? [], expires);

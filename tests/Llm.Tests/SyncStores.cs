@@ -83,18 +83,18 @@ internal sealed class SyncConversationStore(IConversationStore store, string plu
 /// <summary>An <see cref="IMemoryStore"/> with its calls made synchronous, for the same reason.</summary>
 internal sealed class SyncMemoryStore(IMemoryStore store)
 {
-    public IReadOnlyList<MemoryRecord> List(string person) =>
-        store.ListAsync(person).GetAwaiter().GetResult();
+    public IReadOnlyList<MemoryRecord> List(string person, string agent) =>
+        store.ListAsync(person, agent).GetAwaiter().GetResult();
 
-    public MemoryRecord? Get(string person, string key) =>
-        store.GetAsync(person, key).GetAwaiter().GetResult();
+    public MemoryRecord? Get(string person, string agent, string key) =>
+        store.GetAsync(person, agent, key).GetAwaiter().GetResult();
 
     public bool Write(string person, MemoryRecord memory) =>
         store.WriteAsync(person, memory).GetAwaiter().GetResult();
 
-    public bool Forget(string person, string key) =>
-        store.ForgetAsync(person, key).GetAwaiter().GetResult();
+    public bool Forget(string person, string agent, string key) =>
+        store.ForgetAsync(person, agent, key).GetAwaiter().GetResult();
 
-    public int Count(string person) =>
-        store.CountAsync(person).GetAwaiter().GetResult();
+    public int Count(string person, string agent) =>
+        store.CountAsync(person, agent).GetAwaiter().GetResult();
 }

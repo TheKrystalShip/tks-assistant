@@ -263,9 +263,12 @@ public sealed class LocalHarness
 
     internal HarnessTurn? Find(string plugin, string turnId) => _turns.Find(plugin, turnId);
 
+    /// <summary>The time on the harness's clock.</summary>
+    public DateTimeOffset Now => _turns.Now;
+
     /// <summary>
     /// What <paramref name="plugin"/> is to pick up here: its turns running or waiting, and the conversations this harness
-    /// left with an unfinished turn and nothing running on them, oldest first (<c>GET /work</c>).
+    /// left with an unfinished turn and nothing running on them, oldest first.
     /// </summary>
     public async Task<PluginWork> WorkAsync(string plugin, CancellationToken cancellationToken = default)
     {
@@ -406,7 +409,7 @@ public sealed class LocalHarness
     }
 
     /// <summary>
-    /// Reads one of a person's conversations as its history: every turn and compaction checkpoint, oldest first,
+    /// Reads one of a person's conversations as its history: every turn, compaction checkpoint and notice, oldest first,
     /// with its branch origin and its branches. An id with no history reads as an empty one. <paramref name="now"/>
     /// is the time the entries' ages are stated from.
     /// </summary>
@@ -421,10 +424,16 @@ public sealed class LocalHarness
         var origin = await _conversations.GetBranchSourceAsync(plugin, key, cancellationToken);
         var branches = await _conversations.ListBranchesAsync(plugin, key, cancellationToken);
 
+        var notices = (await _schedules.NoticesAsync(plugin, subject, id, cancellationToken))
+            .Concat(await _eventBook.NoticesAsync(plugin, subject, id, cancellationToken));
+        var told = entries.Select(e => ConversationShapes.EntryOf(e, now, subject))
+            .Concat(notices.Select(n => new HistoryEntry { Kind = HistoryEntryKinds.Notice, CreatedAt = n.At, Notice = n.Text }))
+            .OrderBy(e => e.CreatedAt);
+
         return Answer<ConversationHistory>.Of(new ConversationHistory
         {
             Id = id,
-            Entries = [.. entries.Select(e => ConversationShapes.EntryOf(e, now, subject))],
+            Entries = [.. told],
             Think = preferences.Think ?? _thinkDefault,
             BranchedFrom = origin is null ? null : ConversationShapes.OriginOf(origin, subject),
             Branches =
@@ -558,7 +567,8 @@ public sealed class LocalHarness
     /// (<see cref="ConfirmationOutcomePost.Status"/>).
     /// </summary>
     public async Task<Answer<ConfirmationResolution>> DecideChangeAsync(
-        string plugin, string subject, string conversationId, string handle, string decision, CancellationToken cancellationToken)
+        string plugin, string subject, string conversationId, string handle, string decision, CancellationToken cancellationToken,
+        string? timeZone = null)
     {
         if (string.IsNullOrWhiteSpace(subject))
             return Answer<ConfirmationResolution>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
@@ -597,12 +607,37 @@ public sealed class LocalHarness
         }
         else
         {
-            var undone = await _agents.UndoAsync(plugin, subject, conversationId, undo, cancellationToken);
-            status = undone.IsError || undone.GrantEnded ? ConfirmationStatuses.Failed : ConfirmationStatuses.Undone;
+            var zone = timeZone is { Length: > 0 } && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _) ? timeZone : "UTC";
+            var undone = await _agents.UndoAsync(
+                plugin, subject, conversationId, undo, zone, new UndoSession(this, plugin, subject, conversationId), cancellationToken);
+            status = undone.IsError || undone.Suspended ? ConfirmationStatuses.Failed : ConfirmationStatuses.Undone;
             result = undone.Text;
         }
 
         return Answer<ConfirmationResolution>.Of(await RecordChangeAsync(plugin, subject, conversationId, handle, status, result, cancellationToken));
+    }
+
+    // What an undo can ask: it runs outside any turn, so there is nobody to put an ask to. The person's saved approvals and
+    // the conversation's own rules answer it, and an ask they do not allow is rejected.
+    private sealed class UndoSession(LocalHarness harness, string plugin, string subject, string conversationId) : IAgentCallSession
+    {
+        public void Progress(string text)
+        {
+        }
+
+        public async Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken)
+        {
+            var permission = string.IsNullOrWhiteSpace(ask.Permission) ? "" : ask.Permission.Trim();
+            if (permission.Length == 0 || EventTools.AlwaysAsks(permission))
+                return PermissionReplies.Reject;
+
+            var approvals = await harness._turns.ApprovalsAsync(plugin, subject, cancellationToken);
+            var here = await harness._turns.HereAsync(plugin, subject, conversationId, cancellationToken);
+            var verdict = PermissionRules.Evaluate(
+                permission, [.. ask.Patterns.Where(p => !string.IsNullOrEmpty(p))],
+                harness._registry.Current(plugin)?.Profile.Permissions, approvals, here);
+            return verdict.Effect == PermissionActions.Allow ? PermissionReplies.Once : PermissionReplies.Reject;
+        }
     }
 
     /// <summary>Records how a change ended and tells the person's surfaces.</summary>
@@ -630,7 +665,7 @@ public sealed class LocalHarness
             return Answer<AttachmentInfo>.Refused(HarnessErrors.AttachmentRefused, "The assistant cannot read pictures.");
 
         // An upload no turn named is kept only for a while; sweeping when another arrives keeps it so.
-        await _attachments.RemoveUnusedAsync(DateTimeOffset.UtcNow - limits.UnusedRetention, cancellationToken);
+        await _attachments.RemoveUnusedAsync(_turns.Now - limits.UnusedRetention, cancellationToken);
         var attachment = new TurnAttachment
         {
             Id = "a_" + Guid.NewGuid().ToString("N"),
@@ -650,7 +685,7 @@ public sealed class LocalHarness
     {
         if (string.IsNullOrWhiteSpace(subject))
             return Answer<MemoryList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
-        var standing = (await _memories.ListAsync(subject, cancellationToken)).Where(m => m.Plugin == plugin);
+        var standing = await _memories.ListAsync(subject, plugin, cancellationToken);
         return Answer<MemoryList>.Of(new MemoryList { Memories = [.. standing.Select(MemoryEntryOf)] });
     }
 
@@ -680,11 +715,7 @@ public sealed class LocalHarness
             return Answer<MemoryEntry>.Refused(
                 HarnessErrors.BadRequest, $"That body is {body.Length} characters and the limit is {_memoryLimits.MaxBodyLength}. Keep what matters and drop the rest.");
 
-        // A line another agent wrote under the key is that agent's: this one neither reads nor rewrites it.
-        if (await _memories.GetAsync(subject, sanitized, cancellationToken) is { } held && held.Plugin != plugin)
-            return Answer<MemoryEntry>.Refused(HarnessErrors.NotFound, "That memory belongs to another agent.");
-
-        var record = new Llm.Models.MemoryRecord(sanitized, summary, body, DateTimeOffset.UtcNow, Origin: null, plugin);
+        var record = new Llm.Models.MemoryRecord(sanitized, summary, body, _turns.Now, Origin: null, plugin);
         // A refusal is only ever a new memory past the cap; a rewrite goes through at the cap.
         if (!await _memories.WriteAsync(subject, record, cancellationToken))
             return Answer<MemoryEntry>.Refused(
@@ -699,10 +730,9 @@ public sealed class LocalHarness
     {
         if (string.IsNullOrWhiteSpace(subject))
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
-        // A line another agent wrote is not this agent's to see, so forgetting it is the state already asked for.
-        if (MemoryKey.Sanitize(key) is { } sanitized
-            && await _memories.GetAsync(subject, sanitized, cancellationToken) is { } held && held.Plugin == plugin)
-            await _memories.ForgetAsync(subject, sanitized, cancellationToken);
+        // A memory is the agent's own: a key it holds no line under is already forgotten.
+        if (MemoryKey.Sanitize(key) is { } sanitized)
+            await _memories.ForgetAsync(subject, plugin, sanitized, cancellationToken);
         return null;
     }
 
@@ -745,14 +775,14 @@ public sealed class LocalHarness
             var entries = PersonValues.Entries(field.Field, write.Entries ?? [], _personLimits);
             if (entries.IsFailure)
                 return Answer<PersonFact>.Refused(HarnessErrors.BadRequest, entries.Error);
-            record = new PersonFactRecord(field.StoreKey, null, entries.Value, DateTimeOffset.UtcNow, Origin: null, plugin);
+            record = new PersonFactRecord(field.StoreKey, null, entries.Value, _turns.Now, Origin: null, plugin);
         }
         else
         {
             var value = PersonValues.Value(field.Field, write.Value, _personLimits);
             if (value.IsFailure)
                 return Answer<PersonFact>.Refused(HarnessErrors.BadRequest, value.Error);
-            record = new PersonFactRecord(field.StoreKey, value.Value, null, DateTimeOffset.UtcNow, Origin: null, plugin);
+            record = new PersonFactRecord(field.StoreKey, value.Value, null, _turns.Now, Origin: null, plugin);
         }
 
         // A list written empty holds nothing, as a cleared field does.
@@ -834,6 +864,13 @@ public sealed class LocalHarness
         await _eventBook.RemoveAsync(plugin, subject, subscriptionId, "person", cancellationToken) is null
             ? Error(HarnessErrors.NotFound)
             : null;
+
+    /// <summary>
+    /// Holds the work of a person who cannot be acted for: a schedule's wake that waits in the inbox is recorded as
+    /// <c>suspended</c> on its schedule, once, and stays in the inbox until the person is back.
+    /// </summary>
+    internal Task SuspendWorkAsync(string plugin, string inputId, AgentStanding standing, CancellationToken cancellationToken) =>
+        _schedules.SuspendWakeAsync(plugin, inputId, standing, cancellationToken);
 
     /// <summary>
     /// Takes what a wake's check answered and says whether the plugin starts its turn; <c>409 input-unknown</c> when the
