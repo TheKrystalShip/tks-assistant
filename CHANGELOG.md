@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.2.0, Harness.Native 4.2.0, Llm 13.0.0, Agent.Contracts 4.2.0, front 1.2.0: rewinding a conversation in place
+
+- **A turn may take its conversation back** (decision 0147). `TurnRequest.rewindThrough` names the last turn the
+  conversation keeps, or 0 for none: the turns after it leave the history, the replay and the model's context, and stay
+  in the store; a turn running ahead is stopped; a checkpoint after the cut stops applying. A cut that names no turn the
+  conversation shows is refused `400 rewind-unknown`. The front relays the field.
+- **`HistoryEntry.edited`** marks the first turn after a rewind when its message differs from the one it replaced, so a
+  retry is never marked.
+- **What still holds.** The first turn after a rewind reads, under its own lead line, the changes done or kept, the
+  proposals confirmed, the schedules and subscriptions standing and the sub-agents made after the cut; a branch's first
+  turn reads the same of its parent, and a rewound branch reads both.
+- `conversation.updated` carries the change `rewound`. The memory review counts only turns the conversation shows.
+- **Llm 13.0.0:** `IConversationStore` gains the rewind members.
+
 ## TheKrystalShip.Harness 7.1.1, Harness.Native 4.1.1, Llm 12.0.1: a turn's stored source keeps its text
 
 - **A sub-agent's report and task keep their `text` in the history.** The turn record's `TurnSource` carries it, so the
