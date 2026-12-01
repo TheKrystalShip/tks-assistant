@@ -33,6 +33,9 @@ public sealed class ToolCall<TPrincipal> where TPrincipal : class
     /// <summary>The harness's id for the turn.</summary>
     public string TurnId => _context.TurnId;
 
+    /// <summary>Whether a person started the turn; false on one that runs unattended (<see cref="PluginToolContext.Attended"/>).</summary>
+    public bool Attended => _context.Attended;
+
     /// <summary>The id of this call.</summary>
     public string CallId => _context.CallId;
 

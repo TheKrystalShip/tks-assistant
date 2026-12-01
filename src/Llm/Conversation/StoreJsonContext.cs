@@ -32,6 +32,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(FeedbackPayload))]
 [JsonSerializable(typeof(ConfirmationPayload))]
 [JsonSerializable(typeof(PreferencePayload))]
+[JsonSerializable(typeof(RulePayload))]
 [JsonSerializable(typeof(MemoryPayload))]
 [JsonSerializable(typeof(PersonFactPayload))]
 [JsonSerializable(typeof(BranchPayload))]
@@ -59,6 +60,12 @@ internal sealed record ConfirmationPayload(string Handle, string Status, string?
 /// what lets the two switches be set independently without either one having to read the other first.
 /// </summary>
 internal sealed record PreferencePayload(bool? Think);
+
+/// <summary>
+/// The stored shape of a change to one of a conversation's own rules: the permission allowed or taken back, with the
+/// title it was offered under. Resolution takes the newest entry per permission.
+/// </summary>
+internal sealed record RulePayload(string Permission, string Title, bool Allowed);
 
 /// <summary>The stored shape of a memory write. A tombstone carries an empty payload — its kind and
 /// position are all that matter.</summary>

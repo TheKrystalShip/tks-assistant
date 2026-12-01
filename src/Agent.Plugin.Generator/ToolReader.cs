@@ -60,6 +60,7 @@ internal static class ToolReader
                 case "FailureTolerant": info.FailureTolerant = named.Value.Value is true; break;
                 case "Order": info.Order = named.Value.Value is int o ? o : 0; break;
                 case "Title": info.Title = named.Value.Value as string; break;
+                case "RuleTitle": info.RuleTitle = named.Value.Value as string; break;
                 case "Permission":
                     info.Permission = named.Value.Value is int a && a > 0 && a < PermissionNames.Length ? PermissionNames[a] : "";
                     break;

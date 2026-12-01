@@ -301,6 +301,25 @@ internal sealed class TestConversationStore : IConversationStore
         Preferences[conversationId] = new ConversationPreferences(delta.Think ?? standing.Think);
     }
 
+    /// <summary>The conversations' own rules, newest change per permission, by conversation.</summary>
+    public Dictionary<string, List<ConversationRuleState>> Rules { get; } = new();
+
+    public Task<IReadOnlyList<ConversationRuleState>> GetRulesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ConversationRuleState>>(
+            Rules.TryGetValue(conversationId, out var rules) ? [.. rules] : []);
+
+    public Task SetRuleAsync(
+        string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Rules.TryGetValue(conversationId, out var rules))
+            Rules[conversationId] = rules = [];
+        rules.RemoveAll(r => r.Permission == permission);
+        rules.Add(new ConversationRuleState(permission, title, allowed, at));
+        return Task.CompletedTask;
+    }
+
     public Task<bool> CreateConversationAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default)
     {

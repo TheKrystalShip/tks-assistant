@@ -172,6 +172,9 @@ public sealed record AgentTurn
     /// <summary>The <see cref="ConversationTurnRecord.TurnKey"/> of the turn a continuation picks up after; null when that turn has none.</summary>
     public string? ContinuesKey { get; init; }
 
+    /// <summary>Whether nobody started the turn: a schedule's wake, an event. Recorded with it.</summary>
+    public bool Unattended { get; init; }
+
     /// <summary>
     /// The message id the turn is recorded under (<see cref="ConversationTurnRecord.MessageId"/>): the id of the request
     /// that started the turn, or, for a resume, of the request that started the turn it resumes. Null when the host has none.

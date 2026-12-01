@@ -40,6 +40,16 @@ internal static class PermissionEndpoints
             .WithName("permissions").WithTags(Tag).PersonReachable()
             .Produces<PermissionList>();
 
+        routes.MapGet("/people/{subject}/conversations/{conversationId}/rules", ConversationRulesAsync)
+            .WithName("conversationRules").WithTags(Tag).PersonReachable()
+            .Produces<ConversationRuleList>();
+
+        routes.MapPost("/people/{subject}/conversations/{conversationId}/rules", SetConversationRuleAsync)
+            .WithName("setConversationRule").WithTags(Tag).PersonReachable()
+            .Accepts<ConversationRulePost>("application/json")
+            .Produces<ConversationRuleList>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+
         routes.MapDelete("/people/{subject}/permissions/{id}", RemoveAsync)
             .WithName("removeApproval").WithTags(Tag).PersonReachable()
             .Produces(StatusCodes.Status204NoContent)
@@ -78,6 +88,25 @@ internal static class PermissionEndpoints
         Results.Json(
             await harness.ListApprovalsAsync(PluginAuthentication.PluginOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.PermissionList);
+
+    private static async Task<IResult> ConversationRulesAsync(
+        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.ListConversationRulesAsync(PluginAuthentication.PluginOf(http), subject, conversationId, http.RequestAborted),
+            AgentContractsJsonContext.Default.ConversationRuleList);
+
+    private static async Task<IResult> SetConversationRuleAsync(
+        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var post = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConversationRulePost);
+        if (post is null || string.IsNullOrWhiteSpace(post.Permission))
+            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body names no permission.");
+
+        var set = await harness.SetConversationRuleAsync(PluginAuthentication.PluginOf(http), subject, conversationId, post, http.RequestAborted);
+        return set.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(set.Value!, AgentContractsJsonContext.Default.ConversationRuleList);
+    }
 
     private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(PluginAuthentication.PluginOf(http), subject, id, http.RequestAborted));

@@ -98,6 +98,7 @@ internal static class ConversationShapes
         Resumes = turn.Resumes is { } resumes
             ? [.. resumes.Select(r => new HistoryResume { After = r.After, At = r.At })]
             : [],
+        Unattended = turn.Unattended,
         Outcome = turn.Outcome switch
         {
             TurnOutcome.CapHit => "capHit",

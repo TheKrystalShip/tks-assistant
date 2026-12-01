@@ -128,7 +128,7 @@ public sealed partial class ListNotes(NoteBook book) : AssistantTool<NoArguments
 }
 
 /// <summary>A tool that disturbs: it asks the person, and clears the notebook only once they allow it, as them.</summary>
-[AssistantTool("clear_notes", ToolClass.Write, Replay = false, Permission = ToolPermission.Ask)]
+[AssistantTool("clear_notes", ToolClass.Write, Replay = false, Permission = ToolPermission.Ask, RuleTitle = "Clear the notebook")]
 [Description("Deletes every note in the person's notebook, once they allow it.")]
 public sealed partial class ClearNotes(NoteBook book) : AssistantTool<NoArguments, NotesPrincipal>
 {

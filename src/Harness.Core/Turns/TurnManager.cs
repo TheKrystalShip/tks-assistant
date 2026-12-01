@@ -240,7 +240,11 @@ internal sealed class TurnManager : IDisposable
 
         // The first frame is written before the run starts, so a stream attached from the start of the
         // log opens with it whenever it is read.
-        turn.Publish(new TurnAdmittedFrame { TurnId = turn.Id, ConversationId = request.ConversationId, QueuedBehind = turn.QueuedBehind, Ahead = turn.Ahead });
+        turn.Publish(new TurnAdmittedFrame
+        {
+            TurnId = turn.Id, ConversationId = request.ConversationId, QueuedBehind = turn.QueuedBehind, Ahead = turn.Ahead,
+            Unattended = turn.Attended ? null : true,
+        });
         _events.Publish(plugin, request.Person.Subject, new TurnStartedEvent
         {
             ConversationId = request.ConversationId,
@@ -468,7 +472,8 @@ internal sealed class TurnManager : IDisposable
         HarnessTurn turn, string callId, PermissionAskPost post, CancellationToken cancellationToken)
     {
         var approvals = await ApprovalsAsync(turn.Plugin, turn.Request.Person.Subject, cancellationToken);
-        var (outcome, decision, asked) = turn.Ask(callId, post, approvals);
+        var here = await HereAsync(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, cancellationToken);
+        var (outcome, decision, asked) = turn.Ask(callId, post, approvals, here);
         if (asked is not null)
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionAskedFrame
             {
@@ -500,11 +505,33 @@ internal sealed class TurnManager : IDisposable
         if (outcome != ReplyOutcome.Accepted || post.Reply != PermissionReplies.Always)
             return outcome;
 
-        var approvals = await ApprovalsAsync(plugin, subject, cancellationToken);
-        foreach (var open in OpenTurnsOf(plugin, subject))
-            Replied(open, [.. open.SettleAllowed(approvals).Select(r => new SettledAsk(r, PermissionReplies.Once, null))]);
+        await SettleAllowedAsync(plugin, subject, cancellationToken);
         return outcome;
     }
+
+    /// <summary>The time on the harness's clock.</summary>
+    public DateTimeOffset Now => _clock.GetUtcNow();
+
+    /// <summary>
+    /// Lets every waiting ask of the person's turns go on that their approvals and their conversations' own rules now
+    /// allow: after an <c>always</c>, or a rule a conversation now allows.
+    /// </summary>
+    public async Task SettleAllowedAsync(string plugin, string subject, CancellationToken cancellationToken)
+    {
+        var approvals = await ApprovalsAsync(plugin, subject, cancellationToken);
+        foreach (var open in OpenTurnsOf(plugin, subject))
+        {
+            var here = await HereAsync(plugin, subject, open.Request.ConversationId, cancellationToken);
+            Replied(open, [.. open.SettleAllowed(approvals, here).Select(r => new SettledAsk(r, PermissionReplies.Once, null))]);
+        }
+    }
+
+    /// <summary>The allow rules a conversation's own rules come to: one for each permission it allows, on everything.</summary>
+    public async Task<IReadOnlyList<PermissionRule>> HereAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        [.. (await _store.GetRulesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken))
+            .Where(r => r.Allowed)
+            .Select(r => new PermissionRule { Permission = r.Permission, Pattern = "*", Action = PermissionActions.Allow })];
 
     private void Replied(HarnessTurn turn, IReadOnlyList<SettledAsk> settled)
     {
@@ -668,6 +695,10 @@ internal sealed class TurnManager : IDisposable
                 turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The conversation holds no unfinished turn." });
                 return;
             }
+
+            // A turn nobody started stays unattended when it picks up again.
+            if (resumed.Entry.Turn?.Unattended == true)
+                turn.Attended = false;
         }
         else if (request.Continue)
         {
@@ -768,6 +799,7 @@ internal sealed class TurnManager : IDisposable
             UserPrompt = continued is null ? userText : "",
             Continuation = continued is not null,
             ContinuesKey = continued?.Turn!.TurnKey,
+            Unattended = !turn.Attended,
             MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
             Attachments = resumed?.Attachments ?? turn.Attachments,
             UserDisplay = request.Person.DisplayName,
@@ -891,6 +923,7 @@ internal sealed class TurnManager : IDisposable
             Card = agentEvent.ToolData,
             DurationMs = agentEvent.ToolDurationMs,
             Outcome = agentEvent.ToolOutcome,
+            AllowedHere = agentEvent.ToolAllowedHere,
             Refused = agentEvent.ToolRefused,
         },
         AgentEventKind.ToolResult => new ToolSuccessFrame
@@ -901,6 +934,7 @@ internal sealed class TurnManager : IDisposable
             Card = agentEvent.ToolData,
             DurationMs = agentEvent.ToolDurationMs,
             Outcome = agentEvent.ToolOutcome,
+            AllowedHere = agentEvent.ToolAllowedHere,
         },
         AgentEventKind.Final => new TurnFinalFrame
         {

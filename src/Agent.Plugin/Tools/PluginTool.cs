@@ -80,8 +80,9 @@ public sealed class PluginToolContext
         PluginPerson person, string conversationId, string turnId, string callId, string tool,
         Func<string, CancellationToken, Task> progress, ConfirmationBook confirmations, CancellationToken cancellationToken,
         ILogger? logger = null, CardSerializer? cards = null,
-        Func<PermissionAsk, CancellationToken, Task<PermissionAnswer>>? ask = null)
+        Func<PermissionAsk, CancellationToken, Task<PermissionAnswer>>? ask = null, bool attended = true)
     {
+        Attended = attended;
         _confirmations = confirmations;
         _ask = ask ?? ((_, _) => Task.FromResult(PermissionAnswer.Allowed(person)));
         Logger = logger ?? NullLogger.Instance;
@@ -109,10 +110,11 @@ public sealed class PluginToolContext
         TimeProvider? clock = null,
         CardSerializer? cards = null,
         ILogger? logger = null,
-        Func<PermissionAsk, PermissionAnswer>? onAsk = null) =>
+        Func<PermissionAsk, PermissionAnswer>? onAsk = null,
+        bool attended = true) =>
         ForTesting(
             person, tool, conversationId, onProgress, cancellationToken, clock, cards, logger,
-            onAsk is null ? null : asked => Task.FromResult(onAsk(asked)));
+            onAsk is null ? null : asked => Task.FromResult(onAsk(asked)), attended);
 
     /// <summary>
     /// A context for a plugin's own tests whose asks are answered by <paramref name="onAskAsync"/>, which may wait:
@@ -127,7 +129,8 @@ public sealed class PluginToolContext
         TimeProvider? clock,
         CardSerializer? cards,
         ILogger? logger,
-        Func<PermissionAsk, Task<PermissionAnswer>>? onAskAsync)
+        Func<PermissionAsk, Task<PermissionAnswer>>? onAskAsync,
+        bool attended = true)
     {
         var who = person ?? new PluginPerson("test-user", "Test");
         return new(
@@ -135,7 +138,7 @@ public sealed class PluginToolContext
             (text, _) => onProgress?.Invoke(text) ?? Task.CompletedTask,
             new ConfirmationBook(clock ?? TimeProvider.System, Microsoft.Extensions.Options.Options.Create(new AssistantPluginOptions())),
             cancellationToken, logger, cards,
-            (asked, _) => onAskAsync?.Invoke(asked) ?? Task.FromResult(PermissionAnswer.Allowed(who)));
+            (asked, _) => onAskAsync?.Invoke(asked) ?? Task.FromResult(PermissionAnswer.Allowed(who)), attended);
     }
 
     /// <summary>The log of the plugin's tool host.</summary>
@@ -161,6 +164,12 @@ public sealed class PluginToolContext
 
     /// <summary>The harness's id for the turn.</summary>
     public string TurnId { get; }
+
+    /// <summary>
+    /// Whether a person started the turn. False on a turn nobody started (a schedule's wake, an event), which runs
+    /// unattended: a tool that records what it does says so, beside the person and the conversation.
+    /// </summary>
+    public bool Attended { get; }
 
     /// <summary>The id of this call.</summary>
     public string CallId { get; }
@@ -289,7 +298,7 @@ public sealed class PluginToolContext
         var context = new PluginToolContext(
             by ?? Person, ConversationId, TurnId, CallId, Tool,
             onProgress is null ? _progress : (text, _) => onProgress(text), _confirmations, CancellationToken,
-            Logger, Cards, _ask);
+            Logger, Cards, _ask, Attended);
         return tool.AnswerAsync(ask.Resume, answers, context);
     }
 

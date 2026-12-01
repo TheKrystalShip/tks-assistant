@@ -70,6 +70,8 @@ request could not be read.
 | `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
+| `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | `GET /people/{subject}/conversations/{id}/rules` |
+| `rules.set` | `{ plugin, subject, conversationId, rule: { permission, allowed } }` | `{ rules: ConversationRuleList }` | `POST /people/{subject}/conversations/{id}/rules` |
 | `sync.conversations.pull` | `{ plugin, subject, after, limit? }` | `{ page: ConversationSyncPage }` | `GET /people/{subject}/sync/conversations?after=&limit=` (`docs/harness-protocol.md` §10.2) |
 | `sync.conversations.push` | `{ plugin, subject, push: ConversationSyncPush }` | `{ result: SyncWriteResult }` | `POST /people/{subject}/sync/conversations` |
 | `sync.memory.pull` | `{ plugin, subject, after, limit? }` | `{ page: KeyedSyncPage }` | `GET /people/{subject}/sync/memory` |

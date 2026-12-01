@@ -123,7 +123,8 @@ internal static class Emitter
         {
             code.AppendLine("            builder.AddGeneratedTool<" + tool.TypeDisplay + ">(" + tool.TypeDisplay + ".GeneratedDefinition());");
             if (tool.Permission.Length > 0)
-                code.AppendLine("            builder.Permission(" + Literal(tool.Name) + ", " + Literal(tool.Permission) + ");");
+                code.AppendLine("            builder.Permission(" + Literal(tool.Name) + ", " + Literal(tool.Permission)
+                    + (string.IsNullOrWhiteSpace(tool.RuleTitle) ? "" : ", \"*\", " + Literal(tool.RuleTitle!)) + ");");
         }
         code.AppendLine("            return builder;");
         code.AppendLine("        }");

@@ -126,8 +126,12 @@ A tool that takes nothing uses `NoArguments`.
   - `Notification = false` says a push notification's Allow button may not answer it, for an action that runs
     only with a credential the person presents; the push then carries no buttons.
   - A tool's default is declared on its attribute (`Permission = ToolPermission.Ask`), or on the builder
-    (`.Permission("server_action", "ask", "*")`); the unattended set, what a turn no person is attached to may
-    do, is `.Unattended(permission, action, pattern)`.
+    (`.Permission("server_action", "ask", "*")`). `RuleTitle = "Restart servers"` on a tool that asks offers its
+    permission among every conversation's own rules, which the person allows in that conversation alone; a tool
+    without one always asks. The unattended set, evaluated besides on a turn nobody started, is
+    `.Unattended(permission, action, pattern)`; a deny there holds against everything a conversation allows.
+  - `call.Attended` is false on a turn nobody started: a tool that records what it does says so, with
+    `call.ConversationId`.
   - `builder.Plugin.AddTurnRules<T>()` registers an `ITurnRules`, which writes what the person may do as rules
     sent with each turn: a deny there wins over any allow, so a person's saved approval never widens what the
     plugin lets them do. The plugin still checks at execution.

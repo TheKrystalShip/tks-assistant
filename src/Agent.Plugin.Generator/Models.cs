@@ -74,6 +74,9 @@ internal sealed class ToolInfo
     /// <summary>The tool's default permission action (<c>allow</c>, <c>ask</c>, <c>deny</c>); empty declares none.</summary>
     public string Permission = "";
 
+    /// <summary>The title a conversation offers the tool's permission under; null when it is never offered.</summary>
+    public string? RuleTitle;
+
     public string TypeDisplay = "";
     public string ArgsDisplay = "";
     public string Namespace = "";

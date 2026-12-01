@@ -217,6 +217,110 @@ public class PermissionTests
         (await client.DeleteAsync(HarnessRoutes.Approval("user-1", saved.Id))).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    // A profile whose server_action asks and is offered as a rule of a conversation.
+    private static PluginProfile Offering() =>
+        Profile(new PermissionRule { Permission = "server_action", Pattern = "*", Action = PermissionActions.Ask, Title = "Start and stop servers" });
+
+    private static async Task<ConversationRuleList> SetRuleAsync(
+        HarnessFixture fx, string permission, bool allowed, string conversation = "c1", HttpStatusCode expect = HttpStatusCode.OK)
+    {
+        using var client = fx.Client();
+        var response = await client.PostAsync(
+            HarnessRoutes.ConversationRules("user-1", conversation),
+            JsonContent.Create(new ConversationRulePost { Permission = permission, Allowed = allowed }, Json.ConversationRulePost));
+        response.StatusCode.Should().Be(expect);
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync(Json.ConversationRuleList))! : new();
+    }
+
+    [Fact]
+    public async Task A_conversation_offers_each_default_that_asks_under_a_title_and_every_ask()
+    {
+        await using var fx = new HarnessFixture();
+        await fx.RegisterAsync(Profile(
+            new PermissionRule { Permission = "server_action", Pattern = "*", Action = PermissionActions.Ask, Title = "Start and stop servers" },
+            new PermissionRule { Permission = "remove_server", Pattern = "*", Action = PermissionActions.Ask },
+            new PermissionRule { Permission = "get_status", Pattern = "*", Action = PermissionActions.Allow, Title = "Read status" }));
+
+        using var client = fx.Client();
+        var rules = (await client.GetFromJsonAsync(HarnessRoutes.ConversationRules("user-1", "c1"), Json.ConversationRuleList))!.Rules;
+
+        rules.Select(r => r.Permission).Should().Equal("server_action", ConversationRules.EveryAsk);
+        rules[0].Title.Should().Be("Start and stop servers");
+        rules.Should().OnlyContain(r => !r.Allowed && r.ChangedAt == null);
+        await SetRuleAsync(fx, "remove_server", true, expect: HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task A_rule_the_conversation_allows_lets_its_asks_through_recorded_as_allowed_here_and_no_other_conversations()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Offering());
+        await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
+
+        var set = await SetRuleAsync(fx, "server_action", true);
+        set.Rules.Single(r => r.Permission == "server_action").Allowed.Should().BeTrue();
+        var told = (await follower.UntilAsync(FrameTypes.ConversationRules)).Found;
+        told.Str("conversationId").Should().Be("c1");
+
+        var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Stopped."));
+        await using (stream)
+        {
+            (await AskAsync(fx, turnId, callId, Stop())).Decision!.Effect.Should().Be(PermissionActions.Allow);
+            await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
+            var frames = await stream.ReadToEndAsync();
+            frames.Single(f => f.Type == FrameTypes.ToolSuccess).Data.GetProperty("allowedHere").GetBoolean().Should().BeTrue();
+        }
+
+        using var client = fx.Client();
+        var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
+        history.Entries.Single().Turn!.Tools.Single().Permission!.Reply.Should().Be(PermissionOutcome.Here);
+        (await client.GetFromJsonAsync(HarnessRoutes.ConversationRules("user-1", "c2"), Json.ConversationRuleList))!
+            .Rules.Should().OnlyContain(r => !r.Allowed, "a conversation's rules are its own");
+    }
+
+    [Fact]
+    public async Task Allowing_every_ask_lets_a_waiting_ask_go_on_and_a_deny_still_wins()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile(Rule("server_action", "ketchup", PermissionActions.Deny)));
+        var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Stopped."));
+        await using (stream)
+        {
+            var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
+            decision!.Effect.Should().Be(PermissionActions.Ask);
+
+            await SetRuleAsync(fx, ConversationRules.EveryAsk, true);
+
+            var (replied, _) = await stream.UntilAsync(FrameTypes.PermissionReplied);
+            replied.Str("reply").Should().Be(PermissionReplies.Once);
+            (await AskAsync(fx, turnId, callId, Stop("ketchup"))).Decision!.Effect.Should().Be(PermissionActions.Deny);
+            await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
+            await stream.ReadToEndAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_rule_taken_back_asks_again()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Offering());
+        await SetRuleAsync(fx, "server_action", true);
+        var rules = await SetRuleAsync(fx, "server_action", false);
+        var standing = rules.Rules.Single(r => r.Permission == "server_action");
+        standing.Allowed.Should().BeFalse();
+        standing.ChangedAt.Should().NotBeNull();
+
+        var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Stopped."));
+        await using (stream)
+        {
+            var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
+            decision!.Effect.Should().Be(PermissionActions.Ask);
+            await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once);
+            await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
+            await stream.ReadToEndAsync();
+        }
+    }
+
     [Fact]
     public async Task An_approval_is_the_persons_alone()
     {

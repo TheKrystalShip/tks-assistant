@@ -50,6 +50,12 @@ public sealed record PermissionRule
 
     /// <summary>One of <see cref="PermissionActions"/>.</summary>
     public string Action { get; set; } = PermissionActions.Ask;
+
+    /// <summary>
+    /// How a person reads the permission, on a profile's default rule: <c>Restart servers</c>. A default that asks
+    /// and has a title is offered as a rule of a conversation (<see cref="ConversationRule"/>); absent elsewhere.
+    /// </summary>
+    public string? Title { get; set; }
 }
 
 /// <summary>
@@ -124,13 +130,19 @@ public sealed record PermissionRequest
     public bool Notification { get; set; } = true;
 }
 
-/// <summary>How an ask ended, as a recorded call keeps it.</summary>
+/// <summary>
+/// How an ask ended, as a recorded call keeps it: answered by the person, or allowed by the conversation's own rules
+/// without asking.
+/// </summary>
 public sealed record PermissionOutcome
 {
+    /// <summary>The reply of a call the conversation's own rules allowed, which nobody was asked about.</summary>
+    public const string Here = "here";
+
     /// <summary>What was asked.</summary>
     public PermissionRequest Request { get; set; } = new();
 
-    /// <summary>One of <see cref="PermissionReplies"/>.</summary>
+    /// <summary>One of <see cref="PermissionReplies"/>, or <see cref="Here"/>.</summary>
     public string Reply { get; set; } = "";
 
     /// <summary>What the person wrote with a rejection; absent when they wrote nothing.</summary>
@@ -211,4 +223,60 @@ public sealed record PermissionList
 
     /// <summary>The person's saved approvals under the plugin, newest first.</summary>
     public IReadOnlyList<SavedApproval> Approvals { get; set; } = [];
+}
+
+/// <summary>
+/// A rule of one conversation: a permission the profile's defaults ask about, which the person allows in this
+/// conversation alone, on every turn of it, attended or not. <see cref="ConversationRules.EveryAsk"/> as the permission
+/// allows every ask of the conversation.
+/// </summary>
+public sealed record ConversationRule
+{
+    /// <summary>The permission, or <see cref="ConversationRules.EveryAsk"/>.</summary>
+    public string Permission { get; set; } = "";
+
+    /// <summary>How a person reads it, the profile's title; empty for <see cref="ConversationRules.EveryAsk"/>.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>Whether the conversation allows it.</summary>
+    public bool Allowed { get; set; }
+
+    /// <summary>When it was last allowed or taken back; absent when it never was.</summary>
+    public DateTimeOffset? ChangedAt { get; set; }
+}
+
+/// <summary>The rules a conversation offers and which of them it allows.</summary>
+public static class ConversationRules
+{
+    /// <summary>The permission of the rule that allows every ask of the conversation.</summary>
+    public const string EveryAsk = "*";
+}
+
+/// <summary>The answer of <c>GET /people/{subject}/conversations/{id}/rules</c>, and of a change to one.</summary>
+public sealed record ConversationRuleList
+{
+    /// <summary>The offered rules in the profile's order, then <see cref="ConversationRules.EveryAsk"/>.</summary>
+    public IReadOnlyList<ConversationRule> Rules { get; set; } = [];
+}
+
+/// <summary>The body of <c>POST /people/{subject}/conversations/{id}/rules</c>: allows a rule, or takes it back.</summary>
+public sealed record ConversationRulePost
+{
+    /// <summary>An offered permission, or <see cref="ConversationRules.EveryAsk"/>.</summary>
+    public string Permission { get; set; } = "";
+
+    public bool Allowed { get; set; }
+}
+
+/// <summary>
+/// <c>conversation.rules</c> — on a person's event stream: a conversation's own rules changed, on whichever surface.
+/// </summary>
+public sealed record ConversationRulesEvent : HarnessFrame
+{
+    public override string Type => FrameTypes.ConversationRules;
+
+    public string ConversationId { get; set; } = "";
+
+    /// <summary>The conversation's rules as they now stand.</summary>
+    public IReadOnlyList<ConversationRule> Rules { get; set; } = [];
 }

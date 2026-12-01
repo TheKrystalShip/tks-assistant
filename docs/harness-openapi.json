@@ -126,6 +126,9 @@
                       "$ref": "#/components/schemas/ConversationDeletedEvent"
                     },
                     {
+                      "$ref": "#/components/schemas/ConversationRulesEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/ConversationStartedEvent"
                     },
                     {
@@ -295,6 +298,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ConversationDeletedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationRulesEvent"
                     },
                     {
                       "$ref": "#/components/schemas/ConversationStartedEvent"
@@ -1241,6 +1247,9 @@
                       "$ref": "#/components/schemas/ConversationDeletedEvent"
                     },
                     {
+                      "$ref": "#/components/schemas/ConversationRulesEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/ConversationStartedEvent"
                     },
                     {
@@ -1526,6 +1535,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ConversationDeletedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationRulesEvent"
                     },
                     {
                       "$ref": "#/components/schemas/ConversationStartedEvent"
@@ -3744,6 +3756,100 @@
         }
       }
     },
+    "/people/{subject}/conversations/{conversationId}/rules": {
+      "get": {
+        "tags": [
+          "permissions"
+        ],
+        "operationId": "conversationRules",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRuleList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "permissions"
+        ],
+        "operationId": "setConversationRule",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationRulePost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRuleList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/permissions/{id}": {
       "delete": {
         "tags": [
@@ -4795,6 +4901,104 @@
         },
         "description": "The answer to listing a person\u0027s conversations, most recently active first."
       },
+      "ConversationRule": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "The permission, or everyAsk."
+          },
+          "title": {
+            "type": "string",
+            "description": "How a person reads it, the profile\u0027s title; empty for everyAsk."
+          },
+          "allowed": {
+            "type": "boolean",
+            "description": "Whether the conversation allows it."
+          },
+          "changedAt": {
+            "type": "string",
+            "description": "When it was last allowed or taken back; absent when it never was.",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "A rule of one conversation: a permission the profile\u0027s defaults ask about, which the person allows in this conversation alone, on every turn of it, attended or not. everyAsk as the permission allows every ask of the conversation."
+      },
+      "ConversationRuleList": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationRule"
+            },
+            "description": "The offered rules in the profile\u0027s order, then everyAsk."
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/rules\u0060, and of a change to one."
+      },
+      "ConversationRulePost": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "An offered permission, or everyAsk."
+          },
+          "allowed": {
+            "type": "boolean"
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/conversations/{id}/rules\u0060: allows a rule, or takes it back."
+      },
+      "ConversationRulesEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "conversation.rules"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "permission": {
+                  "type": "string",
+                  "description": "The permission, or everyAsk."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "How a person reads it, the profile\u0027s title; empty for everyAsk."
+                },
+                "allowed": {
+                  "type": "boolean",
+                  "description": "Whether the conversation allows it."
+                },
+                "changedAt": {
+                  "type": "string",
+                  "description": "When it was last allowed or taken back; absent when it never was.",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              },
+              "description": "A rule of one conversation: a permission the profile\u0027s defaults ask about, which the person allows in this conversation alone, on every turn of it, attended or not. everyAsk as the permission allows every ask of the conversation."
+            },
+            "description": "The conversation\u0027s rules as they now stand."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060conversation.rules\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s own rules changed, on whichever surface."
+      },
       "ConversationStartedEvent": {
         "type": "object",
         "properties": {
@@ -5368,6 +5572,11 @@
               "$ref": "#/components/schemas/HistoryResume"
             },
             "description": "When the turn picked up after a restart of the harness, in order. Empty when it ran through."
+          },
+          "unattended": {
+            "type": "boolean",
+            "description": "True on a turn nobody started, which ran unattended; absent on a turn a person started.",
+            "nullable": true
           }
         },
         "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."
@@ -6434,7 +6643,7 @@
           },
           "reply": {
             "type": "string",
-            "description": "One of PermissionReplies."
+            "description": "One of PermissionReplies, or here."
           },
           "message": {
             "type": "string",
@@ -6442,7 +6651,7 @@
             "nullable": true
           }
         },
-        "description": "How an ask ended, as a recorded call keeps it."
+        "description": "How an ask ended, as a recorded call keeps it: answered by the person, or allowed by the conversation\u0027s own rules without asking."
       },
       "PermissionRepliedFrame": {
         "type": "object",
@@ -6564,6 +6773,11 @@
           "action": {
             "type": "string",
             "description": "One of PermissionActions."
+          },
+          "title": {
+            "type": "string",
+            "description": "How a person reads the permission, on a profile\u0027s default rule: \u0060Restart servers\u0060. A default that asks and has a title is offered as a rule of a conversation (ConversationRule); absent elsewhere.",
+            "nullable": true
           }
         },
         "description": "One rule, OpenCode\u0027s: a permission and a pattern, each a wildcard (\u0060*\u0060 any run of characters, \u0060?\u0060 one), and what a request they both match comes to."
@@ -8298,6 +8512,10 @@
             "description": "One line for a surface on what came of the call; absent when the tool wrote none.",
             "nullable": true
           },
+          "allowedHere": {
+            "type": "boolean",
+            "description": "Whether the conversation\u0027s own rules let the call run without asking anyone."
+          },
           "refused": {
             "type": "boolean",
             "description": "Whether the call was turned away by the profile\u0027s per-message limits before it ran, rather than failing. The tool did not run, and no \u0060tool.called\u0060 precedes the frame."
@@ -8464,6 +8682,10 @@
             "description": "One line for a surface on what came of the call; absent when the tool wrote none.",
             "nullable": true
           },
+          "allowedHere": {
+            "type": "boolean",
+            "description": "Whether the conversation\u0027s own rules let the call run without asking anyone."
+          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -8498,6 +8720,11 @@
             "type": "integer",
             "description": "How many turns of the conversation are ahead of this one; 0 when it runs at once.",
             "format": "int32"
+          },
+          "unattended": {
+            "type": "boolean",
+            "description": "True on a turn nobody started (a schedule\u0027s wake, an event), which runs unattended until it ends: its asks are evaluated against the profile\u0027s unattended set too. Absent on a turn a person started.",
+            "nullable": true
           },
           "seq": {
             "type": "integer",

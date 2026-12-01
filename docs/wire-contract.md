@@ -612,6 +612,12 @@ with `action` `allow`, `ask` or `deny`, and the person's saved approvals, newest
 `[{ id, permission, pattern, title, createdAt }]`. `DELETE /permissions/{id}` removes one (`204`; `404` for one
 the person does not hold).
 
+`GET /conversations/{id}/rules` answers `{ rules }`, the conversation's own rules: each `{ permission, title, allowed,
+changedAt? }`, a permission the product asks about by default under the title a person reads, then `*`, every ask of
+the conversation, with an empty title. `POST` the same route with `{ permission, allowed }` allows one, for every turn
+of that conversation alone, or takes it back, and answers the list; another permission is `400`. An ask a rule now
+allows goes on. A recorded call the conversation's rules allowed carries `permission.reply` `here`.
+
 ### 7.2 A change: `POST /confirm`
 
 A change is an action with a clean undo that disturbs nobody, done at once (a server started, a list item
@@ -773,6 +779,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted` or `feedback`. A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
+| `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
 | `permission.asked` | `{ request, conversationId, turnId }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream. A surface not on the turn answers it by `turnId` and `request.requestId` |
 | `permission.replied` | `{ requestId, callId, reply, message?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
 | `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change as on a turn's `tool.confirmation`, without its payload |

@@ -106,6 +106,13 @@ public sealed class AssistantToolAttribute(string name, ToolClass toolClass, Too
     public ToolPermission Permission { get; set; }
 
     /// <summary>
+    /// How a person reads the tool's permission when a conversation offers to allow it: <c>Restart servers</c>. A tool
+    /// whose <see cref="Permission"/> is <see cref="ToolPermission.Ask"/> and that has one is offered among the rules of
+    /// every conversation; one without is never offered, and always asks unless a rule or an approval allows it.
+    /// </summary>
+    public string? RuleTitle { get; set; }
+
+    /// <summary>
     /// Where the tool stands in the catalog the model is offered. Tools with the same order stand in the
     /// order their types are declared (file path, then position).
     /// </summary>

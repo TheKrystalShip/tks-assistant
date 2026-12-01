@@ -262,10 +262,11 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     }
 
     /// <summary>
-    /// Whether a person is attached to the turn: one opened by a person's message is. A turn nobody is
-    /// attached to runs its asks against the profile's unattended set.
+    /// Whether a person started the turn: one opened by a person's message is, and keeps their rules after they
+    /// leave. A turn nobody started runs unattended until it ends, whoever opens the conversation meanwhile: its asks
+    /// are evaluated against the profile's unattended set as well, and what the set leaves to the person asks them.
     /// </summary>
-    public bool Attended { get; init; } = true;
+    public bool Attended { get; set; } = true;
 
     // ---- the log ------------------------------------------------------------------------------
 
@@ -529,13 +530,14 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // ---- asks ---------------------------------------------------------------------------------
 
     /// <summary>
-    /// Evaluates a running call's ask against the profile's rules, the turn's rules from the plugin, the
-    /// person's <paramref name="approvals"/> and, on a turn nobody is attached to, the unattended set. An ask
-    /// they leave to the person is sent as <c>permission.asked</c> and returned; the call then waits on it
-    /// without its timeout running.
+    /// Evaluates a running call's ask against the profile's rules, the turn's rules from the plugin, the person's
+    /// <paramref name="approvals"/>, on a turn nobody started the unattended set, and last the conversation's own
+    /// rules (<paramref name="here"/>), which only allow. A call they allow only because of the conversation's rules
+    /// is recorded as allowed here. An ask they leave to the person is sent as <c>permission.asked</c> and returned;
+    /// the call then waits on it without its timeout running.
     /// </summary>
     public (CallOutcome Outcome, PermissionDecision? Decision, PermissionRequest? Asked) Ask(
-        string callId, PermissionAskPost post, IReadOnlyList<PermissionRule> approvals)
+        string callId, PermissionAskPost post, IReadOnlyList<PermissionRule> approvals, IReadOnlyList<PermissionRule> here)
     {
         var request = new PermissionRequest
         {
@@ -565,14 +567,13 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             if (request.Title.Length == 0)
                 request.Title = call.Tool;
 
-            var verdict = PermissionRules.Evaluate(
-                request.Permission, request.Patterns,
-                Profile.Profile.Permissions, Request.Rules, approvals, Attended ? null : Profile.Profile.Unattended);
+            var verdict = Evaluate(request.Permission, request.Patterns, approvals);
             effect = verdict.Effect;
-            if (effect == PermissionActions.Ask && !Attended)
+            if (effect == PermissionActions.Ask
+                && Evaluate(request.Permission, request.Patterns, approvals, here).Effect == PermissionActions.Allow)
             {
-                effect = PermissionActions.Deny;
-                call.Refusal = PermissionRules.Unattended;
+                effect = PermissionActions.Allow;
+                call.Permission = Recorded(request, ToolPermission.Here, null);
             }
             else if (effect == PermissionActions.Deny)
             {
@@ -662,16 +663,14 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// Answers <c>once</c> every waiting ask the rules now allow, as OpenCode settles the other asks an
     /// <c>always</c> covers. Returns those it settled.
     /// </summary>
-    public IReadOnlyList<PermissionRequest> SettleAllowed(IReadOnlyList<PermissionRule> approvals)
+    public IReadOnlyList<PermissionRequest> SettleAllowed(IReadOnlyList<PermissionRule> approvals, IReadOnlyList<PermissionRule> here)
     {
         List<PermissionRequest> allowed;
         lock (_gate)
         {
             allowed = [.. _asks.Values
                 .Where(a => a.Reply is null
-                            && PermissionRules.Evaluate(
-                                a.Request.Permission, a.Request.Patterns,
-                                Profile.Profile.Permissions, Request.Rules, approvals).Effect == PermissionActions.Allow)
+                            && Evaluate(a.Request.Permission, a.Request.Patterns, approvals, here).Effect == PermissionActions.Allow)
                 .Select(a => a.Request)];
         }
 
@@ -681,6 +680,22 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 settled.Add(request);
         return settled;
     }
+
+    // The sets an ask of this turn is evaluated against, in order: the profile's defaults, the plugin's rules for the
+    // person, their saved approvals, the unattended set on a turn nobody started, and the conversation's own rules.
+    private PermissionVerdict Evaluate(
+        string permission, IReadOnlyList<string> patterns, IReadOnlyList<PermissionRule> approvals,
+        IReadOnlyList<PermissionRule>? here = null) =>
+        PermissionRules.Evaluate(
+            permission, patterns,
+            Profile.Profile.Permissions, Request.Rules, approvals, Attended ? null : Profile.Profile.Unattended, here);
+
+    private static Llm.Models.ToolPermission Recorded(PermissionRequest request, string reply, string? message) =>
+        new(request.RequestId, request.Permission, request.Patterns, request.Title, request.Summary,
+            request.Edits is { Count: > 0 } edits
+                ? [.. edits.Select(e => new Llm.Models.ChangeEdit(e.Path, e.Before ?? "", e.After ?? "", e.StartLine))]
+                : null,
+            reply, message);
 
     // Called under the lock.
     private void Settle(PendingAsk ask, string reply, string? message)
@@ -692,12 +707,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
         call.Asking = false;
         call.LastActivityMs = Environment.TickCount64;
-        call.Permission = new Llm.Models.ToolPermission(
-            ask.Request.RequestId, ask.Request.Permission, ask.Request.Patterns, ask.Request.Title, ask.Request.Summary,
-            ask.Request.Edits is { Count: > 0 } edits
-                ? [.. edits.Select(e => new Llm.Models.ChangeEdit(e.Path, e.Before ?? "", e.After ?? "", e.StartLine))]
-                : null,
-            reply, message);
+        call.Permission = Recorded(ask.Request, reply, message);
         if (reply == PermissionReplies.Reject)
         {
             call.Refusal = message is null ? PermissionRules.Rejected : PermissionRules.Corrected(message);

@@ -106,6 +106,15 @@ public sealed record WorkReply(PluginWork? Work, HarnessError? Error);
 
 public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
 
+/// <summary><c>rules.list</c>: a conversation's own rules.</summary>
+public sealed record ConversationRulesCall(string Plugin, string Subject, string ConversationId);
+
+/// <summary><c>rules.set</c>: allows one of a conversation's offered rules, or takes it back.</summary>
+public sealed record SetConversationRuleCall(string Plugin, string Subject, string ConversationId, ConversationRulePost Rule);
+
+/// <summary>The answer of <c>rules.list</c> and <c>rules.set</c>.</summary>
+public sealed record ConversationRulesReply(ConversationRuleList? Rules, HarnessError? Error);
+
 public sealed record BranchCall(string Plugin, string Subject, string ConversationId, BranchConversationRequest Branch);
 
 public sealed record BranchReply(ConversationInfo? Conversation, bool Created, HarnessError? Error);
@@ -187,6 +196,9 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ApprovalsCall))]
 [JsonSerializable(typeof(ApprovalsReply))]
 [JsonSerializable(typeof(RemoveApprovalCall))]
+[JsonSerializable(typeof(ConversationRulesCall))]
+[JsonSerializable(typeof(SetConversationRuleCall))]
+[JsonSerializable(typeof(ConversationRulesReply))]
 [JsonSerializable(typeof(BranchCall))]
 [JsonSerializable(typeof(BranchReply))]
 [JsonSerializable(typeof(RateCall))]

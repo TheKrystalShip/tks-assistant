@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 6.1.0, TheKrystalShip.Harness.Native 3.1.0, TheKrystalShip.Llm 10.13.0, TheKrystalShip.Agent.Contracts 3.13.0, TheKrystalShip.Agent.Plugin 1.7.0
+
+- **A conversation has rules of its own.** It offers to allow each permission the profile's defaults ask about under a
+  title (`PermissionRule.Title`; a tool's `RuleTitle`, the builder's `Permission(..., title)`), and every ask at once
+  (`ConversationRules.EveryAsk`, `*`), for every turn of that conversation alone. `GET` and `POST
+  /people/{subject}/conversations/{id}/rules` (`ConversationRuleList`, `ConversationRulePost`; native `rules.list`,
+  `rules.set`) read and change them; a change is a `rule` entry of the conversation, resolved latest-wins per
+  permission (`IConversationStore.GetRulesAsync`, `SetRuleAsync`), told as `conversation.rules` on the person's event
+  stream. They are the last set an ask is evaluated against, so a deny anywhere still wins; a rule allowed lets the
+  asks it covers that wait go on. A call only they allowed is recorded with `permission.reply` `here` and its tool
+  frame carries `allowedHere`.
+- **An unattended turn asks the person instead of refusing.** A turn nobody started evaluates the unattended set after
+  the person's approvals, and what the sets leave to the person is put to them like any ask, by notification when
+  nobody follows. Its `turn.admitted`, record and history carry `unattended: true`, and it stays unattended when a
+  restart resumes it.
+- **A plugin's tool knows whether its turn is attended** (`ToolCall.Attended`, `PluginToolContext.Attended`), to record
+  it beside the person and the conversation.
+
 ## TheKrystalShip.Agent.Plugin 1.6.0
 
 - **Opening a notification about a conversation opens it.** A waiting ask's and a finished turn's notification carry

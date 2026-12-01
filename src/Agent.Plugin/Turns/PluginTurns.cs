@@ -63,6 +63,9 @@ internal sealed class ActiveTurn(PluginPerson person, string conversationId, (st
     /// <summary>The harness's id for the turn; empty until <c>turn.admitted</c>.</summary>
     public string TurnId { get; set; } = "";
 
+    /// <summary>Whether a person started the turn, as <c>turn.admitted</c> says; true until it does.</summary>
+    public bool Attended { get; set; } = true;
+
     /// <summary>
     /// Set when the message opened no turn: the conversation's inbox holds it (<c>input.held</c>), for the running turn
     /// named there, or for a turn of its own after it. Nothing of the plugin's runs for it until that turn does.
@@ -328,6 +331,7 @@ internal sealed class PluginTurns
                                 return;
                             case TurnAdmittedFrame admitted:
                                 turn.TurnId = admitted.TurnId;
+                                turn.Attended = admitted.Unattended != true;
                                 _byId[admitted.TurnId] = turn;
                                 turn.Admitted.TrySetResult(admitted.TurnId);
                                 break;
@@ -488,7 +492,7 @@ internal sealed class PluginTurns
                 var context = new PluginToolContext(
                     turn.Person, turn.ConversationId, turn.TurnId, call.CallId, call.Tool,
                     (text, ct) => ProgressAsync(turn, call, text, ct), _confirmations, token, _logger, _cards,
-                    (ask, ct) => AskAsync(turn, call, ask, ct));
+                    (ask, ct) => AskAsync(turn, call, ask, ct), turn.Attended);
                 var result = call.Answers is { } answers
                     ? await tool.AnswerAsync(call.Resume, answers, context)
                     : await tool.ExecuteAsync(call.Arguments, context);

@@ -20,10 +20,6 @@ internal static class PermissionRules
     /// <summary>What the model reads when the person rejected the call and wrote nothing, OpenCode's words.</summary>
     public const string Rejected = "The user rejected permission to use this specific tool call.";
 
-    /// <summary>What the model reads when an ask of a turn nobody is attached to was not allowed by its unattended set.</summary>
-    public const string Unattended =
-        "This tool call needs the person's approval, and nobody is present to give it. Do not try it again in this run.";
-
     /// <summary>The rule a harness offers <c>generate_image</c> under: offered only when the turn's rules allow it.</summary>
     public const string GenerateImage = "generate_image";
 
@@ -124,6 +120,8 @@ internal static class PermissionRules
                 yield return $"{field}[{i}].pattern is required and at most 500 characters";
             if (!PermissionActions.All.Contains(rule.Action))
                 yield return $"{field}[{i}].action is one of {string.Join(", ", PermissionActions.All)}";
+            if (rule.Title is { Length: > 80 })
+                yield return $"{field}[{i}].title is at most 80 characters";
         }
     }
 }

@@ -786,6 +786,60 @@ public sealed class LocalHarness
     public async Task<HarnessError?> RemoveApprovalAsync(string plugin, string subject, string id, CancellationToken cancellationToken) =>
         await _approvals.RemoveAsync(plugin, subject, id, cancellationToken) ? null : Error(HarnessErrors.NotFound);
 
+    // ---- a conversation's own rules -----------------------------------------------------------
+
+    /// <summary>
+    /// The rules <paramref name="conversationId"/> offers and which it allows: each permission the profile's defaults
+    /// ask about under a title, in the profile's order, then every ask of the conversation.
+    /// </summary>
+    public async Task<ConversationRuleList> ListConversationRulesAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken)
+    {
+        var standing = (await _conversations.GetRulesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken))
+            .ToDictionary(r => r.Permission, StringComparer.Ordinal);
+        return new ConversationRuleList
+        {
+            Rules =
+            [
+                .. Offered(plugin).Select(o => standing.TryGetValue(o.Permission, out var s)
+                    ? new ConversationRule { Permission = o.Permission, Title = o.Title, Allowed = s.Allowed, ChangedAt = s.At }
+                    : new ConversationRule { Permission = o.Permission, Title = o.Title }),
+            ],
+        };
+    }
+
+    /// <summary>
+    /// Allows one of a conversation's offered rules, or takes it back, and tells the person's surfaces. A rule now allowed
+    /// lets the asks it covers that wait in the conversation go on. A permission the conversation does not offer is
+    /// <c>400 bad-request</c>.
+    /// </summary>
+    public async Task<Answer<ConversationRuleList>> SetConversationRuleAsync(
+        string plugin, string subject, string conversationId, ConversationRulePost post, CancellationToken cancellationToken)
+    {
+        var matching = Offered(plugin).Where(o => o.Permission == post.Permission).ToList();
+        if (matching.Count == 0)
+            return Answer<ConversationRuleList>.Refused(HarnessErrors.BadRequest, $"This conversation offers no rule for {post.Permission}.");
+
+        var offered = matching[0];
+        await _conversations.SetRuleAsync(
+            plugin, ConversationKeys.Of(subject, conversationId), offered.Permission, offered.Title, post.Allowed,
+            _turns.Now, cancellationToken);
+        var rules = await ListConversationRulesAsync(plugin, subject, conversationId, cancellationToken);
+        _events.Publish(plugin, subject, new ConversationRulesEvent { ConversationId = conversationId, Rules = rules.Rules });
+        if (post.Allowed)
+            await _turns.SettleAllowedAsync(plugin, subject, cancellationToken);
+        return Answer<ConversationRuleList>.Of(rules);
+    }
+
+    // What a conversation of the plugin offers to allow: every default that asks and has a title, once per permission,
+    // then every ask.
+    private IEnumerable<(string Permission, string Title)> Offered(string plugin) =>
+        (ProfileOf(plugin).Permissions ?? [])
+            .Where(r => r.Action == PermissionActions.Ask && !string.IsNullOrWhiteSpace(r.Title))
+            .Select(r => (r.Permission, Title: r.Title!.Trim()))
+            .DistinctBy(r => r.Permission, StringComparer.Ordinal)
+            .Append((ConversationRules.EveryAsk, ""));
+
     // ---- sync ---------------------------------------------------------------------------------
 
     /// <summary>The most entries a page of a sync read holds.</summary>

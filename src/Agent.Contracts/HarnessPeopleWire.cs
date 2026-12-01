@@ -212,6 +212,9 @@ public sealed record HistoryTurn
 
     /// <summary>When the turn picked up after a restart of the harness, in order. Empty when it ran through.</summary>
     public IReadOnlyList<HistoryResume> Resumes { get; set; } = [];
+
+    /// <summary>True on a turn nobody started, which ran unattended; absent on a turn a person started.</summary>
+    public bool? Unattended { get; set; }
 }
 
 /// <summary>A stop gate that sent a recorded turn's reply back.</summary>

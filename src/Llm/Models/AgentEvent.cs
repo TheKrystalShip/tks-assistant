@@ -112,6 +112,7 @@ public sealed record AgentEvent(
     string? ToolTitle = null,
     string? ToolKind = null,
     string? ToolOutcome = null,
+    bool ToolAllowedHere = false,
     IReadOnlyList<string>? Items = null,
     int Count = 0,
     TurnOutcome Outcome = TurnOutcome.Ok)
@@ -139,10 +140,10 @@ public sealed record AgentEvent(
     public static AgentEvent ToolResult(
         Tool tool, string summary, string? id = null, JsonElement? data = null, bool isError = false,
         long durationMs = 0, bool refused = false, PendingConfirmation? pending = null, string? outcome = null,
-        JsonElement? arguments = null) =>
+        JsonElement? arguments = null, bool allowedHere = false) =>
         new(AgentEventKind.ToolResult, ToolName: tool, ToolArguments: arguments, ToolSummary: summary, ToolCallId: id, ToolData: data,
             ToolIsError: isError, ToolDurationMs: durationMs, ToolRefused: refused, ToolPending: pending,
-            ToolOutcome: outcome);
+            ToolOutcome: outcome, ToolAllowedHere: allowedHere);
 
     /// <summary>
     /// The terminal success event: the full reply, the producing call's token usage (if any), and the

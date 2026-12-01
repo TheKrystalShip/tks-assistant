@@ -92,13 +92,15 @@ public sealed record PluginProfile
     /// <summary>
     /// The profile's default permission rules, OpenCode's agent permissions: what a tool's ask comes to when
     /// neither the plugin's rules for the person nor their saved approvals say otherwise. A permission with
-    /// no rule asks.
+    /// no rule asks. A rule that asks and has a <see cref="PermissionRule.Title"/> is offered among every conversation's
+    /// own rules.
     /// </summary>
     public IReadOnlyList<PermissionRule>? Permissions { get; set; }
 
     /// <summary>
-    /// The rules a turn no person is attached to runs under, OpenCode's unattended set: an ask they allow
-    /// runs, and every other ask of such a turn is denied because nobody is present to answer it.
+    /// The rules a turn nobody started runs under besides, OpenCode's unattended set, evaluated after the person's saved
+    /// approvals and before the conversation's own rules: an ask they allow runs, a deny here holds against every rule a
+    /// conversation allows, and what they leave to the person asks them.
     /// </summary>
     public IReadOnlyList<PermissionRule>? Unattended { get; set; }
 

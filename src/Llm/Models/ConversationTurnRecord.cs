@@ -185,6 +185,9 @@ public sealed record ConversationTurnRecord
 
     /// <summary>When the turn picked up after a restart (<see cref="TurnResume"/>); null when it ran through.</summary>
     public IReadOnlyList<TurnResume>? Resumes { get; init; }
+
+    /// <summary>True on a turn nobody started, which ran unattended; null on a turn a person started.</summary>
+    public bool? Unattended { get; init; }
 }
 
 /// <summary>

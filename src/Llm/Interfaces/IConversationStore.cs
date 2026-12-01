@@ -277,6 +277,18 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The conversation's own rules as they stand: for each permission ever allowed or taken back in it, the newest
+    /// change, oldest change first. An unknown conversation has none.
+    /// </summary>
+    Task<IReadOnlyList<ConversationRuleState>> GetRulesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Records that the conversation allows <paramref name="permission"/>, or no longer does, as an append.</summary>
+    Task SetRuleAsync(
+        string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Records a change to one or both switches, as an append. <paramref name="delta"/> is read as a
     /// delta: a null field says nothing about that switch and leaves what stands, so the two can be
     /// set independently without a read-modify-write. A delta that says nothing at all writes nothing.

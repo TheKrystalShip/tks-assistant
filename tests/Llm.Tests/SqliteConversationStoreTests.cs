@@ -1008,6 +1008,24 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
+    public void Rules_ResolveLatestWinsPerPermission_AndAloneDoNotConjureAConversation()
+    {
+        var store = Create();
+        var at = new DateTimeOffset(2026, 12, 1, 20, 0, 0, TimeSpan.Zero);
+        store.SetRule("web:u:a", "server_action", true, at);
+        store.SetRule("web:u:a", "*", true, at.AddMinutes(1));
+        store.SetRule("web:u:a", "server_action", false, at.AddMinutes(2));
+
+        var rules = Create().GetRules("web:u:a");
+        rules.Should().HaveCount(2);
+        rules.Single(r => r.Permission == "server_action").Should().Be(
+            new ConversationRuleState("server_action", "server_action title", false, at.AddMinutes(2)));
+        rules.Single(r => r.Permission == "*").Allowed.Should().BeTrue();
+        Create().GetRules("web:u:b").Should().BeEmpty();
+        Create().ListConversations("web:u").Should().BeEmpty();
+    }
+
+    [Fact]
     public void APreferenceAlone_DoesNotConjureAConversation()
     {
         // Flipping a switch on a chat that was never started leaves an id holding nothing but

@@ -99,13 +99,16 @@ public interface IAssistantPluginBuilder
     /// Declares a default permission rule of the profile (OpenCode's agent permission): what an ask for
     /// <paramref name="permission"/> on what matches <paramref name="pattern"/> comes to when the plugin's rules
     /// for the person and their saved approvals say nothing. <paramref name="action"/> is <c>allow</c>,
-    /// <c>ask</c> or <c>deny</c>; a tool's <see cref="AssistantToolAttribute.Permission"/> declares one for it.
+    /// <c>ask</c> or <c>deny</c>; a tool's <see cref="AssistantToolAttribute.Permission"/> declares one for it. A rule
+    /// that asks and has a <paramref name="title"/> is offered among the rules of every conversation, under that title
+    /// (<see cref="AssistantToolAttribute.RuleTitle"/>).
     /// </summary>
-    IAssistantPluginBuilder Permission(string permission, string action, string pattern = "*");
+    IAssistantPluginBuilder Permission(string permission, string action, string pattern = "*", string? title = null);
 
     /// <summary>
-    /// Declares a rule of the unattended set: what an ask of a turn no person is attached to may come to. An ask
-    /// the set does not allow is denied, because nobody is present to answer it.
+    /// Declares a rule of the unattended set, evaluated after the person's saved approvals on a turn nobody started (a
+    /// schedule's wake, an event): what its asks may come to. An ask the set leaves to the person asks them, by
+    /// notification when nobody follows the turn; a deny here holds against every rule a conversation allows.
     /// </summary>
     IAssistantPluginBuilder Unattended(string permission, string action, string pattern = "*");
 
@@ -293,9 +296,13 @@ public static class PluginServiceCollectionExtensions
             return this;
         }
 
-        public IAssistantPluginBuilder Permission(string permission, string action, string pattern = "*")
+        public IAssistantPluginBuilder Permission(string permission, string action, string pattern = "*", string? title = null)
         {
-            declarations.Permissions.Add(new PermissionRule { Permission = permission, Pattern = pattern, Action = action });
+            declarations.Permissions.Add(new PermissionRule
+            {
+                Permission = permission, Pattern = pattern, Action = action,
+                Title = string.IsNullOrWhiteSpace(title) ? null : title.Trim(),
+            });
             return this;
         }
 

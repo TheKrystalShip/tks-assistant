@@ -112,6 +112,8 @@ A plugin acts on `error`; `message` and `problems` are for a log, and `home` acc
 | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` | the person's answer to an ask (§6.2); `204` |
 | `GET /people/{subject}/permissions` | the profile's rules and the person's saved approvals (§6.2) |
 | `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
+| `GET /people/{subject}/conversations/{id}/rules` | the rules a conversation offers and which it allows (§6.2) |
+| `POST /people/{subject}/conversations/{id}/rules` | allow one of a conversation's rules, or take it back (§6.2) |
 | `GET /review/people` | who has talked to the plugin's assistant (§9.3) |
 | `GET /review/conversations` | the plugin's conversations across people, filterable and paged (§9.3) |
 | `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.3) |
@@ -174,8 +176,10 @@ Schemas and their classes and limits, its skills, the data the reply guards need
 - The profile's `id` must be the plugin id the key belongs to.
 - A `speech.voice` the speech daemon does not list is refused while the daemon's list can be read; when
   it cannot be read, or the host has no daemon, the voice is accepted.
-- `permissions` are the profile's default permission rules and `unattended` the rules a turn no person is
-  attached to runs under (§6.2), each `{ permission, pattern, action }`.
+- `permissions` are the profile's default permission rules and `unattended` the rules a turn nobody started runs
+  under besides (§6.2), each `{ permission, pattern, action }`. A default may carry a `title` of at most 80
+  characters, how a person reads its permission; one that asks and has a title is offered among a conversation's
+  rules.
 - `personGroups` names the groups of the base person fields the plugin reads beside `core`, and `personFields`
   declares its own (§10.1). A group no base field has, a field that takes a base field's key or repeats one, and
   a field of an unknown type or a choice without two options are refused.
@@ -486,7 +490,7 @@ line and its in-band `type`, which are equal.
 
 | Frame | Fields | Meaning |
 |---|---|---|
-| `turn.admitted` | `turnId`, `conversationId`, `queuedBehind?`, `ahead` | the first frame; `turnId` addresses the turn's other routes. `queuedBehind` is the turn directly ahead in the conversation and `ahead` how many turns are ahead (0 when it runs at once); a waiting turn's stream shows this frame and nothing more until that turn ends (§9.2) |
+| `turn.admitted` | `turnId`, `conversationId`, `queuedBehind?`, `ahead`, `unattended?` | the first frame; `turnId` addresses the turn's other routes. `queuedBehind` is the turn directly ahead in the conversation and `ahead` how many turns are ahead (0 when it runs at once); a waiting turn's stream shows this frame and nothing more until that turn ends (§9.2). `unattended` is true on a turn nobody started (§6.2) |
 | `input.held` | `inputId`, `delivery`, `conversationId`, `turnId` | the only frame of a message the conversation's inbox holds, for the turn `turnId` or a turn of its own after it (§5.7) |
 | `input.delivered` | `inputId`, `text`, `messageId?` | a message the person steered into the turn reached it, before its next model call (§5.7) |
 | `turn.gated` | `gate`, `open` | a stop gate sent the reply back and the turn goes on: `gate` is `todo` (the todo list still had items open, their text in `open`) or `verify` (the plugin's verification; `open` empty). The reply written so far stands as the start of the turn's reply |
@@ -501,7 +505,7 @@ line and its in-band `type`, which are equal.
 | `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the plugin is to run one of its tools and post the result (§6). Follows the call's `tool.started`; only for a plugin's tools. With `answers` it delivers the person's answers to a question the tool asked (§5.5): the plugin runs the tool's answer handler with `resume` and `answers` instead of the tool |
 | `verify.called` | `callId`, `calls`, `reply`, `attempt` | the plugin's verification hook is asked whether the turn's work needs verifying (§6.4); only for a profile with `verifies` |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
-| `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it |
+| `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it; `allowedHere` says the conversation's own rules let it run without asking (§6.2) |
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `refused` | a tool failed, was refused, or was not answered in time. `refused` is true when the profile's per-message limits turned the call away before it ran |
 | `tool.confirmation` | `callId`, `tool`, `confirmation` | the call made a change the person may undo (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the plugin sent |
 | `permission.asked` | `request` | a running call asks the person (§6.2): `request` is `{ requestId, callId, tool, permission, patterns, always, title, summary?, edits?, notification }`. The call waits, its timeout stopped |
@@ -844,10 +848,15 @@ activity in the conversation: it does not move the conversation up the list.
 After OpenCode (kgsm-docs decisions 0110 and 0114). A rule is `{ permission, pattern, action }`: a permission
 (by convention a tool's name) and a pattern of what it acts on, each a wildcard (`*` any run of characters, `?`
 one, ordinal), and `allow`, `ask` or `deny`. The sets a call is evaluated against, in order: the profile's
-`permissions`, the turn's `rules` from the plugin, the person's saved approvals under the plugin, and, on a turn
-no person is attached to, the profile's `unattended` set. For each pattern of a request a deny rule that matches,
-in any set, denies first; otherwise the last matching rule decides, and none asks. One pattern denied denies the
-request, every pattern allowed allows it, and anything else asks.
+`permissions`, the turn's `rules` from the plugin, the person's saved approvals under the plugin, on a turn nobody
+started the profile's `unattended` set, and last the conversation's own rules. For each pattern of a request a deny
+rule that matches, in any set, denies first; otherwise the last matching rule decides, and none asks. One pattern
+denied denies the request, every pattern allowed allows it, and anything else asks.
+
+A turn a person's message starts is attended, and keeps their rules after they leave. A turn nobody started (a
+schedule's wake, an event) is unattended until it ends, whoever opens the conversation meanwhile: its `turn.admitted`
+and its history carry `unattended: true`, the `unattended` set applies, and what the sets leave to the person asks
+them as any ask does, by push notification when nobody follows the turn.
 
 A running call asks with `POST /turns/{turnId}/tools/{callId}/permission`, as an OpenCode tool calls
 `ctx.ask`:
@@ -863,9 +872,7 @@ when there are none; `notification` false says a push notification's buttons may
 
 - `allow`: the call goes on.
 - `deny`: the call stops; whatever the plugin posts, the model reads OpenCode's words, "The user has specified a
-  rule which prevents you from using this specific tool call." with the deny rules that matched. On a turn no
-  person is attached to, an ask the sets leave to the person is denied too, and the model reads that nobody is
-  present to approve it.
+  rule which prevents you from using this specific tool call." with the deny rules that matched.
 - `ask`: the person was asked. The harness sends `permission.asked` on the turn's stream and on the person's
   event stream, and the call waits, its timeout stopped, until `permission.replied` arrives on the turn's stream.
 
@@ -894,6 +901,16 @@ grants and removals per (plugin, person, permission, pattern), the newest entry 
 from its plugin, permission and pattern, so it is the same wherever the approval is held, and granting a removed
 approval again stands under the same `id`.
 `DELETE /people/{subject}/permissions/{id}` removes one (`204`, `404` when the person holds none of that id).
+
+**A conversation's own rules.** A conversation offers to allow each permission the profile's defaults ask about under
+a `title`, and every ask at once (permission `*`), for every turn of that conversation alone, attended or not; a deny
+in any set still wins. `GET /people/{subject}/conversations/{id}/rules` answers `{ rules }`, each
+`{ permission, title, allowed, changedAt? }`, the offered permissions in the profile's order and then `*` with an empty
+title. `POST` the same route with `{ permission, allowed }` allows one or takes it back and answers the list; a
+permission the conversation does not offer is `400 bad-request`. A change is kept as an entry of the conversation, so
+it travels with it, and the person's event stream carries `conversation.rules`. A rule allowed lets every waiting ask
+of the person's turns that it now covers go on, as `once`. A call that only the conversation's rules allowed is
+recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed` carries `allowedHere: true`.
 
 ### 6.3 Loop guards
 
@@ -1055,6 +1072,7 @@ turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules,
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `moved` (the conversation was moved to the harness that answers, §9.6) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
+| `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
 | `permission.asked` | `conversationId`, `turnId`, `request` | a call of one of the person's turns asks them (§6.2) |

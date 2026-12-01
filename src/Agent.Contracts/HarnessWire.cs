@@ -107,6 +107,13 @@ public static class HarnessRoutes
     public static string Conversation(string subject, string conversationId) =>
         $"{Conversations(subject)}/{Uri.EscapeDataString(conversationId)}";
 
+    /// <summary>
+    /// <c>GET</c>: the rules a conversation offers and which it allows (<see cref="ConversationRuleList"/>); <c>POST</c>
+    /// allows one or takes it back (<see cref="ConversationRulePost"/>).
+    /// </summary>
+    public static string ConversationRules(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/rules";
+
     /// <summary><c>POST</c>: branches a conversation; the answer is the new conversation.</summary>
     public static string Branches(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/branches";
@@ -580,6 +587,7 @@ public static class FrameTypes
     public const string ConversationUpdated = "conversation.updated";
     public const string ConversationDeleted = "conversation.deleted";
     public const string ConversationSwitches = "conversation.switches";
+    public const string ConversationRules = "conversation.rules";
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";
     public const string InboxUpdated = "inbox.updated";
@@ -630,6 +638,12 @@ public sealed record TurnAdmittedFrame : HarnessFrame
 
     /// <summary>How many turns of the conversation are ahead of this one; 0 when it runs at once.</summary>
     public int Ahead { get; set; }
+
+    /// <summary>
+    /// True on a turn nobody started (a schedule's wake, an event), which runs unattended until it ends: its asks are
+    /// evaluated against the profile's unattended set too. Absent on a turn a person started.
+    /// </summary>
+    public bool? Unattended { get; set; }
 }
 
 /// <summary>
@@ -873,6 +887,9 @@ public sealed record ToolSuccessFrame : HarnessFrame
 
     /// <summary>One line for a surface on what came of the call; absent when the tool wrote none.</summary>
     public string? Outcome { get; set; }
+
+    /// <summary>Whether the conversation's own rules let the call run without asking anyone.</summary>
+    public bool AllowedHere { get; set; }
 }
 
 /// <summary>
@@ -890,6 +907,9 @@ public sealed record ToolFailedFrame : HarnessFrame
 
     /// <summary>One line for a surface on what came of the call; absent when the tool wrote none.</summary>
     public string? Outcome { get; set; }
+
+    /// <summary>Whether the conversation's own rules let the call run without asking anyone.</summary>
+    public bool AllowedHere { get; set; }
 
     /// <summary>
     /// Whether the call was turned away by the profile's per-message limits before it ran, rather than

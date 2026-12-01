@@ -46,6 +46,9 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // resolved latest-wins per field — the same append-only shape as the tombstone and the verdict, so
     // setting one is an append and the log keeps the fact that it changed.
     private const string KindPreference = "preference";
+    // A change to one of the conversation's own rules: a permission its turns may run without asking, allowed or
+    // taken back, resolved latest-wins per permission. Bookkeeping about the conversation, as a preference is.
+    private const string KindRule = "rule";
     // A conversation brought into being before it holds a turn, so "start a fresh conversation" is
     // something the leaf DID rather than an id a client is holding on to. Content, not bookkeeping: it
     // is what makes an empty conversation exist and list.
@@ -327,6 +330,19 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => GetPreferences(Required(plugin), conversationId));
 
+    public Task<IReadOnlyList<ConversationRuleState>> GetRulesAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => GetRules(Required(plugin), conversationId));
+
+    public Task SetRuleAsync(
+        string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,
+        CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+        {
+            Insert(Required(plugin), conversationId, KindRule, at,
+                JsonSerializer.Serialize(new RulePayload(permission, title, allowed), StoreJsonContext.Default.RulePayload));
+        });
+
     public Task SetPreferencesAsync(
         string plugin, string conversationId, ConversationPreferences delta,
         CancellationToken cancellationToken = default) =>
@@ -372,7 +388,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'moved', 'rule')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -1208,6 +1224,34 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
         return true;
     }
 
+    private IReadOnlyList<ConversationRuleState> GetRules(string plugin, string conversationId)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT created_at, payload FROM conversation_entries
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind = $rule
+            ORDER BY id;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$rule", KindRule);
+
+        var standing = new Dictionary<string, ConversationRuleState>(StringComparer.Ordinal);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (JsonSerializer.Deserialize(reader.GetString(1), StoreJsonContext.Default.RulePayload) is not { } rule)
+                continue;
+            standing.Remove(rule.Permission);
+            standing[rule.Permission] = new ConversationRuleState(
+                rule.Permission, rule.Title, rule.Allowed, DateTimeOffset.Parse(reader.GetString(0)));
+        }
+
+        return [.. standing.Values];
+    }
+
     private ConversationPreferences GetPreferences(string plugin, string conversationId)
     {
         using var connection = Open();
@@ -1705,7 +1749,7 @@ public sealed class SqliteConversationStore : IConversationStore, IAttachmentSto
                     settled[resolved.Handle] = new ConfirmationResolution(resolved.Status, resolved.Result, createdAt);
                 continue;
             }
-            if (kind == KindPreference || kind == KindCreated)
+            if (kind == KindPreference || kind == KindCreated || kind == KindRule)
             {
                 // Neither is a thing that was said. They carry their own payload shapes, so they must
                 // not reach the turn deserializer in the else-branch below, which would read one as a

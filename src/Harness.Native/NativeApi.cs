@@ -371,6 +371,19 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.RemoveApprovalCall);
                 return Reply(new DoneReply(await harness.RemoveApprovalAsync(call.Plugin, call.Subject, call.Id, none)), NativeJsonContext.Default.DoneReply);
             }
+            case "rules.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.ConversationRulesCall);
+                return Reply(
+                    new ConversationRulesReply(await harness.ListConversationRulesAsync(call.Plugin, call.Subject, call.ConversationId, none), null),
+                    NativeJsonContext.Default.ConversationRulesReply);
+            }
+            case "rules.set":
+            {
+                var call = Read(json, NativeJsonContext.Default.SetConversationRuleCall);
+                var set = await harness.SetConversationRuleAsync(call.Plugin, call.Subject, call.ConversationId, call.Rule, none);
+                return Reply(new ConversationRulesReply(set.Value, set.Refusal), NativeJsonContext.Default.ConversationRulesReply);
+            }
             default:
                 return Reply(new DoneReply(Refusal("unknown-method", $"No method {method}.")), NativeJsonContext.Default.DoneReply);
         }

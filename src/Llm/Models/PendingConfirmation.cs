@@ -71,7 +71,7 @@ public sealed record PendingConfirmation(
 /// <param name="Title">The action as a person reads it.</param>
 /// <param name="Summary">The sentence the person decided on; null when the tool gave none.</param>
 /// <param name="Edits">What the call would edit, shown as a diff; null when it edits no text.</param>
-/// <param name="Reply"><c>once</c>, <c>always</c> or <c>reject</c>.</param>
+/// <param name="Reply"><c>once</c>, <c>always</c> or <c>reject</c>; <see cref="Here"/> for a call the conversation's own rules allowed without asking.</param>
 /// <param name="Message">What the person wrote with a rejection; null when nothing.</param>
 public sealed record ToolPermission(
     string RequestId,
@@ -81,7 +81,11 @@ public sealed record ToolPermission(
     string? Summary,
     IReadOnlyList<ChangeEdit>? Edits,
     string Reply,
-    string? Message = null);
+    string? Message = null)
+{
+    /// <summary>The reply of a call the conversation's own rules allowed, which nobody was asked about.</summary>
+    public const string Here = "here";
+}
 
 /// <summary>An allow rule a person saved by answering an ask <c>always</c>.</summary>
 /// <param name="Id">The approval's id.</param>

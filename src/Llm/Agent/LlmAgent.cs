@@ -380,7 +380,8 @@ public class LlmAgent : ILlmAgent
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
-                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments);
+                            outputs[i].DurationMs, outputs[i].Refused, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments,
+                            outputs[i].Permission?.Reply == ToolPermission.Here);
                     }
 
                     // A call that got no answer on a profile that interrupts (ToolOutput.Interrupts) ends the turn: the model
@@ -1240,6 +1241,7 @@ public class LlmAgent : ILlmAgent
             Think = turn.Think,
             TurnKey = Key,
             Continues = turn.ContinuesKey,
+            Unattended = turn.Unattended ? true : null,
             MessageId = turn.MessageId,
         };
     }
@@ -1278,6 +1280,7 @@ public class LlmAgent : ILlmAgent
                 Thinking = log.Unwritten(thinking ?? "") is { Length: > 0 } unwritten ? unwritten : null,
                 TurnKey = log.Opened ? log.Key : null,
                 Continues = turn.ContinuesKey,
+                Unattended = turn.Unattended ? true : null,
                 MessageId = turn.MessageId,
                 Final = final,
                 Usage = usage,

@@ -70,6 +70,12 @@ internal sealed class SyncConversationStore(IConversationStore store, string plu
     public void SetPreferences(string conversationId, ConversationPreferences delta) =>
         store.SetPreferencesAsync(plugin, conversationId, delta).GetAwaiter().GetResult();
 
+    public IReadOnlyList<ConversationRuleState> GetRules(string conversationId) =>
+        store.GetRulesAsync(plugin, conversationId).GetAwaiter().GetResult();
+
+    public void SetRule(string conversationId, string permission, bool allowed, DateTimeOffset at) =>
+        store.SetRuleAsync(plugin, conversationId, permission, permission + " title", allowed, at).GetAwaiter().GetResult();
+
     public bool CreateConversation(string conversationId) =>
         store.CreateConversationAsync(plugin, conversationId).GetAwaiter().GetResult();
 }
