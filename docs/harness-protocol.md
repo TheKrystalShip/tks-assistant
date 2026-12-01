@@ -1161,8 +1161,8 @@ that agent and person.
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
-next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice", createdAt, startedAt?, recordId,
-conversationId?, turn?, checkpointSummary?, notice?, feedback? }`, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, where `recordId` is what `turn.final` reported and what feedback
+next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice"|"review", createdAt, startedAt?, recordId,
+conversationId?, turn?, checkpointSummary?, notice?, review?, feedback? }`, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ text, from? }], forgotten: [{ text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
 arguments, summary, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
@@ -1187,7 +1187,7 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `turn.ended` | `conversationId`, `turnId`, `outcome`, `silent?`, `notifyAfter?` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`; `silent` marks an unattended turn that replied `[SILENT]`, and `notifyAfter` holds its notification until the person's quiet hours end (§5.9). It is raised before the turn behind it begins |
 | `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
-| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback` |
+| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
@@ -1348,7 +1348,7 @@ the `<memory>` block (§4). Memory is one set per person and agent: the store fi
 its key, an agent neither reads nor counts nor knows of another's lines, two agents may hold the same key, and
 `Memory:MaxPerOwner` caps each agent's lines apart. A store written before that is moved when the harness first opens it,
 without dropping a row: each key stands under the agent that wrote the line that stood; the person's profile (§10.1) is theirs to set and the model only reads it. `MemoryEntry`
-is `{ key, summary, body, writtenAt, source, plugin }`, `plugin` being the id of the agent that wrote it: `summary` is the line, and a key is the harness's own for a
+is `{ key, summary, body, writtenAt, source, plugin, from? }`, `plugin` being the id of the agent that wrote it: `summary` is the line, and a key is the harness's own for a
 line the model saved, which a surface removes it by. `source` is `conversation` for a line the assistant saved and
 `person` for one written through this route. A `remember` or `forget` that changed the memory finishes with `card: {
 kind: "memory", action, key, summary }` on its `tool.success` (`action` is `remembered` or `forgotten`), which the
@@ -1393,6 +1393,32 @@ The fields are those of the agent's current profile. `PersonFact` is `{ key, val
 writtenAt, plugin }`, `value` for a field of one value and `entries` for a list; a list written empty is cleared.
 A key the agent does not read is `404 not-found`; a value in the wrong form is `400 bad-request` naming the
 form.
+
+### 10.2 · The memory review
+
+Every `Harness:MemoryReviewEvery`th turn the person started in a conversation (default 10; 0 turns it off), once the turn's
+answer is delivered and only when the turn ended with a reply, the harness asks the model in the background what the
+conversation shows that is worth remembering. A turn nobody started (§5.8, §5.9) neither counts nor is reviewed. The turns are
+counted from the conversation's log, from its last review, so a restart loses no count.
+
+The review is one more run on the conversation's own prompt family: the turn's system prompt, person block, tool catalog and
+history, then the review prompt as the last message, so the slot's cached prefix serves it. It makes at most 16 model requests,
+writes none of its messages to the conversation, and runs no compaction. The catalog is the turn's, unchanged; only `remember`
+and `forget` run, and any other call answers "Memory review refused `<tool>`. Allowed here: remember and forget." The prompt
+asks for what a message of the person or a tool result in the conversation shows, as facts and never as orders, never a one-off
+request as a standing preference, and ends the review with "Nothing to save." when there is nothing.
+
+`remember` and `forget` take an optional `quote` (the same in every turn, so the catalog does not change): left out in a turn the
+person is talking to, where a line records the turn's message as its source, and required in a review, where it is a short exact
+quote (whitespace and case aside) from a message of the person or a tool result in the conversation. The harness records the
+newest entry holding it as the line's source: `from: { kind: "message"|"result", at, recordId?, messageId?, title? }`; a
+quote it cannot find is refused ("No message of the person and no tool result in this conversation holds ..."), and nothing is
+written. A message of a turn nobody started is no message of the person's. A `forget` records the source that showed the line was
+wrong, the same way. The review never writes the person's profile fields.
+
+A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
+remembered or forgot something shows in the history as a `review` entry (§9.5) and in a `conversation.updated` event with
+`change: "reviewed"`. A host may withhold a conversation (`IReviewableConversations`), as a sub-agent's is.
 
 ## 11 · Commands
 

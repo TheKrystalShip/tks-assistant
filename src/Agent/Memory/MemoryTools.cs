@@ -12,6 +12,13 @@ namespace TheKrystalShip.Agent.Memory;
 /// </summary>
 public sealed record MemoryToolNames(string Remember, string Forget);
 
+/// <summary>One change a memory tool made: a line saved, or a line removed.</summary>
+/// <param name="Remembered">Whether the line was saved (otherwise removed).</param>
+/// <param name="Key">The key the line is filed under.</param>
+/// <param name="Text">The line.</param>
+/// <param name="Source">Where the change came from: the message or result that showed the line, or told the assistant to drop it.</param>
+public sealed record MemoryChange(bool Remembered, string Key, string Text, MemorySource? Source = null);
+
 /// <summary>
 /// Durable memory as the model writes it: <c>remember</c> saves a line of free text, <c>forget</c> removes the
 /// line holding some text. Keyed to the owner the turn runs for (<see cref="MemoryOwner"/>), never to one
@@ -52,7 +59,16 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
     }
 
     /// <summary>Saves one line so later conversations start knowing it.</summary>
-    public async Task<ToolOutput> RememberAsync(LlmToolCall call, MemoryToolNames names, CancellationToken cancellationToken = default)
+    public Task<ToolOutput> RememberAsync(LlmToolCall call, MemoryToolNames names, CancellationToken cancellationToken = default) =>
+        RememberAsync(call, names, null, null, cancellationToken);
+
+    /// <summary>
+    /// Saves one line so later conversations start knowing it, recorded with <paramref name="source"/> when one is given;
+    /// <paramref name="wrote"/> is told of the line once it is saved.
+    /// </summary>
+    public async Task<ToolOutput> RememberAsync(
+        LlmToolCall call, MemoryToolNames names, MemorySource? source, Action<MemoryChange>? wrote,
+        CancellationToken cancellationToken = default)
     {
         if (!TryOwner(out var owner, out var refusal))
             return refusal;
@@ -70,7 +86,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
 
         // The key is what the plugin's surfaces remove a line by; the model never sees it.
         var memory = new MemoryRecord(
-            "m" + Guid.NewGuid().ToString("N")[..16], text, string.Empty, (clock ?? TimeProvider.System).GetUtcNow(), owner, plugin);
+            "m" + Guid.NewGuid().ToString("N")[..16], text, string.Empty, (clock ?? TimeProvider.System).GetUtcNow(), owner, plugin, source);
         string? dropped = null;
         if (!await memories.WriteAsync(owner, memory, cancellationToken))
         {
@@ -82,6 +98,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
             dropped = oldest.Summary;
         }
 
+        wrote?.Invoke(new MemoryChange(true, memory.Key, text, source));
         return ToolOutput.Card(
             dropped is null ? $"Saved: {text}" : $"Saved: {text}\nMemory was full, so the oldest line went: {dropped}",
             new MemoryCard { Action = MemoryCard.Remembered, Key = memory.Key, Summary = text },
@@ -89,7 +106,16 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
     }
 
     /// <summary>Removes the line holding some text. None or several lines holding it list what there is.</summary>
-    public async Task<ToolOutput> ForgetAsync(LlmToolCall call, MemoryToolNames names, CancellationToken cancellationToken = default)
+    public Task<ToolOutput> ForgetAsync(LlmToolCall call, MemoryToolNames names, CancellationToken cancellationToken = default) =>
+        ForgetAsync(call, names, null, null, cancellationToken);
+
+    /// <summary>
+    /// Removes the line holding some text, and tells <paramref name="wrote"/> of the line once it is removed, with
+    /// <paramref name="source"/> as what showed it was wrong.
+    /// </summary>
+    public async Task<ToolOutput> ForgetAsync(
+        LlmToolCall call, MemoryToolNames names, MemorySource? source, Action<MemoryChange>? wrote,
+        CancellationToken cancellationToken = default)
     {
         if (!TryOwner(out var owner, out var refusal))
             return refusal;
@@ -101,10 +127,13 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
         var standing = await OwnLinesAsync(owner, cancellationToken);
         var matching = standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
         if (matching.Count == 1 && await memories.ForgetAsync(owner, plugin, matching[0].Key, cancellationToken))
+        {
+            wrote?.Invoke(new MemoryChange(false, matching[0].Key, matching[0].Summary, source));
             return ToolOutput.Card(
                 $"Forgotten: {matching[0].Summary}",
                 new MemoryCard { Action = MemoryCard.Forgotten, Key = matching[0].Key, Summary = matching[0].Summary },
                 MemoryCardJsonContext.Default.MemoryCard);
+        }
 
         if (standing.Count == 0)
             return "Nothing is saved, so there is nothing to forget.";

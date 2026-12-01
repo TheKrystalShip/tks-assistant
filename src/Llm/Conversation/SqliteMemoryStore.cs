@@ -251,7 +251,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
 
             Insert(person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
                 JsonSerializer.Serialize(
-                    new MemoryPayload(memory.Summary, memory.Body, memory.Origin), StoreJsonContext.Default.MemoryPayload));
+                    new MemoryPayload(memory.Summary, memory.Body, memory.Origin, memory.Source), StoreJsonContext.Default.MemoryPayload));
             return true;
         }
     }
@@ -314,7 +314,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
             return null;
 
         var writtenAt = DateTimeOffset.TryParse(createdAt, out var parsed) ? parsed : DateTimeOffset.MinValue;
-        return new MemoryRecord(key, stored.Summary, stored.Body, writtenAt, stored.Origin, plugin);
+        return new MemoryRecord(key, stored.Summary, stored.Body, writtenAt, stored.Origin, plugin, stored.Source);
     }
 
     private void Insert(

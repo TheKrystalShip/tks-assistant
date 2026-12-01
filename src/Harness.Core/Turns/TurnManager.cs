@@ -96,6 +96,7 @@ internal sealed class TurnManager : IDisposable
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
     private readonly IAgentTools? _agents;
+    private readonly MemoryReview? _review;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -129,8 +130,10 @@ internal sealed class TurnManager : IDisposable
         TimeProvider clock,
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger,
-        IAgentTools? agents = null)
+        IAgentTools? agents = null,
+        MemoryReview? review = null)
     {
+        _review = review;
         _agents = agents;
         _approvals = approvals;
         _inbox = inbox;
@@ -693,6 +696,9 @@ internal sealed class TurnManager : IDisposable
     /// <summary>The conversations' sub-agents, which a turn's <c>subagent</c> tool acts on; set by the book itself.</summary>
     internal SubagentBook? Subagents { get; set; }
 
+    /// <summary>Completes when no memory review is running or due to start.</summary>
+    public Task ReviewsIdleAsync() => _review?.IdleAsync() ?? Task.CompletedTask;
+
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _clock.GetUtcNow();
 
@@ -783,6 +789,9 @@ internal sealed class TurnManager : IDisposable
             if (holdsLane)
                 lane.Gate.Release();
             _usage.TurnEnded(turn.Plugin);
+            // Registered before the turn is finished, so whoever waits on the turn's end finds the review.
+            if (turn.ReviewBasis is { } asked)
+                _review?.Start(turn, asked);
             turn.Finish();
             ReleaseLane(turn, lane);
             if (Subagents is { } subagents)
@@ -972,7 +981,11 @@ internal sealed class TurnManager : IDisposable
             Subagents,
             new SubagentScope(
                 turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
-                turn.Attended, Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token)));
+                turn.Attended, Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token)),
+            // The line a turn saves comes from the message it answers; a turn nobody started has no message of the person's.
+            turn.Attended
+                ? new MemorySource(MemorySource.Message, resumed?.Entry.Turn?.StartedAt ?? turn.StartedAt, null, request.MessageId)
+                : null);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;
@@ -1054,6 +1067,8 @@ internal sealed class TurnManager : IDisposable
             BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
             Steers = (closing, _) => ValueTask.FromResult(TakeSteers(turn, closing)),
         };
+
+        turn.ReviewBasis = agentTurn;
 
         // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is
         // fed the same text the stream carries and emits its own frames beside them; nothing waits for it

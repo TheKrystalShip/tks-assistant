@@ -150,6 +150,13 @@ public sealed record AgentTurn
     public Func<bool>? Abandoned { get; init; }
 
     /// <summary>
+    /// Whether the turn is a run on the conversation that is no part of it: it reads the conversation as a turn does and
+    /// writes nothing to it, neither the prompt, the steps, the reply nor a summary of the history, and ends with no record
+    /// id. A host runs one to ask the model about the conversation on the conversation's own prompt family.
+    /// </summary>
+    public bool Ephemeral { get; init; }
+
+    /// <summary>
     /// Tools the model may call this turn. This set IS the whitelist — the host
     /// decides what to offer (e.g. read-only vs. full) per caller.
     /// </summary>

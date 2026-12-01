@@ -394,6 +394,9 @@ public sealed class LocalHarness
 
     // ---- conversations ------------------------------------------------------------------------
 
+    /// <summary>Completes when no memory review is running or due to start.</summary>
+    public Task ReviewsIdleAsync() => _turns.ReviewsIdleAsync();
+
     /// <summary>
     /// Lists a person's conversations under the plugin. A hidden conversation is left out unless
     /// <paramref name="includeHidden"/> is set, and then it is listed with <see cref="ConversationInfo.Hidden"/> set.
@@ -429,7 +432,7 @@ public sealed class LocalHarness
     }
 
     /// <summary>
-    /// Reads one of a person's conversations as its history: every turn, compaction checkpoint and notice, oldest first,
+    /// Reads one of a person's conversations as its history: every turn, compaction checkpoint, notice and memory review, oldest first,
     /// with its branch origin and its branches. An id with no history reads as an empty one. <paramref name="now"/>
     /// is the time the entries' ages are stated from.
     /// </summary>
@@ -446,8 +449,21 @@ public sealed class LocalHarness
 
         var notices = (await _schedules.NoticesAsync(plugin, subject, id, cancellationToken))
             .Concat(await _eventBook.NoticesAsync(plugin, subject, id, cancellationToken));
+        // A review that wrote nothing is recorded for its count and told to nobody.
+        var reviews = (await _conversations.ListMemoryReviewsAsync(plugin, key, cancellationToken))
+            .Where(r => r.Remembered.Count + r.Forgotten.Count > 0);
         var told = entries.Select(e => ConversationShapes.EntryOf(e, now, subject))
             .Concat(notices.Select(n => new HistoryEntry { Kind = HistoryEntryKinds.Notice, CreatedAt = n.At, Notice = n.Text }))
+            .Concat(reviews.Select(r => new HistoryEntry
+            {
+                Kind = HistoryEntryKinds.Review,
+                CreatedAt = r.At,
+                Review = new HistoryReview
+                {
+                    Remembered = [.. r.Remembered.Select(ConversationShapes.LineOf)],
+                    Forgotten = [.. r.Forgotten.Select(ConversationShapes.LineOf)],
+                },
+            }))
             .OrderBy(e => e.CreatedAt);
 
         var child = await _subagents.OfChildAsync(plugin, subject, id, cancellationToken);
@@ -774,6 +790,7 @@ public sealed class LocalHarness
         WrittenAt = memory.WrittenAt,
         Source = memory.Origin is null ? "person" : "conversation",
         Plugin = memory.Plugin,
+        From = ConversationShapes.SourceOf(memory.Source),
     };
 
     // ---- what the assistant knows of the person -----------------------------------------------

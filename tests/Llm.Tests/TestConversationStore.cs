@@ -301,6 +301,32 @@ internal sealed class TestConversationStore : IConversationStore
         Preferences[conversationId] = new ConversationPreferences(delta.Think ?? standing.Think);
     }
 
+    private readonly List<(string Plugin, string Key, MemoryReviewRecord Review)> _reviews = [];
+
+    public Task RecordMemoryReviewAsync(
+        string plugin, string conversationId, MemoryReviewRecord review, CancellationToken cancellationToken = default)
+    {
+        lock (_reviews) _reviews.Add((plugin, conversationId, review));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<MemoryReviewRecord>> ListMemoryReviewsAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default)
+    {
+        lock (_reviews)
+            return Task.FromResult<IReadOnlyList<MemoryReviewRecord>>(
+                [.. _reviews.Where(r => r.Plugin == plugin && r.Key == conversationId).Select(r => r.Review)]);
+    }
+
+    public Task<int> CountAttendedTurnsSinceReviewAsync(
+        string plugin, string conversationId, CancellationToken cancellationToken = default)
+    {
+        var turns = _byConversation.TryGetValue((plugin, conversationId), out var entries)
+            ? entries.Where(e => e.Turn is { Outcome: TurnOutcome.Ok, Unattended: null })
+            : [];
+        return Task.FromResult(turns.Count());
+    }
+
     private readonly List<(string Plugin, string Key, string Kind, object Payload, DateTimeOffset At)> _schedules = [];
 
     public Task AddScheduleAsync(string plugin, string conversationId, ScheduleSpec schedule, CancellationToken cancellationToken = default)

@@ -144,12 +144,15 @@ public static class HistoryEntryKinds
 
     /// <summary>One line the harness tells the person in the conversation, such as a schedule that is suspended.</summary>
     public const string Notice = "notice";
+
+    /// <summary>What a memory review of the conversation remembered or forgot; one that wrote nothing leaves no entry.</summary>
+    public const string Review = "review";
 }
 
-/// <summary>An entry of a conversation's history: a turn, a checkpoint a compaction wrote, or a notice.</summary>
+/// <summary>An entry of a conversation's history: a turn, a checkpoint a compaction wrote, a notice, or a memory review.</summary>
 public sealed record HistoryEntry
 {
-    /// <summary><c>turn</c>, <c>checkpoint</c> or <c>notice</c> (<see cref="HistoryEntryKinds"/>).</summary>
+    /// <summary><c>turn</c>, <c>checkpoint</c>, <c>notice</c> or <c>review</c> (<see cref="HistoryEntryKinds"/>).</summary>
     public string Kind { get; set; } = "";
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -176,6 +179,9 @@ public sealed record HistoryEntry
 
     /// <summary>The line the harness tells the person, on a notice.</summary>
     public string? Notice { get; set; }
+
+    /// <summary>What the review remembered and forgot, on a review.</summary>
+    public HistoryReview? Review { get; set; }
 
     public HistoryFeedback? Feedback { get; set; }
 }
@@ -368,6 +374,45 @@ public sealed record CompactionResult
     public string Summary { get; set; } = "";
 }
 
+/// <summary>
+/// Where a memory line came from: the message of the person, or the tool result, that shows what it says. A surface draws it
+/// as "From your message at 8:04 PM" or "From the result of <see cref="Title"/> at 8:04 PM".
+/// </summary>
+public sealed record MemorySourceInfo
+{
+    /// <summary><c>message</c> or <c>result</c>.</summary>
+    public string Kind { get; set; } = "";
+
+    /// <summary>When the message was sent, or the result was written.</summary>
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>The conversation history entry (<see cref="HistoryEntry.RecordId"/>) that holds it; absent when it is the turn still running.</summary>
+    public long? RecordId { get; set; }
+
+    /// <summary>The id the message was sent with, when it had one.</summary>
+    public string? MessageId { get; set; }
+
+    /// <summary>The title of the call a result is of (its tool's title, or its name); absent on a message.</summary>
+    public string? Title { get; set; }
+}
+
+/// <summary>One memory line a review wrote or removed, with where it came from.</summary>
+public sealed record ReviewedLine
+{
+    public string Text { get; set; } = "";
+
+    /// <summary>The message or result that showed the line, or showed it was wrong; absent when none is recorded.</summary>
+    public MemorySourceInfo? From { get; set; }
+}
+
+/// <summary>What one memory review of a conversation did; at least one of the lists holds a line.</summary>
+public sealed record HistoryReview
+{
+    public IReadOnlyList<ReviewedLine> Remembered { get; set; } = [];
+
+    public IReadOnlyList<ReviewedLine> Forgotten { get; set; } = [];
+}
+
 /// <summary>One thing the assistant remembers about a person.</summary>
 public sealed record MemoryEntry
 {
@@ -387,6 +432,9 @@ public sealed record MemoryEntry
 
     /// <summary>The agent that wrote it.</summary>
     public string Plugin { get; set; } = "";
+
+    /// <summary>The message or result it came from; absent on one written by hand or before lines named their source.</summary>
+    public MemorySourceInfo? From { get; set; }
 }
 
 /// <summary>A person's memories under one agent, most recently written first.</summary>

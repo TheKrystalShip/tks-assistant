@@ -51,6 +51,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="plugin">The plugin the turn belongs to; recorded on every memory the turn writes.</param>
     /// <param name="subject">The person the turn is for; the owner of the memory the tools touch.</param>
     /// <param name="conversationId">The plugin's id for the conversation; a suite's searches are answered from recordings.</param>
+    /// <param name="memorySource">The message of the person the turn answers, recorded on every memory line it writes; null on a turn nobody started.</param>
     /// <param name="profile">The profile the turn runs under, whose person fields <c>update_profile</c> writes.</param>
     public BaseToolHost(
         string plugin,
@@ -76,7 +77,8 @@ internal sealed class BaseToolHost : IToolDispatcher
         ScheduleBook? schedules = null,
         ScheduleScope? scheduleScope = null,
         SubagentBook? subagents = null,
-        SubagentScope? subagentScope = null)
+        SubagentScope? subagentScope = null,
+        MemorySource? memorySource = null)
     {
         _subagents = subagents;
         _subagentScope = subagentScope;
@@ -91,7 +93,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _search = search;
         _subject = subject;
         _conversationId = conversationId;
-        _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin), MemoryNames);
+        _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin), MemoryNames, memorySource);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;

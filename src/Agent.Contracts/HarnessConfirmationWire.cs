@@ -211,6 +211,9 @@ public static class ConversationChanges
 
     /// <summary>A verdict on a turn was left or withdrawn.</summary>
     public const string Feedback = "feedback";
+
+    /// <summary>A memory review of the conversation wrote something, so it holds a <c>review</c> history entry.</summary>
+    public const string Reviewed = "reviewed";
 }
 
 /// <summary>

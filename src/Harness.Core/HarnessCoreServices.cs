@@ -67,6 +67,7 @@ public static class HarnessCoreServices
         services.AddSingleton<TurnZone>();
         services.AddSingleton<PersonEvents>();
         services.AddSingleton<InboxStore>();
+        services.AddSingleton<MemoryReview>();
         services.AddSingleton<TurnManager>();
         services.AddSingleton(sp => new ScheduleBook(
             sp.GetRequiredService<IConversationStore>(),

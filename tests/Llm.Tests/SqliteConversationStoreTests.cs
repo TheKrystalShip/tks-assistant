@@ -33,6 +33,26 @@ public sealed class SqliteConversationStoreTests : IDisposable
             try { File.Delete(_dbPath + suffix); } catch { /* best-effort temp cleanup */ }
     }
 
+    [Fact]
+    public async Task The_turns_counted_for_a_review_are_the_attended_ones_that_ended_with_a_reply_since_the_last_review()
+    {
+        var store = Open();
+        await store.AppendTurnAsync(TestPlugin, Turn("c", "one", "ok"));
+        await store.AppendTurnAsync(TestPlugin, Turn("c", "unattended", "ok") with { Unattended = true });
+        await store.AppendTurnAsync(TestPlugin, Turn("c", "failed", null));
+        await store.AppendTurnAsync(TestPlugin, Turn("other", "elsewhere", "ok"));
+        await store.AppendTurnAsync(TestPlugin, Turn("c", "two", "ok"));
+
+        (await store.CountAttendedTurnsSinceReviewAsync(TestPlugin, "c")).Should().Be(2);
+
+        await store.RecordMemoryReviewAsync(TestPlugin, "c", new MemoryReviewRecord(DateTimeOffset.UtcNow, [], []));
+        await store.AppendTurnAsync(TestPlugin, Turn("c", "three", "ok"));
+
+        (await store.CountAttendedTurnsSinceReviewAsync(TestPlugin, "c")).Should().Be(1);
+        (await store.ListMemoryReviewsAsync(TestPlugin, "c")).Should().ContainSingle();
+        (await store.GetHistoryAsync(TestPlugin, "c")).Should().HaveCount(5, "a review is bookkeeping, not an entry of the history");
+    }
+
     private static ConversationTurnRecord Turn(
         string convId, string prompt, string? final,
         IReadOnlyList<RecordedToolCall>? tools = null, string? thinking = null, bool think = false,
