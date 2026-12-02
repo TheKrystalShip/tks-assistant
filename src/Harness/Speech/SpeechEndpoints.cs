@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Voice;
 
 namespace TheKrystalShip.Harness.Speech;
 
@@ -127,17 +128,21 @@ internal static class SpeechEndpoints
         if (request is null)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a line to say.");
 
+        var text = request.Markdown ? SpokenSentences.Whole(request.Text) : request.Text;
+
         var problems = new List<string>();
-        if (string.IsNullOrWhiteSpace(request.Text))
-            problems.Add("text is required");
-        else if (request.Text.Length > SpeechLimits.MaxSayCharacters)
+        if (string.IsNullOrWhiteSpace(text))
+            problems.Add(request.Markdown && !string.IsNullOrWhiteSpace(request.Text)
+                ? "text has nothing in it to read aloud"
+                : "text is required");
+        else if (text.Length > SpeechLimits.MaxSayCharacters)
             problems.Add($"text is at most {SpeechLimits.MaxSayCharacters} characters");
         if (!SpeechFormats.IsKnown(request.Format))
             problems.Add($"format must be {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
         if (problems.Count > 0)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
 
-        var audio = await speech.SayAsync(request.Text, request.Format, http.RequestAborted);
+        var audio = await speech.SayAsync(text, request.Format, http.RequestAborted);
         return audio is { Length: > 0 }
             ? Results.Bytes(audio, SpeechMimeTypes.Of(request.Format))
             : Unavailable("The speech engine could not say that.");

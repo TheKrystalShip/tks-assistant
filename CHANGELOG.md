@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.4.0, Agent.Contracts 4.4.0: `POST /speech/say` reads a reply as written
+
+- **`SpeechSayRequest.Markdown`.** A line said with `markdown: true` is a reply as a person reads it: the harness reduces
+  it to speech with the rules a spoken turn uses (`SpokenSentences.Whole`: markup and fenced code are not read, nothing is
+  reworded) before saying it, and the character limit applies to what is left. A reply with nothing to read aloud is
+  `400 bad-request`. Without the flag the text is said as it stands.
+
 ## TheKrystalShip.Harness 7.3.1, Harness.Native 4.5.1, Llm 14.0.1: a small model's two slips no longer cost the turn
 
 - **`subagent` takes a `sessionID` that names no sub-agent as a new task**, as OpenCode's `task` tool takes an unknown

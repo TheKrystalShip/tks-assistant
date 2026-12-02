@@ -665,12 +665,46 @@ public class SpeechTests
     // ---- saying -------------------------------------------------------------------------------
 
     private static async Task<HttpResponseMessage> SayAsync(
-        HarnessFixture fx, string text, string format = SpeechFormats.Wav, string? key = HarnessFixture.KgsmKey)
+        HarnessFixture fx, string text, string format = SpeechFormats.Wav, string? key = HarnessFixture.KgsmKey, bool markdown = false)
     {
         using var client = fx.Client(key);
         return await client.PostAsync(
             HarnessRoutes.SpeechSay,
-            JsonContent.Create(new SpeechSayRequest { Text = text, Format = format }, AgentContractsJsonContext.Default.SpeechSayRequest));
+            JsonContent.Create(new SpeechSayRequest { Text = text, Format = format, Markdown = markdown }, AgentContractsJsonContext.Default.SpeechSayRequest));
+    }
+
+    [Fact]
+    public async Task A_reply_in_markdown_is_said_without_its_markup_or_its_code()
+    {
+        var speech = new FakeSpeechBackend();
+        await using var fx = new HarnessFixture(speech: speech);
+
+        var response = await SayAsync(fx, "## Done\n\nThe **server** is up.\n\n```sh\nkgsm start\n```\n\nEnjoy.", markdown: true);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var said = speech.Said.Should().ContainSingle().Subject.Item1;
+        said.Should().Contain("server").And.Contain("Enjoy.");
+        said.Should().NotContain("```").And.NotContain("kgsm start").And.NotContain("**").And.NotContain("#");
+    }
+
+    [Fact]
+    public async Task Markdown_that_holds_only_code_has_nothing_to_say()
+    {
+        var speech = new FakeSpeechBackend();
+        await using var fx = new HarnessFixture(speech: speech);
+
+        (await SayAsync(fx, "```sh\nkgsm start\n```", markdown: true)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        speech.Said.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Plain_text_is_said_as_it_stands()
+    {
+        var speech = new FakeSpeechBackend();
+        await using var fx = new HarnessFixture(speech: speech);
+
+        (await SayAsync(fx, "Use **bold**.")).StatusCode.Should().Be(HttpStatusCode.OK);
+        speech.Said.Should().ContainSingle().Which.Item1.Should().Be("Use **bold**.");
     }
 
     [Fact]

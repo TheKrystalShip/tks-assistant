@@ -198,8 +198,18 @@ public sealed record SpeechScanResult
 /// <summary>The body of <c>POST /speech/say</c>.</summary>
 public sealed record SpeechSayRequest
 {
-    /// <summary>What to say. Plain text: markup is read out as the characters it is.</summary>
+    /// <summary>
+    /// What to say. Read as it stands unless <see cref="Markdown"/> is set: markup in plain text is read
+    /// out as the characters it is.
+    /// </summary>
     public string Text { get; set; } = "";
+
+    /// <summary>
+    /// The text is a reply as a person reads it, Markdown included. The harness reduces it to what is worth
+    /// hearing with the rules a spoken turn uses (markup and fenced code are not read, nothing is reworded)
+    /// before it is said, and the limit on <see cref="Text"/> applies to what is left.
+    /// </summary>
+    public bool Markdown { get; set; }
 
     /// <summary>One of <see cref="SpeechFormats"/>.</summary>
     public string Format { get; set; } = SpeechFormats.Wav;
