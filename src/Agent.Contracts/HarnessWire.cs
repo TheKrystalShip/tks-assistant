@@ -165,6 +165,10 @@ public static class HarnessRoutes
     public static string Compact(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/compact";
 
+    /// <summary><c>GET</c>: what is in the conversation's context window now, itemized (<see cref="ContextBreakdown"/>).</summary>
+    public static string ConversationContext(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/context";
+
     /// <summary><c>POST</c>: records how a change of the conversation ended.</summary>
     public static string Confirmation(string subject, string conversationId, string handle) =>
         $"{Conversation(subject, conversationId)}/confirmations/{Uri.EscapeDataString(handle)}";

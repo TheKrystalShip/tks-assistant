@@ -17,8 +17,19 @@ namespace TheKrystalShip.Harness.Prompts;
 /// <param name="SystemPrompt">The base prompt, the plugin's appendix and the skills catalog.</param>
 /// <param name="Tools">The base tools and then the profile's non-deferred tools.</param>
 /// <param name="BasePromptFile">The file the base prompt was read from.</param>
+/// <param name="Parts">How many characters of <paramref name="SystemPrompt"/> each of its parts takes.</param>
+/// <param name="BaseToolCount">How many of <paramref name="Tools"/> come first as the harness's own.</param>
 public sealed record ComposedPrompt(
-    string SystemPrompt, IReadOnlyList<LlmToolDefinition> Tools, string BasePromptFile);
+    string SystemPrompt, IReadOnlyList<LlmToolDefinition> Tools, string BasePromptFile, PromptParts Parts, int BaseToolCount);
+
+/// <summary>
+/// The characters of a system prompt by part, each part with the blank line that opens it, so the three add up to the
+/// prompt's length.
+/// </summary>
+/// <param name="Base">The base prompt and the steering note.</param>
+/// <param name="Product">The plugin's appendix with its wrapper.</param>
+/// <param name="Skills">The skills catalog.</param>
+public sealed record PromptParts(int Base, int Product, int Skills);
 
 /// <summary>
 /// Builds the prompt prefix of a profile. The prefix is the same bytes every turn for the same profile
@@ -92,15 +103,19 @@ public sealed class PromptComposer
         // Hermes's steering note stands with the base prompt's guidance: every profile has tools, so every turn can be steered.
         var prompt = new StringBuilder(_prompts.Require(file)).Append("\n\n").Append(SteerMarker.Note);
 
+        var baseLength = prompt.Length;
         var appendix = profile.PromptAppendix.Trim();
         if (appendix.Length > 0)
             prompt.Append("\n\n<plugin name=\"").Append(profile.Id).Append("\">\n").Append(appendix).Append("\n</plugin>");
 
+        var productLength = prompt.Length - baseLength;
         var skills = SkillCatalog.Render(profile.Skills);
         if (skills.Length > 0)
             prompt.Append("\n\n").Append(skills);
 
+        var skillsLength = prompt.Length - baseLength - productLength;
         var tools = new List<LlmToolDefinition>(_baseTools.For(profile));
+        var baseToolCount = tools.Count;
         foreach (var tool in profile.Tools.Where(t => !t.Deferred))
             tools.Add(new LlmToolDefinition(new Tool(tool.Name), tool.Description, tool.Parameters)
             {
@@ -111,6 +126,6 @@ public sealed class PromptComposer
                 FailureTolerant = tool.FailureTolerant,
             });
 
-        return new ComposedPrompt(prompt.ToString(), tools, file);
+        return new ComposedPrompt(prompt.ToString(), tools, file, new PromptParts(baseLength, productLength, skillsLength), baseToolCount);
     }
 }

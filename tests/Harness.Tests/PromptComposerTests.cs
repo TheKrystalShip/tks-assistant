@@ -71,6 +71,21 @@ public sealed class PromptComposerTests : IDisposable
     }
 
     [Fact]
+    public void The_part_lengths_add_up_to_the_prompt_and_each_part_is_the_text_it_names()
+    {
+        var profile = Profile() with { Skills = [new ProfileSkill { Name = "alpha", Description = "First.", Body = "a" }] };
+
+        var composed = Composer().Compose(profile);
+
+        var parts = composed.Parts;
+        (parts.Base + parts.Product + parts.Skills).Should().Be(composed.SystemPrompt.Length);
+        composed.SystemPrompt[..parts.Base].Should().Be("GEMMA BASE\n\n" + SteerMarker.Note);
+        composed.SystemPrompt.Substring(parts.Base, parts.Product).Should().Be("\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>");
+        composed.SystemPrompt[(parts.Base + parts.Product)..].Should().StartWith("\n\n").And.EndWith("</available_skills>");
+        composed.Tools.Skip(composed.BaseToolCount).Select(t => t.Name).Should().Equal("get_status", "stop_server");
+    }
+
+    [Fact]
     public void A_profile_without_an_appendix_or_skills_is_the_base_and_the_steering_note_alone()
     {
         var composed = Composer().Compose(Profile() with { PromptAppendix = "  " });

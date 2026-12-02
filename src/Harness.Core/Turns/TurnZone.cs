@@ -19,12 +19,16 @@ public sealed class TurnZone(IPersonStore store, TimeProvider clock)
     public static bool IsKnown(string? id) => Find(id) is not null;
 
     /// <summary>The zone of <paramref name="turn"/>.</summary>
-    public async Task<TimeZoneInfo> ResolveAsync(TurnRequest turn, CancellationToken cancellationToken)
-    {
-        if (Find(turn.TimeZone) is { } named)
-            return named;
+    public Task<TimeZoneInfo> ResolveAsync(TurnRequest turn, CancellationToken cancellationToken) =>
+        ResolveAsync(turn.Person.Subject, turn.TimeZone, cancellationToken);
 
-        var facts = await store.ListFactsAsync(turn.Person.Subject, cancellationToken);
+    /// <summary>The zone of <paramref name="subject"/> when a request names <paramref name="named"/>, or none.</summary>
+    public async Task<TimeZoneInfo> ResolveAsync(string subject, string? named, CancellationToken cancellationToken)
+    {
+        if (Find(named) is { } zone)
+            return zone;
+
+        var facts = await store.ListFactsAsync(subject, cancellationToken);
         var stored = facts.FirstOrDefault(f => string.Equals(f.Key, ProfileKey, StringComparison.Ordinal));
         return Find(stored?.Value) ?? clock.LocalTimeZone;
     }

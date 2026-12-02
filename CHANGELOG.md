@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.5.0, Harness.Native 4.6.0, Front 1.4.0, Agent.Contracts 4.5.0, Llm 14.1.0: what is in a conversation's context window, itemized
+
+- **`GET /people/{subject}/conversations/{id}/context`** and the native call **`context.breakdown`** answer a `ContextBreakdown`:
+  one line per `ContextLineKeys` key (system prompt, product instructions, base tools, product tools, deferred tools as a
+  count, skills, memory, summary, messages, replies, tool calls and results, images), the window, the reply reserve, the free
+  space, and the backend's last measured usage beside the estimate. Every line is an estimate from the calibrated ratio the
+  context fitter uses, and the lines add up to the fitter's estimate of the same request. The front relays the route as
+  `GET /conversations/{id}/context`.
+- **The request is the one the model reads.** While a turn runs it is that turn's working request as of its latest model call,
+  its tool results so far included (`ILlmAgent.Working`); otherwise it is the request the next turn would open with
+  (`ILlmAgent.PreviewAsync`), which a conversation with no turns answers too.
+- **`ComposedPrompt` carries the lengths of the system prompt's parts and how many tools are the harness's own**, so the
+  breakdown never parses the joined prompt.
+
 ## TheKrystalShip.Harness 7.4.0, Agent.Contracts 4.4.0: `POST /speech/say` reads a reply as written
 
 - **`SpeechSayRequest.Markdown`.** A line said with `markdown: true` is a reply as a person reads it: the harness reduces

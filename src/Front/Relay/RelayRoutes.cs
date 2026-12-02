@@ -51,6 +51,7 @@ internal static class RelayRoutes
         new("DELETE", "/conversations/{id}", Conversation),
         new("POST", "/conversations/{id}/branches", Conversation + "/branches", Shape: Shape.JsonOrEmpty),
         new("POST", "/conversations/{id}/turns/{recordId}/feedback", Conversation + "/turns/{recordId}/feedback", Shape: Shape.JsonOrEmpty),
+        new("GET", "/conversations/{id}/context", Conversation + "/context"),
         new("POST", "/conversations/{id}/compact", Conversation + "/compact", Shape: Shape.JsonOrEmpty),
         new("GET", "/conversations/{id}/inbox", Conversation + "/inbox"),
         new("PATCH", "/conversations/{id}/inbox/{inputId}", Conversation + "/inbox/{inputId}"),

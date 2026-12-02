@@ -69,15 +69,23 @@ public sealed class TokenCalibration
         if (tools is not null)
         {
             foreach (var tool in tools)
-            {
-                total += tool.Name.Length + tool.Description.Length;
-                if (tool.ParametersSchema.ValueKind != JsonValueKind.Undefined)
-                    total += tool.ParametersSchema.GetRawText().Length;
-            }
+                total += Characters(tool);
         }
 
         return total;
     }
+
+    /// <summary>The characters one tool definition puts in front of the model.</summary>
+    public static int Characters(LlmToolDefinition tool)
+    {
+        var total = tool.Name.Length + tool.Description.Length;
+        if (tool.ParametersSchema.ValueKind != JsonValueKind.Undefined)
+            total += tool.ParametersSchema.GetRawText().Length;
+        return total;
+    }
+
+    /// <summary>The characters the message's template adds around its content.</summary>
+    public static int Overhead => PerMessageChars;
 
     /// <summary>
     /// How many images a request carries. They are counted apart from its characters: an image costs what
@@ -98,13 +106,18 @@ public sealed class TokenCalibration
         if (message.ToolCalls is { } calls)
         {
             foreach (var call in calls)
-            {
-                total += call.Name.Name.Length + (call.Id?.Length ?? 0);
-                if (call.Arguments.ValueKind != JsonValueKind.Undefined)
-                    total += call.Arguments.GetRawText().Length;
-            }
+                total += Characters(call);
         }
 
+        return total;
+    }
+
+    /// <summary>The characters one tool call puts in front of the model.</summary>
+    public static int Characters(LlmToolCall call)
+    {
+        var total = call.Name.Name.Length + (call.Id?.Length ?? 0);
+        if (call.Arguments.ValueKind != JsonValueKind.Undefined)
+            total += call.Arguments.GetRawText().Length;
         return total;
     }
 

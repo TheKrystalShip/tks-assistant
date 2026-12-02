@@ -67,6 +67,7 @@ public sealed class LocalHarness
     private readonly bool _thinkDefault;
     private readonly ILogger<LocalHarness> _logger;
     private readonly IAgentTools? _agents;
+    private readonly ContextBreakdowns _breakdowns;
 
     internal LocalHarness(
         ProfileRegistry registry, ProfileWarmer warmer, TurnManager turns,
@@ -74,8 +75,9 @@ public sealed class LocalHarness
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
-        IAgentTools? agents = null)
+        ContextBreakdowns breakdowns, IAgentTools? agents = null)
     {
+        _breakdowns = breakdowns;
         _agents = agents;
         _schedules = schedules;
         _eventBook = eventBook;
@@ -522,6 +524,15 @@ public sealed class LocalHarness
             ],
         });
     }
+
+    /// <summary>
+    /// What is in the conversation's context window now, itemized (<see cref="ContextBreakdown"/>): the request of the turn that
+    /// is running, or the one the conversation's next turn would open with. An id with no history answers for the system
+    /// prompt, the tools, the skills and the person's memory.
+    /// </summary>
+    public Task<Answer<ContextBreakdown>> ReadContextAsync(
+        string plugin, string subject, string id, CancellationToken cancellationToken) =>
+        _breakdowns.ReadAsync(plugin, subject, id, cancellationToken);
 
     /// <summary>
     /// Hides a person's conversation: a <c>deleted</c> entry that takes it out of their list while every entry

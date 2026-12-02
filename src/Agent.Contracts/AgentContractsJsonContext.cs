@@ -95,6 +95,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(FeedbackRequest))]
 [JsonSerializable(typeof(CompactRequest))]
 [JsonSerializable(typeof(CompactionResult))]
+[JsonSerializable(typeof(ContextBreakdown))]
 [JsonSerializable(typeof(MemoryEntry))]
 [JsonSerializable(typeof(MemorySourceInfo))]
 [JsonSerializable(typeof(ReviewedLine))]

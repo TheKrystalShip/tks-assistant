@@ -131,6 +131,10 @@ public sealed record SetConversationRuleCall(string Plugin, string Subject, stri
 /// <summary>The answer of <c>rules.list</c> and <c>rules.set</c>.</summary>
 public sealed record ConversationRulesReply(ConversationRuleList? Rules, HarnessError? Error);
 
+public sealed record ContextCall(string Plugin, string Subject, string ConversationId);
+
+public sealed record ContextReply(ContextBreakdown? Context, HarnessError? Error);
+
 public sealed record BranchCall(string Plugin, string Subject, string ConversationId, BranchConversationRequest Branch);
 
 public sealed record BranchReply(ConversationInfo? Conversation, bool Created, HarnessError? Error);
@@ -202,6 +206,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ConversationRulesCall))]
 [JsonSerializable(typeof(SetConversationRuleCall))]
 [JsonSerializable(typeof(ConversationRulesReply))]
+[JsonSerializable(typeof(ContextCall))]
+[JsonSerializable(typeof(ContextReply))]
 [JsonSerializable(typeof(BranchCall))]
 [JsonSerializable(typeof(BranchReply))]
 [JsonSerializable(typeof(RateCall))]

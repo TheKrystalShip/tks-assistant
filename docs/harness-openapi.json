@@ -759,6 +759,64 @@
         }
       }
     },
+    "/people/{subject}/conversations/{id}/context": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "readConversationContext",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextBreakdown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/conversations/{id}/turns/{recordId}/feedback": {
       "post": {
         "tags": [
@@ -4359,6 +4417,73 @@
         },
         "description": "\u0060confirmation.resolved\u0060 \u2014 a change was kept or undone."
       },
+      "ContextBreakdown": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextLine"
+            },
+            "description": "Every ContextLineKeys line, in that order, those with nothing in them with 0 tokens."
+          },
+          "estimatedTokens": {
+            "type": "integer",
+            "description": "The tokens of every line: the request\u0027s estimated size.",
+            "format": "int32"
+          },
+          "windowTokens": {
+            "type": "integer",
+            "description": "The model\u0027s context window in tokens.",
+            "format": "int32"
+          },
+          "reserveTokens": {
+            "type": "integer",
+            "description": "The tokens kept free for the reply: the window\u0027s reserve share. The conversation is compacted when the request grows past the window less this.",
+            "format": "int32"
+          },
+          "freeTokens": {
+            "type": "integer",
+            "description": "The tokens left before compaction: the window less reserveTokens less estimatedTokens, never below 0.",
+            "format": "int32"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether the figures are those of the request a turn is working on now, its tool results so far included. When false they are the request the conversation\u0027s next turn would open with, before that turn\u0027s own prompt."
+          },
+          "measured": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TurnUsage"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/context\u0060 and of \u0060context.breakdown\u0060: what is in the conversation\u0027s context window now, itemized. Every line is an estimate from the calibrated characters-per-token ratio the context fitter itself uses, so IReadOnlyList\u0026lt;ContextLine\u0026gt; ContextBreakdown.Lines add up to estimatedTokens, the fitter\u0027s own estimate of the same request."
+      },
+      "ContextLine": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "One of ContextLineKeys."
+          },
+          "tokens": {
+            "type": "integer",
+            "description": "The estimated tokens the line takes in the request.",
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many things the line counts, where that is worth saying: the deferred tools and the images. Absent otherwise.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "One line of a context breakdown."
+      },
       "ConversationDeletedEvent": {
         "type": "object",
         "properties": {
@@ -7842,7 +7967,11 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "What to say. Plain text: markup is read out as the characters it is."
+            "description": "What to say. Read as it stands unless markdown is set: markup in plain text is read out as the characters it is."
+          },
+          "markdown": {
+            "type": "boolean",
+            "description": "The text is a reply as a person reads it, Markdown included. The harness reduces it to what is worth hearing with the rules a spoken turn uses (markup and fenced code are not read, nothing is reworded) before it is said, and the limit on text applies to what is left."
           },
           "format": {
             "type": "string",

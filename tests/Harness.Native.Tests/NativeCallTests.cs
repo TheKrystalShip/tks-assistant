@@ -335,6 +335,31 @@ public sealed class NativeCallTests : IDisposable
             .Error!.Error.Should().Be(HarnessErrors.BadRequest);
     }
 
+    [Fact]
+    public async Task TheContextBreakdown_IsRefusedWithoutAProfile_AndItemizesTheConversationOnceThereIsOne()
+    {
+        Read(
+            await CallAsync("context.breakdown", new ContextCall(Plugin, "owner", "c1"), NativeJsonContext.Default.ContextCall),
+            NativeJsonContext.Default.ContextReply)
+            .Error!.Error.Should().Be(HarnessErrors.AgentUnavailable);
+
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+        var read = Read(
+            await CallAsync("context.breakdown", new ContextCall(Plugin, "owner", "c1"), NativeJsonContext.Default.ContextCall),
+            NativeJsonContext.Default.ContextReply);
+
+        read.Error.Should().BeNull();
+        var context = read.Context!;
+        context.Lines.Select(l => l.Key).Should().Equal(ContextLineKeys.All);
+        context.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens.Should().BePositive();
+        context.Lines.Single(l => l.Key == ContextLineKeys.Replies).Tokens.Should().BePositive();
+        context.Lines.Single(l => l.Key == ContextLineKeys.ProductTools).Tokens.Should().BePositive();
+        context.Lines.Sum(l => l.Tokens).Should().Be(context.EstimatedTokens);
+        context.WindowTokens.Should().Be(8192);
+        context.Running.Should().BeFalse();
+        context.Measured!.PromptTokens.Should().BePositive();
+    }
+
     private sealed class ScriptedEngine : ILiteRtLmEngine
     {
         public Queue<LiteRtLmChunk[]> Answers { get; } = new();

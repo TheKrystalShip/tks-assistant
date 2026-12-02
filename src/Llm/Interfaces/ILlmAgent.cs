@@ -25,4 +25,17 @@ public interface ILlmAgent
     /// recorded once, at its end: the prompt, the tool trajectory and the final reply.
     /// </summary>
     IAsyncEnumerable<AgentEvent> RunStreamAsync(AgentTurn turn, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The request <paramref name="turn"/> would open with, minus a prompt of its own: the system prompt, the
+    /// preamble and the replayed history as the conversation stands, with the tools on offer. Nothing is
+    /// sent and nothing is fitted.
+    /// </summary>
+    Task<AgentRequestView> PreviewAsync(AgentTurn turn, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The request a running turn of the conversation is working on: its messages as they stood at the turn's
+    /// latest model call and the tool results gathered since. Null when no turn of the conversation runs.
+    /// </summary>
+    AgentRequestView? Working(string plugin, string conversationId);
 }

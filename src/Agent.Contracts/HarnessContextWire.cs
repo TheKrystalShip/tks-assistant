@@ -1,0 +1,103 @@
+namespace TheKrystalShip.Agent.Contracts;
+
+/// <summary>The keys of <see cref="ContextBreakdown.Lines"/>, which are stable: a surface names a line by its key.</summary>
+public static class ContextLineKeys
+{
+    /// <summary>The base prompt and its steering note, with the template's overhead for the system message.</summary>
+    public const string SystemPrompt = "system-prompt";
+
+    /// <summary>The agent's own instructions, the plugin appendix of the system prompt.</summary>
+    public const string ProductInstructions = "product-instructions";
+
+    /// <summary>The harness's own tools on offer.</summary>
+    public const string BaseTools = "base-tools";
+
+    /// <summary>The agent's tools on offer, those it declared and the deferred ones loaded since.</summary>
+    public const string ProductTools = "product-tools";
+
+    /// <summary>
+    /// The agent's tools kept out of the request until the model looks them up. No tokens: <see cref="ContextLine.Count"/>
+    /// is how many are still unloaded.
+    /// </summary>
+    public const string DeferredTools = "deferred-tools";
+
+    /// <summary>The skills catalog in the system prompt and the skills the conversation loaded.</summary>
+    public const string Skills = "skills";
+
+    /// <summary>What the harness remembers of the person and sends before the conversation.</summary>
+    public const string Memory = "memory";
+
+    /// <summary>The checkpoint summary that stands for the conversation's folded history.</summary>
+    public const string Summary = "summary";
+
+    /// <summary>What the person wrote: prompts with their attachments' text, steers and the turn's reminder.</summary>
+    public const string Messages = "messages";
+
+    /// <summary>What the model answered in text.</summary>
+    public const string Replies = "replies";
+
+    /// <summary>Every tool round trip but a skill's: the calls with their arguments, and their results.</summary>
+    public const string ToolCalls = "tool-calls";
+
+    /// <summary>The pictures in the request. <see cref="ContextLine.Count"/> is how many.</summary>
+    public const string Images = "images";
+
+    /// <summary>Every key, in the order <see cref="ContextBreakdown.Lines"/> lists them.</summary>
+    public static readonly IReadOnlyList<string> All =
+    [
+        SystemPrompt, ProductInstructions, BaseTools, ProductTools, DeferredTools, Skills, Memory, Summary,
+        Messages, Replies, ToolCalls, Images,
+    ];
+}
+
+/// <summary>One line of a context breakdown.</summary>
+public sealed record ContextLine
+{
+    /// <summary>One of <see cref="ContextLineKeys"/>.</summary>
+    public string Key { get; set; } = "";
+
+    /// <summary>The estimated tokens the line takes in the request.</summary>
+    public int Tokens { get; set; }
+
+    /// <summary>How many things the line counts, where that is worth saying: the deferred tools and the images. Absent otherwise.</summary>
+    public int? Count { get; set; }
+}
+
+/// <summary>
+/// The answer of <c>GET /people/{subject}/conversations/{id}/context</c> and of <c>context.breakdown</c>: what is in the
+/// conversation's context window now, itemized. Every line is an estimate from the calibrated characters-per-token
+/// ratio the context fitter itself uses, so <see cref="Lines"/> add up to <see cref="EstimatedTokens"/>, the fitter's own
+/// estimate of the same request.
+/// </summary>
+public sealed record ContextBreakdown
+{
+    /// <summary>Every <see cref="ContextLineKeys"/> line, in that order, those with nothing in them with 0 tokens.</summary>
+    public IReadOnlyList<ContextLine> Lines { get; set; } = [];
+
+    /// <summary>The tokens of every line: the request's estimated size.</summary>
+    public int EstimatedTokens { get; set; }
+
+    /// <summary>The model's context window in tokens.</summary>
+    public int WindowTokens { get; set; }
+
+    /// <summary>
+    /// The tokens kept free for the reply: the window's reserve share. The conversation is compacted when the request
+    /// grows past the window less this.
+    /// </summary>
+    public int ReserveTokens { get; set; }
+
+    /// <summary>The tokens left before compaction: the window less <see cref="ReserveTokens"/> less <see cref="EstimatedTokens"/>, never below 0.</summary>
+    public int FreeTokens { get; set; }
+
+    /// <summary>
+    /// Whether the figures are those of the request a turn is working on now, its tool results so far included. When
+    /// false they are the request the conversation's next turn would open with, before that turn's own prompt.
+    /// </summary>
+    public bool Running { get; set; }
+
+    /// <summary>
+    /// The backend's own count of the conversation's latest request, with its window; absent when the backend has counted
+    /// none. A surface can show it beside the estimate.
+    /// </summary>
+    public TurnUsage? Measured { get; set; }
+}

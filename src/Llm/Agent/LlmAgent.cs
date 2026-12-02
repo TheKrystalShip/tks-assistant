@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -76,6 +77,7 @@ public class LlmAgent : ILlmAgent
     private readonly string _cutCallNote;
     private readonly ILogger<LlmAgent> _logger;
     private readonly TimeProvider _clock;
+    private readonly ConcurrentDictionary<(string Plugin, string Conversation), AgentRequestView> _working = new();
 
     public LlmAgent(
         IBackendScheduler scheduler,
@@ -163,6 +165,8 @@ public class LlmAgent : ILlmAgent
         var gated = new StringBuilder();
         // Where the step budget was last reset: a delivery of steered messages resets it once, as OpenCode's does.
         var budgetStart = 0;
+        // The backend's latest count of the request, which the working request is published with.
+        LlmUsage? measured = null;
 
         // A turn begins on a conversation whose earlier unfinished turns have ended.
         await log.EndOthersAsync();
@@ -244,6 +248,7 @@ public class LlmAgent : ILlmAgent
                 // A summary that folded the call that wrote the todo list leaves the model the list itself.
                 if (TodoSnapshotDue(working, todos) is { } snapshot)
                     working.Add(LlmMessage.User(snapshot));
+                Publish(turn, working, tools, turnStart, measured);
 
                 // An overflow is answered once per request: the context is reduced as far as it will
                 // go and the same request goes again.
@@ -283,6 +288,7 @@ public class LlmAgent : ILlmAgent
                 var toolCalls = step.ToolCalls;
                 var error = step.Error;
                 var usage = step.Usage;
+                measured = usage ?? measured;
 
                 if (usage is not null)
                     yield return AgentEvent.StepEnded(usage);
@@ -401,6 +407,7 @@ public class LlmAgent : ILlmAgent
                     var shown = outputs.Where(o => o.Images is { Count: > 0 }).SelectMany(o => o.Images!).ToList();
                     if (shown.Count > 0)
                         working.Add(LlmMessage.User(ToolImagesNote, shown));
+                    Publish(turn, working, tools, turnStart, measured);
 
                     // A round of nothing but repeats the tools did nothing for spends no step, a few times a turn.
                     if (turn.Steps is not null && outputs.All(o => o.Repeat) && freeRounds < MaxFreeRounds)
@@ -656,6 +663,7 @@ public class LlmAgent : ILlmAgent
         }
         finally
         {
+            Withdraw(turn);
             // Reached on normal completion (recorded already true → skip) AND on any exception
             // unwinding the iterator before a terminal record — including a consumer that stops
             // enumerating after Ctrl-C (disposal runs this finally). A genuine cancellation has the
@@ -680,6 +688,36 @@ public class LlmAgent : ILlmAgent
                     streamed.Length == 0 ? null : streamed.ToString(), null, null, thinking.ToString());
             }
         }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="working"/> as it stands the conversation's working request, which
+    /// <see cref="Working"/> answers while the turn runs. A copy: the loop goes on rewriting its own list.
+    /// </summary>
+    private void Publish(
+        AgentTurn turn, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart, LlmUsage? usage)
+    {
+        if (!turn.Ephemeral)
+            _working[(turn.Plugin, turn.ConversationId)] = new AgentRequestView([.. working], tools, turnStart, usage);
+    }
+
+    private void Withdraw(AgentTurn turn)
+    {
+        if (!turn.Ephemeral)
+            _working.TryRemove((turn.Plugin, turn.ConversationId), out _);
+    }
+
+    public AgentRequestView? Working(string plugin, string conversationId) =>
+        _working.TryGetValue((plugin, conversationId), out var view) ? view : null;
+
+    public async Task<AgentRequestView> PreviewAsync(AgentTurn turn, CancellationToken cancellationToken = default)
+    {
+        var tools = OfferedTools(turn);
+        var todos = tools.Any(t => t.Name == TodoWriteTool.Name)
+            ? TodoWriteTool.Latest(await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken))
+            : null;
+        var (working, turnStart) = await OpeningAsync(turn with { Continuation = true, Reminder = null }, todos, cancellationToken);
+        return new AgentRequestView(working, tools, turnStart, null);
     }
 
     /// <summary>The calls in what the model reads, by id with their tool, oldest first; read_result names them on a miss.</summary>

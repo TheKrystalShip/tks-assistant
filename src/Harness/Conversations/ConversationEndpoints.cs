@@ -55,6 +55,12 @@ internal static class ConversationEndpoints
             .Produces<ConversationHistory>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
+        routes.MapGet("/people/{subject}/conversations/{id}/context", ContextAsync)
+            .WithName("readConversationContext").WithTags(Tag)
+            .Produces<ContextBreakdown>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
+
         routes.MapDelete("/people/{subject}/conversations/{id}", DeleteAsync)
             .WithName("deleteConversation").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -191,6 +197,22 @@ internal static class ConversationEndpoints
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.ConversationHistory);
+    }
+
+    // What fills the conversation's context window now, itemized: the running turn's request, or the next turn's.
+    private static async Task<IResult> ContextAsync(
+        string subject,
+        string id,
+        HttpContext http,
+        [FromServices] LocalHarness harness)
+    {
+        if (Blank(subject))
+            return NoSubject();
+
+        var read = await harness.ReadContextAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted);
+        return read.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(read.Value!, AgentContractsJsonContext.Default.ContextBreakdown);
     }
 
     // The plugin's own read of what waits on the person: the changes of the conversation nobody decided,
