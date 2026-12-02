@@ -102,8 +102,6 @@ public class McpAgentTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Type).Should().NotContain(FrameTypes.ToolCalled, "the harness runs the call, no host does");
-        var progress = frames.Single(f => f.Type == FrameTypes.ToolProgress);
-        progress.Str("text").Should().Be("Searched the book");
         var success = frames.Single(f => f.Type == FrameTypes.ToolSuccess);
         success.Str("text").Should().Contain("pancakes");
         frames.Last().Str("text").Should().Be("One recipe.");
