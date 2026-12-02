@@ -99,7 +99,10 @@ public sealed class LocalHarness
         _options = options.Value;
         _thinkDefault = backend.Value.Think;
         _logger = logger;
+        _signals = new HarnessSignals(turns, schedules, notices);
     }
+
+    private readonly HarnessSignals _signals;
 
     /// <summary>
     /// Raised, with the agent's id, when work may be waiting to start: a turn ended, or a wake was held in an inbox. What
@@ -953,6 +956,29 @@ public sealed class LocalHarness
         await _schedules.CheckedAsync(plugin, inputId, post, cancellationToken) is { } answer
             ? Answer<WorkCheckAnswer>.Of(answer)
             : Answer<WorkCheckAnswer>.Refused(HarnessErrors.InputUnknown);
+
+    // ---- the clocks and the signals -----------------------------------------------------------
+
+    /// <summary>
+    /// One round of what the hosted harness's clocks do on a timer: fires every schedule that is due as of the harness's clock
+    /// (a wake put in its conversation's inbox, one that fell due while nothing ran fired once, late) and says on the person's
+    /// stream that each notice that is due is. Answers when the next schedule or notice falls due, or null when none does. An
+    /// embedding app that runs no clock of its own calls it when it opens and at the time it answered.
+    /// </summary>
+    public async Task<DateTimeOffset?> TickClocksAsync(CancellationToken cancellationToken = default)
+    {
+        var now = _turns.Now;
+        var schedule = await _schedules.FireDueAsync(now, cancellationToken);
+        var notice = _notices.PublishDue(now);
+        return schedule is { } s && notice is { } n ? (s < n ? s : n) : schedule ?? notice;
+    }
+
+    /// <summary>
+    /// What changed since the last call, waiting up to <paramref name="wait"/> when nothing has yet: an embedding app's way of
+    /// learning that work may be waiting, that the next due time may have moved, or that a notice is due (<see cref="HarnessSignal"/>).
+    /// </summary>
+    public Task<IReadOnlyList<HarnessSignal>> NextSignalsAsync(TimeSpan wait, CancellationToken cancellationToken = default) =>
+        _signals.NextAsync(wait, cancellationToken);
 
     // ---- what the harness owes a person -------------------------------------------------------
 

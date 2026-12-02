@@ -34,6 +34,9 @@ internal sealed class NoticeBook
     /// <summary>Raised when a notice is made with a time ahead, so the clock looks again at when the next one is due.</summary>
     internal event Action? Changed;
 
+    /// <summary>Raised, with the agent and the person, when a notice is announced as due: the same fact the person's event stream carries as <c>notice.due</c>.</summary>
+    internal event Action<string, string, NoticeDueEvent>? Announced;
+
     /// <summary>The harness put <paramref name="request"/> to the person, in a turn of <paramref name="conversationId"/>.</summary>
     public void Asked(
         string plugin, string subject, string conversationId, string turnId, PermissionRequest request, DateTimeOffset? notBefore) =>
@@ -121,12 +124,16 @@ internal sealed class NoticeBook
         _logger.LogDebug("Owes {Subject} a {Kind} notice of turn {Turn}, due {Due}", notice.Subject, notice.Kind, notice.TurnId, notice.NotBefore);
     }
 
-    private void Announce(Notice notice) =>
-        _events.Publish(notice.Agent, notice.Subject, new NoticeDueEvent
+    private void Announce(Notice notice)
+    {
+        var due = new NoticeDueEvent
         {
             NoticeId = notice.Id,
             Kind = notice.Kind,
             ConversationId = notice.ConversationId,
             TurnId = notice.TurnId,
-        });
+        };
+        _events.Publish(notice.Agent, notice.Subject, due);
+        Announced?.Invoke(notice.Agent, notice.Subject, due);
+    }
 }

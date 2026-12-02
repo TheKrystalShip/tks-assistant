@@ -65,6 +65,10 @@ request could not be read.
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
 | `work` | `{ plugin }` | `{ work: PluginWork }` | what the agent's conversations hold for the host to start: running turns, unfinished conversations and due queued messages with their schedule wakes' checks (`docs/harness-protocol.md` §7.1); the harness over HTTP starts this work itself |
+| `clock.tick` | `{}` | `{ nextAt? }` | one round of the hosted harness's schedule and notice clocks as of now: fires every due schedule as a queued wake (one that fell due while nothing ran fires once, late), says each due notice is due, and answers when the next schedule or notice falls due; absent when none does |
+| `signals.next` | `{ waitMs }` | `{ signals: [{ type, plugin?, subject?, noticeId?, kind?, conversationId?, turnId? }] }` | what changed since the last call (below); waits up to `waitMs` when nothing has |
+| `notices.list` | `{ plugin, subject }` | `{ notices: NoticeList }` | `GET /people/{subject}/notices`: what the harness owes the person that is due now (decision 0148) |
+| `notices.told` | `{ plugin, subject, noticeId }` | `{}` | `PUT /people/{subject}/notices/{id}/told`; a notice the person does not have is `not-found` |
 | `inbox.list` | `{ plugin, subject, conversationId }` | `{ inbox: ConversationInbox }` | `GET /people/{subject}/conversations/{id}/inbox` |
 | `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown` |
 | `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}` |
@@ -78,6 +82,39 @@ stream; a turn runs to its end whether or not it has one. `turns.next` answers e
 the last one read, waiting up to `waitMs` when there is none yet; each frame is its event name (its `type`), its
 position and its JSON, exactly as the stream would send it. `finished` says the turn has ended and nothing more
 will come. A gap in the log (frames dropped past its bound) comes first as a `log.gap` frame.
+
+## Clocks, signals and notices
+
+The harness on a host runs three background services: a clock that fires due schedules, a clock that says when a notice
+falls due, and a driver that starts queued work. The harness in an app runs none of them: the process is frozen or ended
+between uses, so a timer in it would be the wrong shape. The app drives the same work itself.
+
+- **Opening and ringing.** After `profiles.register` (a schedule whose agent has no profile waits for it), the app calls
+  `clock.tick` when it opens and whenever its alarm rings, then `work` to start what is queued. `nextAt` is when to arm one
+  exact alarm; absent, there is nothing to arm. A harness that was not running fires what fell due meanwhile once.
+- **`signals.next`** is the one way the harness pushes: the app keeps a call open on a thread of its own, as it keeps a
+  reader open. Each signal names what to read again and carries no content:
+
+  | `type` | When | The app |
+  |---|---|---|
+  | `work.changed` (`plugin`) | a turn ended, or a wake was held in an inbox | reads `work` and starts what is queued |
+  | `clock.changed` | a schedule was made or removed, or a notice with a time ahead was made | calls `clock.tick` and arms the alarm for `nextAt` |
+  | `notice.due` (`plugin`, `subject`, `noticeId`, `kind`, `conversationId`, `turnId`) | a notice became due | calls `notices.list`, tells what is due, then `notices.told` |
+
+  Signals of a kind wait together while unread: `work.changed` once per agent, `clock.changed` once, `notice.due` once per
+  notice. A signal is a hint to read, never the record: the lists (`work`, `notices.list`) are what to act on.
+- **Notices** are what the harness owes the person: an ask that waits on them, and the end of a run that has something to
+  say. The harness tells nothing itself; the app is the deliverer, tells what is due (a notification) and records it told.
+  A notice settles when its ask is answered or lapses, or when the person opens its conversation (`conversations.read`, or a
+  turn they start in it).
+- **Sub-agents** run through the same calls. The `subagent` tool puts each child's task in its own conversation's inbox,
+  which `work` lists as queued input; the app starts its turn with `turns.start` and `inputId`. A child's end puts a report
+  in its parent's inbox, which wakes the parent through `work` when no turn of it runs. The app has one model engine: turns
+  that run at once take it one at a time, in the order they ask, and none is refused as busy (`Llm:Scheduler:MaxQueuePerSlot`
+  is raised for it). The engine's one conversation is reopened when the turn it serves changes, so alternating turns cost a
+  prompt read each time they switch.
+- **An answer's `source`** (`PermissionReplyPost.source`, decision 0149) is what the app names its surface as; the harness
+  records it with the answer, on `permission.replied` and in the history.
 
 ## The engine
 

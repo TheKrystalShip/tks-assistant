@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness.Native 4.4.0: an app drives the clocks, hears what changed, and reads its notices
+
+- **`clock.tick`** is one round of what the hosted harness's `ScheduleClock` and `NoticeClock` do on a timer: it fires every
+  due schedule as a queued wake (`ScheduleBook.FireDueAsync`, a schedule that fell due while nothing ran fires once, late) and
+  says on the person's stream that each due notice is (`NoticeBook.PublishDue`), then answers `nextAt`, when the next schedule
+  or notice falls due, or nothing. A phone that is frozen between uses arms one exact alarm for `nextAt` and ticks when it
+  rings and when the app opens. `LocalHarness.TickClocksAsync` is the same round in process.
+- **`signals.next`** is how the harness says what changed: `work.changed` (once per agent: read `work`), `clock.changed` (a
+  schedule was made or removed, or a notice with a time ahead was made: tick again and re-arm the alarm) and `notice.due`
+  (once per notice, with its kind, conversation and turn). Signals of a kind coalesce while unread, and a call waits up to
+  `waitMs` when none is pending. `LocalHarness.NextSignalsAsync`.
+- **`notices.list` and `notices.told`** are the hosted `GET /people/{subject}/notices` and `PUT .../notices/{id}/told`, with
+  the same types.
+- **The model's queue holds every turn that can be running.** The native harness raises `Llm:Scheduler:MaxQueuePerSlot` so
+  a conversation's ten sub-agents and its own turn wait for the phone's one engine instead of being refused as busy.
+- `permissions.reply` carries `source` as the hosted route does; a test holds it from the reply to the frame and the
+  history.
+
 ## TheKrystalShip.Agent.Mcp.Testing 1.1.0: the conformance suite gives one verdict under load
 
 - **A call's progress reaches its log** however late the transport dispatches the notification: one handler serves the

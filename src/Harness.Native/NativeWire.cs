@@ -91,6 +91,22 @@ public sealed record ApprovalsReply(PermissionList? Permissions, HarnessError? E
 
 public sealed record WorkCall(string Plugin);
 
+/// <summary><c>clock.tick</c>: one round of the schedule and notice clocks; takes nothing.</summary>
+public sealed record TickCall;
+
+/// <summary>When the next schedule or notice falls due, as of the tick; absent when none does.</summary>
+public sealed record TickReply(DateTimeOffset? NextAt, HarnessError? Error);
+
+/// <summary><c>signals.next</c>: what changed since the last call, waiting up to <paramref name="WaitMs"/> when nothing has.</summary>
+public sealed record SignalsCall(int WaitMs);
+
+public sealed record SignalsReply(IReadOnlyList<HarnessSignal>? Signals, HarnessError? Error);
+
+/// <summary><c>notices.list</c>, and <c>notices.told</c> with a notice's id.</summary>
+public sealed record NoticesCall(string Plugin, string Subject, string? NoticeId = null);
+
+public sealed record NoticesReply(NoticeList? Notices, HarnessError? Error);
+
 /// <summary>A person's conversation's inbox: listed, or one input changed between steer and queue or cancelled.</summary>
 public sealed record InboxCall(string Plugin, string Subject, string ConversationId, string? InputId = null, string? Delivery = null);
 
@@ -139,6 +155,12 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(StartTurnReply))]
 [JsonSerializable(typeof(FollowCall))]
 [JsonSerializable(typeof(WorkCall))]
+[JsonSerializable(typeof(TickCall))]
+[JsonSerializable(typeof(TickReply))]
+[JsonSerializable(typeof(SignalsCall))]
+[JsonSerializable(typeof(SignalsReply))]
+[JsonSerializable(typeof(NoticesCall))]
+[JsonSerializable(typeof(NoticesReply))]
 [JsonSerializable(typeof(InboxCall))]
 [JsonSerializable(typeof(InboxReply))]
 [JsonSerializable(typeof(WorkReply))]

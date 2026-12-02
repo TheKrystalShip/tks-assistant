@@ -107,7 +107,7 @@ internal static class NativeCalls
 
     internal static ServiceProvider Build(NativeOpen open, EngineFunctions engine) => Build(open, new NativeEngine(engine));
 
-    internal static ServiceProvider Build(NativeOpen open, ILiteRtLmEngine engine)
+    internal static ServiceProvider Build(NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null)
     {
         Directory.CreateDirectory(open.StateDirectory);
         // TLS (web search, page fetch) checks certificates against the system's roots. Android keeps them as
@@ -121,6 +121,9 @@ internal static class NativeCalls
             ["Llm:Provider"] = "LiteRtLm",
             // A phone draws no pictures: no image daemon, and the image tools are never offered.
             ["Images:Enabled"] = "false",
+            // The phone has one engine, which serves one request at a time: the turns of a conversation's sub-agents and its own
+            // wait their turn for it, as many as can be running at once, and none is refused as busy.
+            ["Llm:Scheduler:MaxQueuePerSlot"] = "64",
             ["Llm:ContextWindow"] = open.ContextWindow.ToString(CultureInfo.InvariantCulture),
             ["Conversation:DatabasePath"] = Path.Combine(open.StateDirectory, "harness.db"),
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
@@ -133,6 +136,8 @@ internal static class NativeCalls
         services.AddLogging(logging => logging.AddProvider(new LogProvider()).SetMinimumLevel(LogLevel.Information));
         services.AddSingleton<IHostApplicationLifetime, Lifetime>();
         services.AddSingleton(engine);
+        if (clock is not null)
+            services.AddSingleton(clock);
         services.AddHarnessCore(configuration);
         return services.BuildServiceProvider();
     }
@@ -306,6 +311,27 @@ internal static class NativeCalls
             {
                 var call = Read(json, NativeJsonContext.Default.WorkCall);
                 return Reply(new WorkReply(await harness.WorkAsync(call.Plugin, none), null), NativeJsonContext.Default.WorkReply);
+            }
+            case "clock.tick":
+            {
+                var next = await harness.TickClocksAsync(none);
+                return Reply(new TickReply(next, null), NativeJsonContext.Default.TickReply);
+            }
+            case "signals.next":
+            {
+                var call = Read(json, NativeJsonContext.Default.SignalsCall);
+                var signals = await harness.NextSignalsAsync(TimeSpan.FromMilliseconds(Math.Max(call.WaitMs, 0)), none);
+                return Reply(new SignalsReply(signals, null), NativeJsonContext.Default.SignalsReply);
+            }
+            case "notices.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.NoticesCall);
+                return Reply(new NoticesReply(harness.Notices(call.Plugin, call.Subject), null), NativeJsonContext.Default.NoticesReply);
+            }
+            case "notices.told":
+            {
+                var call = Read(json, NativeJsonContext.Default.NoticesCall);
+                return Reply(new DoneReply(harness.NoticeTold(call.Plugin, call.Subject, call.NoticeId ?? "")), NativeJsonContext.Default.DoneReply);
             }
             case "approvals.list":
             {
