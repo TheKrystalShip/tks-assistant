@@ -25,7 +25,41 @@ public interface ILiteRtLmEngine
     /// token counts or that names a <see cref="LiteRtLmChunk.Failure"/>.
     /// </summary>
     IAsyncEnumerable<LiteRtLmChunk> SendAsync(LiteRtLmMessage message, int? maxTokens, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What the engine reads with: the model file it loaded and a fingerprint of everything else that changes the text
+    /// it renders. An engine that does not say gives <see cref="LiteRtLmReading.Unknown"/>, and its tokens cannot be counted.
+    /// </summary>
+    Task<LiteRtLmReading> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(LiteRtLmReading.Unknown);
+
+    /// <summary>
+    /// Renders, without answering, the prompt the model would read: the engine opens a conversation the way
+    /// <see cref="OpenAsync"/> would and renders what <see cref="SendAsync"/> would prefill for the request's last message.
+    /// The conversation is not the open one, and the open one is untouched. An engine that cannot render says so in the answer.
+    /// </summary>
+    Task<LiteRtLmRendering> RenderAsync(LiteRtLmRenderRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new LiteRtLmRendering(Error: "The engine does not render prompts."));
 }
+
+/// <summary>
+/// What an engine reads with. <paramref name="ModelFile"/> is the path of the model file it loaded, whose tokenizer
+/// counts tokens. <paramref name="Fingerprint"/> changes whenever the engine would render the same request to other
+/// text: another model, another reasoning choice.
+/// </summary>
+public sealed record LiteRtLmReading(string? ModelFile, string Fingerprint)
+{
+    /// <summary>An engine that does not say what it reads with.</summary>
+    public static LiteRtLmReading Unknown { get; } = new(null, "");
+}
+
+/// <summary>
+/// A prompt to render: the conversation as it would open, and the message sent to it, which is the last of the
+/// request. With no <paramref name="Last"/>, the conversation's own opening: its instruction, its tools and its history.
+/// </summary>
+public sealed record LiteRtLmRenderRequest(LiteRtLmConversation Conversation, LiteRtLmMessage? Last = null);
+
+/// <summary>The text of a rendered prompt, or why the engine could not render it.</summary>
+public sealed record LiteRtLmRendering(string? Text = null, string? Error = null);
 
 /// <summary>A conversation as it opens: the system instruction, the tools declared, the history it starts with.</summary>
 public sealed record LiteRtLmConversation(
@@ -91,4 +125,7 @@ public sealed record LiteRtLmChunk(
 [JsonSerializable(typeof(LiteRtLmConversation))]
 [JsonSerializable(typeof(LiteRtLmMessage))]
 [JsonSerializable(typeof(LiteRtLmChunk))]
+[JsonSerializable(typeof(LiteRtLmReading))]
+[JsonSerializable(typeof(LiteRtLmRenderRequest))]
+[JsonSerializable(typeof(LiteRtLmRendering))]
 public sealed partial class LiteRtLmJsonContext : JsonSerializerContext;

@@ -71,6 +71,21 @@ public sealed class LiteRtLmClientTests
     }
 
     [Fact]
+    public async Task AnAnswer_IsVerbatimOnlyWhenTheConversationWasOpenedFromTheRequest()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Hello."), Answer.Text("Fine."));
+        var client = Client(engine);
+        var first = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("hi") };
+
+        var (_, _, opened) = await Stream(client, first);
+        var (_, _, continued) = await Stream(client, [.. first, LlmMessage.Assistant("Hello."), LlmMessage.User("how are you")]);
+
+        opened!.Verbatim.Should().BeTrue("the engine read the request it was opened from");
+        continued!.Verbatim.Should().BeFalse("the engine kept the conversation and read what it holds");
+        client.Continued.Should().Be(1);
+    }
+
+    [Fact]
     public async Task TheReasoning_StreamsApartFromTheText()
     {
         var engine = new ScriptedEngine(new Answer([new(Thinking: "15 minutes before 09:00 is 08:45."), new(Text: "08:45."), Answer.Finished]));

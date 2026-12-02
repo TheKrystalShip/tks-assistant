@@ -80,6 +80,9 @@ public sealed class LlamaCppTokenCounterTests
 
         public bool Failing { get; set; }
 
+        /// <summary>When set, every request waits for it before it is answered, so concurrent requests answer together.</summary>
+        public Task? Release { get; set; }
+
         public bool ToolsPerUserMessage { get; set; }
 
         public int Asked(string path) => Requests.Count(r => r.Path == path);
@@ -109,6 +112,8 @@ public sealed class LlamaCppTokenCounterTests
             var text = await request.Content!.ReadAsStringAsync(ct);
             lock (Requests)
                 Requests.Add((path, text));
+            if (Release is { } release)
+                await release;
             if (Failing)
                 return new HttpResponseMessage(HttpStatusCode.InternalServerError);
 
@@ -310,6 +315,23 @@ public sealed class LlamaCppTokenCounterTests
         recovered!.Total.Should().Be(WholeRequest(Conversation()));
         _log.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning);
         _log.Entries.Should().Contain(e => e.Message.Contains("counts tokens again"));
+    }
+
+    [Fact]
+    public async Task Counts_that_fail_together_are_one_warning()
+    {
+        using var counter = Counter();
+        var release = new TaskCompletionSource();
+        _server.Failing = true;
+        _server.Release = release.Task;
+
+        var together = Enumerable.Range(0, 8).Select(_ => counter.CountAsync(new TokenCountRequest(Conversation(), null, NoThinking))).ToList();
+        await Task.Delay(50);
+        release.SetResult();
+        var results = await Task.WhenAll(together);
+
+        results.Should().OnlyContain(r => r == null);
+        _log.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning);
     }
 
     [Fact]

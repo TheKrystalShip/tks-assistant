@@ -12,12 +12,17 @@ namespace TheKrystalShip.Llm.Models;
 /// cache instead of evaluating; null when the backend does not say, which is not the same as none.
 /// </para>
 /// <para>
+/// <see cref="Verbatim"/> is whether <see cref="PromptTokens"/> counts the request exactly as the harness sent it. A backend
+/// that answers from a conversation it kept reads what that conversation holds, which is not always what the request
+/// replays (the reminder a person's earlier message was sent with, for one), and then says it is not verbatim.
+/// </para>
+/// <para>
 /// This is per-turn occupancy, not a cumulative session total: the conversation is a rolling
 /// window with a fresh system prompt each turn, so usage is recomputed every turn — which is also
 /// why a "/compact" visibly drops it.
 /// </para>
 /// </summary>
-public sealed record LlmUsage(int PromptTokens, int ResponseTokens, int ContextWindow, int? CachedTokens = null)
+public sealed record LlmUsage(int PromptTokens, int ResponseTokens, int ContextWindow, int? CachedTokens = null, bool Verbatim = true)
 {
     /// <summary>Tokens occupied by this turn = prompt + generated response.</summary>
     public int UsedTokens => PromptTokens + ResponseTokens;

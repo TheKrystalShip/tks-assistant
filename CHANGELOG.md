@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness.Native 5.0.0, Llm 15.1.0: exact token counts for the on-device engine
+
+- **`LiteRtLmTokenCounter`** counts a LiteRT-LM request exactly. The engine renders the prompt (`ILiteRtLmEngine.RenderAsync`:
+  a scratch conversation opened the way the engine opens one from the request, rendered for its last message, closed again),
+  and the model file's own tokenizer (`LiteRtLmTokenizer`, `SentencePieceEncoder`) counts the text, plus the start token the
+  model declares (`SentencePieceEncoder.StartTokens`). No template is written in code. Messages, tools and system-prompt parts
+  are prefix differences, as llama.cpp's counter does them, and parts that do not add up make the count unavailable; a
+  tokenizer the encoder does not reproduce exactly (`TokenizerRefusal`) does too. Counts are cached under a hash of the
+  rendered request and what the engine reads with. The `sp-encoder` tokenizers are part of this release.
+- **`ILiteRtLmEngine.ReadAsync` and `RenderAsync`** (default members: an engine without them cannot be counted) with
+  `LiteRtLmReading`, `LiteRtLmRenderRequest` and `LiteRtLmRendering` in `LiteRtLmJsonContext`. `LiteRtLmWire` is the one place
+  the client and the counter build the engine's messages from a request.
+- **`LlmUsage.Verbatim`**: LiteRT-LM reports false for a request it answered from a conversation it kept, which reads what it
+  holds (an earlier message's reminder, no newline after a finished reply) and not the request replayed; the drift check skips
+  such a request. A request the engine was opened from is compared as before.
+- **Harness.Native's `EngineFunctions` gains `describe` and `render`** after `free` (breaking for a host: `docs/native-interface.md`).
+- **`LlamaCppTokenCounter` logs a failure once under concurrent counts**: the failing flag flips atomically, so only the call
+  that flips it logs and only the call that flips it back logs the recovery. The LiteRT-LM counter does the same.
+
 ## TheKrystalShip.Harness 7.6.0, Harness.Native 4.7.0, Front 1.4.1, Agent.Contracts 5.0.0, Llm 15.0.0: exact token counts
 
 - **`ILlmTokenCounter`** (`Llm/Interfaces`): a backend that can tokenize its prompt counts a request exactly, as the

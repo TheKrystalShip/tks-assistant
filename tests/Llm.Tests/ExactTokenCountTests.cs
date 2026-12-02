@@ -125,7 +125,7 @@ public sealed class ExactTokenCountTests
         counter.Asked.Single().Options!.Think.Should().BeTrue();
     }
 
-    private (LlmAgent Agent, TestContext Context, CapturingLogger<LlmAgent> Log) AgentAnswering(int promptTokens, Counter counter)
+    private (LlmAgent Agent, TestContext Context, CapturingLogger<LlmAgent> Log) AgentAnswering(int promptTokens, Counter counter, bool verbatim = true)
     {
         var llm = Substitute.For<ILlmClient>();
         var scheduler = TestScheduler.Over(llm);
@@ -135,7 +135,7 @@ public sealed class ExactTokenCountTests
                 Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>>(),
                 Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
             .Returns(_ => ResponseStream.Of(Result.Success(
-                new LlmResponse("Paris.", [], new LlmUsage(promptTokens, 4, 1_000_000)))));
+                new LlmResponse("Paris.", [], new LlmUsage(promptTokens, 4, 1_000_000, Verbatim: verbatim)))));
         var agent = context.Agent(scheduler, Substitute.For<IToolDispatcher>(), _store, Options.Create(new LlmAgentOptions()), log);
         return (agent, context, log);
     }
@@ -166,6 +166,16 @@ public sealed class ExactTokenCountTests
 
         log.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning)
             .Which.Message.Should().Contain("1234").And.Contain("1300");
+    }
+
+    [Fact]
+    public async Task A_count_of_a_conversation_the_backend_kept_is_not_compared_with_the_request()
+    {
+        var (agent, _, log) = AgentAnswering(promptTokens: 1_300, new Counter(1) { Fixed = 1_234 }, verbatim: false);
+
+        await DrainAsync(agent);
+
+        log.Entries.Should().NotContain(e => e.Level == LogLevel.Warning);
     }
 
     [Fact]

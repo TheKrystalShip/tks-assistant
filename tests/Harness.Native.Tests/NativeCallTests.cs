@@ -31,6 +31,11 @@ public sealed class NativeCallTests : IDisposable
         Directory.CreateDirectory(prompts);
         File.WriteAllText(Path.Combine(prompts, "base.default.md"), "BASE");
         File.WriteAllText(Path.Combine(prompts, "base.gemma.md"), "BASE");
+        // A model file whose tokenizer section is the fixture model, as the engine would have loaded.
+        _engine.ModelFile = Path.Combine(_root, "model.litertlm");
+        File.WriteAllBytes(
+            _engine.ModelFile,
+            Llm.Tests.Tokenizers.TokenizerBytes.LiteRtLmFile([(4, Llm.Tests.Tokenizers.TokenizerFixtures.Model("bpe"))]));
         _services = NativeCalls.Build(
             new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine);
@@ -350,12 +355,32 @@ public sealed class NativeCallTests : IDisposable
 
         read.Error.Should().BeNull();
         var context = read.Context!;
-        context.CountAvailable.Should().BeFalse("the on-device engine has no token counter");
+        context.CountAvailable.Should().BeTrue("the engine renders its prompts and its model's tokenizer counts them");
+        context.Lines.Should().NotBeEmpty();
+        context.Tokens.Should().BePositive().And.Be(context.Lines.Sum(l => l.Tokens));
+        context.FreeTokens.Should().Be(8192 - (int)(8192 * 0.15) - context.Tokens);
+        context.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens.Should().BePositive();
+        context.Lines.Single(l => l.Key == ContextLineKeys.SystemPrompt).Tokens.Should().BePositive();
+        context.WindowTokens.Should().Be(8192);
+        context.Running.Should().BeFalse();
+        context.Measured!.PromptTokens.Should().BePositive();
+    }
+
+    [Fact]
+    public async Task TheContextBreakdown_SaysItCannotCount_WhenTheModelFileCannotBeRead()
+    {
+        _engine.ModelFile = Path.Combine(_root, "absent.litertlm");
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+
+        var context = Read(
+            await CallAsync("context.breakdown", new ContextCall(Plugin, "owner", "c1"), NativeJsonContext.Default.ContextCall),
+            NativeJsonContext.Default.ContextReply).Context!;
+
+        context.CountAvailable.Should().BeFalse("a model whose tokenizer cannot be read has no count");
         context.Lines.Should().BeEmpty();
         context.Tokens.Should().BeNull();
         context.FreeTokens.Should().BeNull();
         context.WindowTokens.Should().Be(8192);
-        context.Running.Should().BeFalse();
         context.Measured!.PromptTokens.Should().BePositive();
     }
 
@@ -369,10 +394,29 @@ public sealed class NativeCallTests : IDisposable
 
         public ImageInput Pictures => ImageInput.None;
 
+        public string? ModelFile { get; set; }
+
         public Task OpenAsync(LiteRtLmConversation conversation, CancellationToken cancellationToken)
         {
             Opens.Add(conversation);
             return Task.CompletedTask;
+        }
+
+        public Task<LiteRtLmReading> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(new LiteRtLmReading(ModelFile, "scripted"));
+
+        // The scripted engine's template: the instruction, the tool names, then each message's text, one line apiece.
+        public Task<LiteRtLmRendering> RenderAsync(LiteRtLmRenderRequest request, CancellationToken cancellationToken)
+        {
+            var conversation = request.Conversation;
+            var lines = new List<string> { conversation.SystemInstruction };
+            lines.AddRange(conversation.Tools.Select(t => $"tool {t.Name} {t.Description}"));
+            foreach (var message in request.Last is null ? conversation.Messages : [.. conversation.Messages, request.Last])
+            {
+                lines.Add($"{message.Role} {message.Text}{string.Join(' ', (message.ToolCalls ?? []).Select(c => c.Name))}"
+                          + string.Join(' ', (message.ToolResponses ?? []).Select(r => r.Content)));
+            }
+
+            return Task.FromResult(new LiteRtLmRendering(string.Join('\n', lines) + "\n"));
         }
 
         public async IAsyncEnumerable<LiteRtLmChunk> SendAsync(

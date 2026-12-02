@@ -71,7 +71,7 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<ILlmContextWindow, ConfiguredContextWindow>();
                 services.AddSingleton<IBackendTopology, NoSlotsTopology>();
                 services.AddSingleton<ILlmImageInput, LiteRtLmImageInput>();
-                services.AddSingleton<ILlmTokenCounter, NoTokenCounter>();
+                services.AddSingleton<ILlmTokenCounter, LiteRtLmTokenCounter>();
                 break;
             default:
                 services.AddSingleton<ILlmClient, LlamaCppLlmClient>();

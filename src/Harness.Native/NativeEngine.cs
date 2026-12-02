@@ -29,8 +29,17 @@ public unsafe struct EngineFunctions
     /// <summary>Stops send <c>id</c>'s answer; its last chunk still follows.</summary>
     public delegate* unmanaged<long, void> Cancel;
 
-    /// <summary>Frees what <see cref="Open"/> returned.</summary>
+    /// <summary>Frees what <see cref="Open"/>, <see cref="Describe"/> and <see cref="Render"/> returned.</summary>
     public delegate* unmanaged<byte*, void> Free;
+
+    /// <summary>What the engine reads with (a <see cref="LiteRtLmReading"/>), which the host allocated.</summary>
+    public delegate* unmanaged<byte*> Describe;
+
+    /// <summary>
+    /// Renders the prompt of a <see cref="LiteRtLmRenderRequest"/> without answering it, and returns a
+    /// <see cref="LiteRtLmRendering"/> the host allocated.
+    /// </summary>
+    public delegate* unmanaged<byte*, byte*> Render;
 }
 
 /// <summary>The host's LiteRT-LM engine behind its function pointers; each answer's chunks arrive by send id.</summary>
@@ -40,6 +49,20 @@ internal sealed class NativeEngine(EngineFunctions functions) : ILiteRtLmEngine
     private static long _nextSend;
 
     public ImageInput Pictures => PicturesOnHost() is var tokens and > 0 ? new ImageInput(true, tokens) : ImageInput.None;
+
+    public async Task<LiteRtLmReading> ReadAsync(CancellationToken cancellationToken)
+    {
+        var json = await Task.Run(DescribeOnHost, CancellationToken.None);
+        return JsonSerializer.Deserialize(json, LiteRtLmJsonContext.Default.LiteRtLmReading) ?? LiteRtLmReading.Unknown;
+    }
+
+    public async Task<LiteRtLmRendering> RenderAsync(LiteRtLmRenderRequest request, CancellationToken cancellationToken)
+    {
+        var body = JsonSerializer.Serialize(request, LiteRtLmJsonContext.Default.LiteRtLmRenderRequest);
+        var json = await Task.Run(() => RenderOnHost(body), CancellationToken.None);
+        return JsonSerializer.Deserialize(json, LiteRtLmJsonContext.Default.LiteRtLmRendering)
+               ?? new LiteRtLmRendering(Error: "The host rendered nothing.");
+    }
 
     private unsafe int PicturesOnHost() => functions.Pictures();
 
@@ -107,6 +130,30 @@ internal sealed class NativeEngine(EngineFunctions functions) : ILiteRtLmEngine
         finally
         {
             functions.Free(error);
+        }
+    }
+
+    private unsafe string DescribeOnHost() => TakeText(functions.Describe());
+
+    private unsafe string RenderOnHost(string json)
+    {
+        var bytes = Utf8(json);
+        fixed (byte* request = bytes)
+            return TakeText(functions.Render(request));
+    }
+
+    // The text a host function allocated, freed once read.
+    private unsafe string TakeText(byte* text)
+    {
+        if (text is null)
+            return "{}";
+        try
+        {
+            return Marshal.PtrToStringUTF8((nint)text) ?? "{}";
+        }
+        finally
+        {
+            functions.Free(text);
         }
     }
 

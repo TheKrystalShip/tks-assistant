@@ -67,6 +67,13 @@ public sealed class SentencePieceEncoder
     /// <summary>The number of pieces in the vocabulary.</summary>
     public int VocabularySize => _model.Types.Length;
 
+    /// <summary>
+    /// The tokens a runtime puts before a prompt for this model that the text does not carry: one when the model
+    /// declares a begin-of-sequence control piece, none otherwise. <see cref="Count(string)"/> counts the text alone.
+    /// </summary>
+    public int StartTokens =>
+        _model.BosId >= 0 && _model.BosId < _model.Types.Length && _model.Types[_model.BosId] == PieceType.Control ? 1 : 0;
+
     /// <summary>Loads a model from the bytes of a SentencePiece <c>ModelProto</c>; trailing zero padding is ignored.</summary>
     public static SentencePieceLoadResult Load(ReadOnlySpan<byte> modelBytes)
     {

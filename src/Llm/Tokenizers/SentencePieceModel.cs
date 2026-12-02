@@ -56,6 +56,9 @@ internal sealed class SentencePieceModel
 
     public bool EscapeWhitespaces { get; private set; } = true;
 
+    /// <summary>The id of the begin-of-sequence piece, or -1 when the model declares none.</summary>
+    public int BosId { get; private set; } = 1;
+
     public bool IsBpe => ModelType == ModelTypeBpe;
 
     /// <summary>Reads a model, throwing <see cref="MalformedTokenizerException"/> for bytes that are not one.</summary>
@@ -168,6 +171,9 @@ internal sealed class SentencePieceModel
                     break;
                 case (35, 0):
                     ByteFallback = reader.ReadBool();
+                    break;
+                case (41, 0):
+                    BosId = reader.ReadInt32();
                     break;
                 default:
                     reader.Skip(wire);

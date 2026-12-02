@@ -55,7 +55,7 @@ request could not be read.
 | `conversations.branch` | `{ plugin, subject, conversationId, branch: BranchConversationRequest }` | `{ conversation: ConversationInfo, created }` | `POST /people/{subject}/conversations/{id}/branches` |
 | `conversations.list` | `{ plugin, subject }` | `{ conversations: ConversationList }` | `GET /people/{subject}/conversations`: the person's conversations under the agent; hidden ones are included and marked `hidden` |
 | `conversations.read` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationHistory }` | `GET /people/{subject}/conversations/{id}`: one conversation's history and its branches; an id with no history is an empty one |
-| `context.breakdown` | `{ plugin, subject, conversationId }` | `{ context: ContextBreakdown }` | `GET /people/{subject}/conversations/{id}/context`: what is in the conversation's context window now, itemized (`countAvailable` is false, with no lines, when the engine has no token counter); `agent-unavailable` before the agent's profile is registered |
+| `context.breakdown` | `{ plugin, subject, conversationId }` | `{ context: ContextBreakdown }` | `GET /people/{subject}/conversations/{id}/context`: what is in the conversation's context window now, itemized (`countAvailable` is false, with no lines, when the model file's tokenizer cannot be counted exactly or the engine cannot render); `agent-unavailable` before the agent's profile is registered |
 | `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | `DELETE /people/{subject}/conversations/{id}` |
 | `turns.rate` | `{ plugin, subject, conversationId, recordId, feedback: FeedbackRequest }` | `{}` | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` |
 | `attachments.upload` | `{ plugin, subject, name?, bytes }` (`bytes` base64) | `{ attachment: AttachmentInfo }` | `POST /people/{subject}/attachments?name=` |
@@ -139,9 +139,19 @@ typedef struct {
     char* (*open)(const char* conversation);               // LiteRtLmConversation; null, or an error to free
     void  (*send)(int64_t send, const char* message, int maxTokens);  // LiteRtLmMessage; maxTokens -1 for none
     void  (*cancel)(int64_t send);                          // stop that send's answer
-    void  (*free)(char*);                                   // frees what open returned
+    void  (*free)(char*);                                   // frees what open, describe and render returned
+    char* (*describe)(void);                                // LiteRtLmReading: the model file and a rendering fingerprint
+    char* (*render)(const char* request);                   // LiteRtLmRenderRequest -> LiteRtLmRendering, to free
 } EngineFunctions;
 ```
+
+`describe` says what the engine reads with: the path of the model file it loaded (whose tokenizer counts the
+prompt's tokens) and a fingerprint that changes with the model and the reasoning choice, which change the text a
+request renders to. `render` opens a scratch conversation from the request's conversation (its instruction, tools and
+history, with constrained decoding left off, which only a send needs), renders what the engine would prefill for the
+request's last message (the whole prompt, since nothing is prefilled yet), and closes it; with no last message it
+renders the conversation's opening. The open conversation is untouched, and the host runs `render` on the engine's
+thread between its other work. Its answer is `{ "text": ... }` or `{ "error": ... }`.
 
 `send` returns once the host has given every chunk of the answer to `tks_harness_engine_chunk` under the send's
 id: text as it is written, the reasoning as it is written when the host opened the conversation thinking

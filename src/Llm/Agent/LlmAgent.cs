@@ -855,6 +855,10 @@ public class LlmAgent : ILlmAgent
             return;
         }
 
+        // A backend that answered from a conversation it kept read what that holds, which the request does not reproduce.
+        if (step.Usage is { Verbatim: false })
+            return;
+
         var ours = counted.Total + imageTokens;
         if (ours != tokens)
             _logger.LogWarning(

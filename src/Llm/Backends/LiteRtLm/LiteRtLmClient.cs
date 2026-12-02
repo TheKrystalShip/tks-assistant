@@ -95,8 +95,8 @@ public sealed class LiteRtLmClient(
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var (system, history) = Split(messages);
-            var declared = (tools ?? []).Select(Declaration).ToList();
+            var (system, history) = LiteRtLmWire.Split(messages);
+            var declared = (tools ?? []).Select(LiteRtLmWire.Declaration).ToList();
             if (options?.MaxTokens == 1 && history is [{ Role: LlmRole.User } only] && only.Content == scheduler.Value.WarmupMessage)
             {
                 if (!(_held is [] && _system == system && SameTools(_tools, declared)))
@@ -105,7 +105,10 @@ public sealed class LiteRtLmClient(
                 yield break;
             }
 
+            var openedBefore = Opened;
             var send = await ContinueOrOpenAsync(system, declared, history, TurnStartIn(messages, options?.TurnStart), cancellationToken);
+            // What the engine reads is the request as replayed only when it was opened from this request.
+            var verbatim = Opened != openedBefore;
             var forbidCalls = string.Equals(options?.ToolChoice, "none", StringComparison.OrdinalIgnoreCase);
 
             // Set aside while the engine answers: an answer that fails, or that the loop records other than
@@ -129,6 +132,7 @@ public sealed class LiteRtLmClient(
 
             if (answer.Repaired)
             {
+                verbatim = false;
                 await OpenAsync(system, declared, history, cancellationToken);
                 held = null;
                 _held = null;
@@ -146,12 +150,12 @@ public sealed class LiteRtLmClient(
             {
                 held.AddRange(history.Skip(held.Count));
                 var made = new LlmMessage(LlmRole.Assistant, answer.Text.ToString()) { ToolCalls = answer.Calls.Count > 0 ? answer.Calls : null };
-                if (Meaningful(made))
+                if (LiteRtLmWire.Meaningful(made))
                     held.Add(made);
                 _held = held;
             }
 
-            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current));
+            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current, Verbatim: verbatim));
         }
         finally
         {
@@ -213,19 +217,19 @@ public sealed class LiteRtLmClient(
             && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => Holds(held[i], history[i])))
         {
             Continued++;
-            send = Group(history.GetRange(held.Count, last));
+            send = LiteRtLmWire.Group(history.GetRange(held.Count, last));
         }
         else if (opensTurn && GoesOnFromHeldTurn(system, tools, history, turnStart!.Value))
         {
             Continued++;
             // From here the history as replayed is what later requests are compared with.
             _held = history.GetRange(0, turnStart.Value);
-            send = Group(history.GetRange(turnStart.Value, last));
+            send = LiteRtLmWire.Group(history.GetRange(turnStart.Value, last));
         }
         else
         {
             await OpenAsync(system, tools, history.GetRange(0, history.Count - last), cancellationToken);
-            send = Group(history.GetRange(history.Count - last, last));
+            send = LiteRtLmWire.Group(history.GetRange(history.Count - last, last));
         }
 
         if (opensTurn)
@@ -255,31 +259,21 @@ public sealed class LiteRtLmClient(
         if (turnStart is not { } at || at < 0 || at > messages.Count)
             return null;
         var lead = messages.TakeWhile(m => m.Role == LlmRole.System).Count();
-        return at < lead ? null : messages.Take(at).Skip(lead).Count(Meaningful);
+        return at < lead ? null : messages.Take(at).Skip(lead).Count(LiteRtLmWire.Meaningful);
     }
 
     private async Task OpenAsync(string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> initial, CancellationToken cancellationToken)
     {
         Opened++;
         var messages = new List<LiteRtLmMessage>();
-        for (var i = 0; i < initial.Count; i += Run(initial, i))
-            messages.Add(Group(initial.GetRange(i, Run(initial, i))));
+        for (var i = 0; i < initial.Count; i += LiteRtLmWire.Run(initial, i))
+            messages.Add(LiteRtLmWire.Group(initial.GetRange(i, LiteRtLmWire.Run(initial, i))));
         logger.LogInformation("Opening the engine's conversation with {Messages} messages and {Tools} tools", messages.Count, tools.Count);
         await engine.OpenAsync(new LiteRtLmConversation(system, tools, messages), cancellationToken);
         _system = system;
         _tools = tools;
         _held = [.. initial];
     }
-
-    // The leading system messages are the instruction; the rest is the history, its empty model messages passed over.
-    private static (string System, List<LlmMessage> History) Split(IReadOnlyList<LlmMessage> messages)
-    {
-        var lead = messages.TakeWhile(m => m.Role == LlmRole.System).ToList();
-        return (string.Join("\n\n", lead.Select(m => m.Content)), [.. messages.Skip(lead.Count).Where(Meaningful)]);
-    }
-
-    private static bool Meaningful(LlmMessage message) =>
-        message.Role != LlmRole.Assistant || !string.IsNullOrWhiteSpace(message.Content) || message.ToolCalls is { Count: > 0 };
 
     // How many messages from the end make the last message the engine is sent: the results that follow one
     // model message's calls go as one message.
@@ -291,42 +285,6 @@ public sealed class LiteRtLmClient(
                 count++;
         return count;
     }
-
-    // How many messages from index make one engine message.
-    private static int Run(List<LlmMessage> messages, int index)
-    {
-        if (messages[index].Role != LlmRole.Tool)
-            return 1;
-        var end = index;
-        while (end < messages.Count && messages[end].Role == LlmRole.Tool)
-            end++;
-        return end - index;
-    }
-
-    private static LiteRtLmMessage Group(List<LlmMessage> group)
-    {
-        var first = group[0];
-        return first.Role switch
-        {
-            LlmRole.Tool => new LiteRtLmMessage(
-                LiteRtLmMessage.ToolRole,
-                ToolResponses: [.. group.Select(m => new LiteRtLmToolResponse(m.ToolName?.Name ?? "", m.Content))]),
-            LlmRole.Assistant => new LiteRtLmMessage(
-                LiteRtLmMessage.Model,
-                first.Content,
-                ToolCalls: first.ToolCalls is { Count: > 0 } calls
-                    ? [.. calls.Select(c => new LiteRtLmToolCall(c.Name.Name, c.Arguments.GetRawText()))]
-                    : null),
-            LlmRole.System => new LiteRtLmMessage(LiteRtLmMessage.System, first.Content),
-            _ => new LiteRtLmMessage(
-                LiteRtLmMessage.User,
-                first.Content,
-                first.Images is { Count: > 0 } images ? [.. images.Select(i => new LiteRtLmImage(i.MimeType, i.Bytes))] : null),
-        };
-    }
-
-    private static LiteRtLmTool Declaration(LlmToolDefinition tool) =>
-        new(tool.Name, tool.Description, tool.ParametersSchema.GetRawText());
 
     private static bool SameTools(IReadOnlyList<LiteRtLmTool>? held, IReadOnlyList<LiteRtLmTool> asked) =>
         held is not null && held.SequenceEqual(asked);

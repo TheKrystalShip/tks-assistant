@@ -55,7 +55,8 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
     private readonly ILogger<LlamaCppTokenCounter> _logger;
     private readonly SemaphoreSlim _calls = new(Parallelism, Parallelism);
     private readonly ConcurrentDictionary<string, Task<int>> _counted = new(StringComparer.Ordinal);
-    private volatile bool _failing;
+    // 1 while counts are failing; the call that flips it logs, so concurrent failures log once.
+    private int _failing;
 
     public LlamaCppTokenCounter(
         LlamaCppContextWindow window,
@@ -105,11 +106,8 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
         try
         {
             var count = await CountCoreAsync(request, cancellationToken).ConfigureAwait(false);
-            if (_failing && count is not null)
-            {
-                _failing = false;
+            if (count is not null && Volatile.Read(ref _failing) == 1 && Interlocked.Exchange(ref _failing, 0) == 1)
                 _logger.LogInformation("The model server counts tokens again");
-            }
 
             return count;
         }
@@ -119,10 +117,9 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
         }
         catch (Exception ex)
         {
-            if (!_failing)
+            if (Interlocked.Exchange(ref _failing, 1) == 0)
                 _logger.LogWarning(ex, "Could not count tokens through the model server's {Template} and {Tokenize}", TemplatePath, TokenizePath);
 
-            _failing = true;
             return null;
         }
     }

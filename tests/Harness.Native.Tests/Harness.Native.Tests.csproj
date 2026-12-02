@@ -25,6 +25,12 @@
     <ProjectReference Include="..\..\src\Harness.Native\TheKrystalShip.Harness.Native.csproj" />
   </ItemGroup>
 
+  <!-- The tokenizer fixtures and the LiteRT-LM file builder the Llm tests use. -->
+  <ItemGroup>
+    <Compile Include="..\Llm.Tests\Tokenizers\TokenizerFixtures.cs" Link="Tokenizers\TokenizerFixtures.cs" />
+    <Content Include="..\Llm.Tests\Tokenizers\Fixtures\bpe.model" Link="Tokenizers\Fixtures\bpe.model" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

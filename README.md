@@ -210,8 +210,16 @@ each request whether the request fits and, when it does not, what to drop.
   model's own, and counts the text with `POST /tokenize`. Each message's tokens are the difference of two
   neighbouring prefixes of the request, never a message tokenized apart. A count is cached under a hash of the
   prefix and the server's restart epoch, so a conversation that grew costs the counting of what is new and a
-  replayed history costs nothing. After every model call the count of the request just sent is compared with
-  the prompt tokens the backend reported, and a warning gives both figures when they differ. A backend with no
+  replayed history costs nothing. LiteRT-LM's counter (`LiteRtLmTokenCounter`) asks the engine to render the
+  prompt (`ILiteRtLmEngine.RenderAsync`: the engine opens a scratch conversation the way it opens one from the
+  request, and renders what it would prefill for the last message) and counts the text with the tokenizer
+  read out of the model file itself (`LiteRtLmTokenizer`, a dependency-free SentencePiece encoder), plus the
+  start token the model declares. A tool is the instruction rendered with and without it; a tokenizer the
+  encoder does not reproduce exactly is refused, and the count is unavailable. After every model call the
+  count of the request just sent is compared with the prompt tokens the backend reported, and a warning gives
+  both figures when they differ; LiteRT-LM reports `LlmUsage.Verbatim` false for a request it answered from a
+  conversation it kept, which reads what it holds (an earlier message's reminder, no newline after a finished
+  reply), and that request is not compared. A backend with no
   counter (Ollama, for one) is estimated instead: a request's tokens are its characters divided
   by a ratio learned per prompt family (`TokenCalibration`), which the first reported prompt size replaces
   the default of 3.0 characters per token with and later ones move. Each family's ratio is kept in the

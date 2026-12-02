@@ -237,4 +237,43 @@ public sealed class SentencePieceEncoderTests
 
         failures.Should().BeEmpty();
     }
+
+    private static byte[] ModelWithBos(int? bosId)
+    {
+        byte[] bos = bosId is { } id ? VarintField(41, unchecked((ulong)(long)id)) : [];
+        return
+        [
+            .. Piece("<unk>", 0, 2),
+            .. Piece("<s>", 0, 3),
+            .. Piece("a", -1, 1),
+            .. TrainerSpec(VarintField(3, 2), bos),
+            .. NormalizerSpec(Utf8Field(1, "identity"), VarintField(3, 0)),
+        ];
+    }
+
+    [Fact]
+    public void A_model_whose_declared_start_piece_is_a_control_piece_has_one_start_token()
+    {
+        Load(ModelWithBos(bosId: 1)).StartTokens.Should().Be(1);
+        Load(ModelWithBos(bosId: null)).StartTokens.Should().Be(1, "the declared default is piece 1");
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    [InlineData(99)]
+    public void A_model_with_no_start_piece_has_no_start_tokens(int bosId)
+    {
+        // -1 declares none; 2 is an ordinary piece and 99 is out of the vocabulary.
+        Load(ModelWithBos(bosId)).StartTokens.Should().Be(0);
+    }
+
+    [Fact]
+    public void The_count_of_a_text_leaves_the_start_tokens_out()
+    {
+        var encoder = Load(ModelWithBos(bosId: 1));
+
+        encoder.Count("a").Should().Be(encoder.Encode("a").Length);
+        encoder.StartTokens.Should().Be(1);
+    }
 }
