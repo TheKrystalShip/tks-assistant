@@ -85,6 +85,9 @@ public sealed class LlamaCppTokenCounterTests
 
         public bool ToolsPerUserMessage { get; set; }
 
+        /// <summary>Completes when the first request reaches the server.</summary>
+        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public int Asked(string path) => Requests.Count(r => r.Path == path);
 
         public static string Render(FakeTemplateBody body, bool toolsPerUserMessage = false)
@@ -112,6 +115,7 @@ public sealed class LlamaCppTokenCounterTests
             var text = await request.Content!.ReadAsStringAsync(ct);
             lock (Requests)
                 Requests.Add((path, text));
+            Reached.TrySetResult();
             if (Release is { } release)
                 await release;
             if (Failing)
@@ -326,7 +330,7 @@ public sealed class LlamaCppTokenCounterTests
         _server.Release = release.Task;
 
         var together = Enumerable.Range(0, 8).Select(_ => counter.CountAsync(new TokenCountRequest(Conversation(), null, NoThinking))).ToList();
-        await Task.Delay(50);
+        await _server.Reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
         release.SetResult();
         var results = await Task.WhenAll(together);
 

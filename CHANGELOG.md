@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.6.1, Harness.Native 5.0.1, Llm 15.1.1: a failed token count is never answered again
+
+- **`TokenCountCache`** (`Llm/Context`): both token counters cache a count as the task that makes it, and a failed task
+  leaves the cache through whoever awaits it, by key and task together, after the cache has stored it, or through a
+  continuation when it fails with nobody awaiting it. A count that failed is then counted again, and a newer count stored
+  under the same key stays.
+- **`LlamaCppTokenCounterTests`** waits for the first request to reach the fake server rather than for a fixed delay.
+
 ## TheKrystalShip.Harness.Native 5.0.0, Llm 15.1.0: exact token counts for the on-device engine
 
 - **`LiteRtLmTokenCounter`** counts a LiteRT-LM request exactly. The engine renders the prompt (`ILiteRtLmEngine.RenderAsync`:

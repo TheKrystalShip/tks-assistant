@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Llm.Tokenizers;
@@ -226,10 +227,11 @@ public sealed class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable
         if (_counted.Count > MaxCached)
             _counted.Clear();
 
-        return _counted.GetOrAdd(key, _ => RenderAndCountAsync(key, request, encoder));
+        var counting = _counted.GetOrAdd(key, _ => RenderAndCountAsync(request, encoder));
+        return TokenCountCache.AwaitAsync(_counted, key, counting, CancellationToken.None);
     }
 
-    private async Task<int> RenderAndCountAsync(string key, LiteRtLmRenderRequest request, SentencePieceEncoder encoder)
+    private async Task<int> RenderAndCountAsync(LiteRtLmRenderRequest request, SentencePieceEncoder encoder)
     {
         await Task.Yield();
         await _calls.WaitAsync().ConfigureAwait(false);
@@ -240,11 +242,6 @@ public sealed class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable
             if (rendered.Text is not { } text)
                 throw new InvalidOperationException(rendered.Error ?? "The engine rendered nothing.");
             return encoder.StartTokens + encoder.Count(text);
-        }
-        catch
-        {
-            _counted.TryRemove(key, out _);
-            throw;
         }
         finally
         {

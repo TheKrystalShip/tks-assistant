@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -199,11 +200,11 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
         if (_counted.Count > MaxCached)
             _counted.Clear();
 
-        var counting = _counted.GetOrAdd(key, _ => RenderAndTokenizeAsync(key, chain.Request(count)));
-        return await counting.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var counting = _counted.GetOrAdd(key, _ => RenderAndTokenizeAsync(chain.Request(count)));
+        return await TokenCountCache.AwaitAsync(_counted, key, counting, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<int> RenderAndTokenizeAsync(string key, LlamaCppTemplateRequest template)
+    private async Task<int> RenderAndTokenizeAsync(LlamaCppTemplateRequest template)
     {
         await Task.Yield();
         await _calls.WaitAsync().ConfigureAwait(false);
@@ -217,11 +218,6 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
                 TokenizePath, new LlamaCppTokenizeRequest { Content = prompt.Prompt }, LlmWireJsonContext.Default.LlamaCppTokenizeRequest,
                 LlmWireJsonContext.Default.LlamaCppTokenizeAnswer, limit.Token).ConfigureAwait(false);
             return tokens.Tokens.Count;
-        }
-        catch
-        {
-            _counted.TryRemove(key, out _);
-            throw;
         }
         finally
         {
