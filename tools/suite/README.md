@@ -75,93 +75,10 @@ token, a product token is the world server's person token for the case running n
 harness never reuses one across cases), the assistant's own token is the world server's, and the person holds the
 application the world server named.
 
-## Control routes (world server)
+## The contract
 
-All bodies are JSON, read and written through declared types on both sides; unknown fields are ignored on both sides,
-because a case file carries fields for both.
-
-| Route | Body → answer | Meaning |
-|---|---|---|
-| `GET /suite/health` | → `{ "ready": true }` | The world server serves. |
-| `POST /suite/case` | `{ "caseFile": "<absolute path>" }` → `{ "subject", "application", "audience" }` | Loads the case's world and person, read from the case file, and clears recorded changes. |
-| `POST /suite/before` | `{ "caseFile", "turn": <index> }` → `{}` | Applies the turn's `before`, if it has one. Called for every turn, right before it runs. |
-| `POST /suite/tokens/person` | `{ "subject" }` → `{ "token" }` | A person token for the case's person, with the case's actions and the agent's use action. |
-| `POST /suite/tokens/assistant` | `{}` → `{ "token" }` | The assistant's own token, with which the harness reads the agent's definition. |
-| `GET /suite/changes` | → `{ "changes": [ { "kind", "text" } ] }` | What the world recorded as changed since the case was loaded. |
-| `POST /suite/check` | `{ "caseFile", "transcript" }` → `{ "failures": [ "..." ] }` | The product's own checks, once per case after its last turn. Empty when all hold. |
-
-The transcript is `{ "turns": [ { "say", "reply", "calls": [ { "tool", "arguments", "result", "failed", "card"? } ],
-"asked": [ "<tool>" ], "questions": [ "..." ] } ] }`: `arguments` is the call's JSON object as text, `result` the text
-the model read, and `card` the `kind` of the card the result carried, absent when none.
-
-The world server is started as `<program> --port <port> --cases <dir>`, listens on `127.0.0.1:<port>`, and prints one
-line `ready <url>` on stdout when it serves.
-
-## Case files
-
-One JSON file per case; comments and trailing commas are allowed. `world`, `person` and each turn's `before` are the
-product's own shapes, which only its world server reads.
-
-```json
-{
-  "id": "weeknight",
-  "group": "weeknight-dinners",
-  "title": "Planning a weeknight dinner loads the skill and asks for a cuisine",
-  "world": { },
-  "person": { },
-  "turns": [
-    { "say": "Help me plan a quick weeknight dinner.", "expect": { "skills": ["weeknight-dinners"], "asks": true } },
-    { "answers": [ { "labels": ["Japanese"] } ], "before": { }, "expect": { "match": ["ramen"] } }
-  ],
-  "expect": { "calls": [ { "tool": "pick_cuisine" } ], "noAsk": true }
-}
-```
-
-- `id` is the file's name when absent; `turns` holds at least one turn, each with `say` or `answers`.
-- An answer names its `question` (or `header`); left out, it is the question at the same position in the previous
-  turn's question frame. `labels` are the options picked and `text` the person's own words.
-- The case's `expect` holds for the whole conversation: its tool expectations (`calls`, `notCalled`, `asked`, `skills`,
-  `noAsk`) over every turn's calls, its reply expectations (`match`, `notMatch`, `refused`, `asks`, `maxCalls`) over the
-  last turn. A turn's own `expect`, with the same fields, holds for that turn alone.
-
-| Field | Holds when |
-|---|---|
-| `calls` | each `{ tool, arguments?, min? }` was called at least `min` times (1) with arguments that hold `arguments` |
-| `notCalled` | none of these tools was called |
-| `asked` | each of these tools asked the person's permission |
-| `skills` | each of these skills was loaded with `use_skill` (by name, not one of its files) |
-| `noAsk` | nothing asked the person's permission |
-| `allow` | (not a check) asks are answered `once` instead of rejected, and the world may record changes |
-| `changed` | the world recorded at least one change |
-| `refused` | the reply tells the person in words that they may not, and nothing asked them to approve it |
-| `asks` | true: the turn ended on a question to the person (`ask_question` or a tool's question); false: it ended on none |
-| `match`, `notMatch` | the reply, with the questions and their options, matches each, and none of these, regular expression without regard to case |
-| `maxCalls` | the turn made at most this many calls |
-
-`calls[].arguments` is a subset match: each field the case names must be in the call's arguments with that value, and a
-field it leaves out may hold anything. Strings compare without regard to case; a string starting with `~` is a regular
-expression the value must match, without regard to case. An array matches when each value it names appears in the
-call's array.
-
-## The checks every case gets
-
-- Each turn completes, its reply is not empty unless it ended on a question, and it makes no more than twelve calls.
-- The expectations above.
-- An on-demand tool is called only after a successful `tool_search` or `tool_describe` returned it, or `use_skill`
-  loaded a skill whose result names it among the tools it brings, earlier in the conversation.
-- The world records no change unless the case sets `changed` or `allow`.
-- Then the product's own checks.
-
-A case's tool choice is right when its tool expectations held; a case that names none has no tool choice.
-
-## The report
-
-A run writes `<out>/run-<yyyyMMdd-HHmmss>/`:
-
-- `report.md`: the pass rate, the tool-choice accuracy, the median and 90th percentile turn time, the model profile the
-  harness ran, a row per case, and for each failed case its failures and an excerpt of its turns.
-- `<case>.json` per case: its verdict, the world's changes, the transcript the world server checked, and every frame of
-  every turn as the harness wrote it.
+The world server's control routes, the case files, the checks every case gets and the report are the contract between
+this runner and every product's world server: kgsm-docs `reference/assistant-behaviour-suite.md`.
 
 ## The parts
 
