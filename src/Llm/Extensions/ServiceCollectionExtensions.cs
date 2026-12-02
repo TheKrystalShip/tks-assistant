@@ -111,6 +111,7 @@ public static class ServiceCollectionExtensions
 
         // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt
         // sizes, and the fitter that keeps a request inside its slot's window.
+        services.AddSingleton<ICalibrationStore, SqliteCalibrationStore>();
         services.AddSingleton<TokenCalibration>();
         services.AddSingleton<ContextFitter>();
 

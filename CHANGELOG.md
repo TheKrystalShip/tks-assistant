@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.5.1, Harness.Native 4.6.1, Llm 14.2.0: the learned token ratio survives a restart
+
+- **`TokenCalibration` keeps each family's characters-per-token ratio in the conversation database** (`ICalibrationStore`,
+  `SqliteCalibrationStore`, table `token_calibration`) and reads it back on start, so the context fitter and the context
+  breakdown no longer begin every process at the default ratio, a third above what the backend measures. A row carries
+  the `Llm:Model` it was learned for; a different model starts at the default and its first save replaces the row. A ratio
+  is written again only after it has moved by 1 percent. Hosted and native harnesses share the one path.
+
 ## TheKrystalShip.Harness 7.5.0, Harness.Native 4.6.0, Front 1.4.0, Agent.Contracts 4.5.0, Llm 14.1.0: what is in a conversation's context window, itemized
 
 - **`GET /people/{subject}/conversations/{id}/context`** and the native call **`context.breakdown`** answer a `ContextBreakdown`:

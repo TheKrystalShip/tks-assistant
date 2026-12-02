@@ -206,7 +206,9 @@ each request whether the request fits and, when it does not, what to drop.
 
 - **The estimate.** A request's tokens are its characters divided by a ratio learned per prompt family
   (`TokenCalibration`): the first reported prompt size replaces the default of 3.0 characters per
-  token and later ones move it. No extra round trip. An image counts apart from the characters, at
+  token and later ones move it. No extra round trip. Each family's ratio is kept in the conversation
+  database (`ICalibrationStore`), tagged with the configured `Llm:Model`, and read back on start, so a
+  restart keeps what was learned; a ratio learned for another model is not read. An image counts apart from the characters, at
   what the backend says one costs (`ILlmImageInput`; llama.cpp's is measured once each time the server
   restarts), and what the images took is taken off a reported size before it moves the ratio. The budget is the slot's window less a reserve
   for the reply (`ReserveFraction`, 15 percent). One model step is asked to write no more than

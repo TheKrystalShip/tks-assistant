@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -12,7 +13,9 @@ namespace TheKrystalShip.Llm.Context;
 /// Estimates the tokens of a request without asking the backend: the request's characters divided by a
 /// ratio learned per prompt family. Every request the backend answers reports its prompt size, and
 /// that measurement moves the family's ratio, so the estimate tracks the tokenizer and the mix of
-/// prose, JSON and identifiers a family actually sends.
+/// prose, JSON and identifiers a family actually sends. A ratio is saved to the <see cref="ICalibrationStore"/>
+/// once it has moved meaningfully and is read back on start, for the configured model only, so a restart does not
+/// return the estimate to its default.
 /// </summary>
 public sealed class TokenCalibration
 {
@@ -23,10 +26,34 @@ public sealed class TokenCalibration
     // A prompt smaller than this says little about the ratio: the template's fixed tokens dominate it.
     private const int MinObservedTokens = 64;
 
-    private readonly ContextOptions _options;
-    private readonly ConcurrentDictionary<string, double> _ratios = new(StringComparer.Ordinal);
+    // A learned ratio is written again only after it has moved by this share of what was last saved.
+    private const double SaveAfterShift = 0.01;
 
-    public TokenCalibration(IOptions<ContextOptions> options) => _options = options.Value;
+    private readonly ContextOptions _options;
+    private readonly ICalibrationStore? _store;
+    private readonly string _model;
+    private readonly ConcurrentDictionary<string, double> _ratios = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, double> _saved = new(StringComparer.Ordinal);
+
+    /// <param name="options">The context budget's settings.</param>
+    /// <param name="store">Where ratios persist; without one they live for the process only.</param>
+    /// <param name="backend">The configured backend, whose model the saved ratios belong to.</param>
+    public TokenCalibration(
+        IOptions<ContextOptions> options, ICalibrationStore? store = null, IOptions<LlmBackendOptions>? backend = null)
+    {
+        _options = options.Value;
+        _store = store;
+        _model = backend?.Value.Model ?? string.Empty;
+        if (store is null)
+            return;
+
+        foreach (var (family, ratio) in store.Load(_model))
+        {
+            var clamped = Math.Clamp(ratio, _options.MinCharsPerToken, _options.MaxCharsPerToken);
+            _ratios[family] = clamped;
+            _saved[family] = clamped;
+        }
+    }
 
     /// <summary>The characters per token now assumed for <paramref name="family"/>.</summary>
     public double CharsPerToken(string? family) =>
@@ -53,10 +80,20 @@ public sealed class TokenCalibration
         var sample = Math.Clamp(
             characters / (double)promptTokens, _options.MinCharsPerToken, _options.MaxCharsPerToken);
         var weight = Math.Clamp(_options.CalibrationWeight, 0.0, 1.0);
-        _ratios.AddOrUpdate(
-            Key(family),
+        var key = Key(family);
+        var updated = _ratios.AddOrUpdate(
+            key,
             sample,
             (_, current) => (current * (1 - weight)) + (sample * weight));
+
+        if (_store is null)
+            return;
+
+        if (_saved.TryGetValue(key, out var saved) && Math.Abs(updated - saved) < saved * SaveAfterShift)
+            return;
+
+        _saved[key] = updated;
+        _store.Save(key, _model, updated);
     }
 
     /// <summary>The characters a request puts in front of the model.</summary>
