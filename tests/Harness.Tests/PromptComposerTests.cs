@@ -10,6 +10,7 @@ using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -20,19 +21,20 @@ public sealed class PromptComposerTests : IDisposable
     public PromptComposerTests()
     {
         Directory.CreateDirectory(_directory);
-        File.WriteAllText(Path.Combine(_directory, "base.default.md"), "DEFAULT BASE\n");
-        File.WriteAllText(Path.Combine(_directory, "base.gemma.md"), "GEMMA BASE\n");
+        File.WriteAllText(Path.Combine(_directory, "base.generic.md"), "GENERIC BASE\n");
+        File.WriteAllText(Path.Combine(_directory, "base.gemma4-12b.md"), "GEMMA4 12B BASE\n");
+        File.WriteAllText(Path.Combine(_directory, "base.gemma4-e2b.md"), "GEMMA4 E2B BASE\n");
+        File.WriteAllText(Path.Combine(_directory, "base.qwen3.5-9b.md"), "QWEN3.5 9B BASE\n");
         File.WriteAllText(Path.Combine(_directory, "base.other.md"), "OTHER BASE\n");
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    private PromptComposer Composer(string model = "gemma4:12b", Action<HarnessOptions>? shape = null)
+    private PromptComposer Composer(string? family = "gemma4", string? variant = "12b", ModelProfileSettings? overrides = null)
     {
         var options = new HarnessOptions { PromptsDirectory = _directory };
-        shape?.Invoke(options);
         return new PromptComposer(
-            Options.Create(options), Options.Create(new LlmBackendOptions { Model = model }),
+            Options.Create(options), ModelProfileSource.Of(ModelProfileResolver.Resolve(family, variant, overrides)),
             new BaseToolCatalog(Options.Create(options), Options.Create(new MemoryOptions()), Options.Create(new WebSearchOptions()), Options.Create(new ImageOptions()), Options.Create(new PersonOptions())),
             NullLogger<PromptComposer>.Instance);
     }
@@ -64,7 +66,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.SystemPrompt.Should().StartWith(
-            "GEMMA BASE\n\n" + SteerMarker.Note + "\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>\n\n");
+            "GEMMA4 12B BASE\n\n" + SteerMarker.Note + "\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>\n\n");
         composed.SystemPrompt.Should().EndWith("</available_skills>");
         composed.SystemPrompt.IndexOf("alpha", StringComparison.Ordinal)
             .Should().BeLessThan(composed.SystemPrompt.IndexOf("zeta", StringComparison.Ordinal));
@@ -79,7 +81,7 @@ public sealed class PromptComposerTests : IDisposable
 
         var parts = composed.Parts;
         (parts.Base + parts.Product + parts.Skills).Should().Be(composed.SystemPrompt.Length);
-        composed.SystemPrompt[..parts.Base].Should().Be("GEMMA BASE\n\n" + SteerMarker.Note);
+        composed.SystemPrompt[..parts.Base].Should().Be("GEMMA4 12B BASE\n\n" + SteerMarker.Note);
         composed.SystemPrompt.Substring(parts.Base, parts.Product).Should().Be("\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>");
         composed.SystemPrompt[(parts.Base + parts.Product)..].Should().StartWith("\n\n").And.EndWith("</available_skills>");
         composed.Tools.Skip(composed.BaseToolCount).Select(t => t.Name).Should().Equal("get_status", "stop_server");
@@ -90,29 +92,28 @@ public sealed class PromptComposerTests : IDisposable
     {
         var composed = Composer().Compose(Profile() with { PromptAppendix = "  " });
 
-        composed.SystemPrompt.Should().Be("GEMMA BASE\n\n" + SteerMarker.Note);
+        composed.SystemPrompt.Should().Be("GEMMA4 12B BASE\n\n" + SteerMarker.Note);
     }
 
     [Theory]
-    [InlineData("gemma4:12b", "base.gemma.md")]
-    [InlineData("Gemma-3-27B-it", "base.gemma.md")]
-    [InlineData("llama-3.1-8b", "base.default.md")]
-    [InlineData("", "base.default.md")]
-    public void The_base_prompt_follows_the_model_family(string model, string file)
+    [InlineData("gemma4", "12b", "base.gemma4-12b.md", "GEMMA4 12B BASE")]
+    [InlineData("gemma4", "e2b", "base.gemma4-e2b.md", "GEMMA4 E2B BASE")]
+    [InlineData("qwen3.5", "9b", "base.qwen3.5-9b.md", "QWEN3.5 9B BASE")]
+    [InlineData(null, null, "base.generic.md", "GENERIC BASE")]
+    [InlineData("gemma4", null, "base.generic.md", "GENERIC BASE")]
+    public void The_base_prompt_is_the_one_the_model_profile_names(string? family, string? variant, string file, string text)
     {
-        var composed = Composer(model).Compose(Profile());
+        var composed = Composer(family, variant).Compose(Profile());
 
         composed.BasePromptFile.Should().Be(file);
-        composed.SystemPrompt.Should().StartWith(file == "base.gemma.md" ? "GEMMA BASE" : "DEFAULT BASE");
+        composed.SystemPrompt.Should().StartWith(text);
     }
 
     [Fact]
-    public void The_configured_table_replaces_the_built_in_one()
+    public void A_hosts_override_names_another_base_prompt()
     {
-        var composer = Composer("qwen3-30b", o => o.BasePrompts = [new BasePromptRule { Match = "qwen", File = "base.other.md" }]);
-
-        composer.Compose(Profile()).SystemPrompt.Should().StartWith("OTHER BASE");
-        composer.BasePromptFileFor("gemma4:12b").Should().Be("base.default.md");
+        Composer(overrides: new ModelProfileSettings { BasePrompt = "base.other.md" }).Compose(Profile())
+            .SystemPrompt.Should().StartWith("OTHER BASE");
     }
 
     [Fact]
@@ -156,10 +157,10 @@ public sealed class PromptComposerTests : IDisposable
     [Fact]
     public void A_missing_base_prompt_is_reported()
     {
-        File.Delete(Path.Combine(_directory, "base.gemma.md"));
+        File.Delete(Path.Combine(_directory, "base.gemma4-12b.md"));
 
         var compose = () => Composer().Compose(Profile());
 
-        compose.Should().Throw<AssistantTextUnavailableException>().WithMessage("*base.gemma.md*");
+        compose.Should().Throw<AssistantTextUnavailableException>().WithMessage("*base.gemma4-12b.md*");
     }
 }

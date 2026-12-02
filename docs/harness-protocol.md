@@ -313,10 +313,9 @@ does not hold the agent's product, as it is for one whose grant has ended.
 
 The **system prompt** is the same bytes every turn for a given profile and model:
 
-1. the base prompt for the model family: the file in the prompts directory (`prompts` beside the
-   binary) chosen by matching the backend's model id against `Harness:BasePrompts` (a list of
-   `{ match, file }`, first match wins, case-insensitive substring), with `Harness:DefaultBasePrompt`
-   for a model that matches none. The built-in table maps `gemma` to `base.gemma.md`;
+1. the base prompt the model profile names: a file in the prompts directory (`prompts` beside the
+   binary) named for the exact model it was measured on, `base.<family>-<variant>.md`, or
+   `base.generic.md` when no registered family is declared (`Llm:Family`, `Llm:Variant`);
 2. the agent's instructions, wrapped `<plugin name="<agent id>">` … `</plugin>`;
 3. the skills catalog: the sorted names and descriptions of the profile's skills.
 

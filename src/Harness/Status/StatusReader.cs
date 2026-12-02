@@ -5,6 +5,7 @@ using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Harness.Status;
 
@@ -15,6 +16,7 @@ internal sealed class StatusReader(
     IBackendTopology topology,
     ILlmContextWindow window,
     ProfileRegistry profiles,
+    ModelIdentity model,
     UsageLedger usage,
     SpeechService speech)
 {
@@ -36,6 +38,7 @@ internal sealed class StatusReader(
                 SlotWindow = readAt is null ? null : window.Current,
                 ReadAt = readAt,
                 LastRestartSeen = restarted,
+                Profile = Of(model.Report),
             },
             Scheduler = new StatusScheduler
             {
@@ -70,6 +73,20 @@ internal sealed class StatusReader(
             Speech = speech.Snapshot(),
         };
     }
+
+    private static StatusModelProfile Of(ModelIdentityReport report) => new()
+    {
+        Family = report.Family,
+        Variant = report.Variant,
+        BasePrompt = report.BasePrompt,
+        DeclaredFamily = report.DeclaredFamily,
+        DeclaredVariant = report.DeclaredVariant,
+        Detection = report.Detection,
+        DetectedFamily = report.DetectedFamily,
+        CheckedAt = report.CheckedAt,
+        NotInForce = report.NotInForce,
+        Problems = report.Problems,
+    };
 
     // Warm: a warm-up succeeded after the last restart, and on a backend with slots the family still
     // holds one.

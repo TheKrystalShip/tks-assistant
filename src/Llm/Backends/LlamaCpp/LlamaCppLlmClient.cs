@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
@@ -44,7 +45,7 @@ public class LlamaCppLlmClient : ILlmClient
     private readonly LlamaCppOptions _llamaCpp;
     private readonly ILogger<LlamaCppLlmClient> _logger;
     private readonly ILlmContextWindow _contextWindow;
-    private readonly IToolSchemaSanitizer? _sanitizer;
+    private readonly ModelProfileSource _model;
 
     /// <summary>A client that asks the server for its context window itself.</summary>
     public LlamaCppLlmClient(
@@ -62,8 +63,8 @@ public class LlamaCppLlmClient : ILlmClient
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppLlmClient> logger,
         ILlmContextWindow contextWindow,
-        IToolSchemaSanitizer? sanitizer = null)
-        : this(options, llamaCppOptions, logger, contextWindow, sanitizer, handler: null)
+        ModelProfileSource? model = null)
+        : this(options, llamaCppOptions, logger, contextWindow, model, handler: null)
     {
     }
 
@@ -72,14 +73,14 @@ public class LlamaCppLlmClient : ILlmClient
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppLlmClient> logger,
         ILlmContextWindow contextWindow,
-        IToolSchemaSanitizer? sanitizer,
+        ModelProfileSource? model,
         HttpMessageHandler? handler)
     {
         _options = options.Value;
         _llamaCpp = llamaCppOptions.Value;
         _logger = logger;
         _contextWindow = contextWindow;
-        _sanitizer = sanitizer;
+        _model = model ?? ModelProfileSource.Generic(LlmProvider.LlamaCpp);
 
         // No whole-call timeout: the connect timeout bounds opening a connection, the idle timeout
         // bounds a silent stream, and a buffered call carries its own cap. A stream that keeps producing
@@ -102,7 +103,7 @@ public class LlamaCppLlmClient : ILlmClient
     }
 
     /// <summary>
-    /// The token ids of <see cref="LlamaCppOptions.TokensBarredWithoutThinking"/> on this server, asked
+    /// The token ids of the dialect's <see cref="Dialect.BarredTokensWithoutThinking"/> on this server, asked
     /// for once through <c>POST /tokenize</c> and kept. Empty when reasoning is on for the request,
     /// when nothing is configured, and, without being kept, when the server could not be asked.
     /// </summary>
@@ -118,7 +119,7 @@ public class LlamaCppLlmClient : ILlmClient
         using var ask = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         ask.CancelAfter(TokenizeTimeout);
         var token = ask.Token;
-        foreach (var text in _llamaCpp.TokensBarredWithoutThinking.Where(t => !string.IsNullOrEmpty(t)))
+        foreach (var text in _model.Dialect.BarredTokensWithoutThinking.Where(t => !string.IsNullOrEmpty(t)))
         {
             try
             {
@@ -163,7 +164,7 @@ public class LlamaCppLlmClient : ILlmClient
         try
         {
             using var content = JsonBody.Of(
-                LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: false, options, _sanitizer,
+                LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: false, options, _model,
                     await BarredTokensAsync(options, cancellationToken)), LlmWireJsonContext.Default.LlamaCppChatRequest);
 
             // A buffered response is silent until it is complete, so the whole call is what gets capped.
@@ -216,7 +217,7 @@ public class LlamaCppLlmClient : ILlmClient
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var body = JsonBody.Of(
-            LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: true, options, _sanitizer,
+            LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: true, options, _model,
                 await BarredTokensAsync(options, cancellationToken)), LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         // The idle watch times the wait for the first byte (the server reads the whole prompt first)

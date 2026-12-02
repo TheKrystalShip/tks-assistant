@@ -121,9 +121,19 @@ owns that loop and nothing about what the tools do:
 - **A scheduler in front of the client.** The loop and the compactor reach the model through
   `IBackendScheduler`, never `ILlmClient` directly; see "Slots, families and warm-up" below.
 - **Per-call options.** `LlmRequestOptions` carries what one request chooses (think, temperature,
-  top-p, top-k, tool choice, a token cap, a llama.cpp slot). An unset field leaves the default
-  standing: the request's own value wins over the model's rule in `Llm:Sampling`, which wins over
-  `Llm:Temperature` and the server's own.
+  top-p, top-k, tool choice, a token cap, a llama.cpp slot). An unset field leaves the model
+  profile's value standing, and one the profile leaves unset is the server's own.
+- **The model profile.** `Llm:Family` and `Llm:Variant` declare the model the server runs, and
+  `ModelProfileSource` resolves them once, at startup, into the values everything that varies by model
+  reads: the base prompt, sampling, and how the backend renders the family (its dialect: the schema
+  projection, the template variable that switches reasoning, the tokens barred without reasoning, the
+  markers that identify its template). Each value is the first set of `Llm:Profile`, the variant, the
+  family and the generic profile; the model's name is never read. A family that is not registered, or a
+  variant it does not have, runs the generic profile and says so. `ModelIdentity` checks the served
+  model against the declaration (llama.cpp renders a probe through its template, at start and again
+  when it serves another model) and reports what the backend cannot carry. The families, the reasons
+  for this shape and its rules are on the Harness Model Layers page, the authority for it
+  (https://claude.ai/artifact/RgJz4sbKqbSdiAyY9dgQNd).
 - **Timeouts.** `Llm:ConnectTimeout` bounds opening a connection; `Llm:IdleTimeout` bounds a stream
   that receives no byte, from sending the request and again from every line, so a long stream that
   keeps producing never times out. A buffered call has no idle signal and is capped as a whole by
@@ -188,14 +198,17 @@ passes the profile hash), and `BackendScheduler` does the bookkeeping:
 ```json
 {
   "Llm": {
-    "Sampling": [ { "Match": "gemma", "Temperature": 1.0, "TopP": 0.95, "TopK": 64 } ],
+    "Family": "gemma4",
+    "Variant": "12b",
+    "Profile": { "TopK": 64 },
     "Scheduler": { "MaxQueuePerSlot": 8, "Concurrency": 1 }
   }
 }
 ```
 
-A tool schema goes out through `IToolSchemaSanitizer`, which a host registers to rewrite keywords its
-backend family rejects; the default sends schemas as registered.
+A tool schema goes out through the schema projection the profile's dialect names (`ISchemaProjection`,
+registered by name; `passthrough` sends schemas as the agent declared them). A host registers its own
+beside it. Calls are always validated against the declared schema.
 
 ### The context budget
 
@@ -438,8 +451,9 @@ in process, and maps each refusal's code to its status. The harness holds:
   an agent's server it exchanges the grant for the product's access token, so the call acts as the person, and
   everything for one person runs one at a time. A person's route acts only when the identity provider says they
   hold the agent's product's `assistant.use`.
-- **The prompt.** A base prompt per model family from the prompts directory beside the binary, the
-  agent's appendix and the skills catalog, the same bytes every turn.
+- **The prompt.** The model profile's base prompt from the prompts directory beside the binary (one
+  file per exact model, `base.<family>-<variant>.md`, and `base.generic.md`), the agent's appendix and
+  the skills catalog, the same bytes every turn.
 - **The turns.** One at a time per conversation, each with a numbered, bounded log that the front
   reattaches to and replays. A tool call is an MCP call that carries the conversation and whether anyone is
   watching; a permission ask is an elicitation the permission engine answers.

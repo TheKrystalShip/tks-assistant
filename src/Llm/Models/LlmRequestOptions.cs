@@ -13,13 +13,13 @@ public sealed record LlmRequestOptions
     /// </summary>
     public bool? Think { get; init; }
 
-    /// <summary>Sampling temperature. Unset reads the model's sampling rule, then <see cref="Backends.LlmBackendOptions.Temperature"/>.</summary>
+    /// <summary>Sampling temperature. Unset reads the model profile's (<see cref="Profiles.ModelProfile.Temperature"/>).</summary>
     public double? Temperature { get; init; }
 
-    /// <summary>Nucleus sampling cut-off. Unset reads the model's sampling rule, then the server's own.</summary>
+    /// <summary>Nucleus sampling cut-off. Unset reads the model profile's, then the server's own.</summary>
     public double? TopP { get; init; }
 
-    /// <summary>Number of most probable tokens sampling is limited to. Unset reads the model's sampling rule, then the server's own.</summary>
+    /// <summary>Number of most probable tokens sampling is limited to. Unset reads the model profile's, then the server's own.</summary>
     public int? TopK { get; init; }
 
     /// <summary>

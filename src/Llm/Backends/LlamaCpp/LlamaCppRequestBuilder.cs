@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
@@ -37,14 +38,15 @@ public static class LlamaCppRequestBuilder
         IReadOnlyList<LlmToolDefinition>? tools,
         bool stream,
         LlmRequestOptions? request = null,
-        IToolSchemaSanitizer? sanitizer = null,
+        ModelProfileSource? model = null,
         IReadOnlyList<int>? tokensBarredWithoutThinking = null)
     {
         bool hasTools = tools is { Count: > 0 };
 
-        // A value is the request's own if it set one, else the model's sampling rule, else the
-        // backend's default.
-        var rule = SamplingTable.For(options);
+        // A value is the request's own if it set one, else the model profile's.
+        model ??= ModelProfileSource.Generic();
+        var profile = model.Profile;
+        var thinkingKwarg = model.Dialect.ThinkingTemplateKwarg;
         var think = request?.Think ?? options.Think;
         var toolChoice = request?.ToolChoice ?? llamaCpp.ToolChoice;
 
@@ -52,10 +54,10 @@ public static class LlamaCppRequestBuilder
         {
             Model = options.Model,
             Stream = stream,
-            Temperature = request?.Temperature ?? rule?.Temperature ?? options.Temperature,
-            Messages = BuildMessages(messages),
-            TopP = request?.TopP ?? rule?.TopP,
-            TopK = request?.TopK ?? rule?.TopK,
+            Temperature = request?.Temperature ?? profile.Temperature,
+            Messages = BuildMessages(messages, model.Dialect.LaterSystemMessages),
+            TopP = request?.TopP ?? profile.TopP,
+            TopK = request?.TopK ?? profile.TopK,
             MaxTokens = request?.MaxTokens,
 
             // A request that names its slot gets the slot's cached prefix, so the prompt it shares with
@@ -71,7 +73,7 @@ public static class LlamaCppRequestBuilder
             // usage as unknown.
             StreamOptions = stream ? new LlamaCppStreamOptions() : null,
 
-            Tools = hasTools ? tools!.Select(t => ToolSchema.BuildFunction(t, sanitizer)).ToList() : null,
+            Tools = hasTools ? tools!.Select(t => ToolSchema.BuildFunction(t, model.Projection)).ToList() : null,
             ParallelToolCalls = hasTools ? llamaCpp.ParallelToolCalls : null,
 
             // Only meaningful alongside a tool set; a server told to require a call from none of them
@@ -88,9 +90,9 @@ public static class LlamaCppRequestBuilder
             // a reasoning channel and cost 384 completion tokens for a 103-character answer; sent as
             // false, the channel is empty and the same answer costs 29. Tool calls are unaffected either
             // way (identical arguments, 152 tokens against 21).
-            ChatTemplateKwargs = string.IsNullOrWhiteSpace(llamaCpp.ThinkingTemplateKwarg)
+            ChatTemplateKwargs = thinkingKwarg is null
                 ? null
-                : new Dictionary<string, bool> { [llamaCpp.ThinkingTemplateKwarg] = think },
+                : new Dictionary<string, bool> { [thinkingKwarg] = think },
 
             // With reasoning off, a prompt that ends on the person's message ends on an empty reasoning
             // channel the template wrote, and a model that opens another one starts a cycle of a few
@@ -104,7 +106,7 @@ public static class LlamaCppRequestBuilder
         };
     }
 
-    private static List<LlamaCppMessage> BuildMessages(IReadOnlyList<LlmMessage> messages)
+    private static List<LlamaCppMessage> BuildMessages(IReadOnlyList<LlmMessage> messages, LaterSystemMessages laterSystem)
     {
         var payloads = new List<LlamaCppMessage>(messages.Count);
 
@@ -142,6 +144,15 @@ public static class LlamaCppRequestBuilder
                     });
                     break;
                 }
+
+                // A template that accepts a system message only first reads a later one as a reminder in a user turn.
+                case LlmRole.System when payloads.Count > 0 && laterSystem == LaterSystemMessages.Reminder:
+                    payloads.Add(new LlamaCppMessage
+                    {
+                        Role = "user",
+                        Content = new LlamaCppContent($"<system-reminder>\n{message.Content}\n</system-reminder>", null),
+                    });
+                    break;
 
                 case LlmRole.Tool:
                     payloads.Add(new LlamaCppMessage

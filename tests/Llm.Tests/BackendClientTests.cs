@@ -12,6 +12,7 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Backends.Ollama;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 using Xunit;
 
@@ -106,19 +107,21 @@ public class BackendClientTests
     private static string OllamaFrame(string text) =>
         $$$"""{"message":{"role":"assistant","content":"{{{text}}}"},"done":false}""" + "\n";
 
-    private static readonly LlamaCppOptions NoBarredTokens = new() { TokensBarredWithoutThinking = [] };
+    // Gemma 4 on llama.cpp bars <|channel> without reasoning; the generic profile bars nothing.
+    private static readonly ModelProfileSource Gemma = ModelProfileSource.Declared("gemma4", "12b");
 
-    private static LlamaCppLlmClient LlamaClient(Server server, LlmBackendOptions? options = null, LlamaCppOptions? llamaCpp = null)
+    private static LlamaCppLlmClient LlamaClient(
+        Server server, LlmBackendOptions? options = null, LlamaCppOptions? llamaCpp = null, ModelProfileSource? model = null)
     {
         options ??= new LlmBackendOptions { Model = "m", IdleTimeout = Idle };
         return new LlamaCppLlmClient(
-            Options.Create(options), Options.Create(llamaCpp ?? NoBarredTokens), NullLogger<LlamaCppLlmClient>.Instance,
-            new ConfiguredContextWindow(Options.Create(options)), sanitizer: null, server);
+            Options.Create(options), Options.Create(llamaCpp ?? new LlamaCppOptions()), NullLogger<LlamaCppLlmClient>.Instance,
+            new ConfiguredContextWindow(Options.Create(options)), model, server);
     }
 
     private static OllamaLlmClient OllamaClient(Server server) =>
         new(Options.Create(new LlmBackendOptions { Model = "m", Endpoint = "http://ollama.test:11434", IdleTimeout = Idle }),
-            NullLogger<OllamaLlmClient>.Instance, sanitizer: null, server);
+            NullLogger<OllamaLlmClient>.Instance, model: null, server);
 
     private static async Task<List<LlmStreamChunk>> Drain(IAsyncEnumerable<LlmStreamChunk> stream, CancellationToken ct = default)
     {
@@ -192,7 +195,7 @@ public class BackendClientTests
     public async Task WithoutThinking_TheBarredTokenIsResolvedOnceAndBiasedAgainstOnEveryRequest()
     {
         var server = TokenizingServer("[100]");
-        var client = LlamaClient(server, llamaCpp: new LlamaCppOptions());
+        var client = LlamaClient(server, model: Gemma);
 
         await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
         await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
@@ -208,7 +211,7 @@ public class BackendClientTests
     {
         var server = TokenizingServer("[100]");
 
-        await LlamaClient(server, llamaCpp: new LlamaCppOptions()).ChatAsync(Hi, null, new LlmRequestOptions { Think = true });
+        await LlamaClient(server, model: Gemma).ChatAsync(Hi, null, new LlmRequestOptions { Think = true });
 
         server.Bodies.Should().NotContain(b => b.Contains("parse_special"));
         ChatBody(server).TryGetProperty("logit_bias", out _).Should().BeFalse();
@@ -219,7 +222,7 @@ public class BackendClientTests
     {
         var server = TokenizingServer("[60,124,9]");
 
-        await LlamaClient(server, llamaCpp: new LlamaCppOptions()).ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
+        await LlamaClient(server, model: Gemma).ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
 
         ChatBody(server).TryGetProperty("logit_bias", out _).Should().BeFalse();
     }
@@ -233,7 +236,7 @@ public class BackendClientTests
             {
                 Content = new StringContent("""{"choices":[{"message":{"role":"assistant","content":"x"}}]}"""),
             }));
-        var client = LlamaClient(server, llamaCpp: new LlamaCppOptions());
+        var client = LlamaClient(server, model: Gemma);
 
         (await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false })).IsSuccess.Should().BeTrue();
         (await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false })).IsSuccess.Should().BeTrue();
@@ -281,7 +284,7 @@ public class BackendClientTests
         var clock = Stopwatch.StartNew();
         var run = async () =>
         {
-            await foreach (var chunk in LlamaClient(server, llamaCpp: new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 0 }).ChatStreamAsync(Hi))
+            await foreach (var chunk in LlamaClient(server, llamaCpp: new LlamaCppOptions { HeldOutputSeconds = 0 }).ChatStreamAsync(Hi))
                 seen.Add(chunk);
         };
 
@@ -298,7 +301,7 @@ public class BackendClientTests
         var opening = """data: {"choices":[{"index":0,"delta":{"role":"assistant","content":null}}]}""" + "\n\n";
         var server = new Server((_, _) => Task.FromResult(Streaming(
             new PacedStream([(TimeSpan.Zero, opening)], silentAtEnd: true))));
-        var llamaCpp = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 1 };
+        var llamaCpp = new LlamaCppOptions { HeldOutputSeconds = 1 };
 
         var clock = Stopwatch.StartNew();
         var chunks = await Drain(LlamaClient(server, new LlmBackendOptions { Model = "m", IdleTimeout = TimeSpan.FromMinutes(5) }, llamaCpp).ChatStreamAsync(Hi));
@@ -314,7 +317,7 @@ public class BackendClientTests
         // Nothing at all for 1.5 s (the prompt being read), then the reply: within the idle timeout, so it stands.
         var server = new Server((_, _) => Task.FromResult(Streaming(new PacedStream(
             [(TimeSpan.FromMilliseconds(1500), LlamaFrame("late")), (TimeSpan.Zero, "data: [DONE]\n\n")], silentAtEnd: false))));
-        var llamaCpp = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 1 };
+        var llamaCpp = new LlamaCppOptions { HeldOutputSeconds = 1 };
 
         var chunks = await Drain(LlamaClient(server, new LlmBackendOptions { Model = "m", IdleTimeout = TimeSpan.FromMinutes(5) }, llamaCpp).ChatStreamAsync(Hi));
 
@@ -375,7 +378,7 @@ public class BackendClientTests
     public async Task A_stream_that_goes_silent_is_closed()
     {
         var body = new ClosingStream([(TimeSpan.Zero, LlamaFrame("a"))]);
-        var heldOff = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 0 };
+        var heldOff = new LlamaCppOptions { HeldOutputSeconds = 0 };
 
         var run = async () => await Drain(LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body))), llamaCpp: heldOff).ChatStreamAsync(Hi));
 
@@ -387,7 +390,7 @@ public class BackendClientTests
     public async Task A_stream_whose_output_is_held_back_is_closed_as_it_ends()
     {
         var body = new ClosingStream([(TimeSpan.Zero, LlamaFrame("a"))]);
-        var held = new LlamaCppOptions { TokensBarredWithoutThinking = [], HeldOutputSeconds = 1 };
+        var held = new LlamaCppOptions { HeldOutputSeconds = 1 };
 
         await Drain(LlamaClient(new Server((_, _) => Task.FromResult(Streaming(body))), llamaCpp: held).ChatStreamAsync(Hi));
 

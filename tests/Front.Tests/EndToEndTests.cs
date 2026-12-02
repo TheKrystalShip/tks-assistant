@@ -131,8 +131,8 @@ internal sealed class InProcessHarness : IAsyncDisposable
     {
         Root = Path.Combine(Path.GetTempPath(), "e2e-harness-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(Root, "prompts"));
-        File.WriteAllText(Path.Combine(Root, "prompts", "base.default.md"), "BASE-DEFAULT");
-        File.WriteAllText(Path.Combine(Root, "prompts", "base.gemma.md"), "BASE-GEMMA");
+        File.WriteAllText(Path.Combine(Root, "prompts", "base.generic.md"), "BASE-DEFAULT");
+        File.WriteAllText(Path.Combine(Root, "prompts", "base.gemma4-12b.md"), "BASE-GEMMA");
         File.WriteAllText(Path.Combine(Root, "front-keys"), $"front {FrontKey}\n");
 
         var configuration = new Dictionary<string, string?>

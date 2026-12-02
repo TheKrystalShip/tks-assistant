@@ -2,8 +2,9 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
 /// <summary>
 /// Knobs that exist only on llama.cpp's <c>llama-server</c>. Bound from the nested
-/// <c>Llm:LlamaCpp</c> section; the model, endpoint, context window and sampling live on
-/// <see cref="LlmBackendOptions"/> because they mean the same thing to every backend.
+/// <c>Llm:LlamaCpp</c> section. The model, endpoint and context window live on
+/// <see cref="LlmBackendOptions"/> because they mean the same thing to every backend; sampling and
+/// what depends on the model family live on its profile (<see cref="Profiles.ModelProfile"/>).
 /// <para>
 /// The server itself is configured by its launch flags, not from here — context size
 /// (<c>-c</c>), KV cache type, batch sizes and the draft model are argv on the unit that starts
@@ -38,35 +39,6 @@ public class LlamaCppOptions
     /// </para>
     /// </summary>
     public string? ToolChoice { get; set; }
-
-    /// <summary>
-    /// The chat-template variable that turns reasoning on, passed through
-    /// <c>chat_template_kwargs</c> when <see cref="LlmBackendOptions.Think"/> is set. Templates
-    /// spell it differently (<c>enable_thinking</c> is the common one), and a template that
-    /// declares no such variable ignores it — thinking is a property of the template the server
-    /// was launched with, not something a request can add.
-    /// </summary>
-    public string ThinkingTemplateKwarg { get; set; } = "enable_thinking";
-
-    /// <summary>
-    /// Special tokens the model may not sample on a request that has reasoning off and ends on the
-    /// person's message. A Gemma 4 template then ends the prompt on an empty reasoning channel
-    /// (<c>&lt;|channel&gt;thought\n&lt;channel|&gt;</c>), and the model sometimes answers by opening
-    /// another, then another, until the generation cap: a cycle of four tokens, one of them a line
-    /// break. Measured against a recorded request,
-    /// 9 of 40 closing messages ran to the cap; with the opening token barred, 0 of 40.
-    /// <para>
-    /// A request that ends on a tool result is not barred: its prompt carries no empty channel, and the
-    /// model opens one there before it answers, so barring the token leaves the reply as the word
-    /// <c>thought</c>.
-    /// </para>
-    /// <para>
-    /// Each string must tokenize to exactly one token on the server, which resolves them once through
-    /// <c>POST /tokenize</c>; one that does not is skipped, so a model without the token is untouched.
-    /// An empty array bars nothing.
-    /// </para>
-    /// </summary>
-    public string[] TokensBarredWithoutThinking { get; set; } = ["<|channel>"];
 
     /// <summary>
     /// The most seconds a generation may stay silent once its stream has begun before it is ended as

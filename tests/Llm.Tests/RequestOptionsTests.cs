@@ -6,23 +6,21 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Backends.Ollama;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 using Xunit;
 
 namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
-/// A request's own options win over the model's sampling rule, which wins over the backend's defaults,
-/// on both backends; only what is set reaches the wire.
+/// A request's own options win over the model profile's sampling on both backends; only what is set
+/// reaches the wire.
 /// </summary>
 public class RequestOptionsTests
 {
-    private static LlmBackendOptions Backend(params ModelSamplingRule[] rules) => new()
-    {
-        Model = "gemma4:12b",
-        Temperature = 0.3,
-        Sampling = [.. rules],
-    };
+    private static LlmBackendOptions Backend() => new() { Model = "gemma4:12b" };
+
+    private static readonly ModelProfileSource Qwen = ModelProfileSource.Declared("qwen3.5", "9b");
 
     private static readonly IReadOnlyList<LlmMessage> Hi = [LlmMessage.User("hi")];
 
@@ -31,83 +29,61 @@ public class RequestOptionsTests
 
     private static JsonElement LlamaCpp(
         LlmBackendOptions backend, LlmRequestOptions? request = null, LlamaCppOptions? llamaCpp = null,
-        IReadOnlyList<LlmToolDefinition>? tools = null) =>
+        IReadOnlyList<LlmToolDefinition>? tools = null, ModelProfileSource? model = null) =>
         JsonSerializer.SerializeToElement(
-            LlamaCppRequestBuilder.Build(backend, llamaCpp ?? new LlamaCppOptions(), Hi, tools, stream: false, request));
+            LlamaCppRequestBuilder.Build(backend, llamaCpp ?? new LlamaCppOptions(), Hi, tools, stream: false, request, model));
 
-    private static JsonElement OllamaBody(LlmBackendOptions backend, LlmRequestOptions? request = null) =>
-        JsonSerializer.SerializeToElement(OllamaRequestBuilder.Build(backend, Hi, null, stream: false, request));
+    private static JsonElement OllamaBody(LlmBackendOptions backend, LlmRequestOptions? request = null, ModelProfileSource? model = null) =>
+        JsonSerializer.SerializeToElement(OllamaRequestBuilder.Build(backend, Hi, null, stream: false, request, model));
 
-    // ---- sampling table ---------------------------------------------------------------------
-
-    [Fact]
-    public void TheFirstRuleWhoseMatchTheModelIdContains_Applies_WithoutRegardToCase()
-    {
-        var backend = Backend(
-            new ModelSamplingRule { Match = "llama", Temperature = 0.9 },
-            new ModelSamplingRule { Match = "GEMMA", Temperature = 1.0, TopP = 0.95, TopK = 64 },
-            new ModelSamplingRule { Match = "4:12b", Temperature = 0.1 });
-
-        SamplingTable.For(backend)!.Temperature.Should().Be(1.0);
-    }
+    // ---- profile sampling -------------------------------------------------------------------
 
     [Fact]
-    public void AModelNoRuleMatches_SamplesWithTheBackendDefaults()
+    public void TheGenericProfile_SamplesAtItsTemperature_AndLeavesTopPAndTopKToTheServer()
     {
-        var backend = Backend(new ModelSamplingRule { Match = "qwen", Temperature = 0.7, TopK = 20 });
+        var body = LlamaCpp(Backend());
 
-        SamplingTable.For(backend).Should().BeNull();
-        var body = LlamaCpp(backend);
         body.GetProperty("temperature").GetDouble().Should().Be(0.3);
         body.TryGetProperty("top_k", out _).Should().BeFalse();
         body.TryGetProperty("top_p", out _).Should().BeFalse();
     }
 
     [Fact]
-    public void ABlankMatch_NeverMatches()
+    public void AFamilysSampling_ReplacesTheGenericValues_OnBothBackends()
     {
-        SamplingTable.For(Backend(new ModelSamplingRule { Match = "  ", Temperature = 0.9 })).Should().BeNull();
+        var llama = LlamaCpp(Backend(), model: Qwen);
+        llama.GetProperty("temperature").GetDouble().Should().Be(0.7);
+        llama.GetProperty("top_p").GetDouble().Should().Be(0.8);
+        llama.GetProperty("top_k").GetInt32().Should().Be(20);
+
+        var options = OllamaBody(Backend(), model: ModelProfileSource.Declared("qwen3.5", "9b", LlmProvider.Ollama)).GetProperty("options");
+        options.GetProperty("temperature").GetDouble().Should().Be(0.7);
+        options.GetProperty("top_p").GetDouble().Should().Be(0.8);
+        options.GetProperty("top_k").GetInt32().Should().Be(20);
     }
 
     [Fact]
-    public void AMatchingRule_ReplacesTheDefaults_OnBothBackends()
+    public void AHostOverride_ReplacesOneValue_AndLeavesTheOthersToTheFamily()
     {
-        var backend = Backend(new ModelSamplingRule { Match = "gemma", Temperature = 1.0, TopP = 0.95, TopK = 64 });
+        var model = ModelProfileSource.Of(ModelProfileResolver.Resolve("qwen3.5", "9b", new ModelProfileSettings { TopK = 40 }));
 
-        var llama = LlamaCpp(backend);
-        llama.GetProperty("temperature").GetDouble().Should().Be(1.0);
-        llama.GetProperty("top_p").GetDouble().Should().Be(0.95);
-        llama.GetProperty("top_k").GetInt32().Should().Be(64);
-
-        var options = OllamaBody(backend).GetProperty("options");
-        options.GetProperty("temperature").GetDouble().Should().Be(1.0);
-        options.GetProperty("top_p").GetDouble().Should().Be(0.95);
-        options.GetProperty("top_k").GetInt32().Should().Be(64);
-    }
-
-    [Fact]
-    public void ARuleThatSetsOnlyOneValue_LeavesTheOthersToTheDefaults()
-    {
-        var backend = Backend(new ModelSamplingRule { Match = "gemma", TopK = 64 });
-
-        var body = LlamaCpp(backend);
-        body.GetProperty("temperature").GetDouble().Should().Be(0.3);
-        body.GetProperty("top_k").GetInt32().Should().Be(64);
-        body.TryGetProperty("top_p", out _).Should().BeFalse();
+        var body = LlamaCpp(Backend(), model: model);
+        body.GetProperty("temperature").GetDouble().Should().Be(0.7);
+        body.GetProperty("top_k").GetInt32().Should().Be(40);
     }
 
     // ---- per-call options -------------------------------------------------------------------
 
     [Fact]
-    public void ARequestsOwnOptions_WinOverTheRuleAndTheDefaults_OnLlamaCpp()
+    public void ARequestsOwnOptions_WinOverTheProfile_OnLlamaCpp()
     {
-        var backend = Backend(new ModelSamplingRule { Match = "gemma", Temperature = 1.0, TopP = 0.95, TopK = 64 });
+        var backend = Backend();
         var request = new LlmRequestOptions
         {
             Temperature = 0.0, TopP = 0.5, TopK = 10, MaxTokens = 1, ToolChoice = "required", Slot = 3, Think = true,
         };
 
-        var body = LlamaCpp(backend, request, new LlamaCppOptions { ToolChoice = "auto" }, Tools);
+        var body = LlamaCpp(backend, request, new LlamaCppOptions { ToolChoice = "auto" }, Tools, Qwen);
 
         body.GetProperty("temperature").GetDouble().Should().Be(0.0);
         body.GetProperty("top_p").GetDouble().Should().Be(0.5);
@@ -153,15 +129,15 @@ public class RequestOptionsTests
     }
 
     [Fact]
-    public void ARequestsOwnOptions_WinOverTheRuleAndTheDefaults_OnOllama_WhichHasNoSlotsOrToolChoice()
+    public void ARequestsOwnOptions_WinOverTheProfile_OnOllama_WhichHasNoSlotsOrToolChoice()
     {
-        var backend = Backend(new ModelSamplingRule { Match = "gemma", Temperature = 1.0, TopP = 0.95 });
+        var backend = Backend();
         var request = new LlmRequestOptions
         {
             Temperature = 0.0, TopP = 0.5, TopK = 10, MaxTokens = 1, ToolChoice = "required", Slot = 3,
         };
 
-        var body = OllamaBody(backend, request);
+        var body = OllamaBody(backend, request, ModelProfileSource.Declared("qwen3.5", "9b", LlmProvider.Ollama));
         var options = body.GetProperty("options");
 
         options.GetProperty("temperature").GetDouble().Should().Be(0.0);
@@ -171,23 +147,33 @@ public class RequestOptionsTests
         body.ToString().Should().NotContain("id_slot").And.NotContain("tool_choice").And.NotContain("cache_prompt");
     }
 
-    // ---- schema sanitizer -------------------------------------------------------------------
+    // ---- schema projection ------------------------------------------------------------------
 
-    private sealed class EmptyProperties : IToolSchemaSanitizer
+    private sealed class EmptyProperties : ISchemaProjection
     {
-        public JsonElement Sanitize(JsonElement schema) => ToolSchema.ParseSchema("""{"type":"object","properties":{}}""");
+        public string Name => "empty";
+
+        public JsonElement Project(JsonElement schema) => ToolSchema.ParseSchema("""{"type":"object","properties":{}}""");
     }
 
+    private static ModelProfileSource Projecting(LlmProvider provider) => ModelProfileSource.Of(
+        ModelProfileResolver.Resolve(null, null, new ModelProfileSettings
+        {
+            LlamaCpp = new DialectSettings { SchemaProjection = "empty" },
+            Ollama = new DialectSettings { SchemaProjection = "empty" },
+        }),
+        provider, new EmptyProperties());
+
     [Fact]
-    public void TheSanitizer_IsAppliedToEveryToolSchema_AtRequestTime_AndLeavesTheDefinitionAlone()
+    public void TheProfilesProjection_IsAppliedToEveryToolSchema_AtRequestTime_AndLeavesTheDefinitionAlone()
     {
         var tool = Tools[0];
         var original = tool.ParametersSchema.GetRawText();
 
         var llama = JsonSerializer.SerializeToElement(
-            LlamaCppRequestBuilder.Build(Backend(), new LlamaCppOptions(), Hi, Tools, false, null, new EmptyProperties()));
+            LlamaCppRequestBuilder.Build(Backend(), new LlamaCppOptions(), Hi, Tools, false, null, Projecting(LlmProvider.LlamaCpp)));
         var ollama = JsonSerializer.SerializeToElement(
-            OllamaRequestBuilder.Build(Backend(), Hi, Tools, false, null, new EmptyProperties()));
+            OllamaRequestBuilder.Build(Backend(), Hi, Tools, false, null, Projecting(LlmProvider.Ollama)));
 
         foreach (var body in new[] { llama, ollama })
             body.GetProperty("tools")[0].GetProperty("function").GetProperty("parameters")
@@ -196,13 +182,25 @@ public class RequestOptionsTests
     }
 
     [Fact]
-    public void WithoutASanitizer_SchemasGoOutAsRegistered()
+    public void AProjectionTheProfileNamesButNobodyRegistered_IsAProblem_AndSchemasGoOutAsDeclared()
+    {
+        var model = ModelProfileSource.Of(ModelProfileResolver.Resolve(null, null, new ModelProfileSettings
+        {
+            LlamaCpp = new DialectSettings { SchemaProjection = "missing" },
+        }));
+
+        model.Projection.Should().BeSameAs(PassthroughSchemaProjection.Instance);
+        model.Problems.Should().ContainSingle().Which.Should().Contain("missing");
+    }
+
+    [Fact]
+    public void ThePassthroughProjection_SendsSchemasAsRegistered()
     {
         var tool = Tools[0];
-        var viaPassThrough = ToolSchema.BuildFunction(tool, PassThroughToolSchemaSanitizer.Instance);
+        var viaPassthrough = ToolSchema.BuildFunction(tool, PassthroughSchemaProjection.Instance);
         var viaNothing = ToolSchema.BuildFunction(tool);
 
-        viaPassThrough.Function.Parameters.GetRawText().Should()
+        viaPassthrough.Function.Parameters.GetRawText().Should()
             .Be(viaNothing.Function.Parameters.GetRawText()).And.Be(tool.ParametersSchema.GetRawText());
     }
 }

@@ -84,19 +84,17 @@ public class LlmBackendOptions
     public int TimeoutSeconds { get; set; } = 300;
 
     /// <summary>
-    /// Sampling temperature. Kept low so tool routing stays reliable/deterministic
-    /// while replies remain natural. A model with a rule in <see cref="Sampling"/> uses that rule's
-    /// temperature instead, and a request's own (<see cref="Models.LlmRequestOptions.Temperature"/>)
-    /// wins over both.
+    /// The model family the server runs, as registered (<c>gemma4</c>, <c>qwen3.5</c>). It selects the model profile:
+    /// the base prompt, sampling and how the backend renders the family. Unset runs the generic profile. The family is
+    /// declared here and never read from <see cref="Model"/>.
     /// </summary>
-    public double Temperature { get; set; } = 0.3;
+    public string? Family { get; set; }
 
-    /// <summary>
-    /// Sampling defaults per model family: the first rule whose <c>Match</c> the <see cref="Model"/> id
-    /// contains applies, and a model matching none samples with <see cref="Temperature"/> and the
-    /// server's own top-p and top-k.
-    /// </summary>
-    public List<ModelSamplingRule> Sampling { get; set; } = [];
+    /// <summary>The variant of <see cref="Family"/> the server runs, as registered (<c>12b</c>, <c>e2b</c>).</summary>
+    public string? Variant { get; set; }
+
+    /// <summary>The host's own values for the model profile, each one replacing the family's.</summary>
+    public Profiles.ModelProfileSettings Profile { get; set; } = new();
 
     /// <summary>
     /// Optional RNG seed for sampling. When set, a backend produces reproducible output for an

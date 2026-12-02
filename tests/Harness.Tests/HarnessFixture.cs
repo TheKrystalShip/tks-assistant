@@ -149,8 +149,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
         PromptsDirectory = Path.Combine(Root, "prompts");
         KeysPath = Path.Combine(Root, "front-keys");
         Directory.CreateDirectory(PromptsDirectory);
-        File.WriteAllText(Path.Combine(PromptsDirectory, "base.default.md"), "BASE-DEFAULT");
-        File.WriteAllText(Path.Combine(PromptsDirectory, "base.gemma.md"), "BASE-GEMMA");
+        File.WriteAllText(Path.Combine(PromptsDirectory, "base.generic.md"), "BASE-DEFAULT");
+        File.WriteAllText(Path.Combine(PromptsDirectory, "base.gemma4-12b.md"), "BASE-GEMMA");
         File.WriteAllText(KeysPath, $"# the front's keys, one per agent the tests drive\n\nkgsm {KgsmKey}\nmovies {MoviesKey}\n");
 
         var configuration = new Dictionary<string, string?>

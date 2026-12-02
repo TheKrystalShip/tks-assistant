@@ -3,6 +3,34 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.0.0, Harness.Native 6.0.0, Llm 16.0.0, Agent.Contracts 5.1.0: model profiles
+
+- **The model profile** (`Llm/Profiles`). `Llm:Family` and `Llm:Variant` declare the model the server runs, and
+  `ModelProfileSource` resolves them once, at startup, into a `ModelProfile`: the base prompt, sampling (temperature,
+  top-p, top-k) and a `Dialect` per backend (the schema projection, the template variable that switches reasoning, the
+  tokens barred without reasoning, the probe markers that identify the family's template). Each value is the first set
+  of `Llm:Profile` (the host's overrides), the variant, the family and the generic profile. The model's name is never
+  read. An unregistered family or variant runs the generic profile and is a problem in the log and the status.
+- **Registered families** (`ModelFamilies`): `gemma4` with `12b` and `e2b`, and `qwen3.5` with `9b`. Gemma 4 bars
+  `<|channel>` on llama.cpp without reasoning and resolves to the bodies the harness sent before (recorded in
+  `tests/Llm.Tests/wire/profile-*.json`). Qwen 3.5 samples at the publisher's instruct values (0.7, top-p 0.8, top-k 20),
+  and its template accepts a system message only first, so its dialect sends a later one as a user message inside
+  `<system-reminder>` (`Dialect.LaterSystemMessages`).
+- **Base prompts are named for the exact model**: `base.gemma4-12b.md`, `base.gemma4-e2b.md`, `base.qwen3.5-9b.md` and
+  `base.generic.md`, each named by its variant's registration.
+- **Schema projections** (`ISchemaProjection`, registered by name; `passthrough` built in) take the place of
+  `IToolSchemaSanitizer`. The profile's dialect names the one a backend writes schemas through.
+- **`ModelIdentity`** checks the served model against the declaration. llama.cpp's `LlamaCppModelDetector` reads the
+  model's file from `/props` and renders a probe through `/apply-template`, matched against each family's markers, at
+  start and whenever the server serves another model (`BackendWatchWorker`). It reports `confirmed`, `mismatch`,
+  `detected`, `unrecognised` or `unknown`, and each guard the backend cannot carry (`BackendMechanisms`). Detection
+  never changes the profile in force.
+- **`GET /status`**: `backend.profile` (`StatusModelProfile`) carries the profile, the declaration, the detection and
+  what is not in force (Agent.Contracts 5.1.0, `docs/harness-openapi.json`).
+- **Removed settings** (breaking): `Llm:Sampling`, `Llm:Temperature`, `Llm:LlamaCpp:ThinkingTemplateKwarg`,
+  `Llm:LlamaCpp:TokensBarredWithoutThinking`, `Harness:BasePrompts` and `Harness:DefaultBasePrompt`. A host declares
+  `Llm:Family` and `Llm:Variant` instead; without them the generic profile runs. Harness.Native takes them in its
+  settings as any host does.
 ## TheKrystalShip.Harness 7.6.1, Harness.Native 5.0.1, Llm 15.1.1: a failed token count is never answered again
 
 - **`TokenCountCache`** (`Llm/Context`): both token counters cache a count as the task that makes it, and a failed task

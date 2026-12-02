@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
@@ -52,7 +53,7 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
     private readonly LlmBackendOptions _options;
     private readonly LlamaCppOptions _llamaCpp;
     private readonly LlamaCppContextWindow _window;
-    private readonly IToolSchemaSanitizer? _sanitizer;
+    private readonly ModelProfileSource _model;
     private readonly ILogger<LlamaCppTokenCounter> _logger;
     private readonly SemaphoreSlim _calls = new(Parallelism, Parallelism);
     private readonly ConcurrentDictionary<string, Task<int>> _counted = new(StringComparer.Ordinal);
@@ -64,8 +65,8 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppTokenCounter> logger,
-        IToolSchemaSanitizer? sanitizer = null)
-        : this(window, options, llamaCppOptions, logger, sanitizer, handler: null)
+        ModelProfileSource? model = null)
+        : this(window, options, llamaCppOptions, logger, model, handler: null)
     {
     }
 
@@ -74,13 +75,13 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppTokenCounter> logger,
-        IToolSchemaSanitizer? sanitizer,
+        ModelProfileSource? model,
         HttpMessageHandler? handler)
     {
         _window = window;
         _options = options.Value;
         _llamaCpp = llamaCppOptions.Value;
-        _sanitizer = sanitizer;
+        _model = model ?? ModelProfileSource.Generic(LlmProvider.LlamaCpp);
         _logger = logger;
         _httpClient = new HttpClient(handler ?? new SocketsHttpHandler
         {
@@ -131,7 +132,7 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
             ? request.Messages.Select(m => m.Images is { Count: > 0 } ? m with { Images = null } : m).ToList()
             : request.Messages;
         var built = LlamaCppRequestBuilder.Build(
-            _options, _llamaCpp, messages, request.Tools, stream: false, request.Options, _sanitizer);
+            _options, _llamaCpp, messages, request.Tools, stream: false, request.Options, _model);
         var toolList = built.Tools ?? [];
         var epoch = _window.Epoch;
 

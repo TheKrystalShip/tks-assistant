@@ -612,6 +612,50 @@ public sealed record StatusBackend
 
     /// <summary>When the backend was last seen to restart; absent until it has been.</summary>
     public DateTimeOffset? LastRestartSeen { get; set; }
+
+    /// <summary>The model profile the harness runs, and how it stands against the served model.</summary>
+    public StatusModelProfile Profile { get; set; } = new();
+}
+
+/// <summary>
+/// The model profile the harness runs: the family declared for it, what the backend detected of the served model, and
+/// what the profile asks for that the backend does not carry.
+/// </summary>
+public sealed record StatusModelProfile
+{
+    /// <summary>The profile's model family, or <c>generic</c>.</summary>
+    public string Family { get; set; } = "";
+
+    /// <summary>The profile's variant; absent for the generic profile.</summary>
+    public string? Variant { get; set; }
+
+    /// <summary>The base prompt file the profile names.</summary>
+    public string BasePrompt { get; set; } = "";
+
+    /// <summary>The family the configuration declares; absent when it declares none.</summary>
+    public string? DeclaredFamily { get; set; }
+
+    /// <summary>The variant the configuration declares; absent when it declares none.</summary>
+    public string? DeclaredVariant { get; set; }
+
+    /// <summary>
+    /// How the declaration stands against the served model: <c>unchecked</c>, <c>unknown</c> (the backend cannot
+    /// probe, or did not answer), <c>confirmed</c>, <c>mismatch</c>, <c>detected</c> (nothing declared, a registered
+    /// family served) or <c>unrecognised</c> (nothing declared, no registered family served).
+    /// </summary>
+    public string Detection { get; set; } = "";
+
+    /// <summary>The family the served template belongs to; absent when none or unknown.</summary>
+    public string? DetectedFamily { get; set; }
+
+    /// <summary>When the served model was last inspected; absent before the first check.</summary>
+    public DateTimeOffset? CheckedAt { get; set; }
+
+    /// <summary>Each guard or setting the profile asks for that the backend does not carry.</summary>
+    public IReadOnlyList<string> NotInForce { get; set; } = [];
+
+    /// <summary>Each way the declaration could not be followed.</summary>
+    public IReadOnlyList<string> Problems { get; set; } = [];
 }
 
 /// <summary>One slot, or the single lane of a backend without slots.</summary>

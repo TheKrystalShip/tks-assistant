@@ -1,15 +1,5 @@
 namespace TheKrystalShip.Harness;
 
-/// <summary>Which base prompt file a model gets: the first rule whose <see cref="Match"/> the model id contains.</summary>
-public sealed class BasePromptRule
-{
-    /// <summary>A substring of the backend's model id, compared without regard to case.</summary>
-    public string Match { get; set; } = "";
-
-    /// <summary>A file in the prompts directory.</summary>
-    public string File { get; set; } = "";
-}
-
 /// <summary>The harness's own configuration. Bound from <c>Harness</c>.</summary>
 public sealed class HarnessOptions
 {
@@ -27,15 +17,6 @@ public sealed class HarnessOptions
 
     /// <summary>The directory the base prompt files are read from. Blank means <c>prompts</c> beside the binary.</summary>
     public string? PromptsDirectory { get; set; }
-
-    /// <summary>
-    /// The base prompt per model family, in the order they are tried. Empty uses the built-in table (a
-    /// model id containing <c>gemma</c> reads <c>base.gemma.md</c>).
-    /// </summary>
-    public List<BasePromptRule> BasePrompts { get; set; } = [];
-
-    /// <summary>The base prompt file of a model that matches no rule.</summary>
-    public string DefaultBasePrompt { get; set; } = "base.default.md";
 
     /// <summary>The most frames a turn's log holds; the oldest are dropped past it.</summary>
     public int MaxLogFrames { get; set; } = 2000;

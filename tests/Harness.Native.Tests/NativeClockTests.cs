@@ -39,8 +39,8 @@ public sealed class NativeClockTests : IDisposable
     {
         var prompts = Path.Combine(_root, "prompts");
         Directory.CreateDirectory(prompts);
-        File.WriteAllText(Path.Combine(prompts, "base.default.md"), "BASE");
-        File.WriteAllText(Path.Combine(prompts, "base.gemma.md"), "BASE");
+        File.WriteAllText(Path.Combine(prompts, "base.generic.md"), "BASE");
+        File.WriteAllText(Path.Combine(prompts, "base.gemma4-12b.md"), "BASE");
         _services = NativeCalls.Build(
             new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine, _clock);

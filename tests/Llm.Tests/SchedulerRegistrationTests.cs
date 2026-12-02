@@ -9,13 +9,14 @@ using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Extensions;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Profiles;
 
 using Xunit;
 
 namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
-/// <c>AddLocalLlm</c> registers the scheduler and binds its options, the sampling table and the
+/// <c>AddLocalLlm</c> registers the scheduler and the model profile, and binds their options and the
 /// timeouts through the configuration binding generator.
 /// </summary>
 public class SchedulerRegistrationTests
@@ -28,10 +29,10 @@ public class SchedulerRegistrationTests
             ["Llm:Endpoint"] = "http://127.0.0.1:1",
             ["Llm:ConnectTimeout"] = "00:00:03",
             ["Llm:IdleTimeout"] = "00:00:07",
-            ["Llm:Sampling:0:Match"] = "gemma",
-            ["Llm:Sampling:0:Temperature"] = "1.0",
-            ["Llm:Sampling:0:TopK"] = "64",
-            ["Llm:Sampling:1:Match"] = "qwen",
+            ["Llm:Family"] = "gemma4",
+            ["Llm:Variant"] = "12b",
+            ["Llm:Profile:TopK"] = "64",
+            ["Llm:Profile:LlamaCpp:BarredTokensWithoutThinking:0"] = "<|x>",
             ["Llm:Scheduler:MaxQueuePerSlot"] = "3",
             ["Llm:Scheduler:Concurrency"] = "2",
             ["Conversation:DatabasePath"] = Path.Combine(Path.GetTempPath(), "never-opened.db"),
@@ -56,11 +57,23 @@ public class SchedulerRegistrationTests
         var backend = services.GetRequiredService<IOptions<LlmBackendOptions>>().Value;
         backend.ConnectTimeout.Should().Be(TimeSpan.FromSeconds(3));
         backend.IdleTimeout.Should().Be(TimeSpan.FromSeconds(7));
-        backend.Sampling.Should().HaveCount(2);
-        backend.Sampling[0].Match.Should().Be("gemma");
-        backend.Sampling[0].Temperature.Should().Be(1.0);
-        backend.Sampling[0].TopK.Should().Be(64);
-        backend.Sampling[0].TopP.Should().BeNull();
+    }
+
+    [Fact]
+    public void TheDeclaredFamily_ResolvesOnce_WithTheHostsOverrides()
+    {
+        using var services = Build("LlamaCpp");
+
+        var model = services.GetRequiredService<ModelProfileSource>();
+        model.Profile.Family.Should().Be("gemma4");
+        model.Profile.Variant.Should().Be("12b");
+        model.Profile.BasePrompt.Should().Be("base.gemma4-12b.md");
+        model.Profile.TopK.Should().Be(64);
+        model.Profile.Temperature.Should().Be(0.3);
+        model.Dialect.BarredTokensWithoutThinking.Should().Equal("<|x>");
+        model.Problems.Should().BeEmpty();
+        services.GetRequiredService<BackendMechanisms>().Should().Be(new BackendMechanisms(LogitBias: true, TemplateProbe: true));
+        services.GetRequiredService<IModelDetector>().Should().BeOfType<LlamaCppModelDetector>();
     }
 
     [Fact]
@@ -83,19 +96,41 @@ public class SchedulerRegistrationTests
     }
 
     [Fact]
-    public void ASchemaSanitizerAHostRegisters_ReplacesThePassThrough()
+    public void ASchemaProjectionAHostRegisters_IsSelectedByTheNameTheProfileGives()
     {
-        var configuration = new ConfigurationBuilder().Build();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Llm:Profile:LlamaCpp:SchemaProjection"] = "keep",
+        }).Build();
         var services = new ServiceCollection().AddLogging();
-        services.AddSingleton<IToolSchemaSanitizer, KeepAsIs>();
+        services.AddSingleton<ISchemaProjection, KeepAsIs>();
         services.AddLocalLlm(configuration);
         using var provider = services.BuildServiceProvider();
 
-        provider.GetRequiredService<IToolSchemaSanitizer>().Should().BeOfType<KeepAsIs>();
+        provider.GetRequiredService<ModelProfileSource>().Projection.Should().BeOfType<KeepAsIs>();
     }
 
-    private sealed class KeepAsIs : IToolSchemaSanitizer
+    [Fact]
+    public void ForOllama_NothingCanBeBarredOrProbed_AndAFamilysTokensAreReportedNotInForce()
     {
-        public System.Text.Json.JsonElement Sanitize(System.Text.Json.JsonElement schema) => schema;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Llm:Provider"] = "Ollama",
+            ["Llm:Family"] = "gemma4",
+            ["Llm:Variant"] = "12b",
+            ["Llm:Profile:Ollama:BarredTokensWithoutThinking:0"] = "<|channel>",
+        }).Build();
+        using var provider = new ServiceCollection().AddLogging().AddLocalLlm(configuration).BuildServiceProvider();
+
+        var report = provider.GetRequiredService<ModelIdentity>().Report;
+        report.Detection.Should().Be(ModelDetections.Unknown);
+        report.NotInForce.Should().ContainSingle(l => l.Contains("<|channel>") && l.Contains("logit bias"));
+    }
+
+    private sealed class KeepAsIs : ISchemaProjection
+    {
+        public string Name => "keep";
+
+        public System.Text.Json.JsonElement Project(System.Text.Json.JsonElement schema) => schema;
     }
 }

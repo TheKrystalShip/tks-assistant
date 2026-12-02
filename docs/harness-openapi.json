@@ -8079,9 +8079,70 @@
             "description": "When the backend was last seen to restart; absent until it has been.",
             "format": "date-time",
             "nullable": true
+          },
+          "profile": {
+            "$ref": "#/components/schemas/StatusModelProfile"
           }
         },
         "description": "The model backend as the harness last saw it."
+      },
+      "StatusModelProfile": {
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string",
+            "description": "The profile\u0027s model family, or \u0060generic\u0060."
+          },
+          "variant": {
+            "type": "string",
+            "description": "The profile\u0027s variant; absent for the generic profile.",
+            "nullable": true
+          },
+          "basePrompt": {
+            "type": "string",
+            "description": "The base prompt file the profile names."
+          },
+          "declaredFamily": {
+            "type": "string",
+            "description": "The family the configuration declares; absent when it declares none.",
+            "nullable": true
+          },
+          "declaredVariant": {
+            "type": "string",
+            "description": "The variant the configuration declares; absent when it declares none.",
+            "nullable": true
+          },
+          "detection": {
+            "type": "string",
+            "description": "How the declaration stands against the served model: \u0060unchecked\u0060, \u0060unknown\u0060 (the backend cannot probe, or did not answer), \u0060confirmed\u0060, \u0060mismatch\u0060, \u0060detected\u0060 (nothing declared, a registered family served) or \u0060unrecognised\u0060 (nothing declared, no registered family served)."
+          },
+          "detectedFamily": {
+            "type": "string",
+            "description": "The family the served template belongs to; absent when none or unknown.",
+            "nullable": true
+          },
+          "checkedAt": {
+            "type": "string",
+            "description": "When the served model was last inspected; absent before the first check.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "notInForce": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each guard or setting the profile asks for that the backend does not carry."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each way the declaration could not be followed."
+          }
+        },
+        "description": "The model profile the harness runs: the family declared for it, what the backend detected of the served model, and what the profile asks for that the backend does not carry."
       },
       "StatusPluginUsage": {
         "type": "object",

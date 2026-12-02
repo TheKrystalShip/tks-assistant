@@ -5,6 +5,7 @@ using FluentAssertions;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 using Xunit;
 
@@ -22,7 +23,6 @@ public class LlamaCppRequestBuilderTests
     {
         Model = "gemma4:12b",
         ContextWindow = 32768,
-        Temperature = 0.3
     };
 
     private static readonly LlamaCppOptions LlamaCpp = new();
@@ -32,9 +32,12 @@ public class LlamaCppRequestBuilderTests
         IReadOnlyList<LlmToolDefinition>? tools = null,
         bool stream = false,
         bool think = false,
-        LlamaCppOptions? llamaCpp = null) =>
+        ModelProfileSource? model = null) =>
         JsonSerializer.SerializeToElement(
-            LlamaCppRequestBuilder.Build(Backend, llamaCpp ?? LlamaCpp, messages, tools, stream, new LlmRequestOptions { Think = think }));
+            LlamaCppRequestBuilder.Build(Backend, LlamaCpp, messages, tools, stream, new LlmRequestOptions { Think = think }, model));
+
+    private static ModelProfileSource ThinkingVariable(string name) => ModelProfileSource.Of(ModelProfileResolver.Resolve(
+        null, null, new ModelProfileSettings { LlamaCpp = new DialectSettings { ThinkingTemplateKwarg = name } }));
 
     [Fact]
     public void ContextWindow_IsNeverSent_BecauseTheServerFixesItAtLaunch()
@@ -251,13 +254,13 @@ public class LlamaCppRequestBuilderTests
             .GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean()
             .Should().BeFalse();
 
-        // A template that spells it differently is configured, not code-changed.
-        Build([LlmMessage.User("hi")], think: true, llamaCpp: new LlamaCppOptions { ThinkingTemplateKwarg = "reasoning" })
+        // A template that spells it differently says so in its family's dialect, not in code.
+        Build([LlmMessage.User("hi")], think: true, model: ThinkingVariable("reasoning"))
             .GetProperty("chat_template_kwargs").GetProperty("reasoning").GetBoolean()
             .Should().BeTrue();
 
         // A template declaring no such variable is told nothing at all.
-        Build([LlmMessage.User("hi")], think: false, llamaCpp: new LlamaCppOptions { ThinkingTemplateKwarg = "" })
+        Build([LlmMessage.User("hi")], think: false, model: ThinkingVariable(""))
             .TryGetProperty("chat_template_kwargs", out _).Should().BeFalse();
     }
 

@@ -3,15 +3,17 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Harness;
 
 /// <summary>
 /// Asks the backend on a timer whether it restarted, so a restart is noticed, and every known prompt
-/// warmed again, while no one is talking.
+/// warmed again, while no one is talking; and inspects the served model against the declared profile,
+/// which a backend that probes does again only when it serves another model.
 /// </summary>
 internal sealed class BackendWatchWorker(
-    IBackendScheduler scheduler, IOptions<HarnessOptions> options, ILogger<BackendWatchWorker> logger)
+    IBackendScheduler scheduler, ModelIdentity model, IOptions<HarnessOptions> options, ILogger<BackendWatchWorker> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,6 +40,7 @@ internal sealed class BackendWatchWorker(
         try
         {
             await scheduler.CheckBackendAsync(stoppingToken);
+            await model.CheckAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

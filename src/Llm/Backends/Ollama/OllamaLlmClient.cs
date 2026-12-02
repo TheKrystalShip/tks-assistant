@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.Ollama;
 
@@ -28,25 +29,25 @@ public class OllamaLlmClient : ILlmClient
     private readonly HttpClient _httpClient;
     private readonly LlmBackendOptions _options;
     private readonly ILogger<OllamaLlmClient> _logger;
-    private readonly IToolSchemaSanitizer? _sanitizer;
+    private readonly ModelProfileSource _model;
 
     public OllamaLlmClient(
         IOptions<LlmBackendOptions> options,
         ILogger<OllamaLlmClient> logger,
-        IToolSchemaSanitizer? sanitizer = null)
-        : this(options, logger, sanitizer, handler: null)
+        ModelProfileSource? model = null)
+        : this(options, logger, model, handler: null)
     {
     }
 
     internal OllamaLlmClient(
         IOptions<LlmBackendOptions> options,
         ILogger<OllamaLlmClient> logger,
-        IToolSchemaSanitizer? sanitizer,
+        ModelProfileSource? model,
         HttpMessageHandler? handler)
     {
         _options = options.Value;
         _logger = logger;
-        _sanitizer = sanitizer;
+        _model = model ?? ModelProfileSource.Generic(LlmProvider.Ollama);
 
         // No whole-call timeout: see LlamaCppLlmClient.
         _httpClient = new HttpClient(handler ?? new SocketsHttpHandler { ConnectTimeout = _options.ConnectTimeout })
@@ -65,7 +66,7 @@ public class OllamaLlmClient : ILlmClient
         try
         {
             using var content = JsonBody.Of(
-                OllamaRequestBuilder.Build(_options, messages, tools, stream: false, options, _sanitizer), LlmWireJsonContext.Default.OllamaChatRequest);
+                OllamaRequestBuilder.Build(_options, messages, tools, stream: false, options, _model), LlmWireJsonContext.Default.OllamaChatRequest);
 
             // A buffered response is silent until it is complete, so the whole call is what gets capped.
             using var cap = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -120,7 +121,7 @@ public class OllamaLlmClient : ILlmClient
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var body = JsonBody.Of(
-            OllamaRequestBuilder.Build(_options, messages, tools, stream: true, options, _sanitizer), LlmWireJsonContext.Default.OllamaChatRequest);
+            OllamaRequestBuilder.Build(_options, messages, tools, stream: true, options, _model), LlmWireJsonContext.Default.OllamaChatRequest);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat")
         {

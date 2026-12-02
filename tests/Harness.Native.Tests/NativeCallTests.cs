@@ -29,8 +29,8 @@ public sealed class NativeCallTests : IDisposable
     {
         var prompts = Path.Combine(_root, "prompts");
         Directory.CreateDirectory(prompts);
-        File.WriteAllText(Path.Combine(prompts, "base.default.md"), "BASE");
-        File.WriteAllText(Path.Combine(prompts, "base.gemma.md"), "BASE");
+        File.WriteAllText(Path.Combine(prompts, "base.generic.md"), "BASE");
+        File.WriteAllText(Path.Combine(prompts, "base.gemma4-12b.md"), "BASE");
         // A model file whose tokenizer section is the fixture model, as the engine would have loaded.
         _engine.ModelFile = Path.Combine(_root, "model.litertlm");
         File.WriteAllBytes(

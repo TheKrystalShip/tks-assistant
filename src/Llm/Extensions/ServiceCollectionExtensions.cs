@@ -11,6 +11,7 @@ using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Extensions;
 
@@ -62,6 +63,8 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<IBackendTopology, NoSlotsTopology>();
                 services.AddSingleton<ILlmImageInput, NoImageInput>();
                 services.AddSingleton<ILlmTokenCounter, NoTokenCounter>();
+                services.AddSingleton(BackendMechanisms.None);
+                services.AddSingleton<IModelDetector, NoModelDetector>();
                 break;
             case LlmProvider.LiteRtLm:
                 // The host registers the engine; the conversation it keeps is the cache, so there are no
@@ -72,6 +75,8 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<IBackendTopology, NoSlotsTopology>();
                 services.AddSingleton<ILlmImageInput, LiteRtLmImageInput>();
                 services.AddSingleton<ILlmTokenCounter, LiteRtLmTokenCounter>();
+                services.AddSingleton(BackendMechanisms.None);
+                services.AddSingleton<IModelDetector, NoModelDetector>();
                 break;
             default:
                 services.AddSingleton<ILlmClient, LlamaCppLlmClient>();
@@ -82,11 +87,18 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<IBackendTopology>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
                 services.AddSingleton<ILlmImageInput, LlamaCppImageInput>();
                 services.AddSingleton<ILlmTokenCounter, LlamaCppTokenCounter>();
+                // Logit bias bars a family's tokens; /apply-template renders the probe that detects the family.
+                services.AddSingleton(new BackendMechanisms(LogitBias: true, TemplateProbe: true));
+                services.AddSingleton<IModelDetector, LlamaCppModelDetector>();
                 break;
         }
 
-        // Tool schemas go out as registered unless a host supplies a rewrite for its backend family.
-        services.TryAddSingleton<IToolSchemaSanitizer>(PassThroughToolSchemaSanitizer.Instance);
+        // The model profile: the declared family resolved once, which every value that varies by model is read
+        // from, and the check of the served model against it. Schema projections are registered by name; a host
+        // adds its own beside the passthrough one.
+        services.AddSingleton<ISchemaProjection>(PassthroughSchemaProjection.Instance);
+        services.TryAddSingleton<ModelProfileSource>();
+        services.TryAddSingleton<ModelIdentity>();
 
         // The loop and the compactor reach the model through the scheduler, which owns which slot a
         // request runs on and when.

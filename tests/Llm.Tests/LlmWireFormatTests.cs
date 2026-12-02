@@ -6,6 +6,7 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Backends.Ollama;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 using Xunit;
 
@@ -28,7 +29,6 @@ public class LlmWireFormatTests
     {
         Model = "gemma4:12b",
         ContextWindow = 32768,
-        Temperature = 0.3,
         Seed = 42,
     };
 
@@ -84,8 +84,12 @@ public class LlmWireFormatTests
         var json = JsonSerializer.Serialize(
             LlamaCppRequestBuilder.Build(
                 new LlmBackendOptions { Model = "m" },
-                new LlamaCppOptions { ThinkingTemplateKwarg = "" },
-                [LlmMessage.User("hi")], null, stream: false, request: new LlmRequestOptions { Think = false }),
+                new LlamaCppOptions(),
+                [LlmMessage.User("hi")], null, stream: false, request: new LlmRequestOptions { Think = false },
+                model: ModelProfileSource.Of(ModelProfileResolver.Resolve(null, null, new ModelProfileSettings
+                {
+                    LlamaCpp = new DialectSettings { ThinkingTemplateKwarg = "" },
+                }))),
             LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         json.Should().NotContain("null");

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.Ollama;
 
@@ -80,8 +81,8 @@ public sealed record OllamaToolCallFunction
 }
 
 /// <summary>
-/// Builds the <c>/api/chat</c> request body. A request's own sampling wins over the model's rule in
-/// <see cref="LlmBackendOptions.Sampling"/>, which wins over the backend's defaults. Ollama has no slots
+/// Builds the <c>/api/chat</c> request body. A request's own sampling wins over the model profile's
+/// (<see cref="ModelProfile"/>). Ollama has no slots
 /// and no tool choice, so <see cref="LlmRequestOptions.Slot"/> and <see cref="LlmRequestOptions.ToolChoice"/>
 /// are not sent.
 /// </summary>
@@ -93,9 +94,10 @@ public static class OllamaRequestBuilder
         IReadOnlyList<LlmToolDefinition>? tools,
         bool stream,
         LlmRequestOptions? request = null,
-        IToolSchemaSanitizer? sanitizer = null)
+        ModelProfileSource? model = null)
     {
-        var rule = SamplingTable.For(options);
+        model ??= ModelProfileSource.Generic(LlmProvider.Ollama);
+        var profile = model.Profile;
         return new OllamaChatRequest
         {
             Model = options.Model,
@@ -105,16 +107,16 @@ public static class OllamaRequestBuilder
             Options = new OllamaOptions
             {
                 NumCtx = options.ContextWindow,
-                Temperature = request?.Temperature ?? rule?.Temperature ?? options.Temperature,
-                TopP = request?.TopP ?? rule?.TopP,
-                TopK = request?.TopK ?? rule?.TopK,
+                Temperature = request?.Temperature ?? profile.Temperature,
+                TopP = request?.TopP ?? profile.TopP,
+                TopK = request?.TopK ?? profile.TopK,
                 NumPredict = request?.MaxTokens,
 
                 // Only sent when explicitly configured (the eval harness's reproducible-run mode); an
                 // absent seed leaves Ollama's default unseeded sampling untouched.
                 Seed = options.Seed,
             },
-            Tools = tools is { Count: > 0 } ? tools.Select(t => ToolSchema.BuildFunction(t, sanitizer)).ToList() : null,
+            Tools = tools is { Count: > 0 } ? tools.Select(t => ToolSchema.BuildFunction(t, model.Projection)).ToList() : null,
         };
     }
 

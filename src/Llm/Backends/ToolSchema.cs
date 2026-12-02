@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends;
 
@@ -40,17 +41,17 @@ public static class ToolSchema
     public static JsonElement NoParameters { get; } = BuildParameters([]);
 
     /// <summary>
-    /// Wraps a tool as <c>{"type":"function","function":{…}}</c>, its schema passed through
-    /// <paramref name="sanitizer"/> when one is given.
+    /// Wraps a tool as <c>{"type":"function","function":{…}}</c>, its schema written through
+    /// <paramref name="projection"/> when one is given.
     /// </summary>
-    public static ToolFunctionPayload BuildFunction(LlmToolDefinition tool, IToolSchemaSanitizer? sanitizer = null) => new()
+    public static ToolFunctionPayload BuildFunction(LlmToolDefinition tool, ISchemaProjection? projection = null) => new()
     {
         Function = new ToolFunctionBody
         {
             Name = tool.Name,
             Description = tool.Description,
             Parameters = tool.ParametersSchema.ValueKind == JsonValueKind.Object
-                ? sanitizer?.Sanitize(tool.ParametersSchema) ?? tool.ParametersSchema
+                ? projection?.Project(tool.ParametersSchema) ?? tool.ParametersSchema
                 : NoParameters,
         },
     };
