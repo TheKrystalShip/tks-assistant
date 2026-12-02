@@ -115,7 +115,7 @@ public class SubagentTests
     }
 
     [Fact]
-    public async Task A_follow_up_goes_to_a_child_of_this_conversation_and_to_no_other_session()
+    public async Task A_follow_up_goes_to_a_child_of_this_conversation_and_an_unknown_session_id_starts_a_new_child()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
@@ -124,9 +124,12 @@ public class SubagentTests
 
         var frames = await ParentAsync(fx, hash, Spawn(session: "c9"), Spawn(prompt: "Also jessie", session: childId));
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("Subagent session not found: c9");
-        frames.Single(f => f.Type == FrameTypes.ToolSuccess).Data.GetProperty("card").GetProperty("asked").GetString().Should().Be("Also jessie");
-        (await ChildrenAsync(fx)).Should().ContainSingle("a follow-up goes to the same child");
+        frames.Should().NotContain(f => f.Type == FrameTypes.ToolFailed);
+        var started = frames.Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Data.GetProperty("card")).ToList();
+        started[0].GetProperty("id").GetString().Should().NotBe("c9").And.NotBe(childId);
+        started[0].TryGetProperty("asked", out _).Should().BeFalse("the unknown id started a task, it did not continue one");
+        started[1].GetProperty("asked").GetString().Should().Be("Also jessie");
+        (await ChildrenAsync(fx)).Should().HaveCount(2, "the unknown id made one child, the follow-up made none");
         Harness(fx).InboxOf("kgsm", Una, childId).Inputs.Select(i => i.Text).Should().Contain("Also jessie");
     }
 

@@ -829,6 +829,7 @@ public class LlmAgent : ILlmAgent
             .GetAsyncEnumerator(cancellationToken);
 
         var looping = new RepetitionWatch();
+        var marker = new SteerMarkerGuard();
         while (true)
         {
             LlmStreamChunk? chunk = null;
@@ -854,11 +855,11 @@ public class LlmAgent : ILlmAgent
             if (step.Error is not null || chunk is null)
                 break;
 
-            if (!string.IsNullOrEmpty(chunk.ContentDelta))
+            if (!string.IsNullOrEmpty(chunk.ContentDelta) && marker.Feed(chunk.ContentDelta) is { Length: > 0 } shown)
             {
-                step.Content.Append(chunk.ContentDelta);
-                streamed.Append(chunk.ContentDelta);
-                yield return AgentEvent.Token(chunk.ContentDelta);
+                step.Content.Append(shown);
+                streamed.Append(shown);
+                yield return AgentEvent.Token(shown);
             }
 
             if (!string.IsNullOrEmpty(chunk.ThinkingDelta))
@@ -890,6 +891,14 @@ public class LlmAgent : ILlmAgent
                 step.FinishReason = chunk.FinishReason;
                 break;
             }
+        }
+
+        // A reply's held start is shown now, unless it is a steering marker line.
+        if (marker.Finish() is { Length: > 0 } rest)
+        {
+            step.Content.Append(rest);
+            streamed.Append(rest);
+            yield return AgentEvent.Token(rest);
         }
     }
 

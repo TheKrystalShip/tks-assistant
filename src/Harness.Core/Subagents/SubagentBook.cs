@@ -109,11 +109,12 @@ internal sealed class SubagentBook
         if (followUp is not null)
         {
             var found = await LinkAsync(scope.Plugin, ConversationKeys.Of(scope.Subject, followUp), cancellationToken);
-            if (found is null)
-                return ToolOutput.Failure($"Subagent session not found: {followUp}");
-            if (found.ParentKey != parentKey)
+            // OpenCode's task tool takes a sessionID it does not know as a new task: the model's id is only a hint.
+            if (found is not null && found.ParentKey != parentKey)
                 return ToolOutput.Failure($"Session {followUp} is not a child of the current session");
-            link = found;
+            link = found!;
+            if (found is null)
+                followUp = null;
         }
         else
         {

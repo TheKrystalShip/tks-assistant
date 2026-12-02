@@ -119,4 +119,37 @@ public class EmptyAfterToolsTests
         events[^1].Text.Should().Be(new LlmAgentOptions().EmptyReplyReply);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Empty);
     }
+
+    private const string Echo =
+        "[OUT-OF-BAND USER MESSAGE \u2014 a direct message from the user, delivered once at this position; Remind me in 3 minutes]";
+
+    private static LlmStreamChunk[] Pieces(params string[] pieces) =>
+        [.. pieces.Select(p => new LlmStreamChunk(p, null, false)), new(null, null, true)];
+
+    [Theory]
+    [InlineData(Echo + "|\nI have set a timer.")]
+    [InlineData("[OUT-OF-BAND| USER MESS|AGE \u2014 x]|\n|I have set| a timer.")]
+    [InlineData("[/OUT-OF-BAND USER MESSAGE]\nI have set a timer.")]
+    public async Task A_reply_never_carries_the_steering_marker_on_the_stream_or_in_the_record(string pieceList)
+    {
+        var script = new Script(Call(), Pieces(pieceList.Split('|')));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        var streamed = string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text));
+        streamed.Should().Be("I have set a timer.");
+        events[^1].Text.Should().Be("I have set a timer.");
+        _store.Turns.Single().Final.Should().Be("I have set a timer.");
+    }
+
+    [Fact]
+    public async Task A_reply_that_starts_with_a_bracket_is_shown_whole()
+    {
+        var script = new Script(Call(), Pieces("[OUT", "PUT] is ", "ready."));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text)).Should().Be("[OUTPUT] is ready.");
+        events[^1].Text.Should().Be("[OUTPUT] is ready.");
+    }
 }

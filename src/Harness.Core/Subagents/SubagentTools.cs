@@ -32,11 +32,11 @@ public static class SubagentTools
         new Tool(Name),
         string.Join(
             '\n',
-            "Fails, and says why, when a sessionID is not a child of this conversation, "
+            "Fails, and says why, when a sessionID is another conversation's child, "
             + $"{MaxRunning} children already run, or this conversation is itself a subagent.",
             "Spawns a subagent in a child session and returns at once with its sessionID; you receive a "
             + "`<background-result kind=\"subagent\">` message each time it goes idle.",
-            "It starts with fresh context: include everything it needs. Pass a sessionID to send that child a follow-up.",
+            "It starts with fresh context: include everything it needs. Pass the sessionID of a child to send it a follow-up.",
             "Do not sleep, poll or check on it: work on something else, or end your response."),
         $$"""
         {
@@ -45,7 +45,7 @@ public static class SubagentTools
             "agent": { "type": "string", "enum": ["{{General}}"], "description": "The type of specialized agent to use for this task." },
             "description": { "type": "string", "description": "A short 3-5 word label for the task, displayed to the user" },
             "prompt": { "type": "string", "description": "The task for the subagent to perform" },
-            "sessionID": { "type": "string", "description": "Send a follow-up to an existing subagent, running or finished. Omit to start a new one." }
+            "sessionID": { "type": "string", "description": "Send a follow-up to an existing subagent, running or finished. Omit it, or give one that names no subagent, to start a new one." }
           },
           "required": ["agent", "description", "prompt"]
         }

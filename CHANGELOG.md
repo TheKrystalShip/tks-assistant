@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.3.1, Harness.Native 4.5.1, Llm 14.0.1: a small model's two slips no longer cost the turn
+
+- **`subagent` takes a `sessionID` that names no sub-agent as a new task**, as OpenCode's `task` tool takes an unknown
+  `task_id`. A model that invents a resume id starts a child instead of getting a failure; an id that is another
+  conversation's child is still refused.
+- **A reply never carries the steering marker.** A reply's leading line that is the open marker, a bracketed lookalike or
+  the close marker is dropped, and the start of a reply is held back while it could still become one, so the stream and the
+  record show the same text.
+
 ## TheKrystalShip.Harness.Native 4.5.0: an app answers a wake's check
 
 - **`checks.answer`** is the hosted work driver's `LocalHarness.CheckWorkAsync` in process. `work` already lists a schedule
