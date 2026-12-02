@@ -312,6 +312,12 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.WorkCall);
                 return Reply(new WorkReply(await harness.WorkAsync(call.Plugin, none), null), NativeJsonContext.Default.WorkReply);
             }
+            case "checks.answer":
+            {
+                var call = Read(json, NativeJsonContext.Default.CheckAnswerCall);
+                var answer = await harness.CheckWorkAsync(call.Plugin, call.InputId, call.Result, none);
+                return Reply(new CheckAnswerReply(answer.Value, answer.Refusal), NativeJsonContext.Default.CheckAnswerReply);
+            }
             case "clock.tick":
             {
                 var next = await harness.TickClocksAsync(none);

@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness.Native 4.5.0: an app answers a wake's check
+
+- **`checks.answer`** is the hosted work driver's `LocalHarness.CheckWorkAsync` in process. `work` already lists a schedule
+  wake with its check (`tool`, `arguments`); the app runs that read tool itself, outside any turn and refusing any ask, and
+  posts the result text (or an error). The harness matches the schedule's pattern and records `woke`, `skipped`, `ended` or
+  `failed`, as on a host: the decision is the harness's one code, and only the call of the tool is the host's (MCP on a
+  host, the app here). A wake that passes is listed again without its check and starts; one that does not leaves the inbox.
+
 ## TheKrystalShip.Harness.Native 4.4.0: an app drives the clocks, hears what changed, and reads its notices
 
 - **`clock.tick`** is one round of what the hosted harness's `ScheduleClock` and `NoticeClock` do on a timer: it fires every

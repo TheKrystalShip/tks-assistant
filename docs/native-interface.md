@@ -65,6 +65,7 @@ request could not be read.
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
 | `work` | `{ plugin }` | `{ work: PluginWork }` | what the agent's conversations hold for the host to start: running turns, unfinished conversations and due queued messages with their schedule wakes' checks (`docs/harness-protocol.md` §7.1); the harness over HTTP starts this work itself |
+| `checks.answer` | `{ plugin, inputId, result: WorkCheckPost }` | `{ answer: { wake } }` | what the app's call of a queued wake's check returned (below): `result` is `{ text, isError }`; an `input-unknown` refusal when the inbox no longer holds the wake |
 | `clock.tick` | `{}` | `{ nextAt? }` | one round of the hosted harness's schedule and notice clocks as of now: fires every due schedule as a queued wake (one that fell due while nothing ran fires once, late), says each due notice is due, and answers when the next schedule or notice falls due; absent when none does |
 | `signals.next` | `{ waitMs }` | `{ signals: [{ type, plugin?, subject?, noticeId?, kind?, conversationId?, turnId? }] }` | what changed since the last call (below); waits up to `waitMs` when nothing has |
 | `notices.list` | `{ plugin, subject }` | `{ notices: NoticeList }` | `GET /people/{subject}/notices`: what the harness owes the person that is due now (decision 0148) |
@@ -107,6 +108,15 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
   say. The harness tells nothing itself; the app is the deliverer, tells what is due (a notification) and records it told.
   A notice settles when its ask is answered or lapses, or when the person opens its conversation (`conversations.read`, or a
   turn they start in it).
+- **A wake's check** is decided as on a host (`docs/harness-protocol.md` §7.1), with one step the app supplies. A schedule with
+  an `if` or an `until` puts its wake in the inbox, and `work` lists that wake in `queued` with `check: { tool, arguments }`
+  and does not start it. The app runs the named tool of its own, outside any turn and with nobody to ask: a tool that would
+  ask the person first is not run and answers as an error. It then calls `checks.answer` with the input's id and the
+  tool's result text (`isError` true when it failed or was refused). The harness matches the pattern and records the outcome
+  (`woke`, `skipped`, `ended` or `failed`) in the schedule's runs, one code for both transports. An `if` that matched, or an
+  `until` that did not, leaves the wake queued without its `check` for the app to start with `turns.start` and `inputId`;
+  otherwise the wake leaves the inbox, and `wake` is false. A check that failed wakes nobody. A wake whose check was not
+  answered stays queued with its `check`.
 - **Sub-agents** run through the same calls. The `subagent` tool puts each child's task in its own conversation's inbox,
   which `work` lists as queued input; the app starts its turn with `turns.start` and `inputId`. A child's end puts a report
   in its parent's inbox, which wakes the parent through `work` when no turn of it runs. The app has one model engine: turns

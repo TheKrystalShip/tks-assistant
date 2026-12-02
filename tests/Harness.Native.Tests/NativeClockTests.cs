@@ -11,6 +11,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Llm.Backends.LiteRtLm;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Native.Tests;
@@ -74,6 +75,13 @@ public sealed class NativeClockTests : IDisposable
                         Description = "Sends a text message.",
                         Parameters = JsonSerializer.SerializeToElement(new ToolParameters(), NativeTestJson.Default.ToolParameters),
                         Class = ToolClasses.Write,
+                    },
+                    new ProfileTool
+                    {
+                        Name = "get_status",
+                        Description = "Reads a status.",
+                        Parameters = JsonSerializer.SerializeToElement(new ToolParameters(), NativeTestJson.Default.ToolParameters),
+                        Class = ToolClasses.Read,
                     },
                 ],
             }),
@@ -335,6 +343,87 @@ public sealed class NativeClockTests : IDisposable
         // A report is put in the parent's inbox as its child's turn leaves the lane, just after the turn's last frame.
         await Eventually.Holds(async () => (await InboxAsync("c1")).Count == children, "every child has reported");
         (await InboxAsync("c1")).Should().OnlyContain(i => i.MessageId.StartsWith("report_", StringComparison.Ordinal));
+    }
+
+    private async Task<CheckAnswerReply> AnswerCheckAsync(string inputId, string text, bool failed = false) =>
+        await CallAsync(
+            "checks.answer", new CheckAnswerCall(Plugin, inputId, new WorkCheckPost { Text = text, IsError = failed }),
+            NativeJsonContext.Default.CheckAnswerCall, NativeJsonContext.Default.CheckAnswerReply);
+
+    private async Task<QueuedWork> CheckedWakeAsync(string kind, string pattern)
+    {
+        await RegisterAsync();
+        await MakeScheduleAsync(
+            $$$"""{"title":"Watch","prompt":"Say how it is","in":"30m","{{{kind}}}":{"tool":"get_status","arguments":{"name":"sf"},"matches":"{{{pattern}}}","says":"it is empty"}}""");
+        _clock.Advance(TimeSpan.FromMinutes(31));
+        await TickAsync();
+        return (await WorkAsync()).Queued.Should().ContainSingle().Subject;
+    }
+
+    private async Task<ScheduleRunInfo> LastRunAsync() =>
+        (await _harness.ConversationSchedulesAsync(Plugin, Subject, "c1", CancellationToken.None)).Schedules.Single().Runs[^1];
+
+    [Fact]
+    public async Task AWakeWithACheck_IsListedWithTheCall_AndAMatchingAnswerMakesItOrdinaryWork()
+    {
+        var wake = await CheckedWakeAsync("if", "0 players");
+
+        wake.Check.Should().NotBeNull();
+        wake.Check!.Tool.Should().Be("get_status");
+        wake.Check.Arguments.GetProperty("name").GetString().Should().Be("sf");
+
+        var answered = await AnswerCheckAsync(wake.InputId, "sf: 0 players");
+
+        answered.Error.Should().BeNull();
+        answered.Answer!.Wake.Should().BeTrue();
+        var again = (await WorkAsync()).Queued.Should().ContainSingle().Subject;
+        again.InputId.Should().Be(wake.InputId);
+        again.Check.Should().BeNull("a wake that was checked is started, not checked again");
+        (await LastRunAsync()).Outcome.Should().Be(ScheduleOutcomes.Woke);
+    }
+
+    [Fact]
+    public async Task AnIfThatDoesNotMatch_LeavesTheInbox_AndTheScheduleRecordsItSkipped()
+    {
+        var wake = await CheckedWakeAsync("if", "0 players");
+
+        (await AnswerCheckAsync(wake.InputId, "sf: 4 players")).Answer!.Wake.Should().BeFalse();
+
+        (await WorkAsync()).Queued.Should().BeEmpty();
+        (await InboxAsync("c1")).Should().BeEmpty();
+        (await LastRunAsync()).Outcome.Should().Be(ScheduleOutcomes.Skipped);
+    }
+
+    [Fact]
+    public async Task AnUntilThatMatches_EndsTheScheduleWithoutWaking()
+    {
+        var wake = await CheckedWakeAsync("until", "0 players");
+
+        (await AnswerCheckAsync(wake.InputId, "sf: 0 players")).Answer!.Wake.Should().BeFalse();
+
+        (await InboxAsync("c1")).Should().BeEmpty();
+        (await LastRunAsync()).Outcome.Should().Be(ScheduleOutcomes.Ended);
+    }
+
+    [Fact]
+    public async Task ACheckTheAppCouldNotRun_WakesNobody_AndTheScheduleRecordsItFailed()
+    {
+        var wake = await CheckedWakeAsync("if", "0 players");
+
+        (await AnswerCheckAsync(wake.InputId, "get_status asks first, so it is not run unattended", failed: true)).Answer!.Wake.Should().BeFalse();
+
+        (await InboxAsync("c1")).Should().BeEmpty();
+        var run = await LastRunAsync();
+        run.Outcome.Should().Be(ScheduleOutcomes.Failed);
+        run.Detail.Should().Contain("asks first");
+    }
+
+    [Fact]
+    public async Task AnAnswerForAnInputTheInboxDoesNotHold_IsRefused()
+    {
+        await RegisterAsync();
+
+        (await AnswerCheckAsync("input_nothing", "0 players")).Error!.Error.Should().Be(HarnessErrors.InputUnknown);
     }
 
     /// <summary>An engine that answers from a script, can hold every send at a gate, and counts the sends in flight.</summary>

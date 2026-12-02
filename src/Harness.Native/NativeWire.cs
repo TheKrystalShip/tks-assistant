@@ -114,6 +114,12 @@ public sealed record InboxReply(ConversationInbox? Inbox, HarnessError? Error);
 
 public sealed record WorkReply(PluginWork? Work, HarnessError? Error);
 
+/// <summary><c>checks.answer</c>: what the app's call of a wake's check tool returned, for the queued input that carries the check.</summary>
+public sealed record CheckAnswerCall(string Plugin, string InputId, WorkCheckPost Result);
+
+/// <summary>Whether the checked wake's turn starts; when it does not, the inbox no longer holds the wake.</summary>
+public sealed record CheckAnswerReply(WorkCheckAnswer? Answer, HarnessError? Error);
+
 public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
 
 /// <summary><c>rules.list</c>: a conversation's own rules.</summary>
@@ -164,6 +170,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(InboxCall))]
 [JsonSerializable(typeof(InboxReply))]
 [JsonSerializable(typeof(WorkReply))]
+[JsonSerializable(typeof(CheckAnswerCall))]
+[JsonSerializable(typeof(CheckAnswerReply))]
 [JsonSerializable(typeof(FollowReply))]
 [JsonSerializable(typeof(NextCall))]
 [JsonSerializable(typeof(NextReply))]
