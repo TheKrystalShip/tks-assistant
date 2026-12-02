@@ -26,6 +26,9 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
     public const string DisplayName = "Alex";
 
     private SuiteHarness? _harness;
+
+    /// <summary>The model profile the run's harness resolved; null before a case has started it.</summary>
+    public string? ProfileName => _harness?.ProfileName;
     private ISet<string> _deferred = new HashSet<string>();
 
     public async Task<CaseOutcome> RunAsync(SuiteCase spec, CancellationToken cancellationToken)

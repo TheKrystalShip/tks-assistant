@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
@@ -104,6 +105,19 @@ public sealed class SuiteHarness : IAsyncDisposable
         });
         await app.StartAsync(cancellationToken);
         return new SuiteHarness(app, root, key, setup);
+    }
+
+    /// <summary>
+    /// The model profile the harness resolved, as the report names it: the family and variant, and the dialect values a
+    /// host may set (<c>Llm__Profile__…</c> in the environment reaches the harness as it reaches the service).
+    /// </summary>
+    public string ProfileName
+    {
+        get
+        {
+            var model = _app.Services.GetRequiredService<TheKrystalShip.Llm.Profiles.ModelProfileSource>();
+            return $"{model.Profile.Name} (schema projection {model.Dialect.SchemaProjection}, reasoning replay {model.Dialect.ReasoningReplay})";
+        }
     }
 
     /// <summary>A client of the harness's routes, as the front for the agent.</summary>

@@ -169,6 +169,7 @@ public static class SuiteCommand
         var output = Path.Combine(options.Out ?? Path.Combine(suiteDirectory, "suite-results"), "run-" + runId);
         var outcomes = new List<CaseOutcome>();
 
+        string? profile;
         await using (var identity = await FakeIdentity.StartAsync(world, cancel.Token))
         await using (var run = new SuiteRun(setup, world, identity, runId))
         {
@@ -196,9 +197,11 @@ public static class SuiteCommand
                     ? $"{spec.Id,-40} pass  {outcome.Seconds,6:0.0}s"
                     : $"{spec.Id,-40} FAIL  {outcome.Seconds,6:0.0}s  {outcome.Failures[0]}");
             }
+
+            profile = run.ProfileName;
         }
 
-        var report = SuiteReport.Write(output, options.Agent, $"{options.Family} {options.Variant}", outcomes, started);
+        var report = SuiteReport.Write(output, options.Agent, profile ?? $"{options.Family} {options.Variant}", outcomes, started);
         Console.WriteLine();
         Console.WriteLine(string.Join('\n', report.Split('\n').TakeWhile(line => !line.StartsWith("| Case", StringComparison.Ordinal))).TrimEnd());
         Console.WriteLine($"Report: {Path.Combine(output, "report.md")}");
