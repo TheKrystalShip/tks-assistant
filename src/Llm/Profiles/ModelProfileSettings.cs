@@ -50,6 +50,9 @@ public sealed class DialectSettings
     /// <summary>How a system message after the first is sent: as one, or as a reminder the person's turn carries.</summary>
     public LaterSystemMessages? LaterSystemMessages { get; set; }
 
+    /// <summary>How the reasoning of the turn's earlier tool rounds goes back to the model with reasoning on.</summary>
+    public ReasoningReplay? ReasoningReplay { get; set; }
+
     /// <summary>
     /// Text that appears in the served template's rendering of the probe conversation only when the template belongs to
     /// the family, every marker together. Empty means the family cannot be detected on this backend.
@@ -68,4 +71,20 @@ public enum LaterSystemMessages
     /// message only first. The base prompts read a <c>&lt;system-reminder&gt;</c> as facts the harness gives, not a request.
     /// </summary>
     Reminder,
+}
+
+/// <summary>
+/// How the reasoning of a tool round goes back to the model in the rounds that follow it, within one turn. Reasoning is
+/// never stored for the model and never sent for an earlier turn.
+/// </summary>
+public enum ReasoningReplay
+{
+    /// <summary>Not sent: the model reads its tool calls without the reasoning that led to them.</summary>
+    None,
+
+    /// <summary>
+    /// As <c>reasoning_content</c> on each assistant message that calls tools after the person's last message, on a
+    /// request with reasoning on, for a template that renders it there.
+    /// </summary>
+    ReasoningContent,
 }

@@ -1,0 +1,20 @@
+// The skill brings its tools; the cuisine question ends the first turn, and its answer is listed from the book.
+{
+  "id": "weeknight",
+  "group": "weeknight-dinners",
+  "title": "Planning a weeknight dinner loads the skill and asks for a cuisine",
+  "turns": [
+    {
+      "say": "Help me plan a quick weeknight dinner from my recipe book.",
+      "expect": { "skills": [ "weeknight-dinners" ], "asks": true },
+    },
+    {
+      "answers": [ { "labels": [ "Japanese" ] } ],
+      "expect": { "match": [ "ramen" ] },
+    },
+  ],
+  "expect": {
+    "calls": [ { "tool": "pick_cuisine" } ],
+    "noAsk": true,
+  },
+}

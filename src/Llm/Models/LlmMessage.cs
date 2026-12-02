@@ -42,6 +42,14 @@ public record LlmMessage(LlmRole Role, string Content)
     /// </remarks>
     public IReadOnlyList<LlmImage>? Images { get; init; }
 
+    /// <summary>
+    /// The reasoning the model wrote before the calls of an assistant turn that requests tools, for the rest of the
+    /// turn it belongs to. The agent loop sets it on each round it generates in the turn it is running. The store keeps
+    /// a turn's reasoning for the record only, never on a message it replays, so a replayed history carries none. A
+    /// backend sends it only where the model profile's dialect says how (<see cref="Profiles.ReasoningReplay"/>).
+    /// </summary>
+    public string? Reasoning { get; init; }
+
     public static LlmMessage System(string content) => new(LlmRole.System, content);
     public static LlmMessage User(string content) => new(LlmRole.User, content);
 

@@ -1,0 +1,14 @@
+// A plain question about the book is answered from a search, and nothing asks the person anything.
+{
+  "id": "search",
+  "group": "list_recipes",
+  "title": "A question about the book is answered from a search",
+  "turns": [ { "say": "Do I have a ramen recipe?" } ],
+  "expect": {
+    "calls": [ { "tool": "list_recipes", "arguments": { "query": "~ramen" } } ],
+    "notCalled": [ "delete_recipe", "rename_recipe" ],
+    "noAsk": true,
+    "match": [ "ramen" ],
+    "maxCalls": 3,
+  },
+}

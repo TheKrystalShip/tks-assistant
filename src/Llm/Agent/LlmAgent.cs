@@ -139,8 +139,8 @@ public class LlmAgent : ILlmAgent
         var trajectory = new List<RecordedToolCall>();
         var log = new TurnLog(_conversationStore, turn, startedAt, turn.Resume?.TurnKey, _logger, _clock);
         var iterationsRun = 0;
-        // The model's reasoning across the WHOLE turn (every round), captured for the record only —
-        // never replayed into the model's context.
+        // The model's reasoning across the whole turn (every round), for the record. What the model reads of it is
+        // each tool round's own reasoning, on that round's message in the working request, for this turn only.
         var thinking = new StringBuilder();
         // The reply text handed to the caller since the turn began or since its last text reset. A turn
         // that is stopped is recorded with THIS rather than with nothing: the text was generated, it was
@@ -333,7 +333,13 @@ public class LlmAgent : ILlmAgent
                     }
 
                     var calls = prepared.Select(p => p.Call).ToList();
-                    working.Add(LlmMessage.AssistantToolCalls(calls));
+                    // The round's reasoning rides on its message for the rest of the turn, and the dialect decides
+                    // whether the backend sends it. The store keeps reasoning for the record only, so a later turn
+                    // replays the round without it.
+                    working.Add(LlmMessage.AssistantToolCalls(calls) with
+                    {
+                        Reasoning = step.Reasoning.Length == 0 ? null : step.Reasoning.ToString(),
+                    });
                     await log.StepAsync(calls, thinking);
                     // What a surface shows of each call: its title, filled from the arguments, and its class.
                     var titles = prepared.Select(p => ToolTitle.Fill(p.Tool?.Title, p.Call.Arguments)).ToList();
@@ -776,6 +782,10 @@ public class LlmAgent : ILlmAgent
     private sealed class StepState
     {
         public StringBuilder Content { get; } = new();
+
+        /// <summary>The generation's reasoning.</summary>
+        public StringBuilder Reasoning { get; } = new();
+
         public List<LlmToolCall>? ToolCalls { get; set; }
         public string? Error { get; set; }
         public LlmUsage? Usage { get; set; }
@@ -869,7 +879,7 @@ public class LlmAgent : ILlmAgent
     /// <summary>
     /// One model generation: calls the backend with <paramref name="tools"/> on offer, yields the token
     /// and thinking events as they arrive, and leaves the generation's reply text, tool calls, usage
-    /// and any backend failure in <paramref name="step"/>. The reply text is also added to
+    /// and any backend failure in <paramref name="step"/>, its reasoning there too. The reply text is also added to
     /// <paramref name="streamed"/> and the reasoning to <paramref name="thinking"/>.
     /// </summary>
     private async IAsyncEnumerable<AgentEvent> StreamStepAsync(
@@ -929,6 +939,7 @@ public class LlmAgent : ILlmAgent
             if (!string.IsNullOrEmpty(chunk.ThinkingDelta))
             {
                 thinking.Append(chunk.ThinkingDelta);
+                step.Reasoning.Append(chunk.ThinkingDelta);
                 yield return AgentEvent.Thinking(chunk.ThinkingDelta);
 
                 // Reasoning stuck repeating one piece never ends on its own before the token cap, minutes

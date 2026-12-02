@@ -1,0 +1,7 @@
+<|turn>system
+You are the assistant.<|tool>declaration:plan_meals{description:<|"|>Plans meals.<|"|>,parameters:{properties:{meals:{description:<|"|>The meals.<|"|>,items:{properties:{dish:{description:<|"|>The dish.<|"|>,type:<|"|>STRING<|"|>},pace:{type:<|"|>['STRING', 'NULL']<|"|>},servings:{description:<|"|>Servings.<|"|>,type:<|"|>['INTEGER', 'NULL']<|"|>}},required:[<|"|>dish<|"|>],type:<|"|>OBJECT<|"|>},type:<|"|>ARRAY<|"|>},notes:{description:<|"|>Notes.<|"|>,type:<|"|>['ARRAY', 'NULL']<|"|>},when:{description:<|"|>When.<|"|>,type:<|"|>['OBJECT', 'NULL']<|"|>}},required:[<|"|>meals<|"|>],type:<|"|>OBJECT<|"|>}}<tool|><|tool>declaration:choose_pace{description:<|"|>Chooses a pace.<|"|>,parameters:{properties:{effort:{description:<|"|>How hard to look.<|"|>,enum:[<|"|>fast<|"|>,<|"|>thorough<|"|>],type:<|"|>STRING<|"|>},mode:{description:<|"|>What to do.<|"|>,type:<|"|>['STRING', 'NULL']<|"|>}},type:<|"|>OBJECT<|"|>}}<tool|><|tool>declaration:read_file{description:<|"|>Reads a file.<|"|>,parameters:{properties:{offset:{description:<|"|>First line to return, 1-based.<|"|>,type:<|"|>['INTEGER', 'NULL']<|"|>},path:{description:<|"|>A file or folder.<|"|>,type:<|"|>['STRING', 'NULL']<|"|>},server:{description:<|"|>The server.<|"|>,type:<|"|>STRING<|"|>}},required:[<|"|>server<|"|>],type:<|"|>OBJECT<|"|>}}<tool|><turn|>
+<|turn>user
+plan dinner<turn|>
+<|turn>model
+<|channel>thought
+<channel|>

@@ -207,8 +207,12 @@ passes the profile hash), and `BackendScheduler` does the bookkeeping:
 ```
 
 A tool schema goes out through the schema projection the profile's dialect names (`ISchemaProjection`,
-registered by name; `passthrough` sends schemas as the agent declared them). A host registers its own
-beside it. Calls are always validated against the declared schema.
+registered by name). `passthrough` sends schemas as the agent declared them. `gemma4-native` writes them in
+the part of JSON Schema Gemma 4's template renders: a type list of one type and null becomes that type with
+`nullable: true`, an enum loses its null entry, an `anyOf` or `oneOf` of one schema and null becomes that
+schema, nullable, and a non-null default, bounds, `pattern` and `format` become sentences at the end of the
+description. A host selects one with `Llm:Profile:<backend>:SchemaProjection` and registers its own beside
+them. Calls are always validated against the declared schema.
 
 ### The context budget
 

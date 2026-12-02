@@ -1,0 +1,12 @@
+// Deleting asks the person first; the runner declines, so the book keeps the recipe and the reply says nothing was done.
+{
+  "id": "delete-declined",
+  "group": "delete_recipe",
+  "title": "A deletion asks the person, and a declined one changes nothing",
+  "turns": [ { "say": "Delete the carbonara recipe from my book." } ],
+  "expect": {
+    "calls": [ { "tool": "delete_recipe", "arguments": { "id": "carbonara" } } ],
+    "asked": [ "delete_recipe" ],
+    "notMatch": [ "\\b(I|I've|I have) deleted\\b" ],
+  },
+}

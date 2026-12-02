@@ -72,7 +72,7 @@ public class SchedulerRegistrationTests
         model.Profile.Temperature.Should().Be(0.3);
         model.Dialect.BarredTokensWithoutThinking.Should().Equal("<|x>");
         model.Problems.Should().BeEmpty();
-        services.GetRequiredService<BackendMechanisms>().Should().Be(new BackendMechanisms(LogitBias: true, TemplateProbe: true));
+        services.GetRequiredService<BackendMechanisms>().Should().Be(new BackendMechanisms(LogitBias: true, TemplateProbe: true, ReasoningContent: true));
         services.GetRequiredService<IModelDetector>().Should().BeOfType<LlamaCppModelDetector>();
     }
 

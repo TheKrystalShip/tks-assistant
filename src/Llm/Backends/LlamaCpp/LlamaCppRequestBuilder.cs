@@ -55,7 +55,10 @@ public static class LlamaCppRequestBuilder
             Model = options.Model,
             Stream = stream,
             Temperature = request?.Temperature ?? profile.Temperature,
-            Messages = BuildMessages(messages, model.Dialect.LaterSystemMessages),
+            // A tool round's reasoning goes back only on a request that reasons: one without reasoning reads its
+            // calls as they stand.
+            Messages = BuildMessages(messages, model.Dialect.LaterSystemMessages,
+                replayReasoning: think && model.Dialect.ReasoningReplay == ReasoningReplay.ReasoningContent),
             TopP = request?.TopP ?? profile.TopP,
             TopK = request?.TopK ?? profile.TopK,
             MaxTokens = request?.MaxTokens,
@@ -106,7 +109,8 @@ public static class LlamaCppRequestBuilder
         };
     }
 
-    private static List<LlamaCppMessage> BuildMessages(IReadOnlyList<LlmMessage> messages, LaterSystemMessages laterSystem)
+    private static List<LlamaCppMessage> BuildMessages(
+        IReadOnlyList<LlmMessage> messages, LaterSystemMessages laterSystem, bool replayReasoning)
     {
         var payloads = new List<LlamaCppMessage>(messages.Count);
 
@@ -176,7 +180,27 @@ public static class LlamaCppRequestBuilder
             }
         }
 
+        if (replayReasoning)
+            ReplayReasoning(messages, payloads);
+
         return payloads;
+    }
+
+    /// <summary>
+    /// Sends the reasoning of each tool round after the person's last message as that round's <c>reasoning_content</c>,
+    /// where a template that renders it reads it (Gemma 4's and Qwen 3.5's render it only there). The reasoning of a
+    /// round before that message goes nowhere. Each message builds one payload, so a payload's index is its message's;
+    /// the person's last message is the last payload in the user role, a later system message sent as a reminder among
+    /// them.
+    /// </summary>
+    private static void ReplayReasoning(IReadOnlyList<LlmMessage> messages, List<LlamaCppMessage> payloads)
+    {
+        var lastUser = payloads.FindLastIndex(p => p.Role == "user");
+        for (var i = lastUser + 1; i < payloads.Count; i++)
+        {
+            if (payloads[i].ToolCalls is { Count: > 0 } && !string.IsNullOrEmpty(messages[i].Reasoning))
+                payloads[i] = payloads[i] with { ReasoningContent = messages[i].Reasoning };
+        }
     }
 
     /// <summary>

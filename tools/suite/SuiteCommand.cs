@@ -1,0 +1,213 @@
+using System.Globalization;
+
+using TheKrystalShip.Assistant.Suite.Cases;
+using TheKrystalShip.Assistant.Suite.Hosting;
+using TheKrystalShip.Assistant.Suite.Report;
+using TheKrystalShip.Assistant.Suite.World;
+
+namespace TheKrystalShip.Assistant.Suite;
+
+/// <summary>What the runner's command line asked for.</summary>
+public sealed class SuiteArguments
+{
+    public const string Usage = """
+        tks-assistant-suite --world <url> --cases <dir> --agent <id> [--filter <text>] [--family <f> --variant <v>]
+                            [--out <dir>] [--timeout <seconds>]
+          --world <url>        the product's world server
+          --cases <dir>        the product's cases: a directory of case files, or one file
+          --agent <id>         the agent's id, which its conversations are filed under
+          --filter <text>      run only the cases whose id or group holds the text
+          --family, --variant  the model profile the harness runs (default gemma4 12b)
+          --out <dir>          where a run is written (default suite-results beside the cases directory)
+          --timeout <seconds>  the longest one turn may take (default 300)
+        The model server is Llm__Endpoint (default http://127.0.0.1:8081); its key is read from the file
+        TKS_SUITE_MODEL_KEY_FILE names (default ~/.config/tks-assistant-suite/model-key).
+        """;
+
+    public string World { get; private set; } = "";
+
+    public string Cases { get; private set; } = "";
+
+    public string Agent { get; private set; } = "";
+
+    public string? Filter { get; private set; }
+
+    public string Family { get; private set; } = "gemma4";
+
+    public string Variant { get; private set; } = "12b";
+
+    public string? Out { get; private set; }
+
+    public int TimeoutSeconds { get; private set; } = 300;
+
+    public bool Help { get; private set; }
+
+    /// <summary>The arguments of the command line.</summary>
+    /// <exception cref="ArgumentException">An argument is unknown, lacks its value, or a required one is missing.</exception>
+    public static SuiteArguments Parse(IReadOnlyList<string> args)
+    {
+        var parsed = new SuiteArguments();
+        for (var i = 0; i < args.Count; i++)
+        {
+            string Value() => i + 1 < args.Count ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
+            switch (args[i])
+            {
+                case "--help" or "-h": parsed.Help = true; break;
+                case "--world": parsed.World = Value(); break;
+                case "--cases": parsed.Cases = Value(); break;
+                case "--agent": parsed.Agent = Value(); break;
+                case "--filter": parsed.Filter = Value(); break;
+                case "--family": parsed.Family = Value(); break;
+                case "--variant": parsed.Variant = Value(); break;
+                case "--out": parsed.Out = Value(); break;
+                case "--timeout":
+                    parsed.TimeoutSeconds = int.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+                        ? seconds
+                        : throw new ArgumentException("--timeout takes a whole number of seconds");
+                    break;
+                default: throw new ArgumentException($"unknown argument '{args[i]}'");
+            }
+        }
+
+        if (parsed.Help)
+            return parsed;
+        if (parsed.World.Length == 0 || parsed.Cases.Length == 0 || parsed.Agent.Length == 0)
+            throw new ArgumentException("--world, --cases and --agent are required");
+        if (!Uri.TryCreate(parsed.World, UriKind.Absolute, out _))
+            throw new ArgumentException($"--world '{parsed.World}' is not an address");
+        return parsed;
+    }
+}
+
+/// <summary>The runner's command: loads the cases, runs them, writes the report and answers the exit code.</summary>
+public static class SuiteCommand
+{
+    /// <summary>The model key's file unless <c>TKS_SUITE_MODEL_KEY_FILE</c> names another.</summary>
+    public static string DefaultKeyFile =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "tks-assistant-suite", "model-key");
+
+    /// <summary>0 when every case passed, 1 when one failed, 2 when the run could not start.</summary>
+    public static async Task<int> RunAsync(string[] args)
+    {
+        SuiteArguments options;
+        try
+        {
+            options = SuiteArguments.Parse(args);
+        }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine($"{ex.Message}\n\n{SuiteArguments.Usage}");
+            return 2;
+        }
+
+        if (options.Help)
+        {
+            Console.WriteLine(SuiteArguments.Usage);
+            return 0;
+        }
+
+        List<SuiteCase> cases;
+        try
+        {
+            cases = SuiteCases.Load(options.Cases, options.Filter);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 2;
+        }
+
+        if (cases.Count == 0)
+        {
+            Console.Error.WriteLine("No case matches.");
+            return 2;
+        }
+
+        var keyFile = Environment.GetEnvironmentVariable("TKS_SUITE_MODEL_KEY_FILE") is { Length: > 0 } named ? named : DefaultKeyFile;
+        string key;
+        try
+        {
+            key = (await File.ReadAllTextAsync(keyFile)).Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"The model server's key could not be read from {keyFile}: {ex.Message}");
+            return 2;
+        }
+
+        if (key.Length == 0)
+        {
+            Console.Error.WriteLine($"{keyFile} holds no key.");
+            return 2;
+        }
+
+        var casesDirectory = Directory.Exists(options.Cases) ? Path.GetFullPath(options.Cases) : Path.GetDirectoryName(Path.GetFullPath(options.Cases))!;
+        var suiteDirectory = Path.GetDirectoryName(casesDirectory.TrimEnd(Path.DirectorySeparatorChar)) ?? casesDirectory;
+        var worldUrl = new Uri(options.World.TrimEnd('/') + "/");
+        var setup = new RunSetup(
+            options.Agent, worldUrl,
+            Environment.GetEnvironmentVariable("Llm__Endpoint") is { Length: > 0 } endpoint ? endpoint : "http://127.0.0.1:8081",
+            key, options.Family, options.Variant, Path.Combine(suiteDirectory, "web-search"), TimeSpan.FromSeconds(options.TimeoutSeconds));
+
+        using var cancel = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cancel.Cancel();
+        };
+
+        using var http = new HttpClient { BaseAddress = worldUrl, Timeout = TimeSpan.FromMinutes(2) };
+        var world = new WorldClient(http);
+        if (!await world.ReadyAsync(cancel.Token))
+        {
+            Console.Error.WriteLine($"The world server at {worldUrl} does not answer that it is ready.");
+            return 2;
+        }
+
+        var started = DateTimeOffset.UtcNow;
+        var runId = started.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var output = Path.Combine(options.Out ?? Path.Combine(suiteDirectory, "suite-results"), "run-" + runId);
+        var outcomes = new List<CaseOutcome>();
+
+        await using (var identity = await FakeIdentity.StartAsync(world, cancel.Token))
+        await using (var run = new SuiteRun(setup, world, identity, runId))
+        {
+            foreach (var spec in cases)
+            {
+                if (cancel.IsCancellationRequested)
+                    break;
+
+                CaseOutcome outcome;
+                try
+                {
+                    outcome = await run.RunAsync(spec, cancel.Token);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException)
+                {
+                    outcome = new CaseOutcome { Id = spec.Id, Group = spec.Group, Title = spec.Title, Failures = [$"the case could not run: {ex.Message}"] };
+                }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                outcomes.Add(outcome);
+                Console.WriteLine(outcome.Passed
+                    ? $"{spec.Id,-40} pass  {outcome.Seconds,6:0.0}s"
+                    : $"{spec.Id,-40} FAIL  {outcome.Seconds,6:0.0}s  {outcome.Failures[0]}");
+            }
+        }
+
+        var report = SuiteReport.Write(output, options.Agent, $"{options.Family} {options.Variant}", outcomes, started);
+        Console.WriteLine();
+        Console.WriteLine(string.Join('\n', report.Split('\n').TakeWhile(line => !line.StartsWith("| Case", StringComparison.Ordinal))).TrimEnd());
+        Console.WriteLine($"Report: {Path.Combine(output, "report.md")}");
+        return outcomes.Count == cases.Count && outcomes.All(o => o.Passed) ? 0 : 1;
+    }
+}
+
+/// <summary>The runner's entry point.</summary>
+public static class Program
+{
+    public static Task<int> Main(string[] args) => SuiteCommand.RunAsync(args);
+}

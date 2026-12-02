@@ -92,13 +92,18 @@ public sealed record LlamaCppStreamOptions
 
 /// <summary>
 /// One conversation turn. The three shapes the OpenAI format has are one record: a plain turn
-/// carries a role and content, an assistant turn requesting tools adds <c>tool_calls</c>, and a
-/// result adds the <c>tool_call_id</c> of the call it answers.
+/// carries a role and content, an assistant turn requesting tools adds <c>tool_calls</c> and, when
+/// its reasoning goes back to the model, <c>reasoning_content</c>, and a result adds the
+/// <c>tool_call_id</c> of the call it answers.
 /// </summary>
 public sealed record LlamaCppMessage
 {
     [JsonPropertyName("role")] public string Role { get; init; } = "";
     [JsonPropertyName("content")] public LlamaCppContent Content { get; init; } = "";
+
+    [JsonPropertyName("reasoning_content")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReasoningContent { get; init; }
 
     [JsonPropertyName("tool_calls")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

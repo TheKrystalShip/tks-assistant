@@ -87,16 +87,18 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<IBackendTopology>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
                 services.AddSingleton<ILlmImageInput, LlamaCppImageInput>();
                 services.AddSingleton<ILlmTokenCounter, LlamaCppTokenCounter>();
-                // Logit bias bars a family's tokens; /apply-template renders the probe that detects the family.
-                services.AddSingleton(new BackendMechanisms(LogitBias: true, TemplateProbe: true));
+                // Logit bias bars a family's tokens, /apply-template renders the probe that detects the family, and
+                // reasoning_content carries a tool round's reasoning back.
+                services.AddSingleton(new BackendMechanisms(LogitBias: true, TemplateProbe: true, ReasoningContent: true));
                 services.AddSingleton<IModelDetector, LlamaCppModelDetector>();
                 break;
         }
 
         // The model profile: the declared family resolved once, which every value that varies by model is read
-        // from, and the check of the served model against it. Schema projections are registered by name; a host
-        // adds its own beside the passthrough one.
+        // from, and the check of the served model against it. Schema projections are registered by name, and a
+        // profile or a host's Llm:Profile:<backend>:SchemaProjection selects one; a host adds its own beside these.
         services.AddSingleton<ISchemaProjection>(PassthroughSchemaProjection.Instance);
+        services.AddSingleton<ISchemaProjection>(Gemma4NativeSchemaProjection.Instance);
         services.TryAddSingleton<ModelProfileSource>();
         services.TryAddSingleton<ModelIdentity>();
 

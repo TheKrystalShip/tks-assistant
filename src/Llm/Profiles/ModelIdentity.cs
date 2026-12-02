@@ -164,6 +164,9 @@ public sealed class ModelIdentity
         if (dialect.BarredTokensWithoutThinking.Count > 0 && !mechanisms.LogitBias)
             lines.Add($"Barring {string.Join(", ", dialect.BarredTokensWithoutThinking)} after the person's message needs logit bias, which {source.Provider} does not carry.");
 
+        if (dialect.ReasoningReplay == ReasoningReplay.ReasoningContent && !mechanisms.ReasoningContent)
+            lines.Add($"Replaying a tool round's reasoning as reasoning_content needs a backend that sends it, which {source.Provider} is not.");
+
         return lines;
     }
 }

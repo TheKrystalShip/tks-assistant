@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The behavioural suite's runner: the harness in process over the real model server, one product's world server as
+       its agent, and the checks and report of a run. A console tool run on demand; it is no test project, so
+       `dotnet test` never starts it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TheKrystalShip.Assistant.Suite</RootNamespace>
+    <AssemblyName>tks-assistant-suite</AssemblyName>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The self-test world is a project of its own beside the runner. -->
+    <Compile Remove="sample/**" />
+    <None Remove="sample/**" />
+    <Content Remove="sample/**" />
+    <EmbeddedResource Remove="sample/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Assistant.Suite.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Harness\TheKrystalShip.Harness.csproj" />
+    <ProjectReference Include="..\..\src\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

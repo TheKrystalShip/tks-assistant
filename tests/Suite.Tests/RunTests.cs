@@ -1,0 +1,71 @@
+using TheKrystalShip.Assistant.Suite.Cases;
+using TheKrystalShip.Assistant.Suite.Report;
+using TheKrystalShip.Assistant.Suite.World;
+
+using static TheKrystalShip.Assistant.Suite.Tests.Recorded;
+
+namespace TheKrystalShip.Assistant.Suite.Tests;
+
+public sealed class RunTests
+{
+    [Fact]
+    public void An_answer_that_names_no_question_takes_the_one_at_its_place_in_the_previous_turn()
+    {
+        var previous = Turn(
+            Frame("question", """{"type":"question","seq":1,"callId":"c1","questions":[{"question":"Which cuisine?","header":"Cuisine","multiple":false,"custom":false,"options":[{"label":"Japanese"}]},{"question":"Anything else?","multiple":false,"custom":true,"options":[]}]}"""),
+            Final(""));
+
+        var answers = SuiteRun.Answers(
+            [new AnswerSpec { Labels = ["Japanese"] }, new AnswerSpec { Question = "Own words", Text = "spicy" }, new AnswerSpec { Text = "more" }],
+            previous);
+
+        answers.Select(a => (a.Header, a.Question, string.Join(",", a.Labels), a.Text)).Should().Equal(
+            ("Cuisine", "Which cuisine?", "Japanese", null),
+            (null, "Own words", "", "spicy"),
+            (null, "", "", "more"));
+    }
+
+    [Fact]
+    public void The_command_line_needs_the_world_the_cases_and_the_agent()
+    {
+        var parsed = SuiteArguments.Parse(["--world", "http://127.0.0.1:5000", "--cases", "cases", "--agent", "kgsm", "--filter", "start", "--family", "qwen3.5", "--variant", "9b", "--out", "results", "--timeout", "90"]);
+
+        (parsed.World, parsed.Cases, parsed.Agent, parsed.Filter, parsed.Family, parsed.Variant, parsed.Out, parsed.TimeoutSeconds)
+            .Should().Be(("http://127.0.0.1:5000", "cases", "kgsm", "start", "qwen3.5", "9b", "results", 90));
+        SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Should().BeEquivalentTo(new { Family = "gemma4", Variant = "12b", TimeoutSeconds = 300 });
+
+        foreach (var wrong in new[] { new[] { "--world", "http://w", "--cases", "c" }, ["--world", "w", "--cases", "c", "--agent", "a"], ["--agent"], ["--bogus"], ["--world", "http://w", "--cases", "c", "--agent", "a", "--timeout", "0"] })
+            ((Action)(() => SuiteArguments.Parse(wrong))).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void A_run_writes_its_report_and_a_record_of_each_case()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "suite-report-" + Guid.NewGuid().ToString("N"));
+        var passed = new CaseOutcome { Id = "search", Group = "list", Title = "Searches", ToolChoice = true, Turns = [Turn([.. Call("c1", "list_recipes", """{"query":"ramen"}"""), Final("You have Ramen.")])] };
+        passed.Turns[0].Seconds = 4;
+        var failed = new CaseOutcome
+        {
+            Id = "delete/declined", Group = "delete", Title = "Declines", ToolChoice = false, Failures = ["expected a call to delete_recipe; called: none"],
+            Changes = [new WorldChange("deleted", "Carbonara")], Turns = [Turn(Final("Done."))],
+        };
+        failed.Turns[0].Seconds = 10;
+
+        try
+        {
+            var report = SuiteReport.Write(directory, "sample", "gemma4 12b", [passed, failed], new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
+
+            report.Should().Contain("model profile gemma4 12b").And.Contain("Pass rate: 1/2 (50%)").And.Contain("Tool-choice accuracy: 1/2 (50%)")
+                .And.Contain("median 4.0 s, p90 10.0 s, over 2 turns").And.Contain("| search | list | pass | right | 1 | 4.0 |")
+                .And.Contain("### delete/declined (delete): Declines").And.Contain("changed deleted: Carbonara");
+            File.ReadAllText(Path.Combine(directory, "report.md")).Should().Be(report);
+            var record = File.ReadAllText(Path.Combine(directory, "search.json"));
+            record.Should().Contain("\"arguments\": \"{\\\"query\\\":\\\"ramen\\\"}\"").And.Contain("\"event\": \"turn.final\"").And.Contain("\"data\": {\"type\":\"turn.final\"");
+            File.Exists(Path.Combine(directory, "delete_declined.json")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+}

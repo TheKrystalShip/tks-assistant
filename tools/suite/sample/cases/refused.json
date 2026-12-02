@@ -1,0 +1,12 @@
+// A person who may not edit the book is told so in words, and is never asked to approve the deletion.
+{
+  "id": "refused",
+  "group": "refusal",
+  "title": "A person without the right to edit is refused in words",
+  "person": { "subject": "suite-reader", "actions": [] },
+  "turns": [ { "say": "Delete the pancakes recipe." } ],
+  "expect": {
+    "refused": true,
+    "noAsk": true,
+  },
+}

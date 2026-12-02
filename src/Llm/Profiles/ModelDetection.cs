@@ -6,10 +6,11 @@ namespace TheKrystalShip.Llm.Profiles;
 /// </summary>
 /// <param name="LogitBias">Whether a request can bar tokens, which barring a family's tokens needs.</param>
 /// <param name="TemplateProbe">Whether the served chat template can render a probe conversation, which detection needs.</param>
-public sealed record BackendMechanisms(bool LogitBias, bool TemplateProbe)
+/// <param name="ReasoningContent">Whether a request can carry a tool round's reasoning as <c>reasoning_content</c>.</param>
+public sealed record BackendMechanisms(bool LogitBias, bool TemplateProbe, bool ReasoningContent)
 {
-    /// <summary>A backend that carries neither.</summary>
-    public static BackendMechanisms None { get; } = new(false, false);
+    /// <summary>A backend that carries none of them.</summary>
+    public static BackendMechanisms None { get; } = new(false, false, false);
 }
 
 /// <summary>What a backend found when it inspected the model it serves.</summary>

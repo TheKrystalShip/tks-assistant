@@ -170,7 +170,7 @@ public class ModelProfileTests
     }
 
     private static ModelIdentity Identity(ModelProfileSource source, IModelDetector detector, BackendMechanisms? mechanisms = null) =>
-        new(source, mechanisms ?? new BackendMechanisms(true, true), detector, NullLogger<ModelIdentity>.Instance);
+        new(source, mechanisms ?? new BackendMechanisms(true, true, true), detector, NullLogger<ModelIdentity>.Instance);
 
     [Theory]
     [InlineData("gemma4", "12b", "gemma4", ModelDetections.Confirmed)]

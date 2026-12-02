@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.1.0, Harness.Native 6.1.0, Llm 16.1.0: schema projection, reasoning replay, the behavioural suite
+
+- **`gemma4-native` schema projection** (`Gemma4NativeSchemaProjection`, registered beside `passthrough`). It writes a
+  tool schema the way Gemma 4's template reads one: a type list becomes its one type plus `nullable`, an enum loses its
+  null entry, `anyOf`/`oneOf` of one schema and null becomes that schema, nullable, and a non-null default, bounds,
+  lengths, item counts, a pattern or a format become a sentence of the description. It restores the properties of a
+  nullable object and the items of a nullable array, which the template drops. No profile selects it;
+  `Llm:Profile:LlamaCpp:SchemaProjection=gemma4-native` does.
+- **Reasoning replay within a turn** (`Dialect.ReasoningReplay`: `None` or `ReasoningContent`). The agent loop keeps each
+  tool round's reasoning on that round's assistant message (`LlmMessage.Reasoning`) for the rest of the turn; nothing more
+  is stored. Under `ReasoningContent`, with reasoning on, the llama.cpp builder sends it as `reasoning_content` on the
+  tool-call messages after the person's last message. No profile selects it; `Llm:Profile:LlamaCpp:ReasoningReplay=
+  ReasoningContent` does, and a backend that cannot send it reports it not in force.
+- **The behavioural suite runner** (`tools/suite`, `tks-assistant-suite`): the harness in process with the llama.cpp
+  backend, a fake identity provider, and one agent, a product's world server. It runs a product's case files, answers
+  asks and questions as each case says, checks the calls, asks, changes and reply, asks the world server for the
+  product's own checks, and writes a report. `tools/suite/sample` is the sample agent's world server and the runner's
+  self-test. The contract between the runner and a world server: kgsm-docs `reference/assistant-behaviour-suite.md`.
+
 ## TheKrystalShip.Harness 8.0.0, Harness.Native 6.0.0, Llm 16.0.0, Agent.Contracts 5.1.0: model profiles
 
 - **The model profile** (`Llm/Profiles`). `Llm:Family` and `Llm:Variant` declare the model the server runs, and

@@ -14,6 +14,7 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 using Xunit;
 
@@ -158,12 +159,12 @@ public sealed class LlamaCppTokenCounterTests
     private readonly Server _server = new();
     private readonly CapturingLogger<LlamaCppTokenCounter> _log = new();
 
-    private LlamaCppTokenCounter Counter()
+    private LlamaCppTokenCounter Counter(ModelProfileSource? model = null)
     {
         var backend = Options.Create(new LlmBackendOptions { Endpoint = "http://model.test:8081", Model = "m" });
         var llamaCpp = Options.Create(new LlamaCppOptions());
         return new LlamaCppTokenCounter(
-            new LlamaCppContextWindow(backend, llamaCpp, NullLogger<LlamaCppContextWindow>.Instance), backend, llamaCpp, _log, null, _server);
+            new LlamaCppContextWindow(backend, llamaCpp, NullLogger<LlamaCppContextWindow>.Instance), backend, llamaCpp, _log, model, _server);
     }
 
     private static LlmToolDefinition ToolOf(string name) => TestTools.Of(name)[0];
@@ -354,5 +355,27 @@ public sealed class LlamaCppTokenCounterTests
     public async Task A_backend_without_a_counter_is_unavailable()
     {
         (await new NoTokenCounter().CountAsync(new TokenCountRequest(Conversation(), null))).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_tool_rounds_replayed_reasoning_is_counted_as_the_request_sends_it()
+    {
+        var replaying = ModelProfileSource.Of(ModelProfileResolver.Resolve(null, null,
+            new ModelProfileSettings { LlamaCpp = new DialectSettings { ReasoningReplay = ReasoningReplay.ReasoningContent } }));
+        List<LlmMessage> messages =
+        [
+            LlmMessage.System("You help with game servers."),
+            LlmMessage.User("Is terraria running"),
+            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("get_status"), ToolArguments.Of(("server", "terraria")), "tc_1")]) with
+            {
+                Reasoning = "Check terraria first.",
+            },
+            LlmMessage.Tool(new Tool("get_status"), "Running.", "tc_1"),
+        ];
+        using var counter = Counter(replaying);
+
+        await counter.CountAsync(new TokenCountRequest(messages, [ToolOf("get_status")], new LlmRequestOptions { Think = true }));
+
+        _server.Requests.Where(r => r.Path == "/apply-template").Should().Contain(r => r.Body.Contains("\"reasoning_content\":\"Check terraria first.\""));
     }
 }

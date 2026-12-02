@@ -45,6 +45,7 @@ public sealed record ModelProfile(
 /// <param name="ThinkingTemplateKwarg">The chat-template variable that turns reasoning on; null sends none.</param>
 /// <param name="BarredTokensWithoutThinking">Tokens barred after a person's message when reasoning is off.</param>
 /// <param name="LaterSystemMessages">How a system message after the first is sent.</param>
+/// <param name="ReasoningReplay">How the reasoning of the turn's earlier tool rounds goes back to the model.</param>
 /// <param name="ProbeMarkers">What proves the served template belongs to the family; empty when it cannot be detected.</param>
 /// <param name="Registered">Whether the family registers a dialect for this backend; false runs the generic one.</param>
 public sealed record Dialect(
@@ -52,5 +53,6 @@ public sealed record Dialect(
     string? ThinkingTemplateKwarg,
     IReadOnlyList<string> BarredTokensWithoutThinking,
     LaterSystemMessages LaterSystemMessages,
+    ReasoningReplay ReasoningReplay,
     IReadOnlyList<string> ProbeMarkers,
     bool Registered);
