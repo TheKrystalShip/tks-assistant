@@ -350,11 +350,10 @@ public sealed class NativeCallTests : IDisposable
 
         read.Error.Should().BeNull();
         var context = read.Context!;
-        context.Lines.Select(l => l.Key).Should().Equal(ContextLineKeys.All);
-        context.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens.Should().BePositive();
-        context.Lines.Single(l => l.Key == ContextLineKeys.Replies).Tokens.Should().BePositive();
-        context.Lines.Single(l => l.Key == ContextLineKeys.ProductTools).Tokens.Should().BePositive();
-        context.Lines.Sum(l => l.Tokens).Should().Be(context.EstimatedTokens);
+        context.CountAvailable.Should().BeFalse("the on-device engine has no token counter");
+        context.Lines.Should().BeEmpty();
+        context.Tokens.Should().BeNull();
+        context.FreeTokens.Should().BeNull();
         context.WindowTokens.Should().Be(8192);
         context.Running.Should().BeFalse();
         context.Measured!.PromptTokens.Should().BePositive();

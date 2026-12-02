@@ -55,7 +55,7 @@ request could not be read.
 | `conversations.branch` | `{ plugin, subject, conversationId, branch: BranchConversationRequest }` | `{ conversation: ConversationInfo, created }` | `POST /people/{subject}/conversations/{id}/branches` |
 | `conversations.list` | `{ plugin, subject }` | `{ conversations: ConversationList }` | `GET /people/{subject}/conversations`: the person's conversations under the agent; hidden ones are included and marked `hidden` |
 | `conversations.read` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationHistory }` | `GET /people/{subject}/conversations/{id}`: one conversation's history and its branches; an id with no history is an empty one |
-| `context.breakdown` | `{ plugin, subject, conversationId }` | `{ context: ContextBreakdown }` | `GET /people/{subject}/conversations/{id}/context`: what is in the conversation's context window now, itemized; `agent-unavailable` before the agent's profile is registered |
+| `context.breakdown` | `{ plugin, subject, conversationId }` | `{ context: ContextBreakdown }` | `GET /people/{subject}/conversations/{id}/context`: what is in the conversation's context window now, itemized (`countAvailable` is false, with no lines, when the engine has no token counter); `agent-unavailable` before the agent's profile is registered |
 | `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | `DELETE /people/{subject}/conversations/{id}` |
 | `turns.rate` | `{ plugin, subject, conversationId, recordId, feedback: FeedbackRequest }` | `{}` | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` |
 | `attachments.upload` | `{ plugin, subject, name?, bytes }` (`bytes` base64) | `{ attachment: AttachmentInfo }` | `POST /people/{subject}/attachments?name=` |

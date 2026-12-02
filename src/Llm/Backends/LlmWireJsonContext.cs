@@ -22,11 +22,15 @@ namespace TheKrystalShip.Llm.Backends;
 /// the same however it is serialized.
 /// </para>
 /// <para>
-/// Inbound responses are read with <c>JsonDocument</c> rather than bound to a shape, so they need no
-/// entry here: a backend adds fields between versions, and a reader that walks the document takes
-/// what it knows and ignores the rest.
+/// The answers of the token counter's two calls are bound to shapes that declare only the fields read; the chat
+/// responses are read with <c>JsonDocument</c>, so they need no entry here.
 /// </para>
 /// </remarks>
 [JsonSerializable(typeof(LlamaCppChatRequest))]
 [JsonSerializable(typeof(OllamaChatRequest))]
+[JsonSerializable(typeof(LlamaCppMessage))]
+[JsonSerializable(typeof(LlamaCppTemplateRequest))]
+[JsonSerializable(typeof(LlamaCppTemplateAnswer))]
+[JsonSerializable(typeof(LlamaCppTokenizeRequest))]
+[JsonSerializable(typeof(LlamaCppTokenizeAnswer))]
 public sealed partial class LlmWireJsonContext : JsonSerializerContext;

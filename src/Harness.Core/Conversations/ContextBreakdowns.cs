@@ -15,9 +15,9 @@ namespace TheKrystalShip.Harness.Conversations;
 /// <summary>
 /// What is in a conversation's context window, itemized. The request is the one the model reads: the working request of
 /// the turn that is running, tool results so far included, or else the one the conversation's next turn would open with
-/// (<see cref="ILlmAgent.PreviewAsync"/>). Each message and tool definition is counted with the characters the context
-/// fitter counts (<see cref="TokenCalibration"/>) and goes to the line it belongs to, so the lines add up to the fitter's
-/// own estimate of the request.
+/// (<see cref="ILlmAgent.PreviewAsync"/>). The backend's token counter (<see cref="ILlmTokenCounter"/>) counts each message
+/// and tool definition exactly and each goes to the line it belongs to, so the lines add up to the size of the request, which
+/// is what the context fitter decides from. A backend that cannot count has no lines.
 /// </summary>
 internal sealed class ContextBreakdowns(
     ProfileRegistry registry,
@@ -28,7 +28,7 @@ internal sealed class ContextBreakdowns(
     TurnZone zone,
     ILlmContextWindow window,
     ILlmImageInput images,
-    TokenCalibration calibration,
+    ILlmTokenCounter counter,
     IOptions<ContextOptions> options)
 {
     public async Task<Answer<ContextBreakdown>> ReadAsync(
@@ -93,48 +93,70 @@ internal sealed class ContextBreakdowns(
     public async Task<ContextBreakdown> ItemizeAsync(
         RegisteredProfile registered, AgentRequestView view, bool running, LlmUsage? measured, CancellationToken cancellationToken)
     {
-        var characters = ContextLineKeys.All.ToDictionary(k => k, _ => 0, StringComparer.Ordinal);
         var messages = view.Messages;
         var parts = registered.Prompt.Parts;
         var skillTool = ModelContextProjection.SkillTool;
 
+        // Where the system prompt's parts end, so the counter splits the first message by prefixes.
+        var offsets = messages is [{ Role: LlmRole.System } system, ..]
+            ? new[] { parts.Base, parts.Base + parts.Product, parts.Base + parts.Product + parts.Skills }
+                .Select(o => Math.Min(o, system.Content.Length)).ToArray()
+            : [];
+        var counted = await counter.CountAsync(
+            new TokenCountRequest(messages, view.Tools, new LlmRequestOptions { Think = view.Think }, Itemized: true, offsets),
+            cancellationToken);
+
+        var known = await window.GetAsync(cancellationToken);
+        var reserve = (int)(known * options.Value.ReserveFraction);
+        var reported = measured is null ? null : TurnManager.UsageOf(measured);
+        if (counted is null)
+        {
+            return new ContextBreakdown
+            {
+                CountAvailable = false,
+                WindowTokens = known,
+                ReserveTokens = reserve,
+                Running = running,
+                Measured = reported,
+            };
+        }
+
+        var tokens = ContextLineKeys.All.ToDictionary(k => k, _ => 0, StringComparer.Ordinal);
         for (var i = 0; i < messages.Count; i++)
         {
             var message = messages[i];
-            var whole = TokenCalibration.Characters(message);
+            var whole = counted.Messages[i];
             if (i == 0 && message.Role == LlmRole.System)
             {
-                var product = Math.Min(parts.Product, message.Content.Length);
-                var skills = Math.Min(parts.Skills, message.Content.Length - product);
-                characters[ContextLineKeys.ProductInstructions] += product;
-                characters[ContextLineKeys.Skills] += skills;
-                characters[ContextLineKeys.SystemPrompt] += whole - product - skills;
+                var product = counted.SystemPrefixes[1] - counted.SystemPrefixes[0];
+                var skills = counted.SystemPrefixes[2] - counted.SystemPrefixes[1];
+                tokens[ContextLineKeys.ProductInstructions] += product;
+                tokens[ContextLineKeys.Skills] += skills;
+                tokens[ContextLineKeys.SystemPrompt] += whole - product - skills;
             }
             else if (message.Role == LlmRole.System)
             {
-                characters[ContextLineKeys.Memory] += whole;
+                tokens[ContextLineKeys.Memory] += whole;
             }
             else if (message.Role == LlmRole.User)
             {
-                characters[ContextLineKeys.Messages] += whole;
+                tokens[ContextLineKeys.Messages] += whole;
             }
             else if (message.Role == LlmRole.Tool)
             {
-                characters[message.ToolName == skillTool ? ContextLineKeys.Skills : ContextLineKeys.ToolCalls] += whole;
+                tokens[message.ToolName == skillTool ? ContextLineKeys.Skills : ContextLineKeys.ToolCalls] += whole;
             }
             else if (message.ToolCalls is { Count: > 0 } calls)
             {
-                var skillCalls = calls.Where(c => c.Name == skillTool).Sum(TokenCalibration.Characters);
-                characters[ContextLineKeys.Skills] += skillCalls;
-                characters[ContextLineKeys.ToolCalls] += whole - skillCalls;
+                tokens[calls.All(c => c.Name == skillTool) ? ContextLineKeys.Skills : ContextLineKeys.ToolCalls] += whole;
             }
             else if (message.Content.StartsWith(CheckpointRecap.LeadIn, StringComparison.Ordinal))
             {
-                characters[ContextLineKeys.Summary] += whole;
+                tokens[ContextLineKeys.Summary] += whole;
             }
             else
             {
-                characters[ContextLineKeys.Replies] += whole;
+                tokens[ContextLineKeys.Replies] += whole;
             }
         }
 
@@ -142,8 +164,7 @@ internal sealed class ContextBreakdowns(
         var loaded = 0;
         for (var i = 0; i < view.Tools.Count; i++)
         {
-            var tool = view.Tools[i];
-            characters[i < baseTools ? ContextLineKeys.BaseTools : ContextLineKeys.ProductTools] += TokenCalibration.Characters(tool);
+            tokens[i < baseTools ? ContextLineKeys.BaseTools : ContextLineKeys.ProductTools] += counted.Tools[i];
             if (i >= registered.Prompt.Tools.Count)
                 loaded++;
         }
@@ -151,39 +172,26 @@ internal sealed class ContextBreakdowns(
         var deferred = registered.Profile.Tools.Count(t => t.Deferred) - loaded;
         var input = await images.GetAsync(cancellationToken);
         var imageCount = TokenCalibration.Images(messages);
-        var imageTokens = imageCount * (input.Accepted ? input.TokensPerImage : 0);
+        tokens[ContextLineKeys.Images] = imageCount * (input.Accepted ? input.TokensPerImage : 0);
 
-        // The fitter's estimate is one rounding of every character together. Each line takes the tokens its characters add to
-        // the running total, so the lines come to that estimate exactly.
-        var lines = new List<ContextLine>(ContextLineKeys.All.Count);
-        var runningChars = 0;
-        var counted = 0;
-        foreach (var key in ContextLineKeys.All)
+        var lines = ContextLineKeys.All.Select(key => new ContextLine
         {
-            runningChars += characters[key];
-            var through = calibration.Tokens(registered.Family, runningChars);
-            var tokens = key == ContextLineKeys.Images ? imageTokens : through - counted;
-            counted = key == ContextLineKeys.Images ? counted : through;
-            lines.Add(new ContextLine
-            {
-                Key = key,
-                Tokens = tokens,
-                Count = key == ContextLineKeys.DeferredTools ? deferred : key == ContextLineKeys.Images ? imageCount : null,
-            });
-        }
+            Key = key,
+            Tokens = tokens[key],
+            Count = key == ContextLineKeys.DeferredTools ? deferred : key == ContextLineKeys.Images ? imageCount : null,
+        }).ToList();
 
-        var estimated = lines.Sum(l => l.Tokens);
-        var known = await window.GetAsync(cancellationToken);
-        var reserve = (int)(known * options.Value.ReserveFraction);
+        var total = lines.Sum(l => l.Tokens);
         return new ContextBreakdown
         {
+            CountAvailable = true,
             Lines = lines,
-            EstimatedTokens = estimated,
+            Tokens = total,
             WindowTokens = known,
             ReserveTokens = reserve,
-            FreeTokens = Math.Max(0, known - reserve - estimated),
+            FreeTokens = Math.Max(0, known - reserve - total),
             Running = running,
-            Measured = measured is null ? null : TurnManager.UsageOf(measured),
+            Measured = reported,
         };
     }
 }

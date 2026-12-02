@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
@@ -29,16 +31,17 @@ internal sealed class FixedImages(ImageInput input) : ILlmImageInput
 /// <summary>The pre-flight budget pieces over a given scheduler and store, for tests of what sits above them.</summary>
 internal sealed class TestContext
 {
-    public TestContext(IBackendScheduler scheduler, IConversationStore store, int window = 16_384, ContextOptions? options = null)
+    public TestContext(IBackendScheduler scheduler, IConversationStore store, int window = 16_384, ContextOptions? options = null, ILlmTokenCounter? counter = null)
     {
         var context = Options.Create(options ?? new ContextOptions());
         Window = new FixedWindow(window);
         Images = new FixedImages(new ImageInput(true, 1800));
         Calibration = new TokenCalibration(context);
+        Counter = counter ?? new NoTokenCounter();
         Compactor = new ConversationCompactor(
             scheduler, store, Window, Calibration, context, NullLogger<ConversationCompactor>.Instance);
         Fitter = new ContextFitter(
-            Window, Images, Calibration, store, Compactor, context, NullLogger<ContextFitter>.Instance);
+            Window, Images, Calibration, Counter, store, Compactor, context, NullLogger<ContextFitter>.Instance);
     }
 
     public FixedWindow Window { get; }
@@ -47,14 +50,16 @@ internal sealed class TestContext
 
     public TokenCalibration Calibration { get; }
 
+    public ILlmTokenCounter Counter { get; }
+
     public ConversationCompactor Compactor { get; }
 
     public ContextFitter Fitter { get; }
 
     public LlmAgent Agent(
         IBackendScheduler scheduler, IToolDispatcher dispatcher, IConversationStore store,
-        IOptions<LlmAgentOptions> options) =>
-        new(scheduler, dispatcher, store, Fitter, Calibration, Images, options, Options.Create(new ConversationOptions()), NullLogger<LlmAgent>.Instance);
+        IOptions<LlmAgentOptions> options, ILogger<LlmAgent>? logger = null) =>
+        new(scheduler, dispatcher, store, Fitter, Calibration, Counter, Images, options, Options.Create(new ConversationOptions()), logger ?? NullLogger<LlmAgent>.Instance);
 
     /// <summary>An agent over a roomy window, for tests that are not about the budget.</summary>
     public static LlmAgent RoomyAgent(

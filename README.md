@@ -204,13 +204,21 @@ replayed history and a few tool outputs fill it. Every threshold below is a shar
 larger slot raises them all. `ContextFitter` decides before
 each request whether the request fits and, when it does not, what to drop.
 
-- **The estimate.** A request's tokens are its characters divided by a ratio learned per prompt family
-  (`TokenCalibration`): the first reported prompt size replaces the default of 3.0 characters per
-  token and later ones move it. No extra round trip. Each family's ratio is kept in the conversation
-  database (`ICalibrationStore`), tagged with the configured `Llm:Model`, and read back on start, so a
-  restart keeps what was learned; a ratio learned for another model is not read. An image counts apart from the characters, at
-  what the backend says one costs (`ILlmImageInput`; llama.cpp's is measured once each time the server
-  restarts), and what the images took is taken off a reported size before it moves the ratio. The budget is the slot's window less a reserve
+- **The count.** A backend that can tokenize its prompt supplies an `ILlmTokenCounter`, and the fitter decides
+  from the tokens the model reads exactly: llama.cpp's counter renders the request through the server's
+  `POST /apply-template`, so the chat template, the tool definitions and the reasoning variable are the
+  model's own, and counts the text with `POST /tokenize`. Each message's tokens are the difference of two
+  neighbouring prefixes of the request, never a message tokenized apart. A count is cached under a hash of the
+  prefix and the server's restart epoch, so a conversation that grew costs the counting of what is new and a
+  replayed history costs nothing. After every model call the count of the request just sent is compared with
+  the prompt tokens the backend reported, and a warning gives both figures when they differ. A backend with no
+  counter (Ollama, for one) is estimated instead: a request's tokens are its characters divided
+  by a ratio learned per prompt family (`TokenCalibration`), which the first reported prompt size replaces
+  the default of 3.0 characters per token with and later ones move. Each family's ratio is kept in the
+  conversation database (`ICalibrationStore`), tagged with the configured `Llm:Model`, and read back on
+  start; a ratio learned for another model is not read. An image counts apart from the text, at what the
+  backend says one costs (`ILlmImageInput`; llama.cpp's is measured once each time the server restarts). The
+  budget is the slot's window less a reserve
   for the reply (`ReserveFraction`, 15 percent). One model step is asked to write no more than
   `StepFraction` of the window (25 percent), reasoning included, so a reply that never stops ends at
   that many tokens and not at a full context.
@@ -218,7 +226,7 @@ each request whether the request fits and, when it does not, what to drop.
   and once when the backend refuses a request as too large (a 400 `exceed_context_size_error`,
   `ContextExceededException`): the context is reduced as far as the stages allow and that request is
   sent once more; a second refusal ends the turn with an error. The refusal's own `n_prompt_tokens`
-  calibrates the estimate.
+  is checked against the count, or calibrates the estimate of a backend that cannot count.
 - **Stage 1, no model call: Hermes Agent's prune.** A tool result of `DuplicateMinChars` (200) or
   more that a newer result repeats byte for byte stands as `[Duplicate tool output — same content as a
   more recent call]`. Then results older than the newest `ProtectLastMessages` (20) messages are

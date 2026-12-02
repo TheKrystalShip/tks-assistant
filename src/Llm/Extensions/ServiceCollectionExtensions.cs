@@ -61,6 +61,7 @@ public static class ServiceCollectionExtensions
                 // No slots to address and no restart to detect: requests are admitted by concurrency.
                 services.AddSingleton<IBackendTopology, NoSlotsTopology>();
                 services.AddSingleton<ILlmImageInput, NoImageInput>();
+                services.AddSingleton<ILlmTokenCounter, NoTokenCounter>();
                 break;
             case LlmProvider.LiteRtLm:
                 // The host registers the engine; the conversation it keeps is the cache, so there are no
@@ -70,6 +71,7 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<ILlmContextWindow, ConfiguredContextWindow>();
                 services.AddSingleton<IBackendTopology, NoSlotsTopology>();
                 services.AddSingleton<ILlmImageInput, LiteRtLmImageInput>();
+                services.AddSingleton<ILlmTokenCounter, NoTokenCounter>();
                 break;
             default:
                 services.AddSingleton<ILlmClient, LlamaCppLlmClient>();
@@ -79,6 +81,7 @@ public static class ServiceCollectionExtensions
                 services.AddSingleton<ILlmContextWindow>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
                 services.AddSingleton<IBackendTopology>(sp => sp.GetRequiredService<LlamaCppContextWindow>());
                 services.AddSingleton<ILlmImageInput, LlamaCppImageInput>();
+                services.AddSingleton<ILlmTokenCounter, LlamaCppTokenCounter>();
                 break;
         }
 

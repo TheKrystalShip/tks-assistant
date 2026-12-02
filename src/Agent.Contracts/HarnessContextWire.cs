@@ -56,7 +56,7 @@ public sealed record ContextLine
     /// <summary>One of <see cref="ContextLineKeys"/>.</summary>
     public string Key { get; set; } = "";
 
-    /// <summary>The estimated tokens the line takes in the request.</summary>
+    /// <summary>The tokens the line takes in the request, counted by the model's tokenizer.</summary>
     public int Tokens { get; set; }
 
     /// <summary>How many things the line counts, where that is worth saying: the deferred tools and the images. Absent otherwise.</summary>
@@ -65,17 +65,23 @@ public sealed record ContextLine
 
 /// <summary>
 /// The answer of <c>GET /people/{subject}/conversations/{id}/context</c> and of <c>context.breakdown</c>: what is in the
-/// conversation's context window now, itemized. Every line is an estimate from the calibrated characters-per-token
-/// ratio the context fitter itself uses, so <see cref="Lines"/> add up to <see cref="EstimatedTokens"/>, the fitter's own
-/// estimate of the same request.
+/// conversation's context window now, itemized. Every line is counted by the model's own tokenizer over the prompt its
+/// chat template renders, so the lines add up to <c>tokens</c>, the size of the request the model reads. A
+/// backend that cannot count says so (<c>countAvailable</c>) and gives no lines.
 /// </summary>
 public sealed record ContextBreakdown
 {
-    /// <summary>Every <see cref="ContextLineKeys"/> line, in that order, those with nothing in them with 0 tokens.</summary>
+    /// <summary>
+    /// Whether the backend counted the request. False when it has no tokenizer to ask or could not be reached: then
+    /// <c>lines</c> is empty and <c>tokens</c> and <c>freeTokens</c> are absent.
+    /// </summary>
+    public bool CountAvailable { get; set; }
+
+    /// <summary>Every <see cref="ContextLineKeys"/> line, in that order, those with nothing in them with 0 tokens. Empty when the count is unavailable.</summary>
     public IReadOnlyList<ContextLine> Lines { get; set; } = [];
 
-    /// <summary>The tokens of every line: the request's estimated size.</summary>
-    public int EstimatedTokens { get; set; }
+    /// <summary>The tokens of every line: the request's size. Absent when the count is unavailable.</summary>
+    public int? Tokens { get; set; }
 
     /// <summary>The model's context window in tokens.</summary>
     public int WindowTokens { get; set; }
@@ -86,8 +92,8 @@ public sealed record ContextBreakdown
     /// </summary>
     public int ReserveTokens { get; set; }
 
-    /// <summary>The tokens left before compaction: the window less <see cref="ReserveTokens"/> less <see cref="EstimatedTokens"/>, never below 0.</summary>
-    public int FreeTokens { get; set; }
+    /// <summary>The tokens left before compaction: the window less <c>reserveTokens</c> less <c>tokens</c>, never below 0. Absent when the count is unavailable.</summary>
+    public int? FreeTokens { get; set; }
 
     /// <summary>
     /// Whether the figures are those of the request a turn is working on now, its tool results so far included. When
@@ -97,7 +103,7 @@ public sealed record ContextBreakdown
 
     /// <summary>
     /// The backend's own count of the conversation's latest request, with its window; absent when the backend has counted
-    /// none. A surface can show it beside the estimate.
+    /// none. A surface can show it beside the lines.
     /// </summary>
     public TurnUsage? Measured { get; set; }
 }

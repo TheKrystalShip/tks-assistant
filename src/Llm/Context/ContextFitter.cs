@@ -44,6 +44,9 @@ public sealed record ContextFitRequest
 
     /// <summary>Whether a model call may be spent on a summary.</summary>
     public bool AllowSummary { get; init; } = true;
+
+    /// <summary>Whether the request runs with reasoning on; the chat template renders the prompt differently when it does.</summary>
+    public bool Think { get; init; }
 }
 
 /// <summary>What fitting a request did.</summary>
@@ -56,7 +59,7 @@ public sealed record ContextFitRequest
 public sealed record ContextFit(
     int TurnStart, int EstimatedTokens, int BudgetTokens, int ClearedOutputs, bool Summarized, bool SummaryFailed)
 {
-    /// <summary>Whether the request is estimated to fit its budget.</summary>
+    /// <summary>Whether the request fits its budget.</summary>
     public bool Fits => EstimatedTokens <= BudgetTokens;
 
     /// <summary>Whether fitting changed the request.</summary>
@@ -77,8 +80,9 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 
 /// <summary>
 /// Keeps a request inside the window of its slot, deciding before the request is sent. The request's
-/// size is estimated (<see cref="TokenCalibration"/>), with no round trip, and compared with the
-/// window less a reserve for the reply. Over budget, it works in two stages and stops at the first that
+/// size is counted exactly when the backend has a counter (<see cref="ILlmTokenCounter"/>), whose cache makes a
+/// request cost the counting of its new messages, and otherwise estimated (<see cref="TokenCalibration"/>); it is
+/// compared with the window less a reserve for the reply. Over budget, it works in two stages and stops at the first that
 /// is enough:
 /// <list type="number">
 /// <item>Hermes Agent's prune, with no model call: a tool result repeated byte for byte is kept once, its
@@ -100,6 +104,7 @@ public sealed class ContextFitter
     private readonly ILlmContextWindow _window;
     private readonly ILlmImageInput _images;
     private readonly TokenCalibration _calibration;
+    private readonly ILlmTokenCounter _counter;
     private readonly IConversationStore _store;
     private readonly IConversationCompactor _compactor;
     private readonly ContextOptions _options;
@@ -109,6 +114,7 @@ public sealed class ContextFitter
         ILlmContextWindow window,
         ILlmImageInput images,
         TokenCalibration calibration,
+        ILlmTokenCounter counter,
         IConversationStore store,
         IConversationCompactor compactor,
         IOptions<ContextOptions> options,
@@ -117,6 +123,7 @@ public sealed class ContextFitter
         _window = window;
         _images = images;
         _calibration = calibration;
+        _counter = counter;
         _store = store;
         _compactor = compactor;
         _options = options.Value;
@@ -210,7 +217,7 @@ public sealed class ContextFitter
             else
             {
                 var uncounted = 0;
-                HideImages(messages, messages.Count, request.Family, perImage: 0, targetTokens: 0, ref uncounted);
+                HideImages(messages, messages.Count, Calibrated(request.Family), perImage: 0, targetTokens: 0, ref uncounted);
             }
         }
 
@@ -223,26 +230,42 @@ public sealed class ContextFitter
                 heavy, request.ConversationId, _options.MaxImageBytes);
         }
 
-        var estimate = Estimate(request.Family, chars, messages, perImage);
+        var size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+        var estimate = size.Tokens;
 
         if (!_options.Enabled || (!request.Overflowed && estimate <= budget))
             return new ContextClearing(window, budget, estimate, 0, false, perImage);
 
+        // Each round clears what the size measured says is enough, then measures again: a clearing guessed from
+        // characters can fall short of an exact count, and the next round clears more.
         var target = request.Overflowed ? 0 : budget;
         var cleared = Deduplicate(messages, ref chars);
-        cleared += ClearOutputs(messages, request.Family, ref chars, target, Images(messages, perImage));
-        estimate = Estimate(request.Family, chars, messages, perImage);
+        var hidden = 0;
+        for (var round = 0; round < MaxClearingRounds; round++)
+        {
+            if (round > 0 && estimate <= target)
+                break;
+
+            var tokens = size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
+            var clearedNow = ClearOutputs(messages, tokens, ref chars, target, Images(messages, perImage));
+            var hiddenNow = HideImages(messages, request.TurnStart, tokens, perImage, target, ref chars);
+            cleared += clearedNow;
+            hidden += hiddenNow;
+            size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+            estimate = size.Tokens;
+            if (!size.Counted || clearedNow + hiddenNow == 0)
+                break;
+        }
+
         if (cleared > 0)
         {
             _logger.LogInformation(
-                "Cleared {Count} tool output(s) of {Conversation} to fit the window; request now about {Tokens} of {Budget} tokens",
+                "Cleared {Count} tool output(s) of {Conversation} to fit the window; request now {Tokens} of {Budget} tokens",
                 cleared, request.ConversationId, estimate, budget);
         }
 
-        var hidden = HideImages(messages, request.TurnStart, request.Family, perImage, target, ref chars);
         if (hidden > 0)
         {
-            estimate = Estimate(request.Family, chars, messages, perImage);
             _logger.LogInformation(
                 "Hid {Count} earlier image(s) of {Conversation} to fit the window", hidden, request.ConversationId);
         }
@@ -250,6 +273,34 @@ public sealed class ContextFitter
         var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > Lead(messages, request.TurnStart);
         return new ContextClearing(window, budget, estimate, cleared, needsSummary, perImage);
     }
+
+    // Clearing and measuring again stops after this many rounds; what is still over budget goes to a summary.
+    private const int MaxClearingRounds = 4;
+
+    /// <summary>What a request measures at: its tokens, whether they were counted, and the counted part that is text.</summary>
+    private readonly record struct Size(int Tokens, bool Counted, int Text);
+
+    /// <summary>
+    /// The request's size in tokens: counted exactly through the backend's counter, with its images at what the backend
+    /// says one costs, or estimated from its characters when the backend cannot count.
+    /// </summary>
+    private async Task<Size> MeasureAsync(
+        ContextFitRequest request, List<LlmMessage> messages, int chars, int perImage, CancellationToken cancellationToken)
+    {
+        var images = Images(messages, perImage);
+        var counted = await _counter.CountAsync(
+            new TokenCountRequest(messages, request.Tools, new LlmRequestOptions { Think = request.Think }), cancellationToken);
+        return counted is { } exact
+            ? new Size(exact.Total + images, true, exact.Total)
+            : new Size(Estimate(request.Family, chars, messages, perImage), false, 0);
+    }
+
+    /// <summary>Tokens of characters at the learned ratio of the family.</summary>
+    private Func<int, int> Calibrated(string family) => characters => _calibration.Tokens(family, characters);
+
+    /// <summary>Tokens of characters at the ratio a request just measured: its counted text over its characters then.</summary>
+    private static Func<int, int> Proportion(int text, int chars) =>
+        characters => chars <= 0 ? 0 : (int)Math.Ceiling(characters * (double)text / chars);
 
     /// <summary>
     /// How many messages before <paramref name="turnStart"/> open the request as system messages: the prompt and
@@ -302,10 +353,13 @@ public sealed class ContextFitter
                 chars = TokenCalibration.Characters(messages, request.Tools);
                 // The rebuilt history shows its images again; those that do not fit stand as lines.
                 HideImagesOverBytes(messages, turnStart, ref chars);
-                HideImages(messages, turnStart, request.Family, clearing.PerImage, budget, ref chars);
-                estimate = Estimate(request.Family, chars, messages, clearing.PerImage);
+                var size = await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken);
+                HideImages(
+                    messages, turnStart, size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family),
+                    clearing.PerImage, budget, ref chars);
+                estimate = (await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken)).Tokens;
                 _logger.LogInformation(
-                    "Compacted {Conversation} to fit the window; request now about {Tokens} of {Budget} tokens",
+                    "Compacted {Conversation} to fit the window; request now {Tokens} of {Budget} tokens",
                     request.ConversationId, estimate, budget);
             }
         }
@@ -353,13 +407,13 @@ public sealed class ContextFitter
     /// oldest first, until the request is at or under <paramref name="targetTokens"/> (zero clears every one
     /// that may be cleared). An account names the call's id, so <c>read_result</c> reads the result again.
     /// </summary>
-    private int ClearOutputs(List<LlmMessage> messages, string family, ref int chars, int targetTokens, int imageTokens)
+    private int ClearOutputs(List<LlmMessage> messages, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
     {
         var protectedFrom = Math.Max(0, messages.Count - _options.ProtectLastMessages);
         var cleared = 0;
         for (var i = 0; i < protectedFrom; i++)
         {
-            if (targetTokens > 0 && _calibration.Tokens(family, chars) + imageTokens <= targetTokens)
+            if (targetTokens > 0 && tokens(chars) + imageTokens <= targetTokens)
                 break;
 
             var message = messages[i];
@@ -430,12 +484,12 @@ public sealed class ContextFitter
     /// <paramref name="targetTokens"/> (zero hides every one).
     /// </summary>
     private int HideImages(
-        List<LlmMessage> messages, int end, string family, int perImage, int targetTokens, ref int chars)
+        List<LlmMessage> messages, int end, Func<int, int> tokens, int perImage, int targetTokens, ref int chars)
     {
         var hidden = 0;
         for (var i = 0; i < end && i < messages.Count; i++)
         {
-            if (targetTokens > 0 && _calibration.Tokens(family, chars) + Images(messages, perImage) <= targetTokens)
+            if (targetTokens > 0 && tokens(chars) + Images(messages, perImage) <= targetTokens)
                 break;
 
             hidden += Hide(messages, i, ref chars);

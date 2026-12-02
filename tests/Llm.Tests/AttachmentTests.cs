@@ -210,7 +210,7 @@ public sealed class AttachmentTests : IDisposable
 
     private static ContextFitter Fitter(int window, ImageInput images, ContextOptions? options = null) => new(
         new FixedWindow(window), new FixedImages(images),
-        new TokenCalibration(Options.Create(new ContextOptions())), new TestConversationStore(),
+        new TokenCalibration(Options.Create(new ContextOptions())), new TheKrystalShip.Llm.Backends.NoTokenCounter(), new TestConversationStore(),
         Substitute.For<IConversationCompactor>(), Options.Create(options ?? new ContextOptions()),
         NullLogger<ContextFitter>.Instance);
 

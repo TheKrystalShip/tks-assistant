@@ -3,6 +3,31 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 7.6.0, Harness.Native 4.7.0, Front 1.4.1, Agent.Contracts 5.0.0, Llm 15.0.0: exact token counts
+
+- **`ILlmTokenCounter`** (`Llm/Interfaces`): a backend that can tokenize its prompt counts a request exactly, as the
+  model reads it. `CountAsync(TokenCountRequest)` answers a `TokenCount`: the `Total`, and, when `Itemized`, the tokens of
+  each message (template wrapping included; the first also carries what the template writes around the whole prompt),
+  of each tool definition, and of the system message's content cut at each `SystemPrefixes` offset. The parts add up
+  to the total exactly. Null means the backend cannot count now, never a guess. Images are not counted; the caller adds
+  what `ILlmImageInput` says one costs.
+- **`LlamaCppTokenCounter`** counts through llama-server: `POST /apply-template` renders the prompt the chat template
+  writes for the request `LlamaCppRequestBuilder` builds (messages, tools, reasoning variable), and `POST /tokenize`
+  counts it. A message is the difference of two neighbouring prefixes; a tool is the first message rendered with and
+  without it, one at a time; a part of the system prompt is a prefix of it, never a substring tokenized apart. Counts
+  are cached under a hash of the prefix and the server's restart epoch, so a conversation that grew costs what is new.
+  Parts that do not add up to the rendered prompt make the count unavailable. Ollama and the on-device engine register
+  `NoTokenCounter` until they supply a counter of their own.
+- **`ContextFitter` decides from the exact count** when the backend has a counter, counting the request's total once per
+  fit and again after each round of clearing; `TokenCalibration` remains only for a backend without one. `ContextFitRequest`
+  and `AgentRequestView` carry whether reasoning is on, which changes the rendered prompt. `ContextFitter` and `LlmAgent`
+  take an `ILlmTokenCounter`.
+- **Drift check.** After every model call the agent compares its count of the request just sent with the prompt tokens the
+  backend reported and logs a warning with both figures when they differ.
+- **`ContextBreakdown` is counted, not estimated.** `estimatedTokens` is `tokens` (absent when the count is unavailable),
+  `freeTokens` is absent likewise, and `countAvailable` says whether the backend counted: when false there are no lines.
+  The system prompt's parts, the base and product tools and every message are exact; the lines add up to `tokens`.
+
 ## TheKrystalShip.Harness 7.5.1, Harness.Native 4.6.1, Llm 14.2.0: the learned token ratio survives a restart
 
 - **`TokenCalibration` keeps each family's characters-per-token ratio in the conversation database** (`ICalibrationStore`,

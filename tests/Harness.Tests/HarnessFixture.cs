@@ -16,7 +16,9 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -81,6 +83,35 @@ internal sealed class FakeImages : ILlmImageInput
     public ImageInput Current => Input;
 
     public Task<ImageInput> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Input);
+}
+
+/// <summary>
+/// A token counter that counts a token per three characters, plus a few for each message's wrapping, so a count is
+/// predictable and adds up as the interface says. Unavailable when a test says the backend cannot count.
+/// </summary>
+internal sealed class FakeTokenCounter : ILlmTokenCounter
+{
+    public const int Wrapping = 4;
+    public const int Opening = 2;
+
+    public bool Unavailable { get; set; }
+
+    public static int OfMessage(LlmMessage message, int index) =>
+        Wrapping + (TokenCalibration.Characters(message) + 2) / 3 + (index == 0 ? Opening : 0);
+
+    public static int OfTool(LlmToolDefinition tool) => (TokenCalibration.Characters(tool) + 2) / 3;
+
+    public Task<TokenCount?> CountAsync(TokenCountRequest request, CancellationToken cancellationToken = default)
+    {
+        if (Unavailable)
+            return Task.FromResult<TokenCount?>(null);
+
+        var messages = request.Messages.Select(OfMessage).ToList();
+        var tools = (request.Tools ?? []).Select(OfTool).ToList();
+        var prefixes = request.Itemized ? (request.SystemPrefixes ?? []).Select(o => (o + 2) / 3).ToList() : [];
+        return Task.FromResult<TokenCount?>(new TokenCount(
+            messages.Sum() + tools.Sum(), request.Itemized ? messages : [], request.Itemized ? tools : [], prefixes));
+    }
 }
 
 /// <summary>A clock that stands still until a test moves it, in UTC wherever the tests run.</summary>
@@ -160,6 +191,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
             builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(1_000_000));
             builder.Services.RemoveAll<ILlmImageInput>();
             builder.Services.AddSingleton<ILlmImageInput>(Images);
+            builder.Services.RemoveAll<ILlmTokenCounter>();
+            builder.Services.AddSingleton<ILlmTokenCounter>(Counter);
             builder.Services.RemoveAll<AuthClient>();
             builder.Services.AddSingleton(provider =>
                 new AuthClient(new HttpClient(Auth), provider.GetRequiredService<IOptions<AssistantOptions>>()));
@@ -196,6 +229,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
     public FakeTopology Topology { get; } = new();
 
     public FakeImages Images { get; } = new();
+
+    public FakeTokenCounter Counter { get; } = new();
 
     public IServiceProvider Services => _app.Services;
 

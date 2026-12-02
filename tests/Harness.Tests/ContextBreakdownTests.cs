@@ -81,7 +81,8 @@ public class ContextBreakdownTests
         breakdown.Measured.Should().BeNull();
         breakdown.WindowTokens.Should().Be(1_000_000);
         breakdown.ReserveTokens.Should().Be(150_000);
-        breakdown.FreeTokens.Should().Be(1_000_000 - 150_000 - breakdown.EstimatedTokens);
+        breakdown.FreeTokens.Should().Be(1_000_000 - 150_000 - breakdown.Tokens);
+        breakdown.CountAvailable.Should().BeTrue();
     }
 
     [Fact]
@@ -94,7 +95,7 @@ public class ContextBreakdownTests
         var json = JsonDocument.Parse(await client.GetStringAsync(HarnessRoutes.ConversationContext(Una, "c1"))).RootElement;
 
         json.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
-            "lines", "estimatedTokens", "windowTokens", "reserveTokens", "freeTokens", "running");
+            "countAvailable", "lines", "tokens", "windowTokens", "reserveTokens", "freeTokens", "running");
         json.GetProperty("lines")[0].EnumerateObject().Select(p => p.Name).Should().Equal("key", "tokens");
     }
 
@@ -110,7 +111,7 @@ public class ContextBreakdownTests
     }
 
     [Fact]
-    public async Task The_lines_add_up_to_what_the_fitter_estimates_for_the_same_request()
+    public async Task The_lines_add_up_to_what_the_fitter_counts_for_the_same_request()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")) with { Skills = [Skill("Back up first.")] });
@@ -131,10 +132,6 @@ public class ContextBreakdownTests
             await stream.ReadToEndAsync();
         }
 
-        // A ratio that is not a round number, so each line's rounding matters.
-        var registered = fx.Services.GetRequiredService<TheKrystalShip.Harness.Profiles.ProfileRegistry>().Current("kgsm")!;
-        fx.Services.GetRequiredService<TokenCalibration>().Observe(registered.Family, 10_000, 2_900);
-
         var breakdown = await ReadAsync(fx);
         var request = (await fx.Services.GetRequiredService<ContextBreakdowns>().RequestAsync("kgsm", Una, "c1", default)).Value!;
         var clearing = await fx.Services.GetRequiredService<ContextFitter>().ClearAsync(
@@ -148,8 +145,8 @@ public class ContextBreakdownTests
                 TurnStart = request.View.TurnStart,
             });
 
-        breakdown.Lines.Sum(l => l.Tokens).Should().Be(breakdown.EstimatedTokens);
-        breakdown.EstimatedTokens.Should().Be(clearing.Estimate);
+        breakdown.Lines.Sum(l => l.Tokens).Should().Be(breakdown.Tokens);
+        breakdown.Tokens.Should().Be(clearing.Estimate);
         Tokens(breakdown, ContextLineKeys.Memory).Should().BePositive();
         Tokens(breakdown, ContextLineKeys.Messages).Should().BePositive();
         Tokens(breakdown, ContextLineKeys.Replies).Should().BePositive();
@@ -177,7 +174,7 @@ public class ContextBreakdownTests
             });
 
         breakdown.Lines.Single(l => l.Key == ContextLineKeys.Images).Should().Match<ContextLine>(l => l.Tokens == 3600 && l.Count == 2);
-        breakdown.EstimatedTokens.Should().Be(clearing.Estimate);
+        breakdown.Tokens.Should().Be(clearing.Estimate);
     }
 
     [Fact]
@@ -269,5 +266,42 @@ public class ContextBreakdownTests
         firstRunning.Running.Should().BeTrue();
         Tokens(firstRunning, ContextLineKeys.Messages).Should().BePositive("the turn's own prompt is in its request");
         Tokens(secondRunning, ContextLineKeys.ToolCalls).Should().BeGreaterThan(Tokens(firstRunning, ContextLineKeys.ToolCalls) + 350);
+    }
+
+    [Fact]
+    public async Task A_backend_that_cannot_count_gives_no_lines_and_says_so()
+    {
+        await using var fx = new HarnessFixture(Pinned);
+        await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+        fx.Counter.Unavailable = true;
+        using var client = fx.Client();
+
+        var json = JsonDocument.Parse(await client.GetStringAsync(HarnessRoutes.ConversationContext(Una, "c1"))).RootElement;
+
+        json.GetProperty("countAvailable").GetBoolean().Should().BeFalse();
+        json.GetProperty("lines").GetArrayLength().Should().Be(0);
+        json.TryGetProperty("tokens", out _).Should().BeFalse();
+        json.TryGetProperty("freeTokens", out _).Should().BeFalse();
+        json.GetProperty("windowTokens").GetInt32().Should().Be(1_000_000);
+        json.GetProperty("reserveTokens").GetInt32().Should().Be(150_000);
+    }
+
+    [Fact]
+    public async Task The_system_prompt_is_split_by_the_prefixes_the_counter_gives()
+    {
+        await using var fx = new HarnessFixture(Pinned);
+        await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")) with { Skills = [Skill("Back up first.")] });
+        var registered = fx.Services.GetRequiredService<TheKrystalShip.Harness.Profiles.ProfileRegistry>().Current("kgsm")!;
+        var parts = registered.Prompt.Parts;
+
+        var breakdown = await ReadAsync(fx);
+
+        // The fake counts a token per three characters, so each part's tokens follow from its characters; the base part
+        // takes what the whole message counts beyond the other two.
+        Tokens(breakdown, ContextLineKeys.ProductInstructions).Should().Be(((parts.Base + parts.Product) + 2) / 3 - (parts.Base + 2) / 3);
+        Tokens(breakdown, ContextLineKeys.Skills).Should().Be(((parts.Base + parts.Product + parts.Skills) + 2) / 3 - ((parts.Base + parts.Product) + 2) / 3);
+        var system = FakeTokenCounter.OfMessage(LlmMessage.System(registered.Prompt.SystemPrompt), 0);
+        Tokens(breakdown, ContextLineKeys.SystemPrompt).Should().Be(
+            system - Tokens(breakdown, ContextLineKeys.ProductInstructions) - Tokens(breakdown, ContextLineKeys.Skills));
     }
 }

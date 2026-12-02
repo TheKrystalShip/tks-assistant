@@ -72,6 +72,7 @@ public class LlmAgent : ILlmAgent
     private readonly IConversationStore _conversationStore;
     private readonly ContextFitter _fitter;
     private readonly TokenCalibration _calibration;
+    private readonly ILlmTokenCounter _counter;
     private readonly ILlmImageInput _images;
     private readonly LlmAgentOptions _options;
     private readonly string _cutCallNote;
@@ -85,6 +86,7 @@ public class LlmAgent : ILlmAgent
         IConversationStore conversationStore,
         ContextFitter fitter,
         TokenCalibration calibration,
+        ILlmTokenCounter counter,
         ILlmImageInput images,
         IOptions<LlmAgentOptions> options,
         IOptions<ConversationOptions> conversation,
@@ -97,6 +99,7 @@ public class LlmAgent : ILlmAgent
         _conversationStore = conversationStore;
         _fitter = fitter;
         _calibration = calibration;
+        _counter = counter;
         _images = images;
         _options = options.Value;
         _cutCallNote = conversation.Value.CutCallNote;
@@ -262,11 +265,12 @@ public class LlmAgent : ILlmAgent
                     step = new StepState();
                     var requestChars = TokenCalibration.Characters(working, tools);
                     var imageTokens = TokenCalibration.Images(working) * _images.Current.TokensPerImage;
+                    var sent = working.ToList();
                     await foreach (var streamEvent in StreamStepAsync(
                         working, tools, turn, step, streamed, thinking, toolChoice: null, turnStart, cancellationToken))
                         yield return streamEvent;
 
-                    Calibrate(turn, requestChars, imageTokens, step);
+                    await CalibrateAsync(turn, sent, tools, requestChars, imageTokens, step, cancellationToken);
                     if (step.Overflow is null || overflowRetried)
                         break;
 
@@ -698,7 +702,7 @@ public class LlmAgent : ILlmAgent
         AgentTurn turn, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart, LlmUsage? usage)
     {
         if (!turn.Ephemeral)
-            _working[(turn.Plugin, turn.ConversationId)] = new AgentRequestView([.. working], tools, turnStart, usage);
+            _working[(turn.Plugin, turn.ConversationId)] = new AgentRequestView([.. working], tools, turnStart, usage, turn.Think);
     }
 
     private void Withdraw(AgentTurn turn)
@@ -717,7 +721,7 @@ public class LlmAgent : ILlmAgent
             ? TodoWriteTool.Latest(await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken))
             : null;
         var (working, turnStart) = await OpeningAsync(turn with { Continuation = true, Reminder = null }, todos, cancellationToken);
-        return new AgentRequestView(working, tools, turnStart, null);
+        return new AgentRequestView(working, tools, turnStart, null, turn.Think);
     }
 
     /// <summary>The calls in what the model reads, by id with their tool, oldest first; read_result names them on a miss.</summary>
@@ -803,6 +807,7 @@ public class LlmAgent : ILlmAgent
             AttributeSpeakers = turn.Speaker is not null,
             Overflowed = overflowed,
             AllowSummary = allowSummary && !turn.Ephemeral,
+            Think = turn.Think,
         };
 
         // The summary is a model call a surface would otherwise wait on in silence, so it is announced
@@ -828,16 +833,33 @@ public class LlmAgent : ILlmAgent
     }
 
     /// <summary>
-    /// Teaches the token estimate what the backend counted for the request just sent: from the usage a
-    /// finished step reports, or from the figures an overflow refusal carries. What the request's images
-    /// took is taken off first, since the estimate counts them apart from the characters.
+    /// Checks what the backend counted for the request just sent against what the counter counts for it, which
+    /// the fitter counted before sending, so the cache answers; the figures are the same, and a warning says so when
+    /// they are not. A backend with no counter teaches the token estimate instead: from the usage a finished step
+    /// reports, or the figures an overflow refusal carries, less what the request's images took, since the estimate
+    /// counts them apart from the characters.
     /// </summary>
-    private void Calibrate(AgentTurn turn, int requestChars, int imageTokens, StepState step)
+    private async Task CalibrateAsync(
+        AgentTurn turn, List<LlmMessage> sent, IReadOnlyList<LlmToolDefinition> tools, int requestChars, int imageTokens,
+        StepState step, CancellationToken cancellationToken)
     {
         var tokens = step.Usage?.PromptTokens ?? step.Overflow?.PromptTokens ?? 0;
-        if (tokens > 0)
-            tokens -= imageTokens;
-        _calibration.Observe(turn.PromptFamily ?? IBackendScheduler.DefaultFamily, requestChars, tokens);
+        if (tokens <= 0)
+            return;
+
+        var counted = await _counter.CountAsync(
+            new TokenCountRequest(sent, tools, new LlmRequestOptions { Think = turn.Think }), cancellationToken);
+        if (counted is null)
+        {
+            _calibration.Observe(turn.PromptFamily ?? IBackendScheduler.DefaultFamily, requestChars, tokens - imageTokens);
+            return;
+        }
+
+        var ours = counted.Total + imageTokens;
+        if (ours != tokens)
+            _logger.LogWarning(
+                "Counted {Counted} prompt tokens for a request of conversation {Conversation}; the backend reports {Reported}",
+                ours, turn.ConversationId, tokens);
     }
 
     /// <summary>

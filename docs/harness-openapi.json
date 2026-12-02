@@ -4420,17 +4420,22 @@
       "ContextBreakdown": {
         "type": "object",
         "properties": {
+          "countAvailable": {
+            "type": "boolean",
+            "description": "Whether the backend counted the request. False when it has no tokenizer to ask or could not be reached: then \u0060lines\u0060 is empty and \u0060tokens\u0060 and \u0060freeTokens\u0060 are absent."
+          },
           "lines": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ContextLine"
             },
-            "description": "Every ContextLineKeys line, in that order, those with nothing in them with 0 tokens."
+            "description": "Every ContextLineKeys line, in that order, those with nothing in them with 0 tokens. Empty when the count is unavailable."
           },
-          "estimatedTokens": {
+          "tokens": {
             "type": "integer",
-            "description": "The tokens of every line: the request\u0027s estimated size.",
-            "format": "int32"
+            "description": "The tokens of every line: the request\u0027s size. Absent when the count is unavailable.",
+            "format": "int32",
+            "nullable": true
           },
           "windowTokens": {
             "type": "integer",
@@ -4444,8 +4449,9 @@
           },
           "freeTokens": {
             "type": "integer",
-            "description": "The tokens left before compaction: the window less reserveTokens less estimatedTokens, never below 0.",
-            "format": "int32"
+            "description": "The tokens left before compaction: the window less \u0060reserveTokens\u0060 less \u0060tokens\u0060, never below 0. Absent when the count is unavailable.",
+            "format": "int32",
+            "nullable": true
           },
           "running": {
             "type": "boolean",
@@ -4461,7 +4467,7 @@
             "nullable": true
           }
         },
-        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/context\u0060 and of \u0060context.breakdown\u0060: what is in the conversation\u0027s context window now, itemized. Every line is an estimate from the calibrated characters-per-token ratio the context fitter itself uses, so IReadOnlyList\u0026lt;ContextLine\u0026gt; ContextBreakdown.Lines add up to estimatedTokens, the fitter\u0027s own estimate of the same request."
+        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/context\u0060 and of \u0060context.breakdown\u0060: what is in the conversation\u0027s context window now, itemized. Every line is counted by the model\u0027s own tokenizer over the prompt its chat template renders, so the lines add up to \u0060tokens\u0060, the size of the request the model reads. A backend that cannot count says so (\u0060countAvailable\u0060) and gives no lines."
       },
       "ContextLine": {
         "type": "object",
@@ -4472,7 +4478,7 @@
           },
           "tokens": {
             "type": "integer",
-            "description": "The estimated tokens the line takes in the request.",
+            "description": "The tokens the line takes in the request, counted by the model\u0027s tokenizer.",
             "format": "int32"
           },
           "count": {

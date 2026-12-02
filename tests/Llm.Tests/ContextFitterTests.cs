@@ -33,7 +33,7 @@ public sealed class ContextFitterTests
 
     private ContextFitter Create(int window) => new(
         new FixedWindow(window), _images, new TokenCalibration(Microsoft.Extensions.Options.Options.Create(_options)),
-        _store, _compactor, Microsoft.Extensions.Options.Options.Create(_options),
+        new TheKrystalShip.Llm.Backends.NoTokenCounter(), _store, _compactor, Microsoft.Extensions.Options.Options.Create(_options),
         Microsoft.Extensions.Logging.Abstractions.NullLogger<ContextFitter>.Instance);
 
     private int Budget(int window) => window - (int)(window * _options.ReserveFraction);
