@@ -40,4 +40,11 @@
     <Content Include="wire/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Small SentencePiece models trained with Google's package, the reference ids it gave a set of
+       inputs, and the first 64 KiB of a real LiteRT-LM file. Tokenizers/Fixtures/make_fixtures.py writes
+       the first two. -->
+  <ItemGroup>
+    <Content Include="Tokenizers/Fixtures/*.model;Tokenizers/Fixtures/*.tsv;Tokenizers/Fixtures/*.bin" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
