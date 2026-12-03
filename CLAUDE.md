@@ -1,0 +1,40 @@
+# CLAUDE.md
+
+`tks-assistant` is the assistant harness (`src/Harness`, its core `src/Harness.Core`, and `src/Harness.Native` for an
+app's own process), its model library (`src/Llm`), the agent packages a product serves its agent with
+(`src/Agent.Mcp`, `src/Agent.Contracts`), the front (`src/Front`), the behavioural suite's runner (`tools/suite`) and
+the model server's deploy (`deploy/model-server`). Canon: `../kgsm-docs/systems/assistant/` and the contracts it names.
+This repo's own docs: `README.md`, `docs/harness-protocol.md`, `docs/wire-contract.md`. The workspace rules in
+`../CLAUDE.md` bind this repo.
+
+## Before changing what the model reads
+
+Read `../kgsm-docs/systems/assistant/working-with-the-model.md` first. Every change to the base prompt, the tools, a
+tool's result, the skills, the reply checks or the loop's mechanisms follows it:
+
+- Judge the outcome, not the route: suite cases assert what the person gets, never which tools or skills led there.
+- Guards stay; a guide that steers the route is kept only while outcomes are measurably worse without it.
+- Facts go in the tool results and descriptions the model reads at the step that needs them.
+- Tools take the shape of standard tools the model already knows.
+- A request extends the one before it: nothing above the newest message changes mid-conversation
+  (`../kgsm-docs/decisions/0152-a-conversations-requests-extend-each-other.md`).
+- Measure on the behavioural suites, three runs per configuration; read the raw prompt and response of a failure.
+
+## Commands
+
+```bash
+dotnet build tks-assistant.slnx                       # 0 warnings expected
+dotnet test  tks-assistant.slnx                       # hermetic
+dotnet publish src/Harness/TheKrystalShip.Harness.csproj -c Release -r linux-x64   # zero IL/ILC warnings
+./deploy/harness/deploy.sh                            # the harness on this host; deploy/front and deploy/model-server alike
+```
+
+The behavioural suites run from each product's repository (`kgsm-assistant/tests/KgsmAssistant.Suite/suite.sh`,
+`moviebot/tests/MovieBot.Assistant.Suite/suite.sh`, `tks-galley/api/tests/Galley.Api.Suite/suite.sh`) against this
+checkout, or another one named by `TKS_ASSISTANT_DIR`; `--filter <text>` runs the cases whose id or group holds it.
+
+## Versions and tags
+
+Each package carries its own `<Version>` and its own tag prefix (`harness-v`, `harness-native-v`, `llm-v`,
+`agent-v`, `agent-contracts-v`, `model-server-v`). A pushed `v*`, `harness-v*` or `model-server-v*` tag starts the
+release workflow, so tags stay local until a push is asked for. The `CHANGELOG.md` entry names every package bumped.
