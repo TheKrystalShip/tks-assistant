@@ -38,7 +38,7 @@ public sealed partial class LiteRtLmTokenCounter
         // and a turn the model read other than it was recorded does not match them.
         for (var i = sent ? last.Group : 0; i < through; i++)
         {
-            if (!LiteRtLmWire.Holds(held.Log[i], history[i]))
+            if (!LiteRtLmWire.Same(held.Log[i], history[i]))
                 return NotHeld;
         }
 

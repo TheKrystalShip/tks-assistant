@@ -92,7 +92,7 @@ public sealed class PromptComposer
         var skillsLength = prompt.Length - baseLength - productLength;
         var tools = new List<LlmToolDefinition>(_baseTools.For(profile));
         var baseToolCount = tools.Count;
-        foreach (var tool in profile.Tools.Where(t => !t.Deferred))
+        foreach (var tool in profile.Tools)
             tools.Add(new LlmToolDefinition(new Tool(tool.Name), tool.Description, tool.Parameters)
             {
                 ResultLimit = tool.ResultLimit,

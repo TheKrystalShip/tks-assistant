@@ -38,7 +38,7 @@ public class SkillToolsTests
     };
 
     [Fact]
-    public async Task Loading_a_skill_describes_its_deferred_tools_and_makes_them_callable_without_a_lookup()
+    public async Task Loading_a_skill_brings_in_its_deferred_tools_without_a_lookup_and_changes_no_request()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile("get_status", "restore_backup"));
@@ -61,12 +61,12 @@ public class SkillToolsTests
         skill.Should().NotContain("get_status", "a tool already in the catalog is not repeated")
             .And.NotContain("list_backups", "a tool the skill does not list stays out");
 
-        var offered = fx.Scheduler.Requests.Select(r => r.Tools!.Select(t => t.Name).Contains("restore_backup")).ToList();
-        offered.Should().Equal(false, true, true);
+        var requests = fx.Scheduler.Requests.ToArray();
+        requests.Should().AllSatisfy(r => r.Tools!.Select(t => t.Name).Should().Equal(requests[0].Tools!.Select(t => t.Name)));
     }
 
     [Fact]
-    public async Task The_tools_stay_on_offer_in_the_next_turn_and_the_skill_loads_as_a_stub()
+    public async Task The_skill_loads_as_a_stub_in_the_next_turn()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile("restore_backup"));
@@ -80,7 +80,6 @@ public class SkillToolsTests
         var frames = await second.ReadToEndAsync();
 
         var requests = fx.Scheduler.Requests.ToArray();
-        requests[2].Tools!.Select(t => t.Name).Should().Contain("restore_backup", "the first turn's skill load described it");
         frames.First(f => f.Type == "tool.success").Str("text").Should().Contain("already loaded").And.NotContain("skill_tools");
 
         // The first turn's result is replayed whole, naming the tools it brought.
@@ -99,7 +98,7 @@ public class SkillToolsTests
         var frames = await stream.ReadToEndAsync();
 
         frames.First(f => f.Type == "tool.success").Str("text").Should().NotContain("skill_tools");
-        fx.Scheduler.Requests.Last().Tools!.Select(t => t.Name).Should().NotContain("restore_backup");
+        fx.Scheduler.Requests.Select(r => r.Tools!.Count).Distinct().Should().ContainSingle();
     }
 
     [Fact]

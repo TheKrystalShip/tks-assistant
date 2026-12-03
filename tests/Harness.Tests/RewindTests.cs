@@ -171,7 +171,7 @@ public class RewindTests
 
         var model = ModelRead(fx);
         model.Should().NotContain("LATE-SUMMARY").And.Contain("EARLY-SUMMARY");
-        fx.Scheduler.Requests.Last().Messages.Select(m => m.Content).Should().Contain(m => m.Contains('b') && m.Length < 40);
+        fx.Scheduler.Requests.Last().Messages.Select(m => m.Content).Should().Contain(m => m.Split("\n\n", 2)[0] == "b");
         (await ReadAsync(fx)).Entries.Where(e => e.Kind == HistoryEntryKinds.Checkpoint)
             .Select(e => e.CheckpointSummary).Should().Equal("EARLY-SUMMARY");
     }
@@ -267,7 +267,9 @@ public class RewindTests
             + "</since_your_last_reply>");
 
         await SayAsync(fx, hash, "c1", "and then");
-        ModelRead(fx).Should().NotContain("taken back");
+        var messages = fx.Scheduler.Requests.Last().Messages;
+        messages[^1].Content.Should().NotContain("taken back", "the next turn's reminder does not say it again");
+        messages.Count(m => m.Content.Contains("taken back")).Should().Be(1, "the turn it was sent with replays it as the model read it");
     }
 
     [Fact]

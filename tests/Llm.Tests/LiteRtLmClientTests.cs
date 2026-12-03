@@ -148,7 +148,7 @@ public sealed class LiteRtLmClientTests
     }
 
     [Fact]
-    public async Task TheNextTurn_ContinuesTheConversation_ThoughItReplaysTheLastMessageWithoutTheReminderItWasSentWith()
+    public async Task TheNextTurn_ContinuesTheConversation_ThatReplaysThePersonsMessageWithTheReminderItWasSentWith()
     {
         var engine = new ScriptedEngine(Answer.Text("Two events."), Answer.Text("Friday."));
         var client = Client(engine);
@@ -157,7 +157,7 @@ public sealed class LiteRtLmClientTests
         var (text, _, _) = await Stream(client,
         [
             LlmMessage.System("S"),
-            LlmMessage.User("my week?"),
+            LlmMessage.User("my week?\n\n<system-reminder>\nThe time is 22:35.\n</system-reminder>"),
             LlmMessage.Assistant("Two events."),
             LlmMessage.User("which day?\n\n<system-reminder>\nThe time is 22:36.\n</system-reminder>"),
         ]);

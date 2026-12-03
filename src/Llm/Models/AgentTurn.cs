@@ -163,14 +163,6 @@ public sealed record AgentTurn
     public required IReadOnlyList<LlmToolDefinition> Tools { get; init; }
 
     /// <summary>
-    /// Tools offered beyond <see cref="Tools"/>, asked for before every request of the turn: a host whose
-    /// tools can become available mid-turn (one the model looked up and was told how to call) returns
-    /// them here. They follow <see cref="Tools"/> in the request, so the head of the catalog is the same
-    /// bytes as without them. Null adds none.
-    /// </summary>
-    public Func<IReadOnlyList<LlmToolDefinition>>? ExtraTools { get; init; }
-
-    /// <summary>
     /// Optional review of the model's reply, evaluated once per candidate reply before the turn is
     /// recorded. The host answers with <see cref="ReplyReview"/>: accept it, amend it, or re-prompt
     /// once. A closure created per turn can hold the state the verdict

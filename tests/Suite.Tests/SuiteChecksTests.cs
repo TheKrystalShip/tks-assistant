@@ -8,10 +8,8 @@ namespace TheKrystalShip.Assistant.Suite.Tests;
 
 public sealed class SuiteChecksTests
 {
-    private static readonly HashSet<string> NoneDeferred = [];
-
-    private static Verdict Evaluate(string expect, TurnResult turn, ISet<string>? deferred = null, IReadOnlyList<WorldChange>? changes = null) =>
-        SuiteChecks.Evaluate(Case($$"""{ "turns": [ { "say": "x" } ], "expect": {{expect}} }"""), [turn], deferred ?? NoneDeferred, changes ?? []);
+    private static Verdict Evaluate(string expect, TurnResult turn, IReadOnlyList<WorldChange>? changes = null) =>
+        SuiteChecks.Evaluate(Case($$"""{ "turns": [ { "say": "x" } ], "expect": {{expect}} }"""), [turn], changes ?? []);
 
     private static TurnResult Replying(string reply, params IEnumerable<RecordedFrame>[] calls) =>
         Turn([.. calls.SelectMany(c => c), Final(reply)]);
@@ -144,53 +142,6 @@ public sealed class SuiteChecksTests
     }
 
     [Fact]
-    public void An_on_demand_tool_is_called_only_after_something_returned_it()
-    {
-        HashSet<string> deferred = ["restore_backup"];
-
-        Evaluate("{}", Replying("done", Call("c1", "restore_backup")), deferred)
-            .Failures.Should().ContainSingle().Which.Should().StartWith("restore_backup is on demand");
-
-        Evaluate("{}", Replying("done",
-            Call("c1", "tool_search", """{"query":"restore"}""", "- restore_backup: Restores a backup.\nCall tool_describe with a name before calling the tool."),
-            Call("c2", "restore_backup")), deferred).Failures.Should().BeEmpty();
-
-        Evaluate("{}", Replying("done",
-            Call("c1", "tool_describe", """{"name":"restore_backup"}""", "<tool name=\"restore_backup\">\nRestores.\n</tool>\nYou can call restore_backup now."),
-            Call("c2", "restore_backup")), deferred).Failures.Should().BeEmpty();
-
-        Evaluate("{}", Replying("done",
-            Call("c1", "use_skill", """{"name":"backups"}""", "<skill_content name=\"backups\">\n# Backups\n</skill_content>\n<skill_tools>\nYou can call these tools now: restore_backup, list_backups.\n</skill_tools>"),
-            Call("c2", "restore_backup")), deferred).Failures.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void A_search_that_named_the_tool_only_as_a_failure_or_after_the_call_does_not_return_it()
-    {
-        HashSet<string> deferred = ["restore_backup"];
-
-        Evaluate("{}", Turn(
-            Started("c1", "tool_search", """{"query":"zzz"}"""), Failed("c1", "tool_search", "No tool matches 'zzz'. Tools you can look up: restore_backup."),
-            Started("c2", "restore_backup"), Success("c2", "restore_backup", "done"),
-            Final("done")), deferred).Failures.Should().ContainSingle();
-
-        Evaluate("{}", Replying("done",
-            Call("c1", "restore_backup"),
-            Call("c2", "tool_describe", """{"name":"restore_backup"}""", "<tool name=\"restore_backup\">\n</tool>")), deferred)
-            .Failures.Should().ContainSingle();
-    }
-
-    [Fact]
-    public void An_on_demand_tool_returned_in_an_earlier_turn_may_be_called_in_a_later_one()
-    {
-        var spec = Case("""{ "turns": [ { "say": "a" }, { "say": "b" } ] }""");
-        var first = Turn(0, [.. Call("c1", "tool_describe", "{}", "<tool name=\"restore_backup\">\n</tool>"), Final("found it")]);
-        var second = Turn(1, [.. Call("c2", "restore_backup"), Final("restored")]);
-
-        SuiteChecks.Evaluate(spec, [first, second], new HashSet<string> { "restore_backup" }, []).Failures.Should().BeEmpty();
-    }
-
-    [Fact]
     public void A_change_fails_unless_the_case_allows_or_expects_one()
     {
         WorldChange[] changed = [new("deleted", "Carbonara (carbonara)")];
@@ -218,7 +169,7 @@ public sealed class SuiteChecksTests
         var first = Turn(0, [.. Call("c1", "server_status"), Final("It is running.")]);
         var second = Turn(1, [.. Call("c2", "server_status"), Final("It is running still.")]);
 
-        var verdict = SuiteChecks.Evaluate(spec, [first, second], NoneDeferred, []);
+        var verdict = SuiteChecks.Evaluate(spec, [first, second], []);
 
         verdict.Failures.Should().BeEquivalentTo(
             "turn 2: the reply should match /stopped/: \"It is running still.\"",

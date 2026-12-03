@@ -67,9 +67,6 @@ internal sealed class ContextBreakdowns(
     private async Task<AgentRequestView> PreviewAsync(
         string plugin, string subject, string key, RegisteredProfile registered, CancellationToken cancellationToken)
     {
-        var replayed = (await store.GetReplayAsync(plugin, key, cancellationToken)).Turns
-            .Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
-        var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
         var preamble = await person.PreambleAsync(
             registered.Profile, plugin, subject, await zone.ResolveAsync(subject, null, cancellationToken), cancellationToken);
         return await agent.PreviewAsync(
@@ -81,7 +78,6 @@ internal sealed class ContextBreakdowns(
                 SystemPrompt = registered.Prompt.SystemPrompt,
                 Preamble = preamble,
                 Tools = registered.Prompt.Tools,
-                ExtraTools = deferred.Any ? deferred.Offered : null,
                 PromptFamily = registered.Family,
             },
             cancellationToken);
@@ -162,15 +158,9 @@ internal sealed class ContextBreakdowns(
         }
 
         var baseTools = Math.Min(registered.Prompt.BaseToolCount, view.Tools.Count);
-        var loaded = 0;
         for (var i = 0; i < view.Tools.Count; i++)
-        {
             tokens[i < baseTools ? ContextLineKeys.BaseTools : ContextLineKeys.ProductTools] += counted.Tools[i];
-            if (i >= registered.Prompt.Tools.Count)
-                loaded++;
-        }
 
-        var deferred = registered.Profile.Tools.Count(t => t.Deferred) - loaded;
         var input = await images.GetAsync(cancellationToken);
         var imageCount = TokenCalibration.Images(messages);
         tokens[ContextLineKeys.Images] = imageCount * (input.Accepted ? input.TokensPerImage : 0);
@@ -179,7 +169,7 @@ internal sealed class ContextBreakdowns(
         {
             Key = key,
             Tokens = tokens[key],
-            Count = key == ContextLineKeys.DeferredTools ? deferred : key == ContextLineKeys.Images ? imageCount : null,
+            Count = key == ContextLineKeys.Images ? imageCount : null,
         }).ToList();
 
         var total = lines.Sum(l => l.Tokens);

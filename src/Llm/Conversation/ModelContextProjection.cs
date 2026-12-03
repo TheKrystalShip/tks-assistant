@@ -61,6 +61,10 @@ public static class ModelContextProjection
     public static bool ReplaysResult(Tool tool) =>
         tool == SkillTool || tool == QuestionTool || tool == GenerateImageTool || tool == ViewImageTool;
 
+    /// <summary>A person's message as the model is sent it: the prompt, then the turn's reminder after a blank line.</summary>
+    public static string WithReminder(string prompt, string? reminder) =>
+        string.IsNullOrEmpty(reminder) ? prompt : $"{prompt}\n\n{reminder}";
+
     private static bool ReplaysResult(RecordedToolCall call) => ReplaysResult(call.Name) || call.Question is { Asks: true };
 
     /// <summary>
@@ -102,11 +106,14 @@ public static class ModelContextProjection
         Func<string, StoredAttachment?>? attachment = null, bool unanswered = false)
     {
         var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, turn.UserPrompt) : turn.UserPrompt;
-        // A continuation has no prompt of its own (it picks up after the turn before it), so it adds no user message.
+        // The prompt replays with the reminder it was sent with, as the model read it. A continuation has no prompt of its
+        // own (it picks up after the turn before it): its reminder, when it was sent one, was a message of its own.
         if (turn.Attachments is not { Count: > 0 } attached)
         {
             if (turn.UserPrompt.Length > 0)
-                messages.Add(LlmMessage.User(prompt));
+                messages.Add(LlmMessage.User(WithReminder(prompt, turn.Reminder)));
+            else if (!string.IsNullOrEmpty(turn.Reminder))
+                messages.Add(LlmMessage.User(turn.Reminder));
         }
         else
         {
@@ -121,7 +128,7 @@ public static class ModelContextProjection
             }
 
             messages.Add(AttachmentMessage.User(
-                unread.Count == 0 ? prompt : string.Join("\n\n", unread.Append(prompt)), loaded));
+                WithReminder(unread.Count == 0 ? prompt : string.Join("\n\n", unread.Append(prompt)), turn.Reminder), loaded));
         }
 
         // Each response replays with its own calls, then one result per call: the pairing the live loop fed back, which

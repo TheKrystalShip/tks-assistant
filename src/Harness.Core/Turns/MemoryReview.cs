@@ -135,7 +135,6 @@ internal sealed class MemoryReview(
             BudgetWarningRatio = null,
             ReviewReply = null,
             Steers = null,
-            ExtraTools = null,
             OpeningCalls = [],
             Resume = null,
             Continuation = false,

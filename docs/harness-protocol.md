@@ -271,11 +271,10 @@ loads a skill with `use_skill`.
 - **Its tools come with it.** `allowedTools` is the spec's `allowed-tools` field: a space- or
   comma-separated string, an inline list or a block list of tool names. Each must be a tool of the profile;
   one that is not is refused when the definition is read, naming the skill and the tool. When `use_skill` loads the
-  skill's instructions, each listed tool that is deferred is offered from the next request on, with its
-  description and schema as any tool's definition, and the result names those tools after the instructions,
-  in a `<skill_tools>` element, without repeating what their definitions say. A tool already in the catalog,
-  or already described in the conversation, is not named. The result replays with the skill (§5), and the
-  tools stay on offer for the conversation. A skill that lists none loads its instructions alone.
+  skill's instructions, each listed tool that is deferred becomes callable, and the result names those tools
+  after the instructions, in a `<skill_tools>` element, without repeating what their definitions say. A tool that
+  is not deferred, or already brought in in the conversation, is not named. The result replays with the skill
+  (§5), and the tools stay callable for the conversation. A skill that lists none loads its instructions alone.
 - **Reference files by name.** `use_skill(name, file)` takes a file's full path as the skill lists it
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
   skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
@@ -347,8 +346,8 @@ disagrees, this is right. Answer from it, never ask for what is here, ...
 </person>
 ```
 
-**Tools** are the harness's base tools and then the profile's tools in the order the profile lists
-them, leaving out tools the profile declares `deferred`. An agent's tool may not take any name in
+**Tools** are the harness's base tools and then every one of the profile's tools in the order the profile
+lists them, the `deferred` ones included, the same on every request of a conversation. An agent's tool may not take any name in
 `BaseTools.ReservedNames`. The harness runs its base tools itself, in the order here:
 
 | Tool | Offered | Does |
@@ -363,18 +362,21 @@ them, leaving out tools the profile declares `deferred`. An agent's tool may not
 | `read_result` | always | reads on in a result that was cut to its limit or cleared from the context: `call_id` names the call, as the cut result's closing marker and a cleared result's account do, `offset` the first line (from 1) and `limit` how many lines; the page is cut to the limit of the tool whose result it is and carries the marker again when more follows. The loop answers it from the turn's results and then the conversation's recorded ones, newest first, so no server sees the call; a miss names the calls that can be read |
 | `todowrite` | always | OpenCode's todo list, described in OpenCode's words: `todos`, the whole list, each item `{ content, status }` with `status` one of `pending`, `in_progress`, `completed`, `cancelled`; it replaces the list before. The loop answers it with OpenCode's summary (`Todos updated: 1/3 completed, 1 in progress, 1 pending. In progress: "…"`, or `Todos cleared`), and its card is the list, `{ todos }`. The conversation's list is the one its latest successful call sent. When a summary has folded that call, the unfinished items are shown beside the next message under Hermes's header `[Your active task list was preserved across context compression]` |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
-| `use_skill` | when the profile has skills | returns a skill's instructions, with the descriptions of the deferred tools it lists, or one of its reference files, by path or bare name (§3.2) |
+| `use_skill` | when the profile has skills | returns a skill's instructions, naming the deferred tools it lists and brings in, or one of its reference files, by path or bare name (§3.2) |
 
-A tool the model has had described is offered on the requests that follow, after the rest of the catalog,
-and again from the start of every later turn of that conversation while the describing call is still in
-its replay. Offering it changes the request ahead of the conversation, so the first request that does
-costs the backend a read of the whole prompt; the profile's warmed prefix is the one without it. A call
-to a deferred tool before it is described is refused as an unknown tool.
+A deferred tool that a skill lists runs once the conversation has brought it in: `tool_search` found it,
+`tool_describe` described it, or `use_skill` loaded a skill that lists it, in this turn or one still in the replay.
+The first call before that is refused without reaching the agent, naming the skills that list the tool, for a
+request one of them is for; the refusal brings the tool in, so a call made again runs. A deferred tool no skill lists
+runs like any other. The declared tools never change within a conversation: the tools are rendered ahead of the conversation, and a tool added mid-conversation would have the
+backend read the conversation again (llama-server from the tools on, LiteRT-LM from the start).
 
 There is no file-reading tool: no agent grants the harness a directory to read from.
 
 Nothing that varies by turn is in the system prompt. It reaches the model as a **reminder block**
-appended to the latest user message, after the conversation, and is never recorded in it:
+appended to the latest user message, after the conversation. The turn records it beside the prompt, and the
+conversation replays the prompt with it, as the model read it, so the next turn's request extends this one's; a
+surface shows the prompt alone:
 
 ```
 <system-reminder>
@@ -1187,7 +1189,7 @@ that agent and person.
 | `DELETE /people/{subject}/conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
-| `GET .../conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools`, `deferred-tools` (`count` is the tools still unloaded; no tokens), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
+| `GET .../conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools` (the deferred ones included), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
 | `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot; `profileHash` is one of `GET /agents`' `profileHash` values, and blank is the agent's current profile. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
 `GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches, subagent?, subagents }` (§5.10).

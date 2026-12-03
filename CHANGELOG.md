@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.5.0, Harness.Native 6.5.0, Llm 18.0.0, Agent.Contracts 6.0.0: a conversation's requests extend each other
+
+- **Every tool is declared from a conversation's first request**, the deferred ones included, and the declared tools
+  never change within it. The first call of a deferred tool a skill lists, before the skill, `tool_search` or
+  `tool_describe` brought it in, is refused once at dispatch (`DeferredTools.Refusal`), naming the skills; the refusal
+  brings the tool in, and a later turn reads that from its result. A deferred tool no skill lists runs like any other. `AgentTurn.ExtraTools` is gone, and so is the `deferred-tools` line of
+  the context breakdown (`ContextLineKeys.DeferredTools`): the deferred tools count under `product-tools`.
+- **A turn records the reminder it was sent with** (`ConversationTurnRecord.Reminder`), and the history replays the
+  person's prompt with it (`ModelContextProjection.WithReminder`). The LiteRT-LM client compares what the engine holds
+  with the history exactly.
+- **The behavioural suite runner** no longer checks how an on-demand tool was reached: the harness decides it.
+
 ## TheKrystalShip.Harness 8.4.0, Harness.Native 6.4.0, Llm 17.1.0, Agent 9.2.0: what Gemma reads of its own turn, and of a no
 
 - **A replayed turn keeps each model response with its own calls** (`RecordedToolCall.Round`, written with every call

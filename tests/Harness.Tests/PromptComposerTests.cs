@@ -117,7 +117,7 @@ public sealed class PromptComposerTests : IDisposable
     }
 
     [Fact]
-    public void Tools_are_the_base_tools_then_the_profiles_in_its_order_without_the_deferred()
+    public void Tools_are_the_base_tools_then_every_one_of_the_profiles_in_its_order()
     {
         var profile = Profile() with
         {
@@ -133,7 +133,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill", "zeta", "alpha");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill", "zeta", "alpha", "hidden");
     }
 
     [Fact]

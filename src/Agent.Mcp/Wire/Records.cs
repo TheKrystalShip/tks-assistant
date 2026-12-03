@@ -53,7 +53,7 @@ public sealed record ToolSettings
     /// <summary>How long a call may go without an answer or a progress notification; absent: the harness's.</summary>
     public int? TimeoutSeconds { get; init; }
 
-    /// <summary>Whether the tool stays out of the catalog until <c>tool_search</c> finds it.</summary>
+    /// <summary>Whether the tool is reached through a skill that lists it: its first call before it is brought in is refused once, naming the skill.</summary>
     public bool Deferred { get; init; }
 
     /// <summary>Whether the tool is a poller whose unchanged answer is no loop.</summary>

@@ -29,7 +29,6 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
 
     /// <summary>The model profile the run's harness resolved; null before a case has started it.</summary>
     public string? ProfileName => _harness?.ProfileName;
-    private ISet<string> _deferred = new HashSet<string>();
 
     public async Task<CaseOutcome> RunAsync(SuiteCase spec, CancellationToken cancellationToken)
     {
@@ -63,7 +62,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
         }
 
         outcome.Changes = await world.ChangesAsync(cancellationToken);
-        var verdict = SuiteChecks.Evaluate(spec, outcome.Turns, _deferred, outcome.Changes);
+        var verdict = SuiteChecks.Evaluate(spec, outcome.Turns, outcome.Changes);
         outcome.Failures.AddRange(verdict.Failures);
         outcome.ToolChoice = verdict.ToolChoice;
         if (outcome.Turns.Count < spec.Turns.Count)
@@ -112,7 +111,6 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
             cancellationToken);
         if (await _harness.DefinitionReadAsync(TimeSpan.FromSeconds(60), cancellationToken) is { } problem)
             throw new InvalidOperationException($"The harness could not read the agent's definition from the world server: {problem}");
-        _deferred = await _harness.DeferredToolsAsync(cancellationToken);
         return _harness;
     }
 

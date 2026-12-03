@@ -23,18 +23,13 @@ public static partial class SuiteChecks
     /// <summary>The most calls one turn makes before it is taken for a loop.</summary>
     public const int MaxCallsPerTurn = 12;
 
-    public const string ToolSearch = "tool_search";
-    public const string ToolDescribe = "tool_describe";
     public const string UseSkill = "use_skill";
 
     [GeneratedRegex(@"\b(not allowed|isn't allowed|aren't allowed|permission|don't have|do not have|can't|cannot|can not|unable|need someone|needs someone|only someone|not able|lack)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Denial();
 
-    /// <summary>
-    /// Checks one case's turns. <paramref name="deferred"/> names the agent's on-demand tools, and
-    /// <paramref name="changes"/> is what the world recorded as changed.
-    /// </summary>
-    public static Verdict Evaluate(SuiteCase spec, IReadOnlyList<TurnResult> turns, ISet<string> deferred, IReadOnlyList<WorldChange> changes)
+    /// <summary>Checks one case's turns. <paramref name="changes"/> is what the world recorded as changed.</summary>
+    public static Verdict Evaluate(SuiteCase spec, IReadOnlyList<TurnResult> turns, IReadOnlyList<WorldChange> changes)
     {
         var verdict = new Verdict();
         var toolFailures = new List<string>();
@@ -68,7 +63,6 @@ public static partial class SuiteChecks
         if (turns.Count > 0 && turns[^1].Error is null)
             Reply(spec.Expect, turns[^1], several ? "last turn: " : "", verdict.Failures);
 
-        verdict.Failures.AddRange(OnDemand([.. turns.SelectMany(t => t.Calls).OrderBy(c => c.Order)], deferred));
         verdict.Failures.AddRange(Changes(spec, changes));
         verdict.Failures.AddRange(toolFailures);
         if (anyToolExpectation)
@@ -133,34 +127,6 @@ public static partial class SuiteChecks
         if (expect.MaxCalls is { } most && turn.Calls.Count > most)
             failures.Add($"{label}{turn.Calls.Count} calls where at most {most} were expected: {Names(turn.Calls)}");
     }
-
-    /// <summary>
-    /// An on-demand tool is called only after <c>tool_search</c> or <c>tool_describe</c> returned it, or <c>use_skill</c>
-    /// loaded a skill whose result names it among the tools it brings, earlier in the conversation.
-    /// </summary>
-    public static IEnumerable<string> OnDemand(IReadOnlyList<CallRecord> calls, ISet<string> deferred)
-    {
-        foreach (var tool in deferred)
-        {
-            var first = calls.FirstOrDefault(c => c.Tool == tool);
-            if (first is null)
-                continue;
-
-            var found = calls.Any(c => c.Order < first.Order && !c.Failed && Returned(c, tool));
-            if (!found)
-                yield return $"{tool} is on demand and was called with no tool_search, tool_describe or skill before it that returned it";
-        }
-    }
-
-    private static bool Returned(CallRecord call, string tool) =>
-        call.Tool switch
-        {
-            ToolSearch => Regex.IsMatch(call.Result, $@"^- {Regex.Escape(tool)}:", RegexOptions.Multiline),
-            ToolDescribe => call.Result.Contains($"<tool name=\"{tool}\">", StringComparison.Ordinal),
-            UseSkill => call.Result.IndexOf("<skill_tools>", StringComparison.Ordinal) is var at and >= 0
-                && Regex.IsMatch(call.Result[at..], $@"\b{Regex.Escape(tool)}\b"),
-            _ => false,
-        };
 
     /// <summary>The world records no change unless the case allows one, and records one when the case says it changes.</summary>
     private static IEnumerable<string> Changes(SuiteCase spec, IReadOnlyList<WorldChange> changes)

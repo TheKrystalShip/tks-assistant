@@ -176,13 +176,14 @@ public class LlmAgent : ILlmAgent
         // A turn begins on a conversation whose earlier unfinished turns have ended.
         await log.EndOthersAsync();
 
-        var tools = OfferedTools(turn);
+        var tools = turn.Tools;
         // The conversation's todo list and the call that wrote it, when the turn may write one.
         var todos = tools.Any(t => t.Name == TodoWriteTool.Name)
             ? TodoWriteTool.Latest(await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken))
             : null;
 
-        var (working, turnStart) = await OpeningAsync(turn, todos, cancellationToken);
+        var (working, turnStart, sentReminder) = await OpeningAsync(turn, todos, cancellationToken);
+        log.Reminder = sentReminder;
         // Every result of the turn, whole, for read_result to page through.
         var held = new Dictionary<string, HeldResult>(StringComparer.Ordinal);
         if (turn.Resume is { } resumed)
@@ -229,7 +230,6 @@ public class LlmAgent : ILlmAgent
                  iteration++)
             {
                 iterationsRun = iteration + 1;
-                tools = OfferedTools(turn);
 
                 // What the person sent while the last round ran stands right after its results, before the next request.
                 var delivered = await TakeSteersAsync(turn, closing: false, log, working, trajectory, thinking, cancellationToken);
@@ -733,11 +733,11 @@ public class LlmAgent : ILlmAgent
 
     public async Task<AgentRequestView> PreviewAsync(AgentTurn turn, CancellationToken cancellationToken = default)
     {
-        var tools = OfferedTools(turn);
+        var tools = turn.Tools;
         var todos = tools.Any(t => t.Name == TodoWriteTool.Name)
             ? TodoWriteTool.Latest(await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken))
             : null;
-        var (working, turnStart) = await OpeningAsync(turn with { Continuation = true, Reminder = null }, todos, cancellationToken);
+        var (working, turnStart, _) = await OpeningAsync(turn with { Continuation = true, Reminder = null }, todos, cancellationToken);
         return new AgentRequestView(working, tools, turnStart, null, turn.Think);
     }
 
@@ -1033,7 +1033,7 @@ public class LlmAgent : ILlmAgent
     /// the prompt with its attachments. The prompt is not yet in the store — it is persisted with the whole turn at
     /// completion.
     /// </summary>
-    private async Task<(List<LlmMessage> Working, int TurnStart)> OpeningAsync(
+    private async Task<(List<LlmMessage> Working, int TurnStart, string? Reminder)> OpeningAsync(
         AgentTurn turn, (IReadOnlyList<TodoItem> Todos, string? CallId)? todos, CancellationToken cancellationToken)
     {
         var working = new List<LlmMessage> { LlmMessage.System(turn.SystemPrompt) };
@@ -1058,13 +1058,12 @@ public class LlmAgent : ILlmAgent
         {
             if (reminder.Length > 0)
                 working.Add(LlmMessage.User(reminder));
-            return (working, turnStart);
+            return (working, turnStart, reminder.Length > 0 ? reminder : null);
         }
 
         var message = SpeakerAttribution.Compose(turn.Speaker, turn.UserPrompt);
-        working.Add(AttachmentMessage.User(
-            reminder.Length == 0 ? message : $"{message}\n\n{reminder}", turn.Attachments));
-        return (working, turnStart);
+        working.Add(AttachmentMessage.User(ModelContextProjection.WithReminder(message, reminder), turn.Attachments));
+        return (working, turnStart, reminder.Length > 0 ? reminder : null);
     }
 
     /// <summary>
@@ -1169,6 +1168,9 @@ public class LlmAgent : ILlmAgent
 
         /// <summary>Whether the turn's head is written: the turn has steps, or continues a turn that has.</summary>
         public bool Opened { get; private set; } = resumedKey is not null;
+
+        /// <summary>What followed the prompt in the message the model was sent, recorded with the turn.</summary>
+        public string? Reminder { get; set; }
 
         /// <summary>Whether every step the turn took is written, so that its end need carry none of them.</summary>
         public bool Covers => Opened && _failed == 0;
@@ -1288,6 +1290,7 @@ public class LlmAgent : ILlmAgent
             StartedAt = startedAt,
             CompletedAt = startedAt,
             UserPrompt = turn.UserPrompt,
+            Reminder = Reminder,
             Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
             SystemPromptHash = turn.SystemPromptHash ?? PromptHash.Short(turn.SystemPrompt),
             Tools = [],
@@ -1324,6 +1327,7 @@ public class LlmAgent : ILlmAgent
                 StartedAt = startedAt,
                 CompletedAt = _clock.GetUtcNow(),
                 UserPrompt = turn.UserPrompt,
+                Reminder = log.Reminder,
                 Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
                 // Prefer the host's template fingerprint (tracks prompt EDITS, not injected lists);
                 // fall back to hashing the whole assembled prompt for hosts that don't supply one.
@@ -1375,18 +1379,4 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;
-
-    /// <summary>The tools a request is sent with: the turn's own, then any it has made available since.</summary>
-    private static IReadOnlyList<LlmToolDefinition> OfferedTools(AgentTurn turn)
-    {
-        if (turn.ExtraTools?.Invoke() is not { Count: > 0 } extra)
-            return turn.Tools;
-
-        var offered = new List<LlmToolDefinition>(turn.Tools.Count + extra.Count);
-        offered.AddRange(turn.Tools);
-        foreach (var tool in extra)
-            if (offered.TrueForAll(t => t.Name != tool.Name))
-                offered.Add(tool);
-        return offered;
-    }
 }

@@ -17,9 +17,8 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// The loop sends the whole conversation with every request; the engine keeps the conversation it holds.
 /// So one stays open, and while a request only adds to what it holds (the person's next message, or the
 /// results of the calls it just made), only the new message is sent: the engine's counterpart of a
-/// llama.cpp slot's cached prefix. The person's earlier message is held as it was sent, with the reminder that
-/// followed it, and matches the history that replays it without one. Another system instruction, other tools or a
-/// history that differs otherwise open it again from the request. A model message with neither text nor calls is not part of the history the
+/// llama.cpp slot's cached prefix. Another system instruction, other tools or a history that differs open it again
+/// from the request. A model message with neither text nor calls is not part of the history the
 /// loop keeps, so it is passed over on both sides when they are compared.
 /// </para>
 /// <para>
@@ -228,7 +227,7 @@ public sealed class LiteRtLmClient(
         var opensTurn = turnStart == history.Count - last;
         LiteRtLmMessage send;
         if (_held is { } held && _system == system && SameTools(_tools, tools)
-            && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => LiteRtLmWire.Holds(held[i], history[i])))
+            && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => LiteRtLmWire.Same(held[i], history[i])))
         {
             Continued++;
             send = LiteRtLmWire.Group(history.GetRange(held.Count, last));
@@ -261,8 +260,8 @@ public sealed class LiteRtLmClient(
         _held is not null && _baseline is { } baseline && _turnOpen is { } opened
         && _system == system && SameTools(_tools, tools)
         && baseline.Count < turnStart
-        && Enumerable.Range(0, baseline.Count).All(i => LiteRtLmWire.Holds(baseline[i], history[i]))
-        && LiteRtLmWire.Holds(opened, history[baseline.Count])
+        && Enumerable.Range(0, baseline.Count).All(i => LiteRtLmWire.Same(baseline[i], history[i]))
+        && LiteRtLmWire.Same(opened, history[baseline.Count])
         // A recorded turn replays one person's message, the one it opens with; another means another turn came between.
         && !history.Skip(baseline.Count + 1).Take(turnStart - baseline.Count - 1).Any(m => m.Role == LlmRole.User);
 

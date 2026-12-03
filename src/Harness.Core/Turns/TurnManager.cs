@@ -985,7 +985,7 @@ internal sealed class TurnManager : IDisposable
         var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, zone, token);
 
         // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
-        // a stub) and the deferred tools described (they stay on offer).
+        // a stub) and the deferred tools brought in (they stay callable).
         var conversation = turn.ConversationKey;
         // An unfinished turn this harness started is continued by a resume and ended as interrupted by any other turn, so
         // the replay below holds every turn that has steps and the turn about to run holds only its own. A continuation
@@ -1065,7 +1065,7 @@ internal sealed class TurnManager : IDisposable
             reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);
         var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
 
-        // A skill brings the deferred tools it names: offered from the next request, named in its result.
+        // A skill brings in the deferred tools it names: callable from then on, named in its result.
         var skills = new SkillTools(
             registered.Profile.Skills, SkillTools.LoadedIn(replayed),
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.OfferForSkill(allowed) : null);
@@ -1155,7 +1155,6 @@ internal sealed class TurnManager : IDisposable
             SystemPrompt = registered.Prompt.SystemPrompt,
             Preamble = preamble,
             Tools = registered.Prompt.Tools,
-            ExtraTools = deferred.Any ? deferred.Offered : null,
             ReviewReply = review,
             Think = request.Switches.Think ?? preferences.Think ?? _backend.Think,
             PromptFamily = registered.Family,

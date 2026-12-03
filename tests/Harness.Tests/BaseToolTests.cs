@@ -27,7 +27,14 @@ public class BaseToolTests
         Profiles.Tool("get_status"),
         Deferred("restore_backup", "Restores a server from a backup archive.\nTakes the server name."),
         Deferred("list_backups", "Lists the backups a server has."),
-        Deferred("set_motd", "Changes the message of the day."));
+        Deferred("set_motd", "Changes the message of the day.")) with
+    {
+        Skills =
+        [
+            new ProfileSkill { Name = "restore-backup", Description = "Restore.", Body = "b", AllowedTools = ["restore_backup", "list_backups", "set_motd"] },
+            new ProfileSkill { Name = "troubleshoot", Description = "Trouble.", Body = "b", AllowedTools = ["list_backups"] },
+        ],
+    };
 
     private static BaseToolCatalog Catalog(
         Action<HarnessOptions>? shape = null, Action<MemoryOptions>? memory = null, Action<WebSearchOptions>? search = null)
@@ -163,7 +170,7 @@ public class BaseToolTests
     // ---- the lookup ---------------------------------------------------------------------------
 
     [Fact]
-    public void Search_ranks_by_name_before_description_and_stops_at_the_limit()
+    public void Search_ranks_by_name_before_description_stops_at_the_limit_and_makes_what_it_found_callable()
     {
         var deferred = new DeferredTools(WithDeferred());
 
@@ -175,7 +182,9 @@ public class BaseToolTests
         lines[0].Should().StartWith("- list_backups: ");
         lines[1].Should().StartWith("- restore_backup: Restores a server from a backup archive.");
         found.Summary.Should().EndWith("You can call these tools now: list_backups, restore_backup.");
-        deferred.Offered().Select(t => t.Name).Should().BeEquivalentTo("list_backups", "restore_backup");
+        deferred.Refusal("list_backups").Should().BeNull();
+        deferred.Refusal("restore_backup").Should().BeNull();
+        deferred.Refusal("set_motd").Should().NotBeNull();
     }
 
     [Fact]
@@ -194,10 +203,9 @@ public class BaseToolTests
     }
 
     [Fact]
-    public void Describing_a_tool_returns_its_schema_and_makes_it_offered_in_the_profiles_order()
+    public void Describing_a_tool_returns_its_schema_and_makes_it_callable()
     {
         var deferred = new DeferredTools(WithDeferred());
-        deferred.Offered().Should().BeEmpty();
 
         var set = deferred.Describe("set_motd");
         var restore = deferred.Describe("RESTORE_BACKUP");
@@ -205,7 +213,9 @@ public class BaseToolTests
         restore.IsError.Should().BeFalse();
         restore.Summary.Should().Contain("Takes the server name.").And.Contain("\"type\":\"object\"");
         set.Summary.Should().Contain("You can call set_motd now.");
-        deferred.Offered().Select(t => t.Name).Should().Equal("restore_backup", "set_motd");
+        deferred.Refusal("set_motd").Should().BeNull();
+        deferred.Refusal("restore_backup").Should().BeNull();
+        deferred.Refusal("list_backups").Should().NotBeNull();
     }
 
     [Fact]
@@ -217,11 +227,32 @@ public class BaseToolTests
 
         found.IsError.Should().BeTrue();
         found.Summary.Should().Contain("list_backups").And.Contain("restore_backup");
-        deferred.Offered().Should().BeEmpty();
+        deferred.Refusal("list_backups").Should().NotBeNull();
     }
 
     [Fact]
-    public void Tools_described_earlier_in_the_conversation_start_the_turn_offered()
+    public void A_first_call_is_refused_once_naming_the_skills_that_list_it_and_a_tool_no_skill_lists_runs()
+    {
+        var profile = WithDeferred() with { Tools = [.. WithDeferred().Tools, Deferred("wipe_logs", "Wipes the logs.")] };
+        var deferred = new DeferredTools(profile);
+
+        deferred.Refusal("restore_backup").Should().Be(
+            "Nothing was done: restore_backup is part of a skill's steps. When the request is what the restore-backup skill is for, "
+            + "load it with use_skill and follow its steps; otherwise call restore_backup again.");
+        deferred.Refusal("restore_backup").Should().BeNull("the refusal brought it in");
+        deferred.Refusal("list_backups").Should().Be(
+            "Nothing was done: list_backups is part of a skill's steps. When the request is what one of the skills restore-backup, troubleshoot is for, "
+            + "load it with use_skill and follow its steps; otherwise call list_backups again.");
+        deferred.Refusal("wipe_logs").Should().BeNull("no skill lists it");
+        deferred.Refusal("get_status").Should().BeNull();
+
+        var loaded = new DeferredTools(profile);
+        loaded.OfferForSkill(["restore_backup", "list_backups", "get_status"]).Should().Be("You can call these tools now: restore_backup, list_backups.");
+        loaded.Refusal("restore_backup").Should().BeNull();
+    }
+
+    [Fact]
+    public void Tools_described_earlier_in_the_conversation_start_the_turn_callable()
     {
         var earlier = new ConversationTurnRecord
         {
@@ -243,13 +274,15 @@ public class BaseToolTests
         var described = DeferredTools.DescribedIn([earlier]);
 
         described.Should().Equal("list_backups");
-        new DeferredTools(WithDeferred(), described).Offered().Select(t => t.Name).Should().Equal("list_backups");
+        var deferred = new DeferredTools(WithDeferred(), described);
+        deferred.Refusal("list_backups").Should().BeNull();
+        deferred.Refusal("set_motd").Should().NotBeNull();
     }
 
     // ---- in a turn ----------------------------------------------------------------------------
 
     [Fact]
-    public async Task Deferred_tools_stay_out_of_the_catalog_and_the_lookup_tools_are_offered()
+    public async Task Every_tool_is_declared_from_the_first_request_in_the_profiles_order_with_the_lookup_tools()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(WithDeferred());
@@ -258,11 +291,12 @@ public class BaseToolTests
         await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "get_status");
+            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill",
+            "get_status", "restore_backup", "list_backups", "set_motd");
     }
 
     [Fact]
-    public async Task A_found_tool_is_offered_on_the_next_request_and_its_call_goes_to_the_plugin()
+    public async Task A_found_tool_is_called_on_the_plugin_and_no_request_of_the_turn_changes_the_tools()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(WithDeferred());
@@ -284,41 +318,62 @@ public class BaseToolTests
         all.Where(f => f.Type == "tool.success").Select(f => f.Str("tool")).Should().Equal("tool_search", "tool_describe", "restore_backup");
         all.First(f => f.Type == "tool.success").Str("text").Should().Contain("restore_backup").And.Contain("list_backups");
 
-        var offered = fx.Scheduler.Requests.Select(r => r.Tools!.Select(t => t.Name).Contains("restore_backup")).ToList();
-        offered.Should().Equal(false, true, true, true);
+        var requests = fx.Scheduler.Requests.ToArray();
+        requests.Should().HaveCount(4);
+        requests.Should().AllSatisfy(r => r.Tools!.Select(t => t.Name).Should().Equal(requests[0].Tools!.Select(t => t.Name)));
     }
 
     [Fact]
-    public async Task A_tool_described_in_one_turn_is_offered_from_the_start_of_the_next_in_that_conversation()
+    public async Task A_tool_described_in_one_turn_is_callable_in_the_next_of_that_conversation_and_not_in_another()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(WithDeferred());
-        fx.Scheduler.Enqueue(Steps.Call(("tool_describe", """{"name":"list_backups"}""")), Steps.Say("Described."));
+        fx.Scheduler.Enqueue(Steps.Call(("tool_describe", """{"name":"set_motd"}""")), Steps.Say("Described."));
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1"))
             await first.ReadToEndAsync();
 
+        fx.Scheduler.Enqueue(Steps.Call(("set_motd", """{"name":"terraria"}""")), Steps.Say("Set."));
         await using (var second = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1"))
+        {
+            var (called, before) = await second.UntilAsync("tool.called");
+            var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
+            called.Str("tool").Should().Be("set_motd");
+            (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "set" })).EnsureSuccessStatusCode();
             await second.ReadToEndAsync();
-        await using (var other = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c2"))
-            await other.ReadToEndAsync();
+        }
 
-        var requests = fx.Scheduler.Requests.ToArray();
-        requests[2].Tools!.Select(t => t.Name).Should().Contain("list_backups");
-        requests[3].Tools!.Select(t => t.Name).Should().NotContain("list_backups");
+        fx.Scheduler.Enqueue(Steps.Call(("set_motd", """{"name":"terraria"}""")), Steps.Say("Could not."));
+        await using var other = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c2");
+        var frames = await other.ReadToEndAsync();
+        frames.Select(f => f.Type).Should().NotContain("tool.called");
+        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("set_motd is part of a skill's steps");
     }
 
     [Fact]
-    public async Task A_deferred_tool_called_before_it_is_described_is_refused_as_unknown()
+    public async Task A_first_call_before_the_tool_is_brought_in_is_refused_with_its_skill_and_the_next_runs_on_the_agent()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(WithDeferred());
-        fx.Scheduler.Enqueue(Steps.Call(("restore_backup", """{"name":"terraria"}""")), Steps.Say("Sorry."));
+        fx.Scheduler.Enqueue(
+            Steps.Call(("restore_backup", """{"name":"terraria"}""")),
+            Steps.Call(("restore_backup", """{"name":"terraria"}""")),
+            Steps.Say("Restored."));
 
-        await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1");
+        var (called, before) = await stream.UntilAsync("tool.called");
+        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
+        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "restored" })).EnsureSuccessStatusCode();
+        var all = before.Concat(await stream.ReadToEndAsync()).ToList();
 
-        frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Single(f => f.Type == "tool.failed").Str("tool").Should().Be("restore_backup");
+        var failed = all.Single(f => f.Type == "tool.failed");
+        failed.Str("tool").Should().Be("restore_backup");
+        failed.Str("text").Should().Contain("When the request is what the restore-backup skill is for, load it with use_skill");
+        called.Str("tool").Should().Be("restore_backup");
+
+        // The refusal brought the tool in for the rest of the conversation.
+        fx.Scheduler.Enqueue(Steps.Call(("restore_backup", """{"name":"terraria"}""")), Steps.Say("Again."));
+        await using var next = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1");
+        (await next.UntilAsync("tool.called")).Found.Str("tool").Should().Be("restore_backup");
     }
 
     [Fact]

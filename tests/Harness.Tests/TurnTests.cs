@@ -186,7 +186,7 @@ public class TurnTests
     }
 
     [Fact]
-    public async Task The_reminder_is_not_part_of_the_conversation()
+    public async Task A_prompt_replays_with_the_reminder_it_was_sent_with_so_the_next_turn_extends_the_request_before_it()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
@@ -196,9 +196,11 @@ public class TurnTests
         await using (var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "second"))
             await second.ReadToEndAsync();
 
-        var history = fx.Scheduler.Requests.Last().Messages;
-        history.Select(m => m.Content).Should().Contain("first");
-        history.Count(m => m.Content.Contains("<system-reminder>")).Should().Be(1);
+        var requests = fx.Scheduler.Requests.ToArray();
+        var before = requests[0].Messages.Select(m => m.Content).ToList();
+        requests[1].Messages.Select(m => m.Content).Take(before.Count).Should().Equal(before);
+        before[^1].Should().StartWith("first\n\n<system-reminder>");
+        requests[1].Messages.Count(m => m.Content.Contains("<system-reminder>")).Should().Be(2);
     }
 
     [Fact]

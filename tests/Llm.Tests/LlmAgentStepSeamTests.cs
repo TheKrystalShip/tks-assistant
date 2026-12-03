@@ -23,9 +23,6 @@ public class LlmAgentStepSeamTests
     private static readonly LlmToolDefinition Lookup = LlmToolDefinition.FromSchema(
         new Tool("lookup"), "Looks something up.", """{"type":"object","properties":{"name":{"type":"string"}}}""");
 
-    private static readonly LlmToolDefinition Later = LlmToolDefinition.FromSchema(
-        new Tool("later"), "Becomes available.", """{"type":"object","properties":{}}""");
-
     private readonly IToolDispatcher _dispatcher = Substitute.For<IToolDispatcher>();
     private readonly TestConversationStore _store = new();
 
@@ -96,40 +93,6 @@ public class LlmAgentStepSeamTests
     }
 
     [Fact]
-    public async Task ExtraTools_JoinTheOffer_FromTheRequestAfterTheyAppear()
-    {
-        var available = false;
-        _dispatcher.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == "lookup"), Arg.Any<CancellationToken>())
-            .Returns(_ =>
-            {
-                available = true;
-                return new ToolOutput("now you can call later");
-            });
-        _dispatcher.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == "later"), Arg.Any<CancellationToken>())
-            .Returns(new ToolOutput("later ran"));
-        var client = new Rounds(Call("lookup"), Call("later"), Text("done"));
-
-        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn() with { ExtraTools = () => available ? [Later] : [] }));
-
-        client.OfferedNames.Select(n => string.Join(",", n)).Should().Equal("lookup", "lookup,later", "lookup,later");
-        events.Where(e => e.Kind == AgentEventKind.ToolResult).Select(e => e.ToolSummary)
-            .Should().Equal("now you can call later", "later ran");
-    }
-
-    [Fact]
-    public async Task AnExtraTool_BeforeItIsOffered_IsRefusedAsUnknown()
-    {
-        var client = new Rounds(Call("later"), Text("done"));
-
-        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn() with { ExtraTools = () => [] }));
-
-        events.Single(e => e.Kind == AgentEventKind.ToolResult).ToolIsError.Should().BeTrue();
-        await _dispatcher.DidNotReceive().ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public void TheLlamaCppParser_ReadsCachedTokens_FromTheUsageDetails()
     {
         var parser = new LlamaCppStreamParser(4096);
@@ -161,12 +124,10 @@ public class LlmAgentStepSeamTests
         parser.ParseFrame("data: [DONE]")!.Usage!.CachedTokens.Should().BeNull();
     }
 
-    /// <summary>A model that answers each request with the next scripted round and records the tools it was offered.</summary>
+    /// <summary>A model that answers each request with the next scripted round.</summary>
     private sealed class Rounds(params LlmStreamChunk[][] rounds) : ILlmClient
     {
         private readonly Queue<LlmStreamChunk[]> _rounds = new(rounds);
-
-        public List<string[]> OfferedNames { get; } = [];
 
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
@@ -177,7 +138,6 @@ public class LlmAgentStepSeamTests
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
             LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            OfferedNames.Add([.. (tools ?? []).Select(t => t.Name)]);
             await Task.Yield();
             foreach (var chunk in _rounds.Count > 0 ? _rounds.Dequeue() : [])
                 yield return chunk;

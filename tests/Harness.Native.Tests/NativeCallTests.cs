@@ -367,7 +367,7 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
-    public async Task TheContextBreakdown_DescribesTheConversationTheEngineHolds_ReminderIncluded_AndTotalsWhatTheEngineCounts()
+    public async Task TheContextBreakdown_DescribesTheConversationTheEngineHolds_AndTotalsWhatTheEngineCounts()
     {
         _engine.Holding = true;
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
@@ -386,8 +386,7 @@ public sealed class NativeCallTests : IDisposable
         held.Tokens.Should().Be(_engine.Held, "the total is the engine's own count of what it holds");
         held.Tokens.Should().Be(held.Lines.Sum(l => l.Tokens), "the lines add up to it");
         held.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens
-            .Should().BeGreaterThan(replayed.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens, "the held messages carry the reminders they were sent with");
-        replayed.Tokens.Should().NotBe(held.Tokens);
+            .Should().Be(replayed.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens, "the history replays the reminders the messages were sent with");
     }
 
     [Fact]

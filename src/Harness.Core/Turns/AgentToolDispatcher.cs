@@ -40,6 +40,8 @@ internal sealed class AgentToolDispatcher(
     {
         if (BaseToolHost.Handles(call.Name))
             return await baseTools.ExecuteAsync(call, cancellationToken);
+        if (baseTools.RefusalFor(call.Name) is { } refusal)
+            return ToolOutput.Failure(refusal);
         if (EventTools.Handles(call.Name))
             return events is null || eventScope is null
                 ? ToolOutput.Failure("This assistant follows no events.")

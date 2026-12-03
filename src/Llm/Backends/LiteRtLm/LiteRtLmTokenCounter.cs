@@ -39,8 +39,8 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// </para>
 /// <para>
 /// A request counted as <see cref="TokenCountBasis.Replayed"/> is the one a conversation opened from it would hold. The
-/// engine's own conversation differs from it in what it kept (the reminder an earlier message was sent with, a reply as
-/// decoded), and is counted from what the client recorded of it (<see cref="LiteRtLmHeld"/>) for the other bases.
+/// engine's own conversation differs from it in what it kept (a reply as decoded, a draft a reply check sent back), and
+/// is counted from what the client recorded of it (<see cref="LiteRtLmHeld"/>) for the other bases.
 /// </para>
 /// </remarks>
 public sealed partial class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable

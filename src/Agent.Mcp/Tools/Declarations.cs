@@ -42,7 +42,7 @@ public enum ToolLoading
     /// <summary>Always offered.</summary>
     Core,
 
-    /// <summary>Kept out of the catalog and found through <c>tool_search</c>, or brought by a skill that lists it.</summary>
+    /// <summary>Declared with every tool and reached through a skill that lists it: its first call before the skill, <c>tool_search</c> or <c>tool_describe</c> brought it in is refused once, naming the skill.</summary>
     OnDemand,
 }
 

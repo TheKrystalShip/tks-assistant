@@ -41,9 +41,6 @@ public sealed record AgentsData(IReadOnlyList<AgentData> Agents);
 
 public sealed record AgentData(string Id, string? ProfileHash, string? Problem);
 
-public sealed record ToolsData(IReadOnlyList<ToolData> Tools);
-
-public sealed record ToolData(string Name, bool Deferred);
 
 /// <summary>Every shape the runner reads or writes: the cases, the frames it reads, the world server's routes and the report.</summary>
 [JsonSourceGenerationOptions(
@@ -62,7 +59,6 @@ public sealed record ToolData(string Name, bool Deferred);
 [JsonSerializable(typeof(FinalData))]
 [JsonSerializable(typeof(ErrorData))]
 [JsonSerializable(typeof(AgentsData))]
-[JsonSerializable(typeof(ToolsData))]
 [JsonSerializable(typeof(WorldHealth))]
 [JsonSerializable(typeof(WorldCaseRequest))]
 [JsonSerializable(typeof(WorldCase))]

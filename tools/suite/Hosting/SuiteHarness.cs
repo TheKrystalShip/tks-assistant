@@ -149,14 +149,6 @@ public sealed class SuiteHarness : IAsyncDisposable
         return problem ?? "the harness read no definition of the agent";
     }
 
-    /// <summary>The agent's on-demand tools.</summary>
-    public async Task<ISet<string>> DeferredToolsAsync(CancellationToken cancellationToken)
-    {
-        using var client = Client();
-        var tools = await client.GetFromJsonAsync(HarnessRoutes.Tools, SuiteJsonContext.Default.ToolsData, cancellationToken);
-        return (tools?.Tools ?? []).Where(t => t.Deferred).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-    }
-
     /// <summary>Starts, or renews, the person's grant with their token.</summary>
     public async Task StartGrantAsync(string subject, string token, CancellationToken cancellationToken)
     {

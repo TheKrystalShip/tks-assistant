@@ -109,6 +109,9 @@ internal sealed class BaseToolHost : IToolDispatcher
         || SubagentTools.Handles(tool)
         || tool == SkillTools.Tool;
 
+    /// <summary>The refusal of a call to a deferred tool the conversation has not brought in; null when it may run.</summary>
+    public string? RefusalFor(Tool tool) => _deferred.Refusal(tool.Name);
+
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
         // The catalog offers a sub-agent the same tools, so its prompt prefix stays warm; these are refused when called.

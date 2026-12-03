@@ -308,6 +308,6 @@ public class ToolCallTests
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "and now");
         await second.ReadToEndAsync();
 
-        fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == LlmRole.User && m.Content == "show it");
+        fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == LlmRole.User && m.Content.StartsWith("show it\n\n<system-reminder>"));
     }
 }

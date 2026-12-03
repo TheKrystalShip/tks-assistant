@@ -66,7 +66,7 @@ public sealed class LiteRtLmHeldCountTests
         return usage!;
     }
 
-    // The request the next turn would open with, replayed from the stored history: no reminder on any message.
+    // The request the next turn would open with, replayed from the stored history.
     private Task<TokenCount?> CountAsync(IReadOnlyList<LlmMessage> history, TokenCountBasis basis, bool itemized = true) =>
         _counter.CountAsync(new TokenCountRequest(history, Tools, Itemized: itemized, Basis: basis));
 
@@ -75,8 +75,8 @@ public sealed class LiteRtLmHeldCountTests
     {
         await SendAsync([System(), LlmMessage.User("hi" + Reminder)], "Hello there.");
         var second = await SendAsync(
-            [System(), LlmMessage.User("hi"), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder)], "Fine, thanks.");
-        return ([System(), LlmMessage.User("hi"), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you"), LlmMessage.Assistant("Fine, thanks.")], second);
+            [System(), LlmMessage.User("hi" + Reminder), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder)], "Fine, thanks.");
+        return ([System(), LlmMessage.User("hi" + Reminder), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder), LlmMessage.Assistant("Fine, thanks.")], second);
     }
 
     [Fact]
@@ -85,13 +85,10 @@ public sealed class LiteRtLmHeldCountTests
         var (replayed, _) = await TwoTurnsAsync();
 
         var held = (await CountAsync(replayed, TokenCountBasis.Held))!;
-        var asReplayed = (await CountAsync(replayed, TokenCountBasis.Replayed))!;
 
         held.Total.Should().Be(_engine.Held, "the total is the engine's own count of what it holds");
-        asReplayed.Total.Should().NotBe(_engine.Held, "the replayed request is not what the engine holds");
         held.Messages[3].Should().Be(
             Encoder.Count(HostEngine.Turn("user", "how are you" + Reminder) + "<|turn>model\n"), "the line is the engine's prefill of the message as sent");
-        held.Messages[3].Should().BeGreaterThan(asReplayed.Messages[3], "the reminder is held and the replay does not carry it");
     }
 
     [Fact]
@@ -120,7 +117,7 @@ public sealed class LiteRtLmHeldCountTests
         await SendAsync([System(), LlmMessage.User("when and light?" + Reminder)], "");
         var history = new List<LlmMessage>
         {
-            System(), LlmMessage.User("when and light?"), calls, Result("set_timer", "Set for three minutes."), Result("set_flashlight", "The light is on."),
+            System(), LlmMessage.User("when and light?" + Reminder), calls, Result("set_timer", "Set for three minutes."), Result("set_flashlight", "The light is on."),
         };
         await SendAsync([System(), LlmMessage.User("when and light?" + Reminder), calls, history[3], history[4]], "Done.");
 
@@ -158,7 +155,7 @@ public sealed class LiteRtLmHeldCountTests
         await SendAsync([System(), LlmMessage.User("hi" + Reminder)], "Hello there.");
         _engine.Misreports = 3;
         var second = await SendAsync(
-            [System(), LlmMessage.User("hi"), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder)], "Fine.");
+            [System(), LlmMessage.User("hi" + Reminder), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder)], "Fine.");
 
         var counted = (await CountAsync(
             [System(), LlmMessage.User("hi" + Reminder), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder)],
@@ -170,7 +167,7 @@ public sealed class LiteRtLmHeldCountTests
     [Fact]
     public async Task A_conversation_the_engine_does_not_hold_counts_the_request_the_next_turn_opens_with()
     {
-        var history = new List<LlmMessage> { System(), LlmMessage.User("hi"), LlmMessage.Assistant("Hello there."), LlmMessage.User("again") };
+        var history = new List<LlmMessage> { System(), LlmMessage.User("hi" + Reminder), LlmMessage.Assistant("Hello there."), LlmMessage.User("again") };
 
         var held = (await CountAsync(history, TokenCountBasis.Held))!;
         var replayed = (await CountAsync(history, TokenCountBasis.Replayed))!;
@@ -208,10 +205,10 @@ public sealed class LiteRtLmHeldCountTests
         await SendAsync([System(), LlmMessage.User("hi" + Reminder)], "Hello there.");
         _engine.ReopenNext = true;
         await SendAsync(
-            [System(), LlmMessage.User("hi"), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder)], "Fine, thanks.");
+            [System(), LlmMessage.User("hi" + Reminder), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder)], "Fine, thanks.");
 
         var held = (await CountAsync(
-            [System(), LlmMessage.User("hi"), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you"), LlmMessage.Assistant("Fine, thanks.")],
+            [System(), LlmMessage.User("hi" + Reminder), LlmMessage.Assistant("Hello there."), LlmMessage.User("how are you" + Reminder), LlmMessage.Assistant("Fine, thanks.")],
             TokenCountBasis.Held))!;
 
         held.Total.Should().Be(_engine.Held);

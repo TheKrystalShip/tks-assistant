@@ -108,6 +108,15 @@ public sealed record ConversationTurnRecord
     public required string UserPrompt { get; init; }
 
     /// <summary>
+    /// What followed <see cref="UserPrompt"/> in the message the model was sent: the turn's reminder block (the clock, the
+    /// voice style, what the person decided since). The turn replays with it as the model read it, so the next turn's
+    /// request goes on from what the backend computed for this one; a surface shows <see cref="UserPrompt"/> alone. On a
+    /// turn with no prompt of its own (a continuation) it was a message of its own and replays as one. Null when
+    /// nothing followed the prompt.
+    /// </summary>
+    public string? Reminder { get; init; }
+
+    /// <summary>
     /// The files the person attached to <see cref="UserPrompt"/>, in the order they attached them; null
     /// when they attached none. What they are, not their bytes, which the attachment store keeps: a replay
     /// reads them from there and shows them to the model as the turn did.

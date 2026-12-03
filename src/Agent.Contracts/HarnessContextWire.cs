@@ -12,14 +12,8 @@ public static class ContextLineKeys
     /// <summary>The harness's own tools on offer.</summary>
     public const string BaseTools = "base-tools";
 
-    /// <summary>The agent's tools on offer, those it declared and the deferred ones loaded since.</summary>
+    /// <summary>The agent's tools, every one it declares.</summary>
     public const string ProductTools = "product-tools";
-
-    /// <summary>
-    /// The agent's tools kept out of the request until the model looks them up. No tokens: <see cref="ContextLine.Count"/>
-    /// is how many are still unloaded.
-    /// </summary>
-    public const string DeferredTools = "deferred-tools";
 
     /// <summary>The skills catalog in the system prompt and the skills the conversation loaded.</summary>
     public const string Skills = "skills";
@@ -45,7 +39,7 @@ public static class ContextLineKeys
     /// <summary>Every key, in the order <see cref="ContextBreakdown.Lines"/> lists them.</summary>
     public static readonly IReadOnlyList<string> All =
     [
-        SystemPrompt, ProductInstructions, BaseTools, ProductTools, DeferredTools, Skills, Memory, Summary,
+        SystemPrompt, ProductInstructions, BaseTools, ProductTools, Skills, Memory, Summary,
         Messages, Replies, ToolCalls, Images,
     ];
 }

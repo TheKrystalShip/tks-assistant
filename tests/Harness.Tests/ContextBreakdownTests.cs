@@ -74,7 +74,6 @@ public class ContextBreakdownTests
         Tokens(breakdown, ContextLineKeys.BaseTools).Should().BePositive();
         Tokens(breakdown, ContextLineKeys.ProductTools).Should().BePositive();
         Tokens(breakdown, ContextLineKeys.Skills).Should().BePositive("the catalog stands in the system prompt");
-        breakdown.Lines.Single(l => l.Key == ContextLineKeys.DeferredTools).Should().Match<ContextLine>(l => l.Tokens == 0 && l.Count == 1);
         new[] { ContextLineKeys.Memory, ContextLineKeys.Summary, ContextLineKeys.Messages, ContextLineKeys.Replies, ContextLineKeys.ToolCalls, ContextLineKeys.Images }
             .Select(k => Tokens(breakdown, k)).Should().AllBeEquivalentTo(0);
         breakdown.Running.Should().BeFalse();
@@ -178,7 +177,7 @@ public class ContextBreakdownTests
     }
 
     [Fact]
-    public async Task A_use_skill_result_counts_under_skills_and_loading_it_moves_a_deferred_tool_into_the_product_tools()
+    public async Task A_use_skill_result_counts_under_skills_and_the_tools_it_brings_in_were_counted_from_the_start()
     {
         await using var fx = new HarnessFixture(Pinned);
         var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status"), Deferred("restore_backup")) with
@@ -193,9 +192,7 @@ public class ContextBreakdownTests
 
         Tokens(after, ContextLineKeys.Skills).Should().BeGreaterThan(Tokens(before, ContextLineKeys.Skills) + 350);
         Tokens(after, ContextLineKeys.ToolCalls).Should().BeLessThan(40, "the skill's body is not a tool result");
-        before.Lines.Single(l => l.Key == ContextLineKeys.DeferredTools).Count.Should().Be(1);
-        after.Lines.Single(l => l.Key == ContextLineKeys.DeferredTools).Count.Should().Be(0);
-        Tokens(after, ContextLineKeys.ProductTools).Should().BeGreaterThan(Tokens(before, ContextLineKeys.ProductTools));
+        Tokens(after, ContextLineKeys.ProductTools).Should().Be(Tokens(before, ContextLineKeys.ProductTools));
         Tokens(after, ContextLineKeys.BaseTools).Should().BeCloseTo(Tokens(before, ContextLineKeys.BaseTools), 1);
     }
 

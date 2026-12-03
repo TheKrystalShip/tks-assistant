@@ -58,7 +58,7 @@ argument, an unreadable case, no key, or a world server that does not answer).
 
 1. `POST /suite/case` loads the case's world and person; the answer names the person and the agent's application and
    audience. The harness is started for that application and audience (again only when a later case names others),
-   and the runner waits until it has read the agent's definition and reads which tools are on demand (`GET /tools`).
+   and the runner waits until it has read the agent's definition.
 2. The person's grant is started at the harness with the person token the world server mints.
 3. For each turn, `POST /suite/before` with the turn's index, then the turn: `POST /turns` with the conversation
    `suite-<case>-<run>`, the person and their message or answers. Each permission ask is answered `once` when the case

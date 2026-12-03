@@ -304,8 +304,7 @@ Everything in `AgentTurn` is policy, and all of it is the host's (the harness, f
 | `PromptFamily` | The key naming this turn's prompt, which decides the slot it runs on. |
 | `SystemPrompt` | The standing instructions. Rendered ahead of the tool catalog, so it should change only when the instructions do. |
 | `Tools` | The tools offered this turn. The set is the whitelist. |
-| `Context` | What is true right now, sent as a system message after the replayed history and before the prompt, and never recorded. |
-| `Reminder` | The same kind of thing, appended to the latest user message instead, for a chat template that takes a system message only first. Never recorded. |
+| `Reminder` | What is true right now, appended to the latest user message after a blank line. The turn's record keeps it beside the prompt, and the history replays the prompt with it. |
 | `Dispatcher` | Runs this turn's calls in place of the registered dispatcher, for a host whose tools are reached through the turn itself. |
 | `Gate` | Evaluated before each call is dispatched: allow it, or hand the model a refusal instead. |
 | `ReviewReply` | Evaluated on the finished reply: accept it, append to it, or re-prompt it, at most twice a turn, with a note the model reads inside `<reply-review>`. |
@@ -494,7 +493,8 @@ in process, and maps each refusal's code to its status. The harness holds:
   byte and time caps and a head-and-tail window on a long page), `web_search` (Tavily, offered only
   with `WebSearch:ApiKey`, under one daily budget `WebSearch:MaxCallsPerDay` that survives a restart),
   `generate_image` and `view_image` (offered with `Images:SocketPath`, and `generate_image` only on a turn whose
-  `mayDraw` the front set), `tool_search` and `tool_describe` for a profile's deferred tools, and `use_skill`.
+  `mayDraw` the front set), `tool_search` and `tool_describe` for a profile's deferred tools (declared from the
+  first request; the first call of one a skill lists is refused once, naming the skill), and `use_skill`.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) the front relays.
 - **Speech**, as the speech daemon's one client over its unix socket (`Speech:SocketPath`,
   `Speech:Enabled`). A turn with `speak` is read aloud sentence by sentence as `audio.delta` frames, the
