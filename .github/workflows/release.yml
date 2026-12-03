@@ -22,7 +22,7 @@ jobs:
     # This repo's only package is the one on its own tag prefix — see the job at the end. It has no
     # package on the `v` line, so this pair never runs.
     if: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
@@ -41,7 +41,7 @@ jobs:
 
   package:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: archlinux:base-devel
     steps:
       # The container has neither git nor node, and every JavaScript action needs node present in
@@ -125,7 +125,7 @@ jobs:
     # Its own tag, because its version is not this repo's release line. The main build/package pair
     # skips this tag on the `v`-prefix condition above, and this job skips every other one.
     if: startsWith(github.ref_name, 'model-server-v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: archlinux:base-devel
     steps:
       - name: Provision the container
@@ -203,7 +203,7 @@ jobs:
     # Its own tag, because its version is not this repo's release line. The main build/package pair
     # skips this tag on the `v`-prefix condition above, and this job skips every other one.
     if: startsWith(github.ref_name, 'harness-v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: archlinux:base-devel
     steps:
       - name: Provision the container
