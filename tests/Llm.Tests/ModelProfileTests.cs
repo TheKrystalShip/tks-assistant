@@ -16,7 +16,7 @@ namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
 /// The model profile: a declared family resolves to the values every model-specific choice reads, Gemma 4's profile
-/// sends exactly the bodies the harness sent before families were declared (the recorded <c>wire/profile-*.json</c>),
+/// sends the recorded bodies (<c>wire/profile-*.json</c>; the 12b's tool schemas through the gemma4-native projection),
 /// and the served model is checked against the declaration.
 /// </summary>
 public class ModelProfileTests
@@ -67,8 +67,9 @@ public class ModelProfileTests
 
         dialect.BarredTokensWithoutThinking.Should().Equal("<|channel>");
         dialect.ThinkingTemplateKwarg.Should().Be("enable_thinking");
-        dialect.SchemaProjection.Should().Be(PassthroughSchemaProjection.ProjectionName);
+        dialect.SchemaProjection.Should().Be(Gemma4NativeSchemaProjection.ProjectionName);
         dialect.Registered.Should().BeTrue();
+        ModelProfileSource.Declared("gemma4", "e2b").Dialect.SchemaProjection.Should().Be(PassthroughSchemaProjection.ProjectionName);
     }
 
     [Fact]

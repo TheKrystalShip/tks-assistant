@@ -225,9 +225,9 @@ public class Gemma4NativeSchemaProjectionTests
 
     // ---- selection --------------------------------------------------------------------------
 
-    private static ISchemaProjection Selected(params (string Key, string Value)[] settings)
+    private static ISchemaProjection Selected(string variant, params (string Key, string Value)[] settings)
     {
-        var values = new Dictionary<string, string?> { ["Llm:Family"] = "gemma4", ["Llm:Variant"] = "12b" };
+        var values = new Dictionary<string, string?> { ["Llm:Family"] = "gemma4", ["Llm:Variant"] = variant };
         foreach (var (key, value) in settings)
             values[key] = value;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -237,9 +237,11 @@ public class Gemma4NativeSchemaProjectionTests
     }
 
     [Fact]
-    public void A_host_selects_the_projection_by_name_and_Gemma4_keeps_passthrough_without_it()
+    public void Gemma4_12b_writes_its_schemas_through_the_projection_and_a_host_can_name_another()
     {
-        Selected(("Llm:Profile:LlamaCpp:SchemaProjection", "gemma4-native")).Should().BeSameAs(Gemma4NativeSchemaProjection.Instance);
-        Selected().Should().BeSameAs(PassthroughSchemaProjection.Instance);
+        Selected("12b").Should().BeSameAs(Gemma4NativeSchemaProjection.Instance);
+        Selected("12b", ("Llm:Profile:LlamaCpp:SchemaProjection", "passthrough")).Should().BeSameAs(PassthroughSchemaProjection.Instance);
+        Selected("e2b").Should().BeSameAs(PassthroughSchemaProjection.Instance, "only the 12b was measured with it");
+        Selected("e2b", ("Llm:Profile:LlamaCpp:SchemaProjection", "gemma4-native")).Should().BeSameAs(Gemma4NativeSchemaProjection.Instance);
     }
 }

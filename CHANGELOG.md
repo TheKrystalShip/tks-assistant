@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.2.0, Harness.Native 6.2.0, Llm 16.2.0: Gemma 4 12B writes its tool schemas natively
+
+- **The gemma4 `12b` variant selects the `gemma4-native` schema projection on llama.cpp.** Measured with the behavioural
+  suites, three runs of each across KGSM, Cinema and Galley: 251 of 306 cases with it, 246 of 306 without. The `e2b`
+  variant keeps `passthrough`; a host names either with `Llm:Profile:LlamaCpp:SchemaProjection`.
+- **The built-in schema projections are always known** to a `ModelProfileSource`, so a profile that names one resolves
+  the same inside a host and in a source made outside one.
+
 ## TheKrystalShip.Harness 8.1.0, Harness.Native 6.1.0, Llm 16.1.0: schema projection, reasoning replay, the behavioural suite
 
 - **`gemma4-native` schema projection** (`Gemma4NativeSchemaProjection`, registered beside `passthrough`). It writes a

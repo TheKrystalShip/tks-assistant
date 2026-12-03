@@ -32,13 +32,20 @@ public sealed class ModelProfileSource
         Dialect = resolution.Profile.DialectFor(provider);
 
         var problems = new List<string>(resolution.Problems);
-        var named = projections.FirstOrDefault(p => string.Equals(p.Name, Dialect.SchemaProjection, StringComparison.Ordinal));
+        // A host's own projections come first; the built-in ones are always known, so a profile that names one resolves
+        // the same in a host and in a source made outside one.
+        var named = projections.Concat(BuiltInProjections)
+            .FirstOrDefault(p => string.Equals(p.Name, Dialect.SchemaProjection, StringComparison.Ordinal));
         if (named is null && Dialect.SchemaProjection != PassthroughSchemaProjection.ProjectionName)
             problems.Add($"The profile names the schema projection {Dialect.SchemaProjection}, which is not registered; schemas go out as declared.");
 
         Projection = named ?? PassthroughSchemaProjection.Instance;
         Problems = problems;
     }
+
+    /// <summary>The projections every source knows, whether or not a host registered them.</summary>
+    private static readonly ISchemaProjection[] BuiltInProjections =
+        [PassthroughSchemaProjection.Instance, Gemma4NativeSchemaProjection.Instance];
 
     /// <summary>A source for <paramref name="resolution"/> on <paramref name="provider"/>, for a host or test that resolved it itself.</summary>
     public static ModelProfileSource Of(ModelProfileResolution resolution, LlmProvider provider = LlmProvider.LlamaCpp, params ISchemaProjection[] projections) =>

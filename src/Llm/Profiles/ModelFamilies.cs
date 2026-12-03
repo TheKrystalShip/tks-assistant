@@ -55,7 +55,13 @@ public static class ModelFamilies
         },
         new Dictionary<string, ModelProfileSettings>(StringComparer.OrdinalIgnoreCase)
         {
-            ["12b"] = new() { BasePrompt = "base.gemma4-12b.md" },
+            // Measured with the behavioural suites, three runs each across KGSM, Cinema and Galley: 251 of 306 cases
+            // with the projection against 246 of 306 without it.
+            ["12b"] = new()
+            {
+                BasePrompt = "base.gemma4-12b.md",
+                LlamaCpp = new DialectSettings { SchemaProjection = Gemma4NativeSchemaProjection.ProjectionName },
+            },
             // The phone's model: the 12B's rules cost it suite cases its own short prompt passes.
             ["e2b"] = new() { BasePrompt = "base.gemma4-e2b.md" },
         });
