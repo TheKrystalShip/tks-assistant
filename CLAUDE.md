@@ -18,7 +18,7 @@ tool's result, the skills, the reply checks or the loop's mechanisms follows it:
 - Tools take the shape of standard tools the model already knows.
 - A request extends the one before it: nothing above the newest message changes mid-conversation
   (`../kgsm-docs/decisions/0152-a-conversations-requests-extend-each-other.md`).
-- Measure on the behavioural suites, three runs per configuration; read the raw prompt and response of a failure.
+- Measure on the behavioural suites, one run per configuration; read the raw prompt and response of a failure.
 
 ## Commands
 
