@@ -106,6 +106,12 @@ public sealed record AgentTurn
     public IToolDispatcher? Dispatcher { get; init; }
 
     /// <summary>
+    /// Runs this turn's file tools (<see cref="Files.FileTools"/>) over the host's mounts beside the conversation's tool
+    /// results, which the loop holds and hands it. Null answers them over the results alone.
+    /// </summary>
+    public Files.IFileToolHost? Files { get; init; }
+
+    /// <summary>
     /// Calls the turn makes before the model is asked anything, as though the model had made them: they are
     /// gated and dispatched like the model's, shown and recorded in the turn, and the model's first request
     /// already holds their results. A host whose tool waits on the person's answer (the answer is the

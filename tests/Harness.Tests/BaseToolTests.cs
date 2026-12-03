@@ -52,7 +52,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
     {
         Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "fetch_url", "web_search", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
+            .Should().Equal("remember", "forget", "fetch_url", "web_search", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -72,7 +72,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "fetch_url", "read_result", "schedule_create", "schedule_list", "schedule_remove", "subagent");
+            .Should().Equal("remember", "forget", "fetch_url", "read", "grep", "glob", "schedule_create", "schedule_list", "schedule_remove", "subagent");
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class BaseToolTests
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
+            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill");
+            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill");
     }
 
     [Fact]
@@ -129,9 +129,25 @@ public class BaseToolTests
     {
         var tools = Catalog().For(WithDeferred());
 
-        // todowrite is described in OpenCode's words.
-        foreach (var tool in tools.Where(t => t.Name is not ("use_skill" or "todowrite")))
+        // todowrite is described in OpenCode's words, and the file tools as the open harnesses describe theirs.
+        foreach (var tool in tools.Where(t => t.Name is not ("use_skill" or "todowrite" or "read" or "grep" or "glob")))
             tool.Description.Split('\n')[0].Should().StartWith("Fails", $"{tool.Name} says how it fails first");
+    }
+
+    [Fact]
+    public void The_file_tools_say_first_what_they_do_and_name_the_conversations_mounts_and_the_agents()
+    {
+        var profile = WithDeferred() with { Mount = new AgentMount { Path = "/servers", Writable = true } };
+
+        var tools = Catalog().For(profile).ToDictionary(t => t.Name);
+
+        Catalog().For(profile).Select(t => t.Name).Should().ContainInOrder("ask_question", "read", "write", "edit", "grep", "glob", "todowrite");
+        tools["read"].Description.Should().StartWith("Read a file, or list a folder. The files are under /conversation/attachments, /conversation/results, /skills and /servers;");
+        tools["write"].Description.Should().StartWith("Write a whole file").And.Contain("Files under /servers can be changed");
+        tools["edit"].Description.Should().StartWith("Replace exact text in a file.");
+        tools["grep"].Description.Should().StartWith("grep -rnE over the files");
+        tools["glob"].Description.Should().StartWith("Find files by a glob pattern");
+        Catalog().For(WithDeferred()).Select(t => t.Name).Should().NotContain(["write", "edit"], "no mount is writable");
     }
 
     [Fact]
@@ -147,7 +163,7 @@ public class BaseToolTests
     [Fact]
     public void A_plugin_may_not_take_a_base_tools_name()
     {
-        foreach (var name in new[] { "remember", "forget", "fetch_url", "web_search", "ask_question", "read_result", "todowrite", "tool_search", "tool_describe", "use_skill" })
+        foreach (var name in new[] { "remember", "forget", "fetch_url", "web_search", "ask_question", "read", "grep", "glob", "todowrite", "tool_search", "tool_describe", "use_skill" })
             BaseTools.ReservedNames.Should().Contain(name);
     }
 
@@ -157,7 +173,7 @@ public class BaseToolTests
         string[] runs =
         [
             BaseTools.Remember, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
-            BaseTools.AskQuestion, BaseTools.ReadResult, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
+            BaseTools.AskQuestion, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Remove,
             Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove, Subagents.SubagentTools.Name,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",
@@ -291,7 +307,7 @@ public class BaseToolTests
         await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read_result", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill",
+            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill",
             "get_status", "restore_backup", "list_backups", "set_motd");
     }
 

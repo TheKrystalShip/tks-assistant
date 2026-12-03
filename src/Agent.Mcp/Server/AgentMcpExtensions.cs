@@ -59,6 +59,7 @@ public static class AgentMcpExtensions
             throw new InvalidOperationException($"The event type '{duplicate.Key}' is declared twice.");
 
         services.AddHttpContextAccessor();
+        options.FilesServices?.Invoke(services);
         services.AddSingleton(options);
         services.AddSingleton(provider => new AgentMcpRuntime(
             options, json, StateKeyOf(provider.GetService<IConfiguration>(), section, options),
@@ -192,7 +193,7 @@ public static class AgentMcpExtensions
                 Title = string.IsNullOrWhiteSpace(t.Declaration.RuleTitle) ? null : t.Declaration.RuleTitle,
             });
         var permissions = declared.Concat(options.Agent.Permissions ?? []).ToArray();
-        return options.Agent with { Permissions = permissions.Length == 0 ? null : permissions };
+        return options.Agent with { Permissions = permissions.Length == 0 ? null : permissions, Mount = options.Mount };
     }
 
     // The assistant's own token reads the definition and nothing else.

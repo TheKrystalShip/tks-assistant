@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Infrastructure;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -353,7 +354,7 @@ public class LlmAgentToolCallTests
         // "line 01" to "line 06" with their breaks is 47 characters; a seventh line would be 55.
         shown.Should().Be(
             "line 01\nline 02\nline 03\nline 04\nline 05\nline 06\n"
-            + "[showing lines 1-6 of 40; read on with read_result, call_id \"tc_0\", offset 7]");
+            + "[showing lines 1-6 of 40; read on with read, path \"/conversation/results/tc_0\", offset 7]");
         // The stream and the record carry the result whole.
         events.Single(e => e.Kind == AgentEventKind.ToolResult).ToolSummary.Should().Be(output);
         _store.Turns.Single().Tools.Single().Summary.Should().Be(output);
@@ -377,49 +378,84 @@ public class LlmAgentToolCallTests
         ToolMessages(client.Sent[1]).Single().Content.Should().Be(output);
         var cut = ToolMessages(client.Sent[2]).Last().Content;
         // "row 01" to "row 03" with their breaks is exactly the 20 characters the tool allows.
-        cut.Should().Be("row 01\nrow 02\nrow 03\n[showing lines 1-3 of 30; read on with read_result, call_id \"tc_1\", offset 4]");
+        cut.Should().Be("row 01\nrow 02\nrow 03\n[showing lines 1-3 of 30; read on with read, path \"/conversation/results/tc_1\", offset 4]");
     }
 
+    private static readonly LlmToolDefinition ReadTool = FileTools.Definitions([FileTools.ResultsPath], []).Single(t => t.Name == FileTools.Read);
+
     [Fact]
-    public async Task ReadResult_ReadsOnInACutResult_FromTheLineTheMarkerNames()
+    public async Task Read_ReadsOnInACutResult_FromTheLineTheMarkerNames_AndTheLoopAnswersIt()
     {
         var output = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"line {i:00}"));
         var reading = Listing with { ResultLimit = 50 };
         var client = new ScriptedClient(
             CallRound("list_servers", "{}"),
-            CallRound(ReadResultTool.Name, """{"call_id":"tc_0","offset":7,"limit":3}"""),
-            CallRound(ReadResultTool.Name, """{"call_id":"nope"}"""),
+            CallRound(FileTools.Read, """{"path":"/conversation/results/tc_0","offset":7,"limit":3}"""),
+            CallRound(FileTools.Read, """{"path":"/conversation/results/nope"}"""),
             TextRound("ok"));
         var agent = CreateAgent(client);
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
 
-        await DrainAsync(agent.RunStreamAsync(Turn(reading, ReadResultTool.Definition)));
+        await DrainAsync(agent.RunStreamAsync(Turn(reading, ReadTool)));
 
         ToolMessages(client.Sent[2]).Last().Content.Should().Be(
-            "line 07\nline 08\nline 09\n[showing lines 7-9 of 40; read on with read_result, call_id \"tc_0\", offset 10]");
-        ToolMessages(client.Sent[3]).Last().Content.Should().Contain("No result has call_id \"nope\"")
-            .And.Contain("The results that can be read are: \"tc_0\" (list_servers).");
+            "/conversation/results/tc_0 (lines 7-9 of 40)\n<quoted source=\"/conversation/results/tc_0\">\n"
+            + "7: line 07\n8: line 08\n9: line 09\n</quoted>\n[More lines: continue with offset=10]");
+        ToolMessages(client.Sent[3]).Last().Content.Should().Be(
+            "/conversation/results/nope does not exist. In /conversation/results/: tc_1, tc_0.");
         await _dispatcher.Received(1).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task ReadResult_ReachesACallRecordedInAnEarlierTurn()
+    public async Task Read_ReachesACallRecordedInAnEarlierTurn()
     {
         var output = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"line {i:00}"));
         var reading = Listing with { ResultLimit = 50 };
         var first = CreateAgent(new ScriptedClient(CallRound("list_servers", "{}"), TextRound("first")));
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
-        await DrainAsync(first.RunStreamAsync(Turn(reading, ReadResultTool.Definition)));
+        await DrainAsync(first.RunStreamAsync(Turn(reading, ReadTool)));
 
         var client = new ScriptedClient(
-            CallRound(ReadResultTool.Name, """{"call_id":"tc_0","offset":38}"""),
+            CallRound(FileTools.Read, """{"path":"/conversation/results/tc_0","offset":-3}"""),
             TextRound("second"));
         var second = CreateAgent(client);
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
-        await DrainAsync(second.RunStreamAsync(Turn(reading, ReadResultTool.Definition)));
+        await DrainAsync(second.RunStreamAsync(Turn(reading, ReadTool)));
 
-        ToolMessages(client.Sent[1]).Last().Content.Should().Be("line 38\nline 39\nline 40");
+        ToolMessages(client.Sent[1]).Last().Content.Should().Contain("(lines 38-40 of 40)").And.Contain("40: line 40\n</quoted>")
+            .And.NotContain("More lines");
         ToolMessages(client.Sent[1]).Last().ToolCallId.Should().Be("tc_1", "the new turn's ids count on from the replayed ones");
+    }
+
+    [Fact]
+    public async Task AHostsFileTools_AreHandedTheResultsTheLoopHolds()
+    {
+        var host = new RecordingFileHost();
+        var client = new ScriptedClient(
+            CallRound("list_servers", "{}"),
+            CallRound(FileTools.Grep, """{"pattern":"line 0[12]"}"""),
+            TextRound("ok"));
+        var agent = CreateAgent(client);
+        _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput("line 01\nline 02\nline 03"));
+        var grep = FileTools.Definitions([FileTools.ResultsPath], []).Single(t => t.Name == FileTools.Grep);
+
+        await DrainAsync(agent.RunStreamAsync(Turn(Listing, grep) with { Files = host }));
+
+        ToolMessages(client.Sent[2]).Last().Content.Should().Be(
+            "grep in /: 2 matching lines in 1 file.\n<quoted source=\"grep\">\n"
+            + "/conversation/results/tc_0:1:line 01\n/conversation/results/tc_0:2:line 02\n</quoted>");
+        host.Calls.Should().Be(1);
+    }
+
+    private sealed class RecordingFileHost : IFileToolHost
+    {
+        public int Calls { get; private set; }
+
+        public Task<ToolOutput> ExecuteAsync(LlmToolCall call, IFileMount results, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return FileTools.ExecuteAsync(call, [results], cancellationToken);
+        }
     }
 
     // ── the error flag ──────────────────────────────────────────────────────────────────────────

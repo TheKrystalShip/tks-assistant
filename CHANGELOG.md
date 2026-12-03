@@ -3,6 +3,34 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.6.0, Harness.Native 6.6.0, Llm 19.0.0, Agent 9.3.0, Agent.Contracts 6.1.0, Agent.Mcp 1.1.0: the standard file tools
+
+- **`read`, `write`, `edit`, `grep` and `glob`** (`TheKrystalShip.Llm.Files.FileTools`) in the shapes the open harnesses
+  share: `read` answers `<path> (lines a-b of n)` and numbered lines inside the quoting of outside text, ending
+  `[More lines: continue with offset=N]`, takes a negative offset from the end, and lists a folder; `grep` answers
+  grep's `path:N:text`, `path-N-text` and `--`; `glob` one path per line, newest first, or `No files found`; `edit`
+  replaces `old_string` where it appears exactly once, or everywhere with `replace_all`, and says how many times a
+  duplicate appears. One formatter writes every answer (`FileShape`), and a mount's notes follow it.
+- **The file space.** A path resolves to the mount with the longest matching prefix (`IFileMount`); `/` lists the
+  mounts and a path outside every one fails naming them. The harness mounts the person's attachments
+  (`/conversation/attachments`), the conversation's tool results whole by call id (`/conversation/results`, answered by
+  the loop), and the agent's skills (`/skills/<skill>/SKILL.md` and its reference files); `TextMount` is a read-only
+  mount over text the process holds. A host supplies its mounts on the turn (`AgentTurn.Files`, `IFileToolHost`).
+  `read`, `grep` and `glob` are offered to every agent, `write` and `edit` to one whose mount is writable.
+- **`read_result` is removed** (`ReadResultTool`, and `ToolResultText.Page`): a cut result's marker and a cleared
+  result's account name the result's path, `read on with read, path "/conversation/results/tc_0", offset N`.
+- **An agent's files.** `AgentMcpOptions.AddAgentFiles<T>(mount, writable, description)` serves an `IAgentFiles`
+  storage through five hidden tools (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`) and
+  declares the mount in the definition (`AgentSettings.Mount`). Their bodies are records of `Agent.Contracts`
+  (`FilesReadRequest` and the rest, each answer with `notes`), and `PluginProfile.Mount` carries the mount, which the
+  harness reads from the definition and refuses under `/conversation` or `/skills`. The harness calls the storage as
+  the person within the model's call; a change reads the file and its version, asks through the permission engine
+  with the diff (permission `write` or `edit`), writes with the version read, says the file changed when it did, and
+  keeps the change with its undo, `files_write` of the earlier text. A conversation offers "Write files" and "Edit
+  files" among its rules for a writable mount.
+- **`read`, `write`, `edit`, `grep` and `glob` are reserved tool names**; `read_result` is not.
+- **The unmade-change check** applies to an agent whose mount is writable (`ProfileReplyReview`).
+
 ## TheKrystalShip.Harness 8.5.0, Harness.Native 6.5.0, Llm 18.0.0, Agent.Contracts 6.0.0: a conversation's requests extend each other
 
 - **Every tool is declared from a conversation's first request**, the deferred ones included, and the declared tools

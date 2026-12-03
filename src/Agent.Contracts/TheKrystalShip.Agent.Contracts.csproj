@@ -14,9 +14,9 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Contracts</PackageId>
-    <Version>6.0.0</Version>
+    <Version>6.1.0</Version>
     <Authors>Heisenberg</Authors>
-    <Description>The wire contract between the assistant harness and its plugins: the profile a plugin registers (prompt appendix, tools with JSON Schemas, skills, reply-guard data), the turn request, the frames of a turn's event stream, the tool result a plugin posts back and the completion request, with the source-generated camelCase JSON context both sides serialize them with.</Description>
+    <Description>The wire contract between the assistant harness and its plugins: the profile a plugin registers (prompt appendix, tools with JSON Schemas, skills, the mount of its files, reply-guard data), the bodies of the hidden storage tools behind that mount, the turn request, the frames of a turn's event stream, the tool result a plugin posts back and the completion request, with the source-generated camelCase JSON context both sides serialize them with.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
     <RepositoryType>GitHub</RepositoryType>

@@ -42,6 +42,36 @@ public sealed class SampleWorld(AgentEventHub events)
             return _recipes.GetValueOrDefault(id);
     }
 
+    private readonly Dictionary<string, (string Text, int Version)> _notebook = new(StringComparer.Ordinal)
+    {
+        ["pancakes.md"] = ("# Pancakes\nflour 200 g\nmilk 300 ml\neggs 2\n", 1),
+        ["shopping/list.txt"] = ("eggs\nmilk\n", 1),
+        ["kitchen.md"] = ("Kept by the kitchen.\n", 1),
+    };
+
+    /// <summary>The notebook's pages by path, each with its text and version.</summary>
+    public IReadOnlyDictionary<string, (string Text, int Version)> Notebook()
+    {
+        lock (_gate)
+            return new Dictionary<string, (string Text, int Version)>(_notebook, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Writes a page, unless <paramref name="version"/> is given and the page is no longer that version; answers the new
+    /// version, or null when nothing was written.
+    /// </summary>
+    public int? WritePage(string path, string text, string? version)
+    {
+        lock (_gate)
+        {
+            var current = _notebook.TryGetValue(path, out var page) ? page.Version : 0;
+            if (version is not null && version != "v" + current)
+                return null;
+            _notebook[path] = (text, current + 1);
+            return current + 1;
+        }
+    }
+
     /// <summary>Whether undoing a rename asks the person first.</summary>
     public bool UndoAsks { get; set; }
 

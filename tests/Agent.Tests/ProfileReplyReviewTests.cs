@@ -103,6 +103,18 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Fact]
+    public void AProfileWhoseFilesAreWritable_IsCheckedForAChangeNotMade_WhateverItsToolsDo()
+    {
+        var profile = Profile();
+        profile.Tools = [.. profile.Tools.Where(t => t.Class is not (ToolClasses.Write or ToolClasses.Reversible))];
+        profile.Mount = new AgentMount { Path = "/servers", Writable = true };
+
+        ProfileReplyReview.Checks(profile).Select(c => c.Name).Should().StartWith(ReplyChecks.UnmadeChangeName);
+        profile.Mount = new AgentMount { Path = "/servers" };
+        ProfileReplyReview.Checks(profile).Select(c => c.Name).Should().NotContain(ReplyChecks.UnmadeChangeName);
+    }
+
+    [Fact]
     public void AClaimOfAChange_InATurnWhoseEveryChangeFailed_IsSentBackOnce_ThenCorrected()
     {
         using var turn = MeasuredValues.BeginTurn("stop the server");

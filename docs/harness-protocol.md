@@ -201,10 +201,10 @@ read failed.
 **The definition.** The harness reads an agent's definition from its server with the `assistant` client's own
 credentials for the product's audience, which name no person (`reference/assistant-mcp.md` is the contract of the
 server): the server's instructions, its tools with their annotations and settings, its skills, and the agent's
-settings (steps, permission defaults, person fields). It reads it when it starts and again when the server's
-`ttlMs` runs out, at most `Assistant:DefinitionTtlCap` later, and retries a failed read after
+settings (steps, permission defaults, person fields, the mount of its files). It reads it when it starts and again
+when the server's `ttlMs` runs out, at most `Assistant:DefinitionTtlCap` later, and retries a failed read after
 `Assistant:DefinitionRetry`; a failed read leaves the profile read before in force. A tool the server marks hidden
-(an undo tool) is never offered to the model.
+(an undo tool, a storage tool behind the agent's mount) is never offered to the model.
 
 The definition becomes a `PluginProfile`: the prompt appendix, the tools with full JSON Schemas and their classes
 and limits, the skills, the agent's permission rules and person fields, its step limit and the data the reply
@@ -217,6 +217,9 @@ checks need. A profile is static between turns.
   under besides (§6.2), each `{ permission, pattern, action }`. A default may carry a `title` of at most 80
   characters, how a person reads its permission; one that asks and has a title is offered among a conversation's
   rules.
+- `mount` is where the agent's files stand in the file space the file tools read (§4): `{ path, writable,
+  description? }`, an absolute path of plain segments outside `/conversation` and `/skills`, which the harness keeps.
+  A mount elsewhere is refused.
 - `personGroups` names the groups of the base person fields the agent reads beside `core`, and `personFields`
   declares its own (§10.1). A group no base field has, a field that takes a base field's key or repeats one, and
   a field of an unknown type or a choice without two options are refused.
@@ -359,7 +362,11 @@ lists them, the `deferred` ones included, the same on every request of a convers
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
 | `ask_question` | always | puts one to four questions to the person and ends the turn (§5.5). Each question has two to six options, or none for one the person answers in their own words; `multiple` (default false) and `custom` (default true, always true without options: the person may answer in their own words). A question given as its header alone is that header, an option given as plain text is its label, and with `custom` on an option meaning "something else" (`Other`, `Please specify`) is dropped. A set still outside the bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)` |
-| `read_result` | always | reads on in a result that was cut to its limit or cleared from the context: `call_id` names the call, as the cut result's closing marker and a cleared result's account do, `offset` the first line (from 1) and `limit` how many lines; the page is cut to the limit of the tool whose result it is and carries the marker again when more follows. The loop answers it from the turn's results and then the conversation's recorded ones, newest first, so no server sees the call; a miss names the calls that can be read |
+| `read` | always | reads a file of the conversation's file space (below), or lists a folder: `path`; `offset`, the first line from 1, a negative one counting from the end (`-100` is the last 100 lines); `limit`, the lines, default and most 2000. A file answers `<path> (lines a-b of n)` then `N: text` lines inside `<quoted source="<path>">`, fewer lines when they are long so the page fits the result, and ends `[More lines: continue with offset=N]` when more follows; a folder lists its entries, folders first ending in `/`, files with their sizes; `/` lists the mounts with what each holds. A file that is not text is refused saying what it is; a path that does not exist names the closest ones that do. Class `read` |
+| `write` | when the agent's mount is writable | replaces a file's whole text with `content`, and makes a file that does not exist, on a writable mount (below). Answers `Wrote <path> (n lines)`. Class `write` |
+| `edit` | with `write` | replaces `old_string` with `new_string` in a file of a writable mount: `old_string` must appear exactly once unless `replace_all`, and a miss, a duplicate (with how many times it appears) or no change is a failure that says which. A file written with Windows line ends is matched and kept so. Answers `Edited <path> (n replacements)`. Class `write` |
+| `grep` | always | grep -rnE over the file space: `pattern`, `path` (a file or folder, default `/`, every mount), `include`, `ignore_case`, `invert_match`, `context`, `before_context`, `after_context` (each 0 to 50), `max_count`, `count`, `files_with_matches`. Answers grep's own lines inside `<quoted source="grep">`, `path:N:text` for a match, `path-N-text` for context, `--` between groups, under a heading counting the matching lines and files; at most 200 matching lines over every mount, and a file that is not text is skipped and named. Class `search` |
+| `glob` | always | the files whose paths match `pattern` (`*` within a name, `**` across folders, `?`, `{a,b}`; without `/` it matches a file's name in any folder), under `path` (default `/`, every mount; an absolute pattern carries its folder): one path per line, newest first, a label in brackets beside a path the mount labels, at most 200, or `No files found`. Class `search` |
 | `todowrite` | always | OpenCode's todo list, described in OpenCode's words: `todos`, the whole list, each item `{ content, status }` with `status` one of `pending`, `in_progress`, `completed`, `cancelled`; it replaces the list before. The loop answers it with OpenCode's summary (`Todos updated: 1/3 completed, 1 in progress, 1 pending. In progress: "…"`, or `Todos cleared`), and its card is the list, `{ todos }`. The conversation's list is the one its latest successful call sent. When a summary has folded that call, the unfinished items are shown beside the next message under Hermes's header `[Your active task list was preserved across context compression]` |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
 | `use_skill` | when the profile has skills | returns a skill's instructions, naming the deferred tools it lists and brings in, or one of its reference files, by path or bare name (§3.2) |
@@ -371,7 +378,28 @@ request one of them is for; the refusal brings the tool in, so a call made again
 runs like any other. The declared tools never change within a conversation: the tools are rendered ahead of the conversation, and a tool added mid-conversation would have the
 backend read the conversation again (llama-server from the tools on, LiteRT-LM from the start).
 
-There is no file-reading tool: no agent grants the harness a directory to read from.
+**The file space** is the mounts the file tools reach; a path resolves to the mount with the longest matching prefix,
+a folder above mounts lists them, and a path outside every mount fails naming them. Every mount but the agent's is
+read-only, and a change to one says so.
+
+| Mount | Holds |
+|---|---|
+| `/conversation/attachments/<name>` | the files the person attached to the conversation, newest first, a name held twice told apart by a number; a picture is listed and refused by `read` |
+| `/conversation/results/<call_id>` | every tool result of the conversation, whole, by its call id: the running turn's, which the loop holds, then the recorded ones. A cut result's marker and a cleared result's account name the path |
+| `/skills/<skill>/SKILL.md` and `/skills/<skill>/<reference>` | the agent's skills: each skill's instructions and its reference files by their paths, when the agent has skills |
+| the agent's mount (`mount.path`) | what the agent serves, read and changed through its hidden storage tools (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`) on its server as the person; writable when its definition says so (`reference/assistant-mcp.md`) |
+
+A mount's notes, sentences the agent knows about what was read, are printed under the harness's answer, and a path's
+label beside it. A refusal of the agent's storage is the model's to read, in the agent's words.
+
+**A change** (`write`, `edit`) to the agent's mount reads the file's whole text and version (`files_content`), makes the
+change, asks the person through the permission engine (permission `write` or `edit`, the file's path as the pattern,
+title `Edit <path>`, a summary and the diff: the whole file before and after, or the region the change touches when a
+side is over 256 KiB), and writes with the version it read (`files_write`). A file that changed since it was read is not
+written, and the model reads that it changed. The change is kept with its undo, `{ tool: "files_write", arguments:
+{ path, content } }` with the text the file held, which the person's Undo runs on the agent's server. A conversation
+offers to allow `write` ("Write files") and `edit` ("Edit files") among its own rules when the agent's mount is
+writable and its defaults do not decide them.
 
 Nothing that varies by turn is in the system prompt. It reaches the model as a **reminder block**
 appended to the latest user message, after the conversation. The turn records it beside the prompt, and the

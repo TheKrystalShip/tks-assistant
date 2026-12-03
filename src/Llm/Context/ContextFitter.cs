@@ -88,7 +88,7 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// <item>Hermes Agent's prune, with no model call: a tool result repeated byte for byte is kept once, its
 /// older copies replaced with a reference to the newer; then results older than the protected tail of
 /// newest messages are replaced with Hermes's one-line account of the call, oldest first, each naming the
-/// call it was so <c>read_result</c> reads it again; then the replayed history's images, oldest first,
+/// path of its result so <c>read</c> reads it again; then the replayed history's images, oldest first,
 /// each standing as a line that names it (<see cref="AttachmentMessage.Hidden"/>). The running turn's
 /// images stay, and a skill's body, a question and the account of a picture are never cleared.</item>
 /// <item>Fold the replayed history into a checkpoint summary (<see cref="IConversationCompactor"/>),
@@ -405,7 +405,7 @@ public sealed class ContextFitter
     /// Stage 1, second pass: replaces tool results older than the newest
     /// <see cref="ContextOptions.ProtectLastMessages"/> messages with Hermes's one-line account of the call,
     /// oldest first, until the request is at or under <paramref name="targetTokens"/> (zero clears every one
-    /// that may be cleared). An account names the call's id, so <c>read_result</c> reads the result again.
+    /// that may be cleared). An account names the result's path, so <c>read</c> reads it again.
     /// </summary>
     private int ClearOutputs(List<LlmMessage> messages, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
     {
@@ -444,7 +444,7 @@ public sealed class ContextFitter
 
     /// <summary>
     /// Hermes Agent's one-line account of a cleared result, <c>[tool] k=v k=v (N chars result)</c> with its first
-    /// two arguments, and the way back to it: <c>read_result</c> with the call's id.
+    /// two arguments, and the way back to it: <c>read</c> of the result's path.
     /// </summary>
     private static string Account(List<LlmMessage> messages, int index)
     {
@@ -464,7 +464,7 @@ public sealed class ContextFitter
                      || message.Content.StartsWith("Error:", StringComparison.Ordinal)
             ? " [error]"
             : "";
-        var back = message.ToolCallId is { } callId ? $"; read it again with read_result, call_id \"{callId}\"" : "";
+        var back = message.ToolCallId is { } callId ? $"; read it again with read, path \"{Files.FileTools.ResultPath(callId)}\"" : "";
         return $"[{tool}]{arguments} ({message.Content.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)}"
                + $"{AccountWords}{back}){failed}";
     }

@@ -1046,13 +1046,19 @@ public sealed class LocalHarness
     }
 
     // What a conversation of the plugin offers to allow: every default that asks and has a title, once per permission,
-    // then every ask.
-    private IEnumerable<(string Permission, string Title)> Offered(string plugin) =>
-        (ProfileOf(plugin).Permissions ?? [])
+    // then the file changes when the agent's files are writable and no default of its own decides them, then every ask.
+    private IEnumerable<(string Permission, string Title)> Offered(string plugin)
+    {
+        var profile = ProfileOf(plugin);
+        var rules = profile.Permissions ?? [];
+        var offered = rules
             .Where(r => r.Action == PermissionActions.Ask && !string.IsNullOrWhiteSpace(r.Title))
-            .Select(r => (r.Permission, Title: r.Title!.Trim()))
-            .DistinctBy(r => r.Permission, StringComparer.Ordinal)
-            .Append((ConversationRules.EveryAsk, ""));
+            .Select(r => (r.Permission, Title: r.Title!.Trim()));
+        if (profile.Mount is { Writable: true })
+            offered = offered.Concat(new[] { (BaseTools.Write, BaseTools.WriteRuleTitle), (BaseTools.Edit, BaseTools.EditRuleTitle) }
+                .Where(f => !rules.Any(r => r.Permission == f.Item1 && r.Action != PermissionActions.Ask)));
+        return offered.DistinctBy(r => r.Permission, StringComparer.Ordinal).Append((ConversationRules.EveryAsk, ""));
+    }
 
     // ---- checks -------------------------------------------------------------------------------
 

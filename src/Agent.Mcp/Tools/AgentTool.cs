@@ -26,11 +26,20 @@ public abstract class AgentTool : McpServerTool
     private readonly HashSet<string> _nullable;
 
     private protected AgentTool(AgentJson json, AgentToolDeclaration declaration, Type argumentsType)
+        : this(json, declaration, argumentsType, packaged: false)
+    {
+    }
+
+    /// <summary>
+    /// A tool whose arguments, when <paramref name="packaged"/>, are a record of this package's own context rather than the
+    /// product's, as the hidden storage tools' are.
+    /// </summary>
+    private protected AgentTool(AgentJson json, AgentToolDeclaration declaration, Type argumentsType, bool packaged)
     {
         Json = json;
         Declaration = declaration;
 
-        if (json.Product.GetTypeInfo(argumentsType) is null)
+        if (!packaged && json.Product.GetTypeInfo(argumentsType) is null)
             throw new InvalidOperationException(
                 $"The arguments of {declaration.Name} ({argumentsType.Name}) are not registered in {json.Product.GetType().Name}; "
                 + $"add [JsonSerializable(typeof({argumentsType.Name}))].");

@@ -1,0 +1,288 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Llm.Files;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Tools;
+
+/// <summary>
+/// The mounts of a conversation's file space beside the tool results the loop answers: the files the person attached
+/// (<see cref="FileTools.AttachmentsPath"/>), the agent's skills (<see cref="FileTools.SkillsPath"/>), and the agent's own
+/// mount, read through its hidden storage tools (<see cref="AgentFilesMount"/>). Build one per turn.
+/// </summary>
+internal sealed class FileSpace(
+    PluginProfile profile, string plugin, string conversationKey, IReadOnlyList<StoredAttachment> turnAttachments,
+    IConversationStore store, IAttachmentStore? attachments)
+{
+    public const string AttachmentsAbout = "the files the person attached to this conversation";
+
+    public const string SkillsAbout = "your skills: each skill's SKILL.md and the reference files beside it";
+
+    /// <summary>What an agent's mount holds when its definition says nothing of it.</summary>
+    public const string AgentAbout = "the agent's files";
+
+    /// <summary>
+    /// Why <paramref name="path"/> cannot be an agent's mount, or null when it can: an absolute path of plain segments,
+    /// with no trailing slash, outside <c>/conversation</c> and <c>/skills</c>, which the harness keeps.
+    /// </summary>
+    public static string? MountProblem(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith('/') || path.Length == 1 || path.EndsWith('/'))
+            return $"'{path}' must be an absolute path of one or more segments, such as /servers, with no trailing slash";
+        if (path.Contains('\\') || path[1..].Split('/').Any(s => s.Length == 0 || s is "." or ".." || s.Any(char.IsWhiteSpace)))
+            return $"'{path}' must be made of plain segments: no empty, '.', '..' or spaced segment and no backslash";
+        foreach (var kept in new[] { "/conversation", FileTools.SkillsPath })
+            if (path == kept || path.StartsWith(kept + "/", StringComparison.Ordinal) || kept.StartsWith(path + "/", StringComparison.Ordinal))
+                return $"'{path}' overlaps {kept}, which the harness keeps for every conversation";
+        return null;
+    }
+
+    /// <summary>The paths of every mount a conversation of <paramref name="profile"/> has, in the order the tools name them.</summary>
+    public static IReadOnlyList<string> PathsOf(PluginProfile profile)
+    {
+        List<string> paths = [FileTools.AttachmentsPath, FileTools.ResultsPath];
+        if (profile.Skills.Count > 0)
+            paths.Add(FileTools.SkillsPath);
+        if (profile.Mount is { } mount)
+            paths.Add(mount.Path);
+        return paths;
+    }
+
+    /// <summary>The paths of the mounts <c>write</c> and <c>edit</c> change: the agent's, when it is writable.</summary>
+    public static IReadOnlyList<string> WritablePathsOf(PluginProfile profile) =>
+        profile.Mount is { Writable: true } mount ? [mount.Path] : [];
+
+    /// <summary>The harness's own mounts: the attachments, and the skills when the profile has any.</summary>
+    public IReadOnlyList<IFileMount> Harness()
+    {
+        List<IFileMount> mounts = [new TextMount(FileTools.AttachmentsPath, AttachmentsAbout, AttachmentFilesAsync)];
+        if (profile.Skills.Count > 0)
+            mounts.Add(new TextMount(FileTools.SkillsPath, SkillsAbout, _ => Task.FromResult(SkillFiles(profile))));
+        return mounts;
+    }
+
+    /// <summary>Each skill as a folder: <c>SKILL.md</c> holds its instructions, beside its reference files by their paths.</summary>
+    private static IReadOnlyList<TextFile> SkillFiles(PluginProfile profile)
+    {
+        var files = new List<TextFile>();
+        foreach (var skill in profile.Skills.OrderBy(s => s.Name, StringComparer.Ordinal))
+        {
+            files.Add(Text($"{skill.Name}/SKILL.md", skill.Body));
+            foreach (var (path, content) in (skill.References ?? new Dictionary<string, string>()).OrderBy(r => r.Key, StringComparer.Ordinal))
+                files.Add(Text($"{skill.Name}/{path}", content ?? ""));
+        }
+
+        return files;
+    }
+
+    /// <summary>
+    /// The conversation's attachments, newest first: the running turn's, then those of the turns it records. A name the
+    /// conversation holds twice is given to the newest, and an older file of that name is told apart by a number.
+    /// </summary>
+    private async Task<IReadOnlyList<TextFile>> AttachmentFilesAsync(CancellationToken cancellationToken)
+    {
+        var found = new List<StoredAttachment>(turnAttachments.Reverse());
+        if (attachments is not null)
+        {
+            var history = await store.GetHistoryAsync(plugin, conversationKey, cancellationToken);
+            for (var i = history.Count - 1; i >= 0; i--)
+                foreach (var attached in (history[i].Turn?.Attachments ?? []).Reverse())
+                    if (found.All(f => f.Attachment.Id != attached.Id)
+                        && await attachments.GetAsync(plugin, attached.Id, cancellationToken) is { } stored)
+                        found.Add(stored);
+        }
+
+        var files = new List<TextFile>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var stored in found)
+        {
+            var name = Unique(Plain(stored.Attachment.Name), names);
+            var attachment = stored.Attachment;
+            files.Add(attachment.Kind == TurnAttachment.Text
+                ? Text(name, Encoding.UTF8.GetString(stored.Bytes))
+                : new TextFile(name, null, attachment.Size, NotText: $"a picture ({attachment.MimeType}), shown with the message it came with"));
+        }
+
+        return files;
+    }
+
+    private static TextFile Text(string path, string text) => new(path, text, Encoding.UTF8.GetByteCount(text));
+
+    /// <summary>A name as one path segment: what a device gave, its slashes and line breaks made plain.</summary>
+    private static string Plain(string name)
+    {
+        var plain = new string([.. name.Trim().Select(c => c is '/' or '\\' || char.IsControl(c) ? '_' : c)]);
+        return plain.Length == 0 || plain is "." or ".." ? "attachment" : plain;
+    }
+
+    private static string Unique(string name, HashSet<string> taken)
+    {
+        if (taken.Add(name))
+            return name;
+
+        var dot = name.LastIndexOf('.');
+        var (stem, extension) = dot > 0 ? (name[..dot], name[dot..]) : (name, "");
+        for (var n = 2; ; n++)
+            if (taken.Add($"{stem}-{n}{extension}"))
+                return $"{stem}-{n}{extension}";
+    }
+}
+
+/// <summary>
+/// An agent's mount, read and written through its hidden storage tools (<see cref="AgentFileTools"/>) on its server, as
+/// the person, within one call of the turn: an ask the change puts goes through the permission engine on that call.
+/// </summary>
+/// <param name="mount">The mount the agent's definition declared.</param>
+/// <param name="agents">What reaches the agent's server; null for an agent the harness does not reach itself.</param>
+/// <param name="call">The call the storage calls are made as: its agent, person, provenance and id.</param>
+/// <param name="session">The running call's progress and permission engine.</param>
+internal sealed class AgentFilesMount(AgentMount mount, IAgentTools? agents, AgentCall call, IAgentCallSession session) : IFileMount
+{
+    private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
+
+    public string Path => mount.Path;
+
+    public string About => string.IsNullOrWhiteSpace(mount.Description) ? FileSpace.AgentAbout : mount.Description;
+
+    public bool Writable => mount.Writable;
+
+    /// <summary>Whether a storage call found that nothing can be done as the person: their grant ended, or they lost the product.</summary>
+    public bool Suspended { get; private set; }
+
+    public async Task<Result<FileView>> ReadAsync(string inside, int offset, int limit, CancellationToken cancellationToken)
+    {
+        var read = await CallAsync(
+            AgentFileTools.Read, new FilesReadRequest { Path = inside, Offset = offset == 1 ? null : offset, Limit = limit },
+            Json.FilesReadRequest, Json.FilesReadAnswer, cancellationToken);
+        if (read.IsFailure)
+            return Result.Failure<FileView>(read.Error!);
+
+        var answer = read.Value!;
+        return Result.Success(answer.Kind == FileKinds.Folder
+            ? new FileView
+            {
+                Folder = true,
+                Entries = [.. (answer.Entries ?? []).Select(e => new FolderItem(e.Name, e.Folder, e.Size))],
+                Notes = answer.Notes ?? [],
+            }
+            : new FileView
+            {
+                TotalLines = answer.TotalLines,
+                Lines = [.. (answer.Lines ?? []).Select(l => new NumberedLine(l.Number, l.Text))],
+                Notes = answer.Notes ?? [],
+            });
+    }
+
+    public async Task<Result<GlobFound>> GlobAsync(string pattern, string inside, int limit, CancellationToken cancellationToken)
+    {
+        var found = await CallAsync(
+            AgentFileTools.Glob, new FilesGlobRequest { Pattern = pattern, Path = inside.Length == 0 ? null : inside, Limit = limit },
+            Json.FilesGlobRequest, Json.FilesGlobAnswer, cancellationToken);
+        return found.IsFailure
+            ? Result.Failure<GlobFound>(found.Error!)
+            : Result.Success(new GlobFound(
+                [.. found.Value!.Paths.Select(p => new FoundPath(p.Path, p.Label))], found.Value.Truncated, found.Value.Notes));
+    }
+
+    public async Task<Result<GrepFound>> GrepAsync(GrepQuery query, CancellationToken cancellationToken)
+    {
+        var found = await CallAsync(
+            AgentFileTools.Grep,
+            new FilesGrepRequest
+            {
+                Pattern = query.Pattern,
+                Path = query.Inside.Length == 0 ? null : query.Inside,
+                Include = query.Include,
+                IgnoreCase = query.IgnoreCase,
+                Invert = query.Invert,
+                Before = query.Before,
+                After = query.After,
+                MaxCount = query.MaxCount,
+                Count = query.Count,
+                FilesOnly = query.FilesOnly,
+                Limit = query.Limit,
+            },
+            Json.FilesGrepRequest, Json.FilesGrepAnswer, cancellationToken);
+        if (found.IsFailure)
+            return Result.Failure<GrepFound>(found.Error!);
+
+        var answer = found.Value!;
+        return Result.Success(new GrepFound(
+            [.. answer.Matches.Select(m => new GrepHit(m.Path, m.Line, m.Text, m.Context))],
+            answer.Counts?.Select(c => new GrepTally(c.Path, c.Count)).ToList(),
+            answer.Truncated, answer.Incomplete, answer.Notes));
+    }
+
+    public async Task<Result<FileContent>> ContentAsync(string inside, CancellationToken cancellationToken)
+    {
+        var read = await CallAsync(
+            AgentFileTools.Content, new FilesContentRequest { Path = inside }, Json.FilesContentRequest, Json.FilesContentAnswer,
+            cancellationToken);
+        return read.IsFailure
+            ? Result.Failure<FileContent>(read.Error!)
+            : Result.Success(new FileContent(read.Value!.Content, read.Value.Version, read.Value.Exists, read.Value.Notes));
+    }
+
+    public async Task<Result<FileWritten>> WriteAsync(FileWrite write, CancellationToken cancellationToken)
+    {
+        var ask = write.Ask;
+        var reply = await session.AskAsync(new PermissionAskPost
+        {
+            Permission = ask.Permission,
+            Patterns = [ask.Pattern],
+            Title = ask.Title,
+            Summary = ask.Summary,
+            Edits =
+            [
+                new Agent.Contracts.ChangeEdit { Path = ask.Edit.Path, Before = ask.Edit.Before, After = ask.Edit.After, StartLine = ask.Edit.StartLine },
+            ],
+        }, cancellationToken);
+        if (reply == PermissionReplies.Reject)
+            return Result.Failure<FileWritten>($"The person did not allow the change to {ask.Pattern}, so nothing was written.");
+
+        var written = await CallAsync(
+            AgentFileTools.Write, new FilesWriteRequest { Path = write.Inside, Content = write.Content, Version = write.Version },
+            Json.FilesWriteRequest, Json.FilesWriteAnswer, cancellationToken);
+        if (written.IsFailure)
+            return Result.Failure<FileWritten>(written.Error!);
+        if (written.Value!.Conflict)
+            return Result.Success(new FileWritten(null, Conflict: true, written.Value.Notes));
+
+        // The undo writes back what the file held, whatever it holds by then: the person decides on what they see.
+        var undo = new FilesUndo { Arguments = new FilesWriteRequest { Path = write.Inside, Content = write.Before } };
+        return Result.Success(new FileWritten(JsonSerializer.SerializeToElement(undo, Json.FilesUndo), Notes: written.Value.Notes));
+    }
+
+    private async Task<Result<TAnswer>> CallAsync<TRequest, TAnswer>(
+        string tool, TRequest request, JsonTypeInfo<TRequest> requestType, JsonTypeInfo<TAnswer> answerType,
+        CancellationToken cancellationToken)
+        where TAnswer : class
+    {
+        if (agents is null || !agents.Serves(call.Agent))
+            return Result.Failure<TAnswer>($"{Path} cannot be reached from here, so nothing was read or written.");
+
+        var result = await agents.CallAsync(
+            call with { Tool = tool, Arguments = JsonSerializer.SerializeToElement(request, requestType) }, session, cancellationToken);
+        if (result.Suspended)
+            Suspended = true;
+        if (result.IsError || result.Suspended)
+            return Result.Failure<TAnswer>(result.Text);
+        if (result.Question is not null)
+            return Result.Failure<TAnswer>($"The agent asked a question while answering {tool}, which its storage does not do.");
+
+        try
+        {
+            return JsonSerializer.Deserialize(result.Text, answerType) is { } answer
+                ? Result.Success(answer)
+                : Result.Failure<TAnswer>($"The agent answered {tool} with nothing.");
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<TAnswer>($"The agent's answer to {tool} could not be read.");
+        }
+    }
+}

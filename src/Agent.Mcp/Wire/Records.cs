@@ -27,6 +27,12 @@ public sealed record AgentSettings
 
     /// <summary>The agent's own person fields, read by it alone.</summary>
     public PersonField[]? PersonFields { get; init; }
+
+    /// <summary>
+    /// Where the agent's files stand in the file space the model reads, set by <see cref="AgentMcpOptions.AddAgentFiles{T}"/>;
+    /// absent mounts none.
+    /// </summary>
+    public AgentMount? Mount { get; init; }
 }
 
 /// <summary>

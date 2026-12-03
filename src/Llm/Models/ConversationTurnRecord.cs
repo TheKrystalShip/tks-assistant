@@ -52,7 +52,7 @@ public enum TurnOutcome
 /// <see cref="Question"/> marks a call that asked the person on behalf of its tool, or delivered their
 /// answers to it.
 /// <see cref="CallId"/> is the id the model read the call under, unique in its conversation, and what
-/// <c>read_result</c> names it by. <see cref="Read"/> is the text the model read of the result, when it differs
+/// the path of its result under <c>/conversation/results</c> names it by. <see cref="Read"/> is the text the model read of the result, when it differs
 /// from <see cref="Summary"/> (cut to <see cref="ResultLimit"/>, or carrying the loop guard's notes); a later turn
 /// replays it as read. <see cref="Round"/> is the index of the model response that made the call among the turn's
 /// responses, so a later turn replays each response with its own calls; null on a call recorded without it, which

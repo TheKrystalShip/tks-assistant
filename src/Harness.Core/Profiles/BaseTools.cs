@@ -12,6 +12,7 @@ using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Profiles;
@@ -28,8 +29,18 @@ public static class BaseTools
     public const string ToolDescribe = "tool_describe";
     public const string GenerateImage = "generate_image";
     public const string ViewImage = "view_image";
-    public const string ReadResult = ReadResultTool.Name;
+    public const string Read = FileTools.Read;
+    public const string Write = FileTools.Write;
+    public const string Edit = FileTools.Edit;
+    public const string Grep = FileTools.Grep;
+    public const string Glob = FileTools.Glob;
     public const string TodoWrite = TodoWriteTool.Name;
+
+    /// <summary>How a conversation offers to allow <c>write</c> and <c>edit</c>, for an agent whose files are writable.</summary>
+    public const string WriteRuleTitle = "Write files";
+
+    /// <summary>How a conversation offers to allow <c>edit</c>.</summary>
+    public const string EditRuleTitle = "Edit files";
 
     /// <summary>The title a surface shows for a call of <see cref="GenerateImage"/>, filled from its arguments.</summary>
     public const string GenerateImageTitle = "Draw \"{prompt}\"";
@@ -48,16 +59,21 @@ public static class BaseTools
 /// <remarks>
 /// <para>
 /// A description is terse on purpose: the first sentence says when the call fails, then one fact to a
-/// line, with every default and limit stated. The tools are offered in a fixed order: the memory
-/// tools (<c>remember</c>, <c>forget</c>, <c>recall</c>, over facts, situations and notes), <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key, <c>ask_question</c>, <c>read_result</c>, <c>todowrite</c>, the schedule tools, <c>subagent</c>, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and <c>tool_describe</c> when the profile has
-/// deferred tools, then <c>use_skill</c> when it has skills.
+/// line, with every default and limit stated. The file tools are described as the open harnesses describe theirs: the
+/// first sentence says what the tool does. The tools are offered in a fixed order: the memory
+/// tools (<c>remember</c>, <c>forget</c>), <c>fetch_url</c>, <c>web_search</c> when the harness holds a search key,
+/// <c>ask_question</c>, the file tools (<c>read</c>, <c>write</c> and <c>edit</c> when the agent's files are writable,
+/// <c>grep</c>, <c>glob</c>), <c>todowrite</c>, the schedule tools, <c>subagent</c>, the event tools when the agent offers
+/// event types, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and
+/// <c>tool_describe</c> when the profile has deferred tools, then <c>use_skill</c> when it has skills.
 /// </para>
 /// <para>
 /// A base tool the profile's own rules deny over every pattern is not offered, as OpenCode leaves out a tool
 /// an agent's permission denies: a plugin whose surface has no use for a tool keeps it out of the model's list.
 /// </para>
 /// <para>
-/// There is no file-reading tool: no plugin grants the harness a directory to read from.
+/// The file tools read the conversation's attachments and tool results, the agent's skills and the agent's own mount
+/// (<see cref="FileSpace"/>); no directory of the host is ever one of them.
 /// </para>
 /// </remarks>
 public sealed class BaseToolCatalog
@@ -200,7 +216,7 @@ public sealed class BaseToolCatalog
             tools.Add(_webSearch);
 
         tools.Add(_askQuestion);
-        tools.Add(ReadResultTool.Definition);
+        tools.AddRange(FileTools.Definitions(FileSpace.PathsOf(profile), FileSpace.WritablePathsOf(profile)));
         tools.Add(TodoWriteTool.Definition);
         tools.Add(ScheduleTools.CreateDefinition);
         tools.Add(ScheduleTools.ListDefinition);

@@ -138,8 +138,8 @@ A client that leaves a stream ends nothing: the turn runs on and can be reattach
 
 `callId` pairs a call's frames. `tool.started` carries `arguments`, the JSON object the model sent, untouched.
 Every call has one, then a `tool.success` or a `tool.failed`: the assistant's own tools (`remember`, `forget`,
-`fetch_url`, `web_search`, `ask_question`, `read_result`, `todowrite`, `use_skill`, `tool_search`,
-`tool_describe`) start like any other. A step a running tool reports is a `tool.progress`
+`fetch_url`, `web_search`, `ask_question`, `read`, `write`, `edit`, `grep`, `glob`, `todowrite`, `use_skill`,
+`tool_search`, `tool_describe`) start like any other. A step a running tool reports is a `tool.progress`
 with the step's words in `text`, announced when it begins; there is no per-step completion frame, and the
 tool's own `tool.success` or `tool.failed` ends the series.
 

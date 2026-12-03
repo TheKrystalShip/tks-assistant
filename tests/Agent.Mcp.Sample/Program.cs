@@ -16,6 +16,7 @@ builder.Services.AddAgentMcp(o =>
     o.Agent = new AgentSettings { Steps = 12, BudgetWarningRatio = 0.75 };
     o.SkillsDirectory = Path.Combine(AppContext.BaseDirectory, "skills");
     o.AddGeneratedTools();
+    o.AddAgentFiles<SampleFiles>("/notebook", writable: true, "the person's recipe notebook");
     o.AddEvent(new AgentEventDeclaration<RecipeAddedArgs, RecipeAdded>
     {
         Name = "recipe.added",

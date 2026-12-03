@@ -344,7 +344,7 @@ public sealed class ContextFitterTests
 
         var length = Share(window, 0.7, 'a').Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         Outputs(messages)[0].Should().Be(
-            $"[read_file] server=valheim path=a.log ({length} chars result; read it again with read_result, call_id \"tc_7\")");
+            $"[read_file] server=valheim path=a.log ({length} chars result; read it again with read, path \"/conversation/results/tc_7\")");
     }
 
     [Fact]

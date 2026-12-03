@@ -98,6 +98,7 @@ internal sealed class TurnManager : IDisposable
     private readonly ILogger<TurnManager> _logger;
     private readonly ILogger<HarnessTurn> _turnLogger;
     private readonly IAgentTools? _agents;
+    private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
 
     private readonly Lock _admit = new();
@@ -134,8 +135,10 @@ internal sealed class TurnManager : IDisposable
         ILogger<TurnManager> logger,
         ILogger<HarnessTurn> turnLogger,
         IAgentTools? agents = null,
-        MemoryReview? review = null)
+        MemoryReview? review = null,
+        IAttachmentStore? attachments = null)
     {
+        _attachments = attachments;
         _review = review;
         _agents = agents;
         _approvals = approvals;
@@ -1104,9 +1107,11 @@ internal sealed class TurnManager : IDisposable
             }
         }
 
+        var attached = resumed?.Attachments ?? turn.Attachments;
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
-            Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
+            Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
+            new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments));
         var changing = registered.Profile.Tools
             .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);
@@ -1150,7 +1155,7 @@ internal sealed class TurnManager : IDisposable
             Unattended = !turn.Attended,
             Source = turn.Source is { } source ? new TurnSource(source.Kind, source.Id, source.Title, source.Told, source.Text) : null,
             MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
-            Attachments = resumed?.Attachments ?? turn.Attachments,
+            Attachments = attached,
             UserDisplay = request.Person.DisplayName,
             SystemPrompt = registered.Prompt.SystemPrompt,
             Preamble = preamble,
@@ -1160,6 +1165,7 @@ internal sealed class TurnManager : IDisposable
             PromptFamily = registered.Family,
             Reminder = reminder,
             Dispatcher = dispatcher,
+            Files = plugin,
             OpeningCalls = opening,
             Resume = resumed,
             Abandoned = () => turn.Abandoned,

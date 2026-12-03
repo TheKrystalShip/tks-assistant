@@ -1,0 +1,280 @@
+namespace TheKrystalShip.Agent.Contracts;
+
+// An agent's files: the mount it declares in its definition, and the bodies of the five hidden storage tools the
+// harness calls behind its own read, write, edit, grep and glob. They follow the compatibility rule of PluginProfile:
+// a reader ignores every property it does not know. Every path in them is relative to the mount, without a leading
+// slash; the empty path is the mount itself.
+
+/// <summary>
+/// Where an agent's files stand in the file space the model reads: one mount, its path and whether the harness may
+/// write to it. The agent answers the hidden storage tools (<see cref="AgentFileTools"/>) behind it.
+/// </summary>
+public sealed record AgentMount
+{
+    /// <summary>The path the files are under, such as <c>/servers</c>: absolute, one or more segments, no trailing slash.</summary>
+    public string Path { get; set; } = "";
+
+    /// <summary>Whether <c>write</c> and <c>edit</c> may change files under it; a mount is read-only by default.</summary>
+    public bool Writable { get; set; }
+
+    /// <summary>What the files are, one line the listing of <c>/</c> shows beside the mount; absent shows none.</summary>
+    public string? Description { get; set; }
+}
+
+/// <summary>The names of the hidden tools an agent answers behind its mount, which the harness calls as the person.</summary>
+public static class AgentFileTools
+{
+    /// <summary>A file's lines, or a folder's entries: <see cref="FilesReadRequest"/>, <see cref="FilesReadAnswer"/>.</summary>
+    public const string Read = "files_read";
+
+    /// <summary>A file's whole text and its version, for a change: <see cref="FilesContentRequest"/>, <see cref="FilesContentAnswer"/>.</summary>
+    public const string Content = "files_content";
+
+    /// <summary>A file's whole text replaced: <see cref="FilesWriteRequest"/>, <see cref="FilesWriteAnswer"/>.</summary>
+    public const string Write = "files_write";
+
+    /// <summary>The files whose paths match a glob: <see cref="FilesGlobRequest"/>, <see cref="FilesGlobAnswer"/>.</summary>
+    public const string Glob = "files_glob";
+
+    /// <summary>The lines that match a regular expression: <see cref="FilesGrepRequest"/>, <see cref="FilesGrepAnswer"/>.</summary>
+    public const string Grep = "files_grep";
+
+    /// <summary>Every hidden storage tool, in the order above.</summary>
+    public static IReadOnlyList<string> All { get; } = [Read, Content, Write, Glob, Grep];
+}
+
+/// <summary>What <see cref="FilesReadAnswer.Kind"/> says a path is.</summary>
+public static class FileKinds
+{
+    public const string File = "file";
+    public const string Folder = "folder";
+}
+
+/// <summary>The arguments of <c>files_read</c>.</summary>
+public sealed record FilesReadRequest
+{
+    /// <summary>The file or folder, relative to the mount; empty for the mount itself.</summary>
+    public string Path { get; set; } = "";
+
+    /// <summary>The first line, from 1; a negative offset counts from the end (-100 is the last 100 lines); absent is 1.</summary>
+    public int? Offset { get; set; }
+
+    /// <summary>The most lines to answer.</summary>
+    public int Limit { get; set; } = 2000;
+}
+
+/// <summary>The answer to <c>files_read</c>: a file's lines or a folder's entries.</summary>
+public sealed record FilesReadAnswer
+{
+    /// <summary><see cref="FileKinds.File"/> or <see cref="FileKinds.Folder"/>.</summary>
+    public string Kind { get; set; } = FileKinds.File;
+
+    /// <summary>How many lines the whole file holds.</summary>
+    public int TotalLines { get; set; }
+
+    /// <summary>The lines asked for, each with its number, in order.</summary>
+    public IReadOnlyList<FileLine>? Lines { get; set; }
+
+    /// <summary>The folder's entries.</summary>
+    public IReadOnlyList<FolderEntry>? Entries { get; set; }
+
+    /// <summary>Sentences the agent knows about what was read, printed under the answer.</summary>
+    public IReadOnlyList<string>? Notes { get; set; }
+}
+
+/// <summary>One line of a file.</summary>
+public sealed record FileLine
+{
+    /// <summary>The line's number, from 1.</summary>
+    public int Number { get; set; }
+
+    public string Text { get; set; } = "";
+}
+
+/// <summary>One entry of a folder.</summary>
+public sealed record FolderEntry
+{
+    public string Name { get; set; } = "";
+
+    /// <summary>Whether the entry is a folder.</summary>
+    public bool Folder { get; set; }
+
+    /// <summary>A file's size in bytes; absent for a folder or when it is not known.</summary>
+    public long? Size { get; set; }
+}
+
+/// <summary>The arguments of <c>files_content</c>.</summary>
+public sealed record FilesContentRequest
+{
+    /// <summary>The file, relative to the mount.</summary>
+    public string Path { get; set; } = "";
+}
+
+/// <summary>The answer to <c>files_content</c>: the whole text of a file, which a change is made against.</summary>
+public sealed record FilesContentAnswer
+{
+    /// <summary>The whole text; empty for a file that does not exist.</summary>
+    public string Content { get; set; } = "";
+
+    /// <summary>What <c>files_write</c> checks the file still is; absent for a file that does not exist.</summary>
+    public string? Version { get; set; }
+
+    /// <summary>Whether the file exists. A file that does not is made by a write, when the agent allows it.</summary>
+    public bool Exists { get; set; } = true;
+
+    public IReadOnlyList<string>? Notes { get; set; }
+}
+
+/// <summary>The arguments of <c>files_write</c>, and of the undo of a change the harness made.</summary>
+public sealed record FilesWriteRequest
+{
+    /// <summary>The file, relative to the mount.</summary>
+    public string Path { get; set; } = "";
+
+    /// <summary>The whole text the file holds afterwards.</summary>
+    public string Content { get; set; } = "";
+
+    /// <summary>
+    /// The version <c>files_content</c> answered; the write is refused as a conflict when the file is no longer it. Absent
+    /// writes whatever the file holds: an undo, or a file read as absent.
+    /// </summary>
+    public string? Version { get; set; }
+}
+
+/// <summary>The answer to <c>files_write</c>.</summary>
+public sealed record FilesWriteAnswer
+{
+    /// <summary>The file's version after the write; absent when nothing was written.</summary>
+    public string? Version { get; set; }
+
+    /// <summary>Whether the file changed since its version was read, so nothing was written.</summary>
+    public bool Conflict { get; set; }
+
+    public IReadOnlyList<string>? Notes { get; set; }
+}
+
+/// <summary>The arguments of <c>files_glob</c>.</summary>
+public sealed record FilesGlobRequest
+{
+    /// <summary>
+    /// The glob: <c>*</c> within one name, <c>**</c> across folders, <c>?</c> one character, <c>{a,b}</c> either. Without a
+    /// <c>/</c> it matches a file's name in any folder; with one, its path from <see cref="Path"/>.
+    /// </summary>
+    public string Pattern { get; set; } = "";
+
+    /// <summary>The folder searched, relative to the mount; absent searches the whole mount.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>The most paths to answer.</summary>
+    public int Limit { get; set; } = 200;
+}
+
+/// <summary>The answer to <c>files_glob</c>: the files found, newest first.</summary>
+public sealed record FilesGlobAnswer
+{
+    public IReadOnlyList<GlobPath> Paths { get; set; } = [];
+
+    /// <summary>Whether more files match than are answered.</summary>
+    public bool Truncated { get; set; }
+
+    public IReadOnlyList<string>? Notes { get; set; }
+}
+
+/// <summary>One file a glob found.</summary>
+public sealed record GlobPath
+{
+    /// <summary>The file, relative to the mount.</summary>
+    public string Path { get; set; } = "";
+
+    /// <summary>A few words printed beside the path, such as <c>a reference file the game does not read</c>; absent prints none.</summary>
+    public string? Label { get; set; }
+}
+
+/// <summary>The arguments of <c>files_grep</c>, grep's options by their meaning.</summary>
+public sealed record FilesGrepRequest
+{
+    /// <summary>The regular expression, as grep -E takes it.</summary>
+    public string Pattern { get; set; } = "";
+
+    /// <summary>The file or folder searched, relative to the mount; absent searches the whole mount.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>Only files whose name matches this glob (--include).</summary>
+    public string? Include { get; set; }
+
+    /// <summary>-i: match regardless of case.</summary>
+    public bool IgnoreCase { get; set; }
+
+    /// <summary>-v: the lines that do not match.</summary>
+    public bool Invert { get; set; }
+
+    /// <summary>-B: lines of context before each match.</summary>
+    public int Before { get; set; }
+
+    /// <summary>-A: lines of context after each match.</summary>
+    public int After { get; set; }
+
+    /// <summary>-m: stop reading a file after this many matches; absent reads every match.</summary>
+    public int? MaxCount { get; set; }
+
+    /// <summary>-c: how many lines match in each file, instead of the lines.</summary>
+    public bool Count { get; set; }
+
+    /// <summary>-l: the files that match, instead of the lines.</summary>
+    public bool FilesOnly { get; set; }
+
+    /// <summary>The most matching lines to answer, over every file.</summary>
+    public int Limit { get; set; } = 200;
+}
+
+/// <summary>The answer to <c>files_grep</c>.</summary>
+public sealed record FilesGrepAnswer
+{
+    /// <summary>The matching lines and their context, file by file, in line order.</summary>
+    public IReadOnlyList<GrepMatch> Matches { get; set; } = [];
+
+    /// <summary>For a count, how many lines match in each file that has any.</summary>
+    public IReadOnlyList<GrepCount>? Counts { get; set; }
+
+    /// <summary>Whether more lines match than are answered.</summary>
+    public bool Truncated { get; set; }
+
+    /// <summary>Whether the search stopped before every file was read.</summary>
+    public bool Incomplete { get; set; }
+
+    public IReadOnlyList<string>? Notes { get; set; }
+}
+
+/// <summary>One line grep printed.</summary>
+public sealed record GrepMatch
+{
+    /// <summary>The file, relative to the mount.</summary>
+    public string Path { get; set; } = "";
+
+    /// <summary>The line's number, from 1.</summary>
+    public int Line { get; set; }
+
+    public string Text { get; set; } = "";
+
+    /// <summary>Whether the line is context around a match rather than a match.</summary>
+    public bool Context { get; set; }
+}
+
+/// <summary>How many lines of one file match.</summary>
+public sealed record GrepCount
+{
+    public string Path { get; set; } = "";
+
+    public int Count { get; set; }
+}
+
+/// <summary>
+/// The undo the harness keeps with a change it made to an agent's file: <c>files_write</c> of the text the file held
+/// before. Its JSON is the undo call every agent's change carries, <c>{ tool, arguments }</c>.
+/// </summary>
+public sealed record FilesUndo
+{
+    public string Tool { get; set; } = AgentFileTools.Write;
+
+    public FilesWriteRequest Arguments { get; set; } = new();
+}

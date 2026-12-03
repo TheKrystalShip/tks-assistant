@@ -348,7 +348,7 @@ public class LlmAgentTests
     [Fact]
     public async Task EveryCall_IsNamedByTheHarness_AndItsResultNamesTheCallItAnswers()
     {
-        // A backend's own id is replaced with a short one the model can copy into read_result; the result
+        // A backend's own id is replaced with a short one the model can copy into the path of its result; the result
         // message the model reads next names the call it answers, so a backend that pairs by id can.
         ScriptLlm(
             Tools(Call(ToolA) with { Id = "backend-id" }, Call(ToolB)),

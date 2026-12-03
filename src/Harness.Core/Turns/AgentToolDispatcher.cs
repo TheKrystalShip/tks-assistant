@@ -1,8 +1,10 @@
 using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -31,10 +33,16 @@ namespace TheKrystalShip.Harness.Turns;
 /// <para>
 /// A cancelled turn abandons its waiting calls by throwing, as a dispatcher does for a cancellation.
 /// </para>
+/// <para>
+/// It runs the file tools too (<see cref="IFileToolHost"/>), each call as a call of the turn, over the conversation's
+/// results the loop hands it, the harness's own mounts and the agent's mount (<see cref="FileSpace"/>): a change asks the
+/// person through the permission engine and is kept with its undo, as an agent's reversible call is.
+/// </para>
 /// </remarks>
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
-    string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null) : IToolDispatcher
+    string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null, FileSpace? files = null)
+    : IToolDispatcher, IFileToolHost
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
@@ -76,6 +84,101 @@ internal sealed class AgentToolDispatcher(
             await running.CancelAsync();
         }
     }
+
+    public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, IFileMount results, CancellationToken cancellationToken)
+    {
+        var callId = call.Id ?? Guid.NewGuid().ToString("N");
+        var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
+        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, null, announce: false);
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            _ = RunFilesAsync(call, pending, results, running.Token);
+            var output = await WaitAsync(pending, cancellationToken, interrupts: false);
+
+            // The loop answers the file tools beside the turn's measuring dispatcher, so what they report is noted here.
+            MeasuredValues.Note(output.Summary);
+            if (call.Name.Name is FileTools.Write or FileTools.Edit)
+                MeasuredValues.NoteChange(made: !output.IsError);
+            return output;
+        }
+        catch
+        {
+            turn.Abandon(pending);
+            throw;
+        }
+        finally
+        {
+            await running.CancelAsync();
+        }
+    }
+
+    // A file tool runs over every mount of the conversation, the agent's reached as the person within this call.
+    private async Task RunFilesAsync(LlmToolCall call, ToolCall pending, IFileMount results, CancellationToken cancellationToken)
+    {
+        var started = Environment.TickCount64;
+        ToolResultPost post;
+        try
+        {
+            List<IFileMount> mounts = [.. files?.Harness() ?? [], results];
+            AgentFilesMount? agentMount = null;
+            if (turn.Profile.Profile.Mount is { } mount)
+            {
+                agentMount = new AgentFilesMount(mount, agents, new AgentCall
+                {
+                    Agent = turn.Plugin,
+                    Subject = turn.Request.Person.Subject,
+                    Tool = pending.Tool,
+                    Arguments = pending.Arguments,
+                    ConversationId = turn.Request.ConversationId,
+                    TurnId = turn.Id,
+                    CallId = pending.Id,
+                    Attended = turn.Attended,
+                    TimeZone = timeZone,
+                }, new CallSession(turn, pending, turns));
+                mounts.Add(agentMount);
+            }
+
+            var output = await FileTools.ExecuteAsync(call, mounts, cancellationToken);
+            post = new ToolResultPost
+            {
+                Text = output.Summary,
+                IsError = output.IsError,
+                Outcome = output.Outcome,
+                Terminate = agentMount?.Suspended == true,
+                DurationMs = Environment.TickCount64 - started,
+                Pending = output.Pending is { } change && !output.IsError ? ConfirmationOf(change) : null,
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            post = new ToolResultPost
+            {
+                Text = $"Error: the {pending.Tool} tool could not be run: {ex.Message}",
+                IsError = true,
+                DurationMs = Environment.TickCount64 - started,
+            };
+        }
+
+        turn.Answer(pending.Id, post);
+    }
+
+    private static Agent.Contracts.PendingConfirmation ConfirmationOf(Llm.Models.PendingConfirmation change) => new()
+    {
+        Handle = change.Handle,
+        Kind = ConfirmationKinds.Change,
+        Verb = change.Verb,
+        Subject = change.Subject,
+        Target = change.Target,
+        Summary = change.Summary,
+        Edits = change.Edits?.Select(e => new Agent.Contracts.ChangeEdit { Path = e.Path, Before = e.Before, After = e.After, StartLine = e.StartLine }).ToList(),
+        Payload = change.Payload,
+        ExpiresAt = DateTimeOffset.MaxValue,
+    };
 
     // An event tool is run by the harness itself, as a call of the turn: it asks the person through the permission engine.
     private async Task<ToolOutput> RunEventToolAsync(LlmToolCall call, EventBook events, EventScope scope, CancellationToken cancellationToken)

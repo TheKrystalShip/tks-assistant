@@ -35,7 +35,7 @@ public sealed class ModelContextProjectionTests
         var messages = new List<LlmMessage>();
         var call = Call("get_status", "running 27015 and a great deal more") with
         {
-            CallId = "tc_4", Read = "running 27015\n[showing lines 1-1 of 2; read on with read_result, call_id \"tc_4\", offset 2]",
+            CallId = "tc_4", Read = "running 27015\n[showing lines 1-1 of 2; read on with read, path \"/conversation/results/tc_4\", offset 2]",
         };
 
         ModelContextProjection.AppendTurn(messages, Turn(call), attributeSpeakers: false);

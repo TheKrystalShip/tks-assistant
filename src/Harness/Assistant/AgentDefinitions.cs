@@ -22,9 +22,9 @@ namespace TheKrystalShip.Harness.Assistant;
 /// a new content hash and so a new family, and what was cached for the old one is left to age.
 /// </summary>
 /// <remarks>
-/// The definition is the server's instructions, its <c>com.thekrystalship/agent</c> settings, its tools with their
-/// annotations and <c>com.thekrystalship/tool</c> settings, and its skills. A tool the server marks hidden (an undo tool)
-/// is never offered to the model. A read that fails leaves the profile registered before standing.
+/// The definition is the server's instructions, its <c>com.thekrystalship/agent</c> settings (the mount of its files among
+/// them), its tools with their annotations and <c>com.thekrystalship/tool</c> settings, and its skills. A tool the server
+/// marks hidden (an undo tool, a storage tool behind the mount) is never offered to the model. A read that fails leaves the profile registered before standing.
 /// </remarks>
 internal sealed class AgentDefinitions(
     AuthClient auth, AgentLinks links, LocalHarness harness, IOptions<AssistantOptions> options, TimeProvider clock,
@@ -198,6 +198,7 @@ internal sealed class AgentDefinitions(
             BudgetWarningRatio = settings?.BudgetWarningRatio,
             Permissions = settings?.Permissions,
             Unattended = settings?.Unattended,
+            Mount = settings?.Mount,
         }, ttl);
     }
 

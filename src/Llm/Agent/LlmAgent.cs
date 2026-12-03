@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -36,8 +37,9 @@ namespace TheKrystalShip.Llm.Agent;
 /// turn with a step limit (<see cref="AgentTurn.Steps"/>) ends as OpenCode's agents do: its last request keeps
 /// its tools, is sent with tools disabled and carries the maximum-steps note, and its text is the reply. A
 /// step that stops at its token limit is continued twice at most. A result cut to its limit ends with a
-/// marker the model follows with <see cref="ReadResultTool"/>, which the loop answers from the results it
-/// holds whole.
+/// marker naming the result's path under <see cref="FileTools.ResultsPath"/>, which <c>read</c> reads on in: the
+/// loop holds the turn's results whole and answers that mount itself, beside the host's own mounts
+/// (<see cref="AgentTurn.Files"/>).
 ///
 /// Each request is fitted to its slot's window before it is sent (<see cref="ContextFitter"/>): before
 /// the turn's first request and before every round after a tool round, old tool outputs are cleared
@@ -184,8 +186,9 @@ public class LlmAgent : ILlmAgent
 
         var (working, turnStart, sentReminder) = await OpeningAsync(turn, todos, cancellationToken);
         log.Reminder = sentReminder;
-        // Every result of the turn, whole, for read_result to page through.
-        var held = new Dictionary<string, HeldResult>(StringComparer.Ordinal);
+        // Every result of the turn, whole, in the order they came, for read to page through under /conversation/results.
+        var held = new OrderedDictionary<string, HeldResult>(StringComparer.Ordinal);
+        var results = ResultsMount(turn, held);
         if (turn.Resume is { } resumed)
         {
             await ResumeAsync(resumed, log, working, trajectory, held);
@@ -322,8 +325,8 @@ public class LlmAgent : ILlmAgent
                     var closedByGuard = false;
                     foreach (var call in toolCalls)
                     {
-                        // A call the model made is named by the harness: the model copies a call's id into
-                        // read_result, and a short id is one it copies right. A turn's opening calls keep the
+                        // A call the model made is named by the harness: the model copies a call's id into the
+                        // path of its result, and a short id is one it copies right. A turn's opening calls keep the
                         // ids they were recorded under.
                         var id = opening && !string.IsNullOrEmpty(call.Id) && usedCallIds.Add(call.Id)
                             ? call.Id
@@ -353,8 +356,7 @@ public class LlmAgent : ILlmAgent
                         yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
 
                     var outputs = await DispatchRoundAsync(
-                        prepared, turn.Dispatcher ?? _dispatcher, held,
-                        (id, ct) => RecalledAsync(turn, id, ct), () => KnownCalls(working), cancellationToken);
+                        prepared, turn.Dispatcher ?? _dispatcher, turn.Files, results, cancellationToken);
 
                     // Hermes's checkpoint: once per turn, at the configured share of the step limit, on the
                     // round's newest result.
@@ -366,7 +368,7 @@ public class LlmAgent : ILlmAgent
                         var id = calls[i].Id!;
                         var output = outputs[i].Output;
                         var read = ToolResultText.Truncate(output, limit, id);
-                        held[id] = new HeldResult(output, limit);
+                        held[id] = new HeldResult(output, calls[i].Name.Name);
                         if (calls[i].Name.Name == TodoWriteTool.Name && !outputs[i].IsError
                             && TodoWriteTool.Read(calls[i].Arguments) is { } written)
                             todos = (written, id);
@@ -741,39 +743,43 @@ public class LlmAgent : ILlmAgent
         return new AgentRequestView(working, tools, turnStart, null, turn.Think);
     }
 
-    /// <summary>The calls in what the model reads, by id with their tool, oldest first; read_result names them on a miss.</summary>
-    private static IReadOnlyCollection<(string Id, string Tool)> KnownCalls(IReadOnlyList<LlmMessage> working) =>
-        [.. working.SelectMany(m => m.ToolCalls ?? [])
-            .Where(c => c.Id is not null && c.Name.Name != ReadResultTool.Name)
-            .Select(c => (c.Id!, c.Name.Name))
-            .DistinctBy(c => c.Item1)];
-
     /// <summary>The N of an id of the form <c>tc_N</c>, or -1 for any other id.</summary>
     private static int MintedSequence(string id) =>
         id.StartsWith("tc_", StringComparison.Ordinal)
         && int.TryParse(id.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
 
     /// <summary>
-    /// The recorded result <paramref name="callId"/> names in the turn's conversation, newest first, whole and
-    /// with the limit it was read at; null when the conversation recorded none under that id.
+    /// The mount of the conversation's tool results, whole, by call id: the running turn's from <paramref name="held"/>,
+    /// then the recorded ones, newest first, the newest of two under one id standing.
     /// </summary>
-    private async Task<HeldResult?> RecalledAsync(AgentTurn turn, string callId, CancellationToken cancellationToken)
-    {
-        if (callId.Length == 0)
-            return null;
-
-        var history = await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken);
-        for (var i = history.Count - 1; i >= 0; i--)
+    private TextMount ResultsMount(AgentTurn turn, OrderedDictionary<string, HeldResult> held) =>
+        new(FileTools.ResultsPath, FileTools.ResultsAbout, async cancellationToken =>
         {
-            if (history[i].Turn?.Tools is not { } calls)
-                continue;
-            foreach (var call in calls)
-                if (call.CallId == callId)
-                    return new HeldResult(call.Summary, call.ResultLimit ?? _options.MaxToolOutputChars);
-        }
+            var files = new List<TextFile>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            void Add(string id, string tool, string text)
+            {
+                if (seen.Add(id))
+                    files.Add(new TextFile(id, text, Encoding.UTF8.GetByteCount(text), tool));
+            }
 
-        return null;
-    }
+            for (var i = held.Count - 1; i >= 0; i--)
+            {
+                var (id, result) = held.GetAt(i);
+                Add(id, result.Tool, result.Text);
+            }
+
+            var history = await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken);
+            for (var i = history.Count - 1; i >= 0; i--)
+            {
+                var calls = history[i].Turn?.Tools ?? [];
+                for (var j = calls.Count - 1; j >= 0; j--)
+                    if (calls[j].CallId is { } id)
+                        Add(id, calls[j].Name.Name, calls[j].Summary);
+            }
+
+            return files;
+        });
 
     /// <summary>
     /// The next unused call id of the form <c>tc_N</c>, the name of every call the model makes in the turn.
@@ -990,9 +996,8 @@ public class LlmAgent : ILlmAgent
     private async Task<ToolExecution[]> DispatchRoundAsync(
         IReadOnlyList<PreparedCall> toolCalls,
         IToolDispatcher dispatcher,
-        IReadOnlyDictionary<string, HeldResult> held,
-        Func<string, CancellationToken, Task<HeldResult?>> recall,
-        Func<IReadOnlyCollection<(string Id, string Tool)>> known,
+        IFileToolHost? files,
+        IFileMount results,
         CancellationToken cancellationToken)
     {
         return await Task.WhenAll(toolCalls.Select(async prepared =>
@@ -1008,17 +1013,11 @@ public class LlmAgent : ILlmAgent
                 return new ToolExecution(answer.Summary, 0, answer.Data, answer.IsError, Outcome: answer.Outcome);
             }
 
-            // The loop holds the turn's results whole, so it answers read_result itself.
-            if (call.Name.Name == ReadResultTool.Name)
-            {
-                var id = ReadResultTool.CallId(call);
-                var found = held.TryGetValue(id, out var inTurn) ? inTurn : await recall(id, cancellationToken);
-                var read = ReadResultTool.Read(call, found, known());
-                return new ToolExecution(read.Summary, 0, IsError: read.IsError);
-            }
-
             var started = Stopwatch.GetTimestamp();
-            var output = await dispatcher.ExecuteAsync(call, cancellationToken);
+            // The loop holds the turn's results whole, so it answers their mount; a host's own mounts stand beside it.
+            var output = !FileTools.Handles(call.Name.Name) ? await dispatcher.ExecuteAsync(call, cancellationToken)
+                : files is null ? await FileTools.ExecuteAsync(call, [results], cancellationToken)
+                : await files.ExecuteAsync(call, results, cancellationToken);
             return new ToolExecution(
                 output.Interrupts ? _cutCallNote : output.Summary,
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
@@ -1089,7 +1088,7 @@ public class LlmAgent : ILlmAgent
     /// </summary>
     private async Task ResumeAsync(
         UnfinishedTurn resumed, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
-        Dictionary<string, HeldResult> held)
+        OrderedDictionary<string, HeldResult> held)
     {
         var index = 0;
         foreach (var round in resumed.Rounds)
@@ -1113,7 +1112,7 @@ public class LlmAgent : ILlmAgent
 
                 trajectory.Add(result);
                 if (call.Id is { } id)
-                    held[id] = new HeldResult(result.Summary, result.ResultLimit ?? _options.MaxToolOutputChars);
+                    held[id] = new HeldResult(result.Summary, call.Name.Name);
                 working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id));
             }
 
@@ -1380,3 +1379,6 @@ public class LlmAgent : ILlmAgent
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;
 }
+
+/// <summary>A result of the running turn, whole, and the tool that answered it.</summary>
+internal readonly record struct HeldResult(string Text, string Tool);

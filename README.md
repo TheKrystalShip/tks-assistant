@@ -18,7 +18,7 @@ repository.
 | `src/Harness.Native` | `libtksharness.so`: the core behind a C interface, ahead-of-time compiled, for an app's own process, with the model on the host's LiteRT-LM engine (`docs/native-interface.md`). `scripts/build-android.sh` builds it for Android. Not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
 | `TheKrystalShip.Agent.Contracts` | The contract types the harness, the front and an embedding app share: the profile an agent's definition is read into, the turn request, the frames of a turn's stream, the agents and grants, with the source-generated JSON context all sides serialize them with. |
-| `TheKrystalShip.Agent.Mcp`, `TheKrystalShip.Agent.Mcp.Testing` | A product's agent server over the Model Context Protocol, and the conformance suite it passes. |
+| `TheKrystalShip.Agent.Mcp`, `TheKrystalShip.Agent.Mcp.Testing` | A product's agent server over the Model Context Protocol, and the conformance suite it passes. `AddAgentFiles<T>(mount, writable)` serves the agent's files from an `IAgentFiles` storage through five hidden tools the harness's file tools call as the person. |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the review and skills an agent's profile drives, memory tools and the command catalog. |
 | `TheKrystalShip.Discord.Voice` | Listening and speaking in a Discord voice channel. |
 
@@ -83,11 +83,22 @@ owns that loop and nothing about what the tools do:
   `IsError` on the tool-result event and the recorded call.
 - **Results fit the context.** A tool result is cut after the last whole line within
   `LlmToolDefinition.ResultLimit` (`LlmAgentOptions.MaxToolOutputChars` when unset) and ends with
-  OpenCode's marker: `[showing lines 1-N of M; read on with read_result, call_id "tc_0", offset N+1]`.
-  `read_result` (`ReadResultTool`) pages through any result from a line, and the loop answers it from the
-  results of the running turn it holds whole and then the conversation's recorded ones. Every call the model
-  makes is named `tc_N` by the loop, an id the model copies right. The stream and the record carry the result
-  whole.
+  OpenCode's marker: `[showing lines 1-N of M; read on with read, path "/conversation/results/tc_0", offset N+1]`.
+  Every result of the conversation is a file of the results mount, `/conversation/results/<call_id>`, which `read`
+  pages through from a line; the loop answers that mount itself from the results of the running turn it holds whole
+  and then the conversation's recorded ones. Every call the model makes is named `tc_N` by the loop, an id the model
+  copies right. The stream and the record carry the result whole.
+- **The file tools.** `read`, `write`, `edit`, `grep` and `glob` (`TheKrystalShip.Llm.Files.FileTools`) take the shapes
+  the open harnesses share: `read` answers `<path> (lines a-b of n)` and `N: text` lines inside the quoting of outside
+  text, ending `[More lines: continue with offset=N]` when more follows, and lists a folder with a `/` after each
+  folder and each file's size; `grep` answers grep's `path:N:text`, `path-N-text` and `--`; `glob` one path per line,
+  newest first, or `No files found`; `edit` replaces `old_string` where it appears exactly once, or everywhere with
+  `replace_all`. They read a space of mounts (`IFileMount`), a path resolving to the mount with the longest matching
+  prefix: `/` lists the mounts, and a path outside every one fails naming them. One formatter (`FileShape`) writes every
+  answer, and a mount's notes follow it. A host supplies its mounts on the turn (`AgentTurn.Files`, an
+  `IFileToolHost`), beside the results mount the loop answers; `TextMount` is a read-only mount over text the process
+  holds. A change hands its mount the file before and after, the version read, and the ask with its diff; the mount
+  asks, writes if the file is still that version, and answers the undo.
 - **A todo list, OpenCode's.** `todowrite` (`TodoWriteTool`) takes the whole list on every call, each item
   `pending`, `in_progress`, `completed` or `cancelled`; the loop answers it with OpenCode's summary and the list
   as the call's card, and the conversation's list is the one its newest successful call sent. When a summary
@@ -256,8 +267,8 @@ each request whether the request fits and, when it does not, what to drop.
   more that a newer result repeats byte for byte stands as `[Duplicate tool output — same content as a
   more recent call]`. Then results older than the newest `ProtectLastMessages` (20) messages are
   replaced, oldest first, with Hermes's one-line account of the call, `[tool] k=v k=v (N chars
-  result; read it again with read_result, call_id "tc_3")`, until the request fits; `read_result`
-  reads a recorded call of the conversation from the store. Then the replayed history's images give
+  result; read it again with read, path "/conversation/results/tc_3")`, until the request fits; `read` of that path
+  reads the recorded result from the store. Then the replayed history's images give
   way, oldest first, each standing as a line that names it. The running turn's images stay, and a
   skill's body, a question and the account of a picture are never cleared. A model that reads no
   images is sent none.
@@ -306,6 +317,7 @@ Everything in `AgentTurn` is policy, and all of it is the host's (the harness, f
 | `Tools` | The tools offered this turn. The set is the whitelist. |
 | `Reminder` | What is true right now, appended to the latest user message after a blank line. The turn's record keeps it beside the prompt, and the history replays the prompt with it. |
 | `Dispatcher` | Runs this turn's calls in place of the registered dispatcher, for a host whose tools are reached through the turn itself. |
+| `Files` | Runs this turn's file tools over the host's mounts, beside the conversation's tool results the loop holds and hands it. |
 | `Gate` | Evaluated before each call is dispatched: allow it, or hand the model a refusal instead. |
 | `ReviewReply` | Evaluated on the finished reply: accept it, append to it, or re-prompt it, at most twice a turn, with a note the model reads inside `<reply-review>`. |
 
@@ -414,6 +426,7 @@ the names:
   "steps": 40,
   "budgetWarningRatio": 0.75,
   "permissions": [ { "permission": "stop_server", "pattern": "*", "action": "ask" } ],
+  "mount": { "path": "/servers", "writable": true, "description": "every server's files, /servers/<server>/<path>" },
   "skills": [
     { "name": "backups", "description": "How backups are taken and restored.", "body": "...", "references": { "restore.md": "..." } }
   ],
@@ -423,7 +436,10 @@ the names:
 
 - **`ProfileValidator`** returns every problem, each naming the tool or skill at fault.
 - **`ProfileReplyReview`** builds `AgentTurn.ReviewReply` from `guards`: the figures check over `MeasuredValues`
-  (fed by wrapping the dispatcher in `MeasuringToolDispatcher`).
+  (fed by wrapping the dispatcher in `MeasuringToolDispatcher`), and the unmade-change check for an agent with a
+  `write` or `reversible` tool or a writable mount.
+- **`mount`** is where the agent's own files stand among the file tools' mounts, read and changed through the hidden
+  storage tools its server answers (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`).
 - **Skills** follow [agentskills.io](https://agentskills.io/specification). `SkillCatalog.Render`
   puts names and descriptions in the prompt; `SkillTools` is `use_skill(name, file?)`, which returns a
   body into the conversation, where it replays verbatim until a compaction checkpoint, and answers a
@@ -473,6 +489,12 @@ in process, and maps each refusal's code to its status. The harness holds:
   the change on the turn's stream, and runs the undo over MCP as the person when they decide
   (`POST /people/{subject}/conversations/{id}/confirmations/{handle}`), recording how it ended (kept, undone,
   failed).
+- **The file space.** `read`, `write`, `edit`, `grep` and `glob` read the person's attachments
+  (`/conversation/attachments`), the conversation's tool results (`/conversation/results`), the agent's skills
+  (`/skills`) and the agent's own mount, which its definition declares and its server answers through hidden storage
+  tools as the person (`FileSpace`, `AgentFilesMount`). A `write` or `edit` on a writable mount reads the file, makes
+  the change, asks through the permission engine with the diff, writes with the version it read, and keeps the change
+  with its undo, the earlier text written back.
 - **Event streams per person.** A numbered, bounded, replayable log of each person's conversation-level
   changes (started, updated, deleted, switches, a change made or settled, an ask waiting or answered) for each
   agent, which the front relays so one person's surfaces stay in step.

@@ -62,6 +62,13 @@ public sealed record PluginProfile
     /// </summary>
     public IReadOnlyList<ProfileEvent>? Events { get; set; }
 
+    /// <summary>
+    /// Where the agent's own files stand in the file space the model reads with <c>read</c>, <c>grep</c> and <c>glob</c>,
+    /// and changes with <c>write</c> and <c>edit</c> when it is writable; null mounts none, and a profile without it hashes
+    /// as before.
+    /// </summary>
+    public AgentMount? Mount { get; set; }
+
     /// <summary>The data the harness's reply guards are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 
