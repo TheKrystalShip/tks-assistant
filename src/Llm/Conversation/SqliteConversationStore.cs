@@ -1870,9 +1870,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // The calls of a turn's rounds, each with the result recorded for it, or with the cut-off answer when none was: the
     // results as the model reads them.
     private List<RecordedToolCall> Answered(List<TurnStep> steps, List<TurnResult> results) =>
-        [.. Rounds(steps, results).SelectMany(round => round.Calls.Select(call =>
+        [.. Rounds(steps, results).Where(round => round.Steer is null).SelectMany((round, index) => round.Calls.Select(call =>
             round.Results.FirstOrDefault(r => r.CallId == call.Id)
-            ?? new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id)))];
+            ?? new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id, Round: index)))];
 
     // Whether a turn of the entries has a turn after it, of another key.
     private static bool HasLaterTurn(IReadOnlyList<ConversationEntry> entries, int index)
@@ -1911,10 +1911,19 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         var last = steps.Select(s => s.At).Concat(results.Select(r => r.At)).DefaultIfEmpty(record.StartedAt).Max();
         var thinking = string.Concat(steps.Select(s => s.Thinking)) + record.Thinking;
         var steered = steps.Where(s => s.Steer is not null).Select(s => s.Steer!).ToList();
+        // Each call is placed in the response that made it, for a result written without its round.
+        var rounds = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (step, index) in steps.Where(s => s.Steer is null).Select((s, i) => (s, i)))
+            foreach (var call in step.Calls)
+                if (call.Id is { } id)
+                    rounds.TryAdd(id, index);
         return (
             record with
             {
-                Tools = record.Tools.Count > 0 ? record.Tools : [.. results.Select(r => r.Call)],
+                Tools = record.Tools.Count > 0 ? record.Tools : [.. results.Select(r =>
+                    r.Call.Round is null && r.Call.CallId is { } id && rounds.TryGetValue(id, out var round)
+                        ? r.Call with { Round = round }
+                        : r.Call)],
                 Thinking = record.Tools.Count > 0 ? record.Thinking : thinking.Length == 0 ? null : thinking,
                 Steers = record.Steers ?? (steered.Count > 0 ? steered : null),
                 Iterations = unfinished ? steps.Count(s => s.Steer is null) : record.Iterations,
@@ -2122,11 +2131,11 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             var (_, steps, results) = Assemble(head, GatherSteps(plugin, conversationId, [key]).GetValueOrDefault(key));
 
             // A call the turn made and never saw answered replays as one that was cut off, not as one never made.
-            foreach (var round in Rounds(steps, results))
+            foreach (var (round, index) in Rounds(steps, results).Where(r => r.Steer is null).Select((r, i) => (r, i)))
                 foreach (var call in round.Calls.Where(c => round.Results.All(r => r.CallId != c.Id)))
                     Insert(plugin, conversationId, KindResult, _clock.GetUtcNow(), JsonSerializer.Serialize(
                         new TurnResult(key, conversationId, _clock.GetUtcNow(),
-                            new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id)),
+                            new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id, Round: index)),
                         StoreJsonContext.Default.TurnResult));
 
             // The end names the steps by key and holds none of them, so the results are stored once.

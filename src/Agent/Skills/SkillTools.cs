@@ -34,15 +34,22 @@ public sealed class SkillTools : IToolDispatcher
     /// <summary>The name the model calls the tool by.</summary>
     public static Tool Tool => ModelContextProjection.SkillTool;
 
-    /// <summary>What the model reads about the tool.</summary>
-    public static LlmToolDefinition Definition { get; } = new(
+    /// <summary>What the model reads about the tool, with no skill named.</summary>
+    public static LlmToolDefinition Definition { get; } = DefinitionFor([]);
+
+    /// <summary>
+    /// What the model reads about the tool for a profile offering <paramref name="skills"/>: their names are the values
+    /// name allows, so the declaration the model calls from names every skill beside the list in the system prompt.
+    /// </summary>
+    public static LlmToolDefinition DefinitionFor(IReadOnlyList<ProfileSkill> skills) => new(
         Tool,
         "Loads the instructions of one of the available skills. Pass a skill's name from the "
         + "available_skills list. Pass file to read one of the skill's reference files instead of its "
         + "instructions; the instructions list the files a skill has.",
         ToolSchema.BuildParameters(
         [
-            new LlmToolParameter("name", "The skill's name, from the available_skills list."),
+            new LlmToolParameter("name", "The skill's name, from the available_skills list.",
+                AllowedValues: skills.Count > 0 ? [.. skills.Select(s => s.Name)] : null),
             new LlmToolParameter("file", "A reference file of the skill: its name, or the path the skill lists.", Required: false),
         ]))
     {

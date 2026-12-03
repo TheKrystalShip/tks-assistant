@@ -66,7 +66,7 @@ public class ToolCallTests
         requests.Should().HaveCount(4);
         requests[3].Tools.Should().NotBeNullOrEmpty("a turn without a step limit keeps its tools");
         requests[3].Messages.Last(m => m.Role == LlmRole.Tool).Content.Should()
-            .Contain("same_tool_failure_warning; count=3; fetch_url has failed 3 times this turn.");
+            .Contain("[note: fetch_url has failed 3 times this turn.");
         frames.Last().Str("text").Should().Be("I could not read that page; it is on a private address.");
     }
 

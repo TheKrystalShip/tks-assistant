@@ -86,6 +86,18 @@ public static class ReplyChecks
 
     public const string UnreadResultsName = "unread-results";
 
+    public const string UnmadeChangeName = "unmade-change";
+
+    /// <summary>
+    /// A reply that says a change was made in a turn whose every change failed or was refused
+    /// (<see cref="UnmadeChangeClaim"/>). Sent back once, then corrected: the person must not leave believing it was
+    /// done. Reads <see cref="MeasuredValues"/>, so the turn must be open and its dispatcher told which tools make changes.
+    /// </summary>
+    public static ReplyCheck UnmadeChange() => new(UnmadeChangeName, reply =>
+        MeasuredValues.NoChangeMade && UnmadeChangeClaim.In(reply) is { } claim
+            ? new ReplyFault(UnmadeChangeClaim.NudgeFor(claim), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, claim)
+            : null);
+
     /// <summary>
     /// A reply that says the answer was not found while the turn's latest search pointed at a page it did not read
     /// (<see cref="UnreadResults"/>). Sent back once: the page is one call away. Reads <see cref="MeasuredValues"/>,

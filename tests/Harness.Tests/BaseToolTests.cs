@@ -174,7 +174,8 @@ public class BaseToolTests
         lines.Should().HaveCount(2);
         lines[0].Should().StartWith("- list_backups: ");
         lines[1].Should().StartWith("- restore_backup: Restores a server from a backup archive.");
-        found.Summary.Should().Contain("tool_describe");
+        found.Summary.Should().EndWith("You can call these tools now: list_backups, restore_backup.");
+        deferred.Offered().Select(t => t.Name).Should().BeEquivalentTo("list_backups", "restore_backup");
     }
 
     [Fact]
@@ -261,7 +262,7 @@ public class BaseToolTests
     }
 
     [Fact]
-    public async Task A_described_tool_is_offered_on_the_next_request_and_its_call_goes_to_the_plugin()
+    public async Task A_found_tool_is_offered_on_the_next_request_and_its_call_goes_to_the_plugin()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(WithDeferred());
@@ -284,8 +285,7 @@ public class BaseToolTests
         all.First(f => f.Type == "tool.success").Str("text").Should().Contain("restore_backup").And.Contain("list_backups");
 
         var offered = fx.Scheduler.Requests.Select(r => r.Tools!.Select(t => t.Name).Contains("restore_backup")).ToList();
-        offered.Should().Equal(false, false, true, true);
-        fx.Scheduler.Requests.Skip(2).First().Tools!.Select(t => t.Name).Last().Should().Be("restore_backup");
+        offered.Should().Equal(false, true, true, true);
     }
 
     [Fact]

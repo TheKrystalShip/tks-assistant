@@ -47,6 +47,8 @@ public class LoopGuardTests
 
         public List<List<LlmMessage>> Sent { get; } = [];
 
+        public List<string?> ToolChoices { get; } = [];
+
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
             LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -57,6 +59,7 @@ public class LoopGuardTests
             LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             Sent.Add([.. messages]);
+            ToolChoices.Add(options?.ToolChoice);
             await Task.Yield();
             foreach (var chunk in _rounds.Count > 0 ? _rounds.Dequeue() : Text("(nothing scripted)"))
                 yield return chunk;
@@ -102,16 +105,16 @@ public class LoopGuardTests
         _tools.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == tool), Arg.Any<CancellationToken>()).Returns(output);
 
     [Fact]
-    public async Task ACallFailingTwiceWithTheSameArguments_CarriesHermessWarning_AndTheTurnGoesOn()
+    public async Task ACallFailingTwiceWithTheSameArguments_CarriesAWarningNote_AndTheTurnGoesOn()
     {
         Answers("lookup", ToolOutput.Failure("it broke"));
         var script = new Script(Call("lookup", "a"), Call("lookup", "a"), Text("It kept breaking."));
 
         var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
 
-        script.Results[0].Should().NotContain("Tool loop warning");
-        script.Results[1].Should().Contain(
-            "[Tool loop warning: repeated_exact_failure_warning; count=2; lookup has failed 2 times with identical arguments.");
+        script.Results[0].Should().NotContain("[note:");
+        script.Results[1].Should().Contain("[note: lookup has failed 2 times with identical arguments.")
+            .And.NotContain("repeated_exact_failure_warning", "the decision's code is for the log");
         events[^1].Text.Should().Be("It kept breaking.");
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
     }
@@ -124,8 +127,8 @@ public class LoopGuardTests
 
         await DrainAsync(Agent(script).RunStreamAsync(Turn()));
 
-        script.Results[2].Should().Contain("same_tool_failure_warning; count=3; lookup has failed 3 times this turn.")
-            .And.Contain("diagnose before retrying");
+        script.Results[2].Should().Contain("[note: lookup has failed 3 times this turn. Read the last error")
+            .And.Contain("tell the person why");
     }
 
     [Fact]
@@ -266,6 +269,21 @@ public class LoopGuardTests
     }
 
     [Fact]
+    public async Task WithoutHardStops_ACallFailingFiveTimesWithTheSameArguments_IsNotRunASixth_AndTheModelAnswers()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var script = new Script([.. Enumerable.Range(0, 6).Select(_ => Call("lookup", "a")), Text("It kept breaking.")]);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        await _tools.Received(5).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        script.Results[5].Should().Contain("lookup was not run again: it failed 5 times with these same arguments.");
+        script.ToolChoices.Last().Should().Be("none", "the model answers the person instead of calling again");
+        events[^1].Text.Should().Be("It kept breaking.");
+        _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
+    }
+
+    [Fact]
     public async Task TheThirdIdenticalCall_WithTheSameResult_CarriesTheNote()
     {
         Answers("lookup", new ToolOutput("ketchup is running"));
@@ -273,7 +291,7 @@ public class LoopGuardTests
 
         await DrainAsync(Agent(script).RunStreamAsync(Turn()));
 
-        script.Results[1].Should().NotContain("[note:");
+        script.Results[1].Should().NotContain("consecutive identical call");
         script.Results[2].Should().Contain(
             "[note: this is the 3rd consecutive identical call to lookup with identical arguments returning the same "
             + "result. Do not repeat it — change arguments, use a different tool, or proceed with what you have.]");
@@ -333,7 +351,7 @@ public class LoopGuardTests
         script.Results[1].Should().Be(
             "[note: this result is byte-identical to the lookup result earlier this turn (call_id tc_0). Refer to that "
             + "result; it has not changed. Args: {\"name\":\"a\"}]"
-            + "\n\n[Tool loop warning: idempotent_no_progress_warning; count=2; lookup returned the same result 2 times. "
+            + "\n\n[note: lookup returned the same result 2 times. "
             + "Use the result already provided or change the query instead of repeating it unchanged.]");
         _store.Turns.Single().Tools[1].Summary.Should().Be(page, "the record keeps the result whole");
     }

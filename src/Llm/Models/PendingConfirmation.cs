@@ -89,6 +89,9 @@ public sealed record ToolPermission(
 {
     /// <summary>The reply of a call the conversation's own rules allowed, which nobody was asked about.</summary>
     public const string Here = "here";
+
+    /// <summary>The reply of a call the person said no to.</summary>
+    public const string Rejected = "reject";
 }
 
 /// <summary>An allow rule a person saved by answering an ask <c>always</c>.</summary>

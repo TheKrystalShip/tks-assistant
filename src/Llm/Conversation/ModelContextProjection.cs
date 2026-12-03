@@ -89,7 +89,8 @@ public static class ModelContextProjection
 
     /// <summary>
     /// Appends <paramref name="turn"/>'s messages to <paramref name="messages"/>: the user prompt with
-    /// its attachments, this turn's tool calls with their results as the model read them, then the final reply.
+    /// its attachments, each of this turn's responses with its calls and their results as the model read them, then the
+    /// final reply.
     /// <paramref name="attributeSpeakers"/> labels the prompt with the display name recorded on the
     /// turn, for a conversation several people share. <paramref name="attachment"/> reads an attachment's
     /// bytes; one it cannot read, or every one when it is null, stands as a line naming the file.
@@ -123,15 +124,25 @@ public static class ModelContextProjection
                 unread.Count == 0 ? prompt : string.Join("\n\n", unread.Append(prompt)), loaded));
         }
 
-        if (turn.Tools.Count > 0)
+        // Each response replays with its own calls, then one result per call: the pairing the live loop fed back, which
+        // makes a replayed turn read as one that used tools rather than one that guessed, and keeps a call after the
+        // results it was made from. What the person steered into the turn stands after the round it was delivered after.
+        var steers = turn.Steers ?? [];
+        var next = 0;
+        var answered = 0;
+        for (var start = 0; start < turn.Tools.Count;)
         {
-            var calls = turn.Tools.Select(t => new LlmToolCall(t.Name, t.Arguments, t.CallId)).ToList();
+            for (; next < steers.Count && steers[next].ReplyAt is null && steers[next].After <= answered; next++)
+                messages.Add(LlmMessage.User(Agent.SteerMarker.Wrap(steers[next].Text)));
 
-            // One assistant turn requesting the calls, then one result message per call — the same
-            // pairing the live loop feeds back, which is what makes a replayed turn read as a turn
-            // that used tools rather than one that guessed.
-            messages.Add(LlmMessage.AssistantToolCalls(calls));
-            foreach (var call in turn.Tools)
+            var end = start + 1;
+            if (turn.Tools[start].Round is { } round)
+                while (end < turn.Tools.Count && turn.Tools[end].Round == round)
+                    end++;
+
+            var made = turn.Tools.Skip(start).Take(end - start).ToList();
+            messages.Add(LlmMessage.AssistantToolCalls([.. made.Select(t => new LlmToolCall(t.Name, t.Arguments, t.CallId))]));
+            foreach (var call in made)
             {
                 var read = call.CallId is not null ? call.Read ?? call.Summary
                     : ReplaysResult(call) ? call.Summary
@@ -140,13 +151,15 @@ public static class ModelContextProjection
                     read += ToolQuestion.Unanswered;
                 messages.Add(LlmMessage.Tool(call.Name, read, call.CallId));
             }
+
+            answered = end;
+            start = end;
         }
 
-        // What the person steered into the turn stands after its calls, as each was delivered after the results it followed.
-        // One taken while the reply was written stands after the part of the reply written before it.
+        // A steer taken while the reply was written stands after the part of the reply written before it.
         var final = turn.Final ?? "";
         var replied = 0;
-        foreach (var steer in turn.Steers ?? [])
+        foreach (var steer in steers.Skip(next))
         {
             if (steer.ReplyAt is { } at && at > replied && at <= final.Length)
             {

@@ -19,6 +19,9 @@ internal enum LoopAction
 
     /// <summary>The call ran, and the turn ends after its round.</summary>
     Halt,
+
+    /// <summary>The call is not run, and the model is asked once more with its tools disabled, so the turn ends on its answer.</summary>
+    Close,
 }
 
 /// <summary>One verdict of the guard: what to do, why, and the words the model or the person reads.</summary>
@@ -27,6 +30,9 @@ internal sealed record LoopDecision(LoopAction Action, string Code, string Messa
     public static LoopDecision Allow(string tool, int count = 0) => new(LoopAction.Allow, "allow", "", tool, count);
 
     public bool Stops => Action is LoopAction.Block or LoopAction.Halt;
+
+    /// <summary>Whether the call is refused: it does not run, whether the turn then ends or the model answers.</summary>
+    public bool Refuses => Action is LoopAction.Block or LoopAction.Halt or LoopAction.Close;
 }
 
 /// <summary>What the model reads instead of, or after, a result: a reference for a repeat and a note on a loop.</summary>
@@ -76,6 +82,8 @@ internal static class ToolKinds
 /// </para>
 /// <para>
 /// Hard stops are off for a turn a person follows, as for one a person attends in Hermes; warnings never stop a call.
+/// Without them the two repeats that can only come out the same (an identical call failing again, an identical read
+/// answering the same again) still close at the block thresholds: the call is not run and the model answers next.
 /// </para>
 /// </remarks>
 internal sealed class ToolLoopGuard
@@ -120,11 +128,27 @@ internal sealed class ToolLoopGuard
     public LoopDecision BeforeCall(LlmToolCall call)
     {
         var tool = call.Name.Name;
-        if (!HardStop)
-            return LoopDecision.Allow(tool);
-
         var signature = Signature(call);
         var exact = _progressSinceFailure.GetValueOrDefault(signature) ? 0 : _exactFailures.GetValueOrDefault(signature);
+
+        // Without hard stops a repeat that can only come out the same is still not run: the model answers instead.
+        // A small model reads past the warnings and makes the same call until something stops it.
+        if (!HardStop)
+        {
+            if (exact >= _options.ExactFailureBlockAfter)
+                return Decide(LoopAction.Close, "repeated_exact_failure_close", tool, exact,
+                    $"{tool} was not run again: it failed {exact} times with these same arguments. "
+                    + "Answer the person now: say what failed and why, from the results.");
+
+            if (IsIdempotent(tool) && _noProgress.TryGetValue(signature, out var unchanged)
+                && unchanged.Count >= _options.NoProgressBlockAfter)
+                return Decide(LoopAction.Close, "idempotent_no_progress_close", tool, unchanged.Count,
+                    $"{tool} was not run again: it returned the same result {unchanged.Count} times. "
+                    + "Answer the person now from the results you have.");
+
+            return LoopDecision.Allow(tool);
+        }
+
         if (exact >= _options.ExactFailureBlockAfter)
             return Decide(LoopAction.Block, "repeated_exact_failure_block", tool, exact,
                 $"Blocked {tool}: the same tool call failed {exact} times with identical arguments. "
@@ -168,12 +192,8 @@ internal sealed class ToolLoopGuard
 
             if (_options.WarningsEnabled && same >= _options.SameToolFailureWarnAfter)
                 return Decide(LoopAction.Warn, "same_tool_failure_warning", tool, same,
-                    $"{tool} has failed {same} times this turn. This looks like a loop. "
-                    + "Do not switch to text-only replies; keep using tools, but diagnose before retrying. "
-                    + "First inspect the latest error/output and verify your assumptions. "
-                    + "Try different arguments, a narrower query, or a different tool that can make progress. "
-                    + "If the blocker is external, report the blocker after one diagnostic attempt instead of "
-                    + "repeating the same failing path.");
+                    $"{tool} has failed {same} times this turn. Read the last error before calling it again: "
+                    + "change the arguments or use another tool, and if it cannot be done, tell the person why.");
 
             return LoopDecision.Allow(tool, exact);
         }
@@ -198,7 +218,7 @@ internal sealed class ToolLoopGuard
         var hash = Hash(result);
         var repeat = _noProgress.TryGetValue(signature, out var previous) && previous.Hash == hash ? previous.Count + 1 : 1;
         _noProgress[signature] = (hash, repeat);
-        if (_options.WarningsEnabled && repeat >= _options.NoProgressWarnAfter)
+        if (_options.WarningsEnabled && repeat >= _options.NoProgressWarnAfter && !traits.Repeatable)
             return Decide(LoopAction.Warn, "idempotent_no_progress_warning", tool, repeat,
                 $"{tool} returned the same result {repeat} times. Use the result already provided "
                 + "or change the query instead of repeating it unchanged.");
@@ -272,11 +292,13 @@ internal sealed class ToolLoopGuard
         return new LoopObservation(notice, stub);
     }
 
-    /// <summary>The guidance a decision appends to the result the model reads.</summary>
+    /// <summary>
+    /// The guidance a decision appends to the result the model reads: its message as a note, in the form of the guard's
+    /// other notes. The decision's code and count are for the log; in the model's text they are words it has no use for.
+    /// </summary>
     public static string Guidance(LoopDecision decision) =>
         decision.Action is LoopAction.Warn or LoopAction.Halt && decision.Message.Length > 0
-            ? $"\n\n[{(decision.Action == LoopAction.Halt ? "Tool loop hard stop" : "Tool loop warning")}: "
-              + $"{decision.Code}; count={decision.Count}; {decision.Message}]"
+            ? $"\n\n[note: {decision.Message}]"
             : "";
 
     /// <summary>The reply a person reads when the guard ends the turn.</summary>

@@ -3,6 +3,28 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.4.0, Harness.Native 6.4.0, Llm 17.1.0, Agent 9.2.0: what Gemma reads of its own turn, and of a no
+
+- **A replayed turn keeps each model response with its own calls** (`RecordedToolCall.Round`, written with every call
+  and filled from a turn's steps when it is read). A later turn read every earlier round as one response making all
+  of its calls at once, each before the results it was made from.
+- **A rejection reads "The person said no to this call"**, with what the person wrote and, then, "Do not make the same
+  call again unless they ask for it". The same call made again in that turn is not put to the person
+  (`PermissionRules.RejectedAgain`): it is refused and the model answers with its tools disabled (`ToolOutput.Closes`).
+- **The loop guard** does not count a call the person said no to as a failure, writes its warnings as plain notes
+  without its codes, gives one note a result at most, and leaves a poller's unchanged answers unwarned. On a turn a
+  person follows, an identical call that failed, or answered the same, as often as the hard stop's bound is not run
+  again: its result says so and the model answers with its tools disabled (`LoopAction.Close`). The same-tool warning
+  says to read the error, change the call and say why when it cannot be done.
+- **The unmade-change check** (`ReplyChecks.UnmadeChange`, `UnmadeChangeClaim`), first of the reply checks for an
+  agent with a `write` or `reversible` tool: a reply that says a change was made on a turn whose every such call failed
+  or was refused is sent back once, then corrected. `MeasuringToolDispatcher` takes which tools make changes and
+  `MeasuredValues` counts the changes tried and made.
+- **`tool_search` makes what it finds callable** from the next request, as a skill's tools are, and its result says
+  so; later turns read the offer from its result.
+- **`use_skill` names the agent's skills** as the values `name` takes (`SkillTools.DefinitionFor`).
+- **The steering note** says how a message the person writes during a turn arrives, in the base prompt's words.
+
 ## TheKrystalShip.Harness 8.3.0, Harness.Native 6.3.0, Llm 17.0.0: the context counts what the on-device engine holds
 
 - **`TokenCountBasis`** on `TokenCountRequest` (`Replayed`, the default, `Held`, `Sent`). `Held` asks a backend that keeps

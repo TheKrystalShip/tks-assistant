@@ -110,6 +110,9 @@ internal sealed class ToolCall(string id, string tool, JsonElement arguments, Ti
 
     /// <summary>Whether <see cref="Refusal"/> ends the turn: a rejection the person wrote nothing with.</summary>
     public bool RefusalEndsTurn { get; set; }
+
+    /// <summary>Whether <see cref="Refusal"/> has the model answer with its tools disabled: a call the person already said no to.</summary>
+    public bool RefusalCloses { get; set; }
 }
 
 /// <summary>An ask a call put to the person, waiting or answered.</summary>
@@ -161,6 +164,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private readonly List<LoggedFrame> _log = [];
     private readonly Dictionary<string, ToolCall> _calls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingAsk> _asks = new(StringComparer.Ordinal);
+
+    // The signatures of the calls the person said no to in this turn; read and written under the lock.
+    private readonly HashSet<string> _rejected = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
     private readonly HarnessOptions _options;
     private readonly ILogger _logger;
@@ -504,7 +510,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         {
             call.Result.TrySetResult(new ToolOutput(
                 ToolHeadline.Lead(refusal, isError: true, pending: null), IsError: true, DurationMs: post.DurationMs,
-                EndsTurn: call.RefusalEndsTurn, Permission: call.Permission));
+                EndsTurn: call.RefusalEndsTurn, Permission: call.Permission, Closes: call.RefusalCloses));
             return CallOutcome.Accepted;
         }
 
@@ -555,6 +561,14 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 return (CallOutcome.Closed, null, null);
 
             request.Tool = call.Tool;
+            // A call the person already said no to in this turn is not put to them again, and the model answers them next.
+            if (_rejected.Contains(Signature(call)))
+            {
+                call.Refusal = PermissionRules.RejectedAgain;
+                call.RefusalCloses = true;
+                return (CallOutcome.Accepted, new PermissionDecision { RequestId = request.RequestId, Effect = PermissionActions.Deny }, null);
+            }
+
             if (request.Permission.Length == 0)
                 request.Permission = call.Tool;
             if (request.Title.Length == 0)
@@ -708,8 +722,12 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         {
             call.Refusal = message is null ? PermissionRules.Rejected : PermissionRules.Corrected(message);
             call.RefusalEndsTurn = message is null;
+            _rejected.Add(Signature(call));
         }
     }
+
+    // A call's tool and arguments as the model wrote them: two calls with the same signature ask the same thing.
+    private static string Signature(ToolCall call) => call.Tool + "\n" + call.Arguments.GetRawText();
 
     // A tool's question is sent to the person as the question frame ask_question sends, within the same
     // bounds, and ends the turn; the model reads that the question was put. What the tool needs to finish

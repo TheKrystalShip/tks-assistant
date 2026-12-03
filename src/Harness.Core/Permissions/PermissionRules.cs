@@ -17,15 +17,22 @@ internal sealed record PermissionVerdict(string Effect, IReadOnlyList<Permission
 /// </summary>
 internal static class PermissionRules
 {
-    /// <summary>What the model reads when the person rejected the call and wrote nothing, OpenCode's words.</summary>
-    public const string Rejected = "The user rejected permission to use this specific tool call.";
+    /// <summary>
+    /// What the model reads when the person rejected the call and wrote nothing. It says the person chose, in the words the
+    /// base prompt uses for them: "rejected permission" reads to Gemma 4 as a permission the assistant lacks, and it
+    /// answers that someone with access must do it.
+    /// </summary>
+    public const string Rejected = "The person said no to this call.";
+
+    /// <summary>What the model reads when it makes again a call the person said no to in the same turn: it is not asked again.</summary>
+    public const string RejectedAgain = "The person already said no to this exact call in this turn, so it was not asked again. Answer them now.";
 
     /// <summary>The rule a harness offers <c>generate_image</c> under: offered only when the turn's rules allow it.</summary>
     public const string GenerateImage = "generate_image";
 
-    /// <summary>What the model reads when the person rejected the call with <paramref name="feedback"/>, OpenCode's words.</summary>
+    /// <summary>What the model reads when the person rejected the call with <paramref name="feedback"/>.</summary>
     public static string Corrected(string feedback) =>
-        $"The user rejected permission to use this specific tool call with the following feedback: {feedback}";
+        $"The person said no to this call, and wrote: {feedback}\nDo not make the same call again unless they ask for it.";
 
     /// <summary>What the model reads when a rule denied the call, OpenCode's words with the rules that matched.</summary>
     public static string Denied(IReadOnlyList<PermissionRule> rules)

@@ -35,6 +35,10 @@ public static class MeasuredValues
 
         public bool AnyToolReported;
 
+        public int ChangesTried;
+
+        public int ChangesMade;
+
         public void Add(string text)
         {
             lock (_text)
@@ -120,6 +124,24 @@ public static class MeasuredValues
         ledger.AnyToolReported = true;
         if (!string.IsNullOrEmpty(toolOutput))
             ledger.AddTo(ledger.Tools, toolOutput);
+    }
+
+    /// <summary>
+    /// Whether the turn tried to change something and changed nothing: every call of a tool that makes changes failed or
+    /// was refused. False outside a turn.
+    /// </summary>
+    public static bool NoChangeMade => Current.Value is { } ledger && Volatile.Read(ref ledger.ChangesTried) > 0
+                                       && Volatile.Read(ref ledger.ChangesMade) == 0;
+
+    /// <summary>Records a call of a tool that makes changes, and whether it made one. A no-op outside a turn.</summary>
+    public static void NoteChange(bool made)
+    {
+        if (Current.Value is not { } ledger)
+            return;
+
+        Interlocked.Increment(ref ledger.ChangesTried);
+        if (made)
+            Interlocked.Increment(ref ledger.ChangesMade);
     }
 
     private static void Append(Ledger ledger, string? text)

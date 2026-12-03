@@ -65,6 +65,10 @@ namespace TheKrystalShip.Llm.Models;
 /// loaded again). A round whose every result is a repeat spends none of the turn's step limit, a few times a
 /// turn at most (<see cref="AgentTurn.Steps"/>), so a model that trips on it still has its steps for the work.
 /// </param>
+/// <param name="Closes">
+/// Whether the model is asked once more with its tools disabled after this call's round, so the turn ends on its answer
+/// to the person: set on a call the person already said no to in the turn, which a model that goes on calling repeats.
+/// </param>
 /// <param name="Interrupts">
 /// Whether the call got no answer and the profile says that ends the turn (<c>toolTimeout: interrupt</c>): the call is
 /// recorded as cut off, and the turn ends as interrupted without a further request to the model.
@@ -82,7 +86,8 @@ public sealed record ToolOutput(
     IReadOnlyList<LlmImage>? Images = null,
     ToolPermission? Permission = null,
     bool Repeat = false,
-    bool Interrupts = false)
+    bool Interrupts = false,
+    bool Closes = false)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

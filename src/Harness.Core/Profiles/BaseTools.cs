@@ -169,8 +169,8 @@ public sealed class BaseToolCatalog
             new Tool(BaseTools.ToolSearch),
             "Fails and lists every name when nothing matches.\n"
             + "Finds tools that are not in your tool list, by words in their names and descriptions.\n"
-            + $"Returns up to {harness.Value.ToolSearchResults} names with a line each, best match first.\n"
-            + "Call tool_describe on a name before calling the tool.",
+            + $"Returns up to {harness.Value.ToolSearchResults} names with a line each, best match first, and makes them "
+            + "callable from then on in this conversation.",
             [new LlmToolParameter("query", "Words from what you need to do.")])
         {
             Title = "Find tools for \"{query}\"",
@@ -222,7 +222,7 @@ public sealed class BaseToolCatalog
         }
 
         if (profile.Skills.Count > 0)
-            tools.Add(SkillTools.Definition);
+            tools.Add(SkillTools.DefinitionFor(profile.Skills));
 
         return tools
             .Where(t => PermissionRules.Evaluate(t.Name, [], profile.Permissions).Effect != PermissionActions.Deny)

@@ -54,7 +54,9 @@ public enum TurnOutcome
 /// <see cref="CallId"/> is the id the model read the call under, unique in its conversation, and what
 /// <c>read_result</c> names it by. <see cref="Read"/> is the text the model read of the result, when it differs
 /// from <see cref="Summary"/> (cut to <see cref="ResultLimit"/>, or carrying the loop guard's notes); a later turn
-/// replays it as read.
+/// replays it as read. <see cref="Round"/> is the index of the model response that made the call among the turn's
+/// responses, so a later turn replays each response with its own calls; null on a call recorded without it, which
+/// replays as a response of its own.
 /// </summary>
 public sealed record RecordedToolCall(
     Tool Name,
@@ -71,7 +73,8 @@ public sealed record RecordedToolCall(
     string? CallId = null,
     string? Read = null,
     int? ResultLimit = null,
-    ToolPermission? Permission = null);
+    ToolPermission? Permission = null,
+    int? Round = null);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

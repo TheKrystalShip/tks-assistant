@@ -102,18 +102,54 @@ public sealed class ModelContextProjectionTests
     }
 
     [Fact]
-    public void EveryCallOfATurn_Replays()
+    public void EveryCallOfATurn_Replays_InTheResponseThatMadeIt()
     {
-        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}") with { CallId = $"tc_{i}" })
-            .Append(Call("use_skill", "BODY") with { CallId = "tc_10" }).ToArray();
+        // Ten responses of one call each, then one response of two calls.
+        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}") with { CallId = $"tc_{i}", Round = i })
+            .Append(Call("use_skill", "BODY") with { CallId = "tc_10", Round = 10 })
+            .Append(Call("get_status", "r11") with { CallId = "tc_11", Round = 10 }).ToArray();
         var messages = new List<LlmMessage>();
 
         ModelContextProjection.AppendTurn(messages, Turn(calls), attributeSpeakers: false);
 
-        var results = messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
-        results.Should().HaveCount(11);
-        results.Should().StartWith("r0").And.EndWith("BODY");
-        messages.Single(m => m.ToolCalls is { Count: > 0 }).ToolCalls!.Should().HaveCount(11);
+        messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).Should().HaveCount(12)
+            .And.StartWith("r0").And.EndWith("r11");
+        messages.Where(m => m.ToolCalls is { Count: > 0 }).Select(m => m.ToolCalls!.Count).Should()
+            .Equal(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2);
+        // Each result follows the response that made its call.
+        messages[1].ToolCalls!.Single().Id.Should().Be("tc_0");
+        messages[2].ToolCallId.Should().Be("tc_0");
+        messages[3].ToolCalls!.Single().Id.Should().Be("tc_1");
+    }
+
+    [Fact]
+    public void ACallRecordedWithoutItsRound_ReplaysAsAResponseOfItsOwn()
+    {
+        var calls = new[] { Call("get_status", "a") with { CallId = "tc_0" }, Call("list_servers", "b") with { CallId = "tc_1" } };
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(messages, Turn(calls), attributeSpeakers: false);
+
+        messages.Select(m => m.Role).Should().Equal(
+            LlmRole.User, LlmRole.Assistant, LlmRole.Tool, LlmRole.Assistant, LlmRole.Tool, LlmRole.Assistant);
+    }
+
+    [Fact]
+    public void ASteer_StandsAfterTheRoundItWasDeliveredAfter()
+    {
+        var calls = new[]
+        {
+            Call("get_status", "a") with { CallId = "tc_0", Round = 0 },
+            Call("list_servers", "b") with { CallId = "tc_1", Round = 1 },
+        };
+        var turn = Turn(calls) with { Steers = [new TurnSteer("and jessie?", null, DateTimeOffset.UtcNow, After: 1)] };
+        var messages = new List<LlmMessage>();
+
+        ModelContextProjection.AppendTurn(messages, turn, attributeSpeakers: false);
+
+        messages.Select(m => m.Role).Should().Equal(
+            LlmRole.User, LlmRole.Assistant, LlmRole.Tool, LlmRole.User, LlmRole.Assistant, LlmRole.Tool, LlmRole.Assistant);
+        messages[3].Content.Should().Contain("and jessie?");
     }
 
     [Fact]

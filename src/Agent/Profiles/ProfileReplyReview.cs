@@ -10,7 +10,8 @@ namespace TheKrystalShip.Agent.Profiles;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The checks, in the order they are asked, are the unread-results check (a reply that gives up while the
+/// The checks, in the order they are asked, are the unmade-change check (a reply that says a change was made in a turn
+/// whose every change failed or was refused, asked when the profile has a tool that makes changes), the unread-results check (a reply that gives up while the
 /// latest search pointed at a page it did not read), the deferred-look check (a reply that stops on a promise
 /// or an offer to look something up, asked when the profile has tools) and the figures check (a number of four
 /// digits or more in the reply that no tool reported; <see cref="ProfileGuards.FabricatedFigures"/>). Each gets a
@@ -38,7 +39,13 @@ public static class ProfileReplyReview
     public static IReadOnlyList<ReplyCheck> Checks(PluginProfile profile)
     {
         var guards = profile.Guards ?? new ProfileGuards();
-        var checks = new List<ReplyCheck> { ReplyChecks.UnreadResults() };
+        var checks = new List<ReplyCheck>();
+
+        // Whether a change was made is asked first: a reply misreporting one has nothing worth reviewing the rest of.
+        if (profile.Tools.Any(t => t.Class is ToolClasses.Write or ToolClasses.Reversible))
+            checks.Add(ReplyChecks.UnmadeChange());
+
+        checks.Add(ReplyChecks.UnreadResults());
 
         if (profile.Tools.Count > 0)
             checks.Add(ReplyChecks.DeferredLook());

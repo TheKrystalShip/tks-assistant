@@ -53,6 +53,13 @@ internal sealed class DeferredTools
                     ? name.GetString() ?? ""
                     : "")
             .Where(name => name.Length > 0),
+        // A search offered what it found, and its result names them on its last line.
+        .. turns
+            .SelectMany(turn => turn.Tools)
+            .Where(call => call.Name.Name == BaseTools.ToolSearch && !call.IsError)
+            .SelectMany(call => call.Summary.Split('\n')
+                .Where(line => line.StartsWith(OfferedLead, StringComparison.Ordinal))
+                .SelectMany(line => line[OfferedLead.Length..].TrimEnd('.').Split(", ", StringSplitOptions.RemoveEmptyEntries))),
     ];
 
     /// <summary>
@@ -136,12 +143,21 @@ internal sealed class DeferredTools
                 $"No tool matches '{query!.Trim()}'. Tools you can look up: "
                 + $"{string.Join(", ", _deferred.Select(t => t.Name).Order(StringComparer.Ordinal))}.");
 
+        // What a search finds is offered at once, as a skill's tools are: a model that has to describe a tool before
+        // calling it spends a round, and one that does not reaches for a tool it already has instead.
+        lock (_gate)
+            foreach (var (tool, _) in ranked)
+                _described.Add(tool.Name);
+
         var text = new StringBuilder();
         foreach (var (tool, _) in ranked)
             text.Append("- ").Append(tool.Name).Append(": ").Append(FirstLine(tool.Description)).Append('\n');
-        text.Append("Call tool_describe with a name before calling the tool.");
+        text.Append(OfferedLead).Append(string.Join(", ", ranked.Select(r => r.Tool.Name))).Append('.');
         return text.ToString();
     }
+
+    /// <summary>Opens the line of a search's result that names the tools it made callable.</summary>
+    internal const string OfferedLead = "You can call these tools now: ";
 
     /// <summary>Describes one tool in full and makes it callable.</summary>
     public ToolOutput Describe(string? name)

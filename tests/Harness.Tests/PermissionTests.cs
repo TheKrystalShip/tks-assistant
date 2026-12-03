@@ -237,7 +237,7 @@ public class PermissionTests
     }
 
     [Fact]
-    public async Task A_rejection_without_feedback_tells_the_model_in_OpenCodes_words_and_ends_the_turn()
+    public async Task A_rejection_without_feedback_tells_the_model_the_person_said_no_and_ends_the_turn()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
@@ -269,6 +269,32 @@ public class PermissionTests
         (await stream.ReadToEndAsync()).Last().Str("text").Should().Be("I left it running.");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(m =>
             m.Role == LlmRole.Tool && m.Content.EndsWith(PermissionRules.Corrected("people are playing")));
+    }
+
+    [Fact]
+    public async Task The_same_call_made_again_after_the_person_said_no_is_not_put_to_them_and_the_model_answers_without_tools()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        var (stream, turnId, callId) = await CallAsync(
+            fx, hash, Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("I left Valheim running."));
+        await using var open = stream;
+        var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
+        await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Reject, "not now");
+        await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "not allowed", IsError = true });
+
+        var (again, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        var againId = again.Str("callId")!;
+        var (_, second) = await AskAsync(fx, turnId, againId, Stop());
+        second!.Effect.Should().Be(PermissionActions.Deny, "the person already said no to this exact call");
+        await fx.PostResultAsync(turnId, againId, new ToolResultPost { Text = "not allowed", IsError = true });
+
+        var rest = await stream.ReadToEndAsync();
+        rest.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
+        rest.Should().Contain(f => f.Type == FrameTypes.ToolFailed && f.Str("text")!.EndsWith(PermissionRules.RejectedAgain));
+        rest.Last().Str("text").Should().Be("I left Valheim running.");
+        fx.Scheduler.Requests.Should().HaveCount(3);
+        fx.Scheduler.Requests.Last().Options!.ToolChoice.Should().Be("none", "the model answers the person instead of calling again");
     }
 
     [Fact]

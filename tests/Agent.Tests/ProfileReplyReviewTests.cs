@@ -84,13 +84,63 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Fact]
-    public void TheChecksAProfileAsksFor_AreTheHarnessOwn_AndNoneIsAClaimOfActing()
+    public void TheChecksAProfileAsksFor_AreTheHarnessOwn()
     {
-        ProfileReplyReview.Checks(Profile()).Select(c => c.Name)
-            .Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName, ReplyChecks.FabricatedFigureName);
+        // The sample profile has a tool that makes changes, so whether a change was made is asked first.
+        ProfileReplyReview.Checks(Profile()).Select(c => c.Name).Should().Equal(
+            ReplyChecks.UnmadeChangeName, ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName, ReplyChecks.FabricatedFigureName);
         ProfileReplyReview.Checks(Profile(figures: false)).Select(c => c.Name)
-            .Should().Equal(ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName);
+            .Should().Equal(ReplyChecks.UnmadeChangeName, ReplyChecks.UnreadResultsName, ReplyChecks.DeferredLookName);
     }
+
+    [Fact]
+    public void AProfileWhoseToolsOnlyRead_IsNotCheckedForAChangeNotMade()
+    {
+        var profile = Profile();
+        profile.Tools = [.. profile.Tools.Where(t => t.Class is not (ToolClasses.Write or ToolClasses.Reversible))];
+
+        ProfileReplyReview.Checks(profile).Select(c => c.Name).Should().NotContain(ReplyChecks.UnmadeChangeName);
+    }
+
+    [Fact]
+    public void AClaimOfAChange_InATurnWhoseEveryChangeFailed_IsSentBackOnce_ThenCorrected()
+    {
+        using var turn = MeasuredValues.BeginTurn("stop the server");
+        MeasuredValues.NoteChange(made: false);
+        var review = ReplyGuard.Review([ReplyChecks.UnmadeChange()]);
+
+        var first = review("I've stopped the server for you.");
+        first.WantsRetry.Should().BeTrue();
+        first.Nudge.Should().Contain("I've stopped");
+
+        review("The server has been stopped.").Amendment.Should().Be(UnmadeChangeClaim.Correction);
+    }
+
+    [Fact]
+    public void ATurnThatMadeAChange_OrTriedNone_MayDescribeOne()
+    {
+        using (MeasuredValues.BeginTurn("stop the server"))
+        {
+            MeasuredValues.NoteChange(made: false);
+            MeasuredValues.NoteChange(made: true);
+            ReplyGuard.Review([ReplyChecks.UnmadeChange()])("I've stopped the server.").Should().Be(ReplyReview.Accept);
+        }
+
+        using (MeasuredValues.BeginTurn("is it stopped?"))
+            ReplyGuard.Review([ReplyChecks.UnmadeChange()])("It has been stopped since noon.").Should().Be(ReplyReview.Accept);
+    }
+
+    [Theory]
+    [InlineData("I've updated ExpRate to 2.", "I've updated")]
+    [InlineData("I have submitted the draft.", "I have submitted")]
+    [InlineData("I set the difficulty to hard.", "I set")]
+    [InlineData("The port has been changed to 8300.", "has been changed")]
+    [InlineData("Ketchup is now stopped.", "is now stopped")]
+    [InlineData("I haven't changed anything: you declined.", null)]
+    [InlineData("I could not stop it: you said no.", null)]
+    [InlineData("The setting is `ExpRate` and I've noted it.", null)]
+    public void AClaimOfAFinishedChange_IsFoundInWords_AndANonClaimIsNot(string reply, string? claim) =>
+        UnmadeChangeClaim.In(reply).Should().Be(claim);
 
     [Fact]
     public async Task TheMeasuringDispatcher_NotesEveryResult_IntoTheLedger()

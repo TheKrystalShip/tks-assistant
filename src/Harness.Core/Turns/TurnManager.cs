@@ -1107,7 +1107,9 @@ internal sealed class TurnManager : IDisposable
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
             Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
-        var dispatcher = new MeasuringToolDispatcher(plugin);
+        var changing = registered.Profile.Tools
+            .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);
 
         // The conversation's own switch applies when the turn does not set one.
         var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);

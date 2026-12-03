@@ -33,8 +33,8 @@ public sealed class TurnStepsStoreTests : IDisposable
     private static LlmToolCall Call(string id, string tool = "get_status") =>
         new(new Tool(tool), ToolArguments.Of(("instance_name", "terraria-1")), id);
 
-    private static RecordedToolCall Recorded(string id, string summary, string? read = null, string tool = "get_status") =>
-        new(new Tool(tool), ToolArguments.Of(("instance_name", "terraria-1")), summary, 7, CallId: id, Read: read);
+    private static RecordedToolCall Recorded(string id, string summary, string? read = null, string tool = "get_status", int? round = null) =>
+        new(new Tool(tool), ToolArguments.Of(("instance_name", "terraria-1")), summary, 7, CallId: id, Read: read, Round: round);
 
     private static ConversationTurnRecord Head(string key, string prompt, string conversation = Conversation) => new()
     {
@@ -75,8 +75,8 @@ public sealed class TurnStepsStoreTests : IDisposable
     private static Task WriteWholeAsync(SqliteConversationStore store, string prompt, string final) =>
         store.AppendTurnAsync(Plugin, TestTurns.Turn(
             Conversation, prompt, final,
-            Recorded("tc_0", "running 27015 and more", read: "running 27015"),
-            Recorded("tc_1", "terraria-1", tool: "list_servers")));
+            Recorded("tc_0", "running 27015 and more", read: "running 27015", round: 0),
+            Recorded("tc_1", "terraria-1", tool: "list_servers", round: 1)));
 
     private static List<(LlmRole Role, string Content, string? Id, string Calls)> Shape(IEnumerable<LlmMessage> messages) =>
         [.. messages.Select(m => (
@@ -101,12 +101,13 @@ public sealed class TurnStepsStoreTests : IDisposable
             var actual = Shape(await stepped.GetModelContextAsync(Plugin, Conversation));
 
             actual.Should().Equal(expected);
-            // The replay itself, pinned: the prompt, one assistant message with every call, each result as the
-            // model read it under its id, the reply.
+            // The replay itself, pinned: the prompt, each response with its call and the result as the model read it
+            // under its id, the reply. The stepped turn's results carry no round; its steps place them.
             actual.Select(m => (m.Role, m.Content, m.Id)).Should().Equal(
                 (LlmRole.User, "how is terraria", null),
                 (LlmRole.Assistant, "", null),
                 (LlmRole.Tool, "running 27015", "tc_0"),
+                (LlmRole.Assistant, "", null),
                 (LlmRole.Tool, "terraria-1", "tc_1"),
                 (LlmRole.Assistant, "It runs.", null));
         }

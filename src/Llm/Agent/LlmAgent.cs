@@ -158,6 +158,8 @@ public class LlmAgent : ILlmAgent
         var emptyAsked = false;
         var budgetWarned = false;
         var freeRounds = 0;
+        // Set by a round holding a result that closes the turn: the next request is sent with tools disabled.
+        var closeNext = false;
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
@@ -267,7 +269,7 @@ public class LlmAgent : ILlmAgent
                     var imageTokens = TokenCalibration.Images(working) * _images.Current.TokensPerImage;
                     var sent = working.ToList();
                     await foreach (var streamEvent in StreamStepAsync(
-                        working, tools, turn, step, streamed, thinking, toolChoice: null, turnStart, cancellationToken))
+                        working, tools, turn, step, streamed, thinking, toolChoice: closeNext ? "none" : null, turnStart, cancellationToken))
                         yield return streamEvent;
 
                     await CalibrateAsync(turn, sent, tools, requestChars, imageTokens, step, cancellationToken);
@@ -317,6 +319,7 @@ public class LlmAgent : ILlmAgent
                     // Each is then repaired against the offered tools: the call the model sees, the
                     // events carry and the dispatcher receives is the repaired one.
                     var prepared = new List<PreparedCall>(toolCalls.Count);
+                    var closedByGuard = false;
                     foreach (var call in toolCalls)
                     {
                         // A call the model made is named by the harness: the model copies a call's id into
@@ -327,8 +330,11 @@ public class LlmAgent : ILlmAgent
                             : MintCallId(ref toolCallSeq, usedCallIds);
                         var candidate = ToolCallRepair.Prepare(call with { Id = id }, tools);
                         // The guard may refuse a call it has seen fail or answer the same too often.
-                        if (candidate.Refusal is null && guard.BeforeCall(candidate.Call) is { Stops: true } blocked)
+                        if (candidate.Refusal is null && guard.BeforeCall(candidate.Call) is { Refuses: true } blocked)
+                        {
                             candidate = candidate with { Refusal = blocked.Message };
+                            closedByGuard |= blocked.Action == LoopAction.Close;
+                        }
                         prepared.Add(candidate);
                     }
 
@@ -365,15 +371,18 @@ public class LlmAgent : ILlmAgent
                             && TodoWriteTool.Read(calls[i].Arguments) is { } written)
                             todos = (written, id);
 
-                        // A call refused before it ran is reported as failed and judged no further.
+                        // A call refused before it ran is reported as failed and judged no further, and so is one the
+                        // person said no to: their answer is not a failure of the tool, and the guard's advice to keep
+                        // using tools would work against it.
                         var failed = outputs[i].IsError;
-                        if (prepared[i].Refusal is null)
+                        if (prepared[i].Refusal is null && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes)
                         {
                             var decision = guard.AfterCall(calls[i], output, failed);
                             var observed = guard.ObserveCall(calls[i], output, failed);
+                            // One note at most: the streak's or the cycle's notice, which names the repeat, or else the
+                            // decision's guidance.
                             read = (observed.Stub ?? read)
-                                   + (observed.Notice is { } notice ? "\n\n" + notice : "")
-                                   + ToolLoopGuard.Guidance(decision);
+                                   + (observed.Notice is { } notice ? "\n\n" + notice : ToolLoopGuard.Guidance(decision));
                         }
 
                         if (warnBudget && i == calls.Count - 1)
@@ -391,7 +400,7 @@ public class LlmAgent : ILlmAgent
                         trajectory.Add(new RecordedToolCall(
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
                             outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
-                            outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission));
+                            outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission, iteration));
                         await log.ResultAsync(trajectory[^1]);
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
@@ -418,6 +427,8 @@ public class LlmAgent : ILlmAgent
                     if (shown.Count > 0)
                         working.Add(LlmMessage.User(ToolImagesNote, shown));
                     Publish(turn, working, tools, turnStart, measured);
+
+                    closeNext = closedByGuard || outputs.Any(o => o.Closes);
 
                     // A round of nothing but repeats the tools did nothing for spends no step, a few times a turn.
                     if (turn.Steps is not null && outputs.All(o => o.Repeat) && freeRounds < MaxFreeRounds)
@@ -1013,7 +1024,7 @@ public class LlmAgent : ILlmAgent
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
                 Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission,
-                Repeat: output.Repeat, Interrupts: output.Interrupts);
+                Repeat: output.Repeat, Interrupts: output.Interrupts, Closes: output.Closes);
         }));
     }
 
@@ -1081,6 +1092,7 @@ public class LlmAgent : ILlmAgent
         UnfinishedTurn resumed, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
         Dictionary<string, HeldResult> held)
     {
+        var index = 0;
         foreach (var round in resumed.Rounds)
         {
             if (round.Steer is { } steer)
@@ -1096,7 +1108,7 @@ public class LlmAgent : ILlmAgent
                 var result = round.Results.FirstOrDefault(r => r.CallId == call.Id);
                 if (result is null)
                 {
-                    result = new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id);
+                    result = new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id, Round: index);
                     await log.ResultAsync(result);
                 }
 
@@ -1105,6 +1117,8 @@ public class LlmAgent : ILlmAgent
                     held[id] = new HeldResult(result.Summary, result.ResultLimit ?? _options.MaxToolOutputChars);
                 working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id));
             }
+
+            index++;
         }
     }
 
@@ -1357,7 +1371,7 @@ public class LlmAgent : ILlmAgent
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
         ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
-        bool Repeat = false, bool Interrupts = false);
+        bool Repeat = false, bool Interrupts = false, bool Closes = false);
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;
