@@ -82,6 +82,28 @@ public class LlmAgentStepSeamTests
     }
 
     [Fact]
+    public async Task TheSameInvalidCall_RoundAfterRound_IsClosedByTheGuard_RatherThanRunUntilTheTurnTimesOut()
+    {
+        var pick = LlmToolDefinition.FromSchema(
+            new Tool("pick"), "Picks one.",
+            """{"type":"object","properties":{"name":{"type":"string","enum":["new-server"]}},"required":["name"],"additionalProperties":false}""");
+        LlmStreamChunk[] invalid =
+        [
+            new(null, [new LlmToolCall(new Tool("pick"), ToolArguments.Parse("""{"name":"nothing-like-it"}"""))], false),
+            new(null, null, true),
+        ];
+        var client = new Rounds([.. Enumerable.Repeat(invalid, 40), Text("I could not pick one.")]);
+
+        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn() with { Tools = [pick] }));
+
+        // The model is then asked with its tools disabled, which a real backend holds it to; this fake answers regardless.
+        events.Where(e => e.Kind == AgentEventKind.ToolResult).Select(e => e.ToolSummary)
+            .Should().Contain(x => x!.Contains("was not run again"), "the guard counts the refused input as a failure");
+        client.ToolChoices.Should().Contain("none");
+        await _dispatcher.DidNotReceive().ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task AToolsOwnFailure_IsAnError()
     {
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(ToolOutput.Failure("broke"));
@@ -124,10 +146,13 @@ public class LlmAgentStepSeamTests
         parser.ParseFrame("data: [DONE]")!.Usage!.CachedTokens.Should().BeNull();
     }
 
-    /// <summary>A model that answers each request with the next scripted round.</summary>
+    /// <summary>A model that answers each request with the next scripted round, and records the tool choice it was sent.</summary>
     private sealed class Rounds(params LlmStreamChunk[][] rounds) : ILlmClient
     {
         private readonly Queue<LlmStreamChunk[]> _rounds = new(rounds);
+
+        /// <summary>The tool choice each request was sent with.</summary>
+        public List<string?> ToolChoices { get; } = [];
 
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
@@ -138,6 +163,7 @@ public class LlmAgentStepSeamTests
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
             LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            ToolChoices.Add(options?.ToolChoice);
             await Task.Yield();
             foreach (var chunk in _rounds.Count > 0 ? _rounds.Dequeue() : [])
                 yield return chunk;

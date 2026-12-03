@@ -223,6 +223,13 @@ internal static class ToolSchemaValidator
 
     private static void WriteCoerced(Utf8JsonWriter writer, JsonElement schema, JsonElement value, bool item = false)
     {
+        // A choice written with another case, or with "_" or " " where the choice has "-", is that choice: new_server is new-server.
+        if (value.ValueKind == JsonValueKind.String && NearChoice(schema, value.GetString()!) is { } choice)
+        {
+            writer.WriteStringValue(choice);
+            return;
+        }
+
         var types = schema.ValueKind == JsonValueKind.Object ? TypeNames(schema) : [];
         if (types.Count == 0 || types.Any(type => IsType(value, type)))
         {
@@ -276,6 +283,23 @@ internal static class ToolSchemaValidator
             ? name
             : null;
     }
+
+    // The one choice of a text enum that the value names but for case and separators; null when the value is a choice
+    // as written, names none, or names several.
+    private static string? NearChoice(JsonElement schema, string value)
+    {
+        if (schema.ValueKind != JsonValueKind.Object || !schema.TryGetProperty("enum", out var allowed) || allowed.ValueKind != JsonValueKind.Array)
+            return null;
+        var choices = allowed.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.String).Select(a => a.GetString()!).ToList();
+        if (choices.Contains(value, StringComparer.Ordinal))
+            return null;
+        var key = Folded(value);
+        var near = choices.Where(c => Folded(c) == key).Distinct().ToList();
+        return near.Count == 1 ? near[0] : null;
+    }
+
+    private static string Folded(string text) =>
+        text.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
 
     // A value already of an accepted kind: only its children may need coercing.
     private static void WriteStructure(Utf8JsonWriter writer, JsonElement schema, JsonElement value)

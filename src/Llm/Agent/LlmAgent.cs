@@ -322,6 +322,9 @@ public class LlmAgent : ILlmAgent
                     // Each is then repaired against the offered tools: the call the model sees, the
                     // events carry and the dispatcher receives is the repaired one.
                     var prepared = new List<PreparedCall>(toolCalls.Count);
+                    // The calls refused for their input: the guard counts them as it counts a failure, so the same
+                    // invalid call made round after round reaches the guard's bound and closes the turn.
+                    var invalid = new List<bool>(toolCalls.Count);
                     var closedByGuard = false;
                     foreach (var call in toolCalls)
                     {
@@ -332,13 +335,16 @@ public class LlmAgent : ILlmAgent
                             ? call.Id
                             : MintCallId(ref toolCallSeq, usedCallIds);
                         var candidate = ToolCallRepair.Prepare(call with { Id = id }, tools);
+                        var refusedInput = candidate.Refusal is not null;
                         // The guard may refuse a call it has seen fail or answer the same too often.
-                        if (candidate.Refusal is null && guard.BeforeCall(candidate.Call) is { Refuses: true } blocked)
+                        if (guard.BeforeCall(candidate.Call) is { Refuses: true } blocked)
                         {
                             candidate = candidate with { Refusal = blocked.Message };
                             closedByGuard |= blocked.Action == LoopAction.Close;
+                            refusedInput = false;
                         }
                         prepared.Add(candidate);
+                        invalid.Add(refusedInput);
                     }
 
                     var calls = prepared.Select(p => p.Call).ToList();
@@ -373,11 +379,11 @@ public class LlmAgent : ILlmAgent
                             && TodoWriteTool.Read(calls[i].Arguments) is { } written)
                             todos = (written, id);
 
-                        // A call refused before it ran is reported as failed and judged no further, and so is one the
+                        // A call the guard refused is reported as failed and judged no further, and so is one the
                         // person said no to: their answer is not a failure of the tool, and the guard's advice to keep
-                        // using tools would work against it.
+                        // using tools would work against it. A call refused for its input is a failure the guard counts.
                         var failed = outputs[i].IsError;
-                        if (prepared[i].Refusal is null && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes)
+                        if ((prepared[i].Refusal is null || invalid[i]) && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes)
                         {
                             var decision = guard.AfterCall(calls[i], output, failed);
                             var observed = guard.ObserveCall(calls[i], output, failed);

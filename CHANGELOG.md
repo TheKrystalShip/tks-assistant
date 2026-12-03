@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.7.1, Harness.Native 6.7.1, Llm 20.1.0: a near-miss choice runs, and an invalid repeat ends
+
+- **A choice written with another case, or `_` or a space where it has `-`, is that choice** (`ToolSchemaValidator`):
+  `use_skill` with `new_server` loads `new-server`. A value that names several choices, or none, is refused as before.
+- **The loop guard counts a call refused for its input as a failure,** so the same invalid call made round after round
+  reaches the guard's bound and the turn closes on the model's answer.
+
 ## TheKrystalShip.Harness 8.7.0, Harness.Native 6.7.0, Llm 20.0.0, Agent.Contracts 6.2.0, Assistant.Front 1.5.0: a conversation read ahead of the person's message
 
 - **Conversation warm-up.** `POST /people/{subject}/conversations/{id}/warm` and the native `conversations.warm` have the

@@ -44,6 +44,17 @@ public class ToolSchemaValidatorTests
         ToolSchemaValidator.Validate(Json(Schema), ToolSchemaValidator.Coerce(Json(Schema), Json(arguments)));
 
     [Fact]
+    public void AChoiceWrittenWithAnotherCaseOrSeparator_IsThatChoice()
+    {
+        var schema = Json("""{"type":"object","properties":{"name":{"type":"string","enum":["new-server","restore-backup"]}}}""");
+
+        ToolSchemaValidator.Coerce(schema, Json("""{"name":"new_server"}""")).GetRawText().Should().Be("""{"name":"new-server"}""");
+        ToolSchemaValidator.Coerce(schema, Json("""{"name":"Restore Backup"}""")).GetRawText().Should().Be("""{"name":"restore-backup"}""");
+        ToolSchemaValidator.Coerce(schema, Json("""{"name":"install"}""")).GetRawText().Should().Be("""{"name":"install"}""");
+        Coerced("""{"name":"a","verb":"STOP"}""").Should().Be("""{"name":"a","verb":"stop"}""");
+    }
+
+    [Fact]
     public void AStringHoldingAnInteger_BecomesTheNumber() =>
         Coerced("""{"name":"a","port":"27015"}""").Should().Be("""{"name":"a","port":27015}""");
 
