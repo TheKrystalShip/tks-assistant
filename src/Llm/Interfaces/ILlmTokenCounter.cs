@@ -14,12 +14,39 @@ namespace TheKrystalShip.Llm.Interfaces;
 /// Ascending character offsets into the first message's content, when it is a system message: where its parts end.
 /// Only read when <paramref name="Itemized"/> is true.
 /// </param>
+/// <param name="Basis">What the figures describe: the request replayed, or the conversation a backend holds for it.</param>
 public sealed record TokenCountRequest(
     IReadOnlyList<LlmMessage> Messages,
     IReadOnlyList<LlmToolDefinition>? Tools,
     LlmRequestOptions? Options = null,
     bool Itemized = false,
-    IReadOnlyList<int>? SystemPrefixes = null);
+    IReadOnlyList<int>? SystemPrefixes = null,
+    TokenCountBasis Basis = TokenCountBasis.Replayed);
+
+/// <summary>
+/// What a count describes. A backend that keeps the conversation it was sent holds what it was sent (a person's message
+/// with the reminder that came with it, a reply as the model decoded it), which a request replayed from the stored
+/// history does not reproduce; the other bases ask for what is held.
+/// </summary>
+public enum TokenCountBasis
+{
+    /// <summary>The request as the loop sends it, rendered from its messages. Every backend counts this.</summary>
+    Replayed,
+
+    /// <summary>
+    /// What the backend holds now, when it holds the conversation the request replays: the figures are the held
+    /// conversation's, messages as they were sent, and the total is the backend's own count of it. A backend that does
+    /// not hold the conversation counts the request replayed, which is what it will hold once the next turn opens it.
+    /// </summary>
+    Held,
+
+    /// <summary>
+    /// The request just sent, as the backend read it: what it held when it began to answer. A backend that kept the
+    /// conversation reads that, and counts it as it was held; any other counts the request replayed. Null when the
+    /// backend cannot say.
+    /// </summary>
+    Sent,
+}
 
 /// <summary>
 /// The tokens the model reads for a <see cref="TokenCountRequest"/>, counted by the backend's own tokenizer over the

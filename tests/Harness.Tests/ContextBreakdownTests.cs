@@ -269,6 +269,18 @@ public class ContextBreakdownTests
     }
 
     [Fact]
+    public async Task The_breakdown_asks_for_the_conversation_the_backend_holds()
+    {
+        await using var fx = new HarnessFixture(Pinned);
+        await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+        using var client = fx.Client();
+
+        await client.GetStringAsync(HarnessRoutes.ConversationContext(Una, "c1"));
+
+        fx.Counter.Basis.Should().Be(TokenCountBasis.Held, "a backend that keeps the conversation counts what it holds");
+    }
+
+    [Fact]
     public async Task A_backend_that_cannot_count_gives_no_lines_and_says_so()
     {
         await using var fx = new HarnessFixture(Pinned);

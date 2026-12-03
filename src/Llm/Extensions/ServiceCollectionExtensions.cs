@@ -69,6 +69,7 @@ public static class ServiceCollectionExtensions
             case LlmProvider.LiteRtLm:
                 // The host registers the engine; the conversation it keeps is the cache, so there are no
                 // slots, and requests take their turn one at a time (Llm:Scheduler:Concurrency).
+                services.AddSingleton<LiteRtLmHeld>();
                 services.AddSingleton<LiteRtLmClient>();
                 services.AddSingleton<ILlmClient>(sp => sp.GetRequiredService<LiteRtLmClient>());
                 services.AddSingleton<ILlmContextWindow, ConfiguredContextWindow>();

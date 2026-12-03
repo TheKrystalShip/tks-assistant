@@ -42,11 +42,13 @@ public interface ILiteRtLmEngine
 }
 
 /// <summary>
-/// What an engine reads with. <paramref name="ModelFile"/> is the path of the model file it loaded, whose tokenizer
-/// counts tokens. <paramref name="Fingerprint"/> changes whenever the engine would render the same request to other
-/// text: another model, another reasoning choice.
+/// What an engine reads with, and what it holds. <paramref name="ModelFile"/> is the path of the model file it loaded,
+/// whose tokenizer counts tokens. <paramref name="Fingerprint"/> changes whenever the engine would render the same
+/// request to other text: another model, another reasoning choice. <paramref name="HeldTokens"/> is the engine's own
+/// count of the conversation it holds now, the tokens of every message it prefilled and every token it decoded; null
+/// when it holds none, is answering, or does not say.
 /// </summary>
-public sealed record LiteRtLmReading(string? ModelFile, string Fingerprint)
+public sealed record LiteRtLmReading(string? ModelFile, string Fingerprint, int? HeldTokens = null)
 {
     /// <summary>An engine that does not say what it reads with.</summary>
     public static LiteRtLmReading Unknown { get; } = new(null, "");
@@ -100,7 +102,12 @@ public sealed record LiteRtLmToolResponse(string Name, string Content);
 /// <summary>
 /// A piece of the model's answer. The last one is <see cref="Done"/> or carries a <see cref="Failure"/>.
 /// <see cref="Thinking"/> is a piece of the reasoning the model writes before its answer when the host opened
-/// the conversation with thinking on, apart from <see cref="Text"/>.
+/// the conversation with thinking on, apart from <see cref="Text"/>. On the <see cref="Done"/> chunk,
+/// <see cref="PromptTokens"/> is what the conversation held when the answer began, the message just sent
+/// included, and <see cref="ResponseTokens"/> what it decoded; <see cref="Prefill"/> is the text the engine prefilled
+/// for that message, rendered by the conversation it was sent to just before it was sent (the whole prompt when the
+/// conversation was new, the message alone when it went on); <see cref="Reopened"/> says the host opened the
+/// conversation again from the messages it had been sent before answering this one.
 /// </summary>
 public sealed record LiteRtLmChunk(
     string? Text = null,
@@ -110,7 +117,9 @@ public sealed record LiteRtLmChunk(
     int ResponseTokens = 0,
     string? Failure = null,
     string? Message = null,
-    string? Thinking = null)
+    string? Thinking = null,
+    string? Prefill = null,
+    bool Reopened = false)
 {
     /// <summary>The engine could not parse a tool call the model wrote; its answer ends there.</summary>
     public const string UnreadableToolCall = "unreadable_tool_call";

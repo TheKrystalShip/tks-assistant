@@ -146,8 +146,9 @@ typedef struct {
 ```
 
 `describe` says what the engine reads with: the path of the model file it loaded (whose tokenizer counts the
-prompt's tokens) and a fingerprint that changes with the model and the reasoning choice, which change the text a
-request renders to. `render` opens a scratch conversation from the request's conversation (its instruction, tools and
+prompt's tokens), a fingerprint that changes with the model and the reasoning choice, which change the text a
+request renders to, and `heldTokens`: the engine's own count of the conversation it holds (`getTokenCount()`, the
+messages it prefilled and every token it decoded), omitted when it holds none or is answering. `render` opens a scratch conversation from the request's conversation (its instruction, tools and
 history, with constrained decoding left off, which only a send needs), renders what the engine would prefill for the
 request's last message (the whole prompt, since nothing is prefilled yet), and closes it; with no last message it
 renders the conversation's opening. The open conversation is untouched, and the host runs `render` on the engine's
@@ -157,5 +158,11 @@ thread between its other work. Its answer is `{ "text": ... }` or `{ "error": ..
 id: text as it is written, the reasoning as it is written when the host opened the conversation thinking
 (`thinking`, apart from `text`; the turn streams it as `thinking.delta`), the tool calls made, and last a chunk
 that is `done` with the prompt and response token counts, or that names a `failure` (`unreadable_tool_call`,
-`engine_failed`). The harness calls the engine
+`engine_failed`). The `done` chunk's `promptTokens` is what the conversation held when the answer began, the message
+just sent included, and `responseTokens` what it decoded. It also carries `prefill`, the text the conversation
+prefilled for that message, rendered by the conversation itself just before the message was sent (the whole prompt for
+a new conversation, the message alone when it goes on), and `reopened` when the host opened the conversation again from
+every message sent to it before answering (a changed thinking choice, a reloaded engine). The harness counts the
+conversation the engine holds from these: a message's tokens are the growth between two sends, a reply's the tokens
+decoded, and `prefill` counted by the model's tokenizer is the check that the growth is what the engine rendered. The harness calls the engine
 on its own threads, one request at a time.

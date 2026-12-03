@@ -96,6 +96,9 @@ internal sealed class FakeTokenCounter : ILlmTokenCounter
 
     public bool Unavailable { get; set; }
 
+    /// <summary>What the last request counted asked the figures to describe.</summary>
+    public TokenCountBasis? Basis { get; private set; }
+
     public static int OfMessage(LlmMessage message, int index) =>
         Wrapping + (TokenCalibration.Characters(message) + 2) / 3 + (index == 0 ? Opening : 0);
 
@@ -103,6 +106,7 @@ internal sealed class FakeTokenCounter : ILlmTokenCounter
 
     public Task<TokenCount?> CountAsync(TokenCountRequest request, CancellationToken cancellationToken = default)
     {
+        Basis = request.Basis;
         if (Unavailable)
             return Task.FromResult<TokenCount?>(null);
 

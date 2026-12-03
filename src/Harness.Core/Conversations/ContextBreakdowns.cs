@@ -17,7 +17,8 @@ namespace TheKrystalShip.Harness.Conversations;
 /// the turn that is running, tool results so far included, or else the one the conversation's next turn would open with
 /// (<see cref="ILlmAgent.PreviewAsync"/>). The backend's token counter (<see cref="ILlmTokenCounter"/>) counts each message
 /// and tool definition exactly and each goes to the line it belongs to, so the lines add up to the size of the request, which
-/// is what the context fitter decides from. A backend that cannot count has no lines.
+/// is what the context fitter decides from. A backend that holds the conversation (<see cref="TokenCountBasis.Held"/>)
+/// counts what it holds; any other counts the request. A backend that cannot count has no lines.
 /// </summary>
 internal sealed class ContextBreakdowns(
     ProfileRegistry registry,
@@ -103,7 +104,7 @@ internal sealed class ContextBreakdowns(
                 .Select(o => Math.Min(o, system.Content.Length)).ToArray()
             : [];
         var counted = await counter.CountAsync(
-            new TokenCountRequest(messages, view.Tools, new LlmRequestOptions { Think = view.Think }, Itemized: true, offsets),
+            new TokenCountRequest(messages, view.Tools, new LlmRequestOptions { Think = view.Think }, Itemized: true, offsets, TokenCountBasis.Held),
             cancellationToken);
 
         var known = await window.GetAsync(cancellationToken);

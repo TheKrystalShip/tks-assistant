@@ -367,6 +367,30 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
+    public async Task TheContextBreakdown_DescribesTheConversationTheEngineHolds_ReminderIncluded_AndTotalsWhatTheEngineCounts()
+    {
+        _engine.Holding = true;
+        await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
+        await TurnAsync("c1", "m2", "and turn it off", "Off.");
+
+        var held = Read(
+            await CallAsync("context.breakdown", new ContextCall(Plugin, "owner", "c1"), NativeJsonContext.Default.ContextCall),
+            NativeJsonContext.Default.ContextReply).Context!;
+        _engine.Holding = false;
+        var replayed = Read(
+            await CallAsync("context.breakdown", new ContextCall(Plugin, "owner", "c1"), NativeJsonContext.Default.ContextCall),
+            NativeJsonContext.Default.ContextReply).Context!;
+
+        _engine.Continued.Should().BeTrue("the second turn went on from the engine's conversation");
+        held.CountAvailable.Should().BeTrue();
+        held.Tokens.Should().Be(_engine.Held, "the total is the engine's own count of what it holds");
+        held.Tokens.Should().Be(held.Lines.Sum(l => l.Tokens), "the lines add up to it");
+        held.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens
+            .Should().BeGreaterThan(replayed.Lines.Single(l => l.Key == ContextLineKeys.Messages).Tokens, "the held messages carry the reminders they were sent with");
+        replayed.Tokens.Should().NotBe(held.Tokens);
+    }
+
+    [Fact]
     public async Task TheContextBreakdown_SaysItCannotCount_WhenTheModelFileCannotBeRead()
     {
         _engine.ModelFile = Path.Combine(_root, "absent.litertlm");
@@ -396,13 +420,28 @@ public sealed class NativeCallTests : IDisposable
 
         public string? ModelFile { get; set; }
 
+        /// <summary>Whether the engine counts what it holds, as a real one does: it prefills what it is sent and decodes its answers.</summary>
+        public bool Holding { get; set; }
+
+        /// <summary>The tokens the engine holds, counted as it prefilled and decoded them.</summary>
+        public int Held { get; private set; }
+
+        public bool Continued { get; private set; }
+
+        private bool _prefilled;
+        private LiteRtLmConversation? _open;
+
         public Task OpenAsync(LiteRtLmConversation conversation, CancellationToken cancellationToken)
         {
             Opens.Add(conversation);
+            _open = conversation;
+            _prefilled = false;
+            Held = 0;
             return Task.CompletedTask;
         }
 
-        public Task<LiteRtLmReading> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(new LiteRtLmReading(ModelFile, "scripted"));
+        public Task<LiteRtLmReading> ReadAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LiteRtLmReading(ModelFile, "scripted", Holding && _prefilled ? Held : null));
 
         // The scripted engine's template: the instruction, the tool names, then each message's text, one line apiece.
         public Task<LiteRtLmRendering> RenderAsync(LiteRtLmRenderRequest request, CancellationToken cancellationToken)
@@ -411,21 +450,39 @@ public sealed class NativeCallTests : IDisposable
             var lines = new List<string> { conversation.SystemInstruction };
             lines.AddRange(conversation.Tools.Select(t => $"tool {t.Name} {t.Description}"));
             foreach (var message in request.Last is null ? conversation.Messages : [.. conversation.Messages, request.Last])
-            {
-                lines.Add($"{message.Role} {message.Text}{string.Join(' ', (message.ToolCalls ?? []).Select(c => c.Name))}"
-                          + string.Join(' ', (message.ToolResponses ?? []).Select(r => r.Content)));
-            }
+                lines.Add(Line(message));
 
             return Task.FromResult(new LiteRtLmRendering(string.Join('\n', lines) + "\n"));
         }
+
+        private static string Line(LiteRtLmMessage message) =>
+            $"{message.Role} {message.Text}{string.Join(' ', (message.ToolCalls ?? []).Select(c => c.Name))}"
+            + string.Join(' ', (message.ToolResponses ?? []).Select(r => r.Content));
 
         public async IAsyncEnumerable<LiteRtLmChunk> SendAsync(
             LiteRtLmMessage message, int? maxTokens, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             Sent.Add(message);
             await Task.Yield();
-            foreach (var chunk in Answers.Dequeue())
-                yield return chunk;
+            var chunks = Answers.Dequeue();
+            if (!Holding)
+            {
+                foreach (var chunk in chunks)
+                    yield return chunk;
+                yield break;
+            }
+
+            var encoder = Llm.Tokenizers.SentencePieceEncoder.Load(Llm.Tests.Tokenizers.TokenizerFixtures.Model("bpe")).Encoder!;
+            Continued = _prefilled;
+            var prefill = _prefilled
+                ? Line(message) + "\n"
+                : (await RenderAsync(new LiteRtLmRenderRequest(_open!, message), cancellationToken)).Text!;
+            var prompt = Held + (_prefilled ? 0 : encoder.StartTokens) + encoder.Count(prefill);
+            var decoded = encoder.Count(string.Concat(chunks.Select(c => c.Text))) + 1;
+            Held = prompt + decoded;
+            _prefilled = true;
+            foreach (var chunk in chunks)
+                yield return chunk.Done ? chunk with { PromptTokens = prompt, ResponseTokens = decoded, Prefill = prefill } : chunk;
         }
     }
 }

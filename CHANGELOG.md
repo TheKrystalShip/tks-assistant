@@ -3,6 +3,26 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.3.0, Harness.Native 6.3.0, Llm 17.0.0: the context counts what the on-device engine holds
+
+- **`TokenCountBasis`** on `TokenCountRequest` (`Replayed`, the default, `Held`, `Sent`). `Held` asks a backend that keeps
+  the conversation for what it holds when it holds the one the request replays; any other backend counts the request.
+  `Sent` asks for the request just sent as the backend read it. The context breakdown asks for `Held`; the agent's drift
+  check asks for `Sent` on every request, so no request is exempt any more.
+- **`LiteRtLmHeld`**: the client records the messages the engine holds as they were sent (a person's message with its
+  reminder, a reply as the model wrote it) and, per send, the engine's own count of what it held when the answer began and
+  of what it decoded. `LiteRtLmTokenCounter` counts the held conversation from that account: the total is the engine's
+  `getTokenCount()` (`LiteRtLmReading.HeldTokens` must equal the recorded total, or the request is counted replayed), a
+  message's line is the growth between two sends, a reply's is the tokens decoded, and the conversation's opening is
+  rendered and counted as a request is and must equal what the engine held at its first answer. The results sent as one
+  message are split by rendering, the first taking the remainder. A conversation the engine does not hold (a new chat, a
+  compacted history, a reopened engine, another system instruction or tools) counts the request the next turn opens
+  with. For a request that went on from the held conversation, `Sent` is what the engine held before plus the tokenized
+  `prefill` of the message, which meets the engine's report exactly (measured on Gemma 4 E2B: 55 and 39 tokens).
+- **`LiteRtLmChunk`** gains `Prefill` and `Reopened`, and **`LiteRtLmReading`** gains `HeldTokens`, all optional JSON members
+  (`docs/native-interface.md`); the bridge's function table is unchanged. **`LlmUsage.Verbatim` is removed**: no request
+  is skipped by the drift check.
+- A model message the engine decoded with neither text nor calls keeps its decoded tokens on the message it answered.
 ## TheKrystalShip.Harness 8.2.0, Harness.Native 6.2.0, Llm 16.2.0: Gemma 4 12B writes its tool schemas natively
 
 - **The gemma4 `12b` variant selects the `gemma4-native` schema projection on llama.cpp.** Measured with the behavioural

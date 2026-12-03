@@ -38,13 +38,12 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// conversation that grows by one message costs that message and a replayed history costs nothing.
 /// </para>
 /// <para>
-/// What the engine holds of a conversation it kept can differ from the request replayed: the reminder an earlier message
-/// was sent with stays in it, and a finished reply is followed by the template's newline only when the conversation is
-/// opened again. This count is the request's; the engine's own count of a conversation it opened from the request
-/// is the same figure.
+/// A request counted as <see cref="TokenCountBasis.Replayed"/> is the one a conversation opened from it would hold. The
+/// engine's own conversation differs from it in what it kept (the reminder an earlier message was sent with, a reply as
+/// decoded), and is counted from what the client recorded of it (<see cref="LiteRtLmHeld"/>) for the other bases.
 /// </para>
 /// </remarks>
-public sealed class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable
+public sealed partial class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable
 {
     private const int Parallelism = 2;
     private const int MaxCached = 20_000;
@@ -53,6 +52,7 @@ public sealed class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable
     private readonly ILiteRtLmEngine _engine;
     private readonly ILogger<LiteRtLmTokenCounter> _logger;
     private readonly Func<string, SentencePieceLoadResult> _load;
+    private readonly LiteRtLmHeld _held;
     private readonly SemaphoreSlim _calls = new(Parallelism, Parallelism);
     private readonly ConcurrentDictionary<string, Task<int>> _counted = new(StringComparer.Ordinal);
     private readonly Lock _tokenizerLock = new();
@@ -61,17 +61,18 @@ public sealed class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable
     // 1 while counts are failing; the call that flips it logs, so concurrent failures log once.
     private int _failing;
 
-    public LiteRtLmTokenCounter(ILiteRtLmEngine engine, ILogger<LiteRtLmTokenCounter> logger)
-        : this(engine, logger, ReadTokenizer)
+    public LiteRtLmTokenCounter(ILiteRtLmEngine engine, ILogger<LiteRtLmTokenCounter> logger, LiteRtLmHeld? held = null)
+        : this(engine, logger, ReadTokenizer, held)
     {
     }
 
     internal LiteRtLmTokenCounter(
-        ILiteRtLmEngine engine, ILogger<LiteRtLmTokenCounter> logger, Func<string, SentencePieceLoadResult> load)
+        ILiteRtLmEngine engine, ILogger<LiteRtLmTokenCounter> logger, Func<string, SentencePieceLoadResult> load, LiteRtLmHeld? held = null)
     {
         _engine = engine;
         _logger = logger;
         _load = load;
+        _held = held ?? new LiteRtLmHeld();
     }
 
     /// <summary>How many counts are held.</summary>
@@ -110,6 +111,16 @@ public sealed class LiteRtLmTokenCounter : ILlmTokenCounter, IDisposable
         if (Tokenizer(reading.ModelFile) is not { } encoder)
             return null;
 
+        if (request.Basis != TokenCountBasis.Replayed
+            && await CountHeldAsync(request, reading, encoder, cancellationToken).ConfigureAwait(false) is var (handled, held) && handled)
+            return held;
+
+        return await CountReplayedAsync(request, reading, encoder, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<TokenCount?> CountReplayedAsync(
+        TokenCountRequest request, LiteRtLmReading reading, SentencePieceEncoder encoder, CancellationToken cancellationToken)
+    {
         var messages = request.Messages;
         var lead = messages.TakeWhile(m => m.Role == LlmRole.System).ToList();
         var history = new List<(int Index, LlmMessage Message)>();

@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,6 +23,10 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// loop keeps, so it is passed over on both sides when they are compared.
 /// </para>
 /// <para>
+/// The messages the engine holds are kept as they were sent, with the engine's own count of what it held at each send
+/// (<see cref="LiteRtLmHeld"/>), so the held conversation can be counted exactly.
+/// </para>
+/// <para>
 /// A call the engine cannot parse ends the model's answer; the same input would give the same call, so the
 /// conversation is opened again from the request and the model is told the call was unreadable.
 /// </para>
@@ -37,8 +40,14 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// </para>
 /// </summary>
 public sealed class LiteRtLmClient(
-    ILiteRtLmEngine engine, ILlmContextWindow window, IOptions<SchedulerOptions> scheduler, ILogger<LiteRtLmClient> logger) : ILlmClient
+    ILiteRtLmEngine engine,
+    ILlmContextWindow window,
+    IOptions<SchedulerOptions> scheduler,
+    ILogger<LiteRtLmClient> logger,
+    LiteRtLmHeld? held = null) : ILlmClient
 {
+    private readonly LiteRtLmHeld _ledger = held ?? new LiteRtLmHeld();
+
     /// <summary>What the model reads when a call it wrote could not be parsed.</summary>
     internal const string UnreadableCallNote =
         "That tool call could not be read. Make the call again, writing each argument once as name: value.";
@@ -105,16 +114,14 @@ public sealed class LiteRtLmClient(
                 yield break;
             }
 
-            var openedBefore = Opened;
             var send = await ContinueOrOpenAsync(system, declared, history, TurnStartIn(messages, options?.TurnStart), cancellationToken);
-            // What the engine reads is the request as replayed only when it was opened from this request.
-            var verbatim = Opened != openedBefore;
             var forbidCalls = string.Equals(options?.ToolChoice, "none", StringComparison.OrdinalIgnoreCase);
 
             // Set aside while the engine answers: an answer that fails, or that the loop records other than
             // the engine holds it, leaves the conversation to be opened again by the next request.
             var held = _held;
             _held = null;
+            _ledger.Answering();
 
             var answer = new Answer();
             await foreach (var chunk in engine.SendAsync(send, options?.MaxTokens, cancellationToken))
@@ -132,8 +139,8 @@ public sealed class LiteRtLmClient(
 
             if (answer.Repaired)
             {
-                verbatim = false;
                 await OpenAsync(system, declared, history, cancellationToken);
+                _ledger.Answering();
                 held = null;
                 _held = null;
                 await foreach (var chunk in engine.SendAsync(new LiteRtLmMessage(LiteRtLmMessage.User, UnreadableCallNote), options?.MaxTokens, cancellationToken))
@@ -150,12 +157,17 @@ public sealed class LiteRtLmClient(
             {
                 held.AddRange(history.Skip(held.Count));
                 var made = new LlmMessage(LlmRole.Assistant, answer.Text.ToString()) { ToolCalls = answer.Calls.Count > 0 ? answer.Calls : null };
-                if (LiteRtLmWire.Meaningful(made))
-                    held.Add(made);
+                var reply = LiteRtLmWire.Meaningful(made) ? made : null;
+                if (reply is not null)
+                    held.Add(reply);
                 _held = held;
+                var group = LastGroup(history);
+                _ledger.Answered(
+                    history.GetRange(history.Count - group, group), reply,
+                    new LiteRtLmAnswer(answer.PromptTokens, answer.ResponseTokens, answer.Prefill, answer.Reopened));
             }
 
-            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current, Verbatim: verbatim));
+            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current));
         }
         finally
         {
@@ -179,6 +191,8 @@ public sealed class LiteRtLmClient(
             answer.Done = true;
             answer.PromptTokens = chunk.PromptTokens;
             answer.ResponseTokens = chunk.ResponseTokens;
+            answer.Prefill = chunk.Prefill;
+            answer.Reopened = chunk.Reopened;
         }
 
         List<LlmToolCall>? calls = null;
@@ -214,7 +228,7 @@ public sealed class LiteRtLmClient(
         var opensTurn = turnStart == history.Count - last;
         LiteRtLmMessage send;
         if (_held is { } held && _system == system && SameTools(_tools, tools)
-            && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => Holds(held[i], history[i])))
+            && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => LiteRtLmWire.Holds(held[i], history[i])))
         {
             Continued++;
             send = LiteRtLmWire.Group(history.GetRange(held.Count, last));
@@ -247,8 +261,8 @@ public sealed class LiteRtLmClient(
         _held is not null && _baseline is { } baseline && _turnOpen is { } opened
         && _system == system && SameTools(_tools, tools)
         && baseline.Count < turnStart
-        && Enumerable.Range(0, baseline.Count).All(i => Holds(baseline[i], history[i]))
-        && Holds(opened, history[baseline.Count])
+        && Enumerable.Range(0, baseline.Count).All(i => LiteRtLmWire.Holds(baseline[i], history[i]))
+        && LiteRtLmWire.Holds(opened, history[baseline.Count])
         // A recorded turn replays one person's message, the one it opens with; another means another turn came between.
         && !history.Skip(baseline.Count + 1).Take(turnStart - baseline.Count - 1).Any(m => m.Role == LlmRole.User);
 
@@ -273,6 +287,7 @@ public sealed class LiteRtLmClient(
         _system = system;
         _tools = tools;
         _held = [.. initial];
+        _ledger.Open(system, tools, initial);
     }
 
     // How many messages from the end make the last message the engine is sent: the results that follow one
@@ -289,30 +304,6 @@ public sealed class LiteRtLmClient(
     private static bool SameTools(IReadOnlyList<LiteRtLmTool>? held, IReadOnlyList<LiteRtLmTool> asked) =>
         held is not null && held.SequenceEqual(asked);
 
-    // Whether the message the engine holds is the one the history replays: the same, or the person's message as it
-    // was sent with what followed it then (the loop's reminder, after a blank line), which the history replays
-    // without, since a reminder is never recorded. The engine holds what the model read, so the conversation goes on.
-    private static bool Holds(LlmMessage held, LlmMessage replayed)
-    {
-        if (Same(held, replayed))
-            return true;
-        if (held.Role != LlmRole.User || replayed.Role != LlmRole.User || (held.Images?.Count ?? 0) != (replayed.Images?.Count ?? 0))
-            return false;
-        var sent = held.Content.Trim();
-        var kept = replayed.Content.Trim();
-        return kept.Length > 0 && sent.Length > kept.Length && sent.StartsWith(kept, StringComparison.Ordinal)
-            && sent.AsSpan(kept.Length).StartsWith("\n\n", StringComparison.Ordinal);
-    }
-
-    // Two messages the model reads alike: their call ids are the provider's own and are left out.
-    private static bool Same(LlmMessage a, LlmMessage b) =>
-        a.Role == b.Role
-        && a.Content.Trim() == b.Content.Trim()
-        && a.ToolName == b.ToolName
-        && (a.Images?.Count ?? 0) == (b.Images?.Count ?? 0)
-        && (a.ToolCalls?.Count ?? 0) == (b.ToolCalls?.Count ?? 0)
-        && (a.ToolCalls ?? []).Zip(b.ToolCalls ?? []).All(p => p.First.Name == p.Second.Name && JsonElement.DeepEquals(p.First.Arguments, p.Second.Arguments));
-
     private sealed class Answer
     {
         public StringBuilder Text { get; } = new();
@@ -328,6 +319,10 @@ public sealed class LiteRtLmClient(
         public int PromptTokens { get; set; }
 
         public int ResponseTokens { get; set; }
+
+        public string? Prefill { get; set; }
+
+        public bool Reopened { get; set; }
     }
 }
 

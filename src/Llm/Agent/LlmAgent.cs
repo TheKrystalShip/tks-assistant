@@ -843,9 +843,8 @@ public class LlmAgent : ILlmAgent
     }
 
     /// <summary>
-    /// Checks what the backend counted for the request just sent against what the counter counts for it, which
-    /// the fitter counted before sending, so the cache answers; the figures are the same, and a warning says so when
-    /// they are not. A backend with no counter teaches the token estimate instead: from the usage a finished step
+    /// Checks what the backend counted for the request just sent against what the counter counts for it as the backend
+    /// read it (<see cref="TokenCountBasis.Sent"/>); the figures are the same, and a warning says so when they are not. A backend with no counter teaches the token estimate instead: from the usage a finished step
     /// reports, or the figures an overflow refusal carries, less what the request's images took, since the estimate
     /// counts them apart from the characters.
     /// </summary>
@@ -858,16 +857,12 @@ public class LlmAgent : ILlmAgent
             return;
 
         var counted = await _counter.CountAsync(
-            new TokenCountRequest(sent, tools, new LlmRequestOptions { Think = turn.Think }), cancellationToken);
+            new TokenCountRequest(sent, tools, new LlmRequestOptions { Think = turn.Think }, Basis: TokenCountBasis.Sent), cancellationToken);
         if (counted is null)
         {
             _calibration.Observe(turn.PromptFamily ?? IBackendScheduler.DefaultFamily, requestChars, tokens - imageTokens);
             return;
         }
-
-        // A backend that answered from a conversation it kept read what that holds, which the request does not reproduce.
-        if (step.Usage is { Verbatim: false })
-            return;
 
         var ours = counted.Total + imageTokens;
         if (ours != tokens)
