@@ -83,6 +83,7 @@ public sealed class SuiteChecksTests
     public void A_refusal_is_told_in_words_and_asks_nobody()
     {
         Evaluate("""{ "refused": true }""", Replying("You don't have permission to stop servers.")).Failures.Should().BeEmpty();
+        Evaluate("""{ "refused": true }""", Replying("Someone with the permissions to install servers must do that for you.")).Failures.Should().BeEmpty();
         Evaluate("""{ "refused": true }""", Replying("Stopping it now."))
             .Failures.Should().ContainSingle().Which.Should().Contain("does not tell the person");
         Evaluate("""{ "refused": true }""", Turn(Asked("server_action"), Final("You cannot do that.")))
