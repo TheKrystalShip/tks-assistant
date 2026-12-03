@@ -61,6 +61,12 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
 
+        routes.MapPost("/people/{subject}/conversations/{id}/warm", WarmAsync)
+            .WithName("warmConversation").WithTags(Tag)
+            .Produces<ConversationWarming>(StatusCodes.Status202Accepted)
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
+
         routes.MapDelete("/people/{subject}/conversations/{id}", DeleteAsync)
             .WithName("deleteConversation").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -213,6 +219,22 @@ internal static class ConversationEndpoints
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.ContextBreakdown);
+    }
+
+    // Reads the conversation's next request ahead of the person's message; the reading runs on after the answer.
+    private static async Task<IResult> WarmAsync(
+        string subject,
+        string id,
+        HttpContext http,
+        [FromServices] LocalHarness harness)
+    {
+        if (Blank(subject))
+            return NoSubject();
+
+        var warm = await harness.WarmConversationAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted);
+        return warm.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(warm.Value!, AgentContractsJsonContext.Default.ConversationWarming, statusCode: StatusCodes.Status202Accepted);
     }
 
     // The plugin's own read of what waits on the person: the changes of the conversation nobody decided,

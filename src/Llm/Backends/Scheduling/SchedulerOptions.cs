@@ -24,4 +24,10 @@ public class SchedulerOptions
     /// render a prompt from; the text is short, and the prefix being warmed is everything before it.
     /// </summary>
     public string WarmupMessage { get; set; } = "Ready?";
+
+    /// <summary>
+    /// Whether a conversation's prefix is read ahead of the person's next message: when the host asks (the person
+    /// started writing) and after each turn. Off, only a profile's prefix is warmed.
+    /// </summary>
+    public bool WarmConversations { get; set; }
 }

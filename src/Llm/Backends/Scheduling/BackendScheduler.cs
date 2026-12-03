@@ -177,6 +177,57 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         return await SendWarmupAsync(payload, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<Result<bool>> WarmConversationAsync(
+        string family,
+        IReadOnlyList<LlmMessage> messages,
+        IReadOnlyList<LlmToolDefinition>? tools = null,
+        LlmRequestOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        family = Normalize(family);
+        Task<Lease> admitted;
+        lock (_gate)
+        {
+            SyncLayout();
+            var lane = Assign(family);
+            if (lane.Active < lane.Capacity && lane.Queue.Count == 0)
+                admitted = Task.FromResult(Take(lane));
+            else if (lane.Queue.Any(w => !w.Standby))
+                return Result.Success(false);
+            else
+            {
+                // Behind what the slot runs now (another warm-up, a turn ending), until a request comes for the slot.
+                var waiter = new Waiter(lane, standby: true);
+                waiter.Node = lane.Queue.AddLast(waiter);
+                admitted = WaitAsync(waiter, cancellationToken);
+            }
+        }
+
+        Lease lease;
+        try
+        {
+            lease = await admitted.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Success(false);
+        }
+
+        using (lease)
+        {
+            // The placeholder ends the request on a person's message, as the next one will: a chat template renders
+            // the prefix the same, and llama-server keeps a checkpoint where the real message diverges.
+            List<LlmMessage> request = [.. messages, LlmMessage.User(_options.WarmupMessage)];
+            var warming = (options ?? new LlmRequestOptions()) with { MaxTokens = 1, WarmsConversation = true };
+            var result = await _client
+                .ChatAsync(request, tools, WithSlot(warming, lease.Slot), cancellationToken)
+                .ConfigureAwait(false);
+            if (result.IsFailure)
+                return Result.Failure<bool>(result.Error!);
+            return Result.Success(true);
+        }
+    }
+
     public Task CheckBackendAsync(CancellationToken cancellationToken = default) =>
         CheckRestartAsync(force: true, awaitRewarm: true, cancellationToken);
 
@@ -307,9 +358,13 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         public long LastUsed { get; set; }
     }
 
-    private sealed class Waiter(Lane lane)
+    private sealed class Waiter(Lane lane, bool standby = false)
     {
         public Lane Lane { get; set; } = lane;
+
+        /// <summary>A conversation warm-up, which waits only while no request does: a request's arrival drops it.</summary>
+        public bool Standby { get; } = standby;
+
         public LinkedListNode<Waiter>? Node { get; set; }
         public TaskCompletionSource<Lease> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -438,12 +493,10 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         {
             SyncLayout();
             var lane = Assign(family);
+            DropStandby(lane);
 
             if (lane.Active < lane.Capacity && lane.Queue.Count == 0)
-            {
-                lane.Active++;
-                return Task.FromResult(new Lease(this, lane));
-            }
+                return Task.FromResult(Take(lane));
 
             if (lane.Queue.Count >= _options.MaxQueuePerSlot)
             {
@@ -459,6 +512,30 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         }
 
         return WaitAsync(waiter, cancellationToken);
+    }
+
+    // A request has come for the lane: the warm-ups waiting there give way, so none stands ahead of it. Under the gate.
+    private static void DropStandby(Lane lane)
+    {
+        for (var node = lane.Queue.First; node is not null;)
+        {
+            var next = node.Next;
+            if (node.Value.Standby)
+            {
+                lane.Queue.Remove(node);
+                node.Value.Node = null;
+                node.Value.Completion.TrySetCanceled();
+            }
+
+            node = next;
+        }
+    }
+
+    // Admits a request to a lane with room; under the gate.
+    private Lease Take(Lane lane)
+    {
+        lane.Active++;
+        return new Lease(this, lane);
     }
 
     private async Task<Lease> WaitAsync(Waiter waiter, CancellationToken cancellationToken)

@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>6.6.0</Version>
+    <Version>6.7.0</Version>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>

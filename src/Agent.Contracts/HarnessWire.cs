@@ -169,6 +169,12 @@ public static class HarnessRoutes
     public static string ConversationContext(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/context";
 
+    /// <summary>
+    /// <c>POST</c>: reads the conversation's next request ahead of the person's message (<see cref="ConversationWarming"/>).
+    /// </summary>
+    public static string ConversationWarm(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/warm";
+
     /// <summary><c>POST</c>: records how a change of the conversation ended.</summary>
     public static string Confirmation(string subject, string conversationId, string handle) =>
         $"{Conversation(subject, conversationId)}/confirmations/{Uri.EscapeDataString(handle)}";

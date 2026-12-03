@@ -247,6 +247,59 @@ public sealed class LiteRtLmClientTests
         engine.Sent.Should().ContainSingle().Which.Text.Should().Be("hi");
     }
 
+    private static readonly LlmRequestOptions WarmsConversation = new() { MaxTokens = 1, WarmsConversation = true };
+
+    private static LlmMessage Placeholder => LlmMessage.User(new SchedulerOptions().WarmupMessage);
+
+    [Fact]
+    public async Task AConversationWarmUp_OpensTheConversationWithItsHistory_ReadNow_AndTheNextMessageIsSentAlone()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Bananas are yellow."));
+        var client = Client(engine);
+        List<LlmMessage> earlier = [LlmMessage.System("S"), LlmMessage.User("first"), LlmMessage.Assistant("A.")];
+
+        (await client.ChatAsync([.. earlier, Placeholder], [Timer], WarmsConversation)).IsSuccess.Should().BeTrue();
+
+        var opened = engine.Opens.Should().ContainSingle().Subject;
+        opened.Prefill.Should().BeTrue();
+        opened.Messages.Select(m => m.Text).Should().Equal("first", "A.");
+        engine.Sent.Should().BeEmpty("the placeholder is not sent");
+
+        await Stream(client, [.. earlier, LlmMessage.User("next")]);
+        engine.Opens.Should().ContainSingle();
+        engine.Sent.Should().ContainSingle().Which.Text.Should().Be("next");
+    }
+
+    [Fact]
+    public async Task AConversationWarmUp_OfWhatTheOpenConversationGoesOnTo_OpensNothing()
+    {
+        var engine = new ScriptedEngine(Answer.Text("A."), Answer.Text("B."));
+        var client = Client(engine);
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first")]);
+
+        await client.ChatAsync([LlmMessage.System("S"), LlmMessage.User("first"), LlmMessage.Assistant("A."), Placeholder], [Timer], WarmsConversation);
+
+        engine.Opens.Should().ContainSingle().Which.Prefill.Should().BeFalse();
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first"), LlmMessage.Assistant("A."), LlmMessage.User("next")]);
+        engine.Opens.Should().ContainSingle();
+        engine.Sent.Select(m => m.Text).Should().Equal("first", "next");
+    }
+
+    [Fact]
+    public async Task AConversationWarmUp_AfterTheInstructionChanged_OpensItAgainReadNow()
+    {
+        var engine = new ScriptedEngine(Answer.Text("A."));
+        var client = Client(engine);
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first")]);
+
+        await client.ChatAsync(
+            [LlmMessage.System("S, with a note remembered"), LlmMessage.User("first"), LlmMessage.Assistant("A."), Placeholder], [Timer], WarmsConversation);
+
+        engine.Opens.Should().HaveCount(2);
+        engine.Opens[1].Prefill.Should().BeTrue();
+        engine.Opens[1].SystemInstruction.Should().Be("S, with a note remembered");
+    }
+
     [Fact]
     public async Task AnotherInstruction_OtherTools_OrAHistoryThatDiffers_OpenTheConversationAgain_FromTheRequest()
     {

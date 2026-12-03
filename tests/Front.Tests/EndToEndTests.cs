@@ -85,6 +85,11 @@ internal sealed class ScriptedModel : IBackendScheduler
         LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(Result.Success(true));
 
+    public Task<Result<bool>> WarmConversationAsync(
+        string family, IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
+        LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success(true));
+
     public Task CheckBackendAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public SchedulerState State => new([], new Dictionary<string, int>(), 0, 0, 0, null, new Dictionary<string, DateTimeOffset>());

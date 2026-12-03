@@ -45,4 +45,11 @@ public sealed record LlmRequestOptions
     /// holds as the model read it, though the history replays that turn as it was recorded. Null says nothing.
     /// </summary>
     public int? TurnStart { get; init; }
+
+    /// <summary>
+    /// The request warms a conversation's prefix ahead of the person's message: everything before its last message, a
+    /// placeholder, is the conversation's next request without its new message. A backend that holds one conversation
+    /// opens it now and reads it whole, rather than when the next message is sent.
+    /// </summary>
+    public bool WarmsConversation { get; init; }
 }

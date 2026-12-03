@@ -44,6 +44,16 @@ public static class ContextLineKeys
     ];
 }
 
+/// <summary>
+/// The answer of <c>POST /people/{subject}/conversations/{id}/warm</c> and of <c>conversations.warm</c>: whether the
+/// harness started reading the conversation's next request ahead of the person's message. False when warming is off, or a
+/// turn is running in the conversation.
+/// </summary>
+public sealed record ConversationWarming
+{
+    public bool Warming { get; set; }
+}
+
 /// <summary>One line of a context breakdown.</summary>
 public sealed record ContextLine
 {

@@ -63,11 +63,16 @@ public sealed record LiteRtLmRenderRequest(LiteRtLmConversation Conversation, Li
 /// <summary>The text of a rendered prompt, or why the engine could not render it.</summary>
 public sealed record LiteRtLmRendering(string? Text = null, string? Error = null);
 
-/// <summary>A conversation as it opens: the system instruction, the tools declared, the history it starts with.</summary>
+/// <summary>
+/// A conversation as it opens: the system instruction, the tools declared, the history it starts with. With
+/// <paramref name="Prefill"/> the engine reads all of it as it opens, so the next message is read alone; without, it
+/// reads it with the next message.
+/// </summary>
 public sealed record LiteRtLmConversation(
     string SystemInstruction,
     IReadOnlyList<LiteRtLmTool> Tools,
-    IReadOnlyList<LiteRtLmMessage> Messages);
+    IReadOnlyList<LiteRtLmMessage> Messages,
+    bool Prefill = false);
 
 /// <summary>A tool as the engine declares it: <paramref name="ParametersJson"/> is its parameters' JSON Schema.</summary>
 public sealed record LiteRtLmTool(string Name, string Description, string ParametersJson);

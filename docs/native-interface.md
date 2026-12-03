@@ -55,6 +55,7 @@ request could not be read.
 | `conversations.branch` | `{ plugin, subject, conversationId, branch: BranchConversationRequest }` | `{ conversation: ConversationInfo, created }` | `POST /people/{subject}/conversations/{id}/branches` |
 | `conversations.list` | `{ plugin, subject }` | `{ conversations: ConversationList }` | `GET /people/{subject}/conversations`: the person's conversations under the agent; hidden ones are included and marked `hidden` |
 | `conversations.read` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationHistory }` | `GET /people/{subject}/conversations/{id}`: one conversation's history and its branches; an id with no history is an empty one |
+| `conversations.warm` | `{ plugin, subject, conversationId }` | `{ warm: ConversationWarming }` | `POST /people/{subject}/conversations/{id}/warm`: `{ warming }`; the host calls it as the person starts to write or speak, or opens a conversation. An empty `conversationId` reads a new conversation's opening. The warm-up runs after the answer and opens the engine's conversation with `prefill` (below) |
 | `context.breakdown` | `{ plugin, subject, conversationId }` | `{ context: ContextBreakdown }` | `GET /people/{subject}/conversations/{id}/context`: what is in the conversation's context window now, itemized (`countAvailable` is false, with no lines, when the model file's tokenizer cannot be counted exactly or the engine cannot render); `agent-unavailable` before the agent's profile is registered |
 | `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | `DELETE /people/{subject}/conversations/{id}` |
 | `turns.rate` | `{ plugin, subject, conversationId, recordId, feedback: FeedbackRequest }` | `{}` | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` |
@@ -144,6 +145,11 @@ typedef struct {
     char* (*render)(const char* request);                   // LiteRtLmRenderRequest -> LiteRtLmRendering, to free
 } EngineFunctions;
 ```
+
+`open` gives the conversation to hold: its `systemInstruction`, `tools` and `messages`, and `prefill`. With `prefill`
+true the engine reads all of it as it opens, so the next `send` reads only its own message; the harness sets it on a
+warm-up (`conversations.warm`), which is the one open made ahead of a send. With `prefill` false the engine reads the
+conversation with the next message.
 
 `describe` says what the engine reads with: the path of the model file it loaded (whose tokenizer counts the
 prompt's tokens), a fingerprint that changes with the model and the reasoning choice, which change the text a

@@ -817,6 +817,64 @@
         }
       }
     },
+    "/people/{subject}/conversations/{id}/warm": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "warmConversation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationWarming"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/conversations/{id}/turns/{recordId}/feedback": {
       "post": {
         "tags": [
@@ -4874,6 +4932,15 @@
           }
         },
         "description": "\u0060conversation.updated\u0060 \u2014 the conversation\u0027s log grew or changed. A reader re-reads the conversation, or the list, to see how; the event carries no content."
+      },
+      "ConversationWarming": {
+        "type": "object",
+        "properties": {
+          "warming": {
+            "type": "boolean"
+          }
+        },
+        "description": "The answer of \u0060POST /people/{subject}/conversations/{id}/warm\u0060 and of \u0060conversations.warm\u0060: whether the harness started reading the conversation\u0027s next request ahead of the person\u0027s message. False when warming is off, or a turn is running in the conversation."
       },
       "EventRunInfo": {
         "type": "object",

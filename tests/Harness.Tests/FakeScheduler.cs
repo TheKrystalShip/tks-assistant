@@ -137,6 +137,26 @@ internal sealed class FakeScheduler : IBackendScheduler
         return step(request, cancellationToken);
     }
 
+    /// <summary>Each conversation warm-up, with the request it read and its options.</summary>
+    public ConcurrentQueue<(string Family, IReadOnlyList<LlmMessage> Messages, LlmRequestOptions? Options)> ConversationWarmups { get; } = new();
+
+    public Task<Result<bool>> WarmConversationAsync(
+        string family,
+        IReadOnlyList<LlmMessage> messages,
+        IReadOnlyList<LlmToolDefinition>? tools = null,
+        LlmRequestOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ConversationWarmups.Enqueue((family, messages, options));
+        _conversationWarmed.Release();
+        return Task.FromResult(Result.Success(true));
+    }
+
+    private readonly SemaphoreSlim _conversationWarmed = new(0);
+
+    /// <summary>Waits for the next conversation warm-up.</summary>
+    public Task<bool> ConversationWarmedAsync(TimeSpan within) => _conversationWarmed.WaitAsync(within);
+
     public Task<Result<bool>> WarmAsync(
         string family,
         string systemPrompt,

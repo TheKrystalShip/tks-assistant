@@ -54,6 +54,20 @@ public interface IBackendScheduler
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Has the family's slot read <paramref name="messages"/>, a conversation's next request without its new message,
+    /// so the message finds everything before it cached. It never stands ahead of a request: it waits for a busy slot only
+    /// while no request waits there, a request's arrival drops it from the queue (answering false), and it answers false
+    /// at once when a request already waits. A request for the family that arrives while it runs waits for it and goes on
+    /// from what it read. It is not remembered for a restart.
+    /// </summary>
+    Task<Result<bool>> WarmConversationAsync(
+        string family,
+        IReadOnlyList<LlmMessage> messages,
+        IReadOnlyList<LlmToolDefinition>? tools = null,
+        LlmRequestOptions? options = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Asks the backend whether it restarted since the last look and, when it did, warms every known
     /// family again before returning. A harness calls this on a timer so a restart is noticed while no
     /// one is talking.

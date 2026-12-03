@@ -725,6 +725,26 @@ internal sealed class TurnManager : IDisposable
     /// </summary>
     public event Action<string>? WorkChanged;
 
+    /// <summary>
+    /// Raised, with the agent's id, the person's subject and the conversation's id, when a turn the person started has
+    /// ended and its memory review with it: the conversation's next request is what it will stay until the person writes.
+    /// </summary>
+    public event Action<string, string, string>? Settled;
+
+    private async Task SettleAsync(HarnessTurn turn, Task reviewed, Action<string, string, string> settled)
+    {
+        try
+        {
+            await reviewed;
+        }
+        catch (Exception)
+        {
+            // A review that failed is logged where it ran; the conversation has settled either way.
+        }
+
+        settled(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId);
+    }
+
     /// <summary>The conversations' schedules, which a turn's schedule tools act on; set by the book itself.</summary>
     internal ScheduleBook? Schedules { get; set; }
 
@@ -840,13 +860,14 @@ internal sealed class TurnManager : IDisposable
                 lane.Gate.Release();
             _usage.TurnEnded(turn.Plugin);
             // Registered before the turn is finished, so whoever waits on the turn's end finds the review.
-            if (turn.ReviewBasis is { } asked)
-                _review?.Start(turn, asked);
+            var reviewed = turn.ReviewBasis is { } asked && _review is { } review ? review.Start(turn, asked) : Task.CompletedTask;
             turn.Finish();
             ReleaseLane(turn, lane);
             if (Subagents is { } subagents)
                 await subagents.TurnEndedAsync(turn);
             WorkChanged?.Invoke(turn.Plugin);
+            if (turn.Attended && Settled is { } settled)
+                _ = SettleAsync(turn, reviewed, settled);
             RetainAudio(turn);
             _ = RetireAsync(turn);
         }

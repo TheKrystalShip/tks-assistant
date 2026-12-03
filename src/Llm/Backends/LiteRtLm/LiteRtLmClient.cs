@@ -31,7 +31,9 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// </para>
 /// <para>
 /// A warm-up (the scheduler's <see cref="SchedulerOptions.WarmupMessage"/> with a one-token cap) opens the
-/// conversation with the instruction and the tools and sends nothing, so the first turn continues it.
+/// conversation with the instruction and the tools and sends nothing, so the first turn continues it. A conversation's
+/// warm-up (<see cref="LlmRequestOptions.WarmsConversation"/>) opens it with its history too, and has the engine read
+/// it as it opens, unless the open conversation already goes on to it; the placeholder after the history is not sent.
 /// </para>
 /// <para>
 /// The engine has no way to forbid calls, so a request whose tool choice is <c>none</c> keeps the model's
@@ -105,6 +107,18 @@ public sealed class LiteRtLmClient(
         {
             var (system, history) = LiteRtLmWire.Split(messages);
             var declared = (tools ?? []).Select(LiteRtLmWire.Declaration).ToList();
+            if (options?.WarmsConversation == true && history is [.., { Role: LlmRole.User } placeholder]
+                && placeholder.Content == scheduler.Value.WarmupMessage)
+            {
+                // The next request will send one message after this prefix. When the conversation open goes on to it,
+                // as that request would find, nothing is read now; otherwise it opens and reads the prefix at once.
+                var prefix = history.GetRange(0, history.Count - 1);
+                if (!Holds(system, declared, prefix) && !GoesOnFromHeldTurn(system, declared, history, prefix.Count))
+                    await OpenAsync(system, declared, prefix, cancellationToken, prefill: true);
+                yield return new LlmStreamChunk(null, null, true, new LlmUsage(0, 0, window.Current));
+                yield break;
+            }
+
             if (options?.MaxTokens == 1 && history is [{ Role: LlmRole.User } only] && only.Content == scheduler.Value.WarmupMessage)
             {
                 if (!(_held is [] && _system == system && SameTools(_tools, declared)))
@@ -226,11 +240,10 @@ public sealed class LiteRtLmClient(
         var last = LastGroup(history);
         var opensTurn = turnStart == history.Count - last;
         LiteRtLmMessage send;
-        if (_held is { } held && _system == system && SameTools(_tools, tools)
-            && held.Count == history.Count - last && Enumerable.Range(0, held.Count).All(i => LiteRtLmWire.Same(held[i], history[i])))
+        if (Holds(system, tools, history.GetRange(0, history.Count - last)))
         {
             Continued++;
-            send = LiteRtLmWire.Group(history.GetRange(held.Count, last));
+            send = LiteRtLmWire.Group(history.GetRange(history.Count - last, last));
         }
         else if (opensTurn && GoesOnFromHeldTurn(system, tools, history, turnStart!.Value))
         {
@@ -254,6 +267,11 @@ public sealed class LiteRtLmClient(
         return send;
     }
 
+    // Whether the open conversation holds exactly this instruction, these tools and this history.
+    private bool Holds(string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> history) =>
+        _held is { } held && _system == system && SameTools(_tools, tools)
+        && held.Count == history.Count && Enumerable.Range(0, held.Count).All(i => LiteRtLmWire.Same(held[i], history[i]));
+
     // Whether the engine holds the turn this request's history replays last: the engine answered it in full, its
     // history before it is what was compared then, it opened on the same message, and no other turn came between.
     private bool GoesOnFromHeldTurn(string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> history, int turnStart) =>
@@ -275,14 +293,19 @@ public sealed class LiteRtLmClient(
         return at < lead ? null : messages.Take(at).Skip(lead).Count(LiteRtLmWire.Meaningful);
     }
 
-    private async Task OpenAsync(string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> initial, CancellationToken cancellationToken)
+    // Opens the engine's conversation. With prefill the engine reads it whole as it opens, which a warm-up asks for;
+    // otherwise it reads it with the message sent next.
+    private async Task OpenAsync(
+        string system, IReadOnlyList<LiteRtLmTool> tools, List<LlmMessage> initial, CancellationToken cancellationToken, bool prefill = false)
     {
         Opened++;
         var messages = new List<LiteRtLmMessage>();
         for (var i = 0; i < initial.Count; i += LiteRtLmWire.Run(initial, i))
             messages.Add(LiteRtLmWire.Group(initial.GetRange(i, LiteRtLmWire.Run(initial, i))));
-        logger.LogInformation("Opening the engine's conversation with {Messages} messages and {Tools} tools", messages.Count, tools.Count);
-        await engine.OpenAsync(new LiteRtLmConversation(system, tools, messages), cancellationToken);
+        logger.LogInformation(
+            "Opening the engine's conversation with {Messages} messages and {Tools} tools{Prefill}",
+            messages.Count, tools.Count, prefill ? ", read now" : "");
+        await engine.OpenAsync(new LiteRtLmConversation(system, tools, messages, prefill), cancellationToken);
         _system = system;
         _tools = tools;
         _held = [.. initial];

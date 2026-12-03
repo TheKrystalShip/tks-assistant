@@ -54,20 +54,20 @@ internal sealed class MemoryReview(
     /// <summary>
     /// Starts the review of the conversation <paramref name="turn"/> ended on, if it is due. The turn counts only when the
     /// person started it and it ended with a reply. The review is registered before this returns, so <see cref="IdleAsync"/>
-    /// waits for it.
+    /// waits for it. The answer completes when the review it started ends, at once when none started.
     /// </summary>
     /// <param name="basis">What the turn asked the model with; the review asks with the same prompt, tools and history.</param>
-    public void Start(HarnessTurn turn, AgentTurn basis)
+    public Task Start(HarnessTurn turn, AgentTurn basis)
     {
         var every = options.Value.MemoryReviewEvery;
         if (every <= 0 || !turn.Attended || turn.Outcome != TurnEndOutcomes.Ok)
-            return;
+            return Task.CompletedTask;
 
         var running = $"{turn.Plugin}\n{turn.ConversationKey}";
         lock (_gate)
         {
             if (!_running.Add(running))
-                return;
+                return Task.CompletedTask;
 
             var task = Task.Run(async () =>
             {
@@ -89,6 +89,7 @@ internal sealed class MemoryReview(
                 }
             });
             _tasks.Add(task);
+            return task;
         }
     }
 

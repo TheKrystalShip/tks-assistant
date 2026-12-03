@@ -426,6 +426,83 @@ public class BackendSchedulerTests
     }
 
     [Fact]
+    public async Task AConversationWarmUp_ReadsTheRequestThenAPlaceholder_InOneToken_OnTheFamilysSlot()
+    {
+        using var scheduler = Scheduler();
+        IReadOnlyList<LlmMessage> request = [LlmMessage.System("SYSTEM"), LlmMessage.User("earlier"), LlmMessage.Assistant("reply")];
+
+        var result = await scheduler.WarmConversationAsync("a", request, [Tool()], new LlmRequestOptions { Think = true });
+
+        result.Value.Should().BeTrue();
+        var warm = _client.Snapshot().Should().ContainSingle().Subject;
+        warm.Messages.Should().HaveCount(4);
+        warm.Messages.Take(3).Should().Equal(request);
+        warm.Messages[3].Should().Be(LlmMessage.User(new SchedulerOptions().WarmupMessage));
+        warm.Options!.MaxTokens.Should().Be(1);
+        warm.Options.WarmsConversation.Should().BeTrue();
+        warm.Options.Think.Should().BeTrue();
+        warm.Options.Slot.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AConversationWarmUp_WaitsForABusySlot_AndRunsWhenItFrees()
+    {
+        _client.Hold = true;
+        using var scheduler = Scheduler();
+        var running = scheduler.ChatAsync("a", Prompt("generating"));
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
+
+        var warming = scheduler.WarmConversationAsync("a", [LlmMessage.System("SYSTEM")]);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
+        _client.Hold = false;
+        _client.Snapshot()[0].Finish.SetResult();
+        await running;
+
+        (await warming).Value.Should().BeTrue();
+        _client.Snapshot()[^1].Options!.WarmsConversation.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AConversationWarmUp_GivesWayToARequest_ThatComesWhileItWaits()
+    {
+        _client.Hold = true;
+        using var scheduler = Scheduler();
+        var running = scheduler.ChatAsync("a", Prompt("generating"));
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
+        var warming = scheduler.WarmConversationAsync("a", [LlmMessage.System("SYSTEM")]);
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
+
+        var next = scheduler.ChatAsync("a", Prompt("the person's message"));
+
+        (await warming).Value.Should().BeFalse();
+        scheduler.State.Slots[0].Queued.Should().Be(1, "only the request waits");
+        _client.Hold = false;
+        _client.Snapshot()[0].Finish.SetResult();
+        await running;
+        await next;
+        _client.Snapshot().Should().HaveCount(2).And.NotContain(c => c.Options != null && c.Options.WarmsConversation);
+    }
+
+    [Fact]
+    public async Task AConversationWarmUp_BehindARequestThatWaits_SendsNothing()
+    {
+        _client.Hold = true;
+        using var scheduler = Scheduler(new SchedulerOptions { MaxQueuePerSlot = 4 });
+        var running = scheduler.ChatAsync("a", Prompt("generating"));
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
+        var waiting = scheduler.ChatAsync("a", Prompt("waiting"));
+        await Eventually.Holds(() => scheduler.State.Slots[0].Queued == 1);
+
+        (await scheduler.WarmConversationAsync("a", [LlmMessage.System("SYSTEM")])).Value.Should().BeFalse();
+
+        scheduler.State.Slots[0].Queued.Should().Be(1);
+        _client.Hold = false;
+        _client.Snapshot()[0].Finish.SetResult();
+        await running;
+        await waiting;
+    }
+
+    [Fact]
     public async Task AWarmUp_IsRecordedWhenItSucceeds_AndAgainAfterARestartWarmsItAnew()
     {
         using var scheduler = Scheduler();

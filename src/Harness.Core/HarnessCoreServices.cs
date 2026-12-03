@@ -97,6 +97,7 @@ public static class HarnessCoreServices
             sp.GetService<IAgentGrants>(),
             sp.GetService<IAgentEvents>()));
         services.AddSingleton<ContextBreakdowns>();
+        services.AddSingleton<ConversationWarmer>();
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),
@@ -121,6 +122,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<NoticeBook>(),
             sp.GetRequiredService<ILogger<LocalHarness>>(),
             sp.GetRequiredService<ContextBreakdowns>(),
+            sp.GetRequiredService<ConversationWarmer>(),
             sp.GetService<IAgentTools>()));
         return services;
     }

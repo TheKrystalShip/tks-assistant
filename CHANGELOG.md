@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.7.0, Harness.Native 6.7.0, Llm 20.0.0, Agent.Contracts 6.2.0, Assistant.Front 1.5.0: a conversation read ahead of the person's message
+
+- **Conversation warm-up.** `POST /people/{subject}/conversations/{id}/warm` and the native `conversations.warm` have the
+  backend read the request the conversation's next turn opens with (`ConversationWarmer`, from the request
+  `context.breakdown` reads, with the reasoning choice a turn takes), so at send only the new message is read. An id
+  with no history, or an empty one natively, reads a new conversation's opening. The harness warms a conversation by
+  itself once a turn the person started has ended with its memory review (`TurnManager.Settled`). The setting is
+  `Llm:Scheduler:WarmConversations`, off by default; the answer is `ConversationWarming { warming }`.
+- **`IBackendScheduler.WarmConversationAsync`** sends the request, a placeholder user message and a one-token cap on the
+  family's slot. It never stands ahead of a request: it waits for a busy slot only while no request waits there, and a
+  request that comes for the slot drops it (`Waiter.Standby`). It is not remembered for a restart.
+  `LlmRequestOptions.WarmsConversation` marks it.
+- **LiteRT-LM.** A conversation warm-up opens the engine's conversation with its history and `prefill` set
+  (`LiteRtLmConversation.Prefill`), so the host reads it as it opens, unless the open conversation already goes on to it;
+  the placeholder is not sent. The native `open` request carries `prefill`.
+- **The front** relays `POST /conversations/{id}/warm`.
+
 ## TheKrystalShip.Harness 8.6.0, Harness.Native 6.6.0, Llm 19.0.0, Agent 9.3.0, Agent.Contracts 6.1.0, Agent.Mcp 1.1.0: the standard file tools
 
 - **`read`, `write`, `edit`, `grep` and `glob`** (`TheKrystalShip.Llm.Files.FileTools`) in the shapes the open harnesses
