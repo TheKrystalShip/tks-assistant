@@ -82,7 +82,7 @@ public sealed class SampleFiles(SampleWorld world) : IAgentFiles
         foreach (var (path, page) in world.Notebook().Where(p => request.Path is null || p.Key == request.Path || p.Key.StartsWith(request.Path + "/", StringComparison.Ordinal)))
         {
             var hits = Lines(page.Text).Select((text, i) => new GrepMatch { Path = path, Line = i + 1, Text = text })
-                .Where(m => regex.IsMatch(m.Text) != request.Invert).ToList();
+                .Where(m => regex.IsMatch(m.Text)).ToList();
             if (hits.Count > 0)
                 counts.Add(new GrepCount { Path = path, Count = hits.Count });
             matches.AddRange(request.FilesOnly ? hits.Take(1) : hits);

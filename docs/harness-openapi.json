@@ -7167,7 +7167,7 @@
           },
           "callId": {
             "type": "string",
-            "description": "The \u0060ask_question\u0060 call, or the plugin tool\u0027s call, that asked them."
+            "description": "The \u0060question\u0060 call, or the plugin tool\u0027s call, that asked them."
           },
           "questions": {
             "type": "array",

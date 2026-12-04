@@ -109,7 +109,7 @@ public class TurnTests
         var request = fx.Scheduler.Requests.Single();
         request.Family.Should().Be($"kgsm:{hash}");
         request.Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill", "get_status", "stop_server");
+            "remember", "forget", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill", "get_status", "stop_server");
         request.Messages[0].Role.Should().Be(LlmRole.System);
         request.Messages[0].Content.Should().Be(
             "BASE-DEFAULT\n\n" + TheKrystalShip.Llm.Agent.SteerMarker.Note + "\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>\n\n"
@@ -250,14 +250,14 @@ public class TurnTests
             Skills = [new ProfileSkill { Name = "backup-guide", Description = "Backups.", Body = "Back up before changing anything." }],
         };
         var hash = await fx.RegisterAsync(profile);
-        fx.Scheduler.Enqueue(Steps.Call(("use_skill", """{"name":"backup-guide"}""")), Steps.Say("Done."));
+        fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Type).Should().NotContain("tool.called");
         var result = frames.Single(f => f.Type == "tool.success");
-        result.Str("tool").Should().Be("use_skill");
+        result.Str("tool").Should().Be("skill");
         result.Str("text").Should().Contain("Back up before changing anything.");
         result.Long("durationMs").Should().BeGreaterThanOrEqualTo(0);
         frames.Last().Type.Should().Be("turn.final");

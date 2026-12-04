@@ -90,7 +90,7 @@ public sealed class ScheduleBook
                 var id = call.GetString("id")?.Trim() ?? "";
                 var removed = await RemoveAsync(scope.Plugin, scope.Subject, scope.ConversationId, id, "assistant", cancellationToken);
                 return removed is null
-                    ? ToolOutput.Failure($"This conversation has no schedule {id}; schedule_list gives the ids.")
+                    ? ToolOutput.Failure($"This conversation has no schedule {id}; cron_list gives the ids.")
                     : ToolOutput.Card($"Removed the schedule {removed.Title}.", removed, ScheduleJson.Default.ScheduleInfo)
                         with { Outcome = "removed" };
             }
@@ -116,7 +116,7 @@ public sealed class ScheduleBook
         }
 
         if (args is null)
-            return ToolOutput.Failure("schedule_create takes an object with title, prompt and one of in, at, every or cron.");
+            return ToolOutput.Failure("cron_create takes an object with title, prompt and when.");
 
         var title = args.Title?.Trim() ?? "";
         var prompt = args.Prompt?.Trim() ?? "";
@@ -126,48 +126,11 @@ public sealed class ScheduleBook
             return ToolOutput.Failure("prompt is required, at most 2000 characters.");
 
         var now = _clock.GetUtcNow();
-        var forms = new[] { args.In, args.At is not null && args.Every is null ? args.At : null, args.Every, args.Cron }
-            .Count(f => !string.IsNullOrWhiteSpace(f));
-        if (forms != 1)
-            return ToolOutput.Failure("Give exactly one of in, at, every or cron; at may go with every as its first time.");
-
-        string kind;
-        DateTimeOffset at = now;
-        int? everySeconds = null;
-        string? cron = null;
-        if (!string.IsNullOrWhiteSpace(args.In))
-        {
-            if (SpanOf(args.In) is not { } delay || delay < TimeSpan.FromMinutes(1))
-                return ToolOutput.Failure("in is a delay of a minute or more: '30m', '2h', '1d'.");
-            (kind, at) = (ScheduleKinds.Once, now + delay);
-        }
-        else if (!string.IsNullOrWhiteSpace(args.Every))
-        {
-            if (SpanOf(args.Every) is not { } interval || interval < Shortest)
-                return ToolOutput.Failure("every is an interval of 5 minutes or more: '15m', '1h', '1d'.");
-            if (!string.IsNullOrWhiteSpace(args.At) && LocalTime(args.At, scope.Zone, now) is not { } first)
-                return ToolOutput.Failure("at is a local time, '2026-12-02T08:00', or a time of day, '08:00'.");
-            kind = ScheduleKinds.Every;
-            everySeconds = (int)interval.TotalSeconds;
-            at = string.IsNullOrWhiteSpace(args.At) ? now + interval : LocalTime(args.At, scope.Zone, now)!.Value;
-        }
-        else if (!string.IsNullOrWhiteSpace(args.At))
-        {
-            if (LocalTime(args.At, scope.Zone, now) is not { } when || when <= now)
-                return ToolOutput.Failure("at is a local time to come, '2026-12-02T08:00', or a time of day, '08:00'.");
-            (kind, at) = (ScheduleKinds.Once, when);
-        }
-        else
-        {
-            cron = string.Join(' ', args.Cron!.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-            if (CronExpression.Parse(cron) is not { } parsed)
-                return ToolOutput.Failure("cron is five fields, minute hour day month weekday: '0 8 * * *'.");
-            if (parsed.Next(now, scope.Zone) is not { } next || parsed.Next(next, scope.Zone) is not { } after)
-                return ToolOutput.Failure("That cron names no time to come.");
-            if (after - next < Shortest)
-                return ToolOutput.Failure("A cron fires at most every 5 minutes.");
-            kind = ScheduleKinds.Cron;
-        }
+        if (When(args.When, scope.Zone, now) is not { } when)
+            return ToolOutput.Failure(Forms);
+        if (when.Error is { } error)
+            return ToolOutput.Failure(error);
+        var (kind, at, everySeconds, cron) = (when.Kind, when.At, when.EverySeconds, when.Cron);
 
         if (args.If is not null && args.Until is not null)
             return ToolOutput.Failure("Give if or until, not both.");
@@ -200,6 +163,61 @@ public sealed class ScheduleBook
         return ToolOutput.Card(
             $"Made the schedule {title} ({spec.Id}): {info!.When}" + (info.NextAt is { } next2 ? $"; first {Local(next2, scope.Zone)}" : "") + ".",
             info, ScheduleJson.Default.ScheduleInfo) with { Outcome = info.When };
+    }
+
+    private const string Forms =
+        "when is one of: 'in 30m' (once, after a delay), 'at 08:00' or 'at 2026-12-05 09:00' (once, local), "
+        + "'every 15m' or 'every 1d at 08:00' (repeating, from a first local time), or a five-field cron, minute hour day "
+        + "month weekday: '0 8 * * *'.";
+
+    private static readonly Regex EveryForm = new(
+        @"^every\s+(?<span>.+?)(?:\s+(?:at|from)\s+(?<first>.+))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>When a schedule fires, read from <c>when</c>, or why it cannot be; null when it is none of the forms.</summary>
+    private sealed record ParsedWhen(string Kind, DateTimeOffset At, int? EverySeconds = null, string? Cron = null, string? Error = null)
+    {
+        public static ParsedWhen Refused(string error) => new("", default, Error: error);
+    }
+
+    // One string for every form: a delay, a local time, an interval with its first time, or a cron.
+    private static ParsedWhen? When(string? text, TimeZoneInfo zone, DateTimeOffset now)
+    {
+        text = string.Join(' ', (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (text.Length == 0)
+            return null;
+
+        var space = text.IndexOf(' ');
+        var (word, rest) = space < 0 ? (text, "") : (text[..space], text[(space + 1)..]);
+        switch (word.ToLowerInvariant())
+        {
+            case "in":
+                return SpanOf(rest) is { } delay && delay >= TimeSpan.FromMinutes(1)
+                    ? new ParsedWhen(ScheduleKinds.Once, now + delay)
+                    : ParsedWhen.Refused("A delay is a minute or more: 'in 30m', 'in 2h', 'in 1d'.");
+            case "at":
+                return LocalTime(rest, zone, now) is { } once && once > now
+                    ? new ParsedWhen(ScheduleKinds.Once, once)
+                    : ParsedWhen.Refused("at is a local time to come, 'at 2026-12-05 09:00', or a time of day, 'at 08:00'.");
+            case "every":
+            {
+                var form = EveryForm.Match(text);
+                if (SpanOf(form.Groups["span"].Value) is not { } interval || interval < Shortest)
+                    return ParsedWhen.Refused("An interval is 5 minutes or more: 'every 15m', 'every 1h', 'every 1d'.");
+                if (!form.Groups["first"].Success)
+                    return new ParsedWhen(ScheduleKinds.Every, now + interval, (int)interval.TotalSeconds);
+                return LocalTime(form.Groups["first"].Value, zone, now) is { } first
+                    ? new ParsedWhen(ScheduleKinds.Every, first, (int)interval.TotalSeconds)
+                    : ParsedWhen.Refused("The first time is a local time, 'every 1d at 2026-12-05 08:00', or a time of day, 'every 1d at 08:00'.");
+            }
+        }
+
+        if (CronExpression.Parse(text) is not { } parsed)
+            return null;
+        if (parsed.Next(now, zone) is not { } next || parsed.Next(next, zone) is not { } after)
+            return ParsedWhen.Refused("That cron names no time to come.");
+        return after - next < Shortest
+            ? ParsedWhen.Refused("A cron fires at most every 5 minutes.")
+            : new ParsedWhen(ScheduleKinds.Cron, now, Cron: text);
     }
 
     private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new ScheduleCreateArgs(), ScheduleJson.Default.ScheduleCreateArgs);

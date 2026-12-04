@@ -44,12 +44,12 @@ public sealed class ToolBridge
     /// <summary>What the model reads about the bridge.</summary>
     public static LlmToolDefinition Definition { get; } = new(
         new Tool(Name),
-        "Calls a tool that is not in your tool list: one use_skill listed, with its description and parameters.\n"
-        + "name is the tool's name. arguments is its parameters as a JSON object written in a string, such as "
-        + "{\"query\": \"text\"}; for a tool with one parameter, its bare value, such as true.\n"
-        + "The tool runs as if called directly, and its result is the answer.",
+        "Calls a tool that is not in your tool list, one a skill or tool_search listed with its description and parameters.\n"
+        + "- name is the tool's name.\n"
+        + "- arguments is its parameters as a JSON object written in a string, such as {\"query\": \"text\"}; for a tool "
+        + "with one parameter, its bare value, such as true.",
         [
-            new LlmToolParameter("name", "The tool's name, as use_skill listed it."),
+            new LlmToolParameter("name", "The tool's name, as it was listed."),
             new LlmToolParameter(
                 "arguments", "The tool's parameters as a JSON object in a string, or a one-parameter tool's bare value.",
                 Required: false),
@@ -94,7 +94,7 @@ public sealed class ToolBridge
         for (var depth = 0; ; depth++)
         {
             if (string.IsNullOrEmpty(name))
-                return Refuse(call, name ?? "", "Error: tool_call needs name: the name of the tool to call, as use_skill listed it.");
+                return Refuse(call, name ?? "", "Error: tool_call needs name: the name of the tool to call, as it was listed.");
 
             var tool = string.Equals(name, Name, StringComparison.OrdinalIgnoreCase)
                 ? null

@@ -106,20 +106,15 @@ public static class FileTools
         }
 
         tools.Add(new LlmToolDefinition(new Tool(Grep),
-            $"grep -rnE over the files: the lines that match a regular expression, with their line numbers. The files are under {Join(mounts)}.\n"
-            + "- path is a file or a folder; a folder is searched through every subfolder. Default /: every mount.\n"
-            + "- Output is grep's: \"path:N:line\" for a match, \"path-N-line\" for a context line, \"--\" between groups.\n"
-            + $"- At most {FileShape.MaxMatches} matching lines; files that are not text are skipped.",
+            $"grep -rnE over the files under {Join(mounts)}: \"path:N:line\" for a match, \"path-N-line\" for a context line, \"--\" between groups.",
             [
                 new LlmToolParameter("pattern", "The regular expression, as grep -E takes it."),
-                new LlmToolParameter("path", "A file or folder. Default /.", Required: false),
+                new LlmToolParameter("path", "A file or folder, searched through every subfolder. Default /: every mount.", Required: false),
                 new LlmToolParameter("include", "--include: only files whose name matches this glob, such as *.log.", Required: false),
                 new LlmToolParameter("ignore_case", "-i: match regardless of case.", Required: false, Type: "boolean"),
-                new LlmToolParameter("invert_match", "-v: the lines that do not match.", Required: false, Type: "boolean"),
-                new LlmToolParameter("context", $"-C: lines of context before and after each match, up to {MaxContext}.", Required: false, Type: "integer"),
+                new LlmToolParameter("context", "-C: lines of context before and after each match.", Required: false, Type: "integer"),
                 new LlmToolParameter("before_context", "-B: lines of context before each match.", Required: false, Type: "integer"),
                 new LlmToolParameter("after_context", "-A: lines of context after each match.", Required: false, Type: "integer"),
-                new LlmToolParameter("max_count", "-m: stop reading a file after this many matches.", Required: false, Type: "integer"),
                 new LlmToolParameter("count", "-c: how many lines match in each file, instead of the lines.", Required: false, Type: "boolean"),
                 new LlmToolParameter("files_with_matches", "-l: the names of the files that match, instead of the lines.", Required: false, Type: "boolean"),
             ])
@@ -284,10 +279,8 @@ public static class FileTools
             Pattern = pattern,
             Include = string.IsNullOrWhiteSpace(call.GetString("include")) ? null : call.GetString("include")!.Trim(),
             IgnoreCase = call.GetBool("ignore_case") == true,
-            Invert = call.GetBool("invert_match") == true,
             Before = Within(call, "before_context", 0, MaxContext) ?? context ?? 0,
             After = Within(call, "after_context", 0, MaxContext) ?? context ?? 0,
-            MaxCount = Within(call, "max_count", 1, int.MaxValue),
             Count = call.GetBool("count") == true,
             FilesOnly = call.GetBool("files_with_matches") == true,
             Limit = FileShape.MaxMatches,

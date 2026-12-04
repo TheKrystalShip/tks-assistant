@@ -39,13 +39,13 @@ public static class ModelContextProjection
     /// <summary>
     /// The tool that loads a skill's instructions into the conversation. Its results replay verbatim.
     /// </summary>
-    public static readonly Tool SkillTool = new("use_skill");
+    public static readonly Tool SkillTool = new("skill");
 
     /// <summary>
     /// The tool that puts questions to the person. Its results replay verbatim, because they hold the
     /// questions the person's next message answers.
     /// </summary>
-    public static readonly Tool QuestionTool = new("ask_question");
+    public static readonly Tool QuestionTool = new("question");
 
     /// <summary>
     /// The tool that draws a picture. Its result states the job as text (the prompt, the seed, the size)

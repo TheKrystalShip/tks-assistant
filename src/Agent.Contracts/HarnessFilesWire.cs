@@ -205,17 +205,11 @@ public sealed record FilesGrepRequest
     /// <summary>-i: match regardless of case.</summary>
     public bool IgnoreCase { get; set; }
 
-    /// <summary>-v: the lines that do not match.</summary>
-    public bool Invert { get; set; }
-
     /// <summary>-B: lines of context before each match.</summary>
     public int Before { get; set; }
 
     /// <summary>-A: lines of context after each match.</summary>
     public int After { get; set; }
-
-    /// <summary>-m: stop reading a file after this many matches; absent reads every match.</summary>
-    public int? MaxCount { get; set; }
 
     /// <summary>-c: how many lines match in each file, instead of the lines.</summary>
     public bool Count { get; set; }

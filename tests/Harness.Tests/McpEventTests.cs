@@ -420,7 +420,7 @@ public class McpEventTests
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
         world.Harness.Scheduler.Enqueue(
-            Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, """{"title":"Look","prompt":"Look at the book.","in":"30m"}""")), Steps.Say("Scheduled."));
+            Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, """{"title":"Look","prompt":"Look at the book.","when":"in 30m"}""")), Steps.Say("Scheduled."));
         await using (var made = await world.OpenTurnAsync(hash))
             await made.ReadToEndAsync();
         await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));

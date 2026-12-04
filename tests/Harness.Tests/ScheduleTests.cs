@@ -58,11 +58,11 @@ public class ScheduleTests
     // ---- reached through the cron skill ----------------------------------------------------------
 
     [Fact]
-    public async Task A_first_schedule_create_before_the_cron_skill_is_refused_naming_it_and_runs_after_the_skill_loads()
+    public async Task A_first_cron_create_before_the_cron_skill_is_refused_naming_it_and_runs_after_the_skill_loads()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        const string Morning = """{"title":"Morning check","prompt":"Check every server","cron":"0 8 * * *"}""";
+        const string Morning = """{"title":"Morning check","prompt":"Check every server","when":"0 8 * * *"}""";
         fx.Scheduler.Enqueue(Steps.Call((ScheduleTools.Create, Morning)), Steps.Say("Not yet."));
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1", prompt: "schedule it"))
         {
@@ -77,7 +77,7 @@ public class ScheduleTests
         await using var other = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2", prompt: "schedule it");
         var made = await other.ReadToEndAsync();
 
-        made.Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Str("tool")).Should().Equal("use_skill", ScheduleTools.Create);
+        made.Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Str("tool")).Should().Equal("skill", ScheduleTools.Create);
         made.First(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("<skill_content name=\"cron\">");
         (await SchedulesAsync(fx, "c2")).Should().ContainSingle();
     }
@@ -89,15 +89,15 @@ public class ScheduleTests
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
             Steps.LoadSkill(HarnessSkills.Cron),
-            Steps.Call(("tool_call", """{"name":"schedule_create","arguments":"{\"title\":\"Look\",\"prompt\":\"Look again\",\"in\":\"30m\"}"}""")),
+            Steps.Call(("tool_call", """{"name":"cron_create","arguments":"{\"title\":\"Look\",\"prompt\":\"Look again\",\"when\":\"in 30m\"}"}""")),
             Steps.Say("Scheduled."));
 
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "look again in half an hour");
         var frames = await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Should().AllSatisfy(r => r.Tools!.Select(t => t.Name)
-            .Should().NotContain(n => n.StartsWith("schedule_")).And.Contain("tool_call"));
-        frames.First(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("<tool name=\"schedule_create\">");
+            .Should().NotContain(n => n.StartsWith("cron_")).And.Contain("tool_call"));
+        frames.First(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("<tool name=\"cron_create\">");
         (await SchedulesAsync(fx)).Should().ContainSingle().Which.Title.Should().Be("Look");
     }
 
@@ -108,7 +108,7 @@ public class ScheduleTests
         var hash = await fx.RegisterAsync(Profile());
         await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
 
-        var frames = await MakeAsync(fx, hash, """{"title":"Morning check","prompt":"Check every server","cron":"0 8 * * *"}""");
+        var frames = await MakeAsync(fx, hash, """{"title":"Morning check","prompt":"Check every server","when":"0 8 * * *"}""");
 
         var made = frames.Single(f => f.Type == FrameTypes.ToolSuccess && f.Str("tool") == ScheduleTools.Create);
         made.Data.GetProperty("card").GetProperty("when").GetString().Should().Be("Every day at 8:00 AM");
@@ -127,11 +127,33 @@ public class ScheduleTests
     }
 
     [Theory]
-    [InlineData("""{"title":"t","prompt":"p"}""", "exactly one of")]
-    [InlineData("""{"title":"t","prompt":"p","every":"1m"}""", "5 minutes or more")]
-    [InlineData("""{"title":"t","prompt":"p","cron":"* * * * *"}""", "at most every 5 minutes")]
-    [InlineData("""{"title":"t","prompt":"p","in":"1h","if":{"tool":"server_action","matches":"x","says":"x"}}""", "not one")]
-    [InlineData("""{"title":"t","prompt":"p","in":"soon"}""", "in is a delay")]
+    [InlineData("in 2h", "once")]
+    [InlineData("at 08:00", "once")]
+    [InlineData("every 15m", "every")]
+    [InlineData("every 1d at 08:00", "every")]
+    [InlineData("Every 1 hour from 08:00", "every")]
+    [InlineData("0 8 * * 1-5", "cron")]
+    public async Task One_when_string_takes_each_form(string when, string kind)
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+
+        await MakeAsync(fx, hash, $$"""{"title":"t","prompt":"p","when":"{{when}}"}""");
+
+        var schedule = (await SchedulesAsync(fx)).Should().ContainSingle().Subject;
+        schedule.Kind.Should().Be(kind);
+        schedule.NextAt.Should().BeAfter(Now(fx));
+    }
+
+    [Theory]
+    [InlineData("""{"title":"t","prompt":"p"}""", "missing required property 'when'")]
+    [InlineData("""{"title":"t","prompt":"p","when":"30m"}""", "when is one of")]
+    [InlineData("""{"title":"t","prompt":"p","when":"at yesterday"}""", "at is a local time to come")]
+    [InlineData("""{"title":"t","prompt":"p","when":"every 1d at noon"}""", "The first time is a local time")]
+    [InlineData("""{"title":"t","prompt":"p","when":"every 1m"}""", "5 minutes or more")]
+    [InlineData("""{"title":"t","prompt":"p","when":"* * * * *"}""", "at most every 5 minutes")]
+    [InlineData("""{"title":"t","prompt":"p","when":"in 1h","if":{"tool":"server_action","matches":"x","says":"x"}}""", "not one")]
+    [InlineData("""{"title":"t","prompt":"p","when":"in soon"}""", "A delay is a minute or more")]
     public async Task A_schedule_that_cannot_be_made_is_refused_in_words_the_model_reads(string arguments, string because)
     {
         await using var fx = new HarnessFixture();
@@ -149,7 +171,7 @@ public class ScheduleTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile() with { ToolTimeout = ToolTimeouts.Interrupt });
 
-        var frames = await MakeAsync(fx, hash, """{"title":"t","prompt":"p","in":"1h"}""");
+        var frames = await MakeAsync(fx, hash, """{"title":"t","prompt":"p","when":"in 1h"}""");
 
         frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("person's device");
     }
@@ -159,7 +181,7 @@ public class ScheduleTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        await MakeAsync(fx, hash, """{"title":"Check Ketchup","prompt":"Check Ketchup again","in":"30m"}""");
+        await MakeAsync(fx, hash, """{"title":"Check Ketchup","prompt":"Check Ketchup again","when":"in 30m"}""");
         var schedule = (await SchedulesAsync(fx)).Single();
 
         await FireAsync(fx, Now(fx).AddMinutes(29));
@@ -194,9 +216,9 @@ public class ScheduleTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
         await MakeAsync(fx, hash,
-            """{"title":"Watch","prompt":"Restart when empty","every":"15m","until":{"tool":"get_status","arguments":{"name":"sf"},"matches":"0 players","says":"Sunday Factory is empty"}}""");
+            """{"title":"Watch","prompt":"Restart when empty","when":"every 15m","until":{"tool":"get_status","arguments":{"name":"sf"},"matches":"0 players","says":"Sunday Factory is empty"}}""");
         await MakeAsync(fx, hash,
-            """{"title":"Report","prompt":"Report failures","every":"15m","if":{"tool":"get_status","matches":"failed","says":"a backup failed"}}""",
+            """{"title":"Report","prompt":"Report failures","when":"every 15m","if":{"tool":"get_status","matches":"failed","says":"a backup failed"}}""",
             messageId: "m2");
         var schedules = await SchedulesAsync(fx);
 
@@ -226,7 +248,7 @@ public class ScheduleTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        await MakeAsync(fx, hash, """{"title":"Tick","prompt":"Tick","every":"15m"}""");
+        await MakeAsync(fx, hash, """{"title":"Tick","prompt":"Tick","when":"every 15m"}""");
 
         await FireAsync(fx, Now(fx).AddHours(2));
 

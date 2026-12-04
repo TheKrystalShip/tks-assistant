@@ -20,7 +20,7 @@ public class FileToolsTests
 
     private static TextMount Results() => new(FileTools.ResultsPath, FileTools.ResultsAbout, _ => Task.FromResult<IReadOnlyList<TextFile>>(
     [
-        new TextFile("tc_10", "ten\nalpha", 9, "fetch_url"),
+        new TextFile("tc_10", "ten\nalpha", 9, "webfetch"),
         new TextFile("tc_2", "two\nbeta", 8, "list_servers"),
     ]));
 
@@ -178,7 +178,7 @@ public class FileToolsTests
     }
 
     [Fact]
-    public async Task Grep_counts_lists_files_inverts_and_stops_a_file_at_max_count()
+    public async Task Grep_counts_and_lists_files()
     {
         var mount = Attachments(File("a.log", "x1\ny\nx2"), File("b.txt", "x3"), File("c.log", "none"));
 
@@ -186,10 +186,6 @@ public class FileToolsTests
             .Should().Be("grep -c in /:\n/conversation/attachments/a.log:2\n/conversation/attachments/b.txt:1");
         (await Run("grep", """{"pattern":"X","ignore_case":true,"files_with_matches":true,"include":"*.log"}""", mount)).Summary
             .Should().Be("grep -l in /:\n/conversation/attachments/a.log");
-        (await Run("grep", """{"pattern":"x","invert_match":true,"path":"/conversation/attachments/a.log"}""", mount)).Summary
-            .Should().Contain("/conversation/attachments/a.log:2:y\n</quoted>");
-        (await Run("grep", """{"pattern":"x","max_count":1,"path":"/conversation/attachments/a.log"}""", mount)).Summary
-            .Should().StartWith("grep in /conversation/attachments/a.log: 1 matching line in 1 file.");
     }
 
     [Fact]
@@ -200,7 +196,7 @@ public class FileToolsTests
         var grep = await Run("grep", """{"pattern":"hit"}""", Attachments(File("many.txt", many)));
 
         grep.Summary.Should().StartWith("grep in /: 200 matching lines in 1 file.")
-            .And.EndWith("Stopped at 200 matching lines; more match. Narrow the pattern or the path, or set max_count.");
+            .And.EndWith("Stopped at 200 matching lines; more match. Narrow the pattern or the path.");
     }
 
     [Fact]
@@ -216,7 +212,6 @@ public class FileToolsTests
     [Theory]
     [InlineData("""{"pattern":"("}""", "The pattern is not a regular expression grep -E reads:")]
     [InlineData("""{"pattern":"x","context":51}""", "context is 0 to 50.")]
-    [InlineData("""{"pattern":"x","max_count":0}""", "max_count is 1 or more.")]
     public async Task Grep_refuses_a_pattern_it_cannot_read_and_options_out_of_bounds(string arguments, string refusal)
     {
         var grep = await Run("grep", arguments, Results());
@@ -238,7 +233,7 @@ public class FileToolsTests
     {
         var glob = await Run("glob", """{"pattern":"tc_*"}""", Results());
 
-        glob.Summary.Should().Be("/conversation/results/tc_10 (fetch_url)\n/conversation/results/tc_2 (list_servers)");
+        glob.Summary.Should().Be("/conversation/results/tc_10 (webfetch)\n/conversation/results/tc_2 (list_servers)");
         glob.Outcome.Should().Be("2 files");
     }
 

@@ -87,14 +87,9 @@ public sealed record GrepQuery
 
     public bool IgnoreCase { get; init; }
 
-    public bool Invert { get; init; }
-
     public int Before { get; init; }
 
     public int After { get; init; }
-
-    /// <summary>The most matches read from one file; null reads them all.</summary>
-    public int? MaxCount { get; init; }
 
     /// <summary>How many lines match in each file, instead of the lines.</summary>
     public bool Count { get; init; }

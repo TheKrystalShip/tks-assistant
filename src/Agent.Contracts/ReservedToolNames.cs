@@ -10,14 +10,13 @@ public static class ReservedToolNames
     /// <summary>Every reserved name.</summary>
     public static readonly System.Collections.Generic.IReadOnlyList<string> All =
     [
-        "use_skill",
+        "skill",
         "remember",
         "forget",
-        "fetch_url",
+        "webfetch",
         "web_search",
-        "ask_question",
+        "question",
         "tool_search",
-        "tool_describe",
         "tool_call",
         "generate_image",
         "view_image",
@@ -27,14 +26,13 @@ public static class ReservedToolNames
         "grep",
         "glob",
         "todowrite",
-        "schedule_create",
-        "schedule_list",
-        "schedule_remove",
+        "cron_create",
+        "cron_list",
+        "cron_delete",
         "event_subscribe",
         "event_list",
         "event_remove",
         "subagent",
-        "question",
     ];
 
     /// <summary>Whether <paramref name="name"/> is reserved.</summary>

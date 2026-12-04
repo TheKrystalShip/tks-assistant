@@ -13,19 +13,16 @@ namespace TheKrystalShip.Harness.Person;
 /// </summary>
 internal sealed class RememberTools(string subject, MemoryTools memory, MemoryToolNames names, MemorySource? source = null)
 {
-    // The same on both tools, so the catalog is the same bytes whether a turn or a review of the conversation calls them.
+    // The same on both tools and in every request, so a turn and the memory review share one catalog and the review reuses
+    // the turn's prefix; the review requires it (MemoryReview).
     private static LlmToolParameter Quote { get; } = new(
-        "quote",
-        "Leave it out when you answer the person. When you are reviewing the conversation: a short exact quote, from a message "
-        + "of the person or a tool result in it, that shows this.",
-        Required: false);
+        "quote", "When saving from the conversation: the person's or a tool's exact words that show it.", Required: false);
 
     /// <summary>The definition of <c>remember</c>.</summary>
     public static LlmToolDefinition Remember(MemoryOptions limits) => new(
         new Tool(BaseTools.Remember),
-        $"Fails, and says why, when the text is empty or past {limits.MaxSummaryLength} characters; a full memory drops its oldest line and says which.\n"
-        + "Saves one thing the person told you about themselves or asked you to keep, so every later conversation knows it.\n"
-        + "- Only what they said: never the time, the reminder, or what a tool returned.\n"
+        "Saves one thing the person told you about themselves or asked you to keep, so every later conversation knows it.\n"
+        + "- Only what they said and what lasts: never the time, the reminder, or what a tool returned.\n"
         + "- Not what the memory or the person block already holds.\n"
         + "- Write it as you would tell someone else: \"Their sister Ana's birthday is 2 May.\"",
         [
@@ -40,8 +37,7 @@ internal sealed class RememberTools(string subject, MemoryTools memory, MemoryTo
     /// <summary>The definition of <c>forget</c>.</summary>
     public static LlmToolDefinition Forget { get; } = new(
         new Tool(BaseTools.Forget),
-        "Fails and lists the saved lines when none, or several, hold the words.\n"
-        + "Removes a saved line from the memory, when the person says it is wrong or no longer holds.",
+        "Removes the saved line that holds the words, when the person says it is wrong or no longer holds.",
         [new LlmToolParameter("text", "Words from the saved line to remove."), Quote])
     {
         Title = "Forget",

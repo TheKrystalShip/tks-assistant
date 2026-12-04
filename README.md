@@ -348,7 +348,7 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 | `Prompts` | `PromptDirectory`: prompt text read from disk on every call, blank counted as absent, with an optional variant subdirectory that answers first. |
 | `Replies` | The checks a reply is held to before a turn ends on it, `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`, and `MeasuringToolDispatcher`, which feeds every tool result to the figures check. |
 | `Profiles` | `ProfileValidator` and `ProfileReplyReview`: an agent's profile checked, and turned into the reply review of a turn. |
-| `Skills` | `SkillCatalog`, the `<available_skills>` prompt block, and `SkillTools`, the base tool `use_skill`. |
+| `Skills` | `SkillCatalog`, the `<available_skills>` prompt block, and `SkillTools`, the base tool `skill`. |
 | `Memory` | `MemoryTools`: `remember` and `forget`, lines of free text over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
 | `Commands` | `ChatCommandCatalog`: the commands a deployment answers to, filtered to what a caller holds, and `BaselineCommands`, the ones every assistant offers. |
 
@@ -441,7 +441,7 @@ the names:
 - **`mount`** is where the agent's own files stand among the file tools' mounts, read and changed through the hidden
   storage tools its server answers (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`).
 - **Skills** follow [agentskills.io](https://agentskills.io/specification). `SkillCatalog.Render`
-  puts names and descriptions in the prompt; `SkillTools` is `use_skill(name, file?)`, which returns a
+  puts names and descriptions in the prompt; `SkillTools` is `skill(name, file?)`, which returns a
   body into the conversation, where it replays verbatim until a compaction checkpoint, and answers a
   repeat load with a stub that names the skill's tools and how to call them.
 
@@ -510,15 +510,15 @@ in process, and maps each refusal's code to its status. The harness holds:
   and reads its agent's in the `<memory>` block before the conversation, within a share of the slot's window.
   The person's profile fields stand in `<person>`: the core fields are shared by every agent, an agent's own
   are read by that agent alone, and the chat's settings set them.
-- **Base tools** the harness runs itself, always offered and described tersely with their limits:
-  the memory tools, `fetch_url` (http and https text only, never a private or loopback address, with
+- **Base tools** the harness runs itself, in the standard names and shapes of the open harnesses, described tersely
+  by what they do: the memory tools, `webfetch` (http and https text only, never a private or loopback address, with
   byte and time caps and a head-and-tail window on a long page), `web_search` (Tavily, offered only
   with `WebSearch:ApiKey`, under one daily budget `WebSearch:MaxCallsPerDay` that survives a restart),
   `generate_image` and `view_image` (offered with `Images:SocketPath`, and `generate_image` only on a turn whose
-  `mayDraw` the front set), `tool_search` and `tool_describe` for a profile's deferred tools (declared from the
-  first request while they fit `Llm:Tools:DeclareDeferredShare` of the window; the first call of one a skill lists
-  is refused once, naming the skill), `use_skill`, and `tool_call`, which calls the deferred tools past that share,
-  where the requests leave them out. The schedule tools, and the event tools of an agent that offers event types, are
+  `mayDraw` the front set), `tool_search`, which returns the full definitions of a profile's deferred tools (declared
+  from the first request while they fit `Llm:Tools:DeclareDeferredShare` of the window; the first call of one a skill
+  lists is refused once, naming the skill), `skill`, and `tool_call`, which calls the deferred tools past that share,
+  where the requests leave them out. The cron tools, and the event tools of an agent that offers event types, are
   deferred tools of the harness's skill `cron`, reached through it as an agent's deferred tools are through its skills.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) the front relays.
 - **Speech**, as the speech daemon's one client over its unix socket (`Speech:SocketPath`,

@@ -105,7 +105,7 @@ public static class FileShape
     public static (string Text, string Outcome) Grep(string where, GrepQuery query, GrepFound found, IReadOnlyList<string> notes)
     {
         var after = (found.Truncated
-                ? $"\nStopped at {Number(query.Limit, "matching line")}; more match. Narrow the pattern or the path, or set max_count."
+                ? $"\nStopped at {Number(query.Limit, "matching line")}; more match. Narrow the pattern or the path."
                 : "")
             + (found.Incomplete ? "\nThe search stopped before every file was read." : "")
             + Notes(notes);
@@ -153,7 +153,7 @@ public static class FileShape
         var fileCount = found.Matches.Select(m => m.Path).Distinct(StringComparer.Ordinal).Count();
         var heading = $"grep in {where}: {Number(matching, "matching line")} in {Number(fileCount, "file")}"
             + (cut ? $", shown up to {lastPath}:{lastLine}" : "") + ".";
-        var rest = cut ? "\nThe rest did not fit: narrow the pattern or the path, or set max_count." : "";
+        var rest = cut ? "\nThe rest did not fit: narrow the pattern or the path." : "";
         return ($"{heading}\n{Quoted("grep", output.ToString().TrimEnd())}{rest}{after}", Number(matching, "matching line"));
     }
 

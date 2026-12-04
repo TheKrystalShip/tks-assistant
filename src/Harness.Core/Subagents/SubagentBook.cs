@@ -66,7 +66,7 @@ internal sealed class SubagentBook
     {
         SubagentTools.Name =>
             $"Subagent depth limit reached ({SubagentTools.MaxDepth}). A subagent cannot start subagents; do the work yourself.",
-        Profiles.BaseTools.AskQuestion =>
+        Profiles.BaseTools.Question =>
             "A subagent cannot ask the person questions. Finish with what you can, and say in your answer what is missing.",
         Profiles.BaseTools.Remember or Profiles.BaseTools.Forget =>
             "A subagent cannot write memory. Say in your answer what is worth remembering.",
@@ -91,11 +91,9 @@ internal sealed class SubagentBook
         }
 
         if (args is null)
-            return ToolOutput.Failure("subagent takes an object with agent, description and prompt.");
+            return ToolOutput.Failure("subagent takes an object with description and prompt.");
         if (scope.IsSubagent)
             return ToolOutput.Failure(RefusalInSubagent(SubagentTools.Name)!);
-        if (!string.Equals(args.Agent?.Trim(), SubagentTools.General, StringComparison.OrdinalIgnoreCase))
-            return ToolOutput.Failure($"Unknown agent: {args.Agent}. The only agent is \"{SubagentTools.General}\".");
         var description = args.Description?.Trim() ?? "";
         var prompt = args.Prompt?.Trim() ?? "";
         if (description.Length is 0 or > 80)

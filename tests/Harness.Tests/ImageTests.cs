@@ -90,10 +90,10 @@ public sealed class ImageTests
         Options.Create(new TheKrystalShip.Llm.Conversation.PersonOptions()));
 
     [Fact]
-    public void The_picture_tools_are_offered_after_ask_question_only_with_a_daemon_socket_configured()
+    public void The_picture_tools_are_offered_after_question_only_with_a_daemon_socket_configured()
     {
         Catalog(new ImageOptions { SocketPath = "/run/tks-vision/vision.sock" }).For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "generate_image", "view_image", "tool_search", "tool_describe", "use_skill");
+            .Should().Equal("remember", "forget", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "generate_image", "view_image", "tool_search", "skill");
         Catalog(new ImageOptions()).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain(["generate_image", "view_image"], "no socket is no daemon");
         Catalog(new ImageOptions { SocketPath = "/run/x.sock", Enabled = false }).For(Profiles.Kgsm()).Select(t => t.Name)
@@ -101,12 +101,11 @@ public sealed class ImageTests
     }
 
     [Fact]
-    public void The_description_states_the_limits_the_form_and_the_model_share()
+    public void The_description_says_what_it_draws_and_what_it_never_asks_for()
     {
         var tool = Catalog(new ImageOptions { SocketPath = "/run/x.sock" }).For(Profiles.Kgsm()).Single(t => t.Name == "generate_image");
 
-        tool.Description.Should().StartWith("Fails").And.Contain($"{ImageJobRules.MaxPromptLength} characters")
-            .And.Contain("nudity").And.Contain("view_image");
+        tool.Description.Should().StartWith("Draws one picture").And.Contain("nudity").And.Contain("view_image");
     }
 
     // ---- the model draws ----------------------------------------------------------------------

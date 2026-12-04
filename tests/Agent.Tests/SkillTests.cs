@@ -30,7 +30,7 @@ public sealed class SkillTests
         ]);
 
         catalog.Should().Be(
-            "Use the use_skill tool to load a skill when a task matches its description.\n"
+            "Use the skill tool to load a skill when a task matches its description.\n"
             + "<available_skills>\n"
             + "<skill><name>alpha</name><description>First &amp; &lt;best&gt;.</description></skill>\n"
             + "<skill><name>zeta</name><description>Last.</description></skill>\n"
@@ -180,7 +180,7 @@ public sealed class SkillTests
     {
         var parameters = SkillTools.Definition.Parameters;
 
-        SkillTools.Definition.Name.Should().Be("use_skill");
+        SkillTools.Definition.Name.Should().Be("skill");
         parameters.Select(p => (p.Name, p.Required)).Should().Equal(("name", true), ("file", false));
     }
 

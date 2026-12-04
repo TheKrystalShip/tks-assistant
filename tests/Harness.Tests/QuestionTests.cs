@@ -8,7 +8,7 @@ using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Tests;
 
-/// <summary>ask_question: the frame, the end of the turn, the record, the answers and the bounds.</summary>
+/// <summary>question: the frame, the end of the turn, the record, the answers and the bounds.</summary>
 public class QuestionTests
 {
     private const string TwoQuestions = """
@@ -28,7 +28,7 @@ public class QuestionTests
     {
         var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        fx.Scheduler.Enqueue(Steps.Call(("ask_question", arguments)), Steps.Say("This must never be written."));
+        fx.Scheduler.Enqueue(Steps.Call(("question", arguments)), Steps.Say("This must never be written."));
         await using var stream = await fx.OpenTurnAsync(hash);
         return new Asked(await stream.ReadToEndAsync(), fx, hash);
     }
@@ -65,7 +65,7 @@ public class QuestionTests
 
         var call = frames.Single(f => f.Type == "tool.success");
         call.Str("callId").Should().Be(question.Str("callId"));
-        call.Str("tool").Should().Be("ask_question");
+        call.Str("tool").Should().Be("question");
         frames.Last().Str("text").Should().BeEmpty("the turn wrote no reply");
     }
 
@@ -87,7 +87,7 @@ public class QuestionTests
         fx.Scheduler.Enqueue(
             Steps.Call(
                 ("get_status", """{"name":"terraria"}"""),
-                ("ask_question", """{"questions":[{"question":"Tea or coffee?","options":[{"label":"Tea"},{"label":"Coffee"}]}]}""")),
+                ("question", """{"questions":[{"question":"Tea or coffee?","options":[{"label":"Tea"},{"label":"Coffee"}]}]}""")),
             Steps.Say("This must never be written."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
@@ -118,7 +118,7 @@ public class QuestionTests
 
         var messages = fx.Scheduler.Requests.Last().Messages;
         var call = messages.Single(m => m.ToolCalls is { Count: > 0 });
-        call.ToolCalls![0].Name.Name.Should().Be("ask_question");
+        call.ToolCalls![0].Name.Name.Should().Be("question");
         call.ToolCalls[0].Arguments.GetRawText().Should().Contain("Which kind of film tonight?");
         var result = messages.Single(m => m.Role == LlmRole.Tool).Content;
         result.Should().Contain("1. Genre (one): Thriller (Recommended) | Comedy | Drama")
@@ -213,9 +213,9 @@ public class QuestionTests
     [InlineData("""{"questions":[O1]}""", "question 1 has 1 options; give 2 to 6")]
     [InlineData("""{"questions":[O7]}""", "question 1 has 7 options; give 2 to 6")]
     [InlineData("""{"questions":[{"question":"Which?","multi":true,"options":[{"label":"a"},{"label":"b"}]}]}""",
-        "question 1 has a field \"multi\" ask_question does not take; its fields are question, header, options, multiple, custom")]
+        "question 1 has a field \"multi\" question does not take; its fields are question, header, options, multiple, custom")]
     [InlineData("""{"questions":[{"question":"Which?","options":[{"label":"a","hint":"x"},{"label":"b"}]}]}""",
-        "option 1 of question 1 has a field \"hint\" ask_question does not take; its fields are label, description")]
+        "option 1 of question 1 has a field \"hint\" question does not take; its fields are label, description")]
     public async Task A_set_out_of_bounds_is_refused_with_a_message_the_model_can_act_on(string template, string expected)
     {
         var arguments = template
@@ -224,14 +224,14 @@ public class QuestionTests
             .Replace("O7", Question(7), StringComparison.Ordinal);
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        fx.Scheduler.Enqueue(Steps.Call(("ask_question", arguments)), Steps.Say("Then I will pick for you."));
+        fx.Scheduler.Enqueue(Steps.Call(("question", arguments)), Steps.Say("Then I will pick for you."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
         frames.Select(f => f.Type).Should().NotContain("question");
         var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("text").Should().Contain("ask_question sent nothing").And.Contain(expected).And.Contain("call it again");
+        failed.Str("text").Should().Contain("question sent nothing").And.Contain(expected).And.Contain("call it again");
         frames.Last().Str("text").Should().Be("Then I will pick for you.", "a refused ask lets the turn go on");
     }
 
@@ -241,7 +241,7 @@ public class QuestionTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(
-            Steps.Call(("ask_question",
+            Steps.Call(("question",
                 $$"""{"questions":[{"question":"Which?","header":"{{new string('h', 31)}}","options":[{"label":"A"},{"label":"a"}]},{"question":"Q","options":[{"label":" "},{"label":"B"}]},{"question":" ","options":[{"label":"C"},{"label":"D"}]}]}""")),
             Steps.Say("Ok."));
 
@@ -264,7 +264,7 @@ public class QuestionTests
         await using (var stream = await fx.OpenTurnAsync(hash))
             await stream.ReadToEndAsync();
 
-        var tool = fx.Scheduler.Requests.Single().Tools!.Single(t => t.Name == "ask_question");
+        var tool = fx.Scheduler.Requests.Single().Tools!.Single(t => t.Name == "question");
 
         var questions = tool.ParametersSchema.GetProperty("properties").GetProperty("questions");
         questions.GetProperty("minItems").GetInt32().Should().Be(1);
@@ -275,7 +275,7 @@ public class QuestionTests
         questions.GetProperty("items").TryGetProperty("required", out _).Should().BeFalse("a question or a header is enough, which the tool checks");
         tool.ParametersSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).Should().Equal("questions");
         tool.Description.Should().Contain("ends the turn").And.Contain("(Recommended)").And.Contain("no \"Other\" option")
-            .And.Contain("confirmation flow").And.Contain("next message");
+            .And.Contain("permission to act").And.Contain("next message");
     }
 
     // ---- what a small model writes --------------------------------------------------------------

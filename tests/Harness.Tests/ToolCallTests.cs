@@ -53,9 +53,9 @@ public class ToolCallTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(
-            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/a"}""")),
-            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/b"}""")),
-            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/c"}""")),
+            Steps.Call(("webfetch", """{"url":"http://127.0.0.1:9/a"}""")),
+            Steps.Call(("webfetch", """{"url":"http://127.0.0.1:9/b"}""")),
+            Steps.Call(("webfetch", """{"url":"http://127.0.0.1:9/c"}""")),
             Steps.Say("I could not read that page; it is on a private address."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
@@ -66,7 +66,7 @@ public class ToolCallTests
         requests.Should().HaveCount(4);
         requests[3].Tools.Should().NotBeNullOrEmpty("a turn without a step limit keeps its tools");
         requests[3].Messages.Last(m => m.Role == LlmRole.Tool).Content.Should()
-            .Contain("[note: fetch_url has failed 3 times this turn.");
+            .Contain("[note: webfetch has failed 3 times this turn.");
         frames.Last().Str("text").Should().Be("I could not read that page; it is on a private address.");
     }
 
@@ -76,7 +76,7 @@ public class ToolCallTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm() with { Steps = 2 });
         fx.Scheduler.Enqueue(
-            Steps.Call(("fetch_url", """{"url":"http://127.0.0.1:9/a"}""")),
+            Steps.Call(("webfetch", """{"url":"http://127.0.0.1:9/a"}""")),
             Steps.Say("I stopped at the limit."));
 
         await using var stream = await fx.OpenTurnAsync(hash);

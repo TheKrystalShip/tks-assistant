@@ -7,14 +7,12 @@ namespace TheKrystalShip.Harness.Subagents;
 
 /// <summary>
 /// OpenCode's <c>subagent</c> tool, run by the harness for the conversation a turn is in: it starts a sub-agent, or
-/// sends a follow-up to one of this conversation's own, and returns at once. The general sub-agent is the only one.
+/// sends a follow-up to one of this conversation's own, and returns at once. A sub-agent is the conversation's own agent, on
+/// its prompt and rules.
 /// </summary>
 public static class SubagentTools
 {
     public const string Name = "subagent";
-
-    /// <summary>The one sub-agent there is: the conversation's own agent, on its prompt and rules.</summary>
-    public const string General = "general";
 
     /// <summary>The most sub-agents of one conversation that run at once.</summary>
     public const int MaxRunning = 10;
@@ -32,22 +30,19 @@ public static class SubagentTools
         new Tool(Name),
         string.Join(
             '\n',
-            "Fails, and says why, when a sessionID is another conversation's child, "
-            + $"{MaxRunning} children already run, or this conversation is itself a subagent.",
             "Spawns a subagent in a child session and returns at once with its sessionID; you receive a "
             + "`<background-result kind=\"subagent\">` message each time it goes idle.",
             "It starts with fresh context: include everything it needs. Pass the sessionID of a child to send it a follow-up.",
             "Do not sleep, poll or check on it: work on something else, or end your response."),
-        $$"""
+        """
         {
           "type": "object",
           "properties": {
-            "agent": { "type": "string", "enum": ["{{General}}"], "description": "The type of specialized agent to use for this task." },
             "description": { "type": "string", "description": "A short 3-5 word label for the task, displayed to the user" },
             "prompt": { "type": "string", "description": "The task for the subagent to perform" },
             "sessionID": { "type": "string", "description": "Send a follow-up to an existing subagent, running or finished. Omit it, or give one that names no subagent, to start a new one." }
           },
-          "required": ["agent", "description", "prompt"]
+          "required": ["description", "prompt"]
         }
         """)
         with { Title = "Subagent \"{description}\"", Kind = ToolClasses.Write };
@@ -77,7 +72,6 @@ public static class SubagentTools
 /// <summary>The arguments of <c>subagent</c>, as the model writes them.</summary>
 internal sealed record SubagentArgs
 {
-    public string? Agent { get; init; }
     public string? Description { get; init; }
     public string? Prompt { get; init; }
     public string? SessionID { get; init; }

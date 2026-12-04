@@ -17,7 +17,7 @@ using TheKrystalShip.Testing;
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
-/// A schedule the model makes with <c>schedule_create</c>, checked by a read tool of the agent's own server over MCP, as the
+/// A schedule the model makes with <c>cron_create</c>, checked by a read tool of the agent's own server over MCP, as the
 /// person, before it wakes anyone.
 /// </summary>
 public class McpScheduleTests
@@ -61,7 +61,7 @@ public class McpScheduleTests
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
         await MakeAsync(world, hash,
-            """{"title":"Watch the book","prompt":"Tell me what is in the book.","every":"15m","if":{"tool":"recipe_count","matches":"holds 2 recipes","says":"The book is down to two recipes."}}""");
+            """{"title":"Watch the book","prompt":"Tell me what is in the book.","when":"every 15m","if":{"tool":"recipe_count","matches":"holds 2 recipes","says":"The book is down to two recipes."}}""");
         var asked = world.Harness.Scheduler.Requests.Count;
 
         await DueAsync(world);
@@ -90,7 +90,7 @@ public class McpScheduleTests
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
         await MakeAsync(world, hash,
-            """{"title":"Until two","prompt":"Tell me what is in the book.","every":"15m","until":{"tool":"recipe_count","matches":"holds 2 recipes","says":"The book is down to two recipes."}}""");
+            """{"title":"Until two","prompt":"Tell me what is in the book.","when":"every 15m","until":{"tool":"recipe_count","matches":"holds 2 recipes","says":"The book is down to two recipes."}}""");
         var asked = world.Harness.Scheduler.Requests.Count;
         world.Harness.Scheduler.Enqueue(Steps.Say("Still three."));
 

@@ -13,8 +13,8 @@ namespace TheKrystalShip.Harness.Tools;
 /// The tools a profile keeps for a skill or a lookup, and which of them a conversation has brought in. The deferred tools
 /// are declared to the model from the conversation's first request, or, past the window's share, left out of every
 /// request and called through <c>tool_call</c> (bridged: <see cref="ToolBridge"/>). A deferred tool a skill lists runs
-/// once the conversation has brought it in: the skill was loaded, <c>tool_search</c> found it, <c>tool_describe</c>
-/// described it, or a first call was refused with the skill to load (<see cref="Refusal"/>). The tools of the harness's
+/// once the conversation has brought it in: the skill was loaded, <c>tool_search</c> returned it, or a first call was
+/// refused with the skill to load (<see cref="Refusal"/>). The tools of the harness's
 /// own skills are deferred tools like the profile's, listed by those skills (<see cref="HarnessSkills"/>).
 /// </summary>
 /// <remarks>
@@ -60,25 +60,17 @@ internal sealed class DeferredTools
     public bool Any => _deferred.Count > 0;
 
     /// <summary>
-    /// The names of the successful <c>tool_describe</c> calls in <paramref name="turns"/>, which are the
-    /// turns still in the model's context.
+    /// The tools brought in by the calls in <paramref name="turns"/>, which are the turns still in the model's context: the
+    /// tools a <c>tool_search</c> returned, and a deferred tool whose first call was refused with the skill to load.
     /// </summary>
     public static IReadOnlyList<string> DescribedIn(IEnumerable<ConversationTurnRecord> turns) =>
     [
-        .. turns
-            .SelectMany(turn => turn.Tools)
-            .Where(call => call.Name.Name == BaseTools.ToolDescribe && !call.IsError)
-            .Select(call => call.Arguments.ValueKind == JsonValueKind.Object
-                && call.Arguments.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
-                    ? name.GetString() ?? ""
-                    : "")
-            .Where(name => name.Length > 0),
         // A first call refused with the skill to load brought its tool in.
         .. turns
             .SelectMany(turn => turn.Tools)
             .Where(call => call.IsError && call.Summary.Contains(RefusalMark, StringComparison.Ordinal))
             .Select(call => call.Name.Name),
-        // A search offered what it found, and its result names them on its last line.
+        // A search returned what it found, and its result names them on a line of their own.
         .. turns
             .SelectMany(turn => turn.Tools)
             .Where(call => call.Name.Name == BaseTools.ToolSearch && !call.IsError)
@@ -179,7 +171,7 @@ internal sealed class DeferredTools
 
         var which = skills is [var one] ? $"the {one} skill is" : $"one of the skills {string.Join(", ", skills)} is";
         return $"Nothing was done: {name}{RefusalMark}When the request is what {which} for, "
-            + $"load it with use_skill and follow its steps; otherwise call {name} again"
+            + $"load it with the {SkillTools.Tool.Name} tool and follow its steps; otherwise call {name} again"
             + (_bridged ? " with tool_call." : ".");
     }
 
@@ -197,13 +189,13 @@ internal sealed class DeferredTools
         var tools = (skill.AllowedTools ?? []).Select(t => _deferred.FirstOrDefault(d => d.Name == t)).OfType<ProfileTool>().ToList();
         var text = $"Nothing was done: {skill.Name} is a skill, not a tool, and tool_call calls a tool.";
         if (tools.Count == 0)
-            return text + $" Load the skill with use_skill(name=\"{skill.Name}\") and follow its steps.";
+            return text + $" Load the skill with {SkillTools.Tool.Name}(name=\"{skill.Name}\") and follow its steps.";
 
         bool loaded;
         lock (_gate)
             loaded = tools.TrueForAll(t => _described.Contains(t.Name));
         return text
-            + (loaded ? " Its tools:\n" : $" Load it with use_skill(name=\"{skill.Name}\") and follow its steps. Its tools:\n")
+            + (loaded ? " Its tools:\n" : $" Load it with {SkillTools.Tool.Name}(name=\"{skill.Name}\") and follow its steps. Its tools:\n")
             + Listing(tools);
     }
 
@@ -219,80 +211,61 @@ internal sealed class DeferredTools
     private static string Definition(ProfileTool tool) =>
         $"<tool name=\"{tool.Name}\">\n{tool.Description.Trim()}\n\nParameters (JSON Schema):\n{tool.Parameters.GetRawText()}\n</tool>";
 
-    /// <summary>Searches names and descriptions for the words of <paramref name="query"/>.</summary>
+    /// <summary>
+    /// The deferred tools <paramref name="query"/> names, or else those whose names and descriptions hold its words, best
+    /// match first: each whole, and callable from then on. Bridged, with how to call them through <c>tool_call</c>.
+    /// </summary>
     public ToolOutput Search(string? query, int limit)
     {
-        var words = (query ?? "")
-            .Split([' ', '\t', '\n', '_', '-', ',', '.'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(w => w.ToLowerInvariant())
+        var text = (query ?? "").Trim();
+        // Claude Code's ToolSearch fetches tools by name after "select:".
+        if (text.StartsWith(SelectPrefix, StringComparison.OrdinalIgnoreCase))
+            text = text[SelectPrefix.Length..];
+        var tokens = text.Split([' ', '\t', '\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0)
+            return ToolOutput.Failure("tool_search needs a query: words from what you need to do, or tool names.");
+
+        var found = tokens
+            .Select(token => _deferred.FirstOrDefault(t => string.Equals(t.Name, token, StringComparison.OrdinalIgnoreCase)))
+            .OfType<ProfileTool>()
             .Distinct()
             .ToList();
-        if (words.Count == 0)
-            return ToolOutput.Failure("tool_search needs a query: words from what you need to do.");
+        if (found.Count == 0)
+        {
+            var words = tokens
+                .SelectMany(token => token.Split(['_', '-', '.'], StringSplitOptions.RemoveEmptyEntries))
+                .Select(w => w.ToLowerInvariant())
+                .Distinct()
+                .ToList();
+            found = [.. _deferred
+                .Select(tool => (Tool: tool, Score: Score(tool, words)))
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => x.Tool.Name, StringComparer.Ordinal)
+                .Select(x => x.Tool)];
+        }
 
-        var ranked = _deferred
-            .Select(tool => (Tool: tool, Score: Score(tool, words)))
-            .Where(x => x.Score > 0)
-            .OrderByDescending(x => x.Score)
-            .ThenBy(x => x.Tool.Name, StringComparer.Ordinal)
-            .Take(Math.Max(1, limit))
-            .ToList();
-
-        if (ranked.Count == 0)
+        found = [.. found.Take(Math.Max(1, limit))];
+        if (found.Count == 0)
             return ToolOutput.Failure(
-                $"No tool matches '{query!.Trim()}'. Tools you can look up: "
+                $"No tool matches '{text}'. Tools you can look up: "
                 + $"{string.Join(", ", _deferred.Select(t => t.Name).Order(StringComparer.Ordinal))}.");
 
-        // What a search finds is callable at once, as a skill's tools are: a model that has to describe a tool before
-        // calling it spends a round.
         lock (_gate)
-            foreach (var (tool, _) in ranked)
+            foreach (var tool in found)
                 _described.Add(tool.Name);
 
-        var text = new StringBuilder();
-        foreach (var (tool, _) in ranked)
-            text.Append("- ").Append(tool.Name).Append(": ").Append(FirstLine(tool.Description)).Append('\n');
-        text.Append(OfferedLead).Append(string.Join(", ", ranked.Select(r => r.Tool.Name))).Append('.');
-        if (_bridged)
-            text.Append("\nThey are not in your tool list: call one with tool_call, and look up its parameters with tool_describe.");
-        return text.ToString();
+        var offered = OfferedLead + string.Join(", ", found.Select(t => t.Name)) + ".";
+        return string.Join("\n", found.Select(Definition)) + "\n" + offered + (_bridged ? "\n" + ToolBridge.HowToCall : "");
     }
+
+    private const string SelectPrefix = "select:";
 
     /// <summary>What a refusal says after the tool's name, by which a later turn reads that it brought the tool in.</summary>
     internal const string RefusalMark = " is part of a skill's steps. ";
 
     /// <summary>Opens the line of a search's result that names the tools it made callable.</summary>
     internal const string OfferedLead = "You can call these tools now: ";
-
-    /// <summary>Describes one tool in full and makes it callable.</summary>
-    public ToolOutput Describe(string? name)
-    {
-        name = name?.Trim();
-        if (string.IsNullOrEmpty(name))
-            return ToolOutput.Failure("tool_describe needs a tool name, from tool_search.");
-
-        var tool = _deferred.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (tool is null)
-        {
-            var similar = _deferred
-                .Where(t => t.Name.Contains(name, StringComparison.OrdinalIgnoreCase)
-                         || name.Contains(t.Name, StringComparison.OrdinalIgnoreCase))
-                .Select(t => t.Name)
-                .ToList();
-            return ToolOutput.Failure(
-                $"There is no tool named '{name}' to look up."
-                + (similar.Count > 0
-                    ? $" Similar: {string.Join(", ", similar)}."
-                    : _deferred.Count > 0
-                        ? $" Tools you can look up: {string.Join(", ", _deferred.Select(t => t.Name).Order(StringComparer.Ordinal))}."
-                        : " No tools are kept out of your tool list."));
-        }
-
-        lock (_gate)
-            _described.Add(tool.Name);
-
-        return _bridged ? Listing([tool]) : Definition(tool) + $"\nYou can call {tool.Name} now.";
-    }
 
     private static int Score(ProfileTool tool, List<string> words)
     {
@@ -306,11 +279,5 @@ internal sealed class DeferredTools
         }
 
         return score;
-    }
-
-    private static string FirstLine(string description)
-    {
-        var line = description.Trim().Split('\n', 2)[0].Trim();
-        return line.Length <= 140 ? line : line[..140].TrimEnd() + "...";
     }
 }

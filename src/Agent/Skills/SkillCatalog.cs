@@ -12,7 +12,7 @@ namespace TheKrystalShip.Agent.Skills;
 public static class SkillCatalog
 {
     /// <summary>The line that tells the model what the catalog is for.</summary>
-    public const string LeadIn = "Use the use_skill tool to load a skill when a task matches its description.";
+    public const string LeadIn = "Use the skill tool to load a skill when a task matches its description.";
 
     /// <summary>
     /// The catalog block for <paramref name="skills"/>, sorted by name so the same set renders the

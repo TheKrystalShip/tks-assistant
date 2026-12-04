@@ -6,7 +6,7 @@ namespace TheKrystalShip.Agent.Tests;
 public sealed class ProfileValidatorTests
 {
     private static readonly IReadOnlySet<string> BaseTools =
-        new HashSet<string> { "remember", "forget", "use_skill" };
+        new HashSet<string> { "remember", "forget", "skill" };
 
     private static IReadOnlyList<string> Validate(PluginProfile profile, ProfileValidationOptions? options = null) =>
         ProfileValidator.Validate(profile, BaseTools, options);

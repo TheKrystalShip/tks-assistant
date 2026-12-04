@@ -175,12 +175,10 @@ public sealed class TextMount(string path, string about, Func<CancellationToken,
         var matches = 0;
         var printed = 0;
         var after = 0;
-        var cap = query.MaxCount ?? int.MaxValue;
         for (var i = 0; i < lines.Count; i++)
         {
             var number = i + 1;
-            var isMatch = regex.IsMatch(lines[i]) != query.Invert;
-            if (isMatch && matches < cap)
+            if (regex.IsMatch(lines[i]))
             {
                 if (matches >= room)
                     return (hits, matches, true);
@@ -202,10 +200,6 @@ public sealed class TextMount(string path, string about, Func<CancellationToken,
                 hits.Add(new GrepHit(file.Path, number, lines[i], Context: true));
                 printed = number;
                 after--;
-            }
-            else if (matches >= cap)
-            {
-                break;
             }
         }
 

@@ -25,7 +25,7 @@ public static class HarnessSkills
     /// <summary>The tools of <c>cron</c> for <paramref name="profile"/>, in the order they are offered; empty when it has none.</summary>
     public static IReadOnlyList<LlmToolDefinition> CronTools(PluginProfile profile)
     {
-        List<LlmToolDefinition> tools = [ScheduleTools.CreateDefinition, ScheduleTools.ListDefinition, ScheduleTools.RemoveDefinition];
+        List<LlmToolDefinition> tools = [ScheduleTools.CreateDefinition, ScheduleTools.ListDefinition, ScheduleTools.DeleteDefinition];
         if (profile.Events is { Count: > 0 } events)
             tools.AddRange(EventTools.For(events));
         return
@@ -81,7 +81,7 @@ public static class HarnessSkills
     {
         ScheduleTools.Create => "run a request yourself later, once or again.",
         ScheduleTools.List => "list your scheduled jobs.",
-        ScheduleTools.Remove => "remove one of your scheduled jobs.",
+        ScheduleTools.Delete => "delete one of your scheduled jobs.",
         EventTools.Subscribe => "be woken when something happens here.",
         EventTools.List => "list the events you watch.",
         EventTools.Remove => "stop watching an event.",

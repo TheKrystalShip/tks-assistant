@@ -9,12 +9,12 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Agent.Skills;
 
 /// <summary>
-/// The base tool <c>use_skill(name, file?)</c>: it returns a skill's instructions into the
+/// The base tool <c>skill(name, file?)</c>: it returns a skill's instructions into the
 /// conversation, or one of the skill's reference files.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The body stays in context.</b> The conversation replays a past <c>use_skill</c> result verbatim
+/// <b>The body stays in context.</b> The conversation replays a past <c>skill</c> result verbatim
 /// (<see cref="ModelContextProjection.SkillTool"/>), so a skill loaded earlier is still in front of the
 /// model until a compaction checkpoint folds the turn. Loading it again would spend the same tokens
 /// twice, so a repeat of a result the conversation already holds returns a short stub instead.
@@ -48,9 +48,7 @@ public sealed class SkillTools : IToolDispatcher
     /// </summary>
     public static LlmToolDefinition DefinitionFor(IReadOnlyList<ProfileSkill> skills) => new(
         Tool,
-        "Loads the instructions of one of the available skills. Pass a skill's name from the "
-        + "available_skills list. Pass file to read one of the skill's reference files instead of its "
-        + "instructions; the instructions list the files a skill has.",
+        "Loads a skill's instructions, or with file one of its reference files; the instructions list the files a skill has.",
         ToolSchema.BuildParameters(
         [
             new LlmToolParameter("name", "The skill's name, from the available_skills list.",
@@ -95,7 +93,7 @@ public sealed class SkillTools : IToolDispatcher
     }
 
     /// <summary>
-    /// The text of every successful <c>use_skill</c> result in <paramref name="turns"/>, which are the
+    /// The text of every successful <c>skill</c> result in <paramref name="turns"/>, which are the
     /// turns still in the model's context: the ones after the latest compaction checkpoint. What was
     /// attached to a skill when it loaded is left off, since the skill's own text is what a repeat load is
     /// compared with.
@@ -145,7 +143,7 @@ public sealed class SkillTools : IToolDispatcher
     {
         if (string.IsNullOrEmpty(name) || !_skills.TryGetValue(name, out var skill))
             return ToolOutput.Failure(
-                (string.IsNullOrEmpty(name) ? "use_skill needs a skill name." : $"There is no skill named '{name}'.")
+                (string.IsNullOrEmpty(name) ? "skill needs a skill name." : $"There is no skill named '{name}'.")
                 + (_skills.Count == 0
                     ? " No skills are available."
                     : $" Available skills: {string.Join(", ", _skills.Values.Select(s => s.Name).Order(StringComparer.Ordinal))}."));
@@ -221,7 +219,7 @@ public sealed class SkillTools : IToolDispatcher
         var text = $"<skill_content name=\"{skill.Name}\">\n{skill.Body.TrimEnd()}\n";
         if (skill.References.Count > 0)
             text += $"\nReference files: {string.Join(", ", skill.References.Keys.Order(StringComparer.Ordinal))}. "
-                    + $"Load one with use_skill(name=\"{skill.Name}\", file=\"<path>\").\n";
+                    + $"Load one with skill(name=\"{skill.Name}\", file=\"<path>\").\n";
 
         return text + "</skill_content>";
     }

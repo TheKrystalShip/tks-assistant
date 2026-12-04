@@ -729,7 +729,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // A call's tool and arguments as the model wrote them: two calls with the same signature ask the same thing.
     private static string Signature(ToolCall call) => call.Tool + "\n" + call.Arguments.GetRawText();
 
-    // A tool's question is sent to the person as the question frame ask_question sends, within the same
+    // A tool's question is sent to the person as the question frame the question tool sends, within the same
     // bounds, and ends the turn; the model reads that the question was put. What the tool needs to finish
     // is recorded with the call, to go back to the tool with the answers.
     private ToolOutput Asked(string callId, string tool, ToolResultPost post, ToolAsk ask)

@@ -33,7 +33,7 @@ internal static class TestProfile
         Id = "kgsm",
         Version = "1.0.0",
         PromptAppendix = "You manage game servers.",
-        Tools = tools ?? [Tool("get_status"), Tool("stop_server", ToolClasses.Write), Tool("search_docs", ToolClasses.Search), Tool("fetch_url", ToolClasses.Fetch)],
+        Tools = tools ?? [Tool("get_status"), Tool("stop_server", ToolClasses.Write), Tool("search_docs", ToolClasses.Search), Tool("webfetch", ToolClasses.Fetch)],
         Skills = skills ?? [],
         Guards = guards ?? new ProfileGuards(),
     };

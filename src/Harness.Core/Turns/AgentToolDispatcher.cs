@@ -18,7 +18,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// <para>
 /// A call to an agent's tool the harness runs itself (<see cref="IAgentTools"/>) is made as the person, and what
 /// the call asks while it runs goes through the turn: its progress restarts the call's idle clock, its permission
-/// asks go through the permission engine, and its question ends the turn as <c>ask_question</c> does.
+/// asks go through the permission engine, and its question ends the turn as <c>question</c> does.
 /// A call to any other tool is a <c>tool.called</c> frame; the host that owns the tool runs it and answers.
 /// </para>
 /// <para>

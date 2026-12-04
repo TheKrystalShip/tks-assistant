@@ -6,7 +6,7 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Tools;
 
 /// <summary>
-/// The base tool <c>ask_question</c>: reads the questions the model put, refuses a set that is out of
+/// The base tool <c>question</c>: reads the questions the model put, refuses a set that is out of
 /// bounds with a message the model can act on, sends the accepted set to the person as a
 /// <c>question</c> frame and ends the turn. The person's answer is their next message.
 /// </summary>
@@ -42,10 +42,10 @@ internal static partial class QuestionTool
         var asked = Read(call.Arguments, problems);
         if (problems.Count > 0)
             return ToolOutput.Failure(
-                $"ask_question sent nothing: {string.Join("; ", problems)}. Fix the questions and call it again.");
+                $"question sent nothing: {string.Join("; ", problems)}. Fix the questions and call it again.");
 
         if (!publish(asked))
-            return ToolOutput.Failure("ask_question could not reach the person; the turn has ended.");
+            return ToolOutput.Failure("question could not reach the person; the turn has ended.");
 
         return new ToolOutput(Summary(asked), Terminate: true, EndsTurn: true);
     }
@@ -59,7 +59,7 @@ internal static partial class QuestionTool
     {
         foreach (var property in item.EnumerateObject())
             if (!fields.Contains(property.Name, StringComparer.Ordinal))
-                problems.Add($"{where} has a field \"{property.Name}\" ask_question does not take; its fields are {string.Join(", ", fields)}");
+                problems.Add($"{where} has a field \"{property.Name}\" question does not take; its fields are {string.Join(", ", fields)}");
     }
 
     private static List<AskedQuestion> Read(JsonElement arguments, List<string> problems)
@@ -184,7 +184,7 @@ internal static partial class QuestionTool
             : fallback;
 
     /// <summary>
-    /// The faults of a question set a plugin's tool put, in the bounds <c>ask_question</c> holds its own to;
+    /// The faults of a question set a plugin's tool put, in the bounds <c>question</c> holds its own to;
     /// empty when the set can be sent to the person.
     /// </summary>
     public static List<string> Check(IReadOnlyList<AskedQuestion> asked)

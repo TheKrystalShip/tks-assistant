@@ -53,7 +53,8 @@ public class MemoryReviewTests
         requests.Should().HaveCount(11);
         var (turn, review) = (requests[9], requests[10]);
         review.Family.Should().Be(turn.Family);
-        review.Tools!.Select(t => t.Name).Should().Equal(turn.Tools!.Select(t => t.Name), "the catalog is the turn's, so the slot's prefix stays warm");
+        review.Tools!.Select(t => t.ParametersSchema.GetRawText()).Should().Equal(
+            turn.Tools!.Select(t => t.ParametersSchema.GetRawText()), "the catalog is the turn's, so the slot's prefix stays warm");
         review.Messages[0].Content.Should().Be(turn.Messages[0].Content);
         review.Messages[^1].Content.Should().StartWith("Review the conversation above");
 
@@ -74,12 +75,12 @@ public class MemoryReviewTests
 
         fx.Scheduler.Enqueue(
             Steps.Say("ok"),
-            Steps.Call(("fetch_url", """{"url":"https://example.test/"}""")),
+            Steps.Call(("webfetch", """{"url":"https://example.test/"}""")),
             Steps.Say("Nothing to save."));
         await TurnAsync(fx, hash, 10);
         await SettledAsync(fx);
 
-        ToolResultOf(fx.Scheduler.Requests.Last()).Should().Contain("Memory review refused fetch_url");
+        ToolResultOf(fx.Scheduler.Requests.Last()).Should().Contain("Memory review refused webfetch");
     }
 
     [Fact]

@@ -72,7 +72,7 @@ public sealed class ModelContextProjectionTests
         var messages = new List<LlmMessage>();
 
         ModelContextProjection.AppendTurn(
-            messages, Turn(Call("use_skill", "<skill_content name=\"x\">\nBody\n</skill_content>")), attributeSpeakers: false);
+            messages, Turn(Call("skill", "<skill_content name=\"x\">\nBody\n</skill_content>")), attributeSpeakers: false);
 
         messages.Single(m => m.Role == LlmRole.Tool).Content.Should().Be("<skill_content name=\"x\">\nBody\n</skill_content>");
     }
@@ -80,7 +80,7 @@ public sealed class ModelContextProjectionTests
     [Fact]
     public void AQuestionResult_RecordedWithoutAnId_ReplaysVerbatim()
     {
-        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call("ask_question", "ASKED")).ToArray();
+        var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}")).Append(Call("question", "ASKED")).ToArray();
         var messages = new List<LlmMessage>();
 
         ModelContextProjection.AppendTurn(messages, Turn(calls), attributeSpeakers: false);
@@ -106,7 +106,7 @@ public sealed class ModelContextProjectionTests
     {
         // Ten responses of one call each, then one response of two calls.
         var calls = Enumerable.Range(0, 10).Select(i => Call("get_status", $"r{i}") with { CallId = $"tc_{i}", Round = i })
-            .Append(Call("use_skill", "BODY") with { CallId = "tc_10", Round = 10 })
+            .Append(Call("skill", "BODY") with { CallId = "tc_10", Round = 10 })
             .Append(Call("get_status", "r11") with { CallId = "tc_11", Round = 10 }).ToArray();
         var messages = new List<LlmMessage>();
 

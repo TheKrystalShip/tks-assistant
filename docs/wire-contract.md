@@ -138,8 +138,8 @@ A client that leaves a stream ends nothing: the turn runs on and can be reattach
 
 `callId` pairs a call's frames. `tool.started` carries `arguments`, the JSON object the model sent, untouched.
 Every call has one, then a `tool.success` or a `tool.failed`: the assistant's own tools (`remember`, `forget`,
-`fetch_url`, `web_search`, `ask_question`, `read`, `write`, `edit`, `grep`, `glob`, `todowrite`, `use_skill`,
-`tool_search`, `tool_describe`) start like any other. A step a running tool reports is a `tool.progress`
+`webfetch`, `web_search`, `question`, `read`, `write`, `edit`, `grep`, `glob`, `todowrite`, `skill`,
+`tool_search`) start like any other. A step a running tool reports is a `tool.progress`
 with the step's words in `text`, announced when it begins; there is no per-step completion frame, and the
 tool's own `tool.success` or `tool.failed` ends the series.
 
@@ -177,7 +177,7 @@ data: {"type":"question","seq":4,"callId":"tc_0","questions":[
 
 | Field | Meaning |
 |---|---|
-| `callId` | the `ask_question` call, or the agent tool's call, that asked; it also has a `tool.success`. The person's answers to a tool's question go to that tool, not through the model |
+| `callId` | the `question` call, or the agent tool's call, that asked; it also has a `tool.success`. The person's answers to a tool's question go to that tool, not through the model |
 | `questions` | one to four, in the order to show them |
 | `question` | the question's text |
 | `header` | a short label (at most 30 characters) for a tab or chip; absent when there is none |
@@ -572,9 +572,9 @@ this route lists those. The person's core profile (§5.1) is the one thing the a
   nobody started neither counts nor is reviewed), once its answer is delivered, the harness asks the model in the background what the
   conversation shows that is worth remembering, on the conversation's own prompt (the same system prompt, tools and
   history) with at most 16 requests, and nothing it says is written to the conversation. It may call only `remember` and
-  `forget`; every other call is refused. Both name a short exact `quote` from a message of the person or a tool result in the
-  conversation, and the line records the entry that holds it as its `from`; a quote the conversation does not hold is refused.
-  In a turn the person is talking to, `quote` is left out and a line records the turn's own message. The review never writes the
+  `forget`; every other call is refused. There both name a short exact `quote` from a message of the person or a tool result
+  in the conversation, and the line records the entry that holds it as its `from`; a quote the conversation does not hold is
+  refused. In a turn the person is talking to, `quote` is left out and a line records the turn's own message. The review never writes the
   person's profile. A review that remembered or forgot something leaves one `review` entry in the conversation's history (§4)
   and a `conversation.updated` event with `change: "reviewed"`; the review count starts again from every review, whether it wrote
   or not. A host may withhold a conversation from review.
@@ -735,7 +735,7 @@ are `{ tool, says }`; each of `runs` is `{ due, at, outcome, detail? }`, `outcom
 nothing runs as them; the due time is not spent, and the schedule fires, late, once they are back, and the
 conversation's history says so in one `notice`). A schedule's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn
 carry `unattended: true` and `source: { kind: "schedule", id, title }`, and an inbox row it waits as carries the same
-`source`. The assistant's `schedule_create` and `schedule_remove` results carry the schedule as their `card`.
+`source`. The assistant's `cron_create` and `cron_delete` results carry the schedule as their `card`.
 
 ### 7.2 A change: `POST /confirm`
 

@@ -77,7 +77,7 @@ public class LlmAgentOptions
         + "Do this immediately in your next response — do not narrate intent:\n"
         + "1. Finish each remaining item, marking it with todowrite as you go.\n"
         + "2. For an item you cannot or should not do, mark it `cancelled` with todowrite and say why in your reply.\n"
-        + "3. If you need the person's answer to go on, ask it with ask_question.\n\n"
+        + "3. If you need the person's answer to go on, ask it with question.\n\n"
         + "Never end a turn with only a promise of future action.]";
 
     /// <summary>

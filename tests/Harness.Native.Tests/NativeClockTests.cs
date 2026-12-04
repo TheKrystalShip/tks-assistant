@@ -163,8 +163,8 @@ public sealed class NativeClockTests : IDisposable
     // A turn whose model makes a schedule with these arguments, run to its end.
     private async Task MakeScheduleAsync(string arguments, string conversation = "c1", string messageId = "m1")
     {
-        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("use_skill", """{"name":"cron"}""")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
-        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("schedule_create", arguments)]), new(Done: true, PromptTokens: 100, ResponseTokens: 5)]);
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("skill", """{"name":"cron"}""")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("cron_create", arguments)]), new(Done: true, PromptTokens: 100, ResponseTokens: 5)]);
         _engine.Answers.Enqueue([new(Text: "Scheduled."), new(Done: true, PromptTokens: 110, ResponseTokens: 3)]);
         await RunToEndAsync(await StartMessageAsync(conversation, messageId, "schedule it"));
     }
@@ -173,7 +173,7 @@ public sealed class NativeClockTests : IDisposable
     public async Task ATick_FiresWhatIsDue_AndSaysWhenTheNextOneFallsDue()
     {
         await RegisterAsync();
-        await MakeScheduleAsync("""{"title":"Stretch","prompt":"Remind me to stretch","in":"30m"}""");
+        await MakeScheduleAsync("""{"title":"Stretch","prompt":"Remind me to stretch","when":"in 30m"}""");
 
         // Nothing is due yet: the tick holds the wake back and says when the schedule falls due.
         (await TickAsync()).Should().Be(Start.AddMinutes(30));
@@ -193,7 +193,7 @@ public sealed class NativeClockTests : IDisposable
     public async Task ARecurringScheduleThatFellDueManyTimesWhileNothingRan_FiresOnce_AndTheNextTimeIsAhead()
     {
         await RegisterAsync();
-        await MakeScheduleAsync("""{"title":"Water","prompt":"Remind me to drink","every":"10m"}""");
+        await MakeScheduleAsync("""{"title":"Water","prompt":"Remind me to drink","when":"every 10m"}""");
 
         _clock.Advance(TimeSpan.FromHours(1));
         var next = await TickAsync();
@@ -216,7 +216,7 @@ public sealed class NativeClockTests : IDisposable
     public async Task TheSignals_SayThatAScheduleWasMade_AndThatTheWakeIsWork()
     {
         await RegisterAsync();
-        await MakeScheduleAsync("""{"title":"Stretch","prompt":"Remind me to stretch","in":"30m"}""");
+        await MakeScheduleAsync("""{"title":"Stretch","prompt":"Remind me to stretch","when":"in 30m"}""");
 
         // The turn that made it ended: its work, its notice and the schedule are all said by now.
         var made = await SignalsUntilAsync(s =>
@@ -309,7 +309,7 @@ public sealed class NativeClockTests : IDisposable
         await RegisterAsync();
         var spawns = Enumerable.Range(0, children)
             .Select(i => new LiteRtLmToolCall(
-                SubagentTools.Name, $$"""{"agent":"general","description":"Task {{i}}","prompt":"Do task {{i}}"}"""))
+                SubagentTools.Name, $$"""{"description":"Task {{i}}","prompt":"Do task {{i}}"}"""))
             .ToList();
         _engine.Answers.Enqueue([new(ToolCalls: spawns), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
         _engine.Answers.Enqueue([new(Text: "Launched."), new(Done: true, PromptTokens: 110, ResponseTokens: 2)]);
@@ -355,7 +355,7 @@ public sealed class NativeClockTests : IDisposable
     {
         await RegisterAsync();
         await MakeScheduleAsync(
-            $$$"""{"title":"Watch","prompt":"Say how it is","in":"30m","{{{kind}}}":{"tool":"get_status","arguments":{"name":"sf"},"matches":"{{{pattern}}}","says":"it is empty"}}""");
+            $$$"""{"title":"Watch","prompt":"Say how it is","when":"in 30m","{{{kind}}}":{"tool":"get_status","arguments":{"name":"sf"},"matches":"{{{pattern}}}","says":"it is empty"}}""");
         _clock.Advance(TimeSpan.FromMinutes(31));
         await TickAsync();
         return (await WorkAsync()).Queued.Should().ContainSingle().Subject;

@@ -7,7 +7,7 @@ namespace TheKrystalShip.Harness.Fetch;
 internal sealed class FetchBlockedException(string message) : Exception(message);
 
 /// <summary>
-/// Decides which addresses <c>fetch_url</c> may connect to, after the name has been resolved. The model
+/// Decides which addresses <c>webfetch</c> may connect to, after the name has been resolved. The model
 /// chooses the address, so a fetch must not be a way into the machine's own services or its network:
 /// loopback, private, link-local (which holds the cloud metadata address), carrier-grade, multicast,
 /// unspecified and reserved ranges are all refused.
@@ -19,7 +19,7 @@ internal sealed class FetchBlockedException(string message) : Exception(message)
 /// </remarks>
 internal static class AddressGuard
 {
-    /// <summary>True when <paramref name="address"/> is inside a range <c>fetch_url</c> never reaches.</summary>
+    /// <summary>True when <paramref name="address"/> is inside a range <c>webfetch</c> never reaches.</summary>
     public static bool IsBlocked(IPAddress address)
     {
         if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))

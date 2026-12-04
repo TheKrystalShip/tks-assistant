@@ -19,7 +19,7 @@ public partial class BasePromptFileTests
         var text = Read(file);
 
         text.Should().Contain("<plugin>").And.Contain("<system-reminder>").And.Contain("<available_skills>")
-            .And.Contain("use_skill").And.Contain("Reference only").And.Contain("fetched_page")
+            .And.Contain("skill").And.Contain("Reference only").And.Contain("fetched_page")
             .And.Contain("remember");
     }
 

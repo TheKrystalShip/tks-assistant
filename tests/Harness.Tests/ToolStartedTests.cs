@@ -26,13 +26,13 @@ public class ToolStartedTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        fx.Scheduler.Enqueue(Steps.Call(("use_skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
+        fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
         var started = frames.Single(f => f.Type == "tool.started");
-        started.Str("tool").Should().Be("use_skill");
+        started.Str("tool").Should().Be("skill");
         started.Str("title").Should().Be("Skill backup-guide");
         started.Str("class").Should().Be(ToolClasses.Read);
         frames.IndexOf(started).Should().BeLessThan(frames.FindIndex(f => f.Type == "tool.success"));

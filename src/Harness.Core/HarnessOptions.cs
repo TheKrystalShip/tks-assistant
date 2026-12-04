@@ -75,7 +75,7 @@ public sealed class HarnessOptions
     /// </summary>
     public double MemoryIndexShare { get; set; } = 0.06;
 
-    /// <summary>Whether the <c>fetch_url</c> tool may fetch anything; off answers every call with a refusal.</summary>
+    /// <summary>Whether the <c>webfetch</c> tool may fetch anything; off answers every call with a refusal.</summary>
     public bool FetchEnabled { get; set; } = true;
 
     /// <summary>The most characters of a fetched page the model is given; past it the head and the tail are returned.</summary>
@@ -90,14 +90,14 @@ public sealed class HarnessOptions
     /// <summary>The most redirects one fetch follows.</summary>
     public int FetchMaxRedirects { get; set; } = 5;
 
-    /// <summary>Hosts <c>fetch_url</c> may reach, each with its subdomains; empty allows any host the address guard permits.</summary>
+    /// <summary>Hosts <c>webfetch</c> may reach, each with its subdomains; empty allows any host the address guard permits.</summary>
     public List<string> FetchAllowedHosts { get; set; } = [];
 
-    /// <summary>Hosts <c>fetch_url</c> never reaches, each with its subdomains. Wins over <see cref="FetchAllowedHosts"/>.</summary>
+    /// <summary>Hosts <c>webfetch</c> never reaches, each with its subdomains. Wins over <see cref="FetchAllowedHosts"/>.</summary>
     public List<string> FetchDeniedHosts { get; set; } = [];
 
-    /// <summary>The most tools <c>tool_search</c> returns.</summary>
-    public int ToolSearchResults { get; set; } = 8;
+    /// <summary>The most tools <c>tool_search</c> returns, each with its full definition.</summary>
+    public int ToolSearchResults { get; set; } = 5;
 
     /// <summary>The note a turn carries when its reply is about to be spoken.</summary>
     public string VoiceStyleNote { get; set; } =

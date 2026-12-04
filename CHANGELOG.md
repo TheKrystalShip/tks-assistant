@@ -3,6 +3,35 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 9.0.0, Harness.Native 7.0.0, Llm 22.0.0, Agent 10.0.0, Agent.Contracts 7.0.0, Agent.Mcp 2.0.0: the base tools take the standard names and shapes
+
+Breaking for anything that names a base tool or one of the removed parameters: a profile's permission rules, a suite
+case, an agent's storage tool, a product's prompt or skill text.
+
+- **Renamed** (constants, `ReservedToolNames`, and every text the model reads): `fetch_url` is `webfetch`,
+  `ask_question` is `question`, `use_skill` is `skill`, and `schedule_create`, `schedule_list`, `schedule_remove` are
+  `cron_create`, `cron_list`, `cron_delete` (`ScheduleTools.Delete`, `DeleteDefinition`). The skill `cron` and the event
+  tools keep their names. A rule written as `schedule_*` matches nothing; `cron_*` matches the cron tools.
+- **`tool_search` is the one lookup**, as Claude Code's ToolSearch: `query` holds deferred tools' names (with or without
+  `select:`), or words, and the result is each matching tool's full definition, then the line naming what it brought in;
+  bridged, how to call them with `tool_call`. `tool_describe` is gone, and `DeferredTools.DescribedIn` reads what a
+  search brought in from that line. `Harness:ToolSearchResults` is 5 and the result reads up to 12,000 characters.
+- **`grep`** takes `pattern`, `path`, `include`, `ignore_case`, `context`, `before_context`, `after_context`, `count`
+  and `files_with_matches`; `invert_match` and `max_count` are gone, from the tool, `GrepQuery` (Llm) and
+  `FilesGrepRequest` (Agent.Contracts) alike. Its description is one line.
+- **`subagent`** takes `description`, `prompt` and `sessionID`; the one-value `agent` is gone.
+- **`remember` and `forget` keep one definition** for turns and the memory review, so the review reuses the turn's
+  prefix; their optional `quote` is described in one short line, and the review alone requires it.
+- **`cron_create` takes one `when`**: `in 30m`, `at 08:00` or `at 2026-12-05 09:00`, `every 15m` with an optional
+  `at`/`from` first time (`every 1d at 08:00`), or a five-field cron, each parsed as the four parameters it replaces
+  were. `title`, `prompt`, `if` and `until` are as they were; a `when` of no form says the forms.
+- **Descriptions lead with what the tool does.** No "Fails..." opening (the failed call's result says why), no
+  configured limit that does not change what the model writes (fetch size, search page and snippet size, the picture
+  prompt's length, grep's match cap), and a rule in one home: the base prompts say when to ask a question, load a skill
+  or remember; the tools say how. The base prompts' memory lines name `forget` for a line that is wrong, and no key.
+  `tool_call`'s description says what to write. Before and after, with the event tools and the picture tools: 8,411
+  description characters and 9,365 schema characters, then 6,268 and 8,254.
+
 ## TheKrystalShip.Harness 8.10.0, Harness.Native 6.10.0, Llm 21.1.0: nothing the model reads from the harness names a product
 
 - The schedule and event tools' examples are a product-neutral export and build, and what a run's tools ask reaches the

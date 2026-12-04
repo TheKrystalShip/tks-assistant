@@ -1,7 +1,7 @@
 namespace TheKrystalShip.Agent.Contracts;
 
-// Schedules, after OpenCode's: the model makes, lists and removes its conversation's own with schedule_create,
-// schedule_list and schedule_remove; a schedule wakes its conversation, unattended, with its prompt as an inbox input.
+// Schedules: the model makes, lists and deletes its conversation's own with cron_create, cron_list and
+// cron_delete; a schedule wakes its conversation, unattended, with its prompt as an inbox input.
 // docs/harness-protocol.md is the prose.
 
 /// <summary>A schedule of a conversation, as a surface shows it.</summary>

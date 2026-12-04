@@ -43,7 +43,7 @@ public class SkillToolsTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile("get_status", "restore_backup"));
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("restore_backup", """{"name":"terraria"}""")),
             Steps.Say("Restored."));
 
@@ -54,7 +54,7 @@ public class SkillToolsTests
         var all = before.Concat(await stream.ReadToEndAsync()).ToList();
 
         called.Str("tool").Should().Be("restore_backup");
-        var skill = all.First(f => f.Type == "tool.success" && f.Str("tool") == "use_skill").Str("text")!;
+        var skill = all.First(f => f.Type == "tool.success" && f.Str("tool") == "skill").Str("text")!;
         skill.Should().StartWith("<skill_content name=\"backup-guide\">")
             .And.EndWith("\n<skill_tools>\nYou can call these tools now: restore_backup.\n</skill_tools>");
         skill.Should().NotContain("Restores a server from a backup archive.", "the tool's definition carries its description");
@@ -71,8 +71,8 @@ public class SkillToolsTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile("restore_backup"));
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."),
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")), Steps.Say("Already."));
+            Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Already."));
 
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1"))
             await first.ReadToEndAsync();
@@ -93,7 +93,7 @@ public class SkillToolsTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        fx.Scheduler.Enqueue(Steps.Call(("use_skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
+        fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
@@ -120,8 +120,8 @@ public class SkillToolsTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide","file":"restore.md"}""")),
-            Steps.Call(("use_skill", """{"name":"backup-guide","file":"nope.md"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide","file":"restore.md"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide","file":"nope.md"}""")),
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);

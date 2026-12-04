@@ -1,6 +1,6 @@
 namespace TheKrystalShip.Agent.Contracts;
 
-// The frame and the request field of the harness's ask_question tool, and the question a plugin's tool
+// The frame and the request field of the harness's question tool, and the question a plugin's tool
 // puts itself. The model or the tool asks, the harness sends the questions on the turn's stream and ends
 // the turn, and the person's answer is their next message: a TurnRequest whose Answers hold what they
 // picked or wrote. Nothing is held open while they think.
@@ -44,7 +44,7 @@ public sealed record QuestionFrame : HarnessFrame
 {
     public override string Type => FrameTypes.Question;
 
-    /// <summary>The <c>ask_question</c> call, or the plugin tool's call, that asked them.</summary>
+    /// <summary>The <c>question</c> call, or the plugin tool's call, that asked them.</summary>
     public string CallId { get; set; } = "";
 
     public IReadOnlyList<AskedQuestion> Questions { get; set; } = [];
@@ -74,7 +74,7 @@ public sealed record QuestionAnswer
 /// </summary>
 public sealed record ToolAsk
 {
-    /// <summary>The questions, within the bounds of <c>ask_question</c>: one to four, each with two to six options.</summary>
+    /// <summary>The questions, within the bounds of <c>question</c>: one to four, each with two to six options.</summary>
     public IReadOnlyList<AskedQuestion> Questions { get; set; } = [];
 
     /// <summary>What the tool needs to finish once answered: opaque JSON the plugin wrote and reads back, never shown to the model.</summary>

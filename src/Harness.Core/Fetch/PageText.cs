@@ -8,7 +8,7 @@ namespace TheKrystalShip.Harness.Fetch;
 /// </summary>
 internal static partial class PageText
 {
-    /// <summary>Whether a content type is text <c>fetch_url</c> returns: <c>text/*</c> and the structured text types.</summary>
+    /// <summary>Whether a content type is text <c>webfetch</c> returns: <c>text/*</c> and the structured text types.</summary>
     public static bool IsText(string? mediaType) =>
         !string.IsNullOrWhiteSpace(mediaType)
         && (mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase)

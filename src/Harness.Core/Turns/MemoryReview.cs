@@ -23,8 +23,9 @@ namespace TheKrystalShip.Harness.Turns;
 /// </para>
 /// <para>
 /// <b>Only <c>remember</c> and <c>forget</c> run</b>, refused at dispatch; the catalog the model is offered is the turn's,
-/// unchanged. Each names a short exact quote from a message of the person or a tool result in the conversation, and the
-/// harness records the entry holding it as the line's source. The review never writes the person's profile fields.
+/// unchanged. Here each must name in <c>quote</c> a short exact quote from a message of the person or a tool result in the
+/// conversation, and the harness records the entry holding it as the line's source. The review never writes the person's
+/// profile fields.
 /// </para>
 /// <para>
 /// The turns are counted from the store, from the conversation's last recorded review, so a restart loses no count.

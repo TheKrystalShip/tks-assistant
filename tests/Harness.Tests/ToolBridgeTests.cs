@@ -71,7 +71,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge("restore_backup", """{"name":"terraria","archive":"monday"}"""))),
             Steps.Say("Restoring."));
 
@@ -81,7 +81,7 @@ public class ToolBridgeTests
         called.Str("tool").Should().Be("restore_backup");
         called.Data.GetProperty("arguments").GetProperty("name").GetString().Should().Be("terraria");
         called.Data.GetProperty("arguments").GetProperty("archive").GetString().Should().Be("monday");
-        all.Where(f => f.Type == "tool.started").Select(f => f.Str("tool")).Should().Equal("use_skill", "restore_backup");
+        all.Where(f => f.Type == "tool.started").Select(f => f.Str("tool")).Should().Equal("skill", "restore_backup");
         all.Single(f => f.Type == "tool.success" && f.Str("tool") == "restore_backup").Str("text").Should().Be("restored");
 
         var requests = fx.Scheduler.Requests.ToArray();
@@ -99,7 +99,7 @@ public class ToolBridgeTests
         var history = await fx.Services.GetRequiredService<IConversationStore>()
             .GetHistoryAsync("kgsm", ConversationKeys.Of("user-1", "c1"));
         history.Select(e => e.Turn).OfType<ConversationTurnRecord>().Single().Tools.Select(t => t.Name.Name)
-            .Should().Equal("use_skill", "restore_backup");
+            .Should().Equal("skill", "restore_backup");
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge("list_backups", """{"name":"terraria"}"""))),
             Steps.Say("Two backups."),
             Steps.Call(("tool_call", Bridge("list_backups", """{"name":"valheim"}"""))),
@@ -135,7 +135,7 @@ public class ToolBridgeTests
     {
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
-        fx.Scheduler.Enqueue(Steps.Call(("use_skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
+        fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
@@ -153,8 +153,8 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
@@ -174,7 +174,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge("restore_backup", """{"name":"terraria","archive":"monday"}"""))),
             Steps.Say("Terraria is restored from monday."));
 
@@ -224,7 +224,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge("list_backups", "terraria"))),
             Steps.Say("Listed."));
 
@@ -248,7 +248,7 @@ public class ToolBridgeTests
         frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
         var failed = frames.Single(f => f.Type == "tool.failed");
         failed.Str("tool").Should().Be("list_backups");
-        failed.Str("text").Should().Contain("backup-guide skill").And.Contain("use_skill").And.Contain("with tool_call");
+        failed.Str("text").Should().Contain("backup-guide skill").And.Contain("skill").And.Contain("with tool_call");
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge("backup-guide", """{"name":"terraria"}"""))),
             Steps.Say("Sorry."));
 
@@ -281,7 +281,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge(outer, Bridge("restore_backup", """{"name":"terraria","archive":"monday"}""")))),
             Steps.Say("Restoring."));
 
@@ -298,7 +298,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge("restore_backup", """{"name":"terraria", archive}"""))),
             Steps.Say("Sorry."));
 
@@ -317,7 +317,7 @@ public class ToolBridgeTests
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
         fx.Scheduler.Enqueue(
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Call(("tool_call", Bridge("backup-guide", """{"name":"terraria","archive":"monday"}"""))),
             Steps.Say("I've restored terraria from monday."),
             Steps.Say("Terraria has been restored."));

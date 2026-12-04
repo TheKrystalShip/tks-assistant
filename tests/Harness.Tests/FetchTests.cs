@@ -11,7 +11,7 @@ using TheKrystalShip.Harness.Fetch;
 
 namespace TheKrystalShip.Harness.Tests;
 
-/// <summary>The address guard, the page text and the fetcher behind <c>fetch_url</c>.</summary>
+/// <summary>The address guard, the page text and the fetcher behind <c>webfetch</c>.</summary>
 public class FetchTests : IAsyncLifetime
 {
     private WebApplication _server = null!;

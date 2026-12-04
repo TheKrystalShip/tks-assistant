@@ -20,7 +20,7 @@ namespace TheKrystalShip.Harness.Tools;
 
 /// <summary>
 /// Runs a turn's base tools in this process: the memory and person tools for the person the turn is for,
-/// <c>fetch_url</c>, the tool lookup and <c>use_skill</c>. Build one per turn.
+/// <c>webfetch</c>, <c>tool_search</c> and <c>skill</c>. Build one per turn.
 /// </summary>
 internal sealed class BaseToolHost : IToolDispatcher
 {
@@ -103,8 +103,8 @@ internal sealed class BaseToolHost : IToolDispatcher
 
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
-        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.FetchUrl
-            or BaseTools.WebSearch or BaseTools.AskQuestion or BaseTools.ToolSearch or BaseTools.ToolDescribe
+        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.WebFetch
+            or BaseTools.WebSearch or BaseTools.Question or BaseTools.ToolSearch
             or BaseTools.GenerateImage or BaseTools.ViewImage
         || ScheduleTools.Handles(tool)
         || SubagentTools.Handles(tool)
@@ -129,13 +129,13 @@ internal sealed class BaseToolHost : IToolDispatcher
                 return await _remember.ForgetAsync(call, cancellationToken);
 
 
-            case BaseTools.FetchUrl:
+            case BaseTools.WebFetch:
                 return await FetchAsync(call.GetString("url"), cancellationToken);
 
             case BaseTools.WebSearch:
                 return await SearchAsync(call.GetString("query"), call.GetInt("page") ?? 1, cancellationToken);
 
-            case BaseTools.AskQuestion:
+            case BaseTools.Question:
                 return QuestionTool.Ask(
                     call, asked => _publish(new QuestionFrame { CallId = call.Id ?? "", Questions = asked }) > 0);
 
@@ -149,10 +149,7 @@ internal sealed class BaseToolHost : IToolDispatcher
             case BaseTools.ToolSearch:
                 return _deferred.Search(call.GetString("query"), _options.ToolSearchResults);
 
-            case BaseTools.ToolDescribe:
-                return _deferred.Describe(call.GetString("name"));
-
-            case ScheduleTools.Create or ScheduleTools.List or ScheduleTools.Remove:
+            case ScheduleTools.Create or ScheduleTools.List or ScheduleTools.Delete:
                 return _schedules is null || _scheduleScope is null
                     ? ToolOutput.Failure("This assistant keeps no schedules.")
                     : await _schedules.RunAsync(call, _scheduleScope, cancellationToken);
@@ -218,7 +215,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private async Task<ToolOutput> FetchAsync(string? url, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(url))
-            return ToolOutput.Failure("fetch_url needs a url: the full address of the page.");
+            return ToolOutput.Failure("webfetch needs a url: the full address of the page.");
 
         var fetched = await _fetcher.FetchAsync(url, cancellationToken);
         if (fetched.IsFailure)

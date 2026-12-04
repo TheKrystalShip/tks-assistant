@@ -270,11 +270,11 @@ person.
 
 A skill is `{ name, description, body, references, allowedTools? }`, written as an Agent Skills `SKILL.md`
 (agentskills.io), served by the agent's MCP server through the skills extension. The model sees the catalog (§4) and
-loads a skill with `use_skill`.
+loads a skill with `skill`.
 
 - **Its tools come with it.** `allowedTools` is the spec's `allowed-tools` field: a space- or
   comma-separated string, an inline list or a block list of tool names. Each must be a tool of the profile;
-  one that is not is refused when the definition is read, naming the skill and the tool. When `use_skill` loads the
+  one that is not is refused when the definition is read, naming the skill and the tool. When `skill` loads the
   skill's instructions, each listed tool that is deferred becomes callable, and the result names those tools
   after the instructions, in a `<skill_tools>` element, without repeating what their definitions say. A tool that
   is not deferred, or already brought in in the conversation, is not named. When the profile's deferred tools are
@@ -282,7 +282,7 @@ loads a skill with `use_skill`.
   parameters as a JSON schema, in a `<tool name="...">` element), then says to call them with `tool_call`. The result
   replays with the skill (§5), and the tools stay callable for the conversation. A skill that lists none loads its
   instructions alone.
-- **Reference files by name.** `use_skill(name, file)` takes a file's full path as the skill lists it
+- **Reference files by name.** `skill(name, file)` takes a file's full path as the skill lists it
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
   skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
   lists the files.
@@ -367,25 +367,25 @@ the order here:
 
 | Tool | Offered | Does |
 |---|---|---|
-| `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters, dated with the day it was saved. A line equal to one saved changes nothing and says it is already saved. At `Memory:MaxPerOwner` lines the oldest is dropped to take the new one, and the result says which. A line records the turn's agent. Class `write` |
+| `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved. A line equal to one saved changes nothing and says it is already saved. At `Memory:MaxPerOwner` lines the oldest is dropped to take the new one, and the result says which. A line records the turn's agent. Class `write` |
 | `forget` | always | removes the saved line that holds `text`; words that no line, or several, hold answer the lines to choose from |
-| `fetch_url` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
-| `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily), asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `fetch_url`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every agent) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query Without a key the tool is not in the catalog |
+| `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
+| `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily), asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every agent) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query Without a key the tool is not in the catalog |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
-| `ask_question` | always | puts one to four questions to the person and ends the turn (§5.5). Each question has two to six options, or none for one the person answers in their own words; `multiple` (default false) and `custom` (default true, always true without options: the person may answer in their own words). A question given as its header alone is that header, an option given as plain text is its label, and with `custom` on an option meaning "something else" (`Other`, `Please specify`) is dropped. A set still outside the bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)` |
+| `question` | always | puts one to four questions to the person and ends the turn (§5.5). Each question has two to six options, or none for one the person answers in their own words; `multiple` (default false) and `custom` (default true, always true without options: the person may answer in their own words). A question given as its header alone is that header, an option given as plain text is its label, and with `custom` on an option meaning "something else" (`Other`, `Please specify`) is dropped. A set still outside the bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)` |
 | `read` | always | reads a file of the conversation's file space (below), or lists a folder: `path`; `offset`, the first line from 1, a negative one counting from the end (`-100` is the last 100 lines); `limit`, the lines, default and most 2000. A file answers `<path> (lines a-b of n)` then `N: text` lines inside `<quoted source="<path>">`, fewer lines when they are long so the page fits the result, and ends `[More lines: continue with offset=N]` when more follows; a folder lists its entries, folders first ending in `/`, files with their sizes; `/` lists the mounts with what each holds. A file that is not text is refused saying what it is; a path that does not exist names the closest ones that do. Class `read` |
 | `write` | when the agent's mount is writable | replaces a file's whole text with `content`, and makes a file that does not exist, on a writable mount (below). Answers `Wrote <path> (n lines)`. Class `write` |
 | `edit` | with `write` | replaces `old_string` with `new_string` in a file of a writable mount: `old_string` must appear exactly once unless `replace_all`, and a miss, a duplicate (with how many times it appears) or no change is a failure that says which. A file written with Windows line ends is matched and kept so. Answers `Edited <path> (n replacements)`. Class `write` |
-| `grep` | always | grep -rnE over the file space: `pattern`, `path` (a file or folder, default `/`, every mount), `include`, `ignore_case`, `invert_match`, `context`, `before_context`, `after_context` (each 0 to 50), `max_count`, `count`, `files_with_matches`. Answers grep's own lines inside `<quoted source="grep">`, `path:N:text` for a match, `path-N-text` for context, `--` between groups, under a heading counting the matching lines and files; at most 200 matching lines over every mount, and a file that is not text is skipped and named. Class `search` |
+| `grep` | always | grep -rnE over the file space: `pattern`, `path` (a file or folder, default `/`, every mount), `include`, `ignore_case`, `context`, `before_context`, `after_context` (each 0 to 50), `count`, `files_with_matches`. Answers grep's own lines inside `<quoted source="grep">`, `path:N:text` for a match, `path-N-text` for context, `--` between groups, under a heading counting the matching lines and files; at most 200 matching lines over every mount, and a file that is not text is skipped and named. Class `search` |
 | `glob` | always | the files whose paths match `pattern` (`*` within a name, `**` across folders, `?`, `{a,b}`; without `/` it matches a file's name in any folder), under `path` (default `/`, every mount; an absolute pattern carries its folder): one path per line, newest first, a label in brackets beside a path the mount labels, at most 200, or `No files found`. Class `search` |
 | `todowrite` | always | OpenCode's todo list, described in OpenCode's words: `todos`, the whole list, each item `{ content, status }` with `status` one of `pending`, `in_progress`, `completed`, `cancelled`; it replaces the list before. The loop answers it with OpenCode's summary (`Todos updated: 1/3 completed, 1 in progress, 1 pending. In progress: "…"`, or `Todos cleared`), and its card is the list, `{ todos }`. The conversation's list is the one its latest successful call sent. When a summary has folded that call, the unfinished items are shown beside the next message under Hermes's header `[Your active task list was preserved across context compression]` |
-| `tool_search`, `tool_describe` | when the profile has `deferred` tools, `cron`'s among them | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
-| `use_skill` | when the profile has skills, `cron` among them | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
+| `tool_search` | when the profile has `deferred` tools, `cron`'s among them | as Claude Code's ToolSearch: `query` holds deferred tools' names (after `select:` or not), which return those tools, or words, which return the tools whose names and descriptions hold them, best match first, at most `Harness:ToolSearchResults`. Each is returned whole (its name, its description and its parameters as a JSON schema, in a `<tool name="...">` element), followed by a line naming them, and is callable from then on in the conversation; bridged (§4), the result also says to call them with `tool_call`. Nothing matching is a failure listing every deferred tool |
+| `skill` | when the profile has skills, `cron` among them | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
 | `tool_call` | when the profile's deferred tools, `cron`'s among them, are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
 
-**`cron`** is the harness's skill, offered to every profile beside its own skills. Its tools are the schedule tools
-(`schedule_create`, `schedule_list`, `schedule_remove`, §5.8) and, for an agent that offers event types, the event
+**`cron`** is the harness's skill, offered to every profile beside its own skills. Its tools are the cron tools
+(`cron_create`, `cron_list`, `cron_delete`, §5.8) and, for an agent that offers event types, the event
 tools (`event_subscribe`, `event_list`, `event_remove`, §5.9). They are deferred tools that `cron` lists, as an agent's
 deferred tool is listed by its skill: they count toward the share, sit in the declared tools between `todowrite` and
 `subagent` (the event tools after `subagent`) while the deferred tools fit it, and are bridged with the agent's past it.
@@ -396,20 +396,19 @@ Its description, in the catalog, is what it is for:
 > again, listing and removing those jobs, and subscribing to events.
 
 (without events: "The assistant's own scheduled jobs: making the assistant itself run a request later or again, and
-listing and removing those jobs."). Its instructions are one line per tool and the boundary:
+listing and removing those jobs."). Its instructions are one line per tool:
 
 ```
-- schedule_create: run a request yourself later, once or again.
-- schedule_list: list your scheduled jobs.
-- schedule_remove: remove one of your scheduled jobs.
+- cron_create: run a request yourself later, once or again.
+- cron_list: list your scheduled jobs.
+- cron_delete: delete one of your scheduled jobs.
 - event_subscribe: be woken when something happens here.
 - event_list: list the events you watch.
 - event_remove: stop watching an event.
-Not for putting something on the person's calendar or setting their alarm, which their own tools do.
 ```
 
-A deferred tool that a skill lists runs once the conversation has brought it in: `tool_search` found it,
-`tool_describe` described it, or `use_skill` loaded a skill that lists it, in this turn or one still in the replay.
+A deferred tool that a skill lists runs once the conversation has brought it in: `tool_search` returned it,
+or `skill` loaded a skill that lists it, in this turn or one still in the replay.
 The first call before that is refused without reaching the agent, naming the skills that list the tool, for a
 request one of them is for; the refusal brings the tool in, so a call made again runs. A deferred tool no skill lists
 runs like any other. The declared tools never change within a conversation: the tools are rendered ahead of the conversation, and a tool added mid-conversation would have the
@@ -654,14 +653,14 @@ id: 5   event: turn.final     {"type":"turn.final","seq":5,"text":"Terraria is r
 
 ### 5.5 Questions
 
-When the model calls `ask_question`, the harness checks the set, writes a `question` frame and ends
+When the model calls `question`, the harness checks the set, writes a `question` frame and ends
 the turn with the call's result:
 
 ```
 id: 3   event: question      {"type":"question","seq":3,"callId":"tc_0","questions":[
   {"question":"Which kind of film tonight?","header":"Genre","multiple":false,"custom":true,
    "options":[{"label":"Thriller (Recommended)","description":"Tense, short."},{"label":"Comedy"}]}]}
-id: 4   event: tool.success  {"type":"tool.success","seq":4,"callId":"tc_0","tool":"ask_question","text":"Asked the person; ...","durationMs":0}
+id: 4   event: tool.success  {"type":"tool.success","seq":4,"callId":"tc_0","tool":"question","text":"Asked the person; ...","durationMs":0}
 id: 5   event: turn.final    {"type":"turn.final","seq":5,"text":"","recordId":413}
 ```
 
@@ -684,7 +683,7 @@ id: 5   event: turn.final    {"type":"turn.final","seq":5,"text":"","recordId":4
 
 **A tool of the agent asks.** A tool that cannot act until the person chooses ends its call with an
 elicitation that carries no permission settings (`reference/assistant-mcp.md`). The harness checks the form against
-the same bounds as `ask_question` (single choice, multiple choice and free text, one to four questions), writes the
+the same bounds as `question` (single choice, multiple choice and free text, one to four questions), writes the
 same `question` frame (its `callId` is the tool's call) and ends the turn. A form that breaks a bound is a
 `tool.failed` naming each fault, and nothing is sent to the person. The model reads, as the call's result, that the
 question was put to the person, that nothing has happened, that the answers go to the tool and not to it, and the
@@ -699,7 +698,7 @@ On the next turn of that conversation:
   tool's result is read as for any call (§6) and may ask again. A request state the server no longer takes
   (`com.thekrystalship/ask-expired`) sends the call again with none, and the tool asks again. The turn records a
   call of the tool whose result is the person's answers followed by what the tool returned, and the model is asked
-  with that in front of it, to report the outcome. The message holds the `Answers: ...` line as for `ask_question`.
+  with that in front of it, to report the outcome. The message holds the `Answers: ...` line as for `question`.
 - A request without `answers` leaves the question lapsed. The model is told in the turn's reminder that the
   questions went unanswered and nothing was done, and every later replay of the asking call says so.
 - Only the conversation's latest turn can be answered; when it asked through several calls, the answers go
@@ -900,21 +899,22 @@ call and an ask (§6.2). A second answer to a call, or an answer to one that tim
 
 ### 5.8 Schedules
 
-After OpenCode's schedule tools, the harness runs `schedule_create`, `schedule_list` and `schedule_remove` for every
-agent, acting on the turn's own conversation alone. They are tools of the harness's skill `cron` (§4). A schedule wakes that conversation with its `prompt`, unattended
+The harness runs `cron_create`, `cron_list` and `cron_delete` for every agent, acting on the turn's own conversation alone. They are tools of the harness's skill `cron` (§4). A schedule wakes that conversation with its `prompt`, unattended
 (§6.2): the harness starts the wake's turn as the person (§7.1), and its asks reach them by notification when nobody follows.
 
-- **When it fires** is one of: `in` (once, after a delay: `30m`, `2h`, `1d`), `at` (once, a local time
-  `2026-12-02T08:00` or the next time of day `08:00`), `every` (an interval of 5 minutes or more, first at `at` when
-  given) or `cron` (five fields, at least 5 minutes apart). Times of day and crons are read in the time zone the
-  making turn ran in, the person's (`TurnRequest.timeZone`, their `time-zone` field, or the host's).
+- **When it fires** is `cron_create`'s one `when` string, one of: `in <delay>` (once: `in 30m`, `in 2h`, `in 1d`),
+  `at <time>` (once, a local time `at 2026-12-02 08:00` or the next time of day `at 08:00`), `every <interval>` (an
+  interval of 5 minutes or more, `every 15m`, first at a local time when `at <time>` or `from <time>` follows:
+  `every 1d at 08:00`) or a cron (five fields, at least 5 minutes apart: `0 8 * * *`). Times of day and crons are read
+  in the time zone the making turn ran in, the person's (`TurnRequest.timeZone`, their `time-zone` field, or the host's).
+  A `when` that is none of these, or out of bounds, is a failed call saying which forms there are, or what is wrong.
 - **A check** is `if` (wake only when it matches) or `until` (end the schedule, without waking, once it matches), at most
   one: `{ tool, arguments, matches, says }`, a call of one of the profile's read tools, a case-insensitive regular
   expression matched against its result, and what a match means in the person's words. The harness evaluates it
   without the model, from the result of the call on the agent's server (§7.1); a check that fails wakes nobody.
 - **A schedule is an entry of its conversation** (`schedule`, `schedule-removed`, `schedule-run`), never changed. A conversation holds 20 standing
   schedules at most. A profile that interrupts (`toolTimeout: interrupt`, an in-process host's) runs only while the host is there, so
-  `schedule_create` there is refused with the reason, which the model reads.
+  `cron_create` there is refused with the reason, which the model reads.
 - **A fire** puts a wake in the conversation's inbox, queued (§5.7), whether or not a turn runs there, with
   `source: { kind: "schedule", id, title }`; its message id names the schedule and the due time. A wake runs after the
   answer it was due during, as a person's queued message does. A schedule whose agent has no profile yet fires once
@@ -933,8 +933,8 @@ agent, acting on the turn's own conversation alone. They are tools of the harnes
   for none standing). A schedule is `{ id, conversationId, title, prompt, when, kind, zone, nextAt?, if?, until?,
   createdAt, removedAt?, removedBy?, runs }`: `when` says when it fires in words, a cron included; `if` and `until` are
   `{ tool, says }`; `runs` are its latest twenty. Every change and every fire is told on the person's event stream as
-  `schedules.updated` (`conversationId`, `schedules`). `schedule_create`'s and `schedule_remove`'s results carry the
-  schedule as their `card`, and `schedule_list`'s `{ schedules }`.
+  `schedules.updated` (`conversationId`, `schedules`). `cron_create`'s and `cron_delete`'s results carry the
+  schedule as their `card`, and `cron_list`'s `{ schedules }`.
 
 ### 5.9 Events from outside
 
@@ -978,8 +978,8 @@ inside the hours, and a notice (§9.7) for it is not due before it. A turn a per
 
 ### 5.10 Sub-agents
 
-After OpenCode's `subagent` tool, the harness runs `subagent` for every agent: `agent` (`general`, the only one),
-`description` (three to five words), `prompt` and an optional `sessionID`. It returns at once with OpenCode's text, which
+After OpenCode's `subagent` tool, the harness runs `subagent` for every agent: `description` (three to five words),
+`prompt` and an optional `sessionID`. The child is always the conversation's own agent. It returns at once with OpenCode's text, which
 names the child's conversation id as `sessionID`, and a `card` that is the child as a `SubagentInfo` (below), with `asked`
 set to the prompt on a follow-up. A call that is refused is a failed call whose text says why.
 
@@ -995,7 +995,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   than its parent. It runs attended when the parent's run that started it did and unattended otherwise (`source.attended`
   is absent for an unattended run); its reports wake the parent the same way. Its step budget is the profile's `steps`.
   Depth is 1, and at most 10 children of one conversation work or wait on the person at once; the eleventh is a failed call
-  saying so. `subagent`, `ask_question`, `remember` and `forget` stay in a child's tool list, so its prompt prefix is the
+  saying so. `subagent`, `question`, `remember` and `forget` stay in a child's tool list, so its prompt prefix is the
   parent's, and a call of one in a child is a failed call whose text says the child may not.
 - **A report** is held in the parent's inbox, queued, each time the child goes idle (no turn of it runs or waits and its
   inbox is empty): the turn ended, failed or was stopped. Its text is OpenCode's
@@ -1178,7 +1178,7 @@ the turn.
   with `tool_choice: none` and ends on `LlmAgent:MaxStepsNote`; its text is the reply, or
   `LlmAgent:MaxStepsReply` when it writes none, recorded as `capHit`. With `budgetWarningRatio`, the newest
   tool result at that share of the steps ends with `LlmAgent:BudgetWarningNote`, once a turn. A round whose every
-  call repeated one the conversation already holds, which the tool answered without doing anything (`use_skill` of
+  call repeated one the conversation already holds, which the tool answered without doing anything (`skill` of
   a skill already loaded), is not counted, twice a turn at most.
 - **A step cut off at its token limit.** A step that stops on `finish_reason: length` stands as written and
   is followed by `LlmAgent:OutputLimitNote`; the reply is the text of every such step and the one that
@@ -1598,10 +1598,10 @@ and `forget` run, and any other call answers "Memory review refused `<tool>`. Al
 asks for what a message of the person or a tool result in the conversation shows, as facts and never as orders, never a one-off
 request as a standing preference, and ends the review with "Nothing to save." when there is nothing.
 
-`remember` and `forget` take an optional `quote` (the same in every turn, so the catalog does not change): left out in a turn the
-person is talking to, where a line records the turn's message as its source, and required in a review, where it is a short exact
-quote (whitespace and case aside) from a message of the person or a tool result in the conversation. The harness records the
-newest entry holding it as the line's source: `from: { kind: "message"|"result", at, recordId?, messageId?, title? }`; a
+`remember` and `forget` take an optional `quote` (the same in every request, so the catalog does not change): left out in
+a turn the person is talking to, where a line records the turn's message as its source, and required in a review, where it
+is a short exact quote (whitespace and case aside) from a message of the person or a tool result in the conversation. The
+harness records the newest entry holding it as the line's source: `from: { kind: "message"|"result", at, recordId?, messageId?, title? }`; a
 quote it cannot find is refused ("No message of the person and no tool result in this conversation holds ..."), and nothing is
 written. A message of a turn nobody started is no message of the person's. A `forget` records the source that showed the line was
 wrong, the same way. The review never writes the person's profile fields.

@@ -254,7 +254,7 @@ public sealed record ProfileSkill
     /// <summary>
     /// The tools the skill uses (the Agent Skills <c>allowed-tools</c> field), by name; each must be a tool
     /// of the profile. Loading the skill brings the description and schema of those that are deferred,
-    /// as <c>tool_describe</c> would, and makes them callable. Null names none, and a skill without it
+    /// as <c>tool_search</c> would, and makes them callable. Null names none, and a skill without it
     /// hashes as before.
     /// </summary>
     public IReadOnlyList<string>? AllowedTools { get; set; }

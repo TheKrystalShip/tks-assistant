@@ -49,7 +49,7 @@ public sealed class PromptComposerTests : IDisposable
     // A profile whose rules deny the schedule tools over every pattern, so it has no cron skill.
     private static PluginProfile WithoutCron(PluginProfile profile) => profile with
     {
-        Permissions = [new PermissionRule { Permission = "schedule_*", Pattern = "*", Action = PermissionActions.Deny }],
+        Permissions = [new PermissionRule { Permission = "cron_*", Pattern = "*", Action = PermissionActions.Deny }],
     };
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill", "zeta", "alpha", "hidden");
+            "remember", "forget", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill", "zeta", "alpha", "hidden");
     }
 
     // A deferred tool whose declaration is 300 characters: 100 tokens at the default ratio. The profile has no cron
@@ -184,7 +184,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer(window: 10_000, share: 0.1).Compose(WithDeferred(11));
 
         composed.Tools.Select(t => t.Name).Should().NotContain(n => n.StartsWith("deferred_"))
-            .And.ContainInOrder("tool_describe", ToolBridge.Name, "get_status");
+            .And.ContainInOrder("tool_search", ToolBridge.Name, "get_status");
         composed.Bridged.Select(t => t.Name).Should().Equal(Enumerable.Range(0, 11).Select(i => $"deferred_{i}"));
     }
 
@@ -200,12 +200,12 @@ public sealed class PromptComposerTests : IDisposable
     }
 
     [Fact]
-    public void A_profile_without_skills_whose_rules_deny_every_schedule_tool_has_no_cron_and_is_not_offered_use_skill()
+    public void A_profile_without_skills_whose_rules_deny_every_schedule_tool_has_no_cron_and_is_not_offered_skill()
     {
         var composed = Composer().Compose(WithoutCron(Profile()));
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "subagent", "get_status", "stop_server");
+            "remember", "forget", "webfetch", "question", "read", "grep", "glob", "todowrite", "subagent", "get_status", "stop_server");
         composed.SystemPrompt.Should().NotContain("available_skills");
     }
 
@@ -220,7 +220,7 @@ public sealed class PromptComposerTests : IDisposable
 
         composed.SystemPrompt.Should().Contain("<skill><name>alpha</name>")
             .And.Contain("<skill><name>cron</name><description>The assistant's own scheduled jobs:");
-        composed.Tools.Single(t => t.Name == "use_skill").ParametersSchema.GetRawText().Should().Contain("\"alpha\"").And.Contain("\"cron\"");
+        composed.Tools.Single(t => t.Name == "skill").ParametersSchema.GetRawText().Should().Contain("\"alpha\"").And.Contain("\"cron\"");
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class PromptComposerTests : IDisposable
         composer.DeferredTokens(Profile()).Should().Be(cron);
         var composed = composer.Compose(Profile());
 
-        composed.Tools.Select(t => t.Name).Should().ContainInOrder("todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent")
+        composed.Tools.Select(t => t.Name).Should().ContainInOrder("todowrite", "cron_create", "cron_list", "cron_delete", "subagent")
             .And.NotContain(ToolBridge.Name);
         composed.Bridged.Should().BeEmpty();
     }
@@ -242,9 +242,9 @@ public sealed class PromptComposerTests : IDisposable
     {
         var composed = Composer(window: 1_000, share: 0.1).Compose(Profile());
 
-        composed.Tools.Select(t => t.Name).Should().NotContain(n => n.StartsWith("schedule_"))
-            .And.ContainInOrder("subagent", "tool_search", "tool_describe", "use_skill", ToolBridge.Name, "get_status");
-        composed.Bridged.Select(t => t.Name).Should().Equal("schedule_create", "schedule_list", "schedule_remove");
+        composed.Tools.Select(t => t.Name).Should().NotContain(n => n.StartsWith("cron_"))
+            .And.ContainInOrder("subagent", "tool_search", "skill", ToolBridge.Name, "get_status");
+        composed.Bridged.Select(t => t.Name).Should().Equal("cron_create", "cron_list", "cron_delete");
     }
 
     [Fact]

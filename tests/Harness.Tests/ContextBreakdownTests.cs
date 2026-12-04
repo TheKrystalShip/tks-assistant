@@ -120,7 +120,7 @@ public class ContextBreakdownTests
             .EnsureSuccessStatusCode();
         fx.Scheduler.Enqueue(
             Steps.Call(("get_status", """{"name":"terraria"}""")),
-            Steps.Call(("use_skill", """{"name":"backup-guide"}""")),
+            Steps.Call(("skill", """{"name":"backup-guide"}""")),
             Steps.Say("Terraria is running."));
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "status of terraria?"))
         {
@@ -177,7 +177,7 @@ public class ContextBreakdownTests
     }
 
     [Fact]
-    public async Task A_use_skill_result_counts_under_skills_and_the_tools_it_brings_in_were_counted_from_the_start()
+    public async Task A_skill_result_counts_under_skills_and_the_tools_it_brings_in_were_counted_from_the_start()
     {
         await using var fx = new HarnessFixture(Pinned);
         var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status"), Deferred("restore_backup")) with
@@ -185,7 +185,7 @@ public class ContextBreakdownTests
             Skills = [Skill(new string('s', 1200), "restore_backup")],
         });
         var before = await ReadAsync(fx);
-        fx.Scheduler.Enqueue(Steps.Call(("use_skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
+        fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
 
         await SpeakAsync(fx, hash, "load the backup guide");
         var after = await ReadAsync(fx);

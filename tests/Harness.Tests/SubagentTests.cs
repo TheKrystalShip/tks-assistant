@@ -21,7 +21,7 @@ public class SubagentTests
     private static PluginProfile Profile() => Profiles.Kgsm(Profiles.Tool("get_status"));
 
     private static string Spawn(string description = "Backups", string prompt = "Check every backup", string? session = null) =>
-        $$"""{"agent":"general","description":"{{description}}","prompt":"{{prompt}}"{{(session is null ? "" : $",\"sessionID\":\"{session}\"")}}}""";
+        $$"""{"description":"{{description}}","prompt":"{{prompt}}"{{(session is null ? "" : $",\"sessionID\":\"{session}\"")}}}""";
 
     private static LocalHarness Harness(HarnessFixture fx) => fx.Services.GetRequiredService<LocalHarness>();
 
@@ -147,10 +147,10 @@ public class SubagentTests
     }
 
     [Theory]
-    [InlineData("subagent", """{"agent":"general","description":"Deeper","prompt":"x"}""", "depth limit")]
+    [InlineData("subagent", """{"description":"Deeper","prompt":"x"}""", "depth limit")]
     [InlineData("remember", """{"text":"Ketchup is a test server"}""", "cannot write memory")]
-    [InlineData("ask_question", """{"questions":[{"question":"Which?"}]}""", "cannot ask the person")]
-    public async Task A_child_may_not_start_children_write_memory_or_ask_questions(string tool, string arguments, string because)
+    [InlineData("question", """{"questions":[{"question":"Which?"}]}""", "cannot ask the person")]
+    public async Task A_child_may_not_start_children_write_memory_or_questions(string tool, string arguments, string because)
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());

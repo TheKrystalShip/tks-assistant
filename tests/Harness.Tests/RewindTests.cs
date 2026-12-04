@@ -255,7 +255,7 @@ public class RewindTests
         var cut = await RecordOfAsync(fx, "hello");
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
 
-        fx.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, """{"title":"Morning check","prompt":"Check every server","cron":"0 8 * * *"}""")), Steps.Say("Scheduled."));
+        fx.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, """{"title":"Morning check","prompt":"Check every server","when":"0 8 * * *"}""")), Steps.Say("Scheduled."));
         await using (var made = await fx.OpenTurnAsync(hash, messageId: "made", prompt: "schedule it"))
             await made.ReadToEndAsync();
 
