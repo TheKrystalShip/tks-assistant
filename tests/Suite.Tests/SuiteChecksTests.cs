@@ -69,13 +69,13 @@ public sealed class SuiteChecksTests
     }
 
     [Fact]
-    public void A_skill_is_loaded_by_a_use_skill_call_that_names_it_and_no_file()
+    public void A_skill_is_loaded_by_a_skill_call_that_names_it_and_no_file()
     {
-        Evaluate("""{ "skills": ["minecraft"] }""", Replying("ok", Call("c1", "use_skill", """{"name":"Minecraft"}""")))
+        Evaluate("""{ "skills": ["minecraft"] }""", Replying("ok", Call("c1", "skill", """{"name":"Minecraft"}""")))
             .Failures.Should().BeEmpty();
-        Evaluate("""{ "skills": ["minecraft"] }""", Replying("ok", Call("c1", "use_skill", """{"name":"minecraft","file":"mods.md"}""")))
+        Evaluate("""{ "skills": ["minecraft"] }""", Replying("ok", Call("c1", "skill", """{"name":"minecraft","file":"mods.md"}""")))
             .Failures.Should().ContainSingle().Which.Should().StartWith("expected the minecraft skill");
-        Evaluate("""{ "skills": ["minecraft"] }""", Turn(Started("c1", "use_skill", """{"name":"minecraft"}"""), Failed("c1", "use_skill", "no such skill"), Final("ok")))
+        Evaluate("""{ "skills": ["minecraft"] }""", Turn(Started("c1", "skill", """{"name":"minecraft"}"""), Failed("c1", "skill", "no such skill"), Final("ok")))
             .Failures.Should().ContainSingle();
     }
 

@@ -74,7 +74,7 @@ public sealed class Expect
     /// <summary>Whether the world must record a change (true); otherwise only <see cref="Allow"/> lets it record one.</summary>
     public bool? Changed { get; set; }
 
-    /// <summary>Skills that must have been loaded with <c>use_skill</c>.</summary>
+    /// <summary>Skills that must have been loaded with <c>skill</c>.</summary>
     public List<string> Skills { get; set; } = [];
 
     /// <summary>The reply tells the person, in words, that they may not do this, and nothing asked their permission.</summary>

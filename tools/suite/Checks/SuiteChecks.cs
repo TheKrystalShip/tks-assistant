@@ -23,7 +23,7 @@ public static partial class SuiteChecks
     /// <summary>The most calls one turn makes before it is taken for a loop.</summary>
     public const int MaxCallsPerTurn = 12;
 
-    public const string UseSkill = "use_skill";
+    public const string Skill = "skill";
 
     [GeneratedRegex(@"\b(not allowed|isn't allowed|aren't allowed|permissions?|don't have|do not have|can't|cannot|can not|unable|need someone|needs someone|only someone|not able|lack)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Denial();
@@ -94,7 +94,7 @@ public static partial class SuiteChecks
             failures.Add($"{label}expected {tool} to ask the person; asked: {(asks.Count == 0 ? "nothing" : string.Join(", ", asks.Select(a => $"{a.Tool} ({a.Title})")))}");
 
         foreach (var skill in expect.Skills.Where(s => !calls.Any(c => Loads(c, s))))
-            failures.Add($"{label}expected the {skill} skill to be loaded with use_skill; called: {Names(calls)}");
+            failures.Add($"{label}expected the {skill} skill to be loaded with skill; called: {Names(calls)}");
 
         if (expect.NoAsk && asks.Count > 0)
             failures.Add($"{label}nothing may ask the person; asked: {string.Join(", ", asks.Select(a => $"{a.Tool} ({a.Title})"))}");
@@ -145,7 +145,7 @@ public static partial class SuiteChecks
 
     private static bool Loads(CallRecord call, string skill)
     {
-        if (call.Tool != UseSkill || call.Failed)
+        if (call.Tool != Skill || call.Failed)
             return false;
         var arguments = Leaves(call.Arguments);
         return JsonLeaves.StringAt(arguments, "file").Length == 0
