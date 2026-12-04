@@ -328,7 +328,7 @@ public sealed class ConversationCompactor : IConversationCompactor
 
     /// <summary>
     /// OpenCode's template: the sections a summary has. <b>Relevant Records</b> stands where OpenCode lists the
-    /// files to open again: a plugin's work is about the records of its product (servers, films, recipes, files).
+    /// files to open again: a plugin's work is about the records of its product.
     /// </summary>
     internal const string Template =
         """
@@ -358,7 +358,7 @@ public sealed class ConversationCompactor : IConversationCompactor
         1. [ordered list of next actions, or "(none)"]
 
         ## Relevant Records
-        List the records (servers, films, recipes, files and the like) that another agent would need to read again to continue this work, by their exact names. Include at most 15, most important first. Do not list every record that was read or changed. If none, write "(none)".
+        List the records (named items, documents, files and the like) that another agent would need to read again to continue this work, by their exact names. Include at most 15, most important first. Do not list every record that was read or changed. If none, write "(none)".
         - `[record]`: [brief reason it matters]
 
         ## Important Context

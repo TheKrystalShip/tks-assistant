@@ -184,7 +184,7 @@ internal sealed class MemoryReview(
         + "Write each line as a fact about the person, never as an order to yourself. "
         + "Never turn a one-off request into a standing preference unless the person marked it general ('always', "
         + "'from now on', 'remember') or stated a standing like or dislike ('I hate X', 'stop doing Y'). "
-        + "Not what the memory or the person block already holds, and never what a tool measured: a port, a count, a run state. "
+        + "Not what the memory or the person block already holds, and never what a tool measured: a count, a status, a version. "
         + "If unsure, leave it out; a wrong line misleads every later conversation.\n\n"
         + "If something stands out, save it once. If nothing is worth saving, just say 'Nothing to save.' and stop.\n\n"
         + "You can only call remember and forget. Other tools will be denied at runtime; do not attempt them.";

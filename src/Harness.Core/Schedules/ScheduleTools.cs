@@ -28,7 +28,7 @@ public static class ScheduleTools
             "tool": { "type": "string", "description": "A read tool of yours." },
             "arguments": { "type": "object", "description": "Its arguments." },
             "matches": { "type": "string", "description": "A case-insensitive regular expression matched against the tool's result text." },
-            "says": { "type": "string", "description": "What a match means, in the person's words: 'Sunday Factory has no players'." }
+            "says": { "type": "string", "description": "What a match means, in the person's words: 'The export is ready'." }
           },
           "required": ["tool", "matches", "says"]
         }
@@ -37,7 +37,7 @@ public static class ScheduleTools
     public static LlmToolDefinition CreateDefinition { get; } = LlmToolDefinition.FromSchema(
         new Tool(Create),
         "Fails, and says why, when this conversation's tools are on the person's device or the time is not a form below.\n"
-        + "Wakes this conversation later with prompt, unattended: what your tools ask then reaches the person's phone.\n"
+        + "Wakes this conversation later with prompt, unattended: what your tools ask then reaches the person as a notification.\n"
         + "- One of: in ('30m', '2h': once), at ('08:00' or '2026-12-02T08:00', local: once), every ('15m' or more; "
         + "at sets its first time) or cron (5 fields, local, 5 minutes apart or more).\n"
         + "- if wakes only when its check matches; until ends it, unwoken, once its check matches. One at most.",

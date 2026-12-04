@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.10.0, Harness.Native 6.10.0, Llm 21.1.0: nothing the model reads from the harness names a product
+
+- The schedule and event tools' examples are a product-neutral export and build, and what a run's tools ask reaches the
+  person as a notification. The compaction prompt lists records as named items, documents and files; the memory
+  review's examples of what a tool measured are a count, a status and a version. Gemma 4 E2B's base prompt is an
+  assistant on the person's own device; a host says what the device is in its own profile.
+
 ## TheKrystalShip.Harness 8.9.0, Harness.Native 6.9.0, Agent 9.5.0, Agent.Contracts 6.4.0, Agent.Mcp 1.3.0: the harness's scheduling tools behind its skill `cron`
 
 - **`cron`, the harness's own skill** (`HarnessSkills`), offered to every profile beside its skills and listed in the
