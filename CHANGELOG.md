@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 9.0.1, Harness.Native 7.0.1, Llm 22.1.0: a near-miss property runs, and a closing answer is text
+
+- **An argument named as a declared property but for case, `_`, `-` or a plural `s` is that property**
+  (`ToolSchemaValidator`): `make_plan` with `time` is `times`, its one value made the list the property takes. A name
+  that matches several properties, or whose property was sent as well, is refused as before.
+- **A request with its tools off bars the tokens that open a call** (`DialectSettings.BarredTokensWithoutTools`;
+  Gemma 4's `<|tool_call>` on llama.cpp), through logit bias, so the answer the loop guard asks for is text. llama.cpp
+  parses no call on such a request, and a call the model wrote anyway reached the person as its markup.
+
 ## TheKrystalShip.Harness 9.0.0, Harness.Native 7.0.0, Llm 22.0.0, Agent 10.0.0, Agent.Contracts 7.0.0, Agent.Mcp 2.0.0: the base tools take the standard names and shapes
 
 Breaking for anything that names a base tool or one of the removed parameters: a profile's permission rules, a suite

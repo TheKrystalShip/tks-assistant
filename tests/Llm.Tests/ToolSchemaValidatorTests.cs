@@ -55,6 +55,19 @@ public class ToolSchemaValidatorTests
     }
 
     [Fact]
+    public void ANameThatDiffersOnlyByCaseSeparatorOrAPlural_IsTheDeclaredProperty_ItsValueCoercedToo()
+    {
+        var schema = Json("""{"type":"object","properties":{"title":{"type":"string"},"times":{"type":"array","items":{"type":"string"}},"maxPlayers":{"type":"integer"}},"required":["title","times"]}""");
+
+        ToolSchemaValidator.Coerce(schema, Json("""{"title":"a","time":"2026-12-13 21:00"}""")).GetRawText()
+            .Should().Be("""{"title":"a","times":["2026-12-13 21:00"]}""");
+        ToolSchemaValidator.Coerce(schema, Json("""{"title":"a","times":["x"],"max_players":"8"}""")).GetRawText()
+            .Should().Be("""{"title":"a","times":["x"],"maxPlayers":8}""");
+        ToolSchemaValidator.Coerce(schema, Json("""{"title":"a","times":["x"],"time":"y"}""")).GetRawText()
+            .Should().Be("""{"title":"a","times":["x"],"time":"y"}""", "the property it means was sent as well");
+    }
+
+    [Fact]
     public void AStringHoldingAnInteger_BecomesTheNumber() =>
         Coerced("""{"name":"a","port":"27015"}""").Should().Be("""{"name":"a","port":27015}""");
 

@@ -78,6 +78,7 @@ public static class ModelProfileResolver
             SchemaProjection: dialects.Select(d => d?.SchemaProjection).First(v => !string.IsNullOrWhiteSpace(v))!,
             ThinkingTemplateKwarg: string.IsNullOrWhiteSpace(kwarg) ? null : kwarg,
             BarredTokensWithoutThinking: dialects.Select(d => d?.BarredTokensWithoutThinking).FirstOrDefault(v => v is not null) ?? [],
+            BarredTokensWithoutTools: dialects.Select(d => d?.BarredTokensWithoutTools).FirstOrDefault(v => v is not null) ?? [],
             LaterSystemMessages: dialects.Select(d => d?.LaterSystemMessages).FirstOrDefault(v => v is not null) ?? Profiles.LaterSystemMessages.Keep,
             ReasoningReplay: dialects.Select(d => d?.ReasoningReplay).FirstOrDefault(v => v is not null) ?? Profiles.ReasoningReplay.None,
             ProbeMarkers: dialects.Select(d => d?.ProbeMarkers).FirstOrDefault(v => v is not null) ?? [],

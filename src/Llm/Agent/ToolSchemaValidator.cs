@@ -298,6 +298,21 @@ internal static class ToolSchemaValidator
         return near.Count == 1 ? near[0] : null;
     }
 
+    // The one declared property an undeclared name means but for case, "_" or "-", or a plural "s": time is times. Null
+    // when the name is declared, names none or several, or the property it means was sent as well.
+    private static string? NearProperty(JsonElement properties, JsonElement value, string sent)
+    {
+        if (properties.TryGetProperty(sent, out _))
+            return null;
+        var key = Bare(sent);
+        var near = properties.EnumerateObject().Select(p => p.Name)
+            .Where(n => Bare(n) == key || Bare(n) == key + "s" || Bare(n) + "s" == key)
+            .ToList();
+        return near.Count == 1 && !value.TryGetProperty(near[0], out _) ? near[0] : null;
+    }
+
+    private static string Bare(string name) => name.Trim().ToLowerInvariant().Replace("_", "").Replace("-", "");
+
     private static string Folded(string text) =>
         text.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
 
@@ -339,7 +354,8 @@ internal static class ToolSchemaValidator
         foreach (var property in value.EnumerateObject())
         {
             JsonElement propertySchema = default;
-            var known = properties is not null && properties.Value.TryGetProperty(property.Name, out propertySchema);
+            var name = properties is null ? property.Name : NearProperty(properties.Value, value, property.Name) ?? property.Name;
+            var known = properties is not null && properties.Value.TryGetProperty(name, out propertySchema);
             if (!known && schema.ValueKind == JsonValueKind.Object
                 && schema.TryGetProperty("additionalProperties", out var additional)
                 && additional.ValueKind == JsonValueKind.Object)
@@ -349,7 +365,7 @@ internal static class ToolSchemaValidator
                 && propertySchema.ValueKind == JsonValueKind.Object && !TypeNames(propertySchema).Contains("null"))
                 continue;
 
-            writer.WritePropertyName(property.Name);
+            writer.WritePropertyName(name);
             WriteCoerced(writer, propertySchema, property.Value);
         }
         writer.WriteEndObject();

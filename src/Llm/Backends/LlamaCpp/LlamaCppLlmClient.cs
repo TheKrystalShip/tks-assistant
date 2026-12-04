@@ -39,6 +39,7 @@ public class LlamaCppLlmClient : ILlmClient
     private static readonly TimeSpan TokenizeTimeout = TimeSpan.FromSeconds(3);
 
     private IReadOnlyList<int>? _barredTokens;
+    private IReadOnlyList<int>? _barredWithoutTools;
 
     private readonly HttpClient _httpClient;
     private readonly LlmBackendOptions _options;
@@ -103,9 +104,9 @@ public class LlamaCppLlmClient : ILlmClient
     }
 
     /// <summary>
-    /// The token ids of the dialect's <see cref="Dialect.BarredTokensWithoutThinking"/> on this server, asked
-    /// for once through <c>POST /tokenize</c> and kept. Empty when reasoning is on for the request,
-    /// when nothing is configured, and, without being kept, when the server could not be asked.
+    /// The token ids of the dialect's <see cref="Dialect.BarredTokensWithoutThinking"/> on this server, asked for once
+    /// through <c>POST /tokenize</c> and kept. Empty when reasoning is on for the request, when nothing is configured,
+    /// and, without being kept, when the server could not be asked.
     /// </summary>
     private async Task<IReadOnlyList<int>> BarredTokensAsync(LlmRequestOptions? options, CancellationToken cancellationToken)
     {
@@ -115,11 +116,39 @@ public class LlamaCppLlmClient : ILlmClient
         if (_barredTokens is { } known)
             return known;
 
+        var ids = await TokenIdsAsync(_model.Dialect.BarredTokensWithoutThinking, cancellationToken);
+        if (ids is not null)
+            _barredTokens = ids;
+        return ids ?? [];
+    }
+
+    /// <summary>
+    /// The token ids of the dialect's <see cref="Dialect.BarredTokensWithoutTools"/> on this server, asked for once and
+    /// kept. Empty when the request may call tools, when nothing is configured, and, without being kept, when the
+    /// server could not be asked.
+    /// </summary>
+    private async Task<IReadOnlyList<int>> BarredWithoutToolsAsync(LlmRequestOptions? options, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(options?.ToolChoice, "none", StringComparison.OrdinalIgnoreCase))
+            return [];
+
+        if (_barredWithoutTools is { } known)
+            return known;
+
+        var ids = await TokenIdsAsync(_model.Dialect.BarredTokensWithoutTools, cancellationToken);
+        if (ids is not null)
+            _barredWithoutTools = ids;
+        return ids ?? [];
+    }
+
+    // Each text's single token id on this server; null when the server could not be asked.
+    private async Task<List<int>?> TokenIdsAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+    {
         var ids = new List<int>();
         using var ask = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         ask.CancelAfter(TokenizeTimeout);
         var token = ask.Token;
-        foreach (var text in _model.Dialect.BarredTokensWithoutThinking.Where(t => !string.IsNullOrEmpty(t)))
+        foreach (var text in texts.Where(t => !string.IsNullOrEmpty(t)))
         {
             try
             {
@@ -127,7 +156,7 @@ public class LlamaCppLlmClient : ILlmClient
                 using var content = new StringContent(body, Encoding.UTF8, "application/json");
                 using var response = await _httpClient.PostAsync(TokenizePath, content, token);
                 if (!response.IsSuccessStatusCode)
-                    return [];
+                    return null;
 
                 await using var stream = await response.Content.ReadAsStreamAsync(token);
                 using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
@@ -139,12 +168,11 @@ public class LlamaCppLlmClient : ILlmClient
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning(ex, "Could not resolve the tokens to bar without reasoning; sending the request without them");
-                return [];
+                _logger.LogWarning(ex, "Could not resolve the tokens to bar; sending the request without them");
+                return null;
             }
         }
 
-        _barredTokens = ids;
         return ids;
     }
 
@@ -165,7 +193,7 @@ public class LlamaCppLlmClient : ILlmClient
         {
             using var content = JsonBody.Of(
                 LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: false, options, _model,
-                    await BarredTokensAsync(options, cancellationToken)), LlmWireJsonContext.Default.LlamaCppChatRequest);
+                    await BarredTokensAsync(options, cancellationToken), await BarredWithoutToolsAsync(options, cancellationToken)), LlmWireJsonContext.Default.LlamaCppChatRequest);
 
             // A buffered response is silent until it is complete, so the whole call is what gets capped.
             using var cap = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -218,7 +246,7 @@ public class LlamaCppLlmClient : ILlmClient
     {
         var body = JsonBody.Of(
             LlamaCppRequestBuilder.Build(_options, _llamaCpp, messages, tools, stream: true, options, _model,
-                await BarredTokensAsync(options, cancellationToken)), LlmWireJsonContext.Default.LlamaCppChatRequest);
+                await BarredTokensAsync(options, cancellationToken), await BarredWithoutToolsAsync(options, cancellationToken)), LlmWireJsonContext.Default.LlamaCppChatRequest);
 
         // The idle watch times the wait for the first byte (the server reads the whole prompt first)
         // and every wait after it; time spent handling a line is not counted.

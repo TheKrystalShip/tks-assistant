@@ -47,6 +47,13 @@ public sealed class DialectSettings
     /// </summary>
     public string[]? BarredTokensWithoutThinking { get; set; }
 
+    /// <summary>
+    /// Special tokens the model may not sample on a request whose tool choice is <c>none</c>: the tokens that open a
+    /// tool call, so a model asked to answer with its tools off answers in text. Each must tokenize to one token on the
+    /// server. Empty bars nothing. Needs logit bias.
+    /// </summary>
+    public string[]? BarredTokensWithoutTools { get; set; }
+
     /// <summary>How a system message after the first is sent: as one, or as a reminder the person's turn carries.</summary>
     public LaterSystemMessages? LaterSystemMessages { get; set; }
 

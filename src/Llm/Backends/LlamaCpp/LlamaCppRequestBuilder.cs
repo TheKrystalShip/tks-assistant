@@ -39,7 +39,8 @@ public static class LlamaCppRequestBuilder
         bool stream,
         LlmRequestOptions? request = null,
         ModelProfileSource? model = null,
-        IReadOnlyList<int>? tokensBarredWithoutThinking = null)
+        IReadOnlyList<int>? tokensBarredWithoutThinking = null,
+        IReadOnlyList<int>? tokensBarredWithoutTools = null)
     {
         bool hasTools = tools is { Count: > 0 };
 
@@ -103,10 +104,19 @@ public static class LlamaCppRequestBuilder
             // only way to continue. A prompt that ends on a tool
             // result carries no such channel, and the model opens one there itself before it answers, so
             // nothing is barred. -100 is the strongest bias the OpenAI-shaped field is meant to carry.
-            LogitBias = !think && messages is [.., { Role: LlmRole.User }] && tokensBarredWithoutThinking is { Count: > 0 }
-                ? tokensBarredWithoutThinking.ToDictionary(id => id.ToString(CultureInfo.InvariantCulture), _ => -100.0)
-                : null,
+            // A request with its tools off bars the tokens that open a call too: llama.cpp parses no call on it, so a
+            // call the model wrote anyway would reach the person as its markup.
+            LogitBias = Barred(
+                !think && messages is [.., { Role: LlmRole.User }] ? tokensBarredWithoutThinking : null,
+                string.Equals(request?.ToolChoice, "none", StringComparison.OrdinalIgnoreCase) ? tokensBarredWithoutTools : null),
         };
+    }
+
+    // The logit bias that bars every token of the lists given; null when none bars anything.
+    private static Dictionary<string, double>? Barred(params IReadOnlyList<int>?[] lists)
+    {
+        var ids = lists.Where(l => l is not null).SelectMany(l => l!).Distinct().ToList();
+        return ids.Count == 0 ? null : ids.ToDictionary(id => id.ToString(CultureInfo.InvariantCulture), _ => -100.0);
     }
 
     private static List<LlamaCppMessage> BuildMessages(

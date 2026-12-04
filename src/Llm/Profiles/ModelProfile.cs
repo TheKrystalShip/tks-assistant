@@ -44,6 +44,7 @@ public sealed record ModelProfile(
 /// <param name="SchemaProjection">The schema projection's registered name.</param>
 /// <param name="ThinkingTemplateKwarg">The chat-template variable that turns reasoning on; null sends none.</param>
 /// <param name="BarredTokensWithoutThinking">Tokens barred after a person's message when reasoning is off.</param>
+/// <param name="BarredTokensWithoutTools">Tokens barred on a request whose tool choice is <c>none</c>.</param>
 /// <param name="LaterSystemMessages">How a system message after the first is sent.</param>
 /// <param name="ReasoningReplay">How the reasoning of the turn's earlier tool rounds goes back to the model.</param>
 /// <param name="ProbeMarkers">What proves the served template belongs to the family; empty when it cannot be detected.</param>
@@ -52,6 +53,7 @@ public sealed record Dialect(
     string SchemaProjection,
     string? ThinkingTemplateKwarg,
     IReadOnlyList<string> BarredTokensWithoutThinking,
+    IReadOnlyList<string> BarredTokensWithoutTools,
     LaterSystemMessages LaterSystemMessages,
     ReasoningReplay ReasoningReplay,
     IReadOnlyList<string> ProbeMarkers,

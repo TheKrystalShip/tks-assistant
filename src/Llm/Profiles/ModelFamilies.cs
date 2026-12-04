@@ -30,10 +30,11 @@ public static class ModelFamilies
             SchemaProjection = PassthroughSchemaProjection.ProjectionName,
             ThinkingTemplateKwarg = "enable_thinking",
             BarredTokensWithoutThinking = [],
+            BarredTokensWithoutTools = [],
             ProbeMarkers = [],
         },
-        Ollama = new DialectSettings { SchemaProjection = PassthroughSchemaProjection.ProjectionName, BarredTokensWithoutThinking = [], ProbeMarkers = [] },
-        LiteRtLm = new DialectSettings { SchemaProjection = PassthroughSchemaProjection.ProjectionName, BarredTokensWithoutThinking = [], ProbeMarkers = [] },
+        Ollama = new DialectSettings { SchemaProjection = PassthroughSchemaProjection.ProjectionName, BarredTokensWithoutThinking = [], BarredTokensWithoutTools = [], ProbeMarkers = [] },
+        LiteRtLm = new DialectSettings { SchemaProjection = PassthroughSchemaProjection.ProjectionName, BarredTokensWithoutThinking = [], BarredTokensWithoutTools = [], ProbeMarkers = [] },
     };
 
     /// <summary>
@@ -49,6 +50,9 @@ public static class ModelFamilies
             LlamaCpp = new DialectSettings
             {
                 BarredTokensWithoutThinking = ["<|channel>"],
+                // Asked to answer with its tools off, the model still opened a call, and the call's markup became the
+                // reply: llama.cpp parses no call on a request without tools, so the text went to the person as written.
+                BarredTokensWithoutTools = ["<|tool_call>"],
                 ProbeMarkers = ["<|turn>system", "<|tool>declaration:"],
             },
             LiteRtLm = new DialectSettings(),

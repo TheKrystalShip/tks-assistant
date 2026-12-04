@@ -280,4 +280,23 @@ public class LlamaCppRequestBuilderTests
         WithBarred(think: false, LlmMessage.User("hi"), LlmMessage.Assistant("ok"), LlmMessage.Tool(new Tool("t"), "x"))
             .TryGetProperty("logit_bias", out _).Should().BeFalse();
     }
+
+    [Fact]
+    public void TheTokensThatOpenACall_AreBiasedAgainstOnARequestWithItsToolsOff()
+    {
+        LlmMessage[] afterResult = [LlmMessage.User("hi"), LlmMessage.Assistant("ok"), LlmMessage.Tool(new Tool("t"), "x")];
+        JsonElement With(string? choice, params LlmMessage[] messages) => JsonSerializer.SerializeToElement(
+            LlamaCppRequestBuilder.Build(Backend, LlamaCpp, messages, null, false, new LlmRequestOptions { Think = false, ToolChoice = choice },
+                tokensBarredWithoutThinking: [100], tokensBarredWithoutTools: [200]));
+
+        var closing = With("none", afterResult).GetProperty("logit_bias");
+        closing.GetProperty("200").GetDouble().Should().Be(-100);
+        closing.TryGetProperty("100", out _).Should().BeFalse("after a tool result nothing is barred for reasoning");
+
+        var both = With("none", LlmMessage.User("hi")).GetProperty("logit_bias");
+        both.GetProperty("100").GetDouble().Should().Be(-100);
+        both.GetProperty("200").GetDouble().Should().Be(-100);
+
+        With(null, afterResult).TryGetProperty("logit_bias", out _).Should().BeFalse("a request that may call tools bars no call");
+    }
 }
