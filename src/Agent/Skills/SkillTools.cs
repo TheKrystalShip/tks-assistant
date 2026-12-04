@@ -28,6 +28,11 @@ namespace TheKrystalShip.Agent.Skills;
 /// <b>A repeat costs no step.</b> The stub is marked <see cref="ToolOutput.Repeat"/>, so a round of nothing
 /// else is not counted against the turn's step limit.
 /// </para>
+/// <para>
+/// <b>A repeat names the way on.</b> A model that loads a loaded skill again is looking for how to act on it, so the
+/// stub of a skill's instructions carries what the host says of the skill's tools (their names, or, when they are
+/// not declared to the model, each whole with how to call it).
+/// </para>
 /// </remarks>
 public sealed class SkillTools : IToolDispatcher
 {
@@ -63,6 +68,7 @@ public sealed class SkillTools : IToolDispatcher
     private readonly HashSet<string> _held;
     private readonly object _lock = new();
     private readonly Func<ProfileSkill, string?>? _attach;
+    private readonly Func<ProfileSkill, string?>? _again;
 
     /// <summary>Opens the part of a result that follows the skill's own text: what the host attaches to a skill as it loads.</summary>
     public const string AttachmentOpen = "<skill_tools>";
@@ -74,11 +80,18 @@ public sealed class SkillTools : IToolDispatcher
     /// uses it to bring in the tools the skill names (<see cref="ProfileSkill.AllowedTools"/>). Null or an
     /// empty answer attaches nothing.
     /// </param>
-    public SkillTools(IEnumerable<ProfileSkill> skills, IEnumerable<string>? held = null, Func<ProfileSkill, string?>? attach = null)
+    /// <param name="again">
+    /// Asked for the text to put after the stub when a skill's instructions are loaded again: the host names the
+    /// skill's tools and how to call them. Null or an empty answer adds nothing.
+    /// </param>
+    public SkillTools(
+        IEnumerable<ProfileSkill> skills, IEnumerable<string>? held = null, Func<ProfileSkill, string?>? attach = null,
+        Func<ProfileSkill, string?>? again = null)
     {
         _skills = skills.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
         _held = new HashSet<string>(held ?? [], StringComparer.Ordinal);
         _attach = attach;
+        _again = again;
     }
 
     /// <summary>
@@ -158,14 +171,21 @@ public sealed class SkillTools : IToolDispatcher
             file = matches[0];
         }
 
+        bool repeat;
         lock (_lock)
+            repeat = !_held.Add(text);
+        if (repeat)
         {
-            if (!_held.Add(text))
+            if (!string.IsNullOrEmpty(file))
                 return new ToolOutput(
-                    string.IsNullOrEmpty(file)
-                        ? $"Skill '{skill.Name}' is already loaded above; its instructions are earlier in this conversation."
-                        : $"File '{file}' of skill '{skill.Name}' is already loaded above; it is earlier in this conversation.",
-                    Repeat: true);
+                    $"File '{file}' of skill '{skill.Name}' is already loaded above; it is earlier in this conversation.", Repeat: true);
+
+            var stub = $"Skill '{skill.Name}' is already loaded above; its instructions are earlier in this conversation.";
+            return new ToolOutput(
+                _again?.Invoke(skill) is { Length: > 0 } tools
+                    ? $"{stub} Loading it again adds nothing: act on the request with its tools.\n{AttachmentOpen}\n{tools.Trim()}\n</skill_tools>"
+                    : stub,
+                Repeat: true);
         }
 
         if (!string.IsNullOrEmpty(file) || _attach?.Invoke(skill) is not { Length: > 0 } attached)

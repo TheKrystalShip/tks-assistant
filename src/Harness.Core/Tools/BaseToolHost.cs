@@ -78,7 +78,8 @@ internal sealed class BaseToolHost : IToolDispatcher
         ScheduleScope? scheduleScope = null,
         SubagentBook? subagents = null,
         SubagentScope? subagentScope = null,
-        MemorySource? memorySource = null)
+        MemorySource? memorySource = null,
+        TimeProvider? clock = null)
     {
         _subagents = subagents;
         _subagentScope = subagentScope;
@@ -93,7 +94,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _search = search;
         _subject = subject;
         _conversationId = conversationId;
-        _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin), MemoryNames, memorySource);
+        _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin, clock), MemoryNames, memorySource);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;

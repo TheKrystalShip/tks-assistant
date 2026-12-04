@@ -173,7 +173,7 @@ public class BaseToolTests
         string[] runs =
         [
             BaseTools.Remember, BaseTools.Forget, BaseTools.FetchUrl, BaseTools.WebSearch,
-            BaseTools.AskQuestion, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.GenerateImage, BaseTools.ViewImage,
+            BaseTools.AskQuestion, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolDescribe, BaseTools.ToolCall, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Remove,
             Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove, Subagents.SubagentTools.Name,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name, "question",

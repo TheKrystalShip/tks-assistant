@@ -3,6 +3,52 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.8.0, Harness.Native 6.8.0, Llm 21.0.0, Agent 9.4.0, Agent.Contracts 6.3.0, Agent.Mcp 1.2.0: deferred tools follow the window
+
+- **The window rule** (`kgsm-docs/decisions/0155`). A profile's deferred tools are declared on every request while
+  their declarations fit `Llm:Tools:DeclareDeferredShare` of the model's window (`ToolOptions`, default 0.10), estimated
+  from their characters at `Llm:Context:CharsPerToken`; past it they are left out of every request and reached through
+  `tool_call`. The composer decides from the declarations and the window alone (`PromptComposer.DeferredTokens`,
+  `DeclaresDeferred`), a registered profile keeps its prefix by window (`ProfilePrompt`), and a turn reads it on the
+  window the backend reports, so a window that moves the tools across the share composes the prefix again.
+  `ComposedPrompt.Bridged` holds the tools left out. Measured at the default: KGSM's deferred tools take about 0.057 of
+  a 34,816-token slot, Cinema's 0.016 and Galley's 0.008, all declared; Pocket's take 0.117 of a 16K window and 0.235
+  of an 8K one, both bridged.
+- **`tool_call(name, arguments)`** (`ToolBridge`), offered only when deferred tools are left out. `arguments` is a
+  string holding the tool's arguments as a JSON object, or the bare value of a tool's one parameter, since LiteRT-LM's
+  constrained decoding allows a free-form object only as `{}`. The loop unwraps the call before anything reads it
+  (`ToolCallRepair.Prepare`): the tool's events, its dispatch, the permission it asks, the loop guard and the recorded
+  call carry the tool's own name and parsed arguments, coerced and validated against its schema, so an agent or
+  in-process host needs no change. The model reads back the `tool_call` it wrote, in the turn and on replay
+  (`RecordedToolCall.Bridge`). A tool the bridge calls may also be called by its own name.
+- **`use_skill` past the share** lists each of the skill's deferred tools whole, name, description and parameters, and
+  says how to call them with `tool_call`; `tool_describe` and `tool_search` say the same. A tool not brought in is
+  refused naming the skill to load, as a declared one is.
+- **The bridge's guards.** A skill's name given as a tool's is answered with the skill's tools and how to call them
+  (`DeferredTools.BridgeAnswer`); a call nested in another's arguments is unwrapped and runs; arguments that cannot be
+  read are answered as an unreadable call, naming the tool; a bridge call refused before it ran counts as a change
+  tried when its tool, or a tool of the skill it named, makes changes, so the unmade-change check holds a reply that
+  claims it.
+- **`tool_call` is a reserved name** (`ReservedToolNames`): the harness refuses an agent's tool of that name, and
+  Agent.Mcp's generator fails the build of one.
+- **A skill loaded again names its tools** (`SkillTools`, `DeferredTools.ForSkillAgain`). The stub of a skill already
+  loaded carries the skill's tools in `<skill_tools>`: their names, callable now, and past the share each deferred one
+  whole with how to call it through `tool_call`. On Pocket's behaviour suite Gemma 4 E2B loaded the same skill seven
+  times in a row, each time reading only that it was loaded, and the turn ended on no answer.
+- **Nothing written after tool results is asked for twice** (`LlmAgent`). The first ask keeps the tools; a turn that
+  writes nothing again, right away or after the calls the first ask drew, is asked once more with `tool_choice: none`.
+  On the suite the one ask drew a spurious call (`remember`, `system_action back`) and the empty step after it ended
+  correct turns (`set_alarm` with the right arguments) on the stock reply.
+- **A turn that made a change and wrote nothing says so** (`LlmAgent:EmptyAfterChangeReply`): when a `write` or
+  `reversible` call of the turn succeeded, the empty-turn reply points at the calls shown instead of asking the person
+  to ask again, which would make the change twice. `LlmAgent:EmptyReplyReply` stays the reply of a turn that changed
+  nothing.
+- **`Harness:FixedTime`** (`FixedClock`): an ISO-8601 instant with its offset that every clock of the harness reads as
+  now, registered as the harness's one `TimeProvider`; the memory tool of a turn reads it too. It stands still, so a
+  behaviour suite's turns read the same time and date on every run, which the system's time made differ from the world
+  the suite scripts; waits and timers run on the system's time, so none hangs, and a schedule due after the instant does
+  not come due under it.
+
 ## TheKrystalShip.Harness 8.7.1, Harness.Native 6.7.1, Llm 20.1.0: a near-miss choice runs, and an invalid repeat ends
 
 - **A choice written with another case, or `_` or a space where it has `-`, is that choice** (`ToolSchemaValidator`):

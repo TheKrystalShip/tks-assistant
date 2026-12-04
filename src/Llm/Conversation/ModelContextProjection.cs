@@ -57,6 +57,9 @@ public static class ModelContextProjection
     /// <summary>The tool that shows the model a picture it drew. Its result replays verbatim with the call that drew it.</summary>
     public static readonly Tool ViewImageTool = new("view_image");
 
+    /// <summary>The bridge a call the model made through it replays as (<see cref="Agent.ToolBridge"/>).</summary>
+    private static readonly Tool BridgeTool = new(Agent.ToolBridge.Name);
+
     /// <summary>Whether a call of <paramref name="tool"/> holds what is not a reading, and is never cleared.</summary>
     public static bool ReplaysResult(Tool tool) =>
         tool == SkillTool || tool == QuestionTool || tool == GenerateImageTool || tool == ViewImageTool;
@@ -148,7 +151,10 @@ public static class ModelContextProjection
                     end++;
 
             var made = turn.Tools.Skip(start).Take(end - start).ToList();
-            messages.Add(LlmMessage.AssistantToolCalls([.. made.Select(t => new LlmToolCall(t.Name, t.Arguments, t.CallId))]));
+            // A call made through the bridge replays as the bridge call the model wrote.
+            messages.Add(LlmMessage.AssistantToolCalls([.. made.Select(t => t.Bridge is { } bridged
+                ? new LlmToolCall(BridgeTool, bridged, t.CallId)
+                : new LlmToolCall(t.Name, t.Arguments, t.CallId))]));
             foreach (var call in made)
             {
                 var read = call.CallId is not null ? call.Read ?? call.Summary
@@ -156,7 +162,7 @@ public static class ModelContextProjection
                     : ReplayedToolResult;
                 if (call.Question is { Asks: true } && unanswered)
                     read += ToolQuestion.Unanswered;
-                messages.Add(LlmMessage.Tool(call.Name, read, call.CallId));
+                messages.Add(LlmMessage.Tool(call.Bridge is null ? call.Name : BridgeTool, read, call.CallId));
             }
 
             answered = end;

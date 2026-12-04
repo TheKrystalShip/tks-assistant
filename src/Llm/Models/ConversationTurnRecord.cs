@@ -56,7 +56,8 @@ public enum TurnOutcome
 /// from <see cref="Summary"/> (cut to <see cref="ResultLimit"/>, or carrying the loop guard's notes); a later turn
 /// replays it as read. <see cref="Round"/> is the index of the model response that made the call among the turn's
 /// responses, so a later turn replays each response with its own calls; null on a call recorded without it, which
-/// replays as a response of its own.
+/// replays as a response of its own. <see cref="Bridge"/> is the arguments of the <c>tool_call</c> the model made the call
+/// through (<see cref="Agent.ToolBridge"/>), which a later turn replays in its place; null on a call made directly.
 /// </summary>
 public sealed record RecordedToolCall(
     Tool Name,
@@ -74,7 +75,8 @@ public sealed record RecordedToolCall(
     string? Read = null,
     int? ResultLimit = null,
     ToolPermission? Permission = null,
-    int? Round = null);
+    int? Round = null,
+    JsonElement? Bridge = null);
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

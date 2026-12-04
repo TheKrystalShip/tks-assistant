@@ -21,6 +21,14 @@ public sealed class HarnessOptions
     /// <summary>The most frames a turn's log holds; the oldest are dropped past it.</summary>
     public int MaxLogFrames { get; set; } = 2000;
 
+    /// <summary>
+    /// An instant every clock of the harness reads as now, written ISO-8601 with its offset
+    /// (<c>2026-11-20T16:05:00+01:00</c>), read once at startup; unset, the clocks read the system's time. The time
+    /// stands still at it: a behaviour suite's turns read the same time on every run and in every case. Waits and timers
+    /// still run on the system's time, so nothing waits on it forever, and a schedule due after it never comes due.
+    /// </summary>
+    public DateTimeOffset? FixedTime { get; set; }
+
     /// <summary>The most events a person's event log holds; the oldest are dropped past it.</summary>
     public int MaxPersonEvents { get; set; } = 500;
 

@@ -11,10 +11,13 @@ namespace TheKrystalShip.Harness.Profiles;
 /// <param name="Hash">The profile's content hash.</param>
 /// <param name="Family">The prompt family its turns run under: the plugin id and the hash.</param>
 /// <param name="Profile">The profile, with no list left null.</param>
-/// <param name="Prompt">The prompt prefix composed for the backend's model.</param>
+/// <param name="Prompts">The prompt prefix composed for the backend's model, by window.</param>
 public sealed record RegisteredProfile(
-    string Plugin, string Hash, string Family, PluginProfile Profile, ComposedPrompt Prompt)
+    string Plugin, string Hash, string Family, PluginProfile Profile, ProfilePrompt Prompts)
 {
+    /// <summary>The prompt prefix on the window last known.</summary>
+    public ComposedPrompt Prompt => Prompts.Current;
+
     /// <summary>The seconds a call of <paramref name="tool"/> may stay unanswered, when the profile says; null otherwise.</summary>
     public int? TimeoutSecondsOf(string tool) =>
         Profile.Tools.FirstOrDefault(t => t.Name == tool)?.TimeoutSeconds;
@@ -65,7 +68,10 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
                 return new Registration([], existing, false);
             }
 
-            var registered = new RegisteredProfile(plugin, hash, FamilyOf(plugin, hash), profile, composer.Compose(profile));
+            var prompts = composer.For(profile);
+            // Composed now, so a missing base prompt refuses the registration rather than its first turn.
+            _ = prompts.Current;
+            var registered = new RegisteredProfile(plugin, hash, FamilyOf(plugin, hash), profile, prompts);
             if (!_byPlugin.TryGetValue(plugin, out var kept))
                 _byPlugin[plugin] = kept = [];
             kept.Add(registered);

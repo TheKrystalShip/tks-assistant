@@ -13,8 +13,8 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
-/// A model that writes nothing right after its tool results is asked once more, in the harness's voice;
-/// one that writes nothing to the person's own message, or twice, ends on the canned reply.
+/// A model that writes nothing after its tool results is asked again, in the harness's voice, then once more with its
+/// tools disabled; one that writes nothing to the person's own message, or after both, ends on the canned reply.
 /// </summary>
 public class EmptyAfterToolsTests
 {
@@ -32,6 +32,8 @@ public class EmptyAfterToolsTests
 
         public List<LlmMessage> LastMessages { get; } = [];
 
+        public List<string?> Choices { get; } = [];
+
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
             LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -42,6 +44,7 @@ public class EmptyAfterToolsTests
             LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             LastMessages.Add(messages[^1]);
+            Choices.Add(options?.ToolChoice);
             await Task.Yield();
             foreach (var chunk in _rounds.Count > 0 ? _rounds.Dequeue() : Text("(nothing scripted)"))
                 yield return chunk;
@@ -97,13 +100,14 @@ public class EmptyAfterToolsTests
     }
 
     [Fact]
-    public async Task Nothing_written_again_ends_on_the_canned_reply()
+    public async Task Nothing_written_after_both_asks_ends_on_the_canned_reply()
     {
-        var script = new Script(Call(), Nothing(), Nothing());
+        var script = new Script(Call(), Nothing(), Nothing(), Nothing());
 
         var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
 
-        script.LastMessages.Should().HaveCount(3, "one more round, and no more");
+        script.LastMessages.Should().HaveCount(4, "two more rounds, and no more");
+        script.Choices.Should().Equal(null, null, null, "none");
         events[^1].Text.Should().Be(new LlmAgentOptions().EmptyReplyReply);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Empty);
     }

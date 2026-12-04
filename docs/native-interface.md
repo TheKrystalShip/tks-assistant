@@ -31,7 +31,10 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 `NativeOpen` is `{ stateDirectory, promptsDirectory, contextWindow, settings? }`: the conversation store is
 `harness.db` in the state directory, the base prompts are read from the prompts directory, and `settings` holds
 any setting by its configuration key (`Harness:…`, `LlmAgent:…`, `Llm:Model`), as `appsettings.json` would.
-The model provider is LiteRT-LM (`Llm:Provider`), on the host's engine.
+The model provider is LiteRT-LM (`Llm:Provider`), on the host's engine. `Harness:FixedTime`, an ISO-8601 instant
+with its offset (`2026-11-20T16:05:00+01:00`), is what every clock of the harness reads as now: the time a turn is told,
+the times it records, and the time the schedules and notices are fired as of. It stands still, so a behaviour suite's
+turns read the same time on every run; waits and timers still run on the system's time.
 
 ## Calls
 

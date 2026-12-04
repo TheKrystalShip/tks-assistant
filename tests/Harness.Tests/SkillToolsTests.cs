@@ -66,7 +66,7 @@ public class SkillToolsTests
     }
 
     [Fact]
-    public async Task The_skill_loads_as_a_stub_in_the_next_turn()
+    public async Task The_skill_loads_as_a_stub_naming_its_tools_in_the_next_turn()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile("restore_backup"));
@@ -80,7 +80,8 @@ public class SkillToolsTests
         var frames = await second.ReadToEndAsync();
 
         var requests = fx.Scheduler.Requests.ToArray();
-        frames.First(f => f.Type == "tool.success").Str("text").Should().Contain("already loaded").And.NotContain("skill_tools");
+        frames.First(f => f.Type == "tool.success").Str("text").Should().Contain("already loaded")
+            .And.EndWith("\n<skill_tools>\nYou can call these tools now: restore_backup.\n</skill_tools>");
 
         // The first turn's result is replayed whole, naming the tools it brought.
         requests[2].Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content)

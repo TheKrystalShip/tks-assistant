@@ -277,8 +277,11 @@ loads a skill with `use_skill`.
   one that is not is refused when the definition is read, naming the skill and the tool. When `use_skill` loads the
   skill's instructions, each listed tool that is deferred becomes callable, and the result names those tools
   after the instructions, in a `<skill_tools>` element, without repeating what their definitions say. A tool that
-  is not deferred, or already brought in in the conversation, is not named. The result replays with the skill
-  (§5), and the tools stay callable for the conversation. A skill that lists none loads its instructions alone.
+  is not deferred, or already brought in in the conversation, is not named. When the profile's deferred tools are
+  bridged (§4), the element lists each deferred tool the skill names whole instead (its name, its description and its
+  parameters as a JSON schema, in a `<tool name="...">` element), then says to call them with `tool_call`. The result
+  replays with the skill (§5), and the tools stay callable for the conversation. A skill that lists none loads its
+  instructions alone.
 - **Reference files by name.** `use_skill(name, file)` takes a file's full path as the skill lists it
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
   skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
@@ -351,8 +354,13 @@ disagrees, this is right. Answer from it, never ask for what is here, ...
 ```
 
 **Tools** are the harness's base tools and then every one of the profile's tools in the order the profile
-lists them, the `deferred` ones included, the same on every request of a conversation. An agent's tool may not take any name in
-`BaseTools.ReservedNames`. The harness runs its base tools itself, in the order here:
+lists them, the same on every request of a conversation. The `deferred` ones are among them while their declarations
+fit `Llm:Tools:DeclareDeferredShare` of the model's window (default 0.10), estimated from their characters at
+`Llm:Context:CharsPerToken`; past it they are left out of every request, `tool_call` is offered, and they are
+*bridged*: called through it. Which of the two a profile gets is decided from its declarations and the window alone,
+so it holds for every request on that window; a window that moves the tools across the share composes the prefix
+again. An agent's tool may not take any name in `BaseTools.ReservedNames`. The harness runs its base tools itself, in
+the order here:
 
 | Tool | Offered | Does |
 |---|---|---|
@@ -370,7 +378,8 @@ lists them, the `deferred` ones included, the same on every request of a convers
 | `glob` | always | the files whose paths match `pattern` (`*` within a name, `**` across folders, `?`, `{a,b}`; without `/` it matches a file's name in any folder), under `path` (default `/`, every mount; an absolute pattern carries its folder): one path per line, newest first, a label in brackets beside a path the mount labels, at most 200, or `No files found`. Class `search` |
 | `todowrite` | always | OpenCode's todo list, described in OpenCode's words: `todos`, the whole list, each item `{ content, status }` with `status` one of `pending`, `in_progress`, `completed`, `cancelled`; it replaces the list before. The loop answers it with OpenCode's summary (`Todos updated: 1/3 completed, 1 in progress, 1 pending. In progress: "…"`, or `Todos cleared`), and its card is the list, `{ todos }`. The conversation's list is the one its latest successful call sent. When a summary has folded that call, the unfinished items are shown beside the next message under Hermes's header `[Your active task list was preserved across context compression]` |
 | `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
-| `use_skill` | when the profile has skills | returns a skill's instructions, naming the deferred tools it lists and brings in, or one of its reference files, by path or bare name (§3.2) |
+| `use_skill` | when the profile has skills | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
+| `tool_call` | when the profile's deferred tools are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
 
 A deferred tool that a skill lists runs once the conversation has brought it in: `tool_search` found it,
 `tool_describe` described it, or `use_skill` loaded a skill that lists it, in this turn or one still in the replay.
@@ -378,6 +387,21 @@ The first call before that is refused without reaching the agent, naming the ski
 request one of them is for; the refusal brings the tool in, so a call made again runs. A deferred tool no skill lists
 runs like any other. The declared tools never change within a conversation: the tools are rendered ahead of the conversation, and a tool added mid-conversation would have the
 backend read the conversation again (llama-server from the tools on, LiteRT-LM from the start).
+
+A call through `tool_call` is the tool's own call to everything after the model: its `tool.started`, `tool.called` and
+result frames, the permission it asks, the loop guard, the reply checks and the recorded call carry the tool's name and
+its parsed arguments, so an agent or an in-process host serves a bridged tool exactly as a declared one. Only what the
+model reads keeps the call it wrote: the round replays as the `tool_call` with its result under that name, in the
+turn and in every later turn. The bridge answers a small model's mistakes without running anything:
+
+- a skill's name given as the tool's is answered with that skill's deferred tools and how to call them, and, when the
+  skill is not loaded, that it is loaded first;
+- a `tool_call` whose arguments hold another `name` and `arguments` runs as that inner call, however deep;
+- arguments that start as a JSON object and are not one, or a bare value for a tool of several parameters, are
+  answered as an unreadable call, naming the tool;
+- a name that is no tool's is answered with the tools the bridge calls;
+- a call refused before it ran counts as a change tried and not made when its tool, or a tool of the skill it named,
+  makes changes, so a reply that says the change was made is sent back by the check of a reply that claims a change no call made.
 
 **The file space** is the mounts the file tools reach; a path resolves to the mount with the longest matching prefix,
 a folder above mounts lists them, and a path outside every mount fails naming them. Every mount but the agent's is
@@ -1150,8 +1174,11 @@ the turn.
 - **A reply that fails review** is sent back, at most twice a turn (§3.1).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
   results, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
-  those results or make the call still needed. An empty reply to the person's own message, or a second one,
-  ends the turn on `LlmAgent:EmptyReplyReply`, recorded as `empty`.
+  those results or make the call still needed. A turn that then writes nothing again, right away or after
+  the calls it made, is asked once more with the same note and `tool_choice: none`. An empty reply to the
+  person's own message, or one after both, ends the turn recorded as `empty`, on `LlmAgent:EmptyAfterChangeReply`
+  when a `write` or `reversible` call of the turn succeeded, which points the person at the calls shown rather
+  than asking them to ask again, and on `LlmAgent:EmptyReplyReply` otherwise.
 
 ## 7 · Cancellation and disconnects
 

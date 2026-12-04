@@ -4,15 +4,17 @@ using System.Text.Json;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Tools;
 
 /// <summary>
-/// The tools a profile keeps for a skill or a lookup, and which of them a conversation has brought in. Every tool is
-/// declared to the model from the conversation's first request. A deferred tool a skill lists runs once the conversation
-/// has brought it in: the skill was loaded, <c>tool_search</c> found it, <c>tool_describe</c> described it, or a first
-/// call was refused with the skill to load (<see cref="Refusal"/>).
+/// The tools a profile keeps for a skill or a lookup, and which of them a conversation has brought in. The deferred tools
+/// are declared to the model from the conversation's first request, or, past the window's share, left out of every
+/// request and called through <c>tool_call</c> (bridged: <see cref="ToolBridge"/>). A deferred tool a skill lists runs
+/// once the conversation has brought it in: the skill was loaded, <c>tool_search</c> found it, <c>tool_describe</c>
+/// described it, or a first call was refused with the skill to load (<see cref="Refusal"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,22 +28,32 @@ namespace TheKrystalShip.Harness.Tools;
 /// <b>Brought in once, callable for the rest of the conversation.</b> The set a turn starts with is read from the
 /// calls still in the conversation's replay (<see cref="DescribedIn(IEnumerable{ConversationTurnRecord}, PluginProfile)"/>).
 /// </para>
+/// <para>
+/// <b>Bridged, the model reads the tools as text.</b> Loading a skill lists each of its deferred tools with its
+/// description and parameters, and how to call them with <c>tool_call</c>; a skill's name given to <c>tool_call</c> as a
+/// tool's is answered with the same list (<see cref="BridgeAnswer"/>).
+/// </para>
 /// <para>Build one instance per turn. It is safe to use from the concurrent calls of one round.</para>
 /// </remarks>
 internal sealed class DeferredTools
 {
     private readonly List<ProfileTool> _deferred;
+    private readonly HashSet<string> _tools;
     private readonly IReadOnlyList<ProfileSkill> _skills;
     private readonly HashSet<string> _described;
+    private readonly bool _bridged;
     private readonly Lock _gate = new();
 
     /// <param name="profile">The profile whose deferred tools these are.</param>
     /// <param name="described">Names already brought in in the conversation.</param>
-    public DeferredTools(PluginProfile profile, IEnumerable<string>? described = null)
+    /// <param name="bridged">Whether the deferred tools are left out of the request and called through <c>tool_call</c>.</param>
+    public DeferredTools(PluginProfile profile, IEnumerable<string>? described = null, bool bridged = false)
     {
         _deferred = [.. profile.Tools.Where(t => t.Deferred)];
+        _tools = [.. profile.Tools.Select(t => t.Name)];
         _skills = profile.Skills;
         _described = new HashSet<string>(described ?? [], StringComparer.Ordinal);
+        _bridged = bridged;
     }
 
     public bool Any => _deferred.Count > 0;
@@ -92,9 +104,21 @@ internal sealed class DeferredTools
     /// <summary>
     /// Brings in the deferred tools among <paramref name="names"/> that are not callable yet, and names them for the
     /// skill's result. A tool that is not deferred, or already brought in, is not named. Null when there is nothing to add.
+    /// Bridged, every deferred tool among them is listed whole, with how to call it, since the request declares none.
     /// </summary>
     public string? OfferForSkill(IEnumerable<string> names)
     {
+        if (_bridged)
+        {
+            var listed = names.Select(name => _deferred.FirstOrDefault(t => t.Name == name)).OfType<ProfileTool>().Distinct().ToList();
+            if (listed.Count == 0)
+                return null;
+            lock (_gate)
+                foreach (var tool in listed)
+                    _described.Add(tool.Name);
+            return Listing(listed);
+        }
+
         var offered = new List<string>();
         foreach (var name in names)
         {
@@ -108,6 +132,28 @@ internal sealed class DeferredTools
         }
 
         return offered.Count == 0 ? null : $"You can call these tools now: {string.Join(", ", offered)}.";
+    }
+
+    /// <summary>
+    /// What a skill loaded again says of its tools among <paramref name="names"/>: they are callable now, and, bridged,
+    /// each deferred one is listed whole with how to call it. Every deferred one is brought in. Null when the skill lists
+    /// none of the profile's tools.
+    /// </summary>
+    public string? ForSkillAgain(IEnumerable<string> names)
+    {
+        var known = names.Where(_tools.Contains).Distinct().ToList();
+        if (known.Count == 0)
+            return null;
+
+        var deferred = known.Select(name => _deferred.FirstOrDefault(t => t.Name == name)).OfType<ProfileTool>().ToList();
+        lock (_gate)
+            foreach (var tool in deferred)
+                _described.Add(tool.Name);
+        if (!_bridged || deferred.Count == 0)
+            return $"You can call these tools now: {string.Join(", ", known)}.";
+
+        var declared = known.Except(deferred.Select(t => t.Name)).ToList();
+        return (declared.Count > 0 ? $"You can call these tools now: {string.Join(", ", declared)}.\n" : "") + Listing(deferred);
     }
 
     /// <summary>
@@ -132,8 +178,45 @@ internal sealed class DeferredTools
 
         var which = skills is [var one] ? $"the {one} skill is" : $"one of the skills {string.Join(", ", skills)} is";
         return $"Nothing was done: {name}{RefusalMark}When the request is what {which} for, "
-            + $"load it with use_skill and follow its steps; otherwise call {name} again.";
+            + $"load it with use_skill and follow its steps; otherwise call {name} again"
+            + (_bridged ? " with tool_call." : ".");
     }
+
+    /// <summary>
+    /// What <c>tool_call</c> answers when its name is a skill's rather than a tool's: the skill's deferred tools, each with
+    /// its description and parameters, and how to call them; when the skill is not loaded, that it is to be loaded first.
+    /// Null for a name that is no skill's. Nothing is run and nothing is brought in.
+    /// </summary>
+    public string? BridgeAnswer(string name)
+    {
+        var skill = _skills.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (skill is null)
+            return null;
+
+        var tools = (skill.AllowedTools ?? []).Select(t => _deferred.FirstOrDefault(d => d.Name == t)).OfType<ProfileTool>().ToList();
+        var text = $"Nothing was done: {skill.Name} is a skill, not a tool, and tool_call calls a tool.";
+        if (tools.Count == 0)
+            return text + $" Load the skill with use_skill(name=\"{skill.Name}\") and follow its steps.";
+
+        bool loaded;
+        lock (_gate)
+            loaded = tools.TrueForAll(t => _described.Contains(t.Name));
+        return text
+            + (loaded ? " Its tools:\n" : $" Load it with use_skill(name=\"{skill.Name}\") and follow its steps. Its tools:\n")
+            + Listing(tools);
+    }
+
+    /// <summary>Whether <paramref name="name"/> is a skill that lists a deferred tool <paramref name="changes"/> says changes something.</summary>
+    public bool SkillChanges(string name, Func<string, bool> changes) =>
+        _skills.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)
+                         && (s.AllowedTools ?? []).Any(changes));
+
+    // Tools listed for the bridge: each whole, then how they are called.
+    private static string Listing(IEnumerable<ProfileTool> tools) =>
+        string.Join("\n", tools.Select(Definition)) + "\n" + ToolBridge.HowToCall;
+
+    private static string Definition(ProfileTool tool) =>
+        $"<tool name=\"{tool.Name}\">\n{tool.Description.Trim()}\n\nParameters (JSON Schema):\n{tool.Parameters.GetRawText()}\n</tool>";
 
     /// <summary>Searches names and descriptions for the words of <paramref name="query"/>.</summary>
     public ToolOutput Search(string? query, int limit)
@@ -169,6 +252,8 @@ internal sealed class DeferredTools
         foreach (var (tool, _) in ranked)
             text.Append("- ").Append(tool.Name).Append(": ").Append(FirstLine(tool.Description)).Append('\n');
         text.Append(OfferedLead).Append(string.Join(", ", ranked.Select(r => r.Tool.Name))).Append('.');
+        if (_bridged)
+            text.Append("\nThey are not in your tool list: call one with tool_call, and look up its parameters with tool_describe.");
         return text.ToString();
     }
 
@@ -205,12 +290,8 @@ internal sealed class DeferredTools
         lock (_gate)
             _described.Add(tool.Name);
 
-        return Block(tool);
+        return _bridged ? Listing([tool]) : Definition(tool) + $"\nYou can call {tool.Name} now.";
     }
-
-    private static string Block(ProfileTool tool) =>
-        $"<tool name=\"{tool.Name}\">\n{tool.Description.Trim()}\n\nParameters (JSON Schema):\n"
-        + $"{tool.Parameters.GetRawText()}\n</tool>\nYou can call {tool.Name} now.";
 
     private static int Score(ProfileTool tool, List<string> words)
     {

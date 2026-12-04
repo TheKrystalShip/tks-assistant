@@ -53,7 +53,8 @@ public static class HarnessCoreServices
         services.AddLocalLlm(configuration);
         services.AddSingleton<IToolDispatcher, NoToolsOutsideATurn>();
 
-        services.TryAddSingleton(TimeProvider.System);
+        // Every clock the harness reads is this one: the system's, or the instant Harness:FixedTime names.
+        services.TryAddSingleton(sp => FixedClock.For(sp.GetRequiredService<IOptions<HarnessOptions>>().Value.FixedTime));
         services.AddSingleton<BaseToolCatalog>();
         services.AddSingleton<PromptComposer>();
         services.AddSingleton<ProfileRegistry>();

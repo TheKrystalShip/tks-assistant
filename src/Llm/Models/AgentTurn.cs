@@ -169,6 +169,12 @@ public sealed record AgentTurn
     public required IReadOnlyList<LlmToolDefinition> Tools { get; init; }
 
     /// <summary>
+    /// The tools the turn may call that <see cref="Tools"/> leaves out, reached through <c>tool_call</c>, which
+    /// <see cref="Tools"/> then declares; null when every callable tool is declared.
+    /// </summary>
+    public Agent.ToolBridge? Bridge { get; init; }
+
+    /// <summary>
     /// Optional review of the model's reply, evaluated once per candidate reply before the turn is
     /// recorded. The host answers with <see cref="ReplyReview"/>: accept it, amend it, or re-prompt
     /// once. A closure created per turn can hold the state the verdict

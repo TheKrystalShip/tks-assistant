@@ -443,7 +443,7 @@ the names:
 - **Skills** follow [agentskills.io](https://agentskills.io/specification). `SkillCatalog.Render`
   puts names and descriptions in the prompt; `SkillTools` is `use_skill(name, file?)`, which returns a
   body into the conversation, where it replays verbatim until a compaction checkpoint, and answers a
-  repeat load with a stub.
+  repeat load with a stub that names the skill's tools and how to call them.
 
 `PluginProfile.ContentHash()` identifies a profile by content, stable across property order and
 whitespace.
@@ -516,7 +516,9 @@ in process, and maps each refusal's code to its status. The harness holds:
   with `WebSearch:ApiKey`, under one daily budget `WebSearch:MaxCallsPerDay` that survives a restart),
   `generate_image` and `view_image` (offered with `Images:SocketPath`, and `generate_image` only on a turn whose
   `mayDraw` the front set), `tool_search` and `tool_describe` for a profile's deferred tools (declared from the
-  first request; the first call of one a skill lists is refused once, naming the skill), and `use_skill`.
+  first request while they fit `Llm:Tools:DeclareDeferredShare` of the window; the first call of one a skill lists
+  is refused once, naming the skill), `use_skill`, and `tool_call`, which calls the deferred tools past that share,
+  where the requests leave them out.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) the front relays.
 - **Speech**, as the speech daemon's one client over its unix socket (`Speech:SocketPath`,
   `Speech:Enabled`). A turn with `speak` is read aloud sentence by sentence as `audio.delta` frames, the

@@ -49,6 +49,7 @@ public static class ServiceCollectionExtensions
         services.Configure<PersonOptions>(configuration.GetSection(PersonOptions.Section));
         services.Configure<LlmAgentOptions>(configuration.GetSection(LlmAgentOptions.Section));
         services.Configure<ContextOptions>(configuration.GetSection(ContextOptions.Section));
+        services.Configure<ToolOptions>(configuration.GetSection(ToolOptions.Section));
 
         // Read once at registration: a backend swap is a restart, and resolving it per request
         // would mean holding two clients open against two servers to no purpose.

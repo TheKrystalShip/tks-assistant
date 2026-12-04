@@ -157,7 +157,7 @@ public class LlmAgent : ILlmAgent
         // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
         var recorded = false;
         var replyRetries = 0;
-        var emptyAsked = false;
+        var emptyAsks = 0;
         var budgetWarned = false;
         var freeRounds = 0;
         // Set by a round holding a result that closes the turn: the next request is sent with tools disabled.
@@ -211,7 +211,10 @@ public class LlmAgent : ILlmAgent
                 NoProgressWarnAfter = loopOptions.NoProgressWarnAfter,
                 NoProgressBlockAfter = loopOptions.NoProgressBlockAfter,
             };
-        var guard = new ToolLoopGuard(loopOptions, name => ToolTraits.Of(tools.FirstOrDefault(t => t.Name == name)), turn.HardStopWhen);
+        var guard = new ToolLoopGuard(
+            loopOptions,
+            name => ToolTraits.Of(tools.FirstOrDefault(t => t.Name == name) ?? turn.Bridge?.Tools.FirstOrDefault(t => t.Name == name)),
+            turn.HardStopWhen);
         // A call is named tc_N, N counting on from the calls the conversation already replays, so one id names
         // one call in what the model reads.
         foreach (var message in working)
@@ -334,7 +337,7 @@ public class LlmAgent : ILlmAgent
                         var id = opening && !string.IsNullOrEmpty(call.Id) && usedCallIds.Add(call.Id)
                             ? call.Id
                             : MintCallId(ref toolCallSeq, usedCallIds);
-                        var candidate = ToolCallRepair.Prepare(call with { Id = id }, tools);
+                        var candidate = ToolCallRepair.Prepare(call with { Id = id }, tools, turn.Bridge);
                         var refusedInput = candidate.Refusal is not null;
                         // The guard may refuse a call it has seen fail or answer the same too often.
                         if (guard.BeforeCall(candidate.Call) is { Refuses: true } blocked)
@@ -348,14 +351,16 @@ public class LlmAgent : ILlmAgent
                     }
 
                     var calls = prepared.Select(p => p.Call).ToList();
+                    // What the model reads back is the call it wrote: a call through the bridge stands as the bridge call.
+                    var sent = prepared.Select(p => (p.Sent ?? p.Call) with { Id = p.Call.Id }).ToList();
                     // The round's reasoning rides on its message for the rest of the turn, and the dialect decides
                     // whether the backend sends it. The store keeps reasoning for the record only, so a later turn
                     // replays the round without it.
-                    working.Add(LlmMessage.AssistantToolCalls(calls) with
+                    working.Add(LlmMessage.AssistantToolCalls(sent) with
                     {
                         Reasoning = step.Reasoning.Length == 0 ? null : step.Reasoning.ToString(),
                     });
-                    await log.StepAsync(calls, thinking);
+                    await log.StepAsync(sent, thinking);
                     // What a surface shows of each call: its title, filled from the arguments, and its class.
                     var titles = prepared.Select(p => ToolTitle.Fill(p.Tool?.Title, p.Call.Arguments)).ToList();
                     for (int i = 0; i < calls.Count; i++)
@@ -401,14 +406,15 @@ public class LlmAgent : ILlmAgent
                                 .Replace("{maximum}", turn.Steps!.Value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
                         }
 
-                        working.Add(LlmMessage.Tool(calls[i].Name, read, calls[i].Id));
+                        working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id));
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
                         // re-scaffold the §5·a tool.result (summary + card) from history.
                         trajectory.Add(new RecordedToolCall(
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
                             outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
-                            outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission, iteration));
+                            outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission, iteration,
+                            prepared[i].Sent?.Arguments));
                         await log.ResultAsync(trajectory[^1]);
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
@@ -511,13 +517,18 @@ public class LlmAgent : ILlmAgent
 
                 // Nothing written right after tool results is a model that lost the thread between reading
                 // and answering, and the results it needs are already in front of it: one more round is
-                // asked for. An empty reply to the person's own message has nothing new to answer from.
-                if (text.Length == 0 && !emptyAsked && working.Count > 0 && working[^1].Role == LlmRole.Tool)
+                // asked for, with its tools, in case a call is still missing. Nothing written again, after
+                // that round or after the calls it made, is asked for once more with tools disabled, so the
+                // turn ends on an answer from the results rather than on another call. An empty reply to the
+                // person's own message has nothing new to answer from.
+                if (text.Length == 0 && working.Count > 0
+                    && (emptyAsks == 0 && working[^1].Role == LlmRole.Tool || emptyAsks == 1 && trajectory.Count > 0))
                 {
-                    emptyAsked = true;
+                    emptyAsks++;
+                    closeNext = emptyAsks == MaxEmptyAsks;
                     _logger.LogWarning(
-                        "Model wrote nothing after its tool results; asking once more for conversation {Conversation}",
-                        turn.ConversationId);
+                        "Model wrote nothing after its tool results; asking once more{Closed} for conversation {Conversation}",
+                        closeNext ? " with tools disabled" : "", turn.ConversationId);
                     working.Add(LlmMessage.User(_options.EmptyAfterToolsNote));
                     continue;
                 }
@@ -593,15 +604,18 @@ public class LlmAgent : ILlmAgent
                 // a token as well as carried in the Final, because no token has been emitted at all
                 // here and a client that renders the live stream and never re-reads the final text
                 // would otherwise show an empty answer.
+                // A turn that changed something says so rather than asking to be asked again, which would make
+                // the change twice: what was done is in the calls a surface shows above the reply.
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     _logger.LogWarning(
                         "Model produced an empty reply for conversation {Conversation} after {Iterations} iteration(s)",
                         turn.ConversationId, iterationsRun);
-                    var emptyTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, _options.EmptyReplyReply, usage, null, thinking.ToString());
+                    var emptyReply = trajectory.Any(MadeChange) ? _options.EmptyAfterChangeReply : _options.EmptyReplyReply;
+                    var emptyTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, emptyReply, usage, null, thinking.ToString());
                     recorded = true;
-                    yield return AgentEvent.Token(_options.EmptyReplyReply);
-                    yield return AgentEvent.Final(_options.EmptyReplyReply, usage, emptyTurnId, TurnOutcome.Empty);
+                    yield return AgentEvent.Token(emptyReply);
+                    yield return AgentEvent.Final(emptyReply, usage, emptyTurnId, TurnOutcome.Empty);
                     yield break;
                 }
 
@@ -1384,6 +1398,13 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;
+
+    /// <summary>How many times a turn that wrote nothing after its tool results is asked again; the last asks with tools disabled.</summary>
+    private const int MaxEmptyAsks = 2;
+
+    // A call that ran and changed something: a tool whose class makes changes, answered without an error.
+    private static bool MadeChange(RecordedToolCall call) =>
+        !call.IsError && call.Kind is ToolKinds.Write or ToolKinds.Reversible;
 }
 
 /// <summary>A result of the running turn, whole, and the tool that answered it.</summary>

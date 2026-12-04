@@ -92,8 +92,8 @@ public class LlmAgentOptions
     public int TodoStopNudges { get; set; } = 2;
 
     /// <summary>
-    /// What the model is told, once a turn, when it writes nothing right after tool results. It reads as
-    /// the harness's (<c>&lt;reply-review&gt;</c>), never as the person.
+    /// What the model is told when it writes nothing after its tool results: first with its tools, then, when it writes
+    /// nothing again, with them disabled. It reads as the harness's (<c>&lt;reply-review&gt;</c>), never as the person.
     /// </summary>
     public string EmptyAfterToolsNote { get; set; } =
         "<reply-review>\nYou wrote nothing after your tool results, and the person has seen no answer. Answer "
@@ -108,6 +108,13 @@ public class LlmAgentOptions
     /// </summary>
     public string EmptyReplyReply { get; set; } =
         "I got tangled up and didn't manage to answer that — could you ask me again?";
+
+    /// <summary>
+    /// Reply returned in place of <see cref="EmptyReplyReply"/> when the turn that produced no answer made a change: the
+    /// change stands, so the person is pointed at what was done rather than asked to ask again, which would make it twice.
+    /// </summary>
+    public string EmptyAfterChangeReply { get; set; } =
+        "I didn't manage to write my answer, but the steps shown above ran: check them before asking again.";
 }
 
 /// <summary>

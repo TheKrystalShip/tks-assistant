@@ -8,6 +8,7 @@ using TheKrystalShip.Harness.Prompts;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Profiles;
@@ -30,12 +31,16 @@ public sealed class PromptComposerTests : IDisposable
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    private PromptComposer Composer(string? family = "gemma4", string? variant = "12b", ModelProfileSettings? overrides = null)
+    private PromptComposer Composer(
+        string? family = "gemma4", string? variant = "12b", ModelProfileSettings? overrides = null, int window = 32_768, double? share = null)
     {
         var options = new HarnessOptions { PromptsDirectory = _directory };
         return new PromptComposer(
             Options.Create(options), ModelProfileSource.Of(ModelProfileResolver.Resolve(family, variant, overrides)),
             new BaseToolCatalog(Options.Create(options), Options.Create(new MemoryOptions()), Options.Create(new WebSearchOptions()), Options.Create(new ImageOptions()), Options.Create(new PersonOptions())),
+            new ConfiguredContextWindow(Options.Create(new LlmBackendOptions { ContextWindow = window })),
+            Options.Create(share is { } given ? new ToolOptions { DeclareDeferredShare = given } : new ToolOptions()),
+            Options.Create(new ContextOptions()),
             NullLogger<PromptComposer>.Instance);
     }
 
@@ -134,6 +139,57 @@ public sealed class PromptComposerTests : IDisposable
 
         composed.Tools.Select(t => t.Name).Should().Equal(
             "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill", "zeta", "alpha", "hidden");
+    }
+
+    // A deferred tool whose declaration is 300 characters: 100 tokens at the default ratio.
+    private static PluginProfile WithDeferred(int tools)
+    {
+        var description = new string('d', 300 - "deferred_0".Length - Profiles.Schema().GetRawText().Length);
+        return Profile() with
+        {
+            Tools =
+            [
+                Profiles.Tool("get_status"),
+                .. Enumerable.Range(0, tools).Select(i => new ProfileTool
+                {
+                    Name = $"deferred_{i}", Description = description, Parameters = Profiles.Schema(), Deferred = true,
+                }),
+            ],
+        };
+    }
+
+    [Fact]
+    public void Deferred_tools_within_the_share_of_the_window_are_declared_and_no_bridge_is_offered()
+    {
+        // Ten tools of 100 tokens are exactly a tenth of a 10,000-token window.
+        var composer = Composer(window: 10_000, share: 0.1);
+
+        composer.DeferredTokens(WithDeferred(10)).Should().Be(1_000);
+        var composed = composer.Compose(WithDeferred(10));
+
+        composed.Tools.Select(t => t.Name).Should().Contain("deferred_9").And.NotContain(ToolBridge.Name);
+        composed.Bridged.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Deferred_tools_past_the_share_of_the_window_are_left_out_and_reached_through_the_bridge()
+    {
+        var composed = Composer(window: 10_000, share: 0.1).Compose(WithDeferred(11));
+
+        composed.Tools.Select(t => t.Name).Should().NotContain(n => n.StartsWith("deferred_"))
+            .And.ContainInOrder("tool_describe", ToolBridge.Name, "get_status");
+        composed.Bridged.Select(t => t.Name).Should().Equal(Enumerable.Range(0, 11).Select(i => $"deferred_{i}"));
+    }
+
+    [Fact]
+    public void A_profiles_prompt_is_the_same_on_one_window_and_composed_again_when_the_window_moves_its_tools_across_the_share()
+    {
+        var prompts = Composer(share: 0.1).For(WithDeferred(11));
+
+        prompts.On(16_384).Should().BeSameAs(prompts.On(16_384));
+        prompts.On(16_384).Bridged.Should().BeEmpty();
+        prompts.On(8_192).Bridged.Should().HaveCount(11);
+        prompts.On(8_192).Tools.Select(t => t.Name).Should().Contain(ToolBridge.Name);
     }
 
     [Fact]

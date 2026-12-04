@@ -9,6 +9,8 @@ using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Llm.Profiles;
 
@@ -16,12 +18,17 @@ namespace TheKrystalShip.Harness.Prompts;
 
 /// <summary>What the model is given before the conversation: the system prompt and the tools on offer.</summary>
 /// <param name="SystemPrompt">The base prompt, the plugin's appendix and the skills catalog.</param>
-/// <param name="Tools">The base tools and then the profile's non-deferred tools.</param>
+/// <param name="Tools">The base tools and then the profile's tools, the deferred ones left out when they are bridged.</param>
 /// <param name="BasePromptFile">The file the base prompt was read from.</param>
 /// <param name="Parts">How many characters of <paramref name="SystemPrompt"/> each of its parts takes.</param>
 /// <param name="BaseToolCount">How many of <paramref name="Tools"/> come first as the harness's own.</param>
+/// <param name="Bridged">
+/// The profile's deferred tools when <paramref name="Tools"/> leaves them out, reached through <c>tool_call</c>
+/// (<see cref="ToolBridge"/>); empty when they are declared.
+/// </param>
 public sealed record ComposedPrompt(
-    string SystemPrompt, IReadOnlyList<LlmToolDefinition> Tools, string BasePromptFile, PromptParts Parts, int BaseToolCount);
+    string SystemPrompt, IReadOnlyList<LlmToolDefinition> Tools, string BasePromptFile, PromptParts Parts, int BaseToolCount,
+    IReadOnlyList<LlmToolDefinition> Bridged);
 
 /// <summary>
 /// The characters of a system prompt by part, each part with the blank line that opens it, so the three add up to the
@@ -44,8 +51,12 @@ public sealed record PromptParts(int Base, int Product, int Skills);
 /// (<see cref="TurnReminder"/>).
 /// </para>
 /// <para>
-/// The tools are the base tools and then the profile's tools in the order the profile lists them,
-/// leaving out the ones it declares deferred.
+/// The tools are the base tools and then the profile's tools in the order the profile lists them. The deferred ones
+/// are among them while their declarations fit <see cref="ToolOptions.DeclareDeferredShare"/> of the model's window;
+/// past it they are left out, the base tools carry <c>tool_call</c>, and the deferred tools are reached through it
+/// (<see cref="ComposedPrompt.Bridged"/>). Which of the two a profile gets is decided from its declarations and the
+/// window alone, so it holds for every request on a window, and <see cref="ProfilePrompt"/> composes again when the
+/// window changes.
 /// </para>
 /// </remarks>
 public sealed class PromptComposer
@@ -54,16 +65,25 @@ public sealed class PromptComposer
     private readonly ModelProfileSource _model;
     private readonly PromptDirectory _prompts;
     private readonly BaseToolCatalog _baseTools;
+    private readonly ILlmContextWindow _window;
+    private readonly double _share;
+    private readonly double _charsPerToken;
 
     public PromptComposer(
         IOptions<HarnessOptions> options,
         ModelProfileSource model,
         BaseToolCatalog baseTools,
+        ILlmContextWindow window,
+        IOptions<ToolOptions> tools,
+        IOptions<ContextOptions> context,
         ILogger<PromptComposer> logger)
     {
         _options = options.Value;
         _model = model;
         _baseTools = baseTools;
+        _window = window;
+        _share = tools.Value.DeclareDeferredShare;
+        _charsPerToken = context.Value.CharsPerToken;
         _prompts = new PromptDirectory(
             string.IsNullOrWhiteSpace(_options.PromptsDirectory)
                 ? Path.Combine(AppContext.BaseDirectory, "prompts")
@@ -71,9 +91,30 @@ public sealed class PromptComposer
             logger);
     }
 
-    /// <summary>The prefix of <paramref name="profile"/> for the model profile's base prompt.</summary>
+    /// <summary>The prefix of <paramref name="profile"/>, composed for each window it is asked for.</summary>
+    public ProfilePrompt For(PluginProfile profile) => new(this, profile, DeferredTokens(profile), _window);
+
+    /// <summary>The prefix of <paramref name="profile"/> on the window the model has now.</summary>
     /// <exception cref="AssistantTextUnavailableException">The base prompt file is missing or blank.</exception>
-    public ComposedPrompt Compose(PluginProfile profile)
+    public ComposedPrompt Compose(PluginProfile profile) =>
+        Compose(profile, DeclaresDeferred(DeferredTokens(profile), _window.Current));
+
+    /// <summary>
+    /// The tokens the declarations of <paramref name="profile"/>'s deferred tools take, estimated from their characters
+    /// at the configured ratio, so the estimate never moves with calibration.
+    /// </summary>
+    public int DeferredTokens(PluginProfile profile) =>
+        (int)Math.Ceiling(profile.Tools.Where(t => t.Deferred).Sum(t => TokenCalibration.Characters(DefinitionOf(t))) / _charsPerToken);
+
+    /// <summary>Whether deferred tools taking <paramref name="tokens"/> are declared on a window of <paramref name="window"/>.</summary>
+    public bool DeclaresDeferred(int tokens, int window) => tokens <= _share * window;
+
+    /// <summary>
+    /// The prefix of <paramref name="profile"/> for the model profile's base prompt, with its deferred tools declared or,
+    /// when <paramref name="declareDeferred"/> is false, left out and bridged.
+    /// </summary>
+    /// <exception cref="AssistantTextUnavailableException">The base prompt file is missing or blank.</exception>
+    public ComposedPrompt Compose(PluginProfile profile, bool declareDeferred)
     {
         var file = _model.Profile.BasePrompt;
         // Hermes's steering note stands with the base prompt's guidance: every profile has tools, so every turn can be steered.
@@ -90,18 +131,59 @@ public sealed class PromptComposer
             prompt.Append("\n\n").Append(skills);
 
         var skillsLength = prompt.Length - baseLength - productLength;
-        var tools = new List<LlmToolDefinition>(_baseTools.For(profile));
+        var bridges = !declareDeferred && profile.Tools.Any(t => t.Deferred);
+        var tools = new List<LlmToolDefinition>(_baseTools.For(profile, bridges));
         var baseToolCount = tools.Count;
+        var bridged = new List<LlmToolDefinition>();
         foreach (var tool in profile.Tools)
-            tools.Add(new LlmToolDefinition(new Tool(tool.Name), tool.Description, tool.Parameters)
-            {
-                ResultLimit = tool.ResultLimit,
-                Title = tool.Title,
-                Kind = tool.Class,
-                Repeatable = tool.Repeatable,
-                FailureTolerant = tool.FailureTolerant,
-            });
+            (bridges && tool.Deferred ? bridged : tools).Add(DefinitionOf(tool));
 
-        return new ComposedPrompt(prompt.ToString(), tools, file, new PromptParts(baseLength, productLength, skillsLength), baseToolCount);
+        return new ComposedPrompt(
+            prompt.ToString(), tools, file, new PromptParts(baseLength, productLength, skillsLength), baseToolCount, bridged);
     }
+
+    /// <summary>A profile's tool as the model reads it.</summary>
+    public static LlmToolDefinition DefinitionOf(ProfileTool tool) =>
+        new(new Tool(tool.Name), tool.Description, tool.Parameters)
+        {
+            ResultLimit = tool.ResultLimit,
+            Title = tool.Title,
+            Kind = tool.Class,
+            Repeatable = tool.Repeatable,
+            FailureTolerant = tool.FailureTolerant,
+        };
+}
+
+/// <summary>
+/// The prompt prefix of one registered profile. Its deferred tools are declared or bridged by the window
+/// (<see cref="PromptComposer"/>), so a window that moves them across the share composes the prefix again; on one
+/// window it is the same composition every time.
+/// </summary>
+public sealed class ProfilePrompt
+{
+    private readonly PromptComposer _composer;
+    private readonly int _deferredTokens;
+    private readonly ILlmContextWindow _window;
+    private readonly Lazy<ComposedPrompt> _declared;
+    private readonly Lazy<ComposedPrompt> _bridged;
+
+    internal ProfilePrompt(PromptComposer composer, PluginProfile profile, int deferredTokens, ILlmContextWindow window)
+    {
+        _composer = composer;
+        _deferredTokens = deferredTokens;
+        _window = window;
+        _declared = new Lazy<ComposedPrompt>(() => composer.Compose(profile, declareDeferred: true));
+        _bridged = new Lazy<ComposedPrompt>(() => composer.Compose(profile, declareDeferred: false));
+    }
+
+    /// <summary>The prefix on the window last known.</summary>
+    public ComposedPrompt Current => On(_window.Current);
+
+    /// <summary>The prefix on the window the model has now, asked of the backend when it is due.</summary>
+    public async Task<ComposedPrompt> CurrentAsync(CancellationToken cancellationToken) =>
+        On(await _window.GetAsync(cancellationToken));
+
+    /// <summary>The prefix on a window of <paramref name="window"/> tokens.</summary>
+    public ComposedPrompt On(int window) =>
+        _composer.DeclaresDeferred(_deferredTokens, window) ? _declared.Value : _bridged.Value;
 }

@@ -27,6 +27,7 @@ public static class BaseTools
     public const string AskQuestion = "ask_question";
     public const string ToolSearch = "tool_search";
     public const string ToolDescribe = "tool_describe";
+    public const string ToolCall = ToolBridge.Name;
     public const string GenerateImage = "generate_image";
     public const string ViewImage = "view_image";
     public const string Read = FileTools.Read;
@@ -65,7 +66,8 @@ public static class BaseTools
 /// <c>ask_question</c>, the file tools (<c>read</c>, <c>write</c> and <c>edit</c> when the agent's files are writable,
 /// <c>grep</c>, <c>glob</c>), <c>todowrite</c>, the schedule tools, <c>subagent</c>, the event tools when the agent offers
 /// event types, <c>generate_image</c> and <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> and
-/// <c>tool_describe</c> when the profile has deferred tools, then <c>use_skill</c> when it has skills.
+/// <c>tool_describe</c> when the profile has deferred tools, then <c>use_skill</c> when it has skills, then
+/// <c>tool_call</c> when the profile's deferred tools are left out of the request (<see cref="ToolBridge"/>).
 /// </para>
 /// <para>
 /// A base tool the profile's own rules deny over every pattern is not offered, as OpenCode leaves out a tool
@@ -206,7 +208,9 @@ public sealed class BaseToolCatalog
     }
 
     /// <summary>The base tools offered to a plugin whose profile is <paramref name="profile"/>, in a fixed order.</summary>
-    public IReadOnlyList<LlmToolDefinition> For(PluginProfile profile)
+    /// <param name="profile">The profile the tools are offered to.</param>
+    /// <param name="bridged">Whether the profile's deferred tools are left out of the request and reached through <c>tool_call</c>.</param>
+    public IReadOnlyList<LlmToolDefinition> For(PluginProfile profile, bool bridged = false)
     {
         var tools = new List<LlmToolDefinition>
         {
@@ -239,6 +243,9 @@ public sealed class BaseToolCatalog
 
         if (profile.Skills.Count > 0)
             tools.Add(SkillTools.DefinitionFor(profile.Skills));
+
+        if (bridged)
+            tools.Add(ToolBridge.Definition);
 
         return tools
             .Where(t => PermissionRules.Evaluate(t.Name, [], profile.Permissions).Effect != PermissionActions.Deny)

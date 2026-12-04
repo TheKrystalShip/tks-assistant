@@ -1087,12 +1087,17 @@ internal sealed class TurnManager : IDisposable
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
         if (!turn.Attended && turn.Source?.Kind != InputSources.Subagent)
             reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);
-        var deferred = new DeferredTools(registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile));
+        // The prefix on the window the model has now: its deferred tools are declared, or bridged past the window's share.
+        var prompt = await registered.Prompts.CurrentAsync(token);
+        var deferred = new DeferredTools(
+            registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile), bridged: prompt.Bridged.Count > 0);
 
-        // A skill brings in the deferred tools it names: callable from then on, named in its result.
+        // A skill brings in the deferred tools it names: callable from then on, named in its result. Loaded again, it
+        // names its tools and how to call them, which a model that loads it again is looking for.
         var skills = new SkillTools(
             registered.Profile.Skills, SkillTools.LoadedIn(replayed),
-            skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.OfferForSkill(allowed) : null);
+            skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.OfferForSkill(allowed) : null,
+            skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.ForSkillAgain(allowed) : null);
         var baseTools = new BaseToolHost(
             turn.Plugin, registered.Profile, request.Person.Subject, request.ConversationId, _memories, _memoryOptions,
             _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,
@@ -1110,7 +1115,8 @@ internal sealed class TurnManager : IDisposable
             // The line a turn saves comes from the message it answers; a turn nobody started has no message of the person's.
             turn.Attended
                 ? new MemorySource(MemorySource.Message, resumed?.Entry.Turn?.StartedAt ?? turn.StartedAt, null, request.MessageId)
-                : null);
+                : null,
+            _clock);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;
@@ -1136,6 +1142,17 @@ internal sealed class TurnManager : IDisposable
         var changing = registered.Profile.Tools
             .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);
+        // A bridge call refused before it ran tried the change its tool, or a skill named as its tool, makes: a reply that
+        // says it was made is then held to that.
+        var bridge = prompt.Bridged.Count == 0
+            ? null
+            : new ToolBridge(
+                prompt.Bridged, deferred.BridgeAnswer,
+                name =>
+                {
+                    if (changing.Contains(name) || deferred.SkillChanges(name, changing.Contains))
+                        MeasuredValues.NoteChange(made: false);
+                });
 
         // The conversation's own switch applies when the turn does not set one.
         var preferences = await _store.GetPreferencesAsync(turn.Plugin, conversation, token);
@@ -1149,7 +1166,7 @@ internal sealed class TurnManager : IDisposable
                 turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution));
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
-        using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, registered.Prompt.SystemPrompt);
+        using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, prompt.SystemPrompt);
 
         // A resumed turn's earlier results back what its reply may state, and its earlier calls are what the turn did.
         foreach (var done in resumed?.Rounds.SelectMany(r => r.Results) ?? [])
@@ -1178,9 +1195,10 @@ internal sealed class TurnManager : IDisposable
             MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
             Attachments = attached,
             UserDisplay = request.Person.DisplayName,
-            SystemPrompt = registered.Prompt.SystemPrompt,
+            SystemPrompt = prompt.SystemPrompt,
             Preamble = preamble,
-            Tools = registered.Prompt.Tools,
+            Tools = prompt.Tools,
+            Bridge = bridge,
             ReviewReply = review,
             Think = request.Switches.Think ?? preferences.Think ?? _backend.Think,
             PromptFamily = registered.Family,
