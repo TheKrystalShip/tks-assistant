@@ -1095,7 +1095,7 @@ internal sealed class TurnManager : IDisposable
         // A skill brings in the deferred tools it names: callable from then on, named in its result. Loaded again, it
         // names its tools and how to call them, which a model that loads it again is looking for.
         var skills = new SkillTools(
-            registered.Profile.Skills, SkillTools.LoadedIn(replayed),
+            HarnessSkills.SkillsOf(registered.Profile), SkillTools.LoadedIn(replayed),
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.OfferForSkill(allowed) : null,
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.ForSkillAgain(allowed) : null);
         var baseTools = new BaseToolHost(

@@ -163,7 +163,8 @@ public sealed class NativeClockTests : IDisposable
     // A turn whose model makes a schedule with these arguments, run to its end.
     private async Task MakeScheduleAsync(string arguments, string conversation = "c1", string messageId = "m1")
     {
-        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("schedule_create", arguments)]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("use_skill", """{"name":"cron"}""")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("schedule_create", arguments)]), new(Done: true, PromptTokens: 100, ResponseTokens: 5)]);
         _engine.Answers.Enqueue([new(Text: "Scheduled."), new(Done: true, PromptTokens: 110, ResponseTokens: 3)]);
         await RunToEndAsync(await StartMessageAsync(conversation, messageId, "schedule it"));
     }

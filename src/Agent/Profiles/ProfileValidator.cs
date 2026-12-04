@@ -131,6 +131,8 @@ public static partial class ProfileValidator
             if (!SkillName().IsMatch(skill.Name ?? "") || skill.Name!.Length > ProfileSkill.MaxNameLength)
                 errors.Add($"{label}: the name must be lowercase letters, digits and single hyphens, not "
                            + $"starting or ending with a hyphen, at most {ProfileSkill.MaxNameLength} characters");
+            else if (ReservedSkillNames.Contains(skill.Name))
+                errors.Add($"{label}: the name is one the harness keeps for its own skill");
             else if (!seen.Add(skill.Name))
                 errors.Add($"{label}: the name is used by more than one skill");
 

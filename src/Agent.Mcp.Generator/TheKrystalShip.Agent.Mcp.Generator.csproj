@@ -3,7 +3,8 @@
   <!-- The source generator the MCP package ships as an analyzer: from a tool's attribute, description and
        argument record it writes the tool's constructor, annotations and settings and the registration
        AddGeneratedTools(), and it fails the build on a tool without a description, a duplicate name, a type that
-       cannot take the generated members, and a skill that names a tool nobody declares. It is not packed on its
+       cannot take the generated members, a skill named as the harness's own, and a skill that names a tool
+       nobody declares. It is not packed on its
        own; TheKrystalShip.Agent.Mcp carries it under analyzers/. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
@@ -28,6 +29,7 @@
   <ItemGroup>
     <!-- The reserved names are the contract package's one list, compiled in. -->
     <Compile Include="..\Agent.Contracts\ReservedToolNames.cs" Link="ReservedToolNames.cs" />
+    <Compile Include="..\Agent.Contracts\ReservedSkillNames.cs" Link="ReservedSkillNames.cs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp.Generator.Tests" />

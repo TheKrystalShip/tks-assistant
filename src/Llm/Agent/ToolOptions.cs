@@ -13,8 +13,8 @@ public sealed class ToolOptions
     /// </summary>
     /// <remarks>
     /// The default keeps every hosted product's deferred tools declared on a slot of the model server and puts a phone's
-    /// small window on the bridge: the hosted products' deferred tools take at most about 6% of a slot, a phone's about
-    /// 12% of a 16K window and 23% of an 8K one.
+    /// small window on the bridge: with the harness's `cron` skill counted, the hosted products' deferred tools take at
+    /// most about 10.4% of a slot, a phone's about 18% of a 16K window and 36% of an 8K one.
     /// </remarks>
-    public double DeclareDeferredShare { get; set; } = 0.10;
+    public double DeclareDeferredShare { get; set; } = 0.12;
 }

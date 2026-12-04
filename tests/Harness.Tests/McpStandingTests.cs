@@ -11,6 +11,7 @@ using Sample::TheKrystalShip.Agent.Mcp.Sample;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -181,7 +182,7 @@ public class McpStandingTests
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
-        world.Harness.Scheduler.Enqueue(Steps.Call((EventsSubscribe, """{"event":"recipe.added","arguments":{"cuisine":"french"},"title":"French recipes"}""")), Steps.Say("Done."));
+        world.Harness.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((EventsSubscribe, """{"event":"recipe.added","arguments":{"cuisine":"french"},"title":"French recipes"}""")), Steps.Say("Done."));
         await using (var stream = await world.Harness.OpenTurnAsync(hash, "m1", "follow it", "c1", agent: "sample"))
         {
             var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);

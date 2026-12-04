@@ -472,7 +472,7 @@ in process, and maps each refusal's code to its status. The harness holds:
   hold the agent's product's `assistant.use`.
 - **The prompt.** The model profile's base prompt from the prompts directory beside the binary (one
   file per exact model, `base.<family>-<variant>.md`, and `base.generic.md`), the agent's appendix and
-  the skills catalog, the same bytes every turn.
+  the skills catalog with the harness's own skill `cron` beside the agent's, the same bytes every turn.
 - **The turns.** One at a time per conversation, each with a numbered, bounded log that the front
   reattaches to and replays. A tool call is an MCP call that carries the conversation and whether anyone is
   watching; a permission ask is an elicitation the permission engine answers.
@@ -518,7 +518,8 @@ in process, and maps each refusal's code to its status. The harness holds:
   `mayDraw` the front set), `tool_search` and `tool_describe` for a profile's deferred tools (declared from the
   first request while they fit `Llm:Tools:DeclareDeferredShare` of the window; the first call of one a skill lists
   is refused once, naming the skill), `use_skill`, and `tool_call`, which calls the deferred tools past that share,
-  where the requests leave them out.
+  where the requests leave them out. The schedule tools, and the event tools of an agent that offers event types, are
+  deferred tools of the harness's skill `cron`, reached through it as an agent's deferred tools are through its skills.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) the front relays.
 - **Speech**, as the speech daemon's one client over its unix socket (`Speech:SocketPath`,
   `Speech:Enabled`). A turn with `speak` is read aloud sentence by sentence as `audio.delta` frames, the

@@ -48,5 +48,6 @@ internal sealed class SkillInfo
 {
     public string Path = "";
     public string Name = "";
+    public Location Location = Location.None;
     public List<KeyValuePair<string, Location>> AllowedTools = new List<KeyValuePair<string, Location>>();
 }

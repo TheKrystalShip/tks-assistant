@@ -14,7 +14,8 @@ namespace TheKrystalShip.Harness.Tools;
 /// are declared to the model from the conversation's first request, or, past the window's share, left out of every
 /// request and called through <c>tool_call</c> (bridged: <see cref="ToolBridge"/>). A deferred tool a skill lists runs
 /// once the conversation has brought it in: the skill was loaded, <c>tool_search</c> found it, <c>tool_describe</c>
-/// described it, or a first call was refused with the skill to load (<see cref="Refusal"/>).
+/// described it, or a first call was refused with the skill to load (<see cref="Refusal"/>). The tools of the harness's
+/// own skills are deferred tools like the profile's, listed by those skills (<see cref="HarnessSkills"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -49,9 +50,9 @@ internal sealed class DeferredTools
     /// <param name="bridged">Whether the deferred tools are left out of the request and called through <c>tool_call</c>.</param>
     public DeferredTools(PluginProfile profile, IEnumerable<string>? described = null, bool bridged = false)
     {
-        _deferred = [.. profile.Tools.Where(t => t.Deferred)];
-        _tools = [.. profile.Tools.Select(t => t.Name)];
-        _skills = profile.Skills;
+        _deferred = [.. HarnessSkills.DeferredOf(profile)];
+        _tools = [.. profile.Tools.Select(t => t.Name), .. _deferred.Select(t => t.Name)];
+        _skills = HarnessSkills.SkillsOf(profile);
         _described = new HashSet<string>(described ?? [], StringComparer.Ordinal);
         _bridged = bridged;
     }
@@ -97,7 +98,7 @@ internal sealed class DeferredTools
         return
         [
             .. DescribedIn(records),
-            .. profile.Skills.Where(s => skills.Contains(s.Name)).SelectMany(s => s.AllowedTools ?? []),
+            .. HarnessSkills.SkillsOf(profile).Where(s => skills.Contains(s.Name)).SelectMany(s => s.AllowedTools ?? []),
         ];
     }
 

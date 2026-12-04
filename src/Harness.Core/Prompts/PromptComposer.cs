@@ -17,14 +17,14 @@ using TheKrystalShip.Llm.Profiles;
 namespace TheKrystalShip.Harness.Prompts;
 
 /// <summary>What the model is given before the conversation: the system prompt and the tools on offer.</summary>
-/// <param name="SystemPrompt">The base prompt, the plugin's appendix and the skills catalog.</param>
+/// <param name="SystemPrompt">The base prompt, the plugin's appendix and the skills catalog, the harness's skills among them.</param>
 /// <param name="Tools">The base tools and then the profile's tools, the deferred ones left out when they are bridged.</param>
 /// <param name="BasePromptFile">The file the base prompt was read from.</param>
 /// <param name="Parts">How many characters of <paramref name="SystemPrompt"/> each of its parts takes.</param>
 /// <param name="BaseToolCount">How many of <paramref name="Tools"/> come first as the harness's own.</param>
 /// <param name="Bridged">
-/// The profile's deferred tools when <paramref name="Tools"/> leaves them out, reached through <c>tool_call</c>
-/// (<see cref="ToolBridge"/>); empty when they are declared.
+/// The deferred tools when <paramref name="Tools"/> leaves them out, the harness's <c>cron</c> skill's and then the
+/// profile's, reached through <c>tool_call</c> (<see cref="ToolBridge"/>); empty when they are declared.
 /// </param>
 public sealed record ComposedPrompt(
     string SystemPrompt, IReadOnlyList<LlmToolDefinition> Tools, string BasePromptFile, PromptParts Parts, int BaseToolCount,
@@ -46,13 +46,15 @@ public sealed record PromptParts(int Base, int Product, int Skills);
 /// <remarks>
 /// <para>
 /// The system prompt is the model profile's base prompt, then the plugin's appendix wrapped in
-/// <c>&lt;plugin name="..."&gt;</c>, then the skills catalog, separated by blank lines. Nothing that varies
+/// <c>&lt;plugin name="..."&gt;</c>, then the skills catalog of the profile's skills and the harness's, separated by
+/// blank lines. Nothing that varies
 /// by turn is in it: the clock, a voice style and a plugin's live blocks travel on the user message
 /// (<see cref="TurnReminder"/>).
 /// </para>
 /// <para>
-/// The tools are the base tools and then the profile's tools in the order the profile lists them. The deferred ones
-/// are among them while their declarations fit <see cref="ToolOptions.DeclareDeferredShare"/> of the model's window;
+/// The tools are the base tools and then the profile's tools in the order the profile lists them. The deferred ones,
+/// the profile's and the tools of the harness's <c>cron</c> skill (<see cref="HarnessSkills"/>), are among them while
+/// their declarations fit <see cref="ToolOptions.DeclareDeferredShare"/> of the model's window;
 /// past it they are left out, the base tools carry <c>tool_call</c>, and the deferred tools are reached through it
 /// (<see cref="ComposedPrompt.Bridged"/>). Which of the two a profile gets is decided from its declarations and the
 /// window alone, so it holds for every request on a window, and <see cref="ProfilePrompt"/> composes again when the
@@ -104,7 +106,11 @@ public sealed class PromptComposer
     /// at the configured ratio, so the estimate never moves with calibration.
     /// </summary>
     public int DeferredTokens(PluginProfile profile) =>
-        (int)Math.Ceiling(profile.Tools.Where(t => t.Deferred).Sum(t => TokenCalibration.Characters(DefinitionOf(t))) / _charsPerToken);
+        (int)Math.Ceiling(DeferredDefinitions(profile).Sum(TokenCalibration.Characters) / _charsPerToken);
+
+    // The declarations of every deferred tool: the harness's cron skill's, then the profile's own.
+    private static IEnumerable<LlmToolDefinition> DeferredDefinitions(PluginProfile profile) =>
+        HarnessSkills.CronTools(profile).Concat(profile.Tools.Where(t => t.Deferred).Select(DefinitionOf));
 
     /// <summary>Whether deferred tools taking <paramref name="tokens"/> are declared on a window of <paramref name="window"/>.</summary>
     public bool DeclaresDeferred(int tokens, int window) => tokens <= _share * window;
@@ -126,15 +132,15 @@ public sealed class PromptComposer
             prompt.Append("\n\n<plugin name=\"").Append(profile.Id).Append("\">\n").Append(appendix).Append("\n</plugin>");
 
         var productLength = prompt.Length - baseLength;
-        var skills = SkillCatalog.Render(profile.Skills);
+        var skills = SkillCatalog.Render(HarnessSkills.SkillsOf(profile));
         if (skills.Length > 0)
             prompt.Append("\n\n").Append(skills);
 
         var skillsLength = prompt.Length - baseLength - productLength;
-        var bridges = !declareDeferred && profile.Tools.Any(t => t.Deferred);
+        var bridges = !declareDeferred && DeferredDefinitions(profile).Any();
         var tools = new List<LlmToolDefinition>(_baseTools.For(profile, bridges));
         var baseToolCount = tools.Count;
-        var bridged = new List<LlmToolDefinition>();
+        var bridged = new List<LlmToolDefinition>(bridges ? HarnessSkills.CronTools(profile) : []);
         foreach (var tool in profile.Tools)
             (bridges && tool.Deferred ? bridged : tools).Add(DefinitionOf(tool));
 

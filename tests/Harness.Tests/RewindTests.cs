@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -254,7 +255,7 @@ public class RewindTests
         var cut = await RecordOfAsync(fx, "hello");
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
 
-        fx.Scheduler.Enqueue(Steps.Call((ScheduleTools.Create, """{"title":"Morning check","prompt":"Check every server","cron":"0 8 * * *"}""")), Steps.Say("Scheduled."));
+        fx.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, """{"title":"Morning check","prompt":"Check every server","cron":"0 8 * * *"}""")), Steps.Say("Scheduled."));
         await using (var made = await fx.OpenTurnAsync(hash, messageId: "made", prompt: "schedule it"))
             await made.ReadToEndAsync();
 

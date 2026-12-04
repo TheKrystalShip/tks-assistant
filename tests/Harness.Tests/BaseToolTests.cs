@@ -52,7 +52,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
     {
         Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "fetch_url", "web_search", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
+            .Should().Equal("remember", "forget", "fetch_url", "web_search", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -72,7 +72,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "fetch_url", "read", "grep", "glob", "schedule_create", "schedule_list", "schedule_remove", "subagent");
+            .Should().Equal("remember", "forget", "fetch_url", "read", "grep", "glob", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill");
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class BaseToolTests
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent");
+            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill");
     }
 
     [Fact]
@@ -183,6 +183,88 @@ public class BaseToolTests
         BaseTools.ReservedNames.Should().BeEquivalentTo(runs);
     }
 
+    [Fact]
+    public void The_reserved_skill_names_are_the_harnesss_own_skills()
+    {
+        ReservedSkillNames.All.Should().Equal(HarnessSkills.Cron);
+    }
+
+    // ---- the cron skill -----------------------------------------------------------------------
+
+    private static PluginProfile WithEvents() => Profiles.Kgsm() with
+    {
+        Events = [new ProfileEvent { Name = "server.stopped", Title = "A server stops", Description = "A server stops." }],
+    };
+
+    [Fact]
+    public void Cron_lists_the_schedule_tools_and_the_event_tools_only_for_an_agent_that_offers_events()
+    {
+        var cron = HarnessSkills.CronFor(Profiles.Kgsm())!;
+        cron.AllowedTools.Should().Equal("schedule_create", "schedule_list", "schedule_remove");
+        cron.Description.Should().NotContain("event");
+        cron.Body.Split('\n').Should().HaveCount(3).And.OnlyContain(line => line.StartsWith("- schedule_"));
+
+        var watching = HarnessSkills.CronFor(WithEvents())!;
+        watching.AllowedTools.Should().Equal(
+            "schedule_create", "schedule_list", "schedule_remove", "event_subscribe", "event_list", "event_remove");
+        watching.Description.Should().Contain("subscribing to events");
+        HarnessSkills.SkillsOf(WithEvents()).Select(s => s.Name).Should().Equal(HarnessSkills.Cron);
+    }
+
+    [Fact]
+    public void The_schedule_and_event_tools_are_deferred_tools_the_cron_skill_lists()
+    {
+        HarnessSkills.DeferredOf(WithDeferred() with { Events = WithEvents().Events }).Select(t => t.Name).Should().Equal(
+            "restore_backup", "list_backups", "set_motd",
+            "schedule_create", "schedule_list", "schedule_remove", "event_subscribe", "event_list", "event_remove");
+        HarnessSkills.DeferredOf(Profiles.Kgsm()).Should().OnlyContain(t => t.Deferred);
+    }
+
+    [Fact]
+    public void A_tool_the_rules_deny_everywhere_leaves_cron_and_a_profile_denying_them_all_has_no_cron()
+    {
+        var some = Profiles.Kgsm() with
+        {
+            Permissions = [new PermissionRule { Permission = "schedule_remove", Pattern = "*", Action = PermissionActions.Deny }],
+        };
+        HarnessSkills.CronFor(some)!.AllowedTools.Should().Equal("schedule_create", "schedule_list");
+        HarnessSkills.CronFor(some)!.Body.Should().NotContain("schedule_remove");
+
+        var none = Profiles.Kgsm() with
+        {
+            Permissions = [new PermissionRule { Permission = "schedule_*", Pattern = "*", Action = PermissionActions.Deny }],
+        };
+        HarnessSkills.CronFor(none).Should().BeNull();
+        HarnessSkills.SkillsOf(none).Should().BeEmpty();
+        HarnessSkills.DeferredOf(none).Should().BeEmpty();
+        Catalog().For(none).Select(t => t.Name).Should().NotContain(["use_skill", "tool_search", "schedule_create"]);
+    }
+
+    [Fact]
+    public void A_first_schedule_call_before_cron_is_refused_naming_it_and_loading_cron_brings_its_tools_in()
+    {
+        var refused = new DeferredTools(Profiles.Kgsm());
+        refused.Refusal("schedule_create").Should().Contain("schedule_create is part of a skill's steps")
+            .And.Contain("the cron skill is for").And.EndWith("call schedule_create again.");
+        refused.Refusal("schedule_create").Should().BeNull("the refusal brought it in");
+
+        var loaded = new DeferredTools(Profiles.Kgsm());
+        loaded.OfferForSkill(HarnessSkills.CronFor(Profiles.Kgsm())!.AllowedTools!)
+            .Should().Be("You can call these tools now: schedule_create, schedule_list, schedule_remove.");
+        loaded.Refusal("schedule_list").Should().BeNull();
+    }
+
+    [Fact]
+    public void Bridged_loading_cron_lists_its_tools_whole_and_cron_given_as_a_tool_is_answered_with_them()
+    {
+        var bridged = new DeferredTools(Profiles.Kgsm(), bridged: true);
+
+        bridged.BridgeAnswer("cron").Should().Contain("cron is a skill, not a tool").And.Contain("<tool name=\"schedule_create\">");
+        bridged.OfferForSkill(HarnessSkills.CronFor(Profiles.Kgsm())!.AllowedTools!)
+            .Should().Contain("<tool name=\"schedule_list\">").And.Contain("tool_call");
+        bridged.Refusal("schedule_remove").Should().BeNull();
+    }
+
     // ---- the lookup ---------------------------------------------------------------------------
 
     [Fact]
@@ -209,7 +291,7 @@ public class BaseToolTests
         var found = new DeferredTools(WithDeferred()).Search("zzz", limit: 5);
 
         found.IsError.Should().BeTrue();
-        found.Summary.Should().Contain("list_backups, restore_backup, set_motd");
+        found.Summary.Should().Contain("list_backups, restore_backup, schedule_create, schedule_list, schedule_remove, set_motd");
     }
 
     [Fact]

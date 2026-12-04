@@ -46,10 +46,11 @@ internal sealed class AgentToolDispatcher(
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
-        if (BaseToolHost.Handles(call.Name))
-            return await baseTools.ExecuteAsync(call, cancellationToken);
+        // A deferred tool is refused before it runs, the harness's own as well as the agent's.
         if (baseTools.RefusalFor(call.Name) is { } refusal)
             return ToolOutput.Failure(refusal);
+        if (BaseToolHost.Handles(call.Name))
+            return await baseTools.ExecuteAsync(call, cancellationToken);
         if (EventTools.Handles(call.Name))
             return events is null || eventScope is null
                 ? ToolOutput.Failure("This assistant follows no events.")

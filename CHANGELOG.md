@@ -3,6 +3,27 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 8.9.0, Harness.Native 6.9.0, Agent 9.5.0, Agent.Contracts 6.4.0, Agent.Mcp 1.3.0: the harness's scheduling tools behind its skill `cron`
+
+- **`cron`, the harness's own skill** (`HarnessSkills`), offered to every profile beside its skills and listed in the
+  skills catalog and `use_skill`'s names. Its tools are `schedule_create`, `schedule_list` and `schedule_remove` and,
+  for an agent that offers event types, `event_subscribe`, `event_list` and `event_remove`. Its description says it is
+  the assistant's own scheduled jobs and the events it watches; its instructions give one line per tool.
+- **Its tools are deferred, as an agent's deferred tools are.** They count toward `Llm:Tools:DeclareDeferredShare`
+  (`PromptComposer.DeferredTokens`), stay declared in their place while the deferred tools fit it, and are bridged with
+  the agent's past it (`ComposedPrompt.Bridged`, `cron`'s first). A first call before the conversation brought the tool
+  in is refused naming `cron`, the harness's own tools now refused before they run like an agent's
+  (`AgentToolDispatcher`); `tool_search` and `tool_describe` find them, and `tool_call` given `cron` answers with its
+  tools. A profile has `tool_search`, `tool_describe` and `use_skill` whenever it has `cron`.
+- **A tool the profile's rules deny over every pattern is not one of `cron`'s,** and a profile that denies them all has
+  no `cron`.
+- **`cron` is a reserved skill name** (`ReservedSkillNames`, Agent.Contracts): `ProfileValidator` refuses an agent's
+  skill of that name, and Agent.Mcp's generator fails the build of a `SKILL.md` in a `cron` directory (`TKSMT011`).
+- **The default share is 0.12** (`ToolOptions`). The schedule tools' declarations take 998 tokens and, with KGSM's one
+  event type, the six tools take 1,655, which brings KGSM's deferred tools to 3,629 tokens, 0.104 of a 34,816-token
+  slot: declared, as Cinema's (0.045) and Galley's (0.037) are; Pocket's take 0.178 of a 16K window and 0.356 of an 8K
+  one, bridged.
+
 ## TheKrystalShip.Harness 8.8.0, Harness.Native 6.8.0, Llm 21.0.0, Agent 9.4.0, Agent.Contracts 6.3.0, Agent.Mcp 1.2.0: deferred tools follow the window
 
 - **The window rule** (`kgsm-docs/decisions/0155`). A profile's deferred tools are declared on every request while

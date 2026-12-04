@@ -286,6 +286,9 @@ loads a skill with `use_skill`.
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
   skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
   lists the files.
+- **The harness's own skill.** Beside the agent's skills the model is offered `cron`, the harness's skill of the
+  assistant's own scheduled jobs and the events it watches (§4). Its name is reserved (`ReservedSkillNames`): a
+  definition with a skill of that name is refused, and Agent.Mcp's generator fails the build of one (`TKSMT011`).
 
 ### 3.3 Grants and entitlement
 
@@ -323,7 +326,7 @@ The **system prompt** is the same bytes every turn for a given profile and model
    binary) named for the exact model it was measured on, `base.<family>-<variant>.md`, or
    `base.generic.md` when no registered family is declared (`Llm:Family`, `Llm:Variant`);
 2. the agent's instructions, wrapped `<plugin name="<agent id>">` … `</plugin>`;
-3. the skills catalog: the sorted names and descriptions of the profile's skills.
+3. the skills catalog: the sorted names and descriptions of the profile's skills and the harness's `cron`.
 
 **What the assistant knows of the person** follows it, as a second system message before the conversation, in two
 blocks (§10). `<person>` holds the fields of the person's profile the agent reads that hold something, one line each
@@ -355,7 +358,7 @@ disagrees, this is right. Answer from it, never ask for what is here, ...
 
 **Tools** are the harness's base tools and then every one of the profile's tools in the order the profile
 lists them, the same on every request of a conversation. The `deferred` ones are among them while their declarations
-fit `Llm:Tools:DeclareDeferredShare` of the model's window (default 0.10), estimated from their characters at
+fit `Llm:Tools:DeclareDeferredShare` of the model's window (default 0.12), estimated from their characters at
 `Llm:Context:CharsPerToken`; past it they are left out of every request, `tool_call` is offered, and they are
 *bridged*: called through it. Which of the two a profile gets is decided from its declarations and the window alone,
 so it holds for every request on that window; a window that moves the tools across the share composes the prefix
@@ -377,9 +380,33 @@ the order here:
 | `grep` | always | grep -rnE over the file space: `pattern`, `path` (a file or folder, default `/`, every mount), `include`, `ignore_case`, `invert_match`, `context`, `before_context`, `after_context` (each 0 to 50), `max_count`, `count`, `files_with_matches`. Answers grep's own lines inside `<quoted source="grep">`, `path:N:text` for a match, `path-N-text` for context, `--` between groups, under a heading counting the matching lines and files; at most 200 matching lines over every mount, and a file that is not text is skipped and named. Class `search` |
 | `glob` | always | the files whose paths match `pattern` (`*` within a name, `**` across folders, `?`, `{a,b}`; without `/` it matches a file's name in any folder), under `path` (default `/`, every mount; an absolute pattern carries its folder): one path per line, newest first, a label in brackets beside a path the mount labels, at most 200, or `No files found`. Class `search` |
 | `todowrite` | always | OpenCode's todo list, described in OpenCode's words: `todos`, the whole list, each item `{ content, status }` with `status` one of `pending`, `in_progress`, `completed`, `cancelled`; it replaces the list before. The loop answers it with OpenCode's summary (`Todos updated: 1/3 completed, 1 in progress, 1 pending. In progress: "…"`, or `Todos cleared`), and its card is the list, `{ todos }`. The conversation's list is the one its latest successful call sent. When a summary has folded that call, the unfinished items are shown beside the next message under Hermes's header `[Your active task list was preserved across context compression]` |
-| `tool_search`, `tool_describe` | when the profile has `deferred` tools | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
-| `use_skill` | when the profile has skills | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
-| `tool_call` | when the profile's deferred tools are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
+| `tool_search`, `tool_describe` | when the profile has `deferred` tools, `cron`'s among them | `tool_search` finds a deferred tool by words in its name and description; `tool_describe` returns its full description and schema and makes it callable |
+| `use_skill` | when the profile has skills, `cron` among them | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
+| `tool_call` | when the profile's deferred tools, `cron`'s among them, are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
+
+**`cron`** is the harness's skill, offered to every profile beside its own skills. Its tools are the schedule tools
+(`schedule_create`, `schedule_list`, `schedule_remove`, §5.8) and, for an agent that offers event types, the event
+tools (`event_subscribe`, `event_list`, `event_remove`, §5.9). They are deferred tools that `cron` lists, as an agent's
+deferred tool is listed by its skill: they count toward the share, sit in the declared tools between `todowrite` and
+`subagent` (the event tools after `subagent`) while the deferred tools fit it, and are bridged with the agent's past it.
+A tool the profile's rules deny over every pattern is not one of `cron`'s, and a profile left with none has no `cron`.
+Its description, in the catalog, is what it is for:
+
+> The assistant's own scheduled jobs and the events it watches: making the assistant itself run a request later or
+> again, listing and removing those jobs, and subscribing to events.
+
+(without events: "The assistant's own scheduled jobs: making the assistant itself run a request later or again, and
+listing and removing those jobs."). Its instructions are one line per tool and the boundary:
+
+```
+- schedule_create: run a request yourself later, once or again.
+- schedule_list: list your scheduled jobs.
+- schedule_remove: remove one of your scheduled jobs.
+- event_subscribe: be woken when something happens here.
+- event_list: list the events you watch.
+- event_remove: stop watching an event.
+Not for putting something on the person's calendar or setting their alarm, which their own tools do.
+```
 
 A deferred tool that a skill lists runs once the conversation has brought it in: `tool_search` found it,
 `tool_describe` described it, or `use_skill` loaded a skill that lists it, in this turn or one still in the replay.
@@ -874,7 +901,7 @@ call and an ask (§6.2). A second answer to a call, or an answer to one that tim
 ### 5.8 Schedules
 
 After OpenCode's schedule tools, the harness runs `schedule_create`, `schedule_list` and `schedule_remove` for every
-agent, acting on the turn's own conversation alone. A schedule wakes that conversation with its `prompt`, unattended
+agent, acting on the turn's own conversation alone. They are tools of the harness's skill `cron` (§4). A schedule wakes that conversation with its `prompt`, unattended
 (§6.2): the harness starts the wake's turn as the person (§7.1), and its asks reach them by notification when nobody follows.
 
 - **When it fires** is one of: `in` (once, after a delay: `30m`, `2h`, `1d`), `at` (once, a local time
@@ -912,7 +939,7 @@ agent, acting on the turn's own conversation alone. A schedule wakes that conver
 ### 5.9 Events from outside
 
 An agent whose server offers event types (the MCP Events extension, `io.modelcontextprotocol/events`) gets three more tools
-of the harness's own: `event_subscribe`, `event_list` and `event_remove`. The harness is woken from outside its process
+of the harness's own, listed by its skill `cron` (§4): `event_subscribe`, `event_list` and `event_remove`. The harness is woken from outside its process
 this way only; it never takes a webhook, and an app that embeds the harness posts its own sources in process.
 
 - **A subscription is the person's**: `{ id, conversationId?, event, eventTitle, title, filter, arguments, delivery,

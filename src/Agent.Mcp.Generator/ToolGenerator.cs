@@ -14,8 +14,8 @@ namespace TheKrystalShip.Agent.Mcp.Generator;
 /// <summary>
 /// From each <c>[AgentTool]</c> type and its <c>[Description]</c>, writes the tool's constructor and declaration
 /// and the registration <c>AddGeneratedTools()</c>; fails the build on a tool without a description, a duplicate
-/// name, a type that cannot take the generated members, and a skill whose <c>allowed-tools</c> names no declared
-/// tool.
+/// name, a type that cannot take the generated members, a skill named as the harness's own, and a skill whose
+/// <c>allowed-tools</c> names no declared tool.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class ToolGenerator : IIncrementalGenerator
@@ -75,6 +75,9 @@ public sealed class ToolGenerator : IIncrementalGenerator
             foreach (var problem in problems[tool])
                 output.ReportDiagnostic(problem);
 
+        foreach (var skill in skills.Where(s => TheKrystalShip.Agent.Contracts.ReservedSkillNames.Contains(s.Name)))
+            output.ReportDiagnostic(Diagnostic.Create(Descriptors.ReservedSkillName, skill.Location, skill.Name));
+
         var declared = new HashSet<string>(tools.Select(t => t.Name), StringComparer.Ordinal);
         if (declared.Count > 0)
         {
@@ -107,6 +110,8 @@ internal static class SkillReader
         var text = file.GetText(token);
         if (text is null)
             return info;
+
+        info.Location = Location.Create(file.Path, new TextSpan(0, 0), text.Lines.GetLinePositionSpan(new TextSpan(0, 0)));
 
         var lines = text.Lines;
         var at = 0;

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Testing;
@@ -25,7 +26,7 @@ public class ScheduleTests
     // A turn whose model makes a schedule with these arguments, read to its end.
     private static async Task<IReadOnlyList<Frame>> MakeAsync(HarnessFixture fx, string hash, string arguments, string messageId = "m1")
     {
-        fx.Scheduler.Enqueue(Steps.Call((ScheduleTools.Create, arguments)), Steps.Say("Scheduled."));
+        fx.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, arguments)), Steps.Say("Scheduled."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: "schedule it");
         return await stream.ReadToEndAsync();
     }
@@ -54,6 +55,52 @@ public class ScheduleTests
 
     private static DateTimeOffset Now(HarnessFixture fx) => fx.Services.GetRequiredService<TimeProvider>().GetUtcNow();
 
+    // ---- reached through the cron skill ----------------------------------------------------------
+
+    [Fact]
+    public async Task A_first_schedule_create_before_the_cron_skill_is_refused_naming_it_and_runs_after_the_skill_loads()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        const string Morning = """{"title":"Morning check","prompt":"Check every server","cron":"0 8 * * *"}""";
+        fx.Scheduler.Enqueue(Steps.Call((ScheduleTools.Create, Morning)), Steps.Say("Not yet."));
+        await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1", prompt: "schedule it"))
+        {
+            var frames = await first.ReadToEndAsync();
+            frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text")
+                .Should().Contain($"{ScheduleTools.Create} is part of a skill's steps").And.Contain("the cron skill");
+        }
+
+        (await SchedulesAsync(fx)).Should().BeEmpty();
+
+        fx.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, Morning)), Steps.Say("Scheduled."));
+        await using var other = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2", prompt: "schedule it");
+        var made = await other.ReadToEndAsync();
+
+        made.Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Str("tool")).Should().Equal("use_skill", ScheduleTools.Create);
+        made.First(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("<skill_content name=\"cron\">");
+        (await SchedulesAsync(fx, "c2")).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Past_the_share_the_schedule_tools_are_not_declared_and_run_through_tool_call_once_cron_lists_them()
+    {
+        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Llm:Tools:DeclareDeferredShare"] = "0" });
+        var hash = await fx.RegisterAsync(Profile());
+        fx.Scheduler.Enqueue(
+            Steps.LoadSkill(HarnessSkills.Cron),
+            Steps.Call(("tool_call", """{"name":"schedule_create","arguments":"{\"title\":\"Look\",\"prompt\":\"Look again\",\"in\":\"30m\"}"}""")),
+            Steps.Say("Scheduled."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "look again in half an hour");
+        var frames = await stream.ReadToEndAsync();
+
+        fx.Scheduler.Requests.Should().AllSatisfy(r => r.Tools!.Select(t => t.Name)
+            .Should().NotContain(n => n.StartsWith("schedule_")).And.Contain("tool_call"));
+        frames.First(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("<tool name=\"schedule_create\">");
+        (await SchedulesAsync(fx)).Should().ContainSingle().Which.Title.Should().Be("Look");
+    }
+
     [Fact]
     public async Task The_model_makes_a_schedule_the_person_reads_in_words_and_removes()
     {
@@ -63,7 +110,7 @@ public class ScheduleTests
 
         var frames = await MakeAsync(fx, hash, """{"title":"Morning check","prompt":"Check every server","cron":"0 8 * * *"}""");
 
-        var made = frames.Single(f => f.Type == FrameTypes.ToolSuccess);
+        var made = frames.Single(f => f.Type == FrameTypes.ToolSuccess && f.Str("tool") == ScheduleTools.Create);
         made.Data.GetProperty("card").GetProperty("when").GetString().Should().Be("Every day at 8:00 AM");
         var schedule = (await SchedulesAsync(fx)).Should().ContainSingle().Subject;
         (schedule.Title, schedule.Prompt, schedule.Kind).Should().Be(("Morning check", "Check every server", "cron"));

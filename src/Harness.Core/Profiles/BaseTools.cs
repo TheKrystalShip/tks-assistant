@@ -70,6 +70,11 @@ public static class BaseTools
 /// <c>tool_call</c> when the profile's deferred tools are left out of the request (<see cref="ToolBridge"/>).
 /// </para>
 /// <para>
+/// The schedule and event tools are the tools of the harness's skill <c>cron</c> (<see cref="HarnessSkills"/>) and are
+/// deferred like a profile's: they count among the profile's deferred tools and its skills, and are left out of the
+/// request with the others when those are bridged.
+/// </para>
+/// <para>
 /// A base tool the profile's own rules deny over every pattern is not offered, as OpenCode leaves out a tool
 /// an agent's permission denies: a plugin whose surface has no use for a tool keeps it out of the model's list.
 /// </para>
@@ -209,7 +214,10 @@ public sealed class BaseToolCatalog
 
     /// <summary>The base tools offered to a plugin whose profile is <paramref name="profile"/>, in a fixed order.</summary>
     /// <param name="profile">The profile the tools are offered to.</param>
-    /// <param name="bridged">Whether the profile's deferred tools are left out of the request and reached through <c>tool_call</c>.</param>
+    /// <param name="bridged">
+    /// Whether the profile's deferred tools, the <c>cron</c> skill's among them, are left out of the request and reached
+    /// through <c>tool_call</c>.
+    /// </param>
     public IReadOnlyList<LlmToolDefinition> For(PluginProfile profile, bool bridged = false)
     {
         var tools = new List<LlmToolDefinition>
@@ -222,12 +230,12 @@ public sealed class BaseToolCatalog
         tools.Add(_askQuestion);
         tools.AddRange(FileTools.Definitions(FileSpace.PathsOf(profile), FileSpace.WritablePathsOf(profile)));
         tools.Add(TodoWriteTool.Definition);
-        tools.Add(ScheduleTools.CreateDefinition);
-        tools.Add(ScheduleTools.ListDefinition);
-        tools.Add(ScheduleTools.RemoveDefinition);
+        // The tools of the harness's cron skill are deferred: declared here while the deferred tools fit the window's
+        // share, and reached through tool_call past it.
+        IReadOnlyList<LlmToolDefinition> cron = bridged ? [] : HarnessSkills.CronTools(profile);
+        tools.AddRange(cron.Where(t => ScheduleTools.Handles(t.Tool)));
         tools.Add(SubagentTools.Definition);
-        if (profile.Events is { Count: > 0 } events)
-            tools.AddRange(EventTools.For(events));
+        tools.AddRange(cron.Where(t => EventTools.Handles(t.Tool)));
 
         if (_generateImage is not null && _viewImage is not null)
         {
@@ -235,14 +243,14 @@ public sealed class BaseToolCatalog
             tools.Add(_viewImage);
         }
 
-        if (profile.Tools.Any(t => t.Deferred))
+        if (HarnessSkills.DeferredOf(profile).Count > 0)
         {
             tools.Add(_toolSearch);
             tools.Add(_toolDescribe);
         }
 
-        if (profile.Skills.Count > 0)
-            tools.Add(SkillTools.DefinitionFor(profile.Skills));
+        if (HarnessSkills.SkillsOf(profile) is { Count: > 0 } skills)
+            tools.Add(SkillTools.DefinitionFor(skills));
 
         if (bridged)
             tools.Add(ToolBridge.Definition);

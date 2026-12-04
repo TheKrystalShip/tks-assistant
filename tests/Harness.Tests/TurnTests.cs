@@ -109,10 +109,11 @@ public class TurnTests
         var request = fx.Scheduler.Requests.Single();
         request.Family.Should().Be($"kgsm:{hash}");
         request.Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "get_status", "stop_server");
+            "remember", "forget", "fetch_url", "ask_question", "read", "grep", "glob", "todowrite", "schedule_create", "schedule_list", "schedule_remove", "subagent", "tool_search", "tool_describe", "use_skill", "get_status", "stop_server");
         request.Messages[0].Role.Should().Be(LlmRole.System);
         request.Messages[0].Content.Should().Be(
-            "BASE-DEFAULT\n\n" + TheKrystalShip.Llm.Agent.SteerMarker.Note + "\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>");
+            "BASE-DEFAULT\n\n" + TheKrystalShip.Llm.Agent.SteerMarker.Note + "\n\n<plugin name=\"kgsm\">\nYou manage game servers.\n</plugin>\n\n"
+            + TheKrystalShip.Agent.Skills.SkillCatalog.Render([TheKrystalShip.Harness.Profiles.HarnessSkills.CronFor(profile)!]));
         var user = request.Messages[^1];
         user.Role.Should().Be(LlmRole.User);
         user.Content.Should().StartWith("status?\n\n<system-reminder>");

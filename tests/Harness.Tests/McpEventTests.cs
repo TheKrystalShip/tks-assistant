@@ -10,6 +10,7 @@ using Sample::TheKrystalShip.Agent.Mcp.Sample;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Events;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -53,7 +54,7 @@ public class McpEventTests
     private static async Task<List<Frame>> SubscribeAsync(
         McpWorld world, string hash, string arguments, string reply = PermissionReplies.Once, string messageId = "m1", string conversation = "c1")
     {
-        world.Harness.Scheduler.Enqueue(Steps.Call((EventTools.Subscribe, arguments)), Steps.Say("Done."));
+        world.Harness.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((EventTools.Subscribe, arguments)), Steps.Say("Done."));
         await using var stream = await world.Harness.OpenTurnAsync(hash, messageId, "follow it", conversation, agent: "sample");
         var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
         (await ReplyAsync(world, before.First().Str("turnId")!, asked, reply)).IsSuccessStatusCode.Should().BeTrue();
@@ -126,7 +127,7 @@ public class McpEventTests
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
         world.Harness.Scheduler.Enqueue(
-            Steps.Call((EventTools.Subscribe, """{"event":"recipe.added","arguments":{"cuisine":5}}""")), Steps.Say("It cannot."));
+            Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((EventTools.Subscribe, """{"event":"recipe.added","arguments":{"cuisine":5}}""")), Steps.Say("It cannot."));
 
         await using var stream = await world.Harness.OpenTurnAsync(hash, "m1", "follow it", "c1", agent: "sample");
         var frames = await stream.ReadToEndAsync();
@@ -146,7 +147,7 @@ public class McpEventTests
             {
                 Id = $"e_{i}", Plugin = "sample", Subject = Una, Event = "recipe.added", Arguments = JsonDocument.Parse("{}").RootElement.Clone(),
             });
-        world.Harness.Scheduler.Enqueue(Steps.Call((EventTools.Subscribe, French)), Steps.Say("No."));
+        world.Harness.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((EventTools.Subscribe, French)), Steps.Say("No."));
 
         await using var stream = await world.Harness.OpenTurnAsync(hash, "m1", "follow it", "c1", agent: "sample");
         var frames = await stream.ReadToEndAsync();
@@ -357,7 +358,7 @@ public class McpEventTests
         await SubscribeAsync(world, hash, French);
         var sub = await TheSubscriptionAsync(world);
 
-        world.Harness.Scheduler.Enqueue(Steps.Call((EventTools.List, "{}")), Steps.Call((EventTools.Remove, $$"""{"id":"{{sub.Id}}"}""")), Steps.Say("Gone."));
+        world.Harness.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((EventTools.List, "{}")), Steps.Call((EventTools.Remove, $$"""{"id":"{{sub.Id}}"}""")), Steps.Say("Gone."));
         await using (var stream = await world.Harness.OpenTurnAsync(hash, "m2", "what do I follow", "c1", agent: "sample"))
             await stream.ReadToEndAsync();
 
@@ -419,7 +420,7 @@ public class McpEventTests
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
         world.Harness.Scheduler.Enqueue(
-            Steps.Call((ScheduleTools.Create, """{"title":"Look","prompt":"Look at the book.","in":"30m"}""")), Steps.Say("Scheduled."));
+            Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, """{"title":"Look","prompt":"Look at the book.","in":"30m"}""")), Steps.Say("Scheduled."));
         await using (var made = await world.OpenTurnAsync(hash))
             await made.ReadToEndAsync();
         await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));

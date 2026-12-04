@@ -30,6 +30,9 @@ internal static class Steps
     /// <summary>One round of tool calls, each given as a tool name and its JSON arguments.</summary>
     public static ModelStep Call(params (string Tool, string Json)[] calls) => CallWith(null, calls);
 
+    /// <summary>A round that loads the skill <paramref name="name"/>, which brings in the deferred tools it lists.</summary>
+    public static ModelStep LoadSkill(string name) => Call(("use_skill", $$"""{"name":"{{name}}"}"""));
+
     /// <summary>One round of tool calls whose request the backend reports <paramref name="usage"/> for.</summary>
     public static ModelStep CallWith(LlmUsage? usage, params (string Tool, string Json)[] calls) => (_, _) =>
         One(new LlmStreamChunk(

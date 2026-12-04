@@ -9,6 +9,7 @@ using Sample::TheKrystalShip.Agent.Mcp.Sample;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Testing;
@@ -25,7 +26,7 @@ public class McpScheduleTests
 
     private static async Task MakeAsync(McpWorld world, string hash, string arguments)
     {
-        world.Harness.Scheduler.Enqueue(Steps.Call((ScheduleTools.Create, arguments)), Steps.Say("Scheduled."));
+        world.Harness.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, arguments)), Steps.Say("Scheduled."));
         await using var stream = await world.OpenTurnAsync(hash);
         await stream.ReadToEndAsync();
     }

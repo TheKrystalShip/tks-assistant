@@ -21,6 +21,13 @@ public sealed class ProfileValidatorTests
     }
 
     [Fact]
+    public void ASkill_MayNotTakeTheNameOfTheHarnesssOwnSkill()
+    {
+        Validate(TestProfile.Sample(skills: [TestProfile.Skill() with { Name = ReservedSkillNames.Cron }]))
+            .Should().ContainSingle(e => e.StartsWith("skill 'cron':") && e.Contains("the harness keeps for its own skill"));
+    }
+
+    [Fact]
     public void AStepLimit_AndItsWarningShare_AreChecked()
     {
         Validate(TestProfile.Sample() with { Steps = 20, BudgetWarningRatio = 0.75 }).Should().BeEmpty();
