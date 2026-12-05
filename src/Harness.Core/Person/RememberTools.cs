@@ -38,7 +38,7 @@ internal sealed class RememberTools(string subject, MemoryTools memory, MemoryTo
     public static LlmToolDefinition Forget { get; } = new(
         new Tool(BaseTools.Forget),
         "Removes the saved line that holds the words, when the person says it is wrong or no longer holds.",
-        [new LlmToolParameter("text", "Words from the saved line to remove."), Quote])
+        [new LlmToolParameter("text", "Words from the saved line to remove, or its key."), Quote])
     {
         Title = "Forget",
         Kind = ToolClasses.Write,

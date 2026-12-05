@@ -325,9 +325,6 @@ public static class HarnessErrors
     /// <summary>The conversation, turn record, memory or command named in the route does not exist for this plugin and person.</summary>
     public const string NotFound = "not-found";
 
-    /// <summary>The person already holds the most memories allowed and the key is a new one.</summary>
-    public const string MemoryFull = "memory-full";
-
     /// <summary>The host draws no pictures, or the person's plugin did not vouch for them.</summary>
     public const string ImagesUnavailable = "images-unavailable";
 

@@ -1006,7 +1006,7 @@ internal sealed class TurnManager : IDisposable
         var zone = await _zone.ResolveAsync(request, token);
         var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone), token);
         // What the turn reads of the person before the conversation: the profile's fields that hold something.
-        var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, zone, token);
+        var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, zone, token, _clock);
 
         // What the conversation still holds from earlier turns: a skill loaded (loading it again returns
         // a stub) and the deferred tools brought in (they stay callable).
@@ -1116,7 +1116,8 @@ internal sealed class TurnManager : IDisposable
             turn.Attended
                 ? new MemorySource(MemorySource.Message, resumed?.Entry.Turn?.StartedAt ?? turn.StartedAt, null, request.MessageId)
                 : null,
-            _clock);
+            _clock,
+            zone);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;

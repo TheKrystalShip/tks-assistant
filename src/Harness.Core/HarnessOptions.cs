@@ -75,6 +75,12 @@ public sealed class HarnessOptions
     /// </summary>
     public double MemoryIndexShare { get; set; } = 0.06;
 
+    /// <summary>
+    /// The share of a slot's window one <c>recall</c> result may take, by the same estimate: how many matches a search
+    /// lists, and how much of an entry one read returns before it says where to read on.
+    /// </summary>
+    public double RecallShare { get; set; } = 0.08;
+
     /// <summary>Whether the <c>webfetch</c> tool may fetch anything; off answers every call with a refusal.</summary>
     public bool FetchEnabled { get; set; } = true;
 

@@ -3,6 +3,34 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.0.0, Harness.Native 8.0.0, Llm 23.0.0, Agent 11.0.0, Agent.Contracts 8.0.0, Assistant.Front 1.5.1: memory holds what the person hands over, and `recall` finds it
+
+Breaking for anything that reads the memory's limits, writes past them, or implements `IMemoryStore`.
+
+- **`recall`** is a base tool offered on every turn (`RecallTool`, `BaseTools.Recall`, reserved). Words search every
+  entry of the person and agent, those the block shows and those it does not, and answer the best matches with their
+  keys, those that hold before those expired; an entry's key reads that entry whole, from `offset`, a
+  `Harness:RecallShare` of the window at a time (8% by default). Its description keeps it from what `<person>` or
+  `<memory>` holds; a result closes with `<person>` winning over an entry that disagrees, and a search that finds
+  nothing points back to `<person>`, `<memory>` and the other tools. Measured on Pocket's suite: 146 of 225 against
+  139, within the suite's noise, the median turn 4.6 s against 4.3 s. On the hosted suites, once each before and
+  after: KGSM 50 and 48 of 52, Cinema 17 and 18 of 18, Galley 31 and 29 of 33, no changed verdict caused by `recall`,
+  and about 150 prompt tokens more a turn.
+- **An entry has `until` and `always`** (`MemoryRecord`, `MemoryEntry`, `MemoryWrite`). Past `until` it is expired:
+  kept, out of the block, marked `EXPIRED` in `recall`. An entry that is not `always` is found by `recall` and never
+  listed in the block; a write that leaves `always` out, and every line `remember` saves, is one every turn reads.
+- **The block lists the current always entries** within `Harness:MemoryIndexShare` and closes with how many more are
+  saved and that `recall` finds them.
+- **Nothing caps the memory.** `Memory:MaxPerOwner` and `Memory:MaxBodyLength` are gone, with `MemoryLimits.MaxPerPerson`,
+  `MemoryLimits.MaxBodyLength` and the `memory-full` error; `remember` drops no line to make room.
+- **Forgetting erases.** `IMemoryStore.ForgetAsync` blanks every payload the key was written with and appends the
+  tombstone, so the log keeps only that the key was forgotten. `forget` takes an entry's key as well as words, and
+  lists at most ten lines when its words match none or several: the nearest, else the newest.
+- **The store searches** (`IMemoryStore.SearchAsync`, `MemoryMatch`): an FTS5 index, `unicode61` with accents folded
+  and each word of a query matched as a prefix, kept with the log in one transaction. `SqliteMemoryStore` no longer
+  takes `MemoryOptions`. The store file's schema is version 4: a version 3 or 2 file is indexed (and first moved to
+  per-agent memory) when it is opened, every line that stood becoming an entry every turn reads.
+
 ## TheKrystalShip.Harness 9.0.1, Harness.Native 7.0.1, Llm 22.1.0: a near-miss property runs, and a closing answer is text
 
 - **An argument named as a declared property but for case, `_`, `-` or a plural `s` is that property**

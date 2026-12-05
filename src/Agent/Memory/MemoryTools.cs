@@ -22,7 +22,7 @@ public sealed record MemoryChange(bool Remembered, string Key, string Text, Memo
 /// <summary>
 /// Durable memory as the model writes it: <c>remember</c> saves a line of free text, <c>forget</c> removes the
 /// line holding some text. Keyed to the owner the turn runs for (<see cref="MemoryOwner"/>), never to one
-/// conversation. Every saved line is put in front of the model on every turn, so nothing is recalled.
+/// conversation. A line the model saves is one every turn reads in the memory block.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,8 +31,8 @@ public sealed record MemoryChange(bool Remembered, string Key, string Text, Memo
 /// still be read later. A key the model has to invent is a key it gets wrong.
 /// </para>
 /// <para>
-/// <b>A full memory drops its oldest line</b> to take the new one, and says which: the newest lines are the
-/// likeliest to still hold, and a save that only reports success would hide the loss.
+/// <b>Nothing is dropped to make room.</b> The memory has no cap: past the block's share of the window a line leaves the
+/// block and stays findable by <c>recall</c>.
 /// </para>
 /// <para>
 /// <b>None of them takes an owner.</b> It is ambient for the turn, derived from the conversation by the host.
@@ -87,20 +87,12 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
         // The key is what the plugin's surfaces remove a line by; the model never sees it.
         var memory = new MemoryRecord(
             "m" + Guid.NewGuid().ToString("N")[..16], text, string.Empty, (clock ?? TimeProvider.System).GetUtcNow(), owner, plugin, source);
-        string? dropped = null;
         if (!await memories.WriteAsync(owner, memory, cancellationToken))
-        {
-            // The store refuses a new line at its limit: the oldest makes room.
-            if (standing.MinBy(m => m.WrittenAt) is not { } oldest
-                || !await memories.ForgetAsync(owner, plugin, oldest.Key, cancellationToken)
-                || !await memories.WriteAsync(owner, memory, cancellationToken))
-                return $"Error: the line could not be saved. Use {names.Forget} on one that no longer matters, then save it again.";
-            dropped = oldest.Summary;
-        }
+            return "Error: the line could not be saved.";
 
         wrote?.Invoke(new MemoryChange(true, memory.Key, text, source));
         return ToolOutput.Card(
-            dropped is null ? $"Saved: {text}" : $"Saved: {text}\nMemory was full, so the oldest line went: {dropped}",
+            $"Saved: {text}",
             new MemoryCard { Action = MemoryCard.Remembered, Key = memory.Key, Summary = text },
             MemoryCardJsonContext.Default.MemoryCard);
     }
@@ -125,7 +117,10 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
             return $"Error: {names.Forget} needs text: words from the saved line to remove.";
 
         var standing = await OwnLinesAsync(owner, cancellationToken);
-        var matching = standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
+        // A key from a recall's listing names its entry exactly; otherwise the words name the line that holds them.
+        var matching = standing.FirstOrDefault(m => string.Equals(m.Key, text, StringComparison.Ordinal)) is { } keyed
+            ? [keyed]
+            : standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
         if (matching.Count == 1 && await memories.ForgetAsync(owner, plugin, matching[0].Key, cancellationToken))
         {
             wrote?.Invoke(new MemoryChange(false, matching[0].Key, matching[0].Summary, source));
@@ -137,12 +132,22 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
 
         if (standing.Count == 0)
             return "Nothing is saved, so there is nothing to forget.";
-        var among = matching.Count > 1 ? matching : standing;
+
+        // The memory has no cap, so what is listed is a few lines: those nearest the words, else the newest.
+        IReadOnlyList<MemoryRecord> among = matching.Count > 1
+            ? matching
+            : [.. (await memories.SearchAsync(owner, plugin, text, ListedLines, cancellationToken)).Select(m => m.Memory)];
+        var nearest = among.Count > 0;
+        if (!nearest)
+            among = standing;
         return (matching.Count > 1
-                ? $"Several saved lines hold \"{text}\". Call {names.Forget} with more of the one to remove:\n"
-                : $"No saved line holds \"{text}\". The saved lines:\n")
-            + string.Join("\n", among.Select(m => "- " + m.Summary));
+                ? $"Several saved lines hold \"{text}\". Call {names.Forget} with more of the one to remove, or its key:\n"
+                : $"No saved line holds \"{text}\". The {(nearest ? "nearest" : "newest")} saved lines:\n")
+            + string.Join("\n", among.Take(ListedLines).Select(m => $"- {m.Summary} (key {m.Key})"));
     }
+
+    /// <summary>The most lines a forget that matched none or several lists.</summary>
+    private const int ListedLines = 10;
 
     // An agent reads and writes only the lines its own id wrote.
     private async Task<IReadOnlyList<MemoryRecord>> OwnLinesAsync(string owner, CancellationToken cancellationToken) =>

@@ -61,7 +61,7 @@ public sealed class SqlitePersonStoreTests : IDisposable
     public async Task TheStoreSharesTheConversationStoresFile_AndKeepsWhatItHeldAcrossARestart()
     {
         var memories = new SqliteMemoryStore(
-            Options.Create(new ConversationOptions { DatabasePath = _dbPath }), Options.Create(new MemoryOptions()));
+            Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
         await memories.WriteAsync("alice", new MemoryRecord("k", "s", "", DateTimeOffset.UtcNow, null, "tests"));
         await Create().WriteFactAsync("alice", Fact("name", "Alice"));
 

@@ -13,6 +13,7 @@ public static class ReservedToolNames
         "skill",
         "remember",
         "forget",
+        "recall",
         "webfetch",
         "web_search",
         "question",

@@ -8,9 +8,9 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
-/// <see cref="SqliteMemoryStore"/> over a throwaway temp DB: append-only writes resolved latest-wins,
-/// forgetting as a tombstone that keeps the log, isolation between owners, the per-owner cap, and
-/// durability across a new instance ("restart").
+/// <see cref="SqliteMemoryStore"/> over a throwaway temp DB: writes resolved latest-wins, forgetting that erases what a
+/// key said, isolation between owners and agents, no cap, the full-text search, and durability across a new instance
+/// ("restart").
 /// </summary>
 public sealed class SqliteMemoryStoreTests : IDisposable
 {
@@ -19,10 +19,8 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
     private const string TestPlugin = "tests";
 
-    private SyncMemoryStore Create(int maxPerOwner = 64) =>
-        new(new SqliteMemoryStore(
-            Options.Create(new ConversationOptions { DatabasePath = _dbPath }),
-            Options.Create(new MemoryOptions { MaxPerOwner = maxPerOwner })));
+    private SyncMemoryStore Create() =>
+        new(new SqliteMemoryStore(Options.Create(new ConversationOptions { DatabasePath = _dbPath })));
 
     public void Dispose()
     {
@@ -71,19 +69,22 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     [Fact]
-    public void Forget_HidesIt_ButTheWriteStaysInTheLog()
+    public void Forget_ErasesEveryTextTheKeyHeld_AndKeepsOnlyThatItWasForgotten()
     {
         var store = Create();
-        store.Write("web:alice", Memory("game"));
+        store.Write("web:alice", Memory("game", "Prefers Factorio.", "Plays it on Fridays."));
+        store.Write("web:alice", Memory("game", "Prefers Terraria now.", "Since the update."));
 
         store.Forget("web:alice", TestPlugin, "game").Should().BeTrue();
         store.Get("web:alice", TestPlugin, "game").Should().BeNull();
         store.List("web:alice", TestPlugin).Should().BeEmpty();
         store.Count("web:alice", TestPlugin).Should().Be(0);
+        store.Search("web:alice", TestPlugin, "Factorio Terraria").Should().BeEmpty();
 
-        // Append-only: the tombstone hid the memory, it did not remove the row that carried it. A row
-        // count over the raw table is the only way to see that from outside the resolved view.
-        RawRowCount("web:alice", "game").Should().Be(2);
+        // The rows stay, so the log still says the key was written and then forgotten; what they said is gone.
+        RawRowCount("web:alice", "game").Should().Be(3);
+        Scalar("SELECT COUNT(*) FROM memory_entries WHERE payload LIKE '%Factorio%' OR payload LIKE '%Terraria%'").Should().Be(0);
+        Scalar("SELECT COUNT(*) FROM memory_search WHERE memory_key = 'game'").Should().Be(0);
     }
 
     [Fact]
@@ -140,34 +141,65 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     [Fact]
-    public void Cap_RefusesANewKey_ButStillAllowsARewrite()
+    public void NothingCapsHowManyEntriesOrHowLongOne()
     {
-        var store = Create(maxPerOwner: 3);
-        store.Write("web:alice", Memory("one")).Should().BeTrue();
-        store.Write("web:alice", Memory("two")).Should().BeTrue();
-        store.Write("web:alice", Memory("three")).Should().BeTrue();
+        var store = Create();
+        var body = string.Join("\n", Enumerable.Range(1, 5_000).Select(i => $"Line {i} of a long shared document."));
+        for (var i = 0; i < 300; i++)
+            store.Write("web:alice", Memory($"k{i}", $"Entry {i}.")).Should().BeTrue();
+        store.Write("web:alice", Memory("long", "A long document.", body)).Should().BeTrue();
 
-        // A fourth distinct key is refused rather than evicting the oldest.
-        store.Write("web:alice", Memory("four")).Should().BeFalse();
-        store.Get("web:alice", TestPlugin, "one").Should().NotBeNull();
-        store.Count("web:alice", TestPlugin).Should().Be(3);
-
-        // Correcting an existing memory adds nothing to the count, so it is allowed at the cap —
-        // otherwise a full owner could never fix a memory that is wrong.
-        store.Write("web:alice", Memory("two", "Corrected.")).Should().BeTrue();
-        store.Get("web:alice", TestPlugin, "two")!.Summary.Should().Be("Corrected.");
+        store.Count("web:alice", TestPlugin).Should().Be(301);
+        store.Get("web:alice", TestPlugin, "long")!.Body.Should().Be(body);
     }
 
     [Fact]
-    public void Cap_ForgettingMakesRoomAgain()
+    public void UntilAndAlways_RoundTrip_AndAnEntryWrittenWithNeitherIsReadEveryTurn()
     {
-        var store = Create(maxPerOwner: 2);
-        store.Write("web:alice", Memory("one"));
-        store.Write("web:alice", Memory("two"));
-        store.Write("web:alice", Memory("three")).Should().BeFalse();
+        var store = Create();
+        store.Write("web:alice", Memory("plain"));
+        store.Write("web:alice", Memory("shared") with { Until = new DateOnly(2026, 12, 12), Always = false });
 
-        store.Forget("web:alice", TestPlugin, "one");
-        store.Write("web:alice", Memory("three")).Should().BeTrue();
+        var plain = store.Get("web:alice", TestPlugin, "plain")!;
+        plain.Until.Should().BeNull();
+        plain.Always.Should().BeTrue();
+        var shared = store.Get("web:alice", TestPlugin, "shared")!;
+        shared.Until.Should().Be(new DateOnly(2026, 12, 12));
+        shared.Always.Should().BeFalse();
+        shared.ExpiredOn(new DateOnly(2026, 12, 12)).Should().BeFalse("the until day itself still holds");
+        shared.ExpiredOn(new DateOnly(2026, 12, 13)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Search_MatchesWordStarts_FoldsAccents_AndRanksTheBetterMatchFirst()
+    {
+        var store = Create();
+        store.Write("web:alice", Memory("flight", "Flight FR1234 to Lisbon.", "Gate B12, boards 06:40. Reservas confirmadas."));
+        store.Write("web:alice", Memory("truck", "El camión de mudanza llega el viernes.", ""));
+        store.Write("web:alice", Memory("other", "Likes subtitles on.", ""));
+
+        store.Search("web:alice", TestPlugin, "camion").Should().ContainSingle().Which.Memory.Key.Should().Be("truck");
+        store.Search("web:alice", TestPlugin, "reserva").Should().ContainSingle().Which.Memory.Key.Should().Be("flight");
+        store.Search("web:alice", TestPlugin, "gate").Single().Excerpt.Should().Contain("Gate B12");
+        store.Search("web:alice", TestPlugin, "Lisbon gate boards").First().Memory.Key.Should().Be("flight");
+        store.Search("web:alice", TestPlugin, "?!").Should().BeEmpty("a query with no word in it finds nothing");
+        store.Search("web:alice", TestPlugin, "Lisbon's").Should().ContainSingle("the s of a possessive matches nothing on its own")
+            .Which.Memory.Key.Should().Be("flight");
+    }
+
+    [Fact]
+    public void Search_IsTheAgentsAndThePersonsOwn_AndFollowsARewrite()
+    {
+        var store = Create();
+        store.Write("sub-1", Memory("pref", "Tests with Factorio.", plugin: "kgsm"));
+        store.Write("sub-2", Memory("pref", "Tests with Factorio.", plugin: "kgsm"));
+        store.Write("sub-1", Memory("pref", "Tests with Factorio.", plugin: "moviebot"));
+
+        store.Search("sub-1", "kgsm", "factorio").Should().ContainSingle().Which.Memory.Plugin.Should().Be("kgsm");
+
+        store.Write("sub-1", Memory("pref", "Tests with Terraria.", plugin: "kgsm"));
+        store.Search("sub-1", "kgsm", "factorio").Should().BeEmpty("the rewrite replaced what was indexed");
+        store.Search("sub-1", "kgsm", "terraria").Should().ContainSingle();
     }
 
     [Fact]
@@ -238,18 +270,6 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     [Fact]
-    public void TheCap_CountsEachAgentsLinesApart()
-    {
-        var store = Create(maxPerOwner: 2);
-        store.Write("sub-1", Memory("a", plugin: "kgsm")).Should().BeTrue();
-        store.Write("sub-1", Memory("b", plugin: "kgsm")).Should().BeTrue();
-        store.Write("sub-1", Memory("c", plugin: "kgsm")).Should().BeFalse();
-
-        store.Write("sub-1", Memory("c", plugin: "moviebot")).Should().BeTrue("another agent's lines are not counted");
-        store.Write("sub-1", Memory("b", "Corrected.", plugin: "kgsm")).Should().BeTrue();
-    }
-
-    [Fact]
     public void AMemoryWithNoPlugin_IsRefused()
     {
         var store = Create();
@@ -260,14 +280,17 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     // ---- a file written before memory was per agent --------------------------------------------
 
     // The earlier shape: one standing line per person and key whichever agent wrote it, and a forgetting that names no agent.
-    private void WriteEarlierFile(params (string Person, string Plugin, string Key, string Kind, string At, string Payload)[] rows)
+    private void WriteEarlierFile(params (string Person, string Plugin, string Key, string Kind, string At, string Payload)[] rows) =>
+        WriteFileOfVersion(2, rows);
+
+    private void WriteFileOfVersion(int version, params (string Person, string Plugin, string Key, string Kind, string At, string Payload)[] rows)
     {
         using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}");
         connection.Open();
         using var create = connection.CreateCommand();
         create.CommandText =
-            """
-            PRAGMA user_version = 2;
+            $"""
+            PRAGMA user_version = {version};
             CREATE TABLE memory_entries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, person TEXT NOT NULL, plugin TEXT NOT NULL, memory_key TEXT NOT NULL,
                 kind TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);
@@ -322,6 +345,24 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.List("sub-2", "moviebot").Should().ContainSingle().Which.Summary.Should().Be("Likes comedies.");
         store.Get("sub-1", "kgsm", "old").Should().BeNull("a line forgotten before stays forgotten");
         store.Count("sub-1", "kgsm").Should().Be(2);
+        store.Search("sub-1", "kgsm", "factorio").Should().ContainSingle().Which.Memory.Key.Should().Be("game");
+        store.Search("sub-1", "kgsm", "forgotten").Should().BeEmpty("only what stands is indexed");
+    }
+
+    [Fact]
+    public void AFileWrittenBeforeMemoryWasSearched_IndexesWhatStands_AndReadsEveryLineAsAlways()
+    {
+        WriteFileOfVersion(3,
+            ("sub-1", "kgsm", "diet", "write", "2026-01-01T10:00:00.0000000+00:00", Payload("Eats fish.")),
+            ("sub-1", "kgsm", "game", "write", "2026-01-02T10:00:00.0000000+00:00", Payload("Plays Factorio.")),
+            ("sub-1", "kgsm", "game", "forgotten", "2026-01-03T10:00:00.0000000+00:00", ""));
+
+        var store = Create();
+
+        Scalar("PRAGMA user_version").Should().Be(StoreSchemaVersion);
+        store.List("sub-1", "kgsm").Should().ContainSingle().Which.Always.Should().BeTrue();
+        store.Search("sub-1", "kgsm", "fish").Should().ContainSingle();
+        store.Search("sub-1", "kgsm", "factorio").Should().BeEmpty();
     }
 
     [Fact]
@@ -357,7 +398,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         again.List("sub-1", "kgsm").Should().HaveCount(2);
     }
 
-    private const int StoreSchemaVersion = 3;
+    private const int StoreSchemaVersion = 4;
 
     /// <summary>Rows in the raw append-only table for one key — how a test sees that nothing was
     /// removed, since every read path resolves the log rather than exposing it.</summary>

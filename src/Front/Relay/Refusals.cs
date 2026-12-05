@@ -63,10 +63,6 @@ internal static class Refusals
             case HarnessErrors.AttachmentRefused:
                 return (ex.Status == StatusCodes.Status413PayloadTooLarge ? ex.Status : StatusCodes.Status400BadRequest,
                     new RefusalBody(ex.Detail ?? "That file cannot be attached.", HarnessErrors.AttachmentRefused));
-            case HarnessErrors.MemoryFull:
-                return (StatusCodes.Status409Conflict, new RefusalBody(
-                    ex.Detail ?? "The most memories allowed are already held. Forget one that no longer matters, then write this one again.",
-                    HarnessErrors.MemoryFull));
             case HarnessErrors.ImagesUnavailable:
                 return (StatusCodes.Status503ServiceUnavailable, new RefusalBody(ex.Detail ?? "Pictures are not available.", HarnessErrors.ImagesUnavailable));
             case HarnessErrors.SpeechUnavailable:

@@ -442,17 +442,26 @@ public sealed record HistoryReview
     public IReadOnlyList<ReviewedLine> Forgotten { get; set; } = [];
 }
 
-/// <summary>One thing the assistant remembers about a person.</summary>
+/// <summary>One thing the assistant remembers about a person: a line it saved, or what the person wrote or shared.</summary>
 public sealed record MemoryEntry
 {
     /// <summary>The slug the memory is filed under: lowercase letters, digits and single hyphens.</summary>
     public string Key { get; set; } = "";
 
-    /// <summary>The line every turn of the person's reads.</summary>
+    /// <summary>The entry's one line: what the memory block shows when the entry is <see cref="Always"/>, and what a search lists.</summary>
     public string Summary { get; set; } = "";
 
-    /// <summary>The detail, read on demand; empty when the summary said everything.</summary>
+    /// <summary>The whole of what was kept, read on demand through <c>recall</c>; empty when the summary said everything.</summary>
     public string Body { get; set; } = "";
+
+    /// <summary>The last day the entry holds, <c>yyyy-MM-dd</c>; absent when it holds until it is forgotten.</summary>
+    public string? Until { get; set; }
+
+    /// <summary>Whether <see cref="Until"/> has passed in UTC. An expired entry is kept, leaves the memory block, and reads as expired.</summary>
+    public bool Expired { get; set; }
+
+    /// <summary>Whether every turn reads it in the memory block; otherwise <c>recall</c> finds it when a request needs it.</summary>
+    public bool Always { get; set; } = true;
 
     public DateTimeOffset WrittenAt { get; set; }
 
@@ -475,22 +484,24 @@ public sealed record MemoryList
 /// <summary>The body of the request that writes a memory. The key is the route's.</summary>
 public sealed record MemoryWrite
 {
-    /// <summary>Required: the line every turn reads.</summary>
+    /// <summary>Required: the entry's one line.</summary>
     public string? Summary { get; set; }
 
-    /// <summary>The detail; absent means none.</summary>
+    /// <summary>The whole of what is kept, of any length; absent means none.</summary>
     public string? Body { get; set; }
+
+    /// <summary>The last day the entry holds, <c>yyyy-MM-dd</c>; absent means it holds until it is forgotten.</summary>
+    public string? Until { get; set; }
+
+    /// <summary>Whether every turn reads it in the memory block; absent means it does. What a person shares is not.</summary>
+    public bool? Always { get; set; }
 }
 
-/// <summary>What a memory may weigh.</summary>
+/// <summary>The bound a memory is written within. Nothing caps how many entries a person holds or how long one is.</summary>
 public sealed record MemoryLimits
 {
-    /// <summary>The most memories one person may hold under one agent.</summary>
-    public int MaxPerPerson { get; set; }
-
+    /// <summary>The longest an entry's summary may be: a line of the memory block and of a search's listing.</summary>
     public int MaxSummaryLength { get; set; }
-
-    public int MaxBodyLength { get; set; }
 }
 
 /// <summary>A parameter of a command.</summary>

@@ -101,7 +101,6 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `backend-unavailable` | 503 | the model backend could not serve the request |
 | `prompt-unavailable` | 500 | the harness has no base prompt to build on; an operator repairs the install |
 | `not-found` | 404 | the turn record, conversation or command the route names does not exist for this agent and person |
-| `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
 | `attachment-refused` | 400, 413 | an upload, or a message's files together, cannot be taken; `message` says why in words for the person (§9.4) |
 
 ## 2 · Routes
@@ -330,9 +329,11 @@ The **system prompt** is the same bytes every turn for a given profile and model
 
 **What the assistant knows of the person** follows it, as a second system message before the conversation, in two
 blocks (§10). `<person>` holds the fields of the person's profile the agent reads that hold something, one line each
-by key: what the person set about themselves, which the model reads and never writes. `<memory>` holds the lines the
-model saved with `remember`, newest first, each with the day it was saved (`- <text> (saved <weekday> <yyyy-MM-dd>)`), within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5 characters a token), those
-past it counted in a closing line. `<memory>` comes first and `<person>` last, nearest the request: what the person
+by key: what the person set about themselves, which the model reads and never writes. `<memory>` holds the summaries
+of the entries every turn reads (§10) that have not expired, newest first, each with the day it was saved (`- <text>
+(saved <weekday> <yyyy-MM-dd>)`), within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
+characters a token). Every entry it does not list (one found only when needed, an expired one, one past the share) is
+counted in a closing line, `- <n> more saved entries are not shown; recall finds them.` `<memory>` comes first and `<person>` last, nearest the request: what the person
 set is always true and wins over a saved line that disagrees, and both headers say so. A date in a field is written in words ("2 May", "2 May 1990"), since digits a small
 model reads either way round. The blocks stand after the system prompt rather than in it, so the system prompt, and
 the tools a chat template writes after it, are the same bytes for every person; and before the conversation, so they
@@ -367,8 +368,9 @@ the order here:
 
 | Tool | Offered | Does |
 |---|---|---|
-| `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved. A line equal to one saved changes nothing and says it is already saved. At `Memory:MaxPerOwner` lines the oldest is dropped to take the new one, and the result says which. A line records the turn's agent. Class `write` |
-| `forget` | always | removes the saved line that holds `text`; words that no line, or several, hold answer the lines to choose from |
+| `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
+| `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
+| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query`, and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
 | `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily), asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every agent) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query Without a key the tool is not in the catalog |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
@@ -1528,23 +1530,43 @@ agent reads, is the one thing shared.
 | Route | Body → answer |
 |---|---|
 | `GET /people/{subject}/memories` | → `{ memories: [MemoryEntry] }`, most recently written first |
-| `PUT /people/{subject}/memories/{key}` | `{ summary, body? }` → `MemoryEntry`. Writing a key again replaces it |
+| `PUT /people/{subject}/memories/{key}` | `{ summary, body?, until?, always? }` → `MemoryEntry`. Writing a key again replaces it |
 | `DELETE /people/{subject}/memories/{key}` | → `204`, also when there was nothing to forget |
-| `GET /memories/limits` | → `{ maxPerPerson, maxSummaryLength, maxBodyLength }` |
+| `GET /memories/limits` | → `{ maxSummaryLength }` |
 
-A memory is a line the model saves about a person with `remember` and removes with `forget`, read on every turn in
-the `<memory>` block (§4). Memory is one set per person and agent: the store files a line under the person, the agent and
-its key, an agent neither reads nor counts nor knows of another's lines, two agents may hold the same key, and
-`Memory:MaxPerOwner` caps each agent's lines apart. A store written before that is moved when the harness first opens it,
-without dropping a row: each key stands under the agent that wrote the line that stood; the person's profile (§10.1) is theirs to set and the model only reads it. `MemoryEntry`
-is `{ key, summary, body, writtenAt, source, plugin, from? }`, `plugin` being the id of the agent that wrote it: `summary` is the line, and a key is the harness's own for a
-line the model saved, which a surface removes it by. `source` is `conversation` for a line the assistant saved and
-`person` for one written through this route. A `remember` or `forget` that changed the memory finishes with `card: {
-kind: "memory", action, key, summary }` on its `tool.success` (`action` is `remembered` or `forgotten`), which the
-conversation's history keeps. A key is lowercased and reduced to letters, digits and single hyphens, so a key read
-from a listing addresses the row it was shown. A write past a bound is `400 bad-request` naming the bound; a new key
-past the maximum of the person's lines under the agent is `409 memory-full` through this route, while `remember` drops the oldest line to take
-the new one.
+The memory is everything the assistant knows of a person because it was told, saved or handed something: the lines the
+model saves with `remember` and the entries the person writes or shares through this route. Memory is one set per
+person and agent: the store files an entry under the person, the agent and its key, an agent neither reads nor counts
+nor knows of another's entries, and two agents may hold the same key. The person's profile (§10.1) is theirs to set and
+the model only reads it.
+
+`MemoryEntry` is `{ key, summary, body, until?, expired, always, writtenAt, source, plugin, from? }`:
+
+- `summary` is the entry's one line, at most `Memory:MaxSummaryLength` characters; `body` is the whole of what is kept,
+  of any length. Nothing caps how many entries a person holds.
+- `always` says every turn reads the entry in the `<memory>` block (§4); an entry that is not is found by `recall` when
+  a request needs it. A line `remember` saves is one every turn reads, as is a write that leaves `always` out; what a
+  person shares is written with `always: false`.
+- `until` is the entry's last day, `yyyy-MM-dd`; past it the entry is `expired`. An expired entry is never removed: it
+  leaves the block and reads as expired in `recall`. `expired` in a listing is reckoned in UTC; the block and `recall`
+  reckon it in the turn's zone.
+- `plugin` is the id of the agent that wrote it; `source` is `conversation` for a line the assistant saved and `person`
+  for one written through this route; `from` is the message or result a line came from.
+
+A key is lowercased and reduced to letters, digits and single hyphens, so a key read from a listing addresses the row
+it was shown; a key is the harness's own for a line the model saved. A write past the summary's bound, with no
+summary, or with an `until` that is not a day is `400 bad-request` naming what is wrong.
+
+Rewriting a key keeps what it said before in the store's log. **Forgetting erases**: every text the key was written
+with leaves the log and the search index, and the log keeps only that the key was forgotten, and when. A `remember`
+or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
+`tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps.
+
+`recall` (§4) searches the summaries and bodies with SQLite's full-text search: each word of the query matches the
+start of a word, accents are folded (`camion` finds `camión`), and nothing in it knows a language. A store written
+before entries were searched is indexed when the harness first opens it, every line that stood becoming an entry
+every turn reads; one written before memory was per agent is first moved, without dropping a row, so each key stands
+under the agent that wrote the line that stood.
 
 ### 10.1 · The person's profile
 

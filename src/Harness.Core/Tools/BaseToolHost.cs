@@ -29,6 +29,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly string _subject;
     private readonly string _conversationId;
     private readonly RememberTools _remember;
+    private readonly RecallTool _recall;
     private readonly PageFetcher _fetcher;
     private readonly WebSearchClient _search;
     private readonly SkillTools _skills;
@@ -79,7 +80,8 @@ internal sealed class BaseToolHost : IToolDispatcher
         SubagentBook? subagents = null,
         SubagentScope? subagentScope = null,
         MemorySource? memorySource = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        TimeZoneInfo? zone = null)
     {
         _subagents = subagents;
         _subagentScope = subagentScope;
@@ -95,6 +97,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _subject = subject;
         _conversationId = conversationId;
         _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin, clock), MemoryNames, memorySource);
+        _recall = person.Recall(subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;
@@ -103,7 +106,7 @@ internal sealed class BaseToolHost : IToolDispatcher
 
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
-        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.WebFetch
+        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.WebFetch
             or BaseTools.WebSearch or BaseTools.Question or BaseTools.ToolSearch
             or BaseTools.GenerateImage or BaseTools.ViewImage
         || ScheduleTools.Handles(tool)
@@ -127,6 +130,9 @@ internal sealed class BaseToolHost : IToolDispatcher
 
             case BaseTools.Forget:
                 return await _remember.ForgetAsync(call, cancellationToken);
+
+            case BaseTools.Recall:
+                return await _recall.RecallAsync(call, cancellationToken);
 
 
             case BaseTools.WebFetch:

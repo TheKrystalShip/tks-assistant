@@ -3,25 +3,27 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Llm.Interfaces;
 
 /// <summary>
-/// Durable memory: what the assistant wrote down in one conversation and reads back in later ones.
+/// Durable memory: what the assistant was told, saved or handed, read back in later conversations.
 /// Distinct from <see cref="IConversationStore"/>, which is the transcript of one conversation and
-/// ends where that conversation does — a memory is keyed to a <b>person</b>, so it crosses every chat
+/// ends where that conversation does: a memory is keyed to a <b>person</b>, so it crosses every chat
 /// that person holds and reaches nobody else's.
 /// <para>
 /// A person is an opaque subject string the caller supplies (the identity its sign-in established);
-/// the store neither parses nor verifies it. Memory is per agent: a memory is filed under the person, the
+/// the store neither parses nor verifies it. Memory is per agent: an entry is filed under the person, the
 /// agent that wrote it (<see cref="MemoryRecord.Plugin"/>) and its key, so two agents may hold the same key
-/// without either seeing the other, and each agent's lines are counted against its own cap.
+/// without either seeing the other.
 /// </para>
 /// <para>
-/// Append-only, resolved latest-wins per key — the same shape as the conversation store's tombstone,
-/// verdict and preference entries. Rewriting a memory appends; forgetting one appends. Nothing is
-/// ever updated or deleted in place, so the log keeps the fact that a memory changed and what it
-/// used to say.
+/// Nothing caps how many entries a person holds or how long one is: what a person hands over is kept whole, and the
+/// block every turn reads takes a share of the window, the rest being found by <see cref="SearchAsync"/>.
+/// </para>
+/// <para>
+/// Rewriting an entry keeps what it said before; forgetting one erases what it ever said, keeping only that its key
+/// was forgotten and when, since what a person asks to be forgotten must not stay in a log.
 /// </para>
 /// <para>
 /// Every method takes the person as its first argument and none of them derives one. The caller
-/// resolves it from the identity the turn runs for, which is server-derived — a subject that
+/// resolves it from the identity the turn runs for, which is server-derived: a subject that
 /// arrived from a client or from a model's tool arguments would let one person write into another's
 /// memory.
 /// </para>
@@ -43,26 +45,29 @@ public interface IMemoryStore
 
     /// <summary>
     /// Writes <paramref name="memory"/> down for <paramref name="person"/>, superseding whatever stood
-    /// under its key for the agent <see cref="MemoryRecord.Plugin"/> names. Returns
-    /// <see langword="false"/> when the person already holds
-    /// <see cref="Conversation.MemoryOptions.MaxPerOwner"/> memories of that agent and this key is a new one — the
-    /// caller reports that as a refusal naming the cap, because silently evicting the oldest would
-    /// discard something a person asked to be kept.
-    /// <para>
-    /// Rewriting a key that already stands always succeeds, cap or no cap: it adds nothing to the count, and refusing it would leave a person at the cap unable to
-    /// correct a memory that is wrong.
-    /// </para>
+    /// under its key for the agent <see cref="MemoryRecord.Plugin"/> names. Returns <see langword="false"/> only when
+    /// the person or the key is empty, which files nothing.
     /// </summary>
     Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Forgets the memory <paramref name="agent"/> filed under <paramref name="key"/>, by appending a tombstone rather than removing
-    /// anything. Returns <see langword="false"/> when nothing stood there, so the caller can say which
-    /// keys do exist instead of reporting a success that changed nothing.
+    /// Forgets the memory <paramref name="agent"/> filed under <paramref name="key"/>: every text it was ever written with
+    /// is erased, from the log and the search index, and a tombstone records that the key was forgotten. Returns
+    /// <see langword="false"/> when nothing stood there, so the caller can say which keys do exist instead of reporting a
+    /// success that changed nothing.
     /// </summary>
     Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default);
 
-    /// <summary>How many memories stand for <paramref name="person"/> under <paramref name="agent"/> — the cap check, and what a
-    /// surface shows without loading them.</summary>
+    /// <summary>
+    /// The entries of <paramref name="agent"/>'s for <paramref name="person"/> whose summary or body holds the words of
+    /// <paramref name="query"/>, best match first, at most <paramref name="limit"/>. Each word matches as the start of a
+    /// word, and accents are folded, so <c>camion</c> finds <c>camión</c> and <c>reserva</c> finds <c>reservas</c>. A
+    /// query with no word in it finds nothing.
+    /// </summary>
+    Task<IReadOnlyList<MemoryMatch>> SearchAsync(
+        string person, string agent, string query, int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>How many memories stand for <paramref name="person"/> under <paramref name="agent"/>: what a surface shows
+    /// without loading them.</summary>
     Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default);
 }

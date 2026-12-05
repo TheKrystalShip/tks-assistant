@@ -16,10 +16,13 @@ namespace TheKrystalShip.Llm.Conversation;
 internal static class StoreSchema
 {
     /// <summary>The schema version these stores read and write.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     // The version in which memory became per agent.
     private const int PerAgentMemory = 3;
+
+    // The version in which memory became searched.
+    private const int SearchedMemory = 4;
 
     public static void Ensure(SqliteConnection connection, string databasePath)
     {
@@ -27,9 +30,11 @@ internal static class StoreSchema
         if (found == Version)
             return;
 
-        if (found == PerAgentMemory - 1)
+        if (found is >= PerAgentMemory - 1 and < Version)
         {
-            MigrateToPerAgentMemory(connection);
+            if (found == PerAgentMemory - 1)
+                Migrate(connection, PerAgentMemory, SqliteMemoryStore.MigrateToPerAgent);
+            Migrate(connection, SearchedMemory, SqliteMemoryStore.MigrateToSearch);
             return;
         }
 
@@ -47,23 +52,25 @@ internal static class StoreSchema
         stamp.ExecuteNonQuery();
     }
 
-    // Memory was one set per person, and is one set per person and agent. Nothing is removed from the log.
-    private static void MigrateToPerAgentMemory(SqliteConnection connection)
+    // Moves the file from the version before `to` to `to` in one transaction, which only appends to the log; a file that
+    // has no memory table yet needs nothing moved. Another process that migrated first leaves the version past `to - 1`,
+    // and then this one does nothing.
+    private static void Migrate(SqliteConnection connection, int to, Action<SqliteConnection> move)
     {
         using var begin = connection.CreateCommand();
         begin.CommandText = "BEGIN IMMEDIATE;";
         begin.ExecuteNonQuery();
         try
         {
-            if (ReadVersion(connection) == PerAgentMemory - 1)
+            if (ReadVersion(connection) == to - 1)
             {
                 using var probe = connection.CreateCommand();
                 probe.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'memory_entries';";
                 if (Convert.ToInt32(probe.ExecuteScalar()) > 0)
-                    SqliteMemoryStore.MigrateToPerAgent(connection);
+                    move(connection);
 
                 using var stamp = connection.CreateCommand();
-                stamp.CommandText = $"PRAGMA user_version = {Version};";
+                stamp.CommandText = $"PRAGMA user_version = {to};";
                 stamp.ExecuteNonQuery();
             }
 

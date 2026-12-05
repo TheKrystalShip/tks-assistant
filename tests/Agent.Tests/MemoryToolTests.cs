@@ -16,11 +16,11 @@ public sealed class MemoryToolTests
 
     private const string Plugin = "kgsm";
 
-    private readonly InMemoryMemoryStore _memories = new(maxPerPerson: 3);
+    private readonly InMemoryMemoryStore _memories = new();
 
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 11, 20, 16, 0, 0, TimeSpan.Zero));
 
-    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxPerOwner = 3, MaxSummaryLength = 60 }, Plugin, _clock);
+    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxSummaryLength = 60 }, Plugin, _clock);
 
     // The in-memory store completes every call before it returns, so a test can read the answer directly.
     private string Remember(string? text) =>
@@ -59,18 +59,16 @@ public sealed class MemoryToolTests
     }
 
     [Fact]
-    public void A_full_memory_drops_its_oldest_line_and_says_which()
+    public void Nothing_is_dropped_to_make_room()
     {
         using var _ = MemoryOwner.BeginTurn("web:alice");
-        Remember("One.");
-        _clock.Advance(TimeSpan.FromMinutes(1));
-        Remember("Two.");
-        _clock.Advance(TimeSpan.FromMinutes(1));
-        Remember("Three.");
-        _clock.Advance(TimeSpan.FromMinutes(1));
+        for (var i = 0; i < 100; i++)
+        {
+            Remember($"Line {i}.").Should().Be($"Saved: Line {i}.");
+            _clock.Advance(TimeSpan.FromMinutes(1));
+        }
 
-        Remember("Four.").Should().Be("Saved: Four.\nMemory was full, so the oldest line went: One.");
-        Saved("web:alice").Select(m => m.Summary).Should().BeEquivalentTo("Two.", "Three.", "Four.");
+        Saved("web:alice").Should().HaveCount(100);
     }
 
     [Fact]
@@ -102,9 +100,23 @@ public sealed class MemoryToolTests
         Remember("The car is red.");
 
         Forget("the car").Should().StartWith("Several saved lines hold \"the car\"")
-            .And.Contain("- The car is in the garage.").And.Contain("- The car is red.");
-        Forget("boat").Should().StartWith("No saved line holds \"boat\". The saved lines:");
+            .And.Contain("- The car is in the garage. (key ").And.Contain("- The car is red. (key ");
+        Forget("car garage boat").Should().StartWith("No saved line holds \"car garage boat\". The nearest saved lines:")
+            .And.Contain("garage");
+        Forget("boat").Should().StartWith("No saved line holds \"boat\". The newest saved lines:").And.Contain("- The car is red.");
         Saved("web:alice").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Forget_takes_the_key_a_listing_gave()
+    {
+        using var _ = MemoryOwner.BeginTurn("web:alice");
+        Remember("The car is in the garage.");
+        Remember("The car is red.");
+        var key = Saved("web:alice").Single(m => m.Summary == "The car is red.").Key;
+
+        Forget(key).Should().Be("Forgotten: The car is red.");
+        Saved("web:alice").Select(m => m.Summary).Should().Equal("The car is in the garage.");
     }
 
     [Fact]

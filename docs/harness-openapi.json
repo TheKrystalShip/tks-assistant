@@ -1971,16 +1971,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
           }
         }
       },
@@ -6375,11 +6365,24 @@
           },
           "summary": {
             "type": "string",
-            "description": "The line every turn of the person\u0027s reads."
+            "description": "The entry\u0027s one line: what the memory block shows when the entry is always, and what a search lists."
           },
           "body": {
             "type": "string",
-            "description": "The detail, read on demand; empty when the summary said everything."
+            "description": "The whole of what was kept, read on demand through \u0060recall\u0060; empty when the summary said everything."
+          },
+          "until": {
+            "type": "string",
+            "description": "The last day the entry holds, \u0060yyyy-MM-dd\u0060; absent when it holds until it is forgotten.",
+            "nullable": true
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Whether string? MemoryEntry.Until has passed in UTC. An expired entry is kept, leaves the memory block, and reads as expired."
+          },
+          "always": {
+            "type": "boolean",
+            "description": "Whether every turn reads it in the memory block; otherwise \u0060recall\u0060 finds it when a request needs it."
           },
           "writtenAt": {
             "type": "string",
@@ -6403,26 +6406,18 @@
             "nullable": true
           }
         },
-        "description": "One thing the assistant remembers about a person."
+        "description": "One thing the assistant remembers about a person: a line it saved, or what the person wrote or shared."
       },
       "MemoryLimits": {
         "type": "object",
         "properties": {
-          "maxPerPerson": {
-            "type": "integer",
-            "description": "The most memories one person may hold under one agent.",
-            "format": "int32"
-          },
           "maxSummaryLength": {
             "type": "integer",
-            "format": "int32"
-          },
-          "maxBodyLength": {
-            "type": "integer",
+            "description": "The longest an entry\u0027s summary may be: a line of the memory block and of a search\u0027s listing.",
             "format": "int32"
           }
         },
-        "description": "What a memory may weigh."
+        "description": "The bound a memory is written within. Nothing caps how many entries a person holds or how long one is."
       },
       "MemoryList": {
         "type": "object",
@@ -6472,12 +6467,22 @@
         "properties": {
           "summary": {
             "type": "string",
-            "description": "Required: the line every turn reads.",
+            "description": "Required: the entry\u0027s one line.",
             "nullable": true
           },
           "body": {
             "type": "string",
-            "description": "The detail; absent means none.",
+            "description": "The whole of what is kept, of any length; absent means none.",
+            "nullable": true
+          },
+          "until": {
+            "type": "string",
+            "description": "The last day the entry holds, \u0060yyyy-MM-dd\u0060; absent means it holds until it is forgotten.",
+            "nullable": true
+          },
+          "always": {
+            "type": "boolean",
+            "description": "Whether every turn reads it in the memory block; absent means it does. What a person shares is not.",
             "nullable": true
           }
         },

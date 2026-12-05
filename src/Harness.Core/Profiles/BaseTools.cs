@@ -22,6 +22,7 @@ public static class BaseTools
 {
     public const string Remember = "remember";
     public const string Forget = "forget";
+    public const string Recall = "recall";
     public const string WebFetch = "webfetch";
     public const string WebSearch = "web_search";
     public const string Question = "question";
@@ -203,7 +204,7 @@ public sealed class BaseToolCatalog
     {
         var tools = new List<LlmToolDefinition>
         {
-            RememberTools.Remember(_notes), RememberTools.Forget, _webFetch,
+            RememberTools.Remember(_notes), RememberTools.Forget, RecallTool.Definition, _webFetch,
         };
         if (_webSearch is not null)
             tools.Add(_webSearch);

@@ -57,16 +57,6 @@ public class MemoryTests
     }
 
     [Fact]
-    public async Task The_cap_is_each_agents_own()
-    {
-        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Memory:MaxPerOwner"] = "1" });
-        await PutAsync(fx, "one", new MemoryWrite { Summary = "ok" });
-
-        (await PutAsync(fx, "two", new MemoryWrite { Summary = "ok" })).StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await PutAsync(fx, "two", new MemoryWrite { Summary = "ok" }, plugin: HarnessFixture.MoviesKey)).StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    [Fact]
     public async Task One_persons_memories_are_not_anothers()
     {
         await using var fx = new HarnessFixture();
@@ -98,39 +88,48 @@ public class MemoryTests
     {
         await using var fx = new HarnessFixture(new Dictionary<string, string?>
         {
-            ["Memory:MaxPerOwner"] = "1",
             ["Memory:MaxSummaryLength"] = "10",
-            ["Memory:MaxBodyLength"] = "20",
         });
-        await PutAsync(fx, "one", new MemoryWrite { Summary = "ok" });
 
         var long_ = await PutAsync(fx, "two", new MemoryWrite { Summary = new string('x', 11) });
-        var body = await PutAsync(fx, "two", new MemoryWrite { Summary = "ok", Body = new string('x', 21) });
         var noSummary = await PutAsync(fx, "two", new MemoryWrite());
-        var full = await PutAsync(fx, "two", new MemoryWrite { Summary = "ok" });
-        var rewrite = await PutAsync(fx, "one", new MemoryWrite { Summary = "still fine" });
+        var badDay = await PutAsync(fx, "two", new MemoryWrite { Summary = "ok", Until = "12/12/2026" });
+        var longBody = await PutAsync(fx, "two", new MemoryWrite { Summary = "ok", Body = new string('x', 100_000) });
 
         long_.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await long_.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Message
             .Should().Contain("11 characters and the limit is 10");
-        body.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         noSummary.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        full.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await full.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
-            .Should().Be(HarnessErrors.MemoryFull);
-        rewrite.StatusCode.Should().Be(HttpStatusCode.OK);
+        badDay.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        longBody.StatusCode.Should().Be(HttpStatusCode.OK, "nothing caps what is kept");
+    }
+
+    [Fact]
+    public async Task A_shared_entry_carries_its_day_and_whether_every_turn_reads_it()
+    {
+        await using var fx = new HarnessFixture();
+
+        var put = await PutAsync(fx, "flight", new MemoryWrite
+        {
+            Summary = "Flight FR1234 to Lisbon.", Body = "Gate B12.", Until = "2000-01-01", Always = false,
+        });
+
+        put.StatusCode.Should().Be(HttpStatusCode.OK);
+        var entry = (await ListAsync(fx)).Memories.Should().ContainSingle().Subject;
+        entry.Until.Should().Be("2000-01-01");
+        entry.Expired.Should().BeTrue();
+        entry.Always.Should().BeFalse();
     }
 
     [Fact]
     public async Task The_limits_are_read_from_the_harness()
     {
-        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Memory:MaxPerOwner"] = "7" });
+        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Memory:MaxSummaryLength"] = "77" });
         using var client = fx.Client();
 
         var limits = await client.GetFromJsonAsync(HarnessRoutes.MemoryLimits, AgentContractsJsonContext.Default.MemoryLimits);
 
-        limits!.MaxPerPerson.Should().Be(7);
-        limits.MaxSummaryLength.Should().BeGreaterThan(0);
+        limits!.MaxSummaryLength.Should().Be(77);
     }
 
     // ---- in a turn ----------------------------------------------------------------------------
@@ -184,7 +183,76 @@ public class MemoryTests
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
         var listed = block.Split('\n').Count(l => l.StartsWith("- Fact number", StringComparison.Ordinal));
         listed.Should().BeInRange(1, 19);
-        block.Should().Contain($"{20 - listed} older lines are not shown.");
+        block.Should().Contain($"{20 - listed} more saved entries are not shown; recall finds them.");
+    }
+
+    [Fact]
+    public async Task The_block_shows_what_every_turn_reads_and_counts_the_rest_for_recall()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "fact", new MemoryWrite { Summary = "Lives in Girona." });
+        await PutAsync(fx, "shared", new MemoryWrite { Summary = "Boarding pass FR1234.", Body = "Gate B12.", Always = false });
+        await PutAsync(fx, "past", new MemoryWrite { Summary = "Car in the garage.", Until = "2000-01-01" });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        await stream.ReadToEndAsync();
+
+        var block = fx.Scheduler.Requests.Single().Messages[1].Content;
+        block.Should().Contain("- Lives in Girona.").And.NotContain("FR1234").And.NotContain("garage");
+        block.Should().Contain("- 2 more saved entries are not shown; recall finds them.");
+    }
+
+    [Fact]
+    public async Task Recall_finds_an_entry_the_block_does_not_show_and_reads_it_whole()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "boarding", new MemoryWrite
+        {
+            Summary = "Boarding pass, Barcelona to Lisbon.", Body = "Flight FR1234\nGate B12\nBoards 06:40", Always = false,
+        });
+        await PutAsync(fx, "old-trip", new MemoryWrite { Summary = "Lisbon hotel booking.", Until = "2000-01-01", Always = false });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(
+            Steps.Call(("recall", """{"query":"lisbon gate"}""")),
+            Steps.Call(("recall", """{"query":"boarding"}""")),
+            Steps.Call(("recall", """{"query":"nothing-like-it"}""")),
+            Steps.Say("Gate B12."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Select(f => f.Type).Should().NotContain("tool.called", "the harness runs recall itself");
+        var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        results[0].Should().StartWith("2 saved entries match; give a key to read one whole:\n- key boarding: Boarding pass, Barcelona to Lisbon.");
+        results[0].IndexOf("key old-trip", StringComparison.Ordinal).Should().BeGreaterThan(results[0].IndexOf("key boarding", StringComparison.Ordinal),
+            "an expired entry ranks after one that holds");
+        results[0].Should().Contain("EXPIRED 2000-01-01");
+        results[1].Should().StartWith("key boarding: Boarding pass, Barcelona to Lisbon. (saved ")
+            .And.Contain("Flight FR1234\nGate B12\nBoards 06:40\n")
+            .And.EndWith("Where an entry disagrees with <person>, <person> is right.");
+        results[0].Should().EndWith("Where an entry disagrees with <person>, <person> is right.");
+        results[2].Should().StartWith("Nothing saved holds \"nothing-like-it\".");
+    }
+
+    [Fact]
+    public async Task Recall_reads_a_long_entry_a_share_of_the_window_at_a_time()
+    {
+        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:RecallShare"] = "0.002" });
+        var body = string.Join("\n", Enumerable.Range(1, 400).Select(i => $"Line {i:000} of the insurance policy."));
+        await PutAsync(fx, "policy", new MemoryWrite { Summary = "Car insurance policy.", Body = body, Always = false });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(
+            Steps.Call(("recall", """{"query":"policy"}""")),
+            Steps.Call(("recall", """{"query":"policy","offset":399}""")),
+            Steps.Say("Done."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        results[0].Should().Contain("Line 001").And.NotContain("Line 400").And.MatchRegex(@"\[\d+ more lines: recall with this key and offset \d+\]\n");
+        results[1].Should().Contain("Line 399").And.Contain("Line 400 of the insurance policy.\n").And.NotContain("more lines");
     }
 
     [Fact]

@@ -1400,8 +1400,7 @@ public sealed class SqliteConversationStoreTests : IDisposable
         }
 
         var open = () => new SqliteMemoryStore(
-            Options.Create(new ConversationOptions { DatabasePath = _dbPath }),
-            Options.Create(new MemoryOptions()));
+            Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
 
         open.Should().Throw<InvalidOperationException>().WithMessage("*earlier schema*");
     }

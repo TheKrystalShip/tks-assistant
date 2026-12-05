@@ -15,26 +15,8 @@ public class MemoryOptions
     public const string Section = "Memory";
 
     /// <summary>
-    /// The most memories one person may hold, counted across every plugin. Every one of them costs a
-    /// line in every system prompt that person's turns are built from, so this is a context budget
-    /// rather than a storage limit.
-    /// </summary>
-    /// <remarks>
-    /// A write past the cap is <b>refused</b>, naming the cap. It is not an eviction: dropping the
-    /// oldest would silently discard something a person asked to be remembered, and the assistant
-    /// would go on believing it had been kept.
-    /// </remarks>
-    public int MaxPerOwner { get; set; } = 64;
-
-    /// <summary>
-    /// The longest a memory's one-line summary may be. This is the line injected into every turn, so
-    /// the bound is what keeps a full memory store from crowding out the prompt around it.
+    /// The longest a memory's one-line summary may be. The summary is the line the memory block shows every turn and
+    /// the line a search lists, so the bound is a line's, never a limit on what is kept: the body holds the rest.
     /// </summary>
     public int MaxSummaryLength { get; set; } = 200;
-
-    /// <summary>
-    /// The longest a memory's body may be. Read only on demand, so it can afford to be far larger
-    /// than the summary — but not unbounded, because one recall of it lands in the model's context.
-    /// </summary>
-    public int MaxBodyLength { get; set; } = 2000;
 }

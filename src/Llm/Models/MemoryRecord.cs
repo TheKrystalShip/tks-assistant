@@ -19,7 +19,8 @@ namespace TheKrystalShip.Llm.Models;
 /// The one line that is injected into every turn's system prompt. It carries the whole cost of the
 /// feature's context budget, so it states the fact rather than announcing that one exists.
 /// </param>
-/// <param name="Body">The full note, read on demand and never injected.</param>
+/// <param name="Body">The whole of what was kept: a note's detail, or what a person shared. Read on demand through
+/// <c>recall</c>, never injected, and as long as it needs to be.</param>
 /// <param name="WrittenAt">
 /// When it was written. Shown wherever the memory is — a remembered claim that turns out to be stale
 /// is at least visibly dated, which is the only honest thing available given nothing can re-measure a
@@ -34,9 +35,14 @@ namespace TheKrystalShip.Llm.Models;
 /// The message or tool result the line came from; null on a line written by hand, and on one written before lines
 /// named their source.
 /// </param>
-/// <param name="Plugin">
-/// The plugin that wrote it. A person's memory is one set shared by every plugin, so this is how a
-/// surface says which product a note came from; it is never a filter on who may read it.
+/// <param name="Plugin">The agent that wrote it; an agent reads and writes only its own memory.</param>
+/// <param name="Until">
+/// The last day the entry holds, or <c>null</c> when it holds until it is forgotten. Past it the entry is expired: it is
+/// never removed for that, it leaves the block every turn reads, and wherever it is read it says it has expired.
+/// </param>
+/// <param name="Always">
+/// Whether every turn reads it in the memory block. An entry that is not is found by <c>recall</c> when a request
+/// needs it: what a person shares is one, so the block stays the short facts that bear on most requests.
 /// </param>
 public sealed record MemoryRecord(
     string Key,
@@ -45,4 +51,10 @@ public sealed record MemoryRecord(
     DateTimeOffset WrittenAt,
     string? Origin,
     string Plugin,
-    MemorySource? Source = null);
+    MemorySource? Source = null,
+    DateOnly? Until = null,
+    bool Always = true)
+{
+    /// <summary>Whether the entry's last day is before <paramref name="today"/>.</summary>
+    public bool ExpiredOn(DateOnly today) => Until is { } until && until < today;
+}

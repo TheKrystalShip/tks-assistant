@@ -77,7 +77,12 @@ internal sealed record ScheduleRemovedPayload(string ScheduleId, string By);
 
 /// <summary>The stored shape of a memory write. A tombstone carries an empty payload — its kind and
 /// position are all that matter.</summary>
-internal sealed record MemoryPayload(string Summary, string Body, string? Origin, MemorySource? Source = null);
+/// <remarks>
+/// <c>WhenNeeded</c> is stored rather than its opposite so a payload written before entries could be found on demand reads
+/// as what it was, an entry every turn reads.
+/// </remarks>
+internal sealed record MemoryPayload(
+    string Summary, string Body, string? Origin, MemorySource? Source = null, DateOnly? Until = null, bool WhenNeeded = false);
 
 /// <summary>The stored shape of a memory review of a conversation.</summary>
 internal sealed record MemoryReviewPayload(IReadOnlyList<ReviewedMemory> Remembered, IReadOnlyList<ReviewedMemory> Forgotten);

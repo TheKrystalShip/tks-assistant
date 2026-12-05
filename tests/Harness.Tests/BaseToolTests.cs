@@ -52,7 +52,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
     {
         Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            .Should().Equal("remember", "forget", "recall", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -72,7 +72,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "webfetch", "read", "grep", "glob", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            .Should().Equal("remember", "forget", "recall", "webfetch", "read", "grep", "glob", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class BaseToolTests
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
     }
 
     [Fact]
@@ -112,9 +112,7 @@ public class BaseToolTests
     {
         var catalog = Catalog(o => o.FetchResultChars = 5000, m =>
         {
-            m.MaxPerOwner = 12;
             m.MaxSummaryLength = 90;
-            m.MaxBodyLength = 700;
         });
 
         var tools = catalog.For(Profiles.Kgsm()).ToDictionary(t => t.Name);
@@ -162,7 +160,7 @@ public class BaseToolTests
     [Fact]
     public void A_plugin_may_not_take_a_base_tools_name()
     {
-        foreach (var name in new[] { "remember", "forget", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "tool_search", "skill" })
+        foreach (var name in new[] { "remember", "forget", "recall", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "tool_search", "skill" })
             BaseTools.ReservedNames.Should().Contain(name);
     }
 
@@ -171,7 +169,7 @@ public class BaseToolTests
     {
         string[] runs =
         [
-            BaseTools.Remember, BaseTools.Forget, BaseTools.WebFetch, BaseTools.WebSearch,
+            BaseTools.Remember, BaseTools.Forget, BaseTools.Recall, BaseTools.WebFetch, BaseTools.WebSearch,
             BaseTools.Question, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolCall, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Delete,
             Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove, Subagents.SubagentTools.Name,
@@ -394,7 +392,7 @@ public class BaseToolTests
         await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill",
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill",
             "get_status", "restore_backup", "list_backups", "set_motd");
     }
 

@@ -544,23 +544,28 @@ A sub-agent is a `SubagentInfo`:
 
 ## 5 · Memory: `/memories`
 
-What the assistant has written down about a person, which its model writes and reads with its memory
-tools and the person reads, corrects and deletes here. **Memory is one set per person and agent**: an agent reads and writes only the lines its own id wrote, and
-this route lists those. The person's core profile (§5.1) is the one thing the agents share.
+What the assistant knows of a person because it was told, saved or handed something: the lines its model writes with
+its memory tools, and the entries the person writes, shares, corrects and deletes here. **Memory is one set per person
+and agent**: an agent reads and writes only the entries its own id wrote, and this route lists those. The person's
+core profile (§5.1) is the one thing the agents share.
 
 | Route | Answers |
 |---|---|
-| `GET /memories` | `{ memories: [{ key, summary, body, writtenAt, source, plugin, from? }] }`, newest first |
-| `GET /memories/limits` | `{ maxPerPerson, maxSummaryLength, maxBodyLength }` |
-| `PUT /memories/{key}` | takes `{ summary, body? }`; answers the memory as written |
+| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, writtenAt, source, plugin, from? }] }`, newest first |
+| `GET /memories/limits` | `{ maxSummaryLength }` |
+| `PUT /memories/{key}` | takes `{ summary, body?, until?, always? }`; answers the memory as written |
 | `DELETE /memories/{key}` | `204`, whether or not there was one |
 
 - **`key` is the whole update mechanism.** Writing an existing key rewrites it; a surface offering a
   rename is offering a write plus a delete. A key is lower-cased and reduced to letters, digits and
   single hyphens, so a key read out of the listing addresses the row it was shown, and one typed in a
   person's own spelling lands on the same one.
-- **`summary` is the line every later turn reads**; `body` is detail read on demand. A missing summary,
-  and either one over its limit, is a `400` naming the limit.
+- **`summary` is the entry's one line**, what the memory block shows and a search lists; `body` is the whole of what
+  is kept, of any length, read on demand. A missing summary, or one over its limit, is a `400` naming the limit.
+- **`always`** says every later turn reads the entry; left out, it does. What a person shares is written with
+  `always: false`, and the assistant finds it with `recall` when a request needs it.
+- **`until`** is the entry's last day, `yyyy-MM-dd`. Past it the entry is `expired`: kept, out of the block, and read as
+  expired. A day that is not one is a `400`.
 - **`source`** is `person` for a memory a person wrote or rewrote by hand and `conversation` for one the
   assistant drew out of a chat. `plugin` is the id of the agent that wrote it.
 - **`from`** is where a line the assistant saved came from, `{ kind, at, recordId?, messageId?, title? }`: `kind` is `message`
@@ -578,8 +583,8 @@ this route lists those. The person's core profile (§5.1) is the one thing the a
   person's profile. A review that remembered or forgot something leaves one `review` entry in the conversation's history (§4)
   and a `conversation.updated` event with `change: "reviewed"`; the review count starts again from every review, whether it wrote
   or not. A host may withhold a conversation from review.
-- **The cap counts memories, not writes.** A new one past `maxPerPerson` is `409 memory-full`;
-  rewriting one at the cap is accepted, so somebody full can still correct a memory that is wrong.
+- **Nothing caps the memory.** A person holds as many entries as they write or share, each as long as it is.
+- **Forgetting erases.** What a forgotten key said leaves the harness's store; only that it was forgotten stays.
 - **The limits describe the assistant**, so an editor reads its counters from here rather than
   restating them.
 - **A memory the assistant writes or forgets is seen where it happens.** The `tool.success` of a
@@ -993,7 +998,6 @@ client shows as given, and `code` is what a client acts on.
 | `turn-running` | 409 | a turn is running on the conversation, so what needs it idle waits for it to end or is cancelled |
 | `nothing-to-resume` | 409 | the conversation holds no unfinished turn to resume |
 | `nothing-to-continue` | 409 | the conversation's last turn is not an interrupted one to continue |
-| `memory-full` | 409 | the person holds the most memories allowed and the key is a new one |
 | `attachment-refused` | 400, 413 | a file cannot be attached, or the files of a message are more than it carries (§2.2) |
 | `images-unavailable` | 503 | this host has no image daemon, so there is nothing to draw with (§2.3) |
 | `grant-ended` | 409 | the harness cannot act for the person until they sign in again |

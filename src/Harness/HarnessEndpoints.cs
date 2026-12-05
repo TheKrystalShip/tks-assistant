@@ -267,7 +267,7 @@ internal static class HarnessEndpoints
             or HarnessErrors.ConfirmationUnknown => StatusCodes.Status404NotFound,
         HarnessErrors.ConfirmationForeign => StatusCodes.Status403Forbidden,
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
-            or HarnessErrors.MemoryFull or HarnessErrors.NothingToResume or HarnessErrors.NothingToContinue or HarnessErrors.TurnRunning
+            or HarnessErrors.NothingToResume or HarnessErrors.NothingToContinue or HarnessErrors.TurnRunning
             or HarnessErrors.ConfirmationHandled or HarnessErrors.InputUnknown => StatusCodes.Status409Conflict,
         HarnessErrors.PromptUnavailable => StatusCodes.Status500InternalServerError,
         HarnessErrors.BackendUnavailable => StatusCodes.Status503ServiceUnavailable,

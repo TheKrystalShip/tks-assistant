@@ -11,7 +11,7 @@ namespace TheKrystalShip.Agent.Tests;
 /// (<see cref="Get"/>, <see cref="List"/>, <see cref="Count"/>) are the same answers without an
 /// <c>await</c>, for a test that only looks.
 /// </summary>
-internal sealed class InMemoryMemoryStore(int maxPerPerson = 64) : IMemoryStore
+internal sealed class InMemoryMemoryStore : IMemoryStore
 {
     private readonly Dictionary<(string Person, string Agent), Dictionary<string, MemoryRecord>> _held = [];
 
@@ -42,16 +42,27 @@ internal sealed class InMemoryMemoryStore(int maxPerPerson = 64) : IMemoryStore
         if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(memory.Key) || string.IsNullOrEmpty(memory.Plugin))
             return Task.FromResult(false);
 
-        var owned = Held(person, memory.Plugin);
-        if (!owned.ContainsKey(memory.Key) && owned.Count >= maxPerPerson)
-            return Task.FromResult(false);
-
-        owned[memory.Key] = memory;
+        Held(person, memory.Plugin)[memory.Key] = memory;
         return Task.FromResult(true);
     }
 
     public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
         Task.FromResult(!string.IsNullOrEmpty(person) && !string.IsNullOrEmpty(agent) && !string.IsNullOrEmpty(key) && Held(person, agent).Remove(key));
+
+    /// <summary>Entries whose summary or body holds any word of the query, as the start of a word, case aside.</summary>
+    public Task<IReadOnlyList<MemoryMatch>> SearchAsync(
+        string person, string agent, string query, int limit, CancellationToken cancellationToken = default)
+    {
+        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        IReadOnlyList<MemoryMatch> found = [.. List(person, agent)
+            .Where(m => words.Any(w => Holds(m.Summary, w) || Holds(m.Body, w)))
+            .Take(limit)
+            .Select(m => new MemoryMatch(m, Holds(m.Summary, words[0]) ? m.Summary : m.Body))];
+        return Task.FromResult(found);
+    }
+
+    private static bool Holds(string text, string word) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Any(t => t.StartsWith(word, StringComparison.OrdinalIgnoreCase));
 
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         Task.FromResult(Count(person, agent));

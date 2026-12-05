@@ -23,8 +23,12 @@ public sealed class PersonKnowledge(
     /// <summary>The window assumed before the server has told the harness one.</summary>
     private const int FallbackWindow = 4096;
 
-    /// <summary>The person's memory, which every plugin shares.</summary>
+    /// <summary>The person's memory, an agent's own lines and entries.</summary>
     public IMemoryStore Memories => memories;
+
+    /// <summary><c>recall</c> for a turn of <paramref name="plugin"/>'s for <paramref name="subject"/>, its days in <paramref name="zone"/>.</summary>
+    internal RecallTool Recall(string subject, string plugin, TimeZoneInfo zone, TimeProvider clock) =>
+        new(subject, plugin, memories, window, options.Value, zone, clock);
 
     /// <summary>The fields of <paramref name="profile"/> that hold something for <paramref name="subject"/>, in the order they are shown.</summary>
     public async Task<IReadOnlyList<(ReadField Field, PersonFactRecord Fact)>> FactsAsync(
@@ -49,21 +53,26 @@ public sealed class PersonKnowledge(
 
     /// <summary>
     /// The blocks a turn of <paramref name="profile"/> reads before its conversation: <c>person</c>, the fields the
-    /// person set, a line each; and <c>memory</c>, the saved lines newest first within a share of the window, each with
-    /// the day it was saved in <paramref name="zone"/>, those past the share counted; only the lines the agent wrote itself. Null when
-    /// there is neither. They stand before the conversation, where a small model reads them.
+    /// person set, a line each; and <c>memory</c>, the entries every turn reads, newest first within a share of the window,
+    /// each with the day it was saved in <paramref name="zone"/>; only the agent's own. An entry found only when needed, an
+    /// expired one and one past the share are not listed, and the closing line counts them and says <c>recall</c> finds
+    /// them. Null when there is nothing to show. They stand before the conversation, where a small model reads them.
     /// </summary>
-    public async Task<string?> PreambleAsync(PluginProfile profile, string plugin, string subject, TimeZoneInfo zone, CancellationToken cancellationToken)
+    public async Task<string?> PreambleAsync(
+        PluginProfile profile, string plugin, string subject, TimeZoneInfo zone, CancellationToken cancellationToken,
+        TimeProvider? clock = null)
     {
         var facts = await FactsAsync(profile, subject, cancellationToken);
         // An agent reads the lines its own id wrote, and no other agent's.
-        var lines = (await memories.ListAsync(subject, plugin, cancellationToken)).ToList();
-        if (facts.Count == 0 && lines.Count == 0)
+        var entries = await memories.ListAsync(subject, plugin, cancellationToken);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime((clock ?? TimeProvider.System).GetUtcNow(), zone).DateTime);
+        var lines = entries.Where(m => m.Always && !m.ExpiredOn(today)).ToList();
+        if (facts.Count == 0 && entries.Count == 0)
             return null;
 
         var block = new StringBuilder();
         // The memory first and the person last: what is always true sits nearest the request.
-        if (lines.Count > 0)
+        if (entries.Count > 0)
         {
             block.Append("<memory>\n")
                 .Append("Saved from earlier conversations with ").Append(Profiles.BaseTools.Remember)
@@ -84,8 +93,9 @@ public sealed class PersonKnowledge(
                 listed++;
             }
 
-            if (listed < lines.Count)
-                block.Append("- ").Append(lines.Count - listed).Append(" older lines are not shown.\n");
+            if (listed < entries.Count)
+                block.Append("- ").Append(entries.Count - listed).Append(" more saved entries are not shown; ")
+                    .Append(Profiles.BaseTools.Recall).Append(" finds them.\n");
             block.Append("</memory>");
         }
 
@@ -119,7 +129,7 @@ public sealed class PersonKnowledge(
     };
 
     // The day a line was saved in the turn's zone, as the reminder writes days: "Friday 2026-11-20".
-    private static string Day(DateTimeOffset at, TimeZoneInfo zone)
+    internal static string Day(DateTimeOffset at, TimeZoneInfo zone)
     {
         var local = TimeZoneInfo.ConvertTime(at, zone);
         return local.ToString("dddd yyyy-MM-dd", CultureInfo.InvariantCulture);

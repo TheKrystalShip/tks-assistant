@@ -46,8 +46,7 @@ internal static class MemoryEndpoints
             .WithName("writeMemory").WithTags(Tag)
             .Accepts<MemoryWrite>("application/json")
             .Produces<MemoryEntry>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapDelete("/people/{subject}/memories/{key}", DeleteAsync)
             .WithName("forgetMemory").WithTags(Tag)
@@ -65,12 +64,7 @@ internal static class MemoryEndpoints
 
     private static IResult GetLimits([FromServices] IOptions<MemoryOptions> options) =>
         Results.Json(
-            new MemoryLimits
-            {
-                MaxPerPerson = options.Value.MaxPerOwner,
-                MaxSummaryLength = options.Value.MaxSummaryLength,
-                MaxBodyLength = options.Value.MaxBodyLength,
-            },
+            new MemoryLimits { MaxSummaryLength = options.Value.MaxSummaryLength },
             AgentContractsJsonContext.Default.MemoryLimits);
 
     // Create and correct are one call because that is what the store does: a memory is revised by
@@ -89,8 +83,6 @@ internal static class MemoryEndpoints
 
     private static async Task<IResult> DeleteAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.ForgetMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted));
-
-    internal static MemoryEntry EntryOf(MemoryRecord memory) => LocalHarness.MemoryEntryOf(memory);
 
     private static IResult Bad(string message) =>
         HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, message);

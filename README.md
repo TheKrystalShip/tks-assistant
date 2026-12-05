@@ -166,9 +166,10 @@ owns that loop and nothing about what the tools do:
 - **Conversations belong to an agent.** A conversation is the pair (agent, conversation id):
   every store call names the agent it acts for, and the same id under two agents is two
   conversations. `AgentTurn.Plugin` says whose a turn is.
-- **Memory belongs to a person and an agent.** `SqliteMemoryStore` keys a note by an opaque subject string, the
-  agent that wrote it and its key. An agent reads only the notes its own id wrote, the same key under two agents is
-  two notes, and the cap counts each agent's.
+- **Memory belongs to a person and an agent.** `SqliteMemoryStore` keys an entry by an opaque subject string, the
+  agent that wrote it and its key. An agent reads only the entries its own id wrote, and the same key under two agents
+  is two entries. Nothing caps how many a person holds or how long one is; a full-text index (FTS5, accents folded,
+  words matched as prefixes) answers `SearchAsync`, and forgetting erases what a key ever said.
 - **What a person set about themselves.** `SqlitePersonStore` keeps a person's profile fields (one value or a
   list of entries per key), append-only and latest-wins per key, in the same file. What a field means is the
   host's.
@@ -355,7 +356,7 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 ### Memory is offered, never imposed
 
 `MemoryTools` implements the two capabilities `memory.write` and `memory.forget`: a line of free text saved, with
-the day it was saved, and a line removed by words it holds, the oldest dropped when the memory is full.
+the day it was saved, and a line removed by words it holds or by its key. Nothing is dropped to make room.
 None of them takes an owner: the host opens `MemoryOwner.BeginTurn` with the owner of the
 conversation the turn runs in, in the flow the dispatcher runs on, and every call outside such a scope
 refuses. Whether a model is handed them at all is its catalog's to say, and what they are called

@@ -1,3 +1,4 @@
+using System.Globalization;
 using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
@@ -783,7 +784,8 @@ public sealed class LocalHarness
         if (string.IsNullOrWhiteSpace(subject))
             return Answer<MemoryList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var standing = await _memories.ListAsync(subject, plugin, cancellationToken);
-        return Answer<MemoryList>.Of(new MemoryList { Memories = [.. standing.Select(MemoryEntryOf)] });
+        var today = DateOnly.FromDateTime(_turns.Now.UtcDateTime);
+        return Answer<MemoryList>.Of(new MemoryList { Memories = [.. standing.Select(m => MemoryEntryOf(m, today))] });
     }
 
     /// <summary>
@@ -807,19 +809,18 @@ public sealed class LocalHarness
                 HarnessErrors.BadRequest,
                 $"That summary is {summary.Length} characters and the limit is {_memoryLimits.MaxSummaryLength}. "
                 + "Shorten it to the fact itself and put the detail in the body.");
-        var body = write.Body?.Trim() ?? "";
-        if (body.Length > _memoryLimits.MaxBodyLength)
-            return Answer<MemoryEntry>.Refused(
-                HarnessErrors.BadRequest, $"That body is {body.Length} characters and the limit is {_memoryLimits.MaxBodyLength}. Keep what matters and drop the rest.");
+        DateOnly? until = null;
+        if (!string.IsNullOrWhiteSpace(write.Until))
+        {
+            if (!DateOnly.TryParseExact(write.Until.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+                return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "until is a day written yyyy-MM-dd.");
+            until = day;
+        }
 
-        var record = new Llm.Models.MemoryRecord(sanitized, summary, body, _turns.Now, Origin: null, plugin);
-        // A refusal is only ever a new memory past the cap; a rewrite goes through at the cap.
-        if (!await _memories.WriteAsync(subject, record, cancellationToken))
-            return Answer<MemoryEntry>.Refused(
-                HarnessErrors.MemoryFull,
-                $"This person already has {_memoryLimits.MaxPerOwner} memories, which is the limit. "
-                + "Forget one that no longer matters, then write this one again.");
-        return Answer<MemoryEntry>.Of(MemoryEntryOf(record));
+        var record = new Llm.Models.MemoryRecord(
+            sanitized, summary, write.Body?.Trim() ?? "", _turns.Now, Origin: null, plugin, Until: until, Always: write.Always ?? true);
+        await _memories.WriteAsync(subject, record, cancellationToken);
+        return Answer<MemoryEntry>.Of(MemoryEntryOf(record, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
     }
 
     /// <summary>Forgets a memory of <paramref name="plugin"/>'s; forgetting what is already forgotten is the state asked for.</summary>
@@ -833,11 +834,14 @@ public sealed class LocalHarness
         return null;
     }
 
-    internal static MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory) => new()
+    internal static MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory, DateOnly today) => new()
     {
         Key = memory.Key,
         Summary = memory.Summary,
         Body = memory.Body,
+        Until = memory.Until?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        Expired = memory.ExpiredOn(today),
+        Always = memory.Always,
         WrittenAt = memory.WrittenAt,
         Source = memory.Origin is null ? "person" : "conversation",
         Plugin = memory.Plugin,
