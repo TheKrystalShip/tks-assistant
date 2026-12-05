@@ -79,6 +79,18 @@ public interface IMemoryStore
     Task<IReadOnlyList<MemoryMatch>> SearchAsync(
         string person, string agent, string query, int limit, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The vectors <paramref name="model"/> made of <paramref name="agent"/>'s entries for <paramref name="person"/>, one per
+    /// entry that has one. Forgetting an entry removes its vectors, as making it private does.
+    /// </summary>
+    Task<IReadOnlyList<MemoryVector>> VectorsAsync(string person, string agent, string model, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Keeps <paramref name="vector"/> for an entry of <paramref name="agent"/>'s, in place of the one its model made
+    /// before; false when the entry does not stand.
+    /// </summary>
+    Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default);
+
     /// <summary>How many memories stand for <paramref name="person"/> under <paramref name="agent"/>: what a surface shows
     /// without loading them.</summary>
     Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default);

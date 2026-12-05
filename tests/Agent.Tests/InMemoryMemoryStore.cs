@@ -81,4 +81,22 @@ internal sealed class InMemoryMemoryStore : IMemoryStore
 
     public Task<byte[]?> ReadFileAsync(string person, string agent, string key, string fileId, CancellationToken cancellationToken = default) =>
         Task.FromResult(_files.GetValueOrDefault((person, agent, key, fileId)));
+
+    private readonly Dictionary<(string Person, string Agent, string Key, string Model), MemoryVector> _vectors = [];
+
+    public Task<IReadOnlyList<MemoryVector>> VectorsAsync(string person, string agent, string model, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<MemoryVector> held = [.. _vectors
+            .Where(v => v.Key.Person == person && v.Key.Agent == agent && v.Key.Model == model && Get(person, agent, v.Key.Key) is not null)
+            .Select(v => v.Value)];
+        return Task.FromResult(held);
+    }
+
+    public Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default)
+    {
+        if (Get(person, agent, vector.Key) is null)
+            return Task.FromResult(false);
+        _vectors[(person, agent, vector.Key, vector.Model)] = vector;
+        return Task.FromResult(true);
+    }
 }

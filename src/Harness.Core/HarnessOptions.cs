@@ -82,10 +82,17 @@ public sealed class HarnessOptions
     public double RecallShare { get; set; } = 0.08;
 
     /// <summary>
-    /// How many saved entries that share words with a message the turn's reminder shows beside it, best first, so the model
-    /// reads them without calling <c>recall</c>. Zero shows none.
+    /// How many saved entries that bear on a message the turn's reminder shows beside it, best first, so the model reads
+    /// them without calling <c>recall</c>. Zero shows none.
     /// </summary>
     public int MemoryMatchLimit { get; set; } = 3;
+
+    /// <summary>
+    /// The least cosine an entry's vector must reach with a request's to be found by meaning, beside the reminder and by
+    /// <c>recall</c>. A floor is the embedding model's own: this one is EmbeddingGemma 2's, whose entries that bear on a
+    /// request score 0.71 and above and whose nearest unrelated ones 0.65 and below.
+    /// </summary>
+    public double MemoryMatchFloor { get; set; } = 0.70;
 
     /// <summary>
     /// Whether the harness keeps private entries: true only where its host seals an entry before writing it and opens it

@@ -381,7 +381,7 @@ the order here:
 |---|---|---|
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
 | `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
-| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query`, and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
+| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (a cosine of at least `Harness:MemoryMatchFloor`), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
 saying `private, opening it asks the person`; read by its key it is opened only by the host's answer (§10), or the result
 says it stays closed and why. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
 | `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element; in a conversation that has read a memory entry whole it asks the person first (§6.2) |
@@ -476,18 +476,21 @@ surface shows the prompt alone:
 <system-reminder>
 The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the turn's zone, §5)
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
-Saved entries that share words with this message, best match first. ...   (when any does)
+Saved entries that may bear on this message, best match first. ...      (when any does)
 - key <key>: <summary> (saved <day>[; holds until <day> | ; EXPIRED <day>])
   <the words around the match>
 </system-reminder>
 ```
 
-The saved entries are the harness's own search of the turn's person and agent's memory (§10) on every message: the
-message's content words, its English, Spanish and Catalan function words and its bare numbers left out, matched by the
-memory's full text as `recall` matches; the lines the `<memory>` block shows are set aside, and at most
-`Harness:MemoryMatchLimit` (3 by default; 0 shows none) are listed, each as `recall` lists it. A private entry is listed
-by its summary alone. The model reads what bears on the request without choosing to call `recall`, which reads an entry
-whole by the key a match carries.
+The saved entries are the harness's own search of the turn's person and agent's memory (§10) on every message, two
+searches merged by reciprocal rank: the message's content words (its English, Spanish and Catalan function words and its
+bare numbers left out) matched by the memory's full text as `recall` matches, and, where the host embeds
+(`docs/native-interface.md`, The embedder), the entries whose vectors lie nearest the message's, each with a cosine of at
+least `Harness:MemoryMatchFloor` (0.70 by default, EmbeddingGemma 2's). The lines the `<memory>` block shows are set aside,
+and at most `Harness:MemoryMatchLimit` (3 by default; 0 shows none) are listed, each as `recall` lists it, an entry found
+by meaning alone over the head of its text. A private entry is listed by its summary alone. The model reads what bears on
+the request without choosing to call `recall`, which reads an entry whole by the key a match carries and searches by
+meaning too.
 
 What the person decided since the model's last reply closes the reminder: the changes they undid, one line
 each in a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.

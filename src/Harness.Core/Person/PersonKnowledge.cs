@@ -15,7 +15,7 @@ namespace TheKrystalShip.Harness.Person;
 /// reads, set by the person), and the memory, the lines the model saved in earlier conversations.
 /// </summary>
 public sealed class PersonKnowledge(
-    IPersonStore store, IMemoryStore memories, ILlmContextWindow window, IOptions<HarnessOptions> options)
+    IPersonStore store, IMemoryStore memories, MemorySearch search, ILlmContextWindow window, IOptions<HarnessOptions> options)
 {
     /// <summary>The characters per token the memory's budget assumes.</summary>
     private const double CharsPerToken = 3.5;
@@ -26,6 +26,9 @@ public sealed class PersonKnowledge(
     /// <summary>The person's memory, an agent's own lines and entries.</summary>
     public IMemoryStore Memories => memories;
 
+    /// <summary>The memory found by meaning, and the embedding of what waits for it.</summary>
+    public MemorySearch Search => search;
+
     /// <summary>
     /// <c>recall</c> for a turn of <paramref name="plugin"/>'s for <paramref name="subject"/>, its days in <paramref name="zone"/>;
     /// <paramref name="open"/> asks the host to open a private entry, and is null where the host opens none.
@@ -33,7 +36,7 @@ public sealed class PersonKnowledge(
     internal RecallTool Recall(
         string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images,
         Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null) =>
-        new(subject, plugin, memories, window, options.Value, zone, clock, images, open);
+        new(subject, plugin, memories, search, window, options.Value, zone, clock, images, open);
 
     /// <summary>The fields of <paramref name="profile"/> that hold something for <paramref name="subject"/>, in the order they are shown.</summary>
     public async Task<IReadOnlyList<(ReadField Field, PersonFactRecord Fact)>> FactsAsync(

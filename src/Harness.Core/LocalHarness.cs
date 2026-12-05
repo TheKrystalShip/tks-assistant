@@ -1046,6 +1046,19 @@ public sealed class LocalHarness
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
+    /// <summary>
+    /// Embeds up to <paramref name="limit"/> of <paramref name="plugin"/>'s entries for the person that have no vector of what
+    /// they say now, so a request finds them by meaning: the host's work while nothing else needs its embedder. Answers how
+    /// many it embedded and how many still wait; with no embedder ready it embeds none.
+    /// </summary>
+    public async Task<Answer<MemoryEmbedding>> EmbedMemoriesAsync(string plugin, string subject, int limit, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+            return Answer<MemoryEmbedding>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        var (embedded, waiting) = await _person.Search.EmbedWaitingAsync(subject, plugin, limit, cancellationToken);
+        return Answer<MemoryEmbedding>.Of(new MemoryEmbedding(embedded, waiting));
+    }
+
     /// <summary>Forgets a memory of <paramref name="plugin"/>'s; forgetting what is already forgotten is the state asked for.</summary>
     public async Task<HarnessError?> ForgetMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
     {
@@ -1433,6 +1446,9 @@ public sealed record Branched(ConversationInfo Conversation, bool Created);
 /// <summary>An answer of <see cref="LocalHarness"/>: a value, or the refusal the protocol answers with.</summary>
 /// <summary>A file kept with a memory entry: its media type and its bytes.</summary>
 public sealed record MemoryFileContent(string MimeType, byte[] Bytes);
+
+/// <summary>What a round of embedding did: how many entries it embedded, and how many still wait.</summary>
+public sealed record MemoryEmbedding(int Embedded, int Waiting);
 
 public sealed record Answer<T>(T? Value, HarnessError? Refusal)
 {

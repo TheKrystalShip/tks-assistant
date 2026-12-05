@@ -20,7 +20,7 @@ public sealed record ReminderRequest(string Plugin, TurnRequest Request, TimeZon
 /// </summary>
 /// <remarks>
 /// The reminder holds, in order, the current time in the turn's zone, the voice style note when the turn asked for one,
-/// and the saved entries that share words with the message (<see cref="MemoryMatches"/>). What the assistant always knows of
+/// and the saved entries that bear on the message (<see cref="MemoryMatches"/>). What the assistant always knows of
 /// the person stands before the conversation instead (<c>PersonKnowledge</c>).
 /// </remarks>
 public sealed class TurnReminder(
@@ -43,7 +43,7 @@ public sealed class TurnReminder(
             text.Append(options.Value.VoiceStyleNote.Trim()).Append('\n');
 
         if (await matches.ComposeAsync(
-                turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, turn.Zone,
+                turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, options.Value.MemoryMatchFloor, turn.Zone,
                 DateOnly.FromDateTime(now.DateTime), cancellationToken) is { } found)
             text.Append(found).Append('\n');
 

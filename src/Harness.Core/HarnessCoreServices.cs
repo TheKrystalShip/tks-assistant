@@ -71,6 +71,8 @@ public static class HarnessCoreServices
         services.AddSingleton<WebSearchClient>();
         services.AddSingleton<UsageLedger>();
         services.AddSingleton<PersonKnowledge>();
+        services.TryAddSingleton<ITextEmbedder, NoTextEmbedder>();
+        services.AddSingleton<MemorySearch>();
         services.AddSingleton<MemoryMatches>();
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<TurnZone>();

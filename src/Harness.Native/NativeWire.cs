@@ -76,6 +76,18 @@ public sealed record MemoryFileCall(string Plugin, string Subject, string Key, s
 
 public sealed record ReadMemoryCall(string Plugin, string Subject, string Key);
 
+/// <summary><c>memories.embed</c>: embed up to <see cref="Limit"/> of the agent's entries that wait for a vector.</summary>
+public sealed record EmbedMemoriesCall(string Plugin, string Subject, int Limit = 32);
+
+/// <summary>How many entries the round embedded, and how many still wait.</summary>
+public sealed record EmbedMemoriesReply(int Embedded, int Waiting, HarnessError? Error);
+
+/// <summary>What the harness asks the host's embedder: a text of a kind (<c>query</c> or <c>document</c>) with its title.</summary>
+public sealed record NativeEmbedRequest(string Kind, string Text, string? Title);
+
+/// <summary>The host's embedder's answer: the vector and its model, or why there is none (no embedder ready).</summary>
+public sealed record NativeEmbedAnswer(string? Model, float[]? Vector, string? Unavailable);
+
 /// <summary><c>memories.proposal</c>: the person's answer to the day a reading of the entry proposed.</summary>
 public sealed record AnswerMemoryProposalCall(string Plugin, string Subject, string Key, bool Accept);
 
@@ -220,6 +232,10 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(MemoryFileCall))]
 [JsonSerializable(typeof(ReadMemoryCall))]
 [JsonSerializable(typeof(AnswerMemoryProposalCall))]
+[JsonSerializable(typeof(EmbedMemoriesCall))]
+[JsonSerializable(typeof(EmbedMemoriesReply))]
+[JsonSerializable(typeof(NativeEmbedRequest))]
+[JsonSerializable(typeof(NativeEmbedAnswer))]
 [JsonSerializable(typeof(MemoryFileReply))]
 [JsonSerializable(typeof(SealedMemoryCall))]
 [JsonSerializable(typeof(SealedMemoryReply))]

@@ -469,7 +469,7 @@ public sealed class NativeCallTests : IDisposable
         context.Measured!.PromptTokens.Should().BePositive();
     }
 
-    private sealed class ScriptedEngine : ILiteRtLmEngine
+    internal sealed class ScriptedEngine : ILiteRtLmEngine
     {
         public Queue<LiteRtLmChunk[]> Answers { get; } = new();
 

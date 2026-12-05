@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.10.0, Harness.Native 8.10.0, Llm 25.0.0: the memory is found by meaning beside its words
+
+- **The reminder's matches and `recall` find entries by meaning** (`MemorySearch`): where the host gives an embedder
+  (`ITextEmbedder`), the message is embedded and compared with each entry's vector, and the entries with a cosine of at
+  least `Harness:MemoryMatchFloor` (0.70, EmbeddingGemma 2's) join the full-text matches, merged by reciprocal rank. An
+  entry found by meaning alone shows the head of its text. A host with no embedder finds the memory by its words, as
+  before.
+- **The memory keeps each entry's vectors** (`memory_vectors`; `IMemoryStore.VectorsAsync` and `SetVectorAsync`, which every store implements, hence Llm 25), one per
+  embedding model, with the hash of the text embedded; forgetting an entry or making it private removes them.
+- **`memories.embed`** (`LocalHarness.EmbedMemoriesAsync`) embeds the entries with no vector of what they say now, a
+  limit at a time, and counts those that wait (limit 0); the host calls it when its embedder is free.
+- **`tks_harness_set_embedder`** gives the native harness the host's embedder: `model`, `embed` (`{ kind, text, title }` to
+  `{ model, vector }` or `{ unavailable }`) and `free` (`docs/native-interface.md`, The embedder).
+- Measured once on Pocket's suite (cases version 4) with EmbeddingGemma 2's text build: 152 of 234 against 152; the five
+  memory cases that failed with words alone pass (the Wi-Fi, the windscreen, the Spanish locker, the ITV booking asked
+  in English, the expired booking), and the requests that need no memory get no match.
+
 ## TheKrystalShip.Harness 10.9.0, Harness.Native 8.9.0: the saved entries that share words with a message stand beside it
 
 - **The turn's reminder lists the saved entries that share words with the message** (`MemoryMatches`), found by the

@@ -10,8 +10,9 @@ namespace TheKrystalShip.Harness.Person;
 
 /// <summary>
 /// <c>recall</c>: the model's way into everything saved about the person, the lines the block shows and every entry it
-/// does not (what the person shared, an expired entry, a line past the block's share). Words search the memory; an
-/// entry's key reads that entry whole, a window's share at a time.
+/// does not (what the person shared, an expired entry, a line past the block's share). Words search the memory, by the
+/// words entries hold and, where the host embeds, by meaning (<see cref="MemorySearch"/>); an entry's key reads that entry
+/// whole, a window's share at a time.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,7 +27,7 @@ namespace TheKrystalShip.Harness.Person;
 /// </para>
 /// </remarks>
 internal sealed class RecallTool(
-    string subject, string plugin, IMemoryStore memories, ILlmContextWindow window, HarnessOptions options,
+    string subject, string plugin, IMemoryStore memories, MemorySearch search, ILlmContextWindow window, HarnessOptions options,
     TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images,
     Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null)
 {
@@ -81,7 +82,11 @@ internal sealed class RecallTool(
                 ? await ReadPrivateAsync(call.Id ?? Guid.NewGuid().ToString("N"), entry, offset, budget, today, cancellationToken)
                 : await WithPicturesAsync(entry, Read(entry, offset, budget, today), cancellationToken);
 
-        var found = await memories.SearchAsync(subject, plugin, query, MaxMatches, cancellationToken);
+        // The entries holding the query's words and those nearest it by meaning, which finds an entry in other words or
+        // another language than the query's.
+        var found = MemorySearch.Fuse(
+            await memories.SearchAsync(subject, plugin, query, MaxMatches, cancellationToken),
+            await search.NearestAsync(subject, plugin, query, MaxMatches, options.MemoryMatchFloor, cancellationToken)).Take(MaxMatches).ToList();
         if (found.Count == 0)
             return $"Nothing saved holds \"{query}\". Answer from <person>, <memory> or another tool when one holds it.";
 

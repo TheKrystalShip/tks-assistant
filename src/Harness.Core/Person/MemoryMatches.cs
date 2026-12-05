@@ -14,43 +14,51 @@ namespace TheKrystalShip.Harness.Person;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The search is the memory's full text over the message's content words: the words that say what the message is
-/// about, without the small words every sentence holds and without bare numbers, which would match nearly any entry. An
-/// entry matches when it holds one of them. The lines the <c>&lt;memory&gt;</c> block shows are not repeated; a kept
-/// entry, an expired one and a private one are, the private one by its title alone.
+/// Two searches find them, merged (<see cref="MemorySearch.Fuse"/>): the memory's full text over the message's content
+/// words (the words that say what it is about, without the small words every sentence holds and without bare numbers,
+/// which would match nearly any entry), and, where the host embeds, the entries nearest the message by meaning that score
+/// at least the floor (<see cref="MemorySearch.NearestAsync"/>), which finds them across wordings and languages. The lines
+/// the <c>&lt;memory&gt;</c> block shows are not repeated; a kept entry, an expired one and a private one are, the private
+/// one by its title alone.
 /// </para>
 /// <para>
 /// The matches stand in the turn's reminder, after the message, and are replayed with it, so what stands before the
 /// newest message never changes (<c>kgsm-docs/decisions/0152</c>).
 /// </para>
 /// </remarks>
-public sealed class MemoryMatches(IMemoryStore memories)
+public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
 {
-    /// <summary>How many entries the search reads before those the block shows are set aside.</summary>
+    /// <summary>How many entries each search reads before those the block shows are set aside.</summary>
     private const int Searched = 12;
 
     /// <summary>The longest excerpt shown of a match, in characters.</summary>
     private const int ExcerptChars = 240;
 
     /// <summary>
-    /// The section of the reminder listing the entries of <paramref name="plugin"/>'s for <paramref name="subject"/> whose
-    /// words <paramref name="message"/> holds, at most <paramref name="limit"/>, best first; null when none does.
+    /// The section of the reminder listing the entries of <paramref name="plugin"/>'s for <paramref name="subject"/> that bear
+    /// on <paramref name="message"/>, at most <paramref name="limit"/>, best first, those found by meaning scoring at least
+    /// <paramref name="floor"/>; null when none does.
     /// </summary>
     public async Task<string?> ComposeAsync(
-        string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today,
+        string subject, string plugin, string message, int limit, double floor, TimeZoneInfo zone, DateOnly today,
         CancellationToken cancellationToken)
     {
-        if (limit <= 0 || string.IsNullOrEmpty(subject) || ContentWords(message) is not { Count: > 0 } words)
+        if (limit <= 0 || string.IsNullOrEmpty(subject) || string.IsNullOrWhiteSpace(message))
             return null;
 
-        var found = await memories.SearchAsync(subject, plugin, string.Join(' ', words), Searched, cancellationToken);
+        var words = ContentWords(message);
+        var byWords = words.Count > 0
+            ? await memories.SearchAsync(subject, plugin, string.Join(' ', words), Searched, cancellationToken)
+            : [];
+        var byMeaning = await search.NearestAsync(subject, plugin, message, Searched, floor, cancellationToken);
         // A line the block shows is in front of the model already.
-        var shown = found.Where(m => !(m.Memory.Always && !m.Memory.Private && !m.Memory.ExpiredOn(today))).Take(limit).ToList();
+        var shown = MemorySearch.Fuse(byWords, byMeaning)
+            .Where(m => !(m.Memory.Always && !m.Memory.Private && !m.Memory.ExpiredOn(today))).Take(limit).ToList();
         if (shown.Count == 0)
             return null;
 
         var text = new StringBuilder(
-            "Saved entries that share words with this message, best match first. Use one only when it bears on the request; "
+            "Saved entries that may bear on this message, best match first. Use one only when it bears on the request; "
             + $"to read all of one, call the '{BaseTools.Recall}' tool with its key.\n");
         foreach (var match in shown)
         {

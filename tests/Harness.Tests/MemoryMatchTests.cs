@@ -23,7 +23,8 @@ public class MemoryMatchTests
     private static async Task<string> MessageAsync(HarnessFixture fx, string prompt)
     {
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: prompt);
+        var id = Guid.NewGuid().ToString("N");
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: "c-" + id);
         await stream.ReadToEndAsync();
         var user = fx.Scheduler.Requests.Last().Messages[^1];
         user.Role.Should().Be(LlmRole.User);
@@ -47,7 +48,7 @@ public class MemoryMatchTests
 
         message.Should().StartWith("What's the wifi password at the flat?\n\n<system-reminder>");
         message.Should().Contain(
-            "Saved entries that share words with this message, best match first. Use one only when it bears on the request; "
+            "Saved entries that may bear on this message, best match first. Use one only when it bears on the request; "
             + "to read all of one, call the 'recall' tool with its key.\n"
             + "- key flat: Holiday flat in Cadaqués: arrival details (saved Friday 2026-10-09)\n");
         message.Should().Contain("password marinada2026");
@@ -81,7 +82,7 @@ public class MemoryMatchTests
     public async Task An_expired_entry_is_shown_as_expired_and_a_private_one_by_its_title_alone()
     {
         await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:PrivateMemory"] = "true" });
-        await using var other = new HarnessFixture(new Dictionary<string, string?> { ["Harness:PrivateMemory"] = "true" });
+        var other = fx;
         await PutAsync(fx, "dinner", new MemoryWrite
         {
             Summary = "Table for 4 at Divinum, Girona", Body = "Reservation confirmed for Saturday at 21:00.", Until = "2026-10-03",

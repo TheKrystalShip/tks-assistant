@@ -109,6 +109,16 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 bytes       BLOB    NOT NULL,
                 PRIMARY KEY (person, plugin, memory_key, file_id)
             );
+            -- An entry's vector per embedding model, of the text hashed in text_hash; little-endian float32s.
+            CREATE TABLE IF NOT EXISTS memory_vectors (
+                person      TEXT    NOT NULL,
+                plugin      TEXT    NOT NULL,
+                memory_key  TEXT    NOT NULL,
+                model       TEXT    NOT NULL,
+                text_hash   TEXT    NOT NULL,
+                vector      BLOB    NOT NULL,
+                PRIMARY KEY (person, plugin, memory_key, model)
+            );
             """;
         cmd.ExecuteNonQuery();
         CreateSearch(connection);
@@ -252,6 +262,83 @@ public sealed class SqliteMemoryStore : IMemoryStore
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Count(person, agent));
 
+    public Task<IReadOnlyList<MemoryVector>> VectorsAsync(string person, string agent, string model, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Vectors(person, agent, model));
+
+    public Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => SetVector(person, agent, vector));
+
+    private IReadOnlyList<MemoryVector> Vectors(string person, string agent, string model)
+    {
+        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || string.IsNullOrEmpty(model))
+            return [];
+
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT memory_key, text_hash, vector FROM memory_vectors
+            WHERE person = $person AND plugin = $agent AND model = $model;
+            """;
+        cmd.Parameters.AddWithValue("$person", person);
+        cmd.Parameters.AddWithValue("$agent", agent);
+        cmd.Parameters.AddWithValue("$model", model);
+        var vectors = new List<MemoryVector>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var bytes = (byte[])reader.GetValue(2);
+            var floats = new float[bytes.Length / sizeof(float)];
+            for (var i = 0; i < floats.Length; i++)
+                floats[i] = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i * sizeof(float)));
+            vectors.Add(new MemoryVector(reader.GetString(0), model, reader.GetString(1), floats));
+        }
+
+        return vectors;
+    }
+
+    private bool SetVector(string person, string agent, MemoryVector vector)
+    {
+        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || string.IsNullOrEmpty(vector.Model))
+            return false;
+
+        lock (_writeGate)
+        {
+            if (Get(person, agent, vector.Key) is null)
+                return false;
+
+            var bytes = new byte[vector.Vector.Length * sizeof(float)];
+            for (var i = 0; i < vector.Vector.Length; i++)
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * sizeof(float)), vector.Vector[i]);
+            using var connection = Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText =
+                """
+                INSERT INTO memory_vectors (person, plugin, memory_key, model, text_hash, vector)
+                VALUES ($person, $agent, $key, $model, $hash, $vector)
+                ON CONFLICT (person, plugin, memory_key, model) DO UPDATE SET text_hash = $hash, vector = $vector;
+                """;
+            cmd.Parameters.AddWithValue("$person", person);
+            cmd.Parameters.AddWithValue("$agent", agent);
+            cmd.Parameters.AddWithValue("$key", vector.Key);
+            cmd.Parameters.AddWithValue("$model", vector.Model);
+            cmd.Parameters.AddWithValue("$hash", vector.TextHash);
+            cmd.Parameters.AddWithValue("$vector", bytes);
+            cmd.ExecuteNonQuery();
+            return true;
+        }
+    }
+
+    private static void DeleteVectors(SqliteConnection connection, string person, string plugin, string key)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM memory_vectors WHERE person = $person AND plugin = $plugin AND memory_key = $key;";
+        cmd.Parameters.AddWithValue("$person", person);
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.ExecuteNonQuery();
+    }
+
     private IReadOnlyList<MemoryRecord> List(string person, string agent)
     {
         if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent))
@@ -324,7 +411,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
             {
                 // A private entry's text is sealed, and what the key held in clear before leaves the log as forgetting erases it.
                 if (memory.Private)
+                {
                     Erase(connection, person, memory.Plugin, memory.Key);
+                    DeleteVectors(connection, person, memory.Plugin, memory.Key);
+                }
                 Insert(connection, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
                     JsonSerializer.Serialize(
                         new MemoryPayload(
@@ -370,6 +460,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 Insert(connection, person, agent, key, KindForgotten, _clock.GetUtcNow(), string.Empty);
                 Unindex(connection, person, agent, key);
                 DeleteFiles(connection, person, agent, key);
+                DeleteVectors(connection, person, agent, key);
             });
             return true;
         }

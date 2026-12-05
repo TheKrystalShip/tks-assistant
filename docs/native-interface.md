@@ -23,6 +23,7 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 | Export | What it does |
 |---|---|
 | `void tks_harness_set_engine(EngineFunctions*)` | Gives the host's model engine. Called once, before `tks_harness_open`. |
+| `void tks_harness_set_embedder(EmbedderFunctions*)` | Gives the host's embedding model (below, The embedder). Optional, and called before `tks_harness_open`; a harness given none finds the memory by its words alone. |
 | `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. Opening again, between turns, replaces the harness with one built from the new settings, and closes every reader. |
 | `char* tks_harness_call(const char* method, const char* request)` | One call (below): its JSON request in, its JSON reply out. Never null. |
 | `void tks_harness_engine_chunk(int64_t send, const char* chunk)` | A chunk of the engine's answer to send `send`, given while the host's `send` runs. |
@@ -67,6 +68,7 @@ request could not be read.
 | `memories.write` | `{ plugin, subject, key, write: MemoryWrite }` | `{ memory: MemoryEntry }` | `PUT /people/{subject}/memories/{key}` |
 | `memories.forget` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/memories/{key}` |
 | `memories.read` | `{ plugin, subject, key }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/read` |
+| `memories.embed` | `{ plugin, subject, limit }` | `{ embedded, waiting }` | embeds up to `limit` (32 when absent) of the agent's entries that have no vector of what they say now, newest first, through the host's embedder, and answers how many it embedded and how many still wait; `limit` 0 only counts them. It embeds none while the embedder answers `unavailable` |
 | `memories.proposal` | `{ plugin, subject, key, accept }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/proposal`: the person's answer to the day a reading proposed (`proposedDay`); accepted, a `reminder` notice falls due the day before |
 | `memories.file` | `{ plugin, subject, key, fileId }` | `{ mimeType, bytes }` (`bytes` base64) | `GET /people/{subject}/memories/{key}/files/{fileId}` |
 | `memories.sealed` | `{ plugin, subject, key }` | `{ sealed: { body?, files: [{ id, bytes }] } }` (bytes base64) | a private entry's text and files as the app sealed them, for the app to open (below); `not-found` for no such entry, `bad-request` for one that is not private |
@@ -200,3 +202,27 @@ every message sent to it before answering (a changed thinking choice, a reloaded
 conversation the engine holds from these: a message's tokens are the growth between two sends, a reply's the tokens
 decoded, and `prefill` counted by the model's tokenizer is the check that the growth is what the engine rendered. The harness calls the engine
 on its own threads, one request at a time.
+
+## The embedder
+
+The host's embedding model turns a text into a vector that places it by meaning, so the harness finds the memory's
+entries that bear on a request across wordings and languages (`docs/harness-protocol.md` §5, the reminder; §10). The
+harness keeps each entry's vector beside the entry; the host only embeds.
+
+```c
+typedef struct {
+    char* (*model)(void);                 // the model's id, known without loading it; null when the host has none
+    char* (*embed)(const char* request);  // { kind, text, title? } -> { model, vector } or { unavailable }
+    void  (*free)(char*);                 // frees what model and embed returned
+} EmbedderFunctions;
+```
+
+`kind` is `query`, the words a person asks with, or `document`, an entry's `text` with its `title`; the host phrases each
+as its model expects. `vector` is the normalised vector as a JSON array of numbers, and `model` the id of the model that
+made it, which every vector of the entries is kept under: a vector of another model is never compared, and when the id
+changes the entries wait to be embedded again. `unavailable` says no embedder is loaded now; the harness then finds the
+memory by its words alone and embeds nothing.
+
+The harness embeds a turn's message as it composes the turn's reminder, and an entry only through `memories.embed`: the
+host calls it when its embedder is loaded and nothing else needs it, as an app's idle pass does after its readings.
+

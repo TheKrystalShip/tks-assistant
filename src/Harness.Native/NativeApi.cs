@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Backends.LiteRtLm;
+using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Native;
 
@@ -31,6 +32,15 @@ public static unsafe class NativeApi
     [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_engine")]
     public static void SetEngine(EngineFunctions* functions) => _engine = *functions;
 
+    private static EmbedderFunctions? _embedder;
+
+    /// <summary>
+    /// Gives the host's embedder. Optional, and called before <c>tks_harness_open</c>: a harness opened without one finds the
+    /// memory by its words alone.
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_embedder")]
+    public static void SetEmbedder(EmbedderFunctions* functions) => _embedder = *functions;
+
     /// <summary>
     /// Opens the harness with a <see cref="NativeOpen"/>, or opens it again with new settings, replacing the one
     /// open. Returns null, or an error to free.
@@ -49,7 +59,7 @@ public static unsafe class NativeApi
             _harness = null;
             NativeCalls.CloseReaders();
             previous?.Dispose();
-            _services = NativeCalls.Build(open, engine);
+            _services = NativeCalls.Build(open, engine, _embedder);
             _harness = _services.GetRequiredService<LocalHarness>();
             return null;
         }
@@ -105,9 +115,10 @@ internal static class NativeCalls
     private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
     private static long _nextReader;
 
-    internal static ServiceProvider Build(NativeOpen open, EngineFunctions engine) => Build(open, new NativeEngine(engine));
+    internal static ServiceProvider Build(NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder) =>
+        Build(open, new NativeEngine(engine), embedder: embedder is { } given ? new NativeEmbedder(given) : null);
 
-    internal static ServiceProvider Build(NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null)
+    internal static ServiceProvider Build(NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null, ITextEmbedder? embedder = null)
     {
         Directory.CreateDirectory(open.StateDirectory);
         // TLS (web search, page fetch) checks certificates against the system's roots. Android keeps them as
@@ -138,6 +149,8 @@ internal static class NativeCalls
         services.AddLogging(logging => logging.AddProvider(new LogProvider()).SetMinimumLevel(LogLevel.Information));
         services.AddSingleton<IHostApplicationLifetime, Lifetime>();
         services.AddSingleton(engine);
+        if (embedder is not null)
+            services.AddSingleton(embedder);
         if (clock is not null)
             services.AddSingleton(clock);
         services.AddHarnessCore(configuration);
@@ -291,6 +304,14 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.ReadMemoryCall);
                 var answer = await harness.ReadMemoryAsync(call.Plugin, call.Subject, call.Key, none);
                 return Reply(new MemoryReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MemoryReply);
+            }
+            case "memories.embed":
+            {
+                var call = Read(json, NativeJsonContext.Default.EmbedMemoriesCall);
+                var answer = await harness.EmbedMemoriesAsync(call.Plugin, call.Subject, call.Limit, none);
+                return Reply(
+                    new EmbedMemoriesReply(answer.Value?.Embedded ?? 0, answer.Value?.Waiting ?? 0, answer.Refusal),
+                    NativeJsonContext.Default.EmbedMemoriesReply);
             }
             case "memories.proposal":
             {

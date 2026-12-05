@@ -72,6 +72,13 @@ internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationSto
         string person, string agent, string query, int limit, CancellationToken cancellationToken = default) =>
         inner.SearchAsync(person, agent, query, limit, cancellationToken);
 
+    public Task<IReadOnlyList<MemoryVector>> VectorsAsync(
+        string person, string agent, string model, CancellationToken cancellationToken = default) =>
+        inner.VectorsAsync(person, agent, model, cancellationToken);
+
+    public Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default) =>
+        inner.SetVectorAsync(person, agent, vector, cancellationToken);
+
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         inner.CountAsync(person, agent, cancellationToken);
 }
