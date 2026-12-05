@@ -68,6 +68,7 @@ request could not be read.
 | `memories.write` | `{ plugin, subject, key, write: MemoryWrite }` | `{ memory: MemoryEntry }` | `PUT /people/{subject}/memories/{key}` |
 | `memories.forget` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/memories/{key}` |
 | `memories.read` | `{ plugin, subject, key }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/read` |
+| `models.list` | `{}` | `{ models: ModelJobList }` | `GET /models`: the jobs the assistant's models do and what fills each |
 | `memories.embed` | `{ plugin, subject, limit }` | `{ embedded, waiting }` | embeds up to `limit` (32 when absent) of the agent's entries that have no vector of what they say now, newest first, through the host's embedder, and answers how many it embedded and how many still wait; `limit` 0 only counts them. It embeds none while the embedder answers `unavailable` |
 | `memories.proposal` | `{ plugin, subject, key, accept }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/proposal`: the person's answer to the day a reading proposed (`proposedDay`); accepted, a `reminder` notice falls due the day before |
 | `memories.file` | `{ plugin, subject, key, fileId }` | `{ mimeType, bytes }` (`bytes` base64) | `GET /people/{subject}/memories/{key}/files/{fileId}` |

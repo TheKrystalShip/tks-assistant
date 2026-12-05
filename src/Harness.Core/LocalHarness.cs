@@ -65,6 +65,7 @@ public sealed class LocalHarness
     private readonly IApprovalStore _approvals;
     private readonly IPersonStore _personStore;
     private readonly PersonKnowledge _person;
+    private readonly Models.ModelJobCatalog _models;
     private readonly PersonOptions _personLimits;
     private readonly HarnessOptions _options;
     private readonly bool _thinkDefault;
@@ -80,8 +81,9 @@ public sealed class LocalHarness
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
-        IAgentTools? agents = null)
+        Models.ModelJobCatalog models, IAgentTools? agents = null)
     {
+        _models = models;
         _proposals = proposals;
         _breakdowns = breakdowns;
         _conversationWarmer = conversationWarmer;
@@ -1058,6 +1060,9 @@ public sealed class LocalHarness
         var (embedded, waiting) = await _person.Search.EmbedWaitingAsync(subject, plugin, limit, cancellationToken);
         return Answer<MemoryEmbedding>.Of(new MemoryEmbedding(embedded, waiting));
     }
+
+    /// <summary>The jobs the assistant's models do and what fills each, as last measured (<see cref="Models.ModelJobCatalog"/>).</summary>
+    public Task<ModelJobList> ModelsAsync(CancellationToken cancellationToken) => _models.ListAsync(cancellationToken);
 
     /// <summary>Forgets a memory of <paramref name="plugin"/>'s; forgetting what is already forgotten is the state asked for.</summary>
     public async Task<HarnessError?> ForgetMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)

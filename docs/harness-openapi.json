@@ -2488,6 +2488,26 @@
         }
       }
     },
+    "/models": {
+      "get": {
+        "tags": [
+          "service"
+        ],
+        "operationId": "models",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelJobList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/speech": {
       "get": {
         "tags": [
@@ -6848,6 +6868,42 @@
           }
         },
         "description": "The body of the request that writes a memory. The key is the route\u0027s."
+      },
+      "ModelJobList": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelJobStatus"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /models\u0060: every job, in IReadOnlyList\u0026lt;string\u0026gt; ModelJobs.All\u0027s order."
+      },
+      "ModelJobStatus": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string",
+            "description": "The job (ModelJobs)."
+          },
+          "plugin": {
+            "type": "string",
+            "description": "What fills it: a provider (\u0060llama.cpp\u0060, \u0060ollama\u0060, \u0060litert-lm\u0060, \u0060tks-vision\u0060, \u0060tks-voice\u0060), or one of ModelPlugins."
+          },
+          "model": {
+            "type": "string",
+            "description": "The model\u0027s id where the plugin names one; absent otherwise.",
+            "nullable": true
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether it can do its job now, as last measured; absent until measured.",
+            "nullable": true
+          }
+        },
+        "description": "One job and what fills it."
       },
       "Notice": {
         "type": "object",

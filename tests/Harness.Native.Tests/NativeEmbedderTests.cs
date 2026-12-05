@@ -87,4 +87,18 @@ public sealed class NativeEmbedderTests : IDisposable
         lock (Asked)
             Asked.Should().Contain(new NativeEmbedRequest("document", "WiFi CasaMar_5G", "Holiday flat"));
     }
+
+    [Fact]
+    public async Task Models_list_names_the_host_as_the_embedding_model_and_the_language_model_as_the_image_reader()
+    {
+        var reply = JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, "models.list", "{}"), NativeJsonContext.Default.ModelsReply)!;
+
+        var jobs = reply.Models!.Jobs.ToDictionary(j => j.Job);
+        jobs[ModelJobs.Language].Plugin.Should().Be("litert-lm");
+        jobs[ModelJobs.Embedding].Should().BeEquivalentTo(
+            new ModelJobStatus { Job = ModelJobs.Embedding, Plugin = ModelPlugins.Host, Model = "host-model", Available = true });
+        jobs[ModelJobs.ImageReader].Plugin.Should().Be(ModelPlugins.LanguageModel);
+        jobs[ModelJobs.ImageGenerator].Should().BeEquivalentTo(
+            new ModelJobStatus { Job = ModelJobs.ImageGenerator, Plugin = ModelPlugins.None, Available = false });
+    }
 }

@@ -76,6 +76,9 @@ public sealed record MemoryFileCall(string Plugin, string Subject, string Key, s
 
 public sealed record ReadMemoryCall(string Plugin, string Subject, string Key);
 
+/// <summary><c>models.list</c>: the jobs the assistant's models do and what fills each.</summary>
+public sealed record ModelsReply(ModelJobList? Models, HarnessError? Error);
+
 /// <summary><c>memories.embed</c>: embed up to <see cref="Limit"/> of the agent's entries that wait for a vector.</summary>
 public sealed record EmbedMemoriesCall(string Plugin, string Subject, int Limit = 32);
 
@@ -232,6 +235,7 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(MemoryFileCall))]
 [JsonSerializable(typeof(ReadMemoryCall))]
 [JsonSerializable(typeof(AnswerMemoryProposalCall))]
+[JsonSerializable(typeof(ModelsReply))]
 [JsonSerializable(typeof(EmbedMemoriesCall))]
 [JsonSerializable(typeof(EmbedMemoriesReply))]
 [JsonSerializable(typeof(NativeEmbedRequest))]

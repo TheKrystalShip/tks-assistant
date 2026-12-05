@@ -1,4 +1,5 @@
 using TheKrystalShip.Harness.Events;
+using TheKrystalShip.Harness.Models;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Configuration;
@@ -113,6 +114,10 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetRequiredService<TurnZone>(),
             sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddSingleton<MemoryProposals>();
+        services.AddSingleton(sp => new ModelJobCatalog(
+            sp.GetRequiredService<IOptions<LlmBackendOptions>>(), sp.GetRequiredService<IBackendTopology>(),
+            sp.GetRequiredService<ILlmImageInput>(), sp.GetRequiredService<ITextEmbedder>(),
+            sp.GetRequiredService<IOptions<ImageOptions>>(), sp.GetRequiredService<SpeechService>(), configuration));
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),
@@ -140,6 +145,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ConversationWarmer>(),
             sp.GetRequiredService<MemoryReading>(),
             sp.GetRequiredService<MemoryProposals>(),
+            sp.GetRequiredService<ModelJobCatalog>(),
             sp.GetService<IAgentTools>()));
         return services;
     }

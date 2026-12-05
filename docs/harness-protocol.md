@@ -112,6 +112,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `PUT /grants/{subject}` | start, or renew, a person's grant from their live `assistant` token (§3.3) |
 | `GET /grants/{subject}` | where a person's grant stands (§3.3) |
 | `GET /status` | the backend, the scheduler, the registered profiles, per-agent usage and the speech daemon (§14) |
+| `GET /models` | the jobs the assistant's models do and what fills each (§14.1) |
 | `POST /turns` | take a message: opens its turn and answers its event stream, or answers `input.held` when the conversation's inbox holds it (§5.7) |
 | `GET /turns/{turnId}/events?after=<seq>` | reattach to a turn's stream and replay what was missed |
 | `DELETE /turns/{turnId}` | cancel a turn; `204` |
@@ -1915,6 +1916,22 @@ as it clears any picture and the model asks again.
   and whether it can `hearing`, `scanning` and `speaking`. Every measured field is absent until a
   `GET /speech` has read the daemon, and `readAt` says when that was. `GET /status` never asks the
   daemon itself, because asking starts a socket-activated daemon.
+
+### 14.1 The models' jobs
+
+`GET /models`, for any valid key and with no agent named, being the harness's own, answers `{ jobs }`, one `ModelJobStatus` per job in this order:
+`language`, `embedding`, `image-reader`, `image-generator`, `speech-recognition`, `voice`, `music-generator`
+(`ModelJobs`). Each names its `plugin`: the language model's provider (`llama.cpp`, `ollama`, `litert-lm`); `host`
+for the embedding model an app gives (`docs/native-interface.md`, The embedder); `language-model` for the image
+reader, which is the language model; `tks-vision` for the image generator; `tks-voice` for speech recognition and the
+voice; `none` for a job nothing fills, whose feature is off. `model` is the model's id where the plugin names one (the
+language model's, the embedder's, the voice's). `available` is whether the job can be done now, as last measured, and
+absent until it has been: the language model and the image reader once the backend has answered a look, speech once
+`GET /speech` has read the daemon; the image generator's daemon starts when asked, so it is never asked here. A job
+whose plugin is `none` is `false`.
+
+An operator may name a job's plugin as `Models:<job>:Plugin`. Each job has one plugin in this harness: naming it is
+accepted, and naming another stops the harness from starting, with the job and the plugin it has in the error.
 
 ## 15 · The OpenAPI document
 

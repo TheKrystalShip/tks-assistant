@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.11.0, Harness.Native 8.11.0, Agent.Contracts 8.6.0: the models' jobs
+
+- **`GET /models` and the native `models.list`** answer the jobs the assistant's models do (`ModelJobs`: language,
+  embedding, image reader, image generator, speech recognition, voice, music generator) and what fills each
+  (`ModelJobCatalog`): the language model's provider, the host's embedder, the language model as the image reader,
+  `tks-vision`, `tks-voice`, or `none`; with the model's id where the plugin names one, and whether the job can be done
+  now, as last measured and absent until measured. `ModelJobStatus`, `ModelJobList`, `ModelPlugins` and
+  `HarnessRoutes.Models` are new in the contract.
+- **`Models:<job>:Plugin`** holds an operator's choice of plugin in place: each job has one plugin in this harness, so
+  naming it is accepted and naming another refuses to start.
+
 ## TheKrystalShip.Harness 10.10.0, Harness.Native 8.10.0, Llm 25.0.0: the memory is found by meaning beside its words
 
 - **The reminder's matches and `recall` find entries by meaning** (`MemorySearch`): where the host gives an embedder

@@ -305,6 +305,8 @@ internal static class NativeCalls
                 var answer = await harness.ReadMemoryAsync(call.Plugin, call.Subject, call.Key, none);
                 return Reply(new MemoryReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MemoryReply);
             }
+            case "models.list":
+                return Reply(new ModelsReply(await harness.ModelsAsync(none), null), NativeJsonContext.Default.ModelsReply);
             case "memories.embed":
             {
                 var call = Read(json, NativeJsonContext.Default.EmbedMemoriesCall);

@@ -46,6 +46,9 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
 
+    /// <summary>The jobs the assistant's models do and what fills each.</summary>
+    public const string Models = "/models";
+
     /// <summary><c>GET</c>: what speech can do now, measured without loading the models.</summary>
     public const string Speech = "/speech";
 

@@ -1,0 +1,97 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Interfaces;
+
+namespace TheKrystalShip.Harness.Models;
+
+/// <summary>
+/// The jobs the assistant's models do (<see cref="ModelJobs"/>) and what fills each in this harness: the language model's
+/// provider; the host's embedder; the language model as the image reader, when it reads pictures; <c>tks-vision</c> as
+/// the image generator; <c>tks-voice</c> as speech recognition and the voice; nothing as the music generator. Each job is
+/// reported as measured, or as unknown until it has been (`architecture/invariants.md`): a daemon that starts when asked
+/// is never asked here.
+/// </summary>
+/// <remarks>
+/// An operator names each job's plugin as <c>Models:&lt;job&gt;:Plugin</c>. A job has one plugin in this harness, so the
+/// setting is held in place: naming that plugin is accepted, and naming any other refuses to start, so a choice that
+/// cannot be honoured is never silently ignored (`kgsm-docs/plans/model-jobs.md`).
+/// </remarks>
+internal sealed class ModelJobCatalog
+{
+    private readonly IOptions<LlmBackendOptions> _backend;
+    private readonly IBackendTopology _topology;
+    private readonly ILlmImageInput _images;
+    private readonly ITextEmbedder _embedder;
+    private readonly SpeechService _speech;
+    private readonly IReadOnlyDictionary<string, string> _plugins;
+
+    public ModelJobCatalog(
+        IOptions<LlmBackendOptions> backend, IBackendTopology topology, ILlmImageInput images, ITextEmbedder embedder,
+        IOptions<ImageOptions> imageOptions, SpeechService speech, IConfiguration configuration)
+    {
+        _backend = backend;
+        _topology = topology;
+        _images = images;
+        _embedder = embedder;
+        _speech = speech;
+        var speaking = speech.Snapshot().Enabled ? "tks-voice" : ModelPlugins.None;
+        _plugins = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [ModelJobs.Language] = ProviderName(backend.Value.Provider),
+            [ModelJobs.Embedding] = embedder is NoTextEmbedder ? ModelPlugins.None : ModelPlugins.Host,
+            [ModelJobs.ImageReader] = ModelPlugins.LanguageModel,
+            [ModelJobs.ImageGenerator] = imageOptions.Value.Enabled ? "tks-vision" : ModelPlugins.None,
+            [ModelJobs.SpeechRecognition] = speaking,
+            [ModelJobs.Voice] = speaking,
+            [ModelJobs.MusicGenerator] = ModelPlugins.None,
+        };
+
+        foreach (var job in ModelJobs.All)
+        {
+            var named = configuration[$"Models:{job}:Plugin"];
+            if (!string.IsNullOrWhiteSpace(named) && !string.Equals(named, _plugins[job], StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"Models:{job}:Plugin is '{named}', but this harness fills the {job} job only with '{_plugins[job]}'.");
+        }
+    }
+
+    /// <summary>Every job, what fills it and whether it can do its job now.</summary>
+    public async Task<ModelJobList> ListAsync(CancellationToken cancellationToken)
+    {
+        var languageRead = _topology.LastReadAt is not null;
+        var languageModel = _backend.Value.Model;
+        var reads = await _images.GetAsync(cancellationToken);
+        var speech = _speech.Snapshot();
+        var embedding = _embedder.Model;
+
+        ModelJobStatus Job(string job, string? model, bool? available) =>
+            new() { Job = job, Plugin = _plugins[job], Model = model, Available = available };
+
+        return new ModelJobList
+        {
+            Jobs =
+            [
+                Job(ModelJobs.Language, languageModel, languageRead ? true : null),
+                Job(ModelJobs.Embedding, embedding, _plugins[ModelJobs.Embedding] == ModelPlugins.None ? false : embedding is not null),
+                Job(ModelJobs.ImageReader, languageModel, languageRead ? reads.Accepted : null),
+                Job(ModelJobs.ImageGenerator, null, _plugins[ModelJobs.ImageGenerator] == ModelPlugins.None ? false : null),
+                Job(ModelJobs.SpeechRecognition, null, speech.Enabled ? speech.Hearing : false),
+                Job(ModelJobs.Voice, speech.Voice, speech.Enabled ? speech.Speaking : false),
+                Job(ModelJobs.MusicGenerator, null, false),
+            ],
+        };
+    }
+
+    private static string ProviderName(LlmProvider provider) => provider switch
+    {
+        LlmProvider.LlamaCpp => "llama.cpp",
+        LlmProvider.Ollama => "ollama",
+        LlmProvider.LiteRtLm => "litert-lm",
+        _ => provider.ToString().ToLowerInvariant(),
+    };
+}
