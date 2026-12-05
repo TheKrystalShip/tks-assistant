@@ -518,7 +518,7 @@ public sealed record MemoryFileInfo
     /// <summary>The file's id within its entry.</summary>
     public string Id { get; set; } = "";
 
-    /// <summary><c>image</c> or <c>text</c>.</summary>
+    /// <summary><c>image</c>, <c>text</c> or <c>document</c> (a PDF).</summary>
     public string Kind { get; set; } = "";
 
     /// <summary>The file's name, as the person's device gave it.</summary>
@@ -785,13 +785,13 @@ public sealed record AttachmentInfo
     /// <summary>What a turn names it by, and what its bytes are read back by.</summary>
     public string Id { get; set; } = "";
 
-    /// <summary><c>image</c> or <c>text</c>.</summary>
+    /// <summary><c>image</c>, <c>text</c> or <c>document</c> (a PDF).</summary>
     public string Kind { get; set; } = "";
 
     /// <summary>The file's name, as the person's device gave it.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary><c>image/png</c>, <c>image/jpeg</c> or <c>text/plain</c>.</summary>
+    /// <summary><c>image/png</c>, <c>image/jpeg</c>, <c>text/plain</c> or <c>application/pdf</c>.</summary>
     public string MimeType { get; set; } = "";
 
     /// <summary>The size of its bytes as kept.</summary>
@@ -839,4 +839,13 @@ public sealed record AttachmentLimits
 
     /// <summary>The largest text file an upload takes, in bytes.</summary>
     public long MaxTextBytes { get; set; }
+
+    /// <summary>
+    /// The document types an upload is taken as: <c>application/pdf</c>. A document is read as its text, which counts
+    /// toward <see cref="MaxTextTokens"/>: a message carries its first pages while they fit.
+    /// </summary>
+    public IReadOnlyList<string> DocumentTypes { get; set; } = [];
+
+    /// <summary>The largest document an upload takes, in bytes: the size an image may be.</summary>
+    public long MaxDocumentBytes { get; set; }
 }

@@ -14,7 +14,7 @@
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
 
     <PackageId>TheKrystalShip.Llm</PackageId>
-    <Version>24.1.0</Version>
+    <Version>24.2.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>The tool-calling agent loop for a local language model, with llama.cpp and Ollama clients, a LiteRT-LM provider for an engine in the host's process, and a durable conversation store. The host supplies the tools, the system prompt and the reply review; the loop never learns what a tool means. The file tools (read, write, edit, grep, glob) read and change a space of mounts the host supplies, beside the conversation's tool results, which the loop holds.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -40,6 +40,8 @@
          bundle at a floor that carries GHSA-2m69-gcr7-jv3q; the patched 2.1 release is named here. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
+    <!-- A shared document's text layer, read the same way on every surface. -->
+    <PackageReference Include="PdfPig" Version="0.1.15" />
   </ItemGroup>
 
   <!-- SHA-256 in managed code, shared with the other library that hashes content. -->

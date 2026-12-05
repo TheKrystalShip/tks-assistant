@@ -206,12 +206,12 @@ the turn's `text`, which is empty.
 
 ### 2.2 Attachments
 
-A person attaches pictures and text files to a message. Each file is uploaded first, and the turn names
+A person attaches pictures, text files and PDFs to a message. Each file is uploaded first, and the turn names
 the ids the uploads answered.
 
 | Route | Takes → answers |
 |---|---|
-| `GET /attachments/limits` | → `{ images, imageTypes, maxImages, maxImageBytes, maxImagePixels, imageTokens, maxTextTokens, maxTextBytes }` |
+| `GET /attachments/limits` | → `{ images, imageTypes, maxImages, maxImageBytes, maxImagePixels, imageTokens, maxTextTokens, maxTextBytes, documentTypes, maxDocumentBytes }` |
 | `POST /attachments?name=<file name>` | the file itself as the body → `{ id, kind, name, mimeType, size }` |
 | `GET /conversations/{id}/attachments/{attachmentId}` | → the attachment's bytes, of its `mimeType` |
 
@@ -226,13 +226,15 @@ picture at a fixed budget, and its server's own downscaling of a larger one lose
 picture shrunk first keeps (`tools/vision-check`: dense screenshots at twice the pixel density read 85%
 of their values sent whole, 93% shrunk to 2048 first). A shrunk picture is a PNG or a JPEG, whichever is
 smaller, and comes to a megabyte or so. A text file may be up to `maxTextBytes`, and the text files of one message
-come to at most `maxTextTokens` together. A client checks a file against them as it is attached, to
+come to at most `maxTextTokens` together. A PDF (`documentTypes`, `application/pdf`) may be up to
+`maxDocumentBytes`, and is never refused for its length. A client checks a file against them as it is attached, to
 say so at once; the assistant checks again, and its check is the rule.
 
 **An upload is taken as what its bytes are**, never its name or its content type: a PNG or JPEG
-picture, or UTF-8 text with no NUL byte (`kind` is `image` or `text`). A picture keeps its pixels, and
+picture, a PDF, or UTF-8 text with no NUL byte (`kind` is `image`, `document` or `text`). A picture keeps its pixels, and
 what a camera or editor wrote beside them (location, device, software, comments) is removed. Anything
-else, a picture too large, or a text file too long, is `400 attachment-refused` whose `error` is written
+else, a picture too large, a PDF that is damaged or locked with a password, or a text file too long, is
+`400 attachment-refused` whose `error` is written
 for the person and names the file; a text file too long says how to trim it. A body larger than any
 upload is `413 attachment-refused`. `name` is the file's name as the person's device gave it, and is
 what the model and the transcript call it.
@@ -244,7 +246,10 @@ another conversation, or one twice is `400 bad-request`; one whose files togethe
 carries is `400 attachment-refused`. Nothing is taken from a refused turn, so its uploads can be sent
 again. A message may be its attachments alone. An upload no turn names is removed after an hour.
 
-The model reads a text file as part of the message and each picture beside it. A picture of an earlier
+The model reads a text file as part of the message and each picture beside it. It reads a PDF as its text, the
+way it reads a text file, page by page: its first pages while they fit in what the message's text files leave of
+`maxTextTokens`, with a line saying how many of how many it was shown when that is not all of them. A PDF with no
+text in it, a scan, is named to the model as one whose pages it cannot read. A picture of an earlier
 turn stays in view while the conversation's context holds it; past that, the model is told it was
 attached and is no longer shown, so it asks for it again rather than describing it.
 
@@ -586,7 +591,8 @@ core profile (§5.1) is the one thing the agents share.
   or not. A host may withhold a conversation from review.
 - **Nothing caps the memory.** A person holds as many entries as they write or share, each as long as it is.
 - **`attachments`** names the person's uploads (§2.2) to keep with the entry as its `files`, in place of any it had;
-  left out, its files stay. A file is read back by its id.
+  left out, its files stay. A file is read back by its id. A PDF's text is put into the entry's `body`, after the body
+  the write gave, each page under a line `--- Page <n> ---`; a scan adds nothing, and the entry keeps its file.
 - **The same thing shared again is not kept twice**: a write whose body and files match an entry's moves that entry
   to the top and answers it, under its own key.
 - **Forgetting erases.** What a forgotten key said leaves the harness's store with its files, and the assistant's
@@ -702,6 +708,12 @@ from, which a caller does not send (`source`, below):
   agent until they remove it; another ask of theirs that it now allows goes on too.
 - `reject` refuses the call, and every other ask the turn waits on. `message` is feedback the assistant reads in
   place of the call's result, and the turn goes on; without one the turn ends after the round.
+
+**A conversation that has read from the person's memory asks before the web.** Once the assistant has opened a memory
+entry whole in a conversation, each web search and page fetch of that conversation asks first: `permission`
+`web_search` with the query as its pattern (titled `Search the web for "…"`), or `webfetch` with the address
+(titled `Open …`). An
+`always` allows that exact query or address from then on, in any conversation; any other still asks.
 
 Only the person whose turn asked may answer: anybody else, an unknown ask and an answered one are
 `404 permission-unknown` (an ask answered a moment before on another surface is the same), and a reply that is not one of the three is `400`. The turn's stream and the person's

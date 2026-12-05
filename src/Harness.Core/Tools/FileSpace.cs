@@ -102,13 +102,25 @@ internal sealed class FileSpace(
         {
             var name = Unique(Plain(stored.Attachment.Name), names);
             var attachment = stored.Attachment;
-            files.Add(attachment.Kind == TurnAttachment.Text
-                ? Text(name, Encoding.UTF8.GetString(stored.Bytes))
-                : new TextFile(name, null, attachment.Size, NotText: $"a picture ({attachment.MimeType}), shown with the message it came with"));
+            files.Add(attachment.Kind switch
+            {
+                TurnAttachment.Text => Text(name, Encoding.UTF8.GetString(stored.Bytes)),
+                TurnAttachment.Document => DocumentFile(name, attachment, stored.Bytes),
+                _ => new TextFile(name, null, attachment.Size, NotText: $"a picture ({attachment.MimeType}), shown with the message it came with"),
+            });
         }
 
         return files;
     }
+
+    // A document reads as all of its text, each page under the line that names it.
+    private static TextFile DocumentFile(string name, TurnAttachment attachment, byte[] bytes) =>
+        DocumentText.Pages(bytes) switch
+        {
+            null => new TextFile(name, null, attachment.Size, NotText: "a PDF that cannot be read"),
+            var pages when DocumentText.IsScan(pages) => new TextFile(name, null, attachment.Size, NotText: "a scanned PDF with no text in it"),
+            var pages => Text(name, DocumentText.Join(pages)),
+        };
 
     private static TextFile Text(string path, string text) => new(path, text, Encoding.UTF8.GetByteCount(text));
 

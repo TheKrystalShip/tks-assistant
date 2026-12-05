@@ -371,8 +371,8 @@ the order here:
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
 | `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
 | `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query`, and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
-| `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element |
-| `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily), asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every agent) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query Without a key the tool is not in the catalog |
+| `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element; in a conversation that has read a memory entry whole it asks the person first (§6.2) |
+| `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily), asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every agent) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query Without a key the tool is not in the catalog. In a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
 | `question` | always | puts one to four questions to the person and ends the turn (§5.5). Each question has two to six options, or none for one the person answers in their own words; `multiple` (default false) and `custom` (default true, always true without options: the person may answer in their own words). A question given as its header alone is that header, an option given as plain text is its label, and with `custom` on an option meaning "something else" (`Other`, `Please specify`) is dropped. A set still outside the bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)` |
@@ -1153,6 +1153,18 @@ carries as a `rule` entry (§9), and the person's event stream carries `conversa
 of the person's turns that it now covers go on, as `once`. A call that only the conversation's rules allowed is
 recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed` carries `allowedHere: true`.
 
+**The web after a memory entry was read.** Once a conversation has read an entry of the person's memory whole (a
+`recall` whose result opened the entry, `key <key>: `, in the running turn or in any turn the conversation records,
+a branch's inherited ones included), every `web_search` and `webfetch` call of it asks the person first, so a code or
+a number read from the memory cannot leave in a query unseen. The ask is the harness's own, through the same engine:
+permission `web_search` with the query as its pattern and the title `Search the web for "<query>"`, or `webfetch` with
+the address as its pattern and the title `Open <address>`; `always` is the pattern. The rules decide it as they decide
+any ask, so `always` saves an allow rule for that exact query or address (a `*` or `?` in it matching as a wildcard
+does), and from then on that query or address goes without asking in every conversation of the person's under the
+agent, while any other still asks. A conversation that has only searched the memory (a `recall` that listed entries)
+or has not touched it asks nothing. The tools offered never change: the ask is in the call, not in the tool list.
+A call refused this way sends nothing, and the model reads the rejection's words.
+
 ### 6.3 Loop guards
 
 A turn runs until the model answers. What watches it is Hermes Agent's tool-call loop guard and, when the
@@ -1391,7 +1403,7 @@ p95TurnMs?, tokens, feedback, tools, daily, feedbackNotes }`:
 
 ### 9.4 Attachments
 
-A person attaches pictures and text files to a message. The front uploads each one first, with the
+A person attaches pictures, text files and documents (PDFs) to a message. The front uploads each one first, with the
 person's subject in the path and the file's name as `name`, the body being the file itself; the upload
 answers `AttachmentInfo`, `{ id, kind, name, mimeType, size }`, and the turn names the ids (§5).
 
@@ -1405,16 +1417,26 @@ answers `AttachmentInfo`, `{ id, kind, name, mimeType, size }`, and the turn nam
 - **A text file** is UTF-8 with no NUL byte, kept without a byte-order mark. One longer than
   `maxTextBytes`, or one that comes to more than `maxTextTokens`, is refused with how to make it fit:
   the last lines of a log, the lines around an error, one stretch of time, one section of a config.
-- Anything else is refused: not a picture the model reads, nor text.
+- **A document** is a PDF (`%PDF-` in its first kilobyte) that PdfPig opens, of up to `maxImageBytes`, kept byte
+  for byte as `kind` `document` and `application/pdf`; one that is damaged or locked with a password is refused. Its
+  text is read where it is used, with PdfPig's `ContentOrderTextExtractor` (one line per row): a message carries it as
+  a text file is carried, a fenced block under the file's name, each page under a line `--- Page <n> ---`. The
+  document shares `maxTextTokens` with the message's text files: in the order attached, each carries its first pages
+  while they fit in what the text files leave, and when that is not all of them a line follows, `[Pages 1-<k> of <n>
+  are shown; the rest did not fit in this message. All of its text is in /conversation/attachments.]`. A document is
+  never refused for its length. How many pages a message carried is kept on the turn's record of the attachment
+  (`pages`), so a replayed turn shows what it showed. A PDF with no text layer, a scan, is taken, and a message names
+  it as a scan whose pages the model cannot read: the harness renders no PDF page to a picture.
+- Anything else is refused: not a picture the model reads, a PDF, nor text.
 
 A refusal is `400 attachment-refused` (`413` for a body larger than any file an upload takes) whose
 `message` is written for the person. A picture is taken whatever the model reads: a turn that names one is refused
 when the model reads none, and a memory entry keeps one (§10).
 
 `GET /attachments/limits` answers `AttachmentLimits`: `{ images, imageTypes, maxImages, maxImageBytes,
-maxImagePixels, imageTokens, maxTextTokens, maxTextBytes }` (`Harness:Attachments`). `images` and
-`imageTokens` are what the model server says now; with no images, `maxImages` is 0 and `imageTypes`
-empty.
+maxImagePixels, imageTokens, maxTextTokens, maxTextBytes, documentTypes, maxDocumentBytes }` (`Harness:Attachments`).
+`images` and `imageTokens` are what the model server says now; with no images, `maxImages` is 0 and `imageTypes`
+empty. `documentTypes` is `application/pdf`, and `maxDocumentBytes` is `maxImageBytes`.
 
 An attachment is read back by `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}`, as
 its bytes with their type, for the person whose upload it was, in the conversation a turn of which named
@@ -1553,10 +1575,15 @@ the model only reads it.
 - `until` is the entry's last day, `yyyy-MM-dd`; past it the entry is `expired`. An expired entry is never removed: it
   leaves the block and reads as expired in `recall`. `expired` in a listing is reckoned in UTC; the block and `recall`
   reckon it in the turn's zone.
-- `files` are the files kept with the entry, each `{ id, kind, name, mimeType, size }`, `kind` being `image` or `text`.
-  A write's `attachments` names the person's own uploads (§9.4) to keep with the entry, in place of the files it had;
-  left out, the entry keeps its files, and an empty list removes them. An upload that is not the person's is
-  `400 bad-request`. The bytes are copied into the memory, so the upload itself expires unused as any does.
+- `files` are the files kept with the entry, each `{ id, kind, name, mimeType, size }`, `kind` being `image`, `text` or
+  `document`. A write's `attachments` names the person's own uploads (§9.4) to keep with the entry, in place of the
+  files it had; left out, the entry keeps its files, and an empty list removes them. An upload that is not the person's
+  is `400 bad-request`. The bytes are copied into the memory, so the upload itself expires unused as any does.
+- **A document's text goes into the body.** A write that keeps a document keeps the PDF as a file and puts its text
+  (§9.4) into the body after any body the write gave, separated by a blank line: page by page, each page under a line
+  `--- Page <n> ---`, and each document under a line naming its file when the write keeps more than one. A PDF with no
+  text layer, a scan, adds nothing, so a scan alone leaves the body empty: reading a scanned page takes its picture, which
+  only a render call from the host gives, and no host gives the harness one.
 - `plugin` is the id of the agent that wrote it; `source` is `conversation` for a line the assistant saved and `person`
   for one written through this route; `from` is the message or result a line came from.
 - **Reading an entry's pictures** (`POST .../read`) runs one request of the agent's model with the pictures attached and

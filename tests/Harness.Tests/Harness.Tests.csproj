@@ -39,6 +39,10 @@
     <ProjectReference Include="..\Agent.Mcp.Sample\Agent.Mcp.Sample.csproj" Aliases="Sample" />
   </ItemGroup>
 
+  <!-- Small PDFs made with ghostscript: two pages of accented Spanish text, and a page that is only a picture. -->
+  <ItemGroup>
+    <None Include="Documents\*.pdf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="FluentAssertions" />

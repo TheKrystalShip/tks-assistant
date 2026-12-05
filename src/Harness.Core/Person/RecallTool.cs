@@ -33,6 +33,9 @@ internal sealed class RecallTool(
     /// <summary>The text every result that shows the entry <paramref name="key"/> holds, and no result that does not.</summary>
     public static string KeyMark(string key) => $"key {key}: ";
 
+    /// <summary>Whether <paramref name="result"/>, a result of <c>recall</c>, read an entry whole: it opens with the entry's key.</summary>
+    public static bool ReadWhole(string result) => result.StartsWith("key ", StringComparison.Ordinal);
+
     /// <summary>The definition of <c>recall</c>.</summary>
     public static LlmToolDefinition Definition { get; } = new(
         new Tool(BaseTools.Recall),

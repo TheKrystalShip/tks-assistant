@@ -3,6 +3,28 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.3.0, Harness.Native 8.3.0, Llm 24.2.0, Agent.Contracts 8.3.0: what was read stays on the device, and PDFs are read
+
+- **A conversation that has read a memory entry whole asks before the web** (`MemoryReads`, `AgentToolDispatcher`):
+  once a `recall` result opened an entry (`RecallTool.ReadWhole`, its `key <key>: ` mark), in the running turn, a
+  resumed one's rounds or any turn the conversation's history records, every `web_search` and `webfetch` call is run
+  as a call of the turn that first puts a `web_search` or `webfetch` ask through the permission engine, its pattern
+  the query or the address and its title showing it. `always` follows the engine's rules: it saves an allow rule for
+  that exact query or address, under the person and agent. The tool list is unchanged, so the conversation's prefix
+  stays the same. The recorded history is read only when a web tool is called.
+- **A PDF is an attachment of its own kind, `document`** (`TurnAttachment.Document`, `DocumentText`), decided by its
+  bytes and taken up to `maxImageBytes`; a damaged or password-locked one is refused. Its text is read with PdfPig
+  0.1.15 (`ContentOrderTextExtractor`, one line per row), which publishes without an IL or ILC warning; it adds about
+  7 MB to the harness's binary.
+  - In a message it reads as a text file does, a fenced block under its name with a `--- Page <n> ---` line over each
+    page, its first pages while they fit in what the text files leave of `maxTextTokens`, and a line saying how many of
+    how many when not all fit. The count is kept on the turn's record (`TurnAttachment.Pages`), so a replay shows the
+    same pages. A scan is named as one the model cannot read. The `/conversation/attachments` mount holds all of a
+    document's text.
+  - In memory, a write that keeps a document puts its text, page by page, into the body after the body it gave. A scan
+    keeps its file with nothing added.
+  - `AttachmentLimits` gains `documentTypes` and `maxDocumentBytes`.
+
 ## TheKrystalShip.Harness 10.2.0, Harness.Native 8.2.0, Llm 24.1.0, Agent.Contracts 8.2.0: a shared picture is read into its entry
 
 - **`POST /people/{subject}/memories/{key}/read`** and the native `memories.read` (`MemoryReading`): one request of the

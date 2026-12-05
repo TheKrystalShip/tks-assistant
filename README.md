@@ -485,7 +485,8 @@ in process, and maps each refusal's code to its status. The harness holds:
   set: deny first, then the last match, and no match asks. An ask the rules leave to the person is sent as
   `permission.asked`, the call waits with its timeout stopped, and the person's `once`, `always` (saved as an entry
   of `approval_entries`) or `reject` reaches the call as `permission.replied`. The model reads OpenCode's words for
-  a denial and a rejection, and a rejection without feedback ends the turn.
+  a denial and a rejection, and a rejection without feedback ends the turn. A conversation that has read a memory entry
+  whole asks before each `web_search` and `webfetch`, showing the query or the address (`MemoryReads`).
 - **Changes.** A reversible tool's result names its undo call. The harness stores it with the recorded call, sends
   the change on the turn's stream, and runs the undo over MCP as the person when they decide
   (`POST /people/{subject}/conversations/{id}/confirmations/{handle}`), recording how it ended (kept, undone,
@@ -502,11 +503,12 @@ in process, and maps each refusal's code to its status. The harness holds:
 - **Conversations** in the SQLite file `Conversation:DatabasePath` names, filed under the agent and
   the person (the tks-auth subject the front names), so the front lists, reads, hides, rates and compacts
   its people's conversations by subject.
-- **Attachments**, pictures and text files a person sends with a message, uploaded before the turn
+- **Attachments**, pictures, text files and PDFs a person sends with a message, uploaded before the turn
   that names them and kept in the same database for as long as that turn's record. A picture is a PNG
   or a JPEG with what the camera wrote beside it taken out; a text file is UTF-8, within a token cap a
-  message's files share. The model reads a file as a fenced block before the prompt and a picture
-  beside it (`docs/harness-protocol.md` §9.4).
+  message's files share; a PDF is kept as it came and read as its text with PdfPig, its first pages while they fit
+  in what the text files leave of that cap. The model reads a file or a PDF's text as a fenced block before the
+  prompt and a picture beside it (`docs/harness-protocol.md` §9.4).
 - **Memory**, one set per person and agent. The model saves and removes lines with `remember` and `forget`
   and reads its agent's in the `<memory>` block before the conversation, within a share of the slot's window.
   The person's profile fields stand in `<person>`: the core fields are shared by every agent, an agent's own

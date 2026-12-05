@@ -13,20 +13,31 @@ public sealed record TurnAttachment
     /// <summary>A text file, put in the message as a fenced block under its name.</summary>
     public const string Text = "text";
 
+    /// <summary>A PDF, put in the message as its text (<see cref="DocumentText"/>) is, a fenced block under its name.</summary>
+    public const string Document = "document";
+
     /// <summary>The store's id for the attachment.</summary>
     public required string Id { get; init; }
 
-    /// <summary><see cref="Image"/> or <see cref="Text"/>.</summary>
+    /// <summary><see cref="Image"/>, <see cref="Text"/> or <see cref="Document"/>.</summary>
     public required string Kind { get; init; }
 
     /// <summary>The file's name, as the person's device gave it.</summary>
     public required string Name { get; init; }
 
-    /// <summary>The bytes' media type: <c>image/png</c>, <c>image/jpeg</c> or <c>text/plain</c>.</summary>
+    /// <summary>The bytes' media type: <c>image/png</c>, <c>image/jpeg</c>, <c>text/plain</c> or <c>application/pdf</c>.</summary>
     public required string MimeType { get; init; }
 
     /// <summary>The size of the bytes.</summary>
     public required long Size { get; init; }
+
+    /// <summary>
+    /// For a document in a message: how many of its pages, from the first, the message carries, decided when the message
+    /// claimed it by what fits beside its other files; null for every other attachment. The turn's record keeps it, so a
+    /// replayed turn shows the pages it showed.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Pages { get; init; }
 }
 
 /// <summary>An attachment, whose it is, and how to read its bytes.</summary>
@@ -45,4 +56,8 @@ public sealed record StoredAttachment(TurnAttachment Attachment, string Owner, s
 
     /// <summary>The file itself, read now.</summary>
     public byte[] Bytes => Read();
+
+    /// <summary>The attachment as the turn <paramref name="recorded"/> it: with the pages that turn's message carried.</summary>
+    public StoredAttachment AsRecorded(TurnAttachment recorded) =>
+        recorded.Pages == Attachment.Pages ? this : this with { Attachment = Attachment with { Pages = recorded.Pages } };
 }

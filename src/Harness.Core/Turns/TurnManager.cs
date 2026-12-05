@@ -1139,7 +1139,11 @@ internal sealed class TurnManager : IDisposable
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
             Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
-            new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments));
+            new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments),
+            new MemoryReads(
+                async cancellation => (await _store.GetHistoryAsync(turn.Plugin, conversation, cancellation))
+                    .SelectMany(e => e.Turn?.Tools ?? []),
+                resumed?.Rounds.SelectMany(r => r.Results) ?? []));
         var changing = registered.Profile.Tools
             .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);

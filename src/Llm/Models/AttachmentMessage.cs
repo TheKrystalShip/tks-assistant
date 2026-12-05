@@ -1,11 +1,14 @@
 using System.Text;
 
+using TheKrystalShip.Llm.Files;
+
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
 /// The message a person's turn puts in front of the model when it carries attachments: each text file
-/// as a fenced block under its name, then the prompt, with the images beside the text. The live turn
-/// and its replay both build it here, so a past turn reads to the model as it did when it ran.
+/// as a fenced block under its name, each document as its text in the same way (<see cref="Document"/>), then
+/// the prompt, with the images beside the text. The live turn and its replay both build it here, so a past turn
+/// reads to the model as it did when it ran.
 /// </summary>
 public static class AttachmentMessage
 {
@@ -25,10 +28,11 @@ public static class AttachmentMessage
             var attachment = stored.Attachment;
             if (attachment.Kind == TurnAttachment.Text)
             {
-                var content = Encoding.UTF8.GetString(stored.Bytes);
-                var fence = Fence(content);
-                composed.Append("Attached file `").Append(attachment.Name).Append("`:\n")
-                    .Append(fence).Append('\n').Append(content.TrimEnd('\n')).Append('\n').Append(fence).Append("\n\n");
+                Fenced(composed, attachment.Name, Encoding.UTF8.GetString(stored.Bytes));
+            }
+            else if (attachment.Kind == TurnAttachment.Document)
+            {
+                composed.Append(Document(attachment, stored.Bytes)).Append("\n\n");
             }
             else
             {
@@ -52,6 +56,43 @@ public static class AttachmentMessage
     /// <summary>The line that stands for an attachment whose bytes the message does not carry.</summary>
     public static string Named(TurnAttachment attachment) =>
         attachment.Kind == TurnAttachment.Image ? Hidden(attachment.Name) : $"[The person attached a file here, `{attachment.Name}`.]";
+
+    /// <summary>
+    /// What a message shows of the document <paramref name="attachment"/>: its first <see cref="TurnAttachment.Pages"/>
+    /// pages as a fenced block under its name, each under the line that names it, and a line saying how many of how many
+    /// when that is not all of them. A document with no text layer is named as a scan.
+    /// </summary>
+    public static string Document(TurnAttachment attachment, byte[] bytes)
+    {
+        if (DocumentText.Pages(bytes) is not { } pages)
+            return $"[The person attached `{attachment.Name}`, a PDF that cannot be read.]";
+        if (DocumentText.IsScan(pages))
+            return $"[The person attached `{attachment.Name}`, a PDF of {Count(pages.Count)} with no text in it: a scan, "
+                   + "whose pages you cannot read.]";
+
+        var shown = Math.Clamp(attachment.Pages ?? pages.Count, 0, pages.Count);
+        var text = new StringBuilder();
+        if (shown > 0)
+            Fenced(text, attachment.Name, DocumentText.Join(pages, shown));
+        else
+            text.Append("Attached file `").Append(attachment.Name).Append("`.\n\n");
+        if (shown < pages.Count)
+            text.Append(shown == 0
+                ? $"[None of its {pages.Count} pages fit in this message. All of its text is in {FileTools.AttachmentsPath}.]"
+                : $"[{(shown == 1 ? "Page 1" : $"Pages 1-{shown}")} of {pages.Count} {(shown == 1 ? "is" : "are")} shown; the rest "
+                  + $"did not fit in this message. All of its text is in {FileTools.AttachmentsPath}.]");
+        return text.ToString().TrimEnd('\n');
+    }
+
+    private static string Count(int pages) => pages == 1 ? "1 page" : $"{pages} pages";
+
+    // A file's text as a fenced block under its name, and the blank line after it.
+    private static void Fenced(StringBuilder composed, string name, string content)
+    {
+        var fence = Fence(content);
+        composed.Append("Attached file `").Append(name).Append("`:\n")
+            .Append(fence).Append('\n').Append(content.TrimEnd('\n')).Append('\n').Append(fence).Append("\n\n");
+    }
 
     // A fence longer than any run of backticks in the file, so nothing in the file closes it.
     private static string Fence(string content)

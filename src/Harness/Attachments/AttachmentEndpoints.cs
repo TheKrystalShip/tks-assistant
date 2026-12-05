@@ -61,6 +61,8 @@ internal static class AttachmentEndpoints
             ImageTokens = input.TokensPerImage,
             MaxTextTokens = options.MaxTextTokens,
             MaxTextBytes = options.MaxTextBytes,
+            DocumentTypes = [DocumentText.Pdf],
+            MaxDocumentBytes = options.MaxImageBytes,
         };
     }
 

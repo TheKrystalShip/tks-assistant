@@ -23,6 +23,11 @@ namespace TheKrystalShip.Harness.Attachments;
 /// <b>A text file is UTF-8 with no NUL</b>, and is measured in tokens as the context fitter would count
 /// it. A file too long for a message is refused with how to make it fit.
 /// </para>
+/// <para>
+/// <b>A document is a PDF</b> that PdfPig opens, of up to <see cref="AttachmentOptions.MaxImageBytes"/>: the bytes are
+/// kept as they came, and its text is read where it is used (<see cref="DocumentText"/>). One with no text layer, a
+/// scan, is taken too.
+/// </para>
 /// </remarks>
 internal static class AttachmentIntake
 {
@@ -35,9 +40,9 @@ internal static class AttachmentIntake
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>An upload as it is kept.</summary>
-    /// <param name="Kind"><see cref="TurnAttachment.Image"/> or <see cref="TurnAttachment.Text"/>.</param>
+    /// <param name="Kind"><see cref="TurnAttachment.Image"/>, <see cref="TurnAttachment.Text"/> or <see cref="TurnAttachment.Document"/>.</param>
     /// <param name="Name">The file's name, its last path segment only.</param>
-    /// <param name="TextTokens">What a text file comes to; 0 for an image.</param>
+    /// <param name="TextTokens">What a text file comes to; 0 for an image or a document.</param>
     public sealed record Taken(string Kind, string MimeType, string Name, byte[] Bytes, int TextTokens);
 
     /// <summary>
@@ -55,6 +60,8 @@ internal static class AttachmentIntake
             return Image(bytes, display, Png, limits);
         if (bytes is [0xFF, 0xD8, 0xFF, ..])
             return Image(bytes, display, Jpeg, limits);
+        if (DocumentText.IsPdf(bytes))
+            return Document(bytes, display, limits);
         return Text(bytes, display, limits, tokens);
     }
 
@@ -92,9 +99,18 @@ internal static class AttachmentIntake
             : (new Taken(TurnAttachment.Image, mime, name, kept, 0), null);
     }
 
+    private static (Taken?, string?) Document(byte[] bytes, string name, AttachmentOptions limits)
+    {
+        if (bytes.Length > limits.MaxImageBytes)
+            return (null, $"`{name}` is {Megabytes(bytes.Length)} MB, and a PDF may be up to {Megabytes(limits.MaxImageBytes)} MB.");
+        return DocumentText.Pages(bytes) is null
+            ? (null, $"`{name}` is not a PDF that can be read: it is damaged or locked with a password.")
+            : (new Taken(TurnAttachment.Document, DocumentText.Pdf, name, bytes, 0), null);
+    }
+
     private static (Taken?, string?) Text(byte[] bytes, string name, AttachmentOptions limits, Func<int, int> tokens)
     {
-        const string NotReadable = "is not a PNG or JPEG picture or a text file. Convert a picture to PNG or JPEG, or attach the file as text.";
+        const string NotReadable = "is not a PNG or JPEG picture, a PDF or a text file. Convert a picture to PNG or JPEG, or attach the file as text.";
         if (Array.IndexOf(bytes, (byte)0) >= 0)
             return (null, $"`{name}` {NotReadable}");
 

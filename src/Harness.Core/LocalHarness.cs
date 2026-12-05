@@ -835,7 +835,7 @@ public sealed class LocalHarness
             }
         }
 
-        var body = write.Body?.Trim() ?? "";
+        var body = WithDocumentText(write.Body?.Trim() ?? "", files);
         var today = DateOnly.FromDateTime(_turns.Now.UtcDateTime);
         // A line with nothing kept behind it has no hash: two such lines are two things the person wrote.
         var hash = body.Length == 0 && files is not { Count: > 0 } ? null : MemoryHash(body, files?.Select(f => f.Bytes));
@@ -884,6 +884,27 @@ public sealed class LocalHarness
             && await _memories.ReadFileAsync(subject, plugin, sanitized, fileId, cancellationToken) is { } bytes)
             return Answer<MemoryFileContent>.Of(new MemoryFileContent(file.MimeType, bytes));
         return Answer<MemoryFileContent>.Refused(HarnessErrors.NotFound, "That memory holds no such file.");
+    }
+
+    // The body a write gave, then the text of each document it keeps, page by page under the line that names the page, and
+    // under the document's name when it keeps more than one. A document with no text layer, a scan, adds nothing: its pages
+    // are pictures, and the harness reads no PDF page as a picture.
+    private static string WithDocumentText(string body, List<(Llm.Models.MemoryFile File, byte[] Bytes)>? files)
+    {
+        var documents = (files ?? [])
+            .Where(f => f.File.Kind == TurnAttachment.Document)
+            .Select(f => (f.File.Name, Pages: Llm.Models.DocumentText.Pages(f.Bytes)))
+            .Where(d => d.Pages is { } pages && !Llm.Models.DocumentText.IsScan(pages))
+            .ToList();
+        if (documents.Count == 0)
+            return body;
+
+        var parts = new List<string>();
+        if (body.Length > 0)
+            parts.Add(body);
+        foreach (var (name, pages) in documents)
+            parts.Add(documents.Count == 1 ? Llm.Models.DocumentText.Join(pages!) : $"{name}:\n{Llm.Models.DocumentText.Join(pages!)}");
+        return string.Join("\n\n", parts);
     }
 
     // What an entry holds, hashed: its body and each file's bytes, in order.

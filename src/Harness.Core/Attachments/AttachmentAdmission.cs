@@ -11,7 +11,8 @@ namespace TheKrystalShip.Harness.Attachments;
 /// <summary>
 /// The files a message names, checked against what a message may carry and then claimed for its
 /// conversation. Everything is checked before anything is claimed, so a message refused for its files
-/// leaves them free for the next one.
+/// leaves them free for the next one. Text files are refused past the message's tokens; a document is never refused for
+/// its length, and carries its first pages while they fit in what the text files leave.
 /// </summary>
 internal static class AttachmentAdmission
 {
@@ -57,10 +58,39 @@ internal static class AttachmentAdmission
         if (textTokens > limits.MaxTextTokens)
             return Refused(HarnessErrors.AttachmentRefused, AttachmentIntake.TooLong("The files of this message", textTokens, limits.MaxTextTokens));
 
+        var pages = DocumentPages(found, limits.MaxTextTokens - textTokens, calibration);
         var claimed = await store.ClaimAsync(plugin, owner, conversation, ids, inherited, cancellationToken);
         return claimed is null
             ? Refused(HarnessErrors.BadRequest, "an attachment was claimed by another conversation meanwhile")
-            : Answer<IReadOnlyList<StoredAttachment>>.Of(claimed);
+            : Answer<IReadOnlyList<StoredAttachment>>.Of([
+                .. claimed.Select(a => pages.TryGetValue(a.Attachment.Id, out var shown)
+                    ? a with { Attachment = a.Attachment with { Pages = shown } }
+                    : a),
+            ]);
+    }
+
+    // How many pages of each document the message carries: in the order attached, each document's first pages while they
+    // fit in what the text files leave of the message's tokens.
+    private static Dictionary<string, int> DocumentPages(
+        IReadOnlyList<StoredAttachment> found, int room, TokenCalibration calibration)
+    {
+        var pages = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var document in found.Where(a => a.Attachment.Kind == TurnAttachment.Document))
+        {
+            var text = DocumentText.Pages(document.Bytes) ?? [];
+            var shown = 0;
+            for (; shown < text.Count; shown++)
+            {
+                var tokens = calibration.Tokens(null, DocumentText.PageLine(shown + 1).Length + text[shown].Length + 2);
+                if (tokens > room)
+                    break;
+                room -= tokens;
+            }
+
+            pages[document.Attachment.Id] = shown;
+        }
+
+        return pages;
     }
 
     private static Answer<IReadOnlyList<StoredAttachment>> Refused(string code, string message) =>

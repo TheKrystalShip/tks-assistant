@@ -3949,7 +3949,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "\u0060image\u0060 or \u0060text\u0060."
+            "description": "\u0060image\u0060, \u0060text\u0060 or \u0060document\u0060 (a PDF)."
           },
           "name": {
             "type": "string",
@@ -3957,7 +3957,7 @@
           },
           "mimeType": {
             "type": "string",
-            "description": "\u0060image/png\u0060, \u0060image/jpeg\u0060 or \u0060text/plain\u0060."
+            "description": "\u0060image/png\u0060, \u0060image/jpeg\u0060, \u0060text/plain\u0060 or \u0060application/pdf\u0060."
           },
           "size": {
             "type": "integer",
@@ -4009,6 +4009,18 @@
           "maxTextBytes": {
             "type": "integer",
             "description": "The largest text file an upload takes, in bytes.",
+            "format": "int64"
+          },
+          "documentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The document types an upload is taken as: \u0060application/pdf\u0060. A document is read as its text, which counts toward maxTextTokens: a message carries its first pages while they fit."
+          },
+          "maxDocumentBytes": {
+            "type": "integer",
+            "description": "The largest document an upload takes, in bytes: the size an image may be.",
             "format": "int64"
           }
         },
@@ -6545,7 +6557,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "\u0060image\u0060 or \u0060text\u0060."
+            "description": "\u0060image\u0060, \u0060text\u0060 or \u0060document\u0060 (a PDF)."
           },
           "name": {
             "type": "string",

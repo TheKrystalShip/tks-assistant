@@ -1981,7 +1981,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         var attachments = new List<StoredAttachment>();
         foreach (var reference in head.Attachments ?? [])
             if (ReadAttachment(plugin, reference.Id) is { } stored)
-                attachments.Add(stored);
+                attachments.Add(stored.AsRecorded(reference));
 
         var entry = ConversationEntry.ForTurn(record) with { Id = id };
         return new UnfinishedTurn(key, entry, rounds, attachments);

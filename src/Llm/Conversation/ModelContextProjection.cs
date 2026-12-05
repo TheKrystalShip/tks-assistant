@@ -125,7 +125,7 @@ public static class ModelContextProjection
             foreach (var reference in attached)
             {
                 if (attachment?.Invoke(reference.Id) is { } stored)
-                    loaded.Add(stored);
+                    loaded.Add(stored.AsRecorded(reference));
                 else
                     unread.Add(AttachmentMessage.Named(reference));
             }

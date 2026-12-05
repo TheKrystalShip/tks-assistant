@@ -3,6 +3,8 @@ using System.Text.Json;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Harness.Events;
+using TheKrystalShip.Harness.Person;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
@@ -41,7 +43,8 @@ namespace TheKrystalShip.Harness.Turns;
 /// </remarks>
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
-    string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null, FileSpace? files = null)
+    string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null, FileSpace? files = null,
+    MemoryReads? memoryReads = null)
     : IToolDispatcher, IFileToolHost
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -50,7 +53,16 @@ internal sealed class AgentToolDispatcher(
         if (baseTools.RefusalFor(call.Name) is { } refusal)
             return ToolOutput.Failure(refusal);
         if (BaseToolHost.Handles(call.Name))
-            return await baseTools.ExecuteAsync(call, cancellationToken);
+        {
+            // Once the conversation has read a memory entry whole, what it held may be in a query or an address: the person
+            // sees each one before it leaves.
+            if (memoryReads is not null && WebAsk(call) is { } ask && await memoryReads.AnyAsync(cancellationToken))
+                return await RunAskingFirstAsync(call, ask, cancellationToken);
+
+            var output = await baseTools.ExecuteAsync(call, cancellationToken);
+            memoryReads?.Note(call, output);
+            return output;
+        }
         if (EventTools.Handles(call.Name))
             return events is null || eventScope is null
                 ? ToolOutput.Failure("This assistant follows no events.")
@@ -181,6 +193,53 @@ internal sealed class AgentToolDispatcher(
         ExpiresAt = DateTimeOffset.MaxValue,
     };
 
+    // The ask a web tool puts once the conversation has read a memory entry: the query or the address it sends. Null for
+    // any other tool, and for a call with nothing to send, which the tool refuses itself.
+    private static PermissionAskPost? WebAsk(LlmToolCall call)
+    {
+        const string Why = "This conversation has read from your memory, so what it sends to the web is shown to you first.";
+        switch (call.Name.Name)
+        {
+            case BaseTools.WebSearch when call.GetString("query")?.Trim() is { Length: > 0 } query:
+                return new PermissionAskPost
+                {
+                    Permission = BaseTools.WebSearch, Patterns = [query], Title = $"Search the web for \"{query}\"", Summary = Why,
+                };
+            case BaseTools.WebFetch when call.GetString("url")?.Trim() is { Length: > 0 } url:
+                return new PermissionAskPost { Permission = BaseTools.WebFetch, Patterns = [url], Title = $"Open {url}", Summary = Why };
+            default:
+                return null;
+        }
+    }
+
+    // A base tool run as a call of the turn once its ask is allowed, the way an event tool's subscription asks first.
+    private async Task<ToolOutput> RunAskingFirstAsync(LlmToolCall call, PermissionAskPost ask, CancellationToken cancellationToken)
+    {
+        var callId = call.Id ?? Guid.NewGuid().ToString("N");
+        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, defaultTimeout, null, announce: false);
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            _ = RunAsync(pending, async session =>
+            {
+                if (await session.AskAsync(ask, running.Token) == PermissionReplies.Reject)
+                    return new ToolResultPost { Text = "The person did not allow it, so nothing was sent.", IsError = true };
+                var output = await baseTools.ExecuteAsync(call, running.Token);
+                return new ToolResultPost { Text = output.Summary, IsError = output.IsError, Outcome = output.Outcome };
+            }, running.Token);
+            return await WaitAsync(pending, cancellationToken, interrupts: false);
+        }
+        catch
+        {
+            turn.Abandon(pending);
+            throw;
+        }
+        finally
+        {
+            await running.CancelAsync();
+        }
+    }
+
     // An event tool is run by the harness itself, as a call of the turn: it asks the person through the permission engine.
     private async Task<ToolOutput> RunEventToolAsync(LlmToolCall call, EventBook events, EventScope scope, CancellationToken cancellationToken)
     {
@@ -225,14 +284,16 @@ internal sealed class AgentToolDispatcher(
                 cancellationToken),
             cancellationToken);
 
-    private async Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<AgentCallResult>> run, CancellationToken cancellationToken)
+    private Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<AgentCallResult>> run, CancellationToken cancellationToken) =>
+        RunAsync(pending, async (IAgentCallSession session) => PostOf(await run(session), 0), cancellationToken);
+
+    private async Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<ToolResultPost>> run, CancellationToken cancellationToken)
     {
         var started = Environment.TickCount64;
         ToolResultPost post;
         try
         {
-            var result = await run(new CallSession(turn, pending, turns));
-            post = PostOf(result, Environment.TickCount64 - started);
+            post = await run(new CallSession(turn, pending, turns)) with { DurationMs = Environment.TickCount64 - started };
         }
         catch (OperationCanceledException)
         {
