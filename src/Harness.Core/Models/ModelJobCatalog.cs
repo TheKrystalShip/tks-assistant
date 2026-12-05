@@ -14,7 +14,8 @@ namespace TheKrystalShip.Harness.Models;
 /// provider; the host's embedder; the language model as the image reader, when it reads pictures; <c>tks-vision</c> as
 /// the image generator; <c>tks-voice</c> as speech recognition and the voice; nothing as the music generator. Each job is
 /// reported as measured, or as unknown until it has been (`architecture/invariants.md`): a daemon that starts when asked
-/// is never asked here.
+/// is never asked here. A job the app the harness runs in fills itself (<see cref="HostJobs"/>) is reported as the app
+/// measured it.
 /// </summary>
 /// <remarks>
 /// An operator names each job's plugin as <c>Models:&lt;job&gt;:Plugin</c>. A job has one plugin in this harness, so the
@@ -23,6 +24,7 @@ namespace TheKrystalShip.Harness.Models;
 /// </remarks>
 internal sealed class ModelJobCatalog
 {
+    private readonly IReadOnlyDictionary<string, ModelJobStatus> _host;
     private readonly IOptions<LlmBackendOptions> _backend;
     private readonly IBackendTopology _topology;
     private readonly ILlmImageInput _images;
@@ -32,15 +34,16 @@ internal sealed class ModelJobCatalog
 
     public ModelJobCatalog(
         IOptions<LlmBackendOptions> backend, IBackendTopology topology, ILlmImageInput images, ITextEmbedder embedder,
-        IOptions<ImageOptions> imageOptions, SpeechService speech, IConfiguration configuration)
+        IOptions<ImageOptions> imageOptions, SpeechService speech, IConfiguration configuration, HostJobs? host = null)
     {
+        _host = (host?.Jobs ?? []).Where(j => ModelJobs.All.Contains(j.Job)).ToDictionary(j => j.Job, StringComparer.Ordinal);
         _backend = backend;
         _topology = topology;
         _images = images;
         _embedder = embedder;
         _speech = speech;
         var speaking = speech.Snapshot().Enabled ? "tks-voice" : ModelPlugins.None;
-        _plugins = new Dictionary<string, string>(StringComparer.Ordinal)
+        var plugins = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [ModelJobs.Language] = ProviderName(backend.Value.Provider),
             [ModelJobs.Embedding] = embedder is NoTextEmbedder ? ModelPlugins.None : ModelPlugins.Host,
@@ -50,6 +53,9 @@ internal sealed class ModelJobCatalog
             [ModelJobs.Voice] = speaking,
             [ModelJobs.MusicGenerator] = ModelPlugins.None,
         };
+        foreach (var (job, status) in _host)
+            plugins[job] = status.Plugin;
+        _plugins = plugins;
 
         foreach (var job in ModelJobs.All)
         {
@@ -72,10 +78,14 @@ internal sealed class ModelJobCatalog
         ModelJobStatus Job(string job, string? model, bool? available) =>
             new() { Job = job, Plugin = _plugins[job], Model = model, Available = available };
 
+        ModelJobStatus Hosted(ModelJobStatus own) => _host.TryGetValue(own.Job, out var host) ? host : own;
+
         return new ModelJobList
         {
             Jobs =
             [
+                .. new[]
+                {
                 Job(ModelJobs.Language, languageModel, languageRead ? true : null),
                 Job(ModelJobs.Embedding, embedding, _plugins[ModelJobs.Embedding] == ModelPlugins.None ? false : embedding is not null),
                 Job(ModelJobs.ImageReader, languageModel, languageRead ? reads.Accepted : null),
@@ -83,6 +93,7 @@ internal sealed class ModelJobCatalog
                 Job(ModelJobs.SpeechRecognition, null, speech.Enabled ? speech.Hearing : false),
                 Job(ModelJobs.Voice, speech.Voice, speech.Enabled ? speech.Speaking : false),
                 Job(ModelJobs.MusicGenerator, null, false),
+                }.Select(Hosted),
             ],
         };
     }
@@ -95,3 +106,6 @@ internal sealed class ModelJobCatalog
         _ => provider.ToString().ToLowerInvariant(),
     };
 }
+
+/// <summary>The jobs the app the harness runs in fills itself, as it measured them when it opened the harness.</summary>
+public sealed record HostJobs(IReadOnlyList<ModelJobStatus> Jobs);

@@ -18,6 +18,12 @@ public sealed record NativeOpen
 
     /// <summary>Settings by their configuration key, as <c>appsettings.json</c> would give them (<c>Harness:…</c>, <c>LlmAgent:…</c>).</summary>
     public Dictionary<string, string>? Settings { get; init; }
+
+    /// <summary>
+    /// The jobs the app fills itself, outside the harness (its own speech recognition and voice), as it measured them as
+    /// it opened: <c>models.list</c> reports these in place of the harness's own.
+    /// </summary>
+    public IReadOnlyList<ModelJobStatus>? Jobs { get; init; }
 }
 
 public sealed record RegisterProfileCall(string Plugin, PluginProfile Profile);

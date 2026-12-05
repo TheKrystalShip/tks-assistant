@@ -58,7 +58,15 @@ public sealed class NativeEmbedderTests : IDisposable
         Directory.CreateDirectory(prompts);
         File.WriteAllText(Path.Combine(prompts, "base.generic.md"), "BASE");
         _services = NativeCalls.Build(
-            new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
+            new NativeOpen
+            {
+                StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192,
+                Jobs =
+                [
+                    new ModelJobStatus { Job = ModelJobs.SpeechRecognition, Plugin = "android", Available = true },
+                    new ModelJobStatus { Job = ModelJobs.Voice, Plugin = "android", Model = "Speech Services by Google", Available = false },
+                ],
+            },
             new NativeCallTests.ScriptedEngine(), embedder: new NativeEmbedder(Functions()));
         _harness = _services.GetRequiredService<LocalHarness>();
     }
@@ -89,7 +97,7 @@ public sealed class NativeEmbedderTests : IDisposable
     }
 
     [Fact]
-    public async Task Models_list_names_the_host_as_the_embedding_model_and_the_language_model_as_the_image_reader()
+    public async Task Models_list_names_the_host_as_the_embedding_model_the_language_model_as_the_image_reader_and_the_apps_own_jobs_as_declared()
     {
         var reply = JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, "models.list", "{}"), NativeJsonContext.Default.ModelsReply)!;
 
@@ -100,5 +108,10 @@ public sealed class NativeEmbedderTests : IDisposable
         jobs[ModelJobs.ImageReader].Plugin.Should().Be(ModelPlugins.LanguageModel);
         jobs[ModelJobs.ImageGenerator].Should().BeEquivalentTo(
             new ModelJobStatus { Job = ModelJobs.ImageGenerator, Plugin = ModelPlugins.None, Available = false });
+        jobs[ModelJobs.SpeechRecognition].Should().BeEquivalentTo(
+            new ModelJobStatus { Job = ModelJobs.SpeechRecognition, Plugin = "android", Available = true });
+        jobs[ModelJobs.Voice].Model.Should().Be("Speech Services by Google");
+        jobs[ModelJobs.Voice].Available.Should().BeFalse();
+        reply.Models.Jobs.Select(j => j.Job).Should().Equal(ModelJobs.All);
     }
 }

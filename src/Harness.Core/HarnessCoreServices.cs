@@ -117,7 +117,8 @@ public static class HarnessCoreServices
         services.AddSingleton(sp => new ModelJobCatalog(
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(), sp.GetRequiredService<IBackendTopology>(),
             sp.GetRequiredService<ILlmImageInput>(), sp.GetRequiredService<ITextEmbedder>(),
-            sp.GetRequiredService<IOptions<ImageOptions>>(), sp.GetRequiredService<SpeechService>(), configuration));
+            sp.GetRequiredService<IOptions<ImageOptions>>(), sp.GetRequiredService<SpeechService>(), configuration,
+            sp.GetService<HostJobs>()));
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),

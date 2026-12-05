@@ -149,6 +149,7 @@ internal static class NativeCalls
         services.AddLogging(logging => logging.AddProvider(new LogProvider()).SetMinimumLevel(LogLevel.Information));
         services.AddSingleton<IHostApplicationLifetime, Lifetime>();
         services.AddSingleton(engine);
+        services.AddSingleton(new Models.HostJobs(open.Jobs ?? []));
         if (embedder is not null)
             services.AddSingleton(embedder);
         if (clock is not null)
