@@ -3,6 +3,30 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.6.0, Harness.Native 8.6.0: `<memory>` names the kept entries it does not show
+
+- **The block lists the titles of the entries found when needed** (`PersonKnowledge.PreambleAsync`): after the lines
+  every turn reads, the summaries of the entries that are not `always`, hold and are not private, newest first under
+  `Kept whole; recall reads what each holds:`, one `- <summary>` line each, as many as `MemoryIndexShare` still takes;
+  a closing line counts the rest (`- <n> more saved entries are not shown; recall finds them.`, singular for one).
+  A private entry and an expired one stay out of it. The cost is the 12-token header plus each title and its bullet:
+  39 tokens for three shared entries where the count line was 15.
+- **Measured on Pocket's suite** (Gemma 4 E2B, cases version 4, the 8K window): on the seven `recall-*` cases plus
+  nine neighbours, three runs each, `recall` is called on 6 of the 21 recall-case runs (0 before) and the boarding
+  pass's gate is answered on all three (0 before); the locker asked in Spanish calls `recall` but the full-text search
+  finds no English entry from Spanish words; the paraphrased, expired and other cross-language cases still search the
+  web or the calendar; the two cases needing no memory stay right. The full suite passes 144 of 234 against 149, turn
+  median 4.6 s and p90 7.6 s against 4.5 and 7.4; of the 15 verdicts that moved, the gate is the only one whose prompt
+  changed, the other 14 having byte-identical requests, so they are run-to-run noise.
+- **Measured and not taken:** the same titles as a `; `-joined closing line (`Kept, not shown: …`) and as bullets
+  with `(not shown: recall reads it)` (the latter as good, 13 more tokens for three); listing private titles marked
+  `(private)` (the passport case passed 3/3, but a private entry is never in `<memory>`); expired ones with their
+  end day (no change); `recall`'s description naming the person's bookings, tickets, codes and documents and "before
+  searching the web, reading the screen or saying you do not have it" (+30 tokens: recall on 3 of 21, none passing,
+  and the arithmetic and address cases broke) and a narrower wording of it (no gain); `recall`'s results reading a
+  single match or a match whose title the words are whole, and listing the unmatched entries' titles or keys after a
+  search (no gain; given a key, E2B called `read` on it as a path).
+
 ## TheKrystalShip.Harness 10.5.0, Harness.Native 8.5.0, Llm 24.4.0, Agent.Contracts 8.5.0: a reading that finds a day proposes it, and a reminder
 
 - **The reading asks for the day the pictures are about** (`MemoryReading.RequestOn`): after the transcription and the

@@ -60,8 +60,10 @@ public sealed class PersonKnowledge(
     /// The blocks a turn of <paramref name="profile"/> reads before its conversation: <c>person</c>, the fields the
     /// person set, a line each; and <c>memory</c>, the entries every turn reads, newest first within a share of the window,
     /// each with the day it was saved in <paramref name="zone"/>; only the agent's own. An entry found only when needed, a
-    /// private one, an expired one and one past the share are not listed, and the closing line counts them and says <c>recall</c> finds
-    /// them. Null when there is nothing to show. They stand before the conversation, where a small model reads them.
+    /// private one, an expired one and one past the share are not listed with them: the titles of those found when needed
+    /// that hold and are not private follow, newest first under a line saying <c>recall</c> reads them, as many as the
+    /// share still takes, and a closing line counts the rest. Null when there is nothing to show. They stand before the conversation, where a small model reads
+    /// them.
     /// </summary>
     public async Task<string?> PreambleAsync(
         PluginProfile profile, string plugin, string subject, TimeZoneInfo zone, CancellationToken cancellationToken,
@@ -99,8 +101,7 @@ public sealed class PersonKnowledge(
             }
 
             if (listed < entries.Count)
-                block.Append("- ").Append(entries.Count - listed).Append(" more saved entries are not shown; ")
-                    .Append(Profiles.BaseTools.Recall).Append(" finds them.\n");
+                block.Append(NotShown(entries.Except(lines.Take(listed)).ToList(), budget - used, today));
             block.Append("</memory>");
         }
 
@@ -119,6 +120,34 @@ public sealed class PersonKnowledge(
 
         return block.ToString();
     }
+
+    // What the block does not list: the titles of the entries found when needed that hold and are not private, newest
+    // first, as many as the block's share still takes, under a line saying recall reads them, so a small model sees that
+    // what the request needs is kept; then how many more there are.
+    private static string NotShown(IReadOnlyList<MemoryRecord> rest, int room, DateOnly today)
+    {
+        var text = new StringBuilder($"Kept whole; {Profiles.BaseTools.Recall} reads what each holds:\n");
+        var named = 0;
+        foreach (var entry in rest.Where(m => !m.Always && !m.Private && !m.ExpiredOn(today)))
+        {
+            var line = $"- {Flat(entry.Summary)}\n";
+            if (text.Length + line.Length > room)
+                break;
+            text.Append(line);
+            named++;
+        }
+
+        if (named == 0)
+            text.Clear();
+        var more = rest.Count - named;
+        if (more > 0)
+            text.Append("- ").Append(more).Append(more == 1 ? " more saved entry is not shown; " : " more saved entries are not shown; ")
+                .Append(Profiles.BaseTools.Recall).Append(more == 1 ? " finds it.\n" : " finds them.\n");
+        return text.ToString();
+    }
+
+    private static string Flat(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>A stored fact as the wire shows it, under the field's own key.</summary>
     public static PersonFact FactOf(ReadField field, PersonFactRecord fact) => new()

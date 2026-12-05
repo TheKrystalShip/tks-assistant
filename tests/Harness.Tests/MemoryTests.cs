@@ -187,11 +187,29 @@ public class MemoryTests
     }
 
     [Fact]
-    public async Task The_block_shows_what_every_turn_reads_and_counts_the_rest_for_recall()
+    public async Task Shared_entries_past_the_share_are_counted_and_not_named()
+    {
+        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:MemoryIndexShare"] = "0.00002" });
+        await PutAsync(fx, "fact", new MemoryWrite { Summary = "Lives in Girona." });
+        for (var i = 0; i < 3; i++)
+            await PutAsync(fx, $"shared-{i}", new MemoryWrite { Summary = $"Ticket number {i}.", Body = $"Seat {i}.", Always = false });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        await stream.ReadToEndAsync();
+
+        var block = fx.Scheduler.Requests.Single().Messages[1].Content;
+        block.Should().Contain("- Lives in Girona.").And.NotContain("Kept whole").And.NotContain("Ticket number");
+        block.Should().Contain("- 3 more saved entries are not shown; recall finds them.");
+    }
+
+    [Fact]
+    public async Task The_block_shows_what_every_turn_reads_and_names_the_rest_for_recall()
     {
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "fact", new MemoryWrite { Summary = "Lives in Girona." });
         await PutAsync(fx, "shared", new MemoryWrite { Summary = "Boarding pass FR1234.", Body = "Gate B12.", Always = false });
+        await PutAsync(fx, "trip", new MemoryWrite { Summary = "Lisbon hotel booking.", Until = "2000-01-01", Always = false });
         await PutAsync(fx, "past", new MemoryWrite { Summary = "Car in the garage.", Until = "2000-01-01" });
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
@@ -199,7 +217,8 @@ public class MemoryTests
         await stream.ReadToEndAsync();
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
-        block.Should().Contain("- Lives in Girona.").And.NotContain("FR1234").And.NotContain("garage");
+        block.Should().Contain("- Lives in Girona.").And.NotContain("Gate B12").And.NotContain("hotel").And.NotContain("garage");
+        block.Should().Contain("Kept whole; recall reads what each holds:\n- Boarding pass FR1234.\n");
         block.Should().Contain("- 2 more saved entries are not shown; recall finds them.");
     }
 

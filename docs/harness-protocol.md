@@ -332,8 +332,11 @@ blocks (§10). `<person>` holds the fields of the person's profile the agent rea
 by key: what the person set about themselves, which the model reads and never writes. `<memory>` holds the summaries
 of the entries every turn reads (§10) that have not expired, newest first, each with the day it was saved (`- <text>
 (saved <weekday> <yyyy-MM-dd>)`), within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
-characters a token). Every entry it does not list (one found only when needed, a private one, an expired one, one past the share) is
-counted in a closing line, `- <n> more saved entries are not shown; recall finds them.` `<memory>` comes first and `<person>` last, nearest the request: what the person
+characters a token). The entries it does not list with them (one found only when needed, a private one, an expired
+one, one past the share) follow: the summaries of those found only when needed that hold and are not private, newest
+first under `Kept whole; recall reads what each holds:`, one `- <summary>` line each as many as the share still takes,
+so a small model sees that what the request needs is kept; and a closing line counting the rest, `- <n> more saved
+entries are not shown; recall finds them.` `<memory>` comes first and `<person>` last, nearest the request: what the person
 set is always true and wins over a saved line that disagrees, and both headers say so. A date in a field is written in words ("2 May", "2 May 1990"), since digits a small
 model reads either way round. The blocks stand after the system prompt rather than in it, so the system prompt, and
 the tools a chat template writes after it, are the same bytes for every person; and before the conversation, so they
@@ -347,6 +350,9 @@ Saved from earlier conversations with remember, newest first. Use the lines that
 outdated, and where one disagrees with <person>, <person> is right. forget removes a line that is wrong:
 - The car is in the garage until it passes its inspection. (saved Tuesday 2026-11-03)
 - Prefers Terraria for tests. (saved Friday 2026-11-20)
+Kept whole; recall reads what each holds:
+- Boarding pass, Vueling Barcelona to Lisbon
+- 2 more saved entries are not shown; recall finds them.
 </memory>
 <person>
 What the person you are talking with set about themselves. It is true, and it wins over <memory>: where a line there
