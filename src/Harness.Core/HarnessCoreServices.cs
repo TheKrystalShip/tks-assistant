@@ -1,3 +1,4 @@
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Models;
 using TheKrystalShip.Harness.Schedules;
@@ -110,7 +111,7 @@ public static class HarnessCoreServices
         services.AddSingleton<ContextBreakdowns>();
         services.AddSingleton<ConversationWarmer>();
         services.AddSingleton(sp => new MemoryReading(
-            sp.GetRequiredService<ILlmAgent>(), sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<ILlmImageInput>(),
+            sp.GetRequiredService<ILlmAgent>(), sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<PictureReading>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetRequiredService<TurnZone>(),
             sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddSingleton<MemoryProposals>();
@@ -118,14 +119,14 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(), sp.GetRequiredService<IBackendTopology>(),
             sp.GetRequiredService<ILlmImageInput>(), sp.GetRequiredService<ITextEmbedder>(),
             sp.GetRequiredService<IOptions<ImageOptions>>(), sp.GetRequiredService<SpeechService>(), configuration,
-            sp.GetService<HostJobs>()));
+            sp.GetRequiredService<PictureReading>(), sp.GetService<HostJobs>()));
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),
             sp.GetRequiredService<TurnManager>(),
             sp.GetRequiredService<IAttachmentStore>(),
             sp.GetRequiredService<IConversationStore>(),
-            sp.GetRequiredService<ILlmImageInput>(),
+            sp.GetRequiredService<PictureReading>(),
             sp.GetRequiredService<TokenCalibration>(),
             sp.GetRequiredService<IConversationCompactor>(),
             sp.GetRequiredService<PersonEvents>(),

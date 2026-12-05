@@ -1,5 +1,6 @@
 using System.Text;
 
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Llm.Context;
@@ -22,7 +23,7 @@ internal static class AttachmentAdmission
         TurnRequest request,
         IAttachmentStore store,
         IConversationStore conversations,
-        ILlmImageInput images,
+        PictureReading reading,
         TokenCalibration calibration,
         AttachmentOptions limits,
         CancellationToken cancellationToken)
@@ -47,8 +48,8 @@ internal static class AttachmentAdmission
         }
 
         var pictures = found.Count(a => a.Attachment.Kind == TurnAttachment.Image);
-        if (pictures > 0 && !(await images.GetAsync(cancellationToken)).Accepted)
-            return Refused(HarnessErrors.AttachmentRefused, "The assistant cannot read pictures.");
+        if (pictures > 0 && !await reading.ReadsAsync(cancellationToken))
+            return Refused(HarnessErrors.AttachmentRefused, "The assistant has no image reader.");
         if (pictures > limits.MaxImages)
             return Refused(HarnessErrors.AttachmentRefused, $"A message may carry up to {limits.MaxImages} pictures, and this one carries {pictures}.");
 

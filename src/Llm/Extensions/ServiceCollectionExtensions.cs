@@ -134,6 +134,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<TokenCalibration>();
         services.AddSingleton<ContextFitter>();
 
+        // The image reader is the language model unless the host gives one of its own.
+        services.TryAddSingleton<ILlmImageReader, NoImageReader>();
+        services.AddSingleton<PictureReading>();
         services.AddSingleton<ILlmAgent, LlmAgent>();
         services.AddSingleton<IConversationCompactor, ConversationCompactor>();
 

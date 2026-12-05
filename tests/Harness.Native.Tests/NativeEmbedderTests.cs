@@ -52,6 +52,27 @@ public sealed class NativeEmbedderTests : IDisposable
 
     private static unsafe EmbedderFunctions Functions() => new() { Model = &Model, Embed = &Embed, Free = &Free };
 
+    [UnmanagedCallersOnly]
+    private static unsafe byte* ReaderModel()
+    {
+        var id = "reader-model\0"u8;
+        var native = (byte*)NativeMemory.Alloc((nuint)id.Length);
+        id.CopyTo(new Span<byte>(native, id.Length));
+        return native;
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe byte* Read(byte* request)
+    {
+        var answer = Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new NativeReadAnswer("WiFi CasaMar_5G", null), NativeJsonContext.Default.NativeReadAnswer) + "\0");
+        var native = (byte*)NativeMemory.Alloc((nuint)answer.Length);
+        answer.CopyTo(new Span<byte>(native, answer.Length));
+        return native;
+    }
+
+    private static unsafe ReaderFunctions Reader() => new() { Model = &ReaderModel, Read = &Read, Free = &Free };
+
     public NativeEmbedderTests()
     {
         var prompts = Path.Combine(_root, "prompts");
@@ -67,7 +88,7 @@ public sealed class NativeEmbedderTests : IDisposable
                     new ModelJobStatus { Job = ModelJobs.Voice, Plugin = "android", Model = "Speech Services by Google", Available = false },
                 ],
             },
-            new NativeCallTests.ScriptedEngine(), embedder: new NativeEmbedder(Functions()));
+            new NativeCallTests.ScriptedEngine(), embedder: new NativeEmbedder(Functions()), reader: new NativeImageReader(Reader()));
         _harness = _services.GetRequiredService<LocalHarness>();
     }
 
@@ -97,7 +118,7 @@ public sealed class NativeEmbedderTests : IDisposable
     }
 
     [Fact]
-    public async Task Models_list_names_the_host_as_the_embedding_model_the_language_model_as_the_image_reader_and_the_apps_own_jobs_as_declared()
+    public async Task Models_list_names_the_hosts_embedding_model_and_image_reader_and_the_apps_own_jobs_as_declared()
     {
         var reply = JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, "models.list", "{}"), NativeJsonContext.Default.ModelsReply)!;
 
@@ -105,7 +126,8 @@ public sealed class NativeEmbedderTests : IDisposable
         jobs[ModelJobs.Language].Plugin.Should().Be("litert-lm");
         jobs[ModelJobs.Embedding].Should().BeEquivalentTo(
             new ModelJobStatus { Job = ModelJobs.Embedding, Plugin = ModelPlugins.Host, Model = "host-model", Available = true });
-        jobs[ModelJobs.ImageReader].Plugin.Should().Be(ModelPlugins.LanguageModel);
+        jobs[ModelJobs.ImageReader].Should().BeEquivalentTo(
+            new ModelJobStatus { Job = ModelJobs.ImageReader, Plugin = ModelPlugins.Host, Model = "reader-model", Available = true });
         jobs[ModelJobs.ImageGenerator].Should().BeEquivalentTo(
             new ModelJobStatus { Job = ModelJobs.ImageGenerator, Plugin = ModelPlugins.None, Available = false });
         jobs[ModelJobs.SpeechRecognition].Should().BeEquivalentTo(

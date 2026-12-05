@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
@@ -28,7 +29,7 @@ namespace TheKrystalShip.Harness.Person;
 /// </remarks>
 internal sealed class RecallTool(
     string subject, string plugin, IMemoryStore memories, MemorySearch search, ILlmContextWindow window, HarnessOptions options,
-    TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images,
+    TimeZoneInfo zone, TimeProvider clock, PictureReading images,
     Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null)
 {
     // The private entries the turn opened, by key, and the ones the person left closed: a later page of an opened entry
@@ -140,7 +141,7 @@ internal sealed class RecallTool(
         var pictures = (entry.Files ?? []).Where(f => f.Kind == TurnAttachment.Image).ToList();
         if (pictures.Count == 0)
             return text;
-        if (!(await images.GetAsync(cancellationToken)).Accepted)
+        if (!await images.ReadsAsync(cancellationToken))
             return pictures.Count == 1
                 ? $"{text}\nIt holds a picture you cannot read."
                 : $"{text}\nIt holds {pictures.Count} pictures you cannot read.";
@@ -196,7 +197,7 @@ internal sealed class RecallTool(
         var pictures = (entry.Files ?? []).Where(f => f.Kind == TurnAttachment.Image).ToList();
         if (pictures.Count == 0)
             return text;
-        if (!(await images.GetAsync(cancellationToken)).Accepted)
+        if (!await images.ReadsAsync(cancellationToken))
             return pictures.Count == 1
                 ? $"{text}\nIt holds a picture you cannot read."
                 : $"{text}\nIt holds {pictures.Count} pictures you cannot read.";

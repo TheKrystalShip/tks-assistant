@@ -1,3 +1,4 @@
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Options;
@@ -38,7 +39,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly Func<HarnessFrame, long> _publish;
     private readonly ImageService _images;
     private readonly IImageStore _imageStore;
-    private readonly ILlmImageInput _imageInput;
+    private readonly PictureReading _imageInput;
     private readonly ImageContext _imageContext;
     private readonly bool _mayDraw;
     private readonly ScheduleBook? _schedules;
@@ -72,7 +73,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         HarnessOptions options,
         ImageService images,
         IImageStore imageStore,
-        ILlmImageInput imageInput,
+        PictureReading imageInput,
         ImageContext imageContext,
         bool mayDraw,
         Func<HarnessFrame, long> publish,

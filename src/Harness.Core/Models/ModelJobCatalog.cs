@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
 
@@ -11,7 +12,8 @@ namespace TheKrystalShip.Harness.Models;
 
 /// <summary>
 /// The jobs the assistant's models do (<see cref="ModelJobs"/>) and what fills each in this harness: the language model's
-/// provider; the host's embedder; the language model as the image reader, when it reads pictures; <c>tks-vision</c> as
+/// provider; the host's embedder; the language model as the image reader, when it reads pictures, or the host's image
+/// reader of its own when it gives one (<see cref="PictureReading"/>); <c>tks-vision</c> as
 /// the image generator; <c>tks-voice</c> as speech recognition and the voice; nothing as the music generator. Each job is
 /// reported as measured, or as unknown until it has been (`architecture/invariants.md`): a daemon that starts when asked
 /// is never asked here. A job the app the harness runs in fills itself (<see cref="HostJobs"/>) is reported as the app
@@ -29,13 +31,16 @@ internal sealed class ModelJobCatalog
     private readonly IBackendTopology _topology;
     private readonly ILlmImageInput _images;
     private readonly ITextEmbedder _embedder;
+    private readonly PictureReading _pictures;
     private readonly SpeechService _speech;
     private readonly IReadOnlyDictionary<string, string> _plugins;
 
     public ModelJobCatalog(
         IOptions<LlmBackendOptions> backend, IBackendTopology topology, ILlmImageInput images, ITextEmbedder embedder,
-        IOptions<ImageOptions> imageOptions, SpeechService speech, IConfiguration configuration, HostJobs? host = null)
+        IOptions<ImageOptions> imageOptions, SpeechService speech, IConfiguration configuration, PictureReading pictures,
+        HostJobs? host = null)
     {
+        _pictures = pictures;
         _host = (host?.Jobs ?? []).Where(j => ModelJobs.All.Contains(j.Job)).ToDictionary(j => j.Job, StringComparer.Ordinal);
         _backend = backend;
         _topology = topology;
@@ -88,7 +93,14 @@ internal sealed class ModelJobCatalog
                 {
                 Job(ModelJobs.Language, languageModel, languageRead ? true : null),
                 Job(ModelJobs.Embedding, embedding, _plugins[ModelJobs.Embedding] == ModelPlugins.None ? false : embedding is not null),
-                Job(ModelJobs.ImageReader, languageModel, languageRead ? reads.Accepted : null),
+                // The person may switch readers while the harness runs: the reader stands as it is now.
+                _pictures.ReaderModel is { } reader
+                    ? new ModelJobStatus { Job = ModelJobs.ImageReader, Plugin = ModelPlugins.Host, Model = reader, Available = true }
+                    : new ModelJobStatus
+                    {
+                        Job = ModelJobs.ImageReader, Plugin = ModelPlugins.LanguageModel, Model = languageModel,
+                        Available = languageRead ? reads.Accepted : null,
+                    },
                 Job(ModelJobs.ImageGenerator, null, _plugins[ModelJobs.ImageGenerator] == ModelPlugins.None ? false : null),
                 Job(ModelJobs.SpeechRecognition, null, speech.Enabled ? speech.Hearing : false),
                 Job(ModelJobs.Voice, speech.Voice, speech.Enabled ? speech.Speaking : false),

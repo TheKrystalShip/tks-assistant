@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -367,5 +369,46 @@ public sealed class AttachmentRouteTests
         await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [picture.Id, picture.Id]);
 
         stream.Status.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>A reader of its own that reads every picture as the same words and counts its readings.</summary>
+    private sealed class WordsReader : TheKrystalShip.Llm.Interfaces.ILlmImageReader
+    {
+        public int Readings { get; private set; }
+
+        public string? Model => "reader-model";
+
+        public Task<string?> ReadAsync(string mimeType, byte[] bytes, string instruction, CancellationToken cancellationToken)
+        {
+            Readings++;
+            return Task.FromResult<string?>("SERVER CONSOLE\nmax-players=29");
+        }
+    }
+
+    [Fact]
+    public async Task With_an_image_reader_of_its_own_a_picture_reaches_the_language_model_as_the_readers_words_read_once()
+    {
+        var reader = new WordsReader();
+        await using var fx = new HarnessFixture(configure: builder =>
+        {
+            builder.Services.RemoveAll<TheKrystalShip.Llm.Interfaces.ILlmImageReader>();
+            builder.Services.AddSingleton<TheKrystalShip.Llm.Interfaces.ILlmImageReader>(reader);
+        });
+        fx.Images.Input = TheKrystalShip.Llm.Interfaces.ImageInput.None;
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var picture = await UploadedAsync(fx, Png(), "console.png");
+        fx.Scheduler.Enqueue(Steps.Say("29 players."));
+        fx.Scheduler.Enqueue(Steps.Say("Still 29."));
+
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "what is set?", shape: r => r.Attachments = [picture.Id]))
+            await stream.ReadToEndAsync();
+        await using (var again = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "and now?"))
+            await again.ReadToEndAsync();
+
+        var first = fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User);
+        first.Images.Should().BeNullOrEmpty("the language model is given the reader's words in the picture's place");
+        first.Content.Should().Contain("[console.png, as the image reader read it:\nSERVER CONSOLE\nmax-players=29\n]");
+        fx.Scheduler.Requests.Last().Messages.Should().NotContain(m => m.Images != null && m.Images.Count > 0);
+        reader.Readings.Should().Be(1, "a picture replayed is read once");
     }
 }

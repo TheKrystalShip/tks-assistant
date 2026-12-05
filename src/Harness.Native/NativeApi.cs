@@ -41,6 +41,15 @@ public static unsafe class NativeApi
     [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_embedder")]
     public static void SetEmbedder(EmbedderFunctions* functions) => _embedder = *functions;
 
+    private static ReaderFunctions? _reader;
+
+    /// <summary>
+    /// Gives the host's image reader of its own. Optional, and called before <c>tks_harness_open</c>: a harness given none
+    /// has the language model read pictures, when it reads them.
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_reader")]
+    public static void SetReader(ReaderFunctions* functions) => _reader = *functions;
+
     /// <summary>
     /// Opens the harness with a <see cref="NativeOpen"/>, or opens it again with new settings, replacing the one
     /// open. Returns null, or an error to free.
@@ -59,7 +68,7 @@ public static unsafe class NativeApi
             _harness = null;
             NativeCalls.CloseReaders();
             previous?.Dispose();
-            _services = NativeCalls.Build(open, engine, _embedder);
+            _services = NativeCalls.Build(open, engine, _embedder, _reader);
             _harness = _services.GetRequiredService<LocalHarness>();
             return null;
         }
@@ -115,10 +124,13 @@ internal static class NativeCalls
     private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
     private static long _nextReader;
 
-    internal static ServiceProvider Build(NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder) =>
-        Build(open, new NativeEngine(engine), embedder: embedder is { } given ? new NativeEmbedder(given) : null);
+    internal static ServiceProvider Build(NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder, ReaderFunctions? reader) =>
+        Build(
+            open, new NativeEngine(engine), embedder: embedder is { } given ? new NativeEmbedder(given) : null,
+            reader: reader is { } read ? new NativeImageReader(read) : null);
 
-    internal static ServiceProvider Build(NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null, ITextEmbedder? embedder = null)
+    internal static ServiceProvider Build(
+        NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null, ITextEmbedder? embedder = null, ILlmImageReader? reader = null)
     {
         Directory.CreateDirectory(open.StateDirectory);
         // TLS (web search, page fetch) checks certificates against the system's roots. Android keeps them as
@@ -152,6 +164,8 @@ internal static class NativeCalls
         services.AddSingleton(new Models.HostJobs(open.Jobs ?? []));
         if (embedder is not null)
             services.AddSingleton(embedder);
+        if (reader is not null)
+            services.AddSingleton(reader);
         if (clock is not null)
             services.AddSingleton(clock);
         services.AddHarnessCore(configuration);

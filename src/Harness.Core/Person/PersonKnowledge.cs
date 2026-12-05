@@ -3,6 +3,7 @@ using System.Text;
 
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
@@ -34,7 +35,7 @@ public sealed class PersonKnowledge(
     /// <paramref name="open"/> asks the host to open a private entry, and is null where the host opens none.
     /// </summary>
     internal RecallTool Recall(
-        string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images,
+        string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, PictureReading images,
         Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null) =>
         new(subject, plugin, memories, search, window, options.Value, zone, clock, images, open);
 

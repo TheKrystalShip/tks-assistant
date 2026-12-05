@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Conversations;
@@ -48,14 +49,17 @@ internal static class AttachmentEndpoints
 
     /// <summary>What a message may carry now: whether images, by what the model server says of them.</summary>
     internal static async Task<AttachmentLimits> LimitsOfAsync(
-        ILlmImageInput images, AttachmentOptions options, CancellationToken cancellationToken)
+        ILlmImageInput images, PictureReading pictures, AttachmentOptions options, CancellationToken cancellationToken)
     {
-        var input = await images.GetAsync(cancellationToken);
+        var reads = await pictures.ReadsAsync(cancellationToken);
+        // What a picture costs the language model: its own count when it reads pictures, nothing when a reader of its own
+        // turns them into words first.
+        var input = pictures.OwnReader ? ImageInput.None : await images.GetAsync(cancellationToken);
         return new AttachmentLimits
         {
-            Images = input.Accepted,
-            ImageTypes = input.Accepted ? [AttachmentIntake.Png, AttachmentIntake.Jpeg] : [],
-            MaxImages = input.Accepted ? options.MaxImages : 0,
+            Images = reads,
+            ImageTypes = reads ? [AttachmentIntake.Png, AttachmentIntake.Jpeg] : [],
+            MaxImages = reads ? options.MaxImages : 0,
             MaxImageBytes = options.MaxImageBytes,
             MaxImagePixels = options.MaxImagePixels,
             ImageTokens = input.TokensPerImage,
@@ -67,9 +71,10 @@ internal static class AttachmentEndpoints
     }
 
     private static async Task<IResult> LimitsAsync(
-        HttpContext http, [FromServices] ILlmImageInput images, [FromServices] IOptions<HarnessOptions> options) =>
+        HttpContext http, [FromServices] ILlmImageInput images, [FromServices] PictureReading pictures,
+        [FromServices] IOptions<HarnessOptions> options) =>
         Results.Json(
-            await LimitsOfAsync(images, options.Value.Attachments, http.RequestAborted),
+            await LimitsOfAsync(images, pictures, options.Value.Attachments, http.RequestAborted),
             AgentContractsJsonContext.Default.AttachmentLimits);
 
     // The body is the file itself; its name is the `name` query parameter. Its bytes, and the copies

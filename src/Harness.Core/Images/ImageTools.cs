@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
@@ -58,7 +59,7 @@ internal static class ImageTools
 
     /// <summary>Shows the model one of the conversation's pictures.</summary>
     public static async Task<ToolOutput> ViewAsync(
-        LlmToolCall call, IImageStore store, ILlmImageInput input, ImageContext context, CancellationToken cancellationToken)
+        LlmToolCall call, IImageStore store, PictureReading pictures, ImageContext context, CancellationToken cancellationToken)
     {
         var id = call.GetString("id")?.Trim();
         if (string.IsNullOrEmpty(id))
@@ -68,7 +69,7 @@ internal static class ImageTools
         if (stored is null || stored.Owner != context.Owner || stored.ConversationId != context.ConversationKey)
             return Failed($"This conversation holds no picture with the id {id}; it may have been discarded or have expired.");
 
-        if (!(await input.GetAsync(cancellationToken)).Accepted)
+        if (!await pictures.ReadsAsync(cancellationToken))
             return Failed("You cannot read pictures; work from the job the result stated.");
 
         var shown = new LlmImage(stored.MimeType, stored.Read, $"image {id}", stored.Size)

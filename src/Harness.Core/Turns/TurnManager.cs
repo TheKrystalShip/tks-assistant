@@ -90,7 +90,7 @@ internal sealed class TurnManager : IDisposable
     private readonly SpeechService _speech;
     private readonly ImageService _images;
     private readonly IImageStore _imageStore;
-    private readonly ILlmImageInput _imageInput;
+    private readonly PictureReading _imageInput;
     private readonly IApprovalStore _approvals;
     private readonly InboxStore _inbox;
     private readonly NoticeBook _notices;
@@ -127,7 +127,7 @@ internal sealed class TurnManager : IDisposable
         SpeechService speech,
         ImageService images,
         IImageStore imageStore,
-        ILlmImageInput imageInput,
+        PictureReading imageInput,
         IApprovalStore approvals,
         InboxStore inbox,
         NoticeBook notices,

@@ -2,6 +2,7 @@ using System.Globalization;
 
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Turns;
@@ -19,7 +20,7 @@ namespace TheKrystalShip.Harness.Person;
 /// when its slot is.
 /// </summary>
 internal sealed class MemoryReading(
-    ILlmAgent agent, IMemoryStore memories, ILlmImageInput images, IOptions<MemoryOptions> options, TurnZone zones, TimeProvider clock)
+    ILlmAgent agent, IMemoryStore memories, PictureReading reading, IOptions<MemoryOptions> options, TurnZone zones, TimeProvider clock)
 {
     /// <summary>The line the model writes before saying what the pictures are, which marks the summary in its answer.</summary>
     public const string Marker = "It is:";
@@ -53,8 +54,8 @@ internal sealed class MemoryReading(
         var pictures = (entry.Files ?? []).Where(f => f.Kind == TurnAttachment.Image).ToList();
         if (pictures.Count == 0)
             return Answer<MemoryRecord>.Of(entry);
-        if (!(await images.GetAsync(cancellationToken)).Accepted)
-            return Answer<MemoryRecord>.Refused(HarnessErrors.BadRequest, "The model reads no pictures, so the entry cannot be read.");
+        if (!await reading.ReadsAsync(cancellationToken))
+            return Answer<MemoryRecord>.Refused(HarnessErrors.BadRequest, "There is no image reader, so the entry cannot be read.");
 
         var attached = new List<StoredAttachment>();
         foreach (var picture in pictures)

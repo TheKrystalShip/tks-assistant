@@ -23,6 +23,7 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 | Export | What it does |
 |---|---|
 | `void tks_harness_set_engine(EngineFunctions*)` | Gives the host's model engine. Called once, before `tks_harness_open`. |
+| `void tks_harness_set_reader(ReaderFunctions*)` | Gives the host's image reader of its own (below, The image reader). Optional, and called before `tks_harness_open`; a harness given none has the language model read pictures, when it reads them. |
 | `void tks_harness_set_embedder(EmbedderFunctions*)` | Gives the host's embedding model (below, The embedder). Optional, and called before `tks_harness_open`; a harness given none finds the memory by its words alone. |
 | `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. Opening again, between turns, replaces the harness with one built from the new settings, and closes every reader. |
 | `char* tks_harness_call(const char* method, const char* request)` | One call (below): its JSON request in, its JSON reply out. Never null. |
@@ -229,4 +230,26 @@ memory by its words alone and embeds nothing.
 
 The harness embeds a turn's message as it composes the turn's reminder, and an entry only through `memories.embed`: the
 host calls it when its embedder is loaded and nothing else needs it, as an app's idle pass does after its readings.
+
+## The image reader
+
+An image reader of its own reads a picture into words, which the language model is given in the picture's place: a
+language model that reads no pictures still answers about one, and a person may choose a reader over the language
+model's own eyes. Given one, every picture goes through it: a turn's attachments, a tool's pictures (`recall`'s,
+`view_image`'s) and the memory's readings (`memories.read`), at the one point where pictures join a request
+(`PictureReading` in `TheKrystalShip.Llm`); each picture is then shown to the model as
+`[<name>, as the image reader read it: <words>]`. A reading is kept by the picture's hash and the reader's model while
+the harness runs, so a picture a conversation replays is not read again.
+
+```c
+typedef struct {
+    char* (*model)(void);                 // the reader's model id, known without loading it; null when the host gives none
+    char* (*read)(const char* request);   // { mimeType, bytes (base64), instruction } -> { text } or { unavailable }
+    void  (*free)(char*);                 // frees what model and read returned
+} ReaderFunctions;
+```
+
+`instruction` is the harness's, the same for every reader: copy the picture's text exactly, line by line, then say what
+it shows. `unavailable` says the picture could not be read now, and the model is told so in its place. `models.list`
+names the image reader `host`, with the reader's model, while one is given.
 

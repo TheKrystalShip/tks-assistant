@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.13.0, Harness.Native 8.13.0, Llm 26.0.0: an image reader of its own
+
+- **`ILlmImageReader` and `PictureReading`**: a host may give an image reader of its own, and then every picture is read
+  into words before the language model is asked, at the one point where pictures join a request (the agent's messages as
+  a turn opens and as a tool attaches pictures), the words standing in each picture's place; a reading is kept by the
+  picture's hash and the reader's model. Attachments, `recall`, `view_image` and the memory's readings go through it.
+  `LlmAgent` takes the `PictureReading` (Llm 26).
+- **Whether a picture can be read** is asked of `PictureReading` (a reader of its own, or the language model when it reads
+  pictures) by the attachment admission and limits, `recall`, `view_image` and `memories.read`; `models.list` names the
+  image reader `host` with the reader's model while one is given.
+- **`tks_harness_set_reader`** gives the native harness the host's reader: `model`, `read` (`{ mimeType, bytes,
+  instruction }` to `{ text }` or `{ unavailable }`) and `free` (`docs/native-interface.md`, The image reader).
+
 ## TheKrystalShip.Harness 10.12.0, Harness.Native 8.12.0: the app's own jobs
 
 - **`NativeOpen.jobs`**: the app names the jobs it fills itself, outside the harness (its own speech recognition and

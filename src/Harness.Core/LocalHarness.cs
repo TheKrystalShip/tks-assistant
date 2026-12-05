@@ -1,4 +1,5 @@
 using System.Globalization;
+using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Schedules;
@@ -56,7 +57,7 @@ public sealed class LocalHarness
     private readonly NoticeBook _notices;
     private readonly IAttachmentStore _attachments;
     private readonly IConversationStore _conversations;
-    private readonly ILlmImageInput _images;
+    private readonly PictureReading _images;
     private readonly TokenCalibration _calibration;
     private readonly IConversationCompactor _compactor;
     private readonly PersonEvents _events;
@@ -76,7 +77,7 @@ public sealed class LocalHarness
 
     internal LocalHarness(
         ProfileRegistry registry, ProfileWarmer warmer, TurnManager turns,
-        IAttachmentStore attachments, IConversationStore conversations, ILlmImageInput images, TokenCalibration calibration,
+        IAttachmentStore attachments, IConversationStore conversations, PictureReading images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,

@@ -76,6 +76,7 @@ public class LlmAgent : ILlmAgent
     private readonly TokenCalibration _calibration;
     private readonly ILlmTokenCounter _counter;
     private readonly ILlmImageInput _images;
+    private readonly PictureReading _pictures;
     private readonly LlmAgentOptions _options;
     private readonly string _cutCallNote;
     private readonly ILogger<LlmAgent> _logger;
@@ -93,8 +94,10 @@ public class LlmAgent : ILlmAgent
         IOptions<LlmAgentOptions> options,
         IOptions<ConversationOptions> conversation,
         ILogger<LlmAgent> logger,
+        PictureReading pictures,
         TimeProvider? clock = null)
     {
+        _pictures = pictures;
         _clock = clock ?? TimeProvider.System;
         _scheduler = scheduler;
         _dispatcher = dispatcher;
@@ -439,7 +442,7 @@ public class LlmAgent : ILlmAgent
                     // Pictures a tool hands the model stand in one message after the round's results.
                     var shown = outputs.Where(o => o.Images is { Count: > 0 }).SelectMany(o => o.Images!).ToList();
                     if (shown.Count > 0)
-                        working.Add(LlmMessage.User(ToolImagesNote, shown));
+                        working.Add(await _pictures.InWordsAsync(LlmMessage.User(ToolImagesNote, shown), cancellationToken));
                     Publish(turn, working, tools, turnStart, measured);
 
                     closeNext = closedByGuard || outputs.Any(o => o.Closes);
@@ -1077,12 +1080,23 @@ public class LlmAgent : ILlmAgent
         {
             if (reminder.Length > 0)
                 working.Add(LlmMessage.User(reminder));
+            await InWordsAsync(working, cancellationToken);
             return (working, turnStart, reminder.Length > 0 ? reminder : null);
         }
 
         var message = SpeakerAttribution.Compose(turn.Speaker, turn.UserPrompt);
         working.Add(AttachmentMessage.User(ModelContextProjection.WithReminder(message, reminder), turn.Attachments));
+        await InWordsAsync(working, cancellationToken);
         return (working, turnStart, reminder.Length > 0 ? reminder : null);
+    }
+
+    // With an image reader of its own, every picture the opening carries is read into words before the model is asked.
+    private async Task InWordsAsync(List<LlmMessage> working, CancellationToken cancellationToken)
+    {
+        if (!_pictures.OwnReader)
+            return;
+        for (var i = 0; i < working.Count; i++)
+            working[i] = await _pictures.InWordsAsync(working[i], cancellationToken);
     }
 
     /// <summary>

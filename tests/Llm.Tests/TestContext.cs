@@ -59,7 +59,12 @@ internal sealed class TestContext
     public LlmAgent Agent(
         IBackendScheduler scheduler, IToolDispatcher dispatcher, IConversationStore store,
         IOptions<LlmAgentOptions> options, ILogger<LlmAgent>? logger = null) =>
-        new(scheduler, dispatcher, store, Fitter, Calibration, Counter, Images, options, Options.Create(new ConversationOptions()), logger ?? NullLogger<LlmAgent>.Instance);
+        new(
+            scheduler, dispatcher, store, Fitter, Calibration, Counter, Images, options, Options.Create(new ConversationOptions()),
+            logger ?? NullLogger<LlmAgent>.Instance, new PictureReading(Images, Reader));
+
+    /// <summary>The image reader of its own the agent is given; none unless a test sets one.</summary>
+    public ILlmImageReader Reader { get; set; } = new NoImageReader();
 
     /// <summary>An agent over a roomy window, for tests that are not about the budget.</summary>
     public static LlmAgent RoomyAgent(
