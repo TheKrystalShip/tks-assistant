@@ -216,8 +216,9 @@ public class PersonTests
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
         block.Should().StartWith("<memory>\n").And.EndWith("</person>")
-            .And.Contain("where one disagrees with <person>, <person> is right.")
-            .And.Contain("It is true, and it wins over <memory>");
+            .And.Contain("If a line disagrees with the <person> block below, trust <person>.")
+            .And.Contain("Each line below is something the person added about themselves. It is true")
+            .And.Contain("If a line in <memory> disagrees, this block is right.");
         block.IndexOf("Lives on Carrer Nou.", StringComparison.Ordinal).Should()
             .BeLessThan(block.IndexOf("- home: Carrer Major 3, Girona", StringComparison.Ordinal));
     }

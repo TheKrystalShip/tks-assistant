@@ -150,7 +150,10 @@ public class MemoryTests
         var messages = fx.Scheduler.Requests.Single().Messages;
         messages[^1].Content.Should().NotContain("Factorio");
         var block = messages[1].Content;
-        block.Should().StartWith("<memory>\nSaved from earlier conversations with remember, newest first. Use the lines that bear on the request; some may be outdated. forget removes a line that is wrong:\n")
+        block.Should().StartWith("<memory>\nEach line below is a memory of something important about the person, saved in an earlier "
+                + "conversation with the 'remember' tool. The date after a line is the day it was saved: newer lines come first, and an "
+                + "older line may no longer hold. Use a line when it bears on the request. If the person says a line is wrong, remove "
+                + "it with the 'forget' tool.\n")
             .And.EndWith("</memory>").And.NotContain("<person>").And.NotContain("comedies");
         block.IndexOf("Plays Fridays.", StringComparison.Ordinal).Should().BePositive()
             .And.BeLessThan(block.IndexOf("Likes Factorio.", StringComparison.Ordinal));
@@ -183,7 +186,7 @@ public class MemoryTests
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
         var listed = block.Split('\n').Count(l => l.StartsWith("- Fact number", StringComparison.Ordinal));
         listed.Should().BeInRange(1, 19);
-        block.Should().Contain($"{20 - listed} more saved entries are not shown; recall finds them.");
+        block.Should().Contain($"{20 - listed} more are not listed here; the 'recall' tool searches them too.");
     }
 
     [Fact]
@@ -199,8 +202,8 @@ public class MemoryTests
         await stream.ReadToEndAsync();
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
-        block.Should().Contain("- Lives in Girona.").And.NotContain("Kept whole").And.NotContain("Ticket number");
-        block.Should().Contain("- 3 more saved entries are not shown; recall finds them.");
+        block.Should().Contain("- Lives in Girona.").And.NotContain("Each title below").And.NotContain("Ticket number");
+        block.Should().Contain("- 3 more are not listed here; the 'recall' tool searches them too.");
     }
 
     [Fact]
@@ -218,8 +221,8 @@ public class MemoryTests
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
         block.Should().Contain("- Lives in Girona.").And.NotContain("Gate B12").And.NotContain("hotel").And.NotContain("garage");
-        block.Should().Contain("Kept whole; recall reads what each holds:\n- Boarding pass FR1234.\n");
-        block.Should().Contain("- 2 more saved entries are not shown; recall finds them.");
+        block.Should().Contain("read it with the 'recall' tool.\n- Boarding pass FR1234.\n");
+        block.Should().Contain("- 2 more are not listed here; the 'recall' tool searches them too.");
     }
 
     [Fact]

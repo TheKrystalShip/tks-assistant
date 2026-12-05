@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.7.0, Harness.Native 8.7.0: the person and memory blocks say what their lines are
+
+- **Each part of `<memory>` and `<person>` says what its lines are, where they came from and what to do with them**,
+  naming `remember`, `forget` and `recall` as tools: a memory saved in an earlier conversation with the 'remember' tool,
+  dated and newest first; things the person kept, each read with the 'recall' tool before saying the model does not know;
+  what the person added about themselves, true and winning over a memory line. The closing line counts what is not
+  listed, lines past the share and kept things alike.
+- Measured once on Pocket's suite (cases version 4): 145 of 234 against 144, median turn 4.6 s either way; the memory
+  cases did not move.
+
 ## TheKrystalShip.Harness 10.6.0, Harness.Native 8.6.0: `<memory>` names the kept entries it does not show
 
 - **The block lists the titles of the entries found when needed** (`PersonKnowledge.PreambleAsync`): after the lines

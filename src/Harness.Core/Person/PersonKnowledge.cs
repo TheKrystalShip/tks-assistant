@@ -81,11 +81,14 @@ public sealed class PersonKnowledge(
         // The memory first and the person last: what is always true sits nearest the request.
         if (entries.Count > 0)
         {
-            block.Append("<memory>\n")
-                .Append("Saved from earlier conversations with ").Append(Profiles.BaseTools.Remember)
-                .Append(", newest first. Use the lines that bear on the request; some may be outdated")
-                .Append(facts.Count > 0 ? ", and where one disagrees with <person>, <person> is right. " : ". ")
-                .Append(Profiles.BaseTools.Forget).Append(" removes a line that is wrong:\n");
+            // Each part says what its lines are, where they came from and what to do with them: a small model reads it cold.
+            block.Append("<memory>\n");
+            if (lines.Count > 0)
+                block.Append("Each line below is a memory of something important about the person, saved in an earlier conversation ")
+                    .Append("with the '").Append(Profiles.BaseTools.Remember).Append("' tool. The date after a line is the day it was saved: ")
+                    .Append("newer lines come first, and an older line may no longer hold. Use a line when it bears on the request. ")
+                    .Append(facts.Count > 0 ? "If a line disagrees with the <person> block below, trust <person>. " : "")
+                    .Append("If the person says a line is wrong, remove it with the '").Append(Profiles.BaseTools.Forget).Append("' tool.\n");
             var known = await window.GetAsync(cancellationToken);
             var budget = (int)((known > 0 ? known : FallbackWindow) * options.Value.MemoryIndexShare * CharsPerToken);
             var listed = 0;
@@ -110,9 +113,9 @@ public sealed class PersonKnowledge(
             if (block.Length > 0)
                 block.Append('\n');
             block.Append("<person>\n")
-                .Append("What the person you are talking with set about themselves. It is true, and it wins over <memory>: ")
-                .Append("where a line there disagrees, this is right. Answer from it, never ask for what is here, and where it ")
-                .Append("says how they want your replies (how long, the units, the clock), follow it.\n");
+                .Append("Each line below is something the person added about themselves. It is true: answer from it and never ask ")
+                .Append("for what is here. If a line in <memory> disagrees, this block is right. Follow what it says about your ")
+                .Append("replies (their length, the units, the clock).\n");
             foreach (var (field, fact) in facts)
                 block.Append("- ").Append(field.Key).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');
             block.Append("</person>");
@@ -126,7 +129,9 @@ public sealed class PersonKnowledge(
     // what the request needs is kept; then how many more there are.
     private static string NotShown(IReadOnlyList<MemoryRecord> rest, int room, DateOnly today)
     {
-        var text = new StringBuilder($"Kept whole; {Profiles.BaseTools.Recall} reads what each holds:\n");
+        var text = new StringBuilder(
+            "Each title below is something the person kept, such as a screenshot, a document or a note. Only its title is "
+            + $"shown here. Before saying you do not know something the person may have kept, read it with the '{Profiles.BaseTools.Recall}' tool.\n");
         var named = 0;
         foreach (var entry in rest.Where(m => !m.Always && !m.Private && !m.ExpiredOn(today)))
         {
@@ -141,8 +146,9 @@ public sealed class PersonKnowledge(
             text.Clear();
         var more = rest.Count - named;
         if (more > 0)
-            text.Append("- ").Append(more).Append(more == 1 ? " more saved entry is not shown; " : " more saved entries are not shown; ")
-                .Append(Profiles.BaseTools.Recall).Append(more == 1 ? " finds it.\n" : " finds them.\n");
+            // What is left can be lines past the share as well as kept things, so the line names neither.
+            text.Append("- ").Append(more).Append(" more are not listed here; the '").Append(Profiles.BaseTools.Recall)
+                .Append("' tool searches them too.\n");
         return text.ToString();
     }
 
