@@ -759,8 +759,8 @@ public sealed class LocalHarness
         var (taken, refusal) = AttachmentIntake.Take(bytes, name, limits, chars => _calibration.Tokens(null, chars));
         if (taken is null)
             return Answer<AttachmentInfo>.Refused(HarnessErrors.AttachmentRefused, refusal);
-        if (taken.Kind == TurnAttachment.Image && !(await _images.GetAsync(cancellationToken)).Accepted)
-            return Answer<AttachmentInfo>.Refused(HarnessErrors.AttachmentRefused, "The assistant cannot read pictures.");
+        // A picture is taken whatever the model reads: a turn that names one is refused when it reads none
+        // (AttachmentAdmission), and a memory keeps one for the person and for a model that will.
 
         // An upload no turn named is kept only for a while; sweeping when another arrives keeps it so.
         await _attachments.RemoveUnusedAsync(_turns.Now - limits.UnusedRetention, cancellationToken);

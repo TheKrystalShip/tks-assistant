@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.1.1, Harness.Native 8.1.1: a picture is uploaded whatever the model reads
+
+- **An upload takes a picture whether or not the model reads pictures**, so a memory entry keeps a picture shared on a
+  phone whose model reads none. A turn that names a picture is still refused then (`AttachmentAdmission`), as before
+  the upload: the refusal moved to where the picture would be read.
+
 ## TheKrystalShip.Harness 10.1.0, Harness.Native 8.1.0, Llm 24.0.0, Agent 11.0.1, Agent.Contracts 8.1.0: memory keeps files, finds what was shared before, and forgetting reaches the conversations
 
 Breaking for anything that implements `IMemoryStore` or `IConversationStore`.

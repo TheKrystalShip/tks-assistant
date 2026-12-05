@@ -86,7 +86,7 @@ public sealed class AttachmentRouteTests
     }
 
     [Fact]
-    public async Task A_model_that_reads_no_images_is_offered_none()
+    public async Task A_model_that_reads_no_images_is_offered_none_but_a_picture_can_still_be_kept_in_memory()
     {
         await using var fx = new HarnessFixture();
         fx.Images.Input = ImageInput.None;
@@ -96,9 +96,11 @@ public sealed class AttachmentRouteTests
         limits!.Images.Should().BeFalse();
         limits.MaxImages.Should().Be(0);
         limits.ImageTypes.Should().BeEmpty();
-        var refused = await UploadAsync(fx, Png(), "shot.png");
-        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await RefusalAsync(refused)).Error.Should().Be(HarnessErrors.AttachmentRefused);
+        var upload = await UploadedAsync(fx, Png(), "shot.png");
+        var kept = await fx.Client().PutAsJsonAsync(
+            HarnessRoutes.Memory(Subject, "shot"), new MemoryWrite { Summary = "A screenshot.", Attachments = [upload.Id] },
+            AgentContractsJsonContext.Default.MemoryWrite);
+        kept.StatusCode.Should().Be(HttpStatusCode.OK, await kept.Content.ReadAsStringAsync());
     }
 
     // ---- uploads ------------------------------------------------------------------------------

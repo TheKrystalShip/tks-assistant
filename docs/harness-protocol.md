@@ -1408,7 +1408,8 @@ answers `AttachmentInfo`, `{ id, kind, name, mimeType, size }`, and the turn nam
 - Anything else is refused: not a picture the model reads, nor text.
 
 A refusal is `400 attachment-refused` (`413` for a body larger than any file an upload takes) whose
-`message` is written for the person. An image is refused at upload too when the model reads none.
+`message` is written for the person. A picture is taken whatever the model reads: a turn that names one is refused
+when the model reads none, and a memory entry keeps one (§10).
 
 `GET /attachments/limits` answers `AttachmentLimits`: `{ images, imageTypes, maxImages, maxImageBytes,
 maxImagePixels, imageTokens, maxTextTokens, maxTextBytes }` (`Harness:Attachments`). `images` and
