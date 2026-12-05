@@ -84,7 +84,7 @@ internal sealed record ScheduleRemovedPayload(string ScheduleId, string By);
 internal sealed record MemoryPayload(
     string Summary, string Body, string? Origin, MemorySource? Source = null, DateOnly? Until = null, bool WhenNeeded = false,
     IReadOnlyList<MemoryFile>? Files = null, string? Hash = null, DateTimeOffset? ReadAt = null, bool Private = false,
-    byte[]? Sealed = null);
+    byte[]? Sealed = null, DateOnly? ProposedDay = null);
 
 /// <summary>The stored shape of a memory review of a conversation.</summary>
 internal sealed record MemoryReviewPayload(IReadOnlyList<ReviewedMemory> Remembered, IReadOnlyList<ReviewedMemory> Forgotten);

@@ -341,7 +341,7 @@ public class MemoryTests
     [InlineData("A\nB", "A\nB", null)]
     public void A_reading_is_split_into_the_text_and_what_the_picture_is(string answer, string body, string? what)
     {
-        var (gotBody, gotWhat) = TheKrystalShip.Harness.Person.MemoryReading.Split(answer);
+        var (gotBody, gotWhat, _) = TheKrystalShip.Harness.Person.MemoryReading.Split(answer);
         gotBody.Should().Be(body);
         gotWhat.Should().Be(what);
     }

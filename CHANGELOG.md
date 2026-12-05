@@ -3,6 +3,30 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.5.0, Harness.Native 8.5.0, Llm 24.4.0, Agent.Contracts 8.5.0: a reading that finds a day proposes it, and a reminder
+
+- **The reading asks for the day the pictures are about** (`MemoryReading.RequestOn`): after the transcription and the
+  `It is:` line, a last line `Day: yyyy-mm-dd` when the picture writes the date of something that happens (a flight, a
+  booking, an appointment, a ticket's end), with today in the person's zone giving a yearless date its year. The line is
+  parsed strictly (`yyyy-MM-dd`; anything else is dropped) and taken off the body. A day before today, or the entry's
+  `until` already, proposes nothing; otherwise it stands as `MemoryRecord.ProposedDay` / `MemoryEntry.proposedDay`.
+- **Measured on Gemma 4 E2B on the GPU** (LiteRT-LM, greedy, the fifteen pictures of the earlier reading measurement:
+  seven English fixtures, four Spanish phone screenshots with ground truth, four harder ones). The `It is:` line came on
+  13 of 15 pictures (14 before), the one lost on the IDE screenshot whose transcription is a repetition loop in every
+  configuration, which ran to the output cap this time; facts kept 80 of 86 (81 before, the same picture). `Day:` was
+  right on the boarding pass (2026-12-14) and the hotel booking (its arrival, 2026-12-20, from a date with no year),
+  wrote the receipt's purchase date (2026-12-03, past, so it proposes nothing), and wrote no date on the other twelve
+  (an empty `Day:` on four, dropped). Two other wordings were measured and not taken: "names a day something happens"
+  read a chat's "tonight" as today on three pictures, and "taking the year from today" gave the receipt today's date.
+- **Answering the proposal** (`POST /people/{subject}/memories/{key}/proposal` with `{ accept }`, `MemoryProposalAnswer`;
+  native `memories.proposal`, `AnswerMemoryProposalCall`; `MemoryProposals`): accepted, the entry's `until` is the day
+  and a notice of the new kind `reminder` (`NoticeKinds.Reminder`, `Notice.reminder` = `MemoryReminder { key, summary,
+  day }`) falls due at 18:00 the day before in the person's zone, at once when that has passed, none when the day has;
+  declined, the entry stays as it was. Either clears the proposal; with none standing the answer is `400`. A reminder is
+  a notice like any other, told by the deliverer and recorded told, and runs no model; the front leaves it, a kind it
+  does not tell. Accepting a day again replaces the entry's untold reminder, and forgetting the entry settles it
+  (`ForgettingMemoryStore`, `NoticeBook.SettleReminders`).
+
 ## TheKrystalShip.Harness 10.4.0, Harness.Native 8.4.0, Llm 24.3.0, Agent.Contracts 8.4.0: private memory entries
 
 - **A memory entry may be private** (`MemoryWrite.private`, `MemoryEntry.private`, `MemoryRecord.Private`): its summary

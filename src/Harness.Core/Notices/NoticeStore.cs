@@ -102,6 +102,16 @@ internal sealed class NoticeStore
             ("$plugin", plugin), ("$subject", subject), ("$now", Text(now)));
     }
 
+    /// <summary>The person's notices of <paramref name="kind"/> that are neither told nor settled, due or not, oldest first.</summary>
+    public IReadOnlyList<Notice> Standing(string plugin, string subject, string kind)
+    {
+        using var connection = Open();
+        return Read(
+            connection,
+            "plugin = $plugin AND subject = $subject AND kind = $kind AND told_at IS NULL AND settled_at IS NULL",
+            ("$plugin", plugin), ("$subject", subject), ("$kind", kind));
+    }
+
     /// <summary>
     /// The notices that are due at <paramref name="now"/> and whose <c>notice.due</c> frame has not been published, which
     /// are marked published as they are returned.

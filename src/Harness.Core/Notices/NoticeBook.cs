@@ -6,10 +6,11 @@ using TheKrystalShip.Harness.Conversations;
 namespace TheKrystalShip.Harness.Notices;
 
 /// <summary>
-/// What the harness owes the people it serves (decision 0148): a notice for each ask that waits on a person and for each end
-/// of a run that has something to say. A notice stands until a deliverer records it told, or until it no longer needs
-/// telling: the ask is answered or lapses, or the person opens its conversation. It carries the time it may be told, the end
-/// of the person's quiet hours for what came inside them, and the person's event stream says when it becomes due. The
+/// What the harness owes the people it serves (decision 0148): a notice for each ask that waits on a person, for each end
+/// of a run that has something to say, and for each reminder of a memory entry the person asked for. A notice stands until
+/// a deliverer records it told, or until it no longer needs telling: the ask is answered or lapses, the person opens its
+/// conversation, or the entry a reminder is of is forgotten. It carries the time it may be told, the end of the person's
+/// quiet hours for what came inside them or a reminder's time, and the person's event stream says when it becomes due. The
 /// harness tells nothing itself; a deliverer, the front or an app that embeds the harness, reads what is due and says which
 /// it told.
 /// </summary>
@@ -64,6 +65,37 @@ internal sealed class NoticeBook
             TurnId = turnId,
             Outcome = outcome,
         }, notBefore);
+
+    /// <summary>
+    /// The person asked to be reminded of the memory entry <paramref name="reminder"/> names, at <paramref name="at"/>, or at once
+    /// when that has passed. A reminder the entry had that was not yet told gives way to this one.
+    /// </summary>
+    public void Remind(string plugin, string subject, MemoryReminder reminder, DateTimeOffset at)
+    {
+        SettleReminders(plugin, subject, reminder.Key);
+        Add(new Notice
+        {
+            Id = "reminder_" + Guid.NewGuid().ToString("N"),
+            Agent = plugin,
+            Subject = subject,
+            Kind = NoticeKinds.Reminder,
+            Reminder = reminder,
+        }, at);
+    }
+
+    /// <summary>
+    /// Settles the reminders of the memory entry <paramref name="key"/> that were not told: the entry was forgotten, or is
+    /// reminded of anew.
+    /// </summary>
+    public void SettleReminders(string plugin, string subject, string key) => Keep(() =>
+    {
+        var now = _clock.GetUtcNow();
+        foreach (var notice in _store.Standing(plugin, subject, NoticeKinds.Reminder))
+        {
+            if (string.Equals(notice.Reminder?.Key, key, StringComparison.Ordinal))
+                _store.SettleOne(plugin, notice.Id, now);
+        }
+    });
 
     /// <summary>The ask <paramref name="requestId"/> was answered, or lapsed with its turn: it needs no telling.</summary>
     public void AskSettled(string plugin, string requestId) => Keep(() => _store.SettleOne(plugin, requestId, _clock.GetUtcNow()));
@@ -121,7 +153,7 @@ internal sealed class NoticeBook
             Announce(notice);
         else
             Changed?.Invoke();
-        _logger.LogDebug("Owes {Subject} a {Kind} notice of turn {Turn}, due {Due}", notice.Subject, notice.Kind, notice.TurnId, notice.NotBefore);
+        _logger.LogDebug("Owes {Subject} a {Kind} notice {Notice}, due {Due}", notice.Subject, notice.Kind, notice.Id, notice.NotBefore);
     }
 
     private void Announce(Notice notice)

@@ -67,6 +67,7 @@ request could not be read.
 | `memories.write` | `{ plugin, subject, key, write: MemoryWrite }` | `{ memory: MemoryEntry }` | `PUT /people/{subject}/memories/{key}` |
 | `memories.forget` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/memories/{key}` |
 | `memories.read` | `{ plugin, subject, key }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/read` |
+| `memories.proposal` | `{ plugin, subject, key, accept }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/proposal`: the person's answer to the day a reading proposed (`proposedDay`); accepted, a `reminder` notice falls due the day before |
 | `memories.file` | `{ plugin, subject, key, fileId }` | `{ mimeType, bytes }` (`bytes` base64) | `GET /people/{subject}/memories/{key}/files/{fileId}` |
 | `memories.sealed` | `{ plugin, subject, key }` | `{ sealed: { body?, files: [{ id, bytes }] } }` (bytes base64) | a private entry's text and files as the app sealed them, for the app to open (below); `not-found` for no such entry, `bad-request` for one that is not private |
 | `memories.open` | `{ plugin, turnId, callId, opening: { body?, pictures?: [{ id, bytes }], refused? } }` | `{}` | the app's answer to a turn's `memory.open` (below); `call-unknown` for a call that asked nothing, `call-closed` once answered or ended, `bad-request` for an answer with neither `body` nor `refused` (`declined` or `away`) |
@@ -130,10 +131,13 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
 
   Signals of a kind wait together while unread: `work.changed` once per agent, `clock.changed` once, `notice.due` once per
   notice. A signal is a hint to read, never the record: the lists (`work`, `notices.list`) are what to act on.
-- **Notices** are what the harness owes the person: an ask that waits on them, and the end of a run that has something to
-  say. The harness tells nothing itself; the app is the deliverer, tells what is due (a notification) and records it told.
-  A notice settles when its ask is answered or lapses, or when the person opens its conversation (`conversations.read`, or a
-  turn they start in it).
+- **Notices** are what the harness owes the person: an ask that waits on them, the end of a run that has something to
+  say, and a reminder of a memory entry whose proposed day they accepted (`reminder`, `{ key, summary, day }`, of no
+  conversation). The harness tells nothing itself; the app is the deliverer, tells what is due (a notification) and
+  records it told. A notice settles when its ask is answered or lapses, when the person opens its conversation
+  (`conversations.read`, or a turn they start in it), or, for a reminder, when its entry is forgotten. A reminder is made
+  with its time ahead, so `clock.changed` follows it and `nextAt` holds it until it falls due: the app's alarm rings for it
+  as for a schedule.
 - **A wake's check** is decided as on a host (`docs/harness-protocol.md` §7.1), with one step the app supplies. A schedule with
   an `if` or an `until` puts its wake in the inbox, and `work` lists that wake in `queued` with `check: { tool, arguments }`
   and does not start it. The app runs the named tool of its own, outside any turn and with nobody to ask: a tool that would

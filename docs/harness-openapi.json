@@ -2143,6 +2143,74 @@
         }
       }
     },
+    "/people/{subject}/memories/{key}/proposal": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "operationId": "answerMemoryProposal",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryProposalAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/profile": {
       "get": {
         "tags": [
@@ -6536,6 +6604,11 @@
             "type": "boolean",
             "description": "Whether the entry\u0027s pictures are read: their text transcribed into the body and the summary saying what they are. True for an entry with no pictures; false until a reading (\u0060POST .../memories/{key}/read\u0060) has run."
           },
+          "proposedDay": {
+            "type": "string",
+            "description": "The day a reading of the entry\u0027s pictures found something happens on, \u0060yyyy-MM-dd\u0060, proposed as the entry\u0027s string? MemoryEntry.Until with a reminder the day before; absent when nothing is proposed. It stands until the person answers it (\u0060POST .../memories/{key}/proposal\u0060).",
+            "nullable": true
+          },
           "writtenAt": {
             "type": "string",
             "format": "date-time"
@@ -6640,6 +6713,34 @@
           }
         },
         "description": "\u0060memory.open\u0060: \u0060recall\u0060 asks the host to open a private entry for the running turn. The host answers it in process with \u0060memories.open\u0060 (MemoryOpening), and the call waits until it does or the turn ends."
+      },
+      "MemoryProposalAnswer": {
+        "type": "object",
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "description": "True keeps the entry until the day and makes a reminder of it the day before; false leaves the entry as it is. Either way the proposal is answered and stands no more."
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/memories/{key}/proposal\u0060: the person\u0027s answer to the day a reading proposed (string? MemoryEntry.ProposedDay)."
+      },
+      "MemoryReminder": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The entry\u0027s key, which opens it."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The entry\u0027s one line."
+          },
+          "day": {
+            "type": "string",
+            "description": "The entry\u0027s day, \u0060yyyy-MM-dd\u0060: the day it holds until."
+          }
+        },
+        "description": "The memory entry a reminder is of, as it stood when the person accepted its day."
       },
       "MemorySealedFile": {
         "type": "object",
@@ -6753,7 +6854,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The notice\u0027s id: the ask\u0027s request id on an ask, the turn\u0027s id on an end. What it is recorded told by."
+            "description": "The notice\u0027s id: the ask\u0027s request id on an ask, the turn\u0027s id on an end, the harness\u0027s own on a reminder. What it is recorded told by."
           },
           "agent": {
             "type": "string",
@@ -6769,11 +6870,11 @@
           },
           "conversationId": {
             "type": "string",
-            "description": "The plugin\u0027s id for the conversation the ask waits in, or the run ended in."
+            "description": "The plugin\u0027s id for the conversation the ask waits in, or the run ended in; empty on a reminder, which is of no conversation."
           },
           "turnId": {
             "type": "string",
-            "description": "The turn the ask waits in, or that ended."
+            "description": "The turn the ask waits in, or that ended; empty on a reminder."
           },
           "request": {
             "type": "object",
@@ -6789,6 +6890,15 @@
             "description": "One of TurnEndOutcomes, on a notice of kind turnEnded.",
             "nullable": true
           },
+          "reminder": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryReminder"
+              }
+            ],
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "description": "When the harness made the notice.",
@@ -6796,7 +6906,7 @@
           },
           "notBefore": {
             "type": "string",
-            "description": "When it may be told: the end of the person\u0027s quiet hours, for what came inside them. Absent when it may be told as soon as it is made. A notice is due once this has passed.",
+            "description": "When it may be told: the end of the person\u0027s quiet hours, for what came inside them, and a reminder\u0027s time. Absent when it may be told as soon as it is made. A notice is due once this has passed.",
             "format": "date-time",
             "nullable": true
           }

@@ -51,10 +51,12 @@ public static class HarnessCoreServices
         // The model stack: the scheduler, the conversation and memory stores, the loop. The loop wants a
         // dispatcher registered; every turn brings its own, so this one only refuses.
         services.AddLocalLlm(configuration);
-        // Forgetting an entry also rewrites the recall results that showed it, in the person's conversations.
+        // Forgetting an entry also rewrites the recall results that showed it, in the person's conversations, and settles
+        // its reminder.
         services.AddSingleton<IMemoryStore>(sp => new ForgettingMemoryStore(
             new SqliteMemoryStore(sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>()),
-            sp.GetRequiredService<IConversationStore>()));
+            sp.GetRequiredService<IConversationStore>(),
+            sp.GetRequiredService<NoticeBook>()));
         services.AddSingleton<IToolDispatcher, NoToolsOutsideATurn>();
 
         // Every clock the harness reads is this one: the system's, or the instant Harness:FixedTime names.
@@ -105,7 +107,9 @@ public static class HarnessCoreServices
         services.AddSingleton<ConversationWarmer>();
         services.AddSingleton(sp => new MemoryReading(
             sp.GetRequiredService<ILlmAgent>(), sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<ILlmImageInput>(),
-            sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetService<TimeProvider>() ?? TimeProvider.System));
+            sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetRequiredService<TurnZone>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton<MemoryProposals>();
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),
@@ -132,6 +136,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ContextBreakdowns>(),
             sp.GetRequiredService<ConversationWarmer>(),
             sp.GetRequiredService<MemoryReading>(),
+            sp.GetRequiredService<MemoryProposals>(),
             sp.GetService<IAgentTools>()));
         return services;
     }

@@ -556,7 +556,7 @@ core profile (§5.1) is the one thing the agents share.
 
 | Route | Answers |
 |---|---|
-| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, files, read, writtenAt, source, plugin, from?, private }] }`, newest first |
+| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, files, read, proposedDay?, writtenAt, source, plugin, from?, private }] }`, newest first |
 | `GET /memories/{key}/files/{fileId}` | the file's bytes with their type |
 | `GET /memories/limits` | `{ maxSummaryLength }` |
 | `PUT /memories/{key}` | takes `{ summary, body?, until?, always?, attachments?, private?, sealedBody?, sealedFiles? }`; answers the memory as written |
@@ -572,6 +572,9 @@ core profile (§5.1) is the one thing the agents share.
   `always: false`, and the assistant finds it with `recall` when a request needs it.
 - **`until`** is the entry's last day, `yyyy-MM-dd`. Past it the entry is `expired`: kept, out of the block, and read as
   expired. A day that is not one is a `400`.
+- **`proposedDay`** is a day a reading of the entry's pictures found, waiting on the person's answer
+  (`docs/harness-protocol.md` §10). Answering it, and telling the reminder an accepted day makes, belong to a surface that
+  reads pictures into entries; this front does neither.
 - **`source`** is `person` for a memory a person wrote or rewrote by hand and `conversation` for one the
   assistant drew out of a chat. `plugin` is the id of the agent that wrote it.
 - **`from`** is where a line the assistant saved came from, `{ kind, at, recordId?, messageId?, title? }`: `kind` is `message`

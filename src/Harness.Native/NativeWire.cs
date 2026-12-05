@@ -76,6 +76,9 @@ public sealed record MemoryFileCall(string Plugin, string Subject, string Key, s
 
 public sealed record ReadMemoryCall(string Plugin, string Subject, string Key);
 
+/// <summary><c>memories.proposal</c>: the person's answer to the day a reading of the entry proposed.</summary>
+public sealed record AnswerMemoryProposalCall(string Plugin, string Subject, string Key, bool Accept);
+
 /// <summary><c>memories.sealed</c>: a private entry's text and files as its device sealed them.</summary>
 public sealed record SealedMemoryCall(string Plugin, string Subject, string Key);
 
@@ -216,6 +219,7 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ForgetMemoryCall))]
 [JsonSerializable(typeof(MemoryFileCall))]
 [JsonSerializable(typeof(ReadMemoryCall))]
+[JsonSerializable(typeof(AnswerMemoryProposalCall))]
 [JsonSerializable(typeof(MemoryFileReply))]
 [JsonSerializable(typeof(SealedMemoryCall))]
 [JsonSerializable(typeof(SealedMemoryReply))]

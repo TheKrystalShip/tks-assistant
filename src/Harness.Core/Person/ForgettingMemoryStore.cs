@@ -1,4 +1,5 @@
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -9,10 +10,10 @@ namespace TheKrystalShip.Harness.Person;
 /// The memory store as the harness uses it: forgetting an entry also rewrites the <c>recall</c> results that showed it,
 /// in every conversation of the person's under the agent, so what a person asks to be forgotten leaves the
 /// conversations that read it as well as the memory. The conversations stay; a result that showed the entry reads
-/// <see cref="Redacted"/>. Making an entry private rewrites the results that showed it in clear the same way, to
+/// <see cref="Redacted"/>, and a reminder of the entry not yet told is settled. Making an entry private rewrites the results that showed it in clear the same way, to
 /// <see cref="Sealed"/>; a result that showed it after, opened by the person, stays as it is.
 /// </summary>
-internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationStore conversations) : IMemoryStore
+internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationStore conversations, NoticeBook notices) : IMemoryStore
 {
     /// <summary>What a <c>recall</c> result that showed a forgotten entry reads.</summary>
     public const string Redacted = "A memory entry stood here; the person has since had it forgotten.";
@@ -58,6 +59,7 @@ internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationSto
             return false;
 
         await RedactAsync(person, agent, key, Redacted, cancellationToken);
+        notices.SettleReminders(agent, person, key);
         return true;
     }
 

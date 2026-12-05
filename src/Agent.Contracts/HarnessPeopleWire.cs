@@ -472,6 +472,13 @@ public sealed record MemoryEntry
     /// </summary>
     public bool Read { get; set; } = true;
 
+    /// <summary>
+    /// The day a reading of the entry's pictures found something happens on, <c>yyyy-MM-dd</c>, proposed as the entry's
+    /// <see cref="Until"/> with a reminder the day before; absent when nothing is proposed. It stands until the person
+    /// answers it (<c>POST .../memories/{key}/proposal</c>).
+    /// </summary>
+    public string? ProposedDay { get; set; }
+
     public DateTimeOffset WrittenAt { get; set; }
 
     /// <summary><c>person</c> for one written through the memory routes, <c>conversation</c> for one the assistant wrote.</summary>
@@ -536,6 +543,19 @@ public sealed record MemoryWrite
     /// entry has, and an empty list removes them.
     /// </summary>
     public IReadOnlyList<MemorySealedFile>? SealedFiles { get; set; }
+}
+
+/// <summary>
+/// The body of <c>POST /people/{subject}/memories/{key}/proposal</c>: the person's answer to the day a reading proposed
+/// (<see cref="MemoryEntry.ProposedDay"/>).
+/// </summary>
+public sealed record MemoryProposalAnswer
+{
+    /// <summary>
+    /// True keeps the entry until the day and makes a reminder of it the day before; false leaves the entry as it is. Either
+    /// way the proposal is answered and stands no more.
+    /// </summary>
+    public bool Accept { get; set; }
 }
 
 /// <summary>One file of a private entry, sealed by the device that writes it.</summary>

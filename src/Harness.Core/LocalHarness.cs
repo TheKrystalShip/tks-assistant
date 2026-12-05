@@ -47,6 +47,7 @@ public sealed class LocalHarness
 
     private readonly ProfileRegistry _registry;
     private readonly MemoryReading _reading;
+    private readonly MemoryProposals _proposals;
     private readonly ProfileWarmer _warmer;
     private readonly TurnManager _turns;
     private readonly ScheduleBook _schedules;
@@ -78,8 +79,10 @@ public sealed class LocalHarness
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
-        ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, IAgentTools? agents = null)
+        ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
+        IAgentTools? agents = null)
     {
+        _proposals = proposals;
         _breakdowns = breakdowns;
         _conversationWarmer = conversationWarmer;
         // A conversation is read again once a turn the person started has ended and its review with it, since the turn
@@ -979,6 +982,21 @@ public sealed class LocalHarness
             : Answer<MemoryEntry>.Of(MemoryEntryOf(read.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
     }
 
+    /// <summary>
+    /// The person's answer to the day a reading of one of <paramref name="plugin"/>'s entries proposed (<see cref="MemoryProposals"/>):
+    /// accepted, the entry holds until the day and a reminder falls due the day before; declined, the entry stays as it was.
+    /// </summary>
+    public async Task<Answer<MemoryEntry>> AnswerMemoryProposalAsync(
+        string plugin, string subject, string key, MemoryProposalAnswer answer, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
+            return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory's person and key are required.");
+        var answered = await _proposals.AnswerAsync(plugin, subject, sanitized, answer.Accept, cancellationToken);
+        return answered.Refusal is { } refusal
+            ? new Answer<MemoryEntry>(null, refusal)
+            : Answer<MemoryEntry>.Of(MemoryEntryOf(answered.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+    }
+
     /// <summary>The bytes of a file kept with one of <paramref name="plugin"/>'s memory entries of the person.</summary>
     public async Task<Answer<MemoryFileContent>> ReadMemoryFileAsync(
         string plugin, string subject, string key, string fileId, CancellationToken cancellationToken)
@@ -1050,6 +1068,7 @@ public sealed class LocalHarness
         // Nothing reads a private entry's sealed pictures, so it waits on no reading.
         Read = memory.Private || memory.ReadAt is not null || (memory.Files ?? []).All(f => f.Kind != TurnAttachment.Image),
         Private = memory.Private,
+        ProposedDay = memory.ProposedDay?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         Files = [.. (memory.Files ?? []).Select(f => new MemoryFileInfo
         {
             Id = f.Id, Kind = f.Kind, Name = f.Name, MimeType = f.MimeType, Size = f.Size,

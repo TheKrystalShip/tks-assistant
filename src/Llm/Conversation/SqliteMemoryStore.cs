@@ -329,7 +329,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
                     JsonSerializer.Serialize(
                         new MemoryPayload(
                             memory.Summary, memory.Private ? string.Empty : memory.Body, memory.Origin, memory.Source, memory.Until,
-                            !memory.Always, kept, memory.Hash, memory.ReadAt, memory.Private, memory.Private ? memory.Sealed : null),
+                            !memory.Always, kept, memory.Hash, memory.ReadAt, memory.Private, memory.Private ? memory.Sealed : null,
+                            memory.ProposedDay),
                         StoreJsonContext.Default.MemoryPayload));
                 if (files is not null)
                 {
@@ -425,6 +426,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         {
             Private = stored.Private,
             Sealed = stored.Sealed,
+            ProposedDay = stored.ProposedDay,
         };
     }
 

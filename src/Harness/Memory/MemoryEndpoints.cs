@@ -14,7 +14,8 @@ namespace TheKrystalShip.Harness.Memory;
 
 /// <summary>
 /// What the assistant remembers about a person, as the plugin relays it to them: listing it, writing one
-/// memory by hand, dropping one, and the bounds a memory is written within.
+/// memory by hand, reading one's pictures and answering the day the reading proposed, dropping one, and the bounds a
+/// memory is written within.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -60,6 +61,13 @@ internal static class MemoryEndpoints
             .Produces<HarnessError>(StatusCodes.Status404NotFound)
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
 
+        routes.MapPost("/people/{subject}/memories/{key}/proposal", AnswerProposalAsync)
+            .WithName("answerMemoryProposal").WithTags(Tag)
+            .Accepts<MemoryProposalAnswer>("application/json")
+            .Produces<MemoryEntry>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapDelete("/people/{subject}/memories/{key}", DeleteAsync)
             .WithName("forgetMemory").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -99,6 +107,18 @@ internal static class MemoryEndpoints
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.MemoryEntry);
+    }
+
+    private static async Task<IResult> AnswerProposalAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.MemoryProposalAnswer);
+        if (request is null)
+            return Bad("The body is an answer: { accept }.");
+
+        var answered = await harness.AnswerMemoryProposalAsync(FrontAuthentication.AgentOf(http), subject, key, request, http.RequestAborted);
+        return answered.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(answered.Value!, AgentContractsJsonContext.Default.MemoryEntry);
     }
 
     private static async Task<IResult> ReadFileAsync(

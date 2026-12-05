@@ -77,6 +77,12 @@ public sealed record MemoryRecord(
     /// <summary>A private entry's text, sealed by its device; null on an entry that is not private, or one with no text.</summary>
     public byte[]? Sealed { get; init; }
 
+    /// <summary>
+    /// The day a reading of the entry's pictures found something happens on, proposed to the person as <see cref="Until"/>
+    /// with a reminder the day before; null when nothing waits on their answer.
+    /// </summary>
+    public DateOnly? ProposedDay { get; init; }
+
     /// <summary>Whether the entry's last day is before <paramref name="today"/>.</summary>
     public bool ExpiredOn(DateOnly today) => Until is { } until && until < today;
 }

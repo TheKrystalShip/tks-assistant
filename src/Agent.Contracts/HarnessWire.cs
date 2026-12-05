@@ -237,6 +237,9 @@ public static class HarnessRoutes
 
     /// <summary><c>PUT</c> writes one memory of a person; <c>DELETE</c> forgets it.</summary>
     public static string Memory(string subject, string key) => $"{Memories(subject)}/{Uri.EscapeDataString(key)}";
+
+    /// <summary><c>POST</c> answers the day a reading of the memory <paramref name="key"/> proposed (<see cref="MemoryProposalAnswer"/>).</summary>
+    public static string MemoryProposal(string subject, string key) => $"{Memory(subject, key)}/proposal";
 }
 
 /// <summary>The error codes of a refusal body (<see cref="HarnessError.Error"/>).</summary>

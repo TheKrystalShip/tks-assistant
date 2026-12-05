@@ -1519,21 +1519,25 @@ person's other surfaces.
 
 ### 9.7 What the harness owes a person
 
-The harness keeps a notice for each ask that waits on a person and for each end of a turn that has something to say: not
-`[SILENT]`, not `cancelled`, not a sub-agent's. A turn nobody started always leaves one; a turn a person started leaves one
-only when no surface of theirs reads their event stream (§9.1) as it ends. The harness tells nothing itself: a
-deliverer (the front, or an app that embeds the harness) reads what is due, tells the person its own way, and records each
-notice told.
+The harness keeps a notice for each ask that waits on a person, for each end of a turn that has something to say (not
+`[SILENT]`, not `cancelled`, not a sub-agent's), and for each reminder of a memory entry the person asked for (§10). A
+turn nobody started always leaves one; a turn a person started leaves one only when no surface of theirs reads their
+event stream (§9.1) as it ends. The harness tells nothing itself: a deliverer (the front, or an app that embeds the
+harness) reads what is due, tells the person its own way, and records each notice told. A deliverer leaves a kind it does
+not know to one that does.
 
-A notice is `{ id, agent, subject, kind, conversationId, turnId, request?, outcome?, createdAt, notBefore? }`. `kind` is
-`ask` (`id` is the ask's request id, `request` is the ask as `permission.asked` carries it) or `turn-ended` (`id` is the
-turn's id, `outcome` is `turn.ended`'s). `notBefore` is the end of the person's quiet hours for what came inside them
-(§5.9); a notice is **due** once it has passed. A notice stands until it is told, or settled:
+A notice is `{ id, agent, subject, kind, conversationId, turnId, request?, outcome?, reminder?, createdAt, notBefore? }`.
+`kind` is `ask` (`id` is the ask's request id, `request` is the ask as `permission.asked` carries it), `turn-ended` (`id`
+is the turn's id, `outcome` is `turn.ended`'s) or `reminder` (`id` is the harness's own, `conversationId` and `turnId` are
+empty, and `reminder` is `{ key, summary, day }`: the entry's key, its summary and its day, `yyyy-MM-dd`). `notBefore` is
+the end of the person's quiet hours for what came inside them (§5.9), and a reminder's time; a notice is **due** once it
+has passed. A notice stands until it is told, or settled:
 
 - an ask is settled when it is answered, or lapses with its turn, or the harness starts (the turns that put asks to the
   person end with the process);
-- any notice is settled when the person opens its conversation: a read of its history (`GET .../conversations/{id}`), or a
-  message they send into it, as a turn or held in its inbox.
+- an ask or an end is settled when the person opens its conversation: a read of its history
+  (`GET .../conversations/{id}`), or a message they send into it, as a turn or held in its inbox;
+- a reminder is settled when its entry is forgotten, or when the person accepts a day for the entry again.
 
 | Route | Body → answer |
 |---|---|
@@ -1558,6 +1562,7 @@ agent reads, is the one thing shared.
 | `PUT /people/{subject}/memories/{key}` | `{ summary, body?, until?, always?, attachments?, private?, sealedBody?, sealedFiles? }` → `MemoryEntry`. Writing a key again replaces it |
 | `GET /people/{subject}/memories/{key}/files/{fileId}` | → the file's bytes with their type; `404` when the entry holds no such file |
 | `POST /people/{subject}/memories/{key}/read` | → `MemoryEntry`, its pictures read: `400` when the model reads no pictures, `503` when the model could not answer |
+| `POST /people/{subject}/memories/{key}/proposal` | `{ accept }` → `MemoryEntry`, the day its reading proposed answered: `400` when it proposes none |
 | `DELETE /people/{subject}/memories/{key}` | → `204`, also when there was nothing to forget |
 | `GET /memories/limits` | → `{ maxSummaryLength }` |
 
@@ -1567,7 +1572,7 @@ person and agent: the store files an entry under the person, the agent and its k
 nor knows of another's entries, and two agents may hold the same key. The person's profile (§10.1) is theirs to set and
 the model only reads it.
 
-`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, read, writtenAt, source, plugin, from?, private }`:
+`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, read, proposedDay?, writtenAt, source, plugin, from?, private }`:
 
 - `summary` is the entry's one line, at most `Memory:MaxSummaryLength` characters; `body` is the whole of what is kept,
   of any length. Nothing caps how many entries a person holds.
@@ -1591,9 +1596,18 @@ the model only reads it.
   for one written through this route; `from` is the message or result a line came from.
 - **Reading an entry's pictures** (`POST .../read`) runs one request of the agent's model with the pictures attached and
   no tools, written to no conversation: the text they show, transcribed line by line, becomes the body, and the line the
-  model marks `It is:` becomes the summary (the whole answer is the body when no line is marked). `read` is false while
-  an entry has pictures no reading has run on. When a reading runs is the host's to decide; the hash stays that of what
-  was shared, so the same picture shared again is still found.
+  model marks `It is:` becomes the summary (the whole answer is the body when no line is marked). The request gives the
+  day it is in the person's zone, and asks for a last line `Day: yyyy-mm-dd` when the pictures write the date of
+  something that happens (a flight, a booking, an appointment, a ticket's end); a date written without its year is in
+  the year ahead. `read` is false while an entry has pictures no reading has run on. When a reading runs is the host's
+  to decide; the hash stays that of what was shared, so the same picture shared again is still found.
+- **A day the reading finds is a proposal, never a write.** A last line `Day:` holding a `yyyy-MM-dd` date that is not
+  before today in the person's zone, nor the entry's `until` already, stands on the entry as `proposedDay`; a line
+  holding anything else is dropped, and a day already past proposes nothing. The person answers it with
+  `POST .../proposal`: `{ accept: true }` sets `until` to the day and makes a reminder, a notice of kind `reminder`
+  (§9.7) due at 18:00 in the person's zone the day before (at once when that has passed, and none when the day itself
+  has); `{ accept: false }` leaves the entry as it was. Either answer clears `proposedDay`, as a rewrite of the entry
+  or a later reading does. A reminder runs no model and opens no conversation.
 - **The same thing shared again is not kept twice.** A write under a new key whose body and files hash the same as an
   entry's (SHA-256 over the body and each file's bytes) moves that entry to the top, dated now, and answers it; a line
   with no body and no files has no hash and is never taken for another.
@@ -1606,7 +1620,8 @@ Rewriting a key keeps what it said before in the store's log. **Forgetting erase
 with leaves the log and the search index, its files are deleted, and the log keeps only that the key was forgotten,
 and when. Every `recall` result that showed the entry, in every conversation of the person's under the agent, reads
 "A memory entry stood here; the person has since had it forgotten." from then on, in the turn's record and in the
-result recorded as the call answered; a result names each entry it shows by `key <key>: `, which is how it is found. A `remember`
+result recorded as the call answered; a result names each entry it shows by `key <key>: `, which is how it is found. A
+reminder of the entry not yet told is settled. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps.
 

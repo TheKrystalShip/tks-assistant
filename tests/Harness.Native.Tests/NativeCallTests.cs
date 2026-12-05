@@ -179,6 +179,12 @@ public sealed class NativeCallTests : IDisposable
         var listed = Read(await CallAsync("memories.list", new MemoriesCall(Plugin, "owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply);
         listed.Memories!.Memories.Should().ContainSingle(m => m.Key == "colour" && m.Summary == "Likes green.");
 
+        // A line no reading proposed a day for has no proposal to answer.
+        Read(await CallAsync("memories.proposal", new AnswerMemoryProposalCall(Plugin, "owner", "colour", Accept: true), NativeJsonContext.Default.AnswerMemoryProposalCall),
+            NativeJsonContext.Default.MemoryReply).Error!.Error.Should().Be(HarnessErrors.BadRequest);
+        Read(await CallAsync("memories.proposal", new AnswerMemoryProposalCall(Plugin, "owner", "nope", Accept: false), NativeJsonContext.Default.AnswerMemoryProposalCall),
+            NativeJsonContext.Default.MemoryReply).Error!.Error.Should().Be(HarnessErrors.NotFound);
+
         await CallAsync("memories.forget", new ForgetMemoryCall(Plugin, "owner", "colour"), NativeJsonContext.Default.ForgetMemoryCall);
         Read(await CallAsync("memories.list", new MemoriesCall(Plugin, "owner"), NativeJsonContext.Default.MemoriesCall), NativeJsonContext.Default.MemoriesReply)
             .Memories!.Memories.Should().BeEmpty();
