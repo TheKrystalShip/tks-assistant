@@ -3,6 +3,8 @@
 `tks-model-server` is the organization's language model: one llama.cpp `llama-server` holding the chat
 model that answers every assistant turn on its host. It names no product. The harness beside it reaches
 it as `Llm:Provider=LlamaCpp` at `Llm:Endpoint` on loopback, and no plugin knows a model server exists.
+Beside it, `tks-embedding-server` serves the embedding model the harness finds memory by meaning with
+("The embedding router" below).
 
 ```bash
 ./deploy/model-server/setup.sh     # ONCE per host. Asks for sudo. Idempotent, re-runnable.
@@ -10,15 +12,16 @@ it as `Llm:Provider=LlamaCpp` at `Llm:Endpoint` on loopback, and no plugin knows
 ```
 
 `setup.sh` seeds `/etc/tks-model-server/tks-model-server.env` from `tks-model-server.env.example`,
-puts the unit in the user-owned `/etc/tks-model-server/systemd/` with `/etc/systemd/system/` symlinked
-to it, makes `/var/lib/llama/models` yours, installs a polkit grant scoped to the unit, and enables it.
-`deploy.sh` fetches any missing model (`fetch-models.sh`), refreshes the unit, restarts the server only
-when its unit or its env file changed, and waits for `/health`. A packaged host gets the same files
+puts the two units in the user-owned `/etc/tks-model-server/systemd/` with `/etc/systemd/system/` symlinked
+to them, makes `/var/lib/llama/models` yours, installs a polkit grant scoped to the units, and enables them.
+`deploy.sh` fetches any missing model (`fetch-models.sh`), refreshes the units, restarts each server only
+when what it reads changed (the chat model's unit or env file; the router's unit or the key file), and
+waits for both to answer `/health`. A packaged host gets the same files
 from the `tks-model-server` package (`../../packaging/model-server/`).
 
-The binary is llama.cpp's own `/usr/bin/llama-server`, from the package manager — `llama.cpp-cuda` on
-a host with an NVIDIA card. Several packages provide that one path and only one can be installed, which
-is why none of them is a hard dependency of the package.
+The binary is llama.cpp's own `/usr/bin/llama-server`, from the package manager: `llama-cpp`, with
+`ggml-cuda` on a host with an NVIDIA card (`ggml-vulkan` and `ggml-hip` on others). Neither is a hard
+dependency of the package, which names them as optional.
 
 ## Always loaded
 
@@ -91,46 +94,58 @@ identical; only the speed changes, in proportion to how predictable the text is.
 ## Memory on the card
 
 The context is cheap on the card: the model's sliding-window layers hold a fixed window, and only the
-rest grow with it, about 213 MiB per 16,384 tokens of total context, all of it reserved at launch. With
-two slots of 34,816 tokens, the draft head and the 1800-token image budget, the server holds about 9,500 MiB
-of an RTX 3060's 12,288 once it has read an image, which leaves room for an image-generation job beside it
-(tks-gpu admits one only when its budget and the broker's headroom are free). Whisper and Kokoro, when the speech service shares the card, take about
-1,150 MiB idle and 1,670 MiB transcribing and speaking at once. Measured with all of it at once (a
-screenshot read at a 13,500-token prompt while speech transcribed and spoke; with the 1800-token
-budget, a five-image message in one slot and a screenshot in the other while speech ran, the card
-peaks at 11,873 MiB):
+rest grow with it, about 213 MiB per 16,384 tokens of total context, all of it reserved at launch. The
+step (`-ub`) is not: each step's working memory is reserved at launch for the largest step, and the step
+must hold a whole image (see "Images"). Measured on an RTX 3060 (11,960 MiB usable) with two slots of
+34,816 tokens and the draft head, after reading images:
 
-| Total context | Peak with speech | |
+| Image budget | `-ub` | Server |
 |---|---|---|
-| 65,536 | 11,559 MiB | fits |
-| 86,016 | 11,833 MiB | fits; leaves no room for an image job |
-| 98,304 | 11,955 MiB | whisper runs out of memory |
-| 131,072 | over 12,288 MiB | whisper and the server run out of memory |
+| 512 | 512 | 9,480 MiB |
+| 1,120 | 1,280 | 9,940 MiB |
+| 1,800 | 2,048 | 10,490 MiB |
 
-At 69,632 (the template's setting) the server settles at 9,481 MiB after requests, and a 512x512 picture job drawing
-beside it takes the card to 11,031 MiB.
-
-Whichever of the two loads last is the one that fails, which is usually speech: it starts on demand
-and unloads when idle. A third slot does not fit beside speech.
+The template runs 1,120 on a 1,280 step. tks-gpu reserves 10,136 MiB for the server (its peak and a
+margin) and 128 MiB of headroom, which leaves 1,696 MiB for its queued tenants: speech (1,488 MiB) or
+the embedding model (544 MiB) beside the language model, never both, and the broker unloads the
+embedding model when speech needs the room. Image generation (2,114 MiB) does not fit beside the
+language model, and the broker refuses it while the server holds the card.
 
 ## Images
 
-`tools/vision-check/` measures what follows; run it after a change to the model, its projector or the
-budget. Every image takes the same number of tokens, `LLAMA_ARG_IMAGE_MIN_TOKENS` and `..._MAX_TOKENS` held
-equal: llama.cpp resizes it and cuts it into that many patches, whatever its size. Measured over 22
-screenshots with 111 random values the model was asked for (server consoles, config files, dialogs,
-tables of addresses, an IDE, phone chats, lists and settings), on two assistants' real prompts:
+`tools/vision-check/` measures what follows; run it after a change to the model, its projector, the
+budget or llama.cpp. Every image takes the same number of tokens, `LLAMA_ARG_IMAGE_MIN_TOKENS` and
+`..._MAX_TOKENS` held equal: llama.cpp resizes it and cuts it into that many patches, whatever its size.
+Gemma 4 attends across an image's tokens both ways, so llama.cpp reads an image in one step: it shrinks a
+budget above `-ub` to fit, and aborts on an image that comes out larger than `-ub`, which an image does by
+a few percent over its budget (1,172 tokens at 1,120). Measured over 22 screenshots with 111 random
+values the model was asked for (server consoles, config files, dialogs, tables of addresses, an IDE,
+phone chats, lists and settings), one run each:
 
 | Tokens an image | Values exact | Consoles | Config files | Phone, chat, table, dialog |
 |---|---|---|---|---|
-| 560 | 70% | 42% | 26% | 94-100% |
-| 1,120 | 84% | 64% | 66% | 83-100% |
-| 1,500 | 91% | 72% | 97% | 100% |
-| 1,800 | 94% | 80% | 96% | 100% |
-| 2,240 | 91% | 73% | 96% | 96-100% |
+| 512 | 64% | 30% | 13% | 62-100% |
+| 1,120 | 87% | 70% | 73% | 100% |
+| 1,800 | 90% | 73% | 87% | 100% |
 
-A turn takes the same time at every one of them. Ordinary text reads at any budget; small desktop text
+A turn takes about the same time at each of them (median 1.6 s, 2.2 s and 2.9 s). Ordinary text reads at any budget; small desktop text
 is where the budget matters, and is not exact at any. A minimum below the maximum lets llama.cpp size
 an image's tokens by its pixels, which gives a large desktop screenshot, whose text is smallest, the
 fewest. The model reads a value it cannot make out as a plausible one, often a product's default, and
 says nothing of it.
+
+## The embedding router
+
+`tks-embedding-server` is a `llama-server` in router mode on `127.0.0.1:8084`, asking for the same keys
+as the model server. It serves every GGUF in `/var/lib/llama/models/embedding/` under its file name
+without the extension, loads one when a request names it, and unloads it on `POST /models/unload`;
+`fetch-models.sh` puts EmbeddingGemma 2 there (`embeddinggemma-2-q8_0`). The harness is its one client
+(`Llm:Embedding`): it holds the card for it through tks-gpu as the queued tenant `embedding`, which keeps
+the model loaded between embeddings and unloads it when the broker asks for the memory back. The next
+embedding loads it again, in about a second.
+
+The loaded model takes 515 MiB at its peak, with a context and step of 2,048 tokens. It reads its whole
+input in one step, so an input longer than the step is refused (the server stays up); the harness cuts
+what it sends to `Llm:Embedding:MaxInputChars`. Measured against the suite's memory cases, the scores
+are EmbeddingGemma 2's on the phone: an entry a request needs 0.70 to 0.80, the nearest entry of a
+request that needs none 0.64 at most.

@@ -171,6 +171,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
             ["Harness:PromptsDirectory"] = PromptsDirectory,
             ["Harness:BackendCheckInterval"] = "00:00:00",
             ["Harness:Heartbeat"] = "00:00:20",
+            // The background embedding of the memory stays off: a test that embeds asks for it itself.
+            ["Harness:MemoryEmbedInterval"] = "00:00:00",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = model,
 

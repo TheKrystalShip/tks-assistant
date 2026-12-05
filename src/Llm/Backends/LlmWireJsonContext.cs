@@ -22,8 +22,8 @@ namespace TheKrystalShip.Llm.Backends;
 /// the same however it is serialized.
 /// </para>
 /// <para>
-/// The answers of the token counter's two calls and the model detector's look at <c>/props</c> are bound to shapes
-/// that declare only the fields read; the chat
+/// The answers of the token counter's two calls, the model detector's look at <c>/props</c> and the embedding server's
+/// vectors are bound to shapes that declare only the fields read; the chat
 /// responses are read with <c>JsonDocument</c>, so they need no entry here.
 /// </para>
 /// </remarks>
@@ -35,4 +35,7 @@ namespace TheKrystalShip.Llm.Backends;
 [JsonSerializable(typeof(LlamaCppTokenizeRequest))]
 [JsonSerializable(typeof(LlamaCppTokenizeAnswer))]
 [JsonSerializable(typeof(LlamaCppPropsModel))]
+[JsonSerializable(typeof(LlamaCppEmbeddingRequest))]
+[JsonSerializable(typeof(LlamaCppEmbeddingAnswer))]
+[JsonSerializable(typeof(LlamaCppModelRequest))]
 public sealed partial class LlmWireJsonContext : JsonSerializerContext;

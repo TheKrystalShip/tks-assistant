@@ -262,6 +262,9 @@ public sealed class SqliteMemoryStore : IMemoryStore
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Count(person, agent));
 
+    public Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, Owners);
+
     public Task<IReadOnlyList<MemoryVector>> VectorsAsync(string person, string agent, string model, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Vectors(person, agent, model));
 
@@ -479,6 +482,18 @@ public sealed class SqliteMemoryStore : IMemoryStore
         erase.Parameters.AddWithValue("$agent", agent);
         erase.Parameters.AddWithValue("$key", key);
         erase.ExecuteNonQuery();
+    }
+
+    private IReadOnlyList<(string Person, string Agent)> Owners()
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT person, plugin FROM memory_entries;";
+        var owners = new List<(string, string)>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            owners.Add((reader.GetString(0), reader.GetString(1)));
+        return owners;
     }
 
     private int Count(string person, string agent)

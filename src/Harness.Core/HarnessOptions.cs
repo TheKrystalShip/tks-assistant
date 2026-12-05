@@ -95,6 +95,12 @@ public sealed class HarnessOptions
     public double MemoryMatchFloor { get; set; } = 0.70;
 
     /// <summary>
+    /// How often a host with an embedding model embeds the memory entries that wait for a vector, so an entry is found by
+    /// meaning this long after it is written at most. An app in whose process the harness runs asks for it itself.
+    /// </summary>
+    public TimeSpan MemoryEmbedInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// Whether the harness keeps private entries: true only where its host seals an entry before writing it and opens it
     /// when <c>recall</c> asks (<c>memory.open</c>), as an app does with a key of the device's. A harness whose host holds
     /// no such key refuses a private write, since a key the server held would protect nothing from the server.

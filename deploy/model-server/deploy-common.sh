@@ -37,10 +37,10 @@ PROJECT="tks-model-server"
 
 # The systemd units this project owns, as filenames under deploy/. The FIRST one is the
 # primary service (the thing deploy.sh bounces and health-checks).
-UNITS=("${PROJECT}.service")
+UNITS=("${PROJECT}.service" "tks-embedding-server.service")
 
-# Loaded at boot, never unloaded.
-ENABLE_UNITS=("${PROJECT}.service")
+# Started at boot: the chat model loaded and never unloaded, the embedding router waiting for its first embedding.
+ENABLE_UNITS=("${PROJECT}.service" "tks-embedding-server.service")
 
 # What deploy.sh writes: the models. The server itself is llama.cpp's own binary, from the
 # host's package manager, so there is no build to install.
@@ -92,12 +92,14 @@ configured_models() {
         | sed 's/^[^=]*=//; s/[[:space:]]*$//'
 }
 
-# Whether the server can start: every model it is configured with is on disk.
+# Whether the servers can start: every model the env file names is on disk, and the embedding router's folder holds
+# a model to serve.
 models_present() {
     local m
     while IFS= read -r m; do
         [[ -z "$m" || -s "$m" ]] || return 1
     done < <(configured_models)
+    compgen -G "${MODELS_DIR}/embedding/*.gguf" > /dev/null
 }
 
 # The keys callers present. Readable by the account the server runs as, and by nobody else.

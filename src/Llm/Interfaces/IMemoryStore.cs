@@ -91,6 +91,9 @@ public interface IMemoryStore
     /// </summary>
     Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default);
 
+    /// <summary>Every person and agent that has written a memory, each pair once: whose memory a host's sweep visits.</summary>
+    Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default);
+
     /// <summary>How many memories stand for <paramref name="person"/> under <paramref name="agent"/>: what a surface shows
     /// without loading them.</summary>
     Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default);

@@ -33,16 +33,22 @@ EnvironmentFile=/etc/tks-model-server/tks-model-server.env
 # There is deliberately NO --n-predict cap. A tool argument can carry a whole file — a 3.5 KB config is
 #   about 2,870 tokens — and a cap sized to catch a hang truncates it mid-argument. A client timeout
 #   fails safe; a truncated write does not.
+# -ub 1280 is the most tokens one step reads, and an image's tokens are read in one step (the model
+#   attends across an image both ways), so it stays above the most an image comes to: the env file's
+#   image budget and a few percent more. llama.cpp shrinks an image budget above it to fit, and aborts on
+#   an image that comes out larger. Each 512 tokens of it costs the card memory (README.md).
+# --spec-draft-n-ubatch 512 keeps the draft head's step at the size it needs, which spares the memory
+#   a step the size of the model's would take.
 ExecStart=/usr/bin/llama-server \
     --jinja \
     -r "</s>" \
     -ngl 999 \
     --cache-type-k q8_0 --cache-type-v q8_0 \
     --flash-attn on \
-    -b 512 -ub 512 \
+    -b 2048 -ub 1280 --spec-draft-n-ubatch 512 \
     --cache-ram 0 --ctx-checkpoints 4 \
     --context-shift --keep 4 \
-    --no-webui
+    --no-ui
 
 # Started means serving: the model takes several seconds to load, and a unit ordered After= this one
 # should find it answering.

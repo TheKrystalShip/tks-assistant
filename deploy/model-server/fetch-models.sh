@@ -18,6 +18,8 @@ MODELS=(
   "gemma4-12b-q4_k_m.gguf|$HF/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf"
   "gemma4-12b-mmproj.gguf|$HF/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/mmproj-F16.gguf"
   "mtp-gemma-4-12b-q8_0.gguf|$HF/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/MTP/mtp-gemma-4-12B-it-Q8_0.gguf"
+  # The embedding server's folder: every model in it is one the router serves.
+  "embedding/embeddinggemma-2-q8_0.gguf|$HF/ggml-org/embeddinggemma-2-GGUF/resolve/main/embeddinggemma-2-Q8_0.gguf"
 )
 
 mkdir -p "$DIR"
@@ -32,6 +34,7 @@ for entry in "${MODELS[@]}"; do
         continue
     fi
     printf '  fetch %-32s\n' "$name"
+    mkdir -p "$(dirname "$target")"
     # Downloaded beside the target and renamed, so an interrupted run never leaves a half file the
     # next run would take for a present one.
     curl -fL --progress-bar -o "$target.part" "$url"

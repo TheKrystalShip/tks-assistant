@@ -42,6 +42,20 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void Owners_AreEachPersonAndAgentThatWroteAMemory_Once()
+    {
+        var store = Create();
+        store.Owners().Should().BeEmpty();
+
+        store.Write("web:alice", Memory("a"));
+        store.Write("web:alice", Memory("b"));
+        store.Write("web:alice", Memory("c", plugin: "other"));
+        store.Write("web:bob", Memory("a"));
+
+        store.Owners().Should().BeEquivalentTo([("web:alice", TestPlugin), ("web:alice", "other"), ("web:bob", TestPlugin)]);
+    }
+
+    [Fact]
     public void Write_RoundTrips()
     {
         var store = Create();

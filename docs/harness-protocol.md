@@ -485,9 +485,14 @@ Saved entries that may bear on this message, best match first. ...      (when an
 
 The saved entries are the harness's own search of the turn's person and agent's memory (§10) on every message, two
 searches merged by reciprocal rank: the message's content words (its English, Spanish and Catalan function words and its
-bare numbers left out) matched by the memory's full text as `recall` matches, and, where the host embeds
-(`docs/native-interface.md`, The embedder), the entries whose vectors lie nearest the message's, each with a cosine of at
-least `Harness:MemoryMatchFloor` (0.70 by default, EmbeddingGemma 2's). The lines the `<memory>` block shows are set aside,
+bare numbers left out) matched by the memory's full text as `recall` matches, and, where there is an embedding model,
+the entries whose vectors lie nearest the message's, each with a cosine of at least `Harness:MemoryMatchFloor` (0.70 by
+default, EmbeddingGemma 2's on the phone; a host sets the floor of its own build). The embedding model is an app's own
+(`docs/native-interface.md`, The embedder) or, on a host, a llama.cpp router's (`Llm:Embedding`,
+`deploy/model-server/README.md`, The embedding router), which holds the card through tks-gpu
+(`Llm:Embedding:Gpu:BudgetMiB`); a host embeds the entries that wait for a vector every
+`Harness:MemoryEmbedInterval` (30 s), and an app when it is idle. A message whose embedding the card or the server does not
+give in time (`Llm:Embedding:Gpu:WaitSeconds` and `Llm:Embedding:TimeoutSeconds`, 5 s each) is matched by its words alone. The lines the `<memory>` block shows are set aside,
 and at most `Harness:MemoryMatchLimit` (3 by default; 0 shows none) are listed, each as `recall` lists it, an entry found
 by meaning alone over the head of its text. A private entry is listed by its summary alone. The model reads what bears on
 the request without choosing to call `recall`, which reads an entry whole by the key a match carries and searches by
@@ -1922,7 +1927,7 @@ as it clears any picture and the model asks again.
 `GET /models`, for any valid key and with no agent named, being the harness's own, answers `{ jobs }`, one `ModelJobStatus` per job in this order:
 `language`, `embedding`, `image-reader`, `image-generator`, `speech-recognition`, `voice`, `music-generator`
 (`ModelJobs`). Each names its `plugin`: the language model's provider (`llama.cpp`, `ollama`, `litert-lm`); `host`
-for the embedding model an app gives (`docs/native-interface.md`, The embedder); `language-model` for the image
+for the embedding model an app gives (`docs/native-interface.md`, The embedder) or a host's embedding router; `language-model` for the image
 reader, which is the language model; `tks-vision` for the image generator; `tks-voice` for speech recognition and the
 voice; `none` for a job nothing fills, whose feature is off. `model` is the model's id where the plugin names one (the
 language model's, the embedder's, the voice's). `available` is whether the job can be done now, as last measured, and

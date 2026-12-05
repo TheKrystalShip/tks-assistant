@@ -81,4 +81,7 @@ internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationSto
 
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         inner.CountAsync(person, agent, cancellationToken);
+
+    public Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default) =>
+        inner.OwnersAsync(cancellationToken);
 }

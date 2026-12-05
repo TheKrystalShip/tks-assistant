@@ -4,23 +4,23 @@
 # post_install only: an administrator's enable or disable survives every later version.
 
 post_install() {
-    systemctl preset tks-model-server.service > /dev/null 2>&1 || true
+    systemctl preset tks-model-server.service tks-embedding-server.service > /dev/null 2>&1 || true
 
     cat <<'MSG'
 
-  The model server is installed and not running. Three steps put it to work:
+  The model server and its embedding router are installed and not running. Three steps put them to work:
 
     1. Check the model, the address, the slots and the context in
        /etc/tks-model-server/tks-model-server.env
     2. Fetch the models into /var/lib/llama/models, as the account that runs the server:
            sudo -u kgsm tks-model-server-fetch-models
-    3. Load it at boot and now:   systemctl enable --now tks-model-server
+    3. Start them at boot and now:   systemctl enable --now tks-model-server tks-embedding-server
 
   Each assistant on it is configured with Llm:Provider=LlamaCpp and its address as Llm:Endpoint;
-  it reads the per-slot context window from the server.
+  it reads the per-slot context window from the server. Its embedding model is Llm:Embedding:Endpoint
+  http://127.0.0.1:8084 and Llm:Embedding:Model embeddinggemma-2-q8_0, with its key.
 
-  The unit execs /usr/bin/llama-server, which several packages provide and only one can be installed:
-  llama.cpp-cuda on an NVIDIA card, -vulkan or -rocm on others, plain llama.cpp otherwise.
+  The units exec /usr/bin/llama-server, from llama-cpp, with ggml-cuda on an NVIDIA card.
 
 MSG
 }
@@ -29,6 +29,9 @@ post_upgrade() {
     cat <<'MSG'
 
   If pacman wrote a .pacnew beside /etc/tks-model-server/tks-model-server.env, merge it.
+  A host whose embedding router is not enabled fetches its model and starts it:
+      sudo -u kgsm tks-model-server-fetch-models
+      systemctl enable --now tks-embedding-server
 
 MSG
 }

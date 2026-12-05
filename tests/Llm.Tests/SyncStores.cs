@@ -98,6 +98,9 @@ internal sealed class SyncMemoryStore(IMemoryStore store)
     public int Count(string person, string agent) =>
         store.CountAsync(person, agent).GetAwaiter().GetResult();
 
+    public IReadOnlyList<(string Person, string Agent)> Owners() =>
+        store.OwnersAsync().GetAwaiter().GetResult();
+
     public IReadOnlyList<MemoryMatch> Search(string person, string agent, string query, int limit = 8) =>
         store.SearchAsync(person, agent, query, limit).GetAwaiter().GetResult();
 }

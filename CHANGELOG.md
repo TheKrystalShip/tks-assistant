@@ -3,6 +3,30 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.14.0, Harness.Native 8.14.0, Llm 27.0.0, tks-model-server 1.4.0: the host's embedding model
+
+- **`LlamaCppTextEmbedder`** (`Llm:Embedding`): the host's embedding model, a llama-server router's. A text is phrased as
+  the model's card asks (EmbeddingGemma 2's query and document formats by default), cut to `MaxInputChars`, embedded
+  under the model's name on the router, and normalised; a refusal or a wait past `TimeoutSeconds` is no embedding, and the
+  message is matched by its words. `UnloadAsync` asks the router to let the model go. `AddLocalLlm` registers it when
+  `Llm:Embedding` names an endpoint and a model (`EmbeddingOptions.IsConfigured`).
+- **`IMemoryStore.OwnersAsync`**: every person and agent that has written a memory, once each (Llm 27).
+- **The harness holds the card for it** through tks-gpu as the queued tenant `embedding` (`GpuLeasedEmbedder`,
+  `Llm:Embedding:Gpu`): each embedding is a job, the model stays loaded between jobs and is unloaded when the broker asks
+  for the memory back; an embedding waits for the card `WaitSeconds` at most. **`MemoryEmbeddingSweep`** embeds every
+  person's entries waiting for a vector every `Harness:MemoryEmbedInterval` (30 s), the host's half of what an app does
+  through `memories.embed`.
+- **tks-model-server 1.4.0**: `tks-embedding-server`, a llama-server router on `127.0.0.1:8084` serving
+  `/var/lib/llama/models/embedding/`, where `fetch-models.sh` puts EmbeddingGemma 2 (ggml-org's Q8_0); `deploy.sh`
+  restarts each server only for what it reads. The chat model reads images at 1,120 tokens on a 1,280-token step
+  (`-ub 1280`, the draft head's step kept at 512): llama.cpp 1.0 reads an image in one step and shrinks a budget above
+  the step to fit it, so the 1,800-token budget on a 512 step read screenshots at 512 tokens (64% of values exact). At
+  1,120 the check reads 87%, against 90% at 1,800 on a 2,048 step, for 9,940 MiB of the card against 10,490. The binary
+  is Arch's `llama-cpp` with `ggml-cuda`; `--no-ui` replaces the deprecated `--no-webui`.
+- Measured on hotrod: the GGUF through llama.cpp scores the suite's memory cases as the phone's build does (wanted
+  entries 0.70 to 0.80, the nearest entry of a request that needs none 0.64 at most), so the host's floor is 0.67; the
+  model takes 515 MiB at its peak and loads again in about a second.
+
 ## TheKrystalShip.Harness 10.13.0, Harness.Native 8.13.0, Llm 26.0.0: an image reader of its own
 
 - **`ILlmImageReader` and `PictureReading`**: a host may give an image reader of its own, and then every picture is read

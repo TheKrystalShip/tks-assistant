@@ -2,16 +2,22 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Gpu;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness;
 
@@ -87,6 +93,24 @@ public static class HarnessHost
         services.AddSingleton<FrontKeyStore>();
         services.AddAssistant(builder.Configuration);
         services.AddSingleton<StatusReader>();
+        // The embedding model holds the card through its broker when the host gives it a budget, and the memory's
+        // entries are embedded in the background.
+        services.Configure<EmbeddingGpuOptions>(builder.Configuration.GetSection(EmbeddingGpuOptions.Section));
+        if (EmbeddingOptions.IsConfigured(builder.Configuration)
+            && builder.Configuration.GetSection(EmbeddingGpuOptions.Section).Get<EmbeddingGpuOptions>() is { BudgetMiB: > 0 })
+        {
+            services.Replace(ServiceDescriptor.Singleton<ITextEmbedder>(provider =>
+            {
+                var gpu = provider.GetRequiredService<IOptions<EmbeddingGpuOptions>>().Value;
+                var embedder = provider.GetRequiredService<LlamaCppTextEmbedder>();
+                return new GpuLeasedEmbedder(
+                    embedder, embedder.UnloadAsync,
+                    new GpuClient(new GpuClientOptions { SocketPath = gpu.SocketPath, Tenant = gpu.Tenant }, provider.GetRequiredService<ILogger<GpuClient>>()),
+                    gpu, provider.GetRequiredService<ILogger<GpuLeasedEmbedder>>());
+            }));
+        }
+
+        services.AddHostedService<MemoryEmbeddingSweep>();
         services.AddHostedService<ImageSweep>();
         services.AddHostedService<BackendWatchWorker>();
         services.AddHostedService<Harness.Schedules.ScheduleClock>();
