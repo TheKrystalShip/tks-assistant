@@ -97,7 +97,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _subject = subject;
         _conversationId = conversationId;
         _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin, clock), MemoryNames, memorySource);
-        _recall = person.Recall(subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System);
+        _recall = person.Recall(subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System, imageInput);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;

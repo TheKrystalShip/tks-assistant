@@ -231,6 +231,10 @@ public static class HarnessRoutes
     /// <summary><c>GET</c> lists a person's memories, from every plugin.</summary>
     public static string Memories(string subject) => $"/people/{Uri.EscapeDataString(subject)}/memories";
 
+    /// <summary>The bytes of the file <paramref name="fileId"/> kept with the memory <paramref name="key"/>.</summary>
+    public static string MemoryFile(string subject, string key, string fileId) =>
+        $"{Memories(subject)}/{Uri.EscapeDataString(key)}/files/{Uri.EscapeDataString(fileId)}";
+
     /// <summary><c>PUT</c> writes one memory of a person; <c>DELETE</c> forgets it.</summary>
     public static string Memory(string subject, string key) => $"{Memories(subject)}/{Uri.EscapeDataString(key)}";
 }

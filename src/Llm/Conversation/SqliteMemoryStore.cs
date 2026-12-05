@@ -95,6 +95,15 @@ public sealed class SqliteMemoryStore : IMemoryStore
             );
             CREATE INDEX IF NOT EXISTS ix_memory_agent
                 ON memory_entries (person, plugin, memory_key, id);
+            -- The bytes of the files kept with an entry, one row per file; the entry's payload lists them.
+            CREATE TABLE IF NOT EXISTS memory_files (
+                person      TEXT    NOT NULL,
+                plugin      TEXT    NOT NULL,
+                memory_key  TEXT    NOT NULL,
+                file_id     TEXT    NOT NULL,
+                bytes       BLOB    NOT NULL,
+                PRIMARY KEY (person, plugin, memory_key, file_id)
+            );
             """;
         cmd.ExecuteNonQuery();
         CreateSearch(connection);
@@ -219,7 +228,14 @@ public sealed class SqliteMemoryStore : IMemoryStore
         Complete(cancellationToken, () => Get(person, agent, key));
 
     public Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Write(person, memory));
+        Complete(cancellationToken, () => Write(person, memory, null));
+
+    public Task<bool> WriteWithFilesAsync(
+        string person, MemoryRecord memory, IReadOnlyDictionary<string, byte[]> files, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Write(person, memory, files));
+
+    public Task<byte[]?> ReadFileAsync(string person, string agent, string key, string fileId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => ReadFile(person, agent, key, fileId));
 
     public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Forget(person, agent, key));
@@ -286,7 +302,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         return Read(key, reader.GetString(1), reader.GetString(2), reader.GetString(3));
     }
 
-    private bool Write(string person, MemoryRecord memory)
+    private bool Write(string person, MemoryRecord memory, IReadOnlyDictionary<string, byte[]>? files)
     {
         if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(memory.Key))
             return false;
@@ -296,13 +312,26 @@ public sealed class SqliteMemoryStore : IMemoryStore
 
         lock (_writeGate)
         {
+            // A write that names no files keeps the ones the entry has; one that brings files replaces them.
+            var kept = files is null && memory.Files is null ? Get(person, memory.Plugin, memory.Key)?.Files : memory.Files;
             using var connection = Open();
             InTransaction(connection, () =>
             {
                 Insert(connection, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
                     JsonSerializer.Serialize(
-                        new MemoryPayload(memory.Summary, memory.Body, memory.Origin, memory.Source, memory.Until, !memory.Always),
+                        new MemoryPayload(
+                            memory.Summary, memory.Body, memory.Origin, memory.Source, memory.Until, !memory.Always, kept, memory.Hash),
                         StoreJsonContext.Default.MemoryPayload));
+                if (files is not null)
+                {
+                    DeleteFiles(connection, person, memory.Plugin, memory.Key);
+                    foreach (var file in memory.Files ?? [])
+                    {
+                        if (files.TryGetValue(file.Id, out var bytes))
+                            InsertFile(connection, person, memory.Plugin, memory.Key, file.Id, bytes);
+                    }
+                }
+
                 Unindex(connection, person, memory.Plugin, memory.Key);
                 Index(connection, person, memory.Plugin, memory.Key, memory.Summary, memory.Body);
             });
@@ -339,6 +368,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 erase.ExecuteNonQuery();
                 Insert(connection, person, agent, key, KindForgotten, _clock.GetUtcNow(), string.Empty);
                 Unindex(connection, person, agent, key);
+                DeleteFiles(connection, person, agent, key);
             });
             return true;
         }
@@ -375,7 +405,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
 
         var writtenAt = DateTimeOffset.TryParse(createdAt, out var parsed) ? parsed : DateTimeOffset.MinValue;
         return new MemoryRecord(
-            key, stored.Summary, stored.Body, writtenAt, stored.Origin, plugin, stored.Source, stored.Until, !stored.WhenNeeded);
+            key, stored.Summary, stored.Body, writtenAt, stored.Origin, plugin, stored.Source, stored.Until, !stored.WhenNeeded,
+            stored.Files, stored.Hash);
     }
 
     private static MemoryPayload? ReadPayload(string payload)
@@ -418,6 +449,51 @@ public sealed class SqliteMemoryStore : IMemoryStore
             """;
         cmd.Parameters.AddWithValue("$summary", summary);
         cmd.Parameters.AddWithValue("$body", body);
+        cmd.Parameters.AddWithValue("$person", person);
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.ExecuteNonQuery();
+    }
+
+    private byte[]? ReadFile(string person, string agent, string key, string fileId)
+    {
+        if (Get(person, agent, key) is not { Files: { } files } || files.All(f => f.Id != fileId))
+            return null;
+
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT bytes FROM memory_files
+            WHERE person = $person AND plugin = $plugin AND memory_key = $key AND file_id = $file;
+            """;
+        cmd.Parameters.AddWithValue("$person", person);
+        cmd.Parameters.AddWithValue("$plugin", agent);
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.Parameters.AddWithValue("$file", fileId);
+        return cmd.ExecuteScalar() as byte[];
+    }
+
+    private static void InsertFile(SqliteConnection connection, string person, string plugin, string key, string fileId, byte[] bytes)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            INSERT INTO memory_files (person, plugin, memory_key, file_id, bytes)
+            VALUES ($person, $plugin, $key, $file, $bytes);
+            """;
+        cmd.Parameters.AddWithValue("$person", person);
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.Parameters.AddWithValue("$file", fileId);
+        cmd.Parameters.AddWithValue("$bytes", bytes);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static void DeleteFiles(SqliteConnection connection, string person, string plugin, string key)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM memory_files WHERE person = $person AND plugin = $plugin AND memory_key = $key;";
         cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$key", key);

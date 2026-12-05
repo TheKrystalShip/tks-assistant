@@ -98,6 +98,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(ContextBreakdown))]
 [JsonSerializable(typeof(ConversationWarming))]
 [JsonSerializable(typeof(MemoryEntry))]
+[JsonSerializable(typeof(MemoryFileInfo))]
 [JsonSerializable(typeof(MemorySourceInfo))]
 [JsonSerializable(typeof(ReviewedLine))]
 [JsonSerializable(typeof(HistoryReview))]

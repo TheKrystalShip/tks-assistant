@@ -817,10 +817,70 @@ public sealed class LocalHarness
             until = day;
         }
 
+        // The files are the person's own uploads, kept with the entry; the uploads themselves expire unused.
+        List<(Llm.Models.MemoryFile File, byte[] Bytes)>? files = null;
+        if (write.Attachments is { } ids)
+        {
+            files = [];
+            foreach (var id in ids.Distinct(StringComparer.Ordinal))
+            {
+                var stored = await _attachments.GetAsync(plugin, id, cancellationToken);
+                if (stored is null || stored.Owner != ConversationKeys.ScopeOf(subject))
+                    return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, $"No upload of this person's has the id {id}.");
+                var attachment = stored.Attachment;
+                files.Add((new Llm.Models.MemoryFile(attachment.Id, attachment.Kind, attachment.Name, attachment.MimeType, attachment.Size),
+                    stored.Read()));
+            }
+        }
+
+        var body = write.Body?.Trim() ?? "";
+        var today = DateOnly.FromDateTime(_turns.Now.UtcDateTime);
+        // A line with nothing kept behind it has no hash: two such lines are two things the person wrote.
+        var hash = body.Length == 0 && files is not { Count: > 0 } ? null : MemoryHash(body, files?.Select(f => f.Bytes));
+        // The same thing shared again moves the entry that holds it to the top rather than keeping it twice.
+        if (hash is not null && await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) is null
+            && (await _memories.ListAsync(subject, plugin, cancellationToken)).FirstOrDefault(m => m.Hash == hash) is { } same)
+        {
+            var moved = same with { WrittenAt = _turns.Now };
+            await _memories.WriteAsync(subject, moved, cancellationToken);
+            return Answer<MemoryEntry>.Of(MemoryEntryOf(moved, today));
+        }
+
         var record = new Llm.Models.MemoryRecord(
-            sanitized, summary, write.Body?.Trim() ?? "", _turns.Now, Origin: null, plugin, Until: until, Always: write.Always ?? true);
-        await _memories.WriteAsync(subject, record, cancellationToken);
-        return Answer<MemoryEntry>.Of(MemoryEntryOf(record, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+            sanitized, summary, body, _turns.Now, Origin: null, plugin, Until: until, Always: write.Always ?? true,
+            Files: files?.Select(f => f.File).ToList(), Hash: hash);
+        if (files is null)
+            await _memories.WriteAsync(subject, record, cancellationToken);
+        else
+            await _memories.WriteWithFilesAsync(subject, record, files.ToDictionary(f => f.File.Id, f => f.Bytes), cancellationToken);
+        return Answer<MemoryEntry>.Of(MemoryEntryOf(
+            await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) ?? record, today));
+    }
+
+    /// <summary>The bytes of a file kept with one of <paramref name="plugin"/>'s memory entries of the person.</summary>
+    public async Task<Answer<MemoryFileContent>> ReadMemoryFileAsync(
+        string plugin, string subject, string key, string fileId, CancellationToken cancellationToken)
+    {
+        if (MemoryKey.Sanitize(key) is { } sanitized
+            && await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) is { Files: { } files }
+            && files.FirstOrDefault(f => f.Id == fileId) is { } file
+            && await _memories.ReadFileAsync(subject, plugin, sanitized, fileId, cancellationToken) is { } bytes)
+            return Answer<MemoryFileContent>.Of(new MemoryFileContent(file.MimeType, bytes));
+        return Answer<MemoryFileContent>.Refused(HarnessErrors.NotFound, "That memory holds no such file.");
+    }
+
+    // What an entry holds, hashed: its body and each file's bytes, in order.
+    private static string MemoryHash(string body, IEnumerable<byte[]>? files)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        hash.AppendData(System.Text.Encoding.UTF8.GetBytes(body));
+        foreach (var bytes in files ?? [])
+        {
+            hash.AppendData(BitConverter.GetBytes(bytes.LongLength));
+            hash.AppendData(bytes);
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     /// <summary>Forgets a memory of <paramref name="plugin"/>'s; forgetting what is already forgotten is the state asked for.</summary>
@@ -842,6 +902,10 @@ public sealed class LocalHarness
         Until = memory.Until?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         Expired = memory.ExpiredOn(today),
         Always = memory.Always,
+        Files = [.. (memory.Files ?? []).Select(f => new MemoryFileInfo
+        {
+            Id = f.Id, Kind = f.Kind, Name = f.Name, MimeType = f.MimeType, Size = f.Size,
+        })],
         WrittenAt = memory.WrittenAt,
         Source = memory.Origin is null ? "person" : "conversation",
         Plugin = memory.Plugin,
@@ -1200,6 +1264,9 @@ public sealed class LocalHarness
 public sealed record Branched(ConversationInfo Conversation, bool Created);
 
 /// <summary>An answer of <see cref="LocalHarness"/>: a value, or the refusal the protocol answers with.</summary>
+/// <summary>A file kept with a memory entry: its media type and its bytes.</summary>
+public sealed record MemoryFileContent(string MimeType, byte[] Bytes);
+
 public sealed record Answer<T>(T? Value, HarnessError? Refusal)
 {
     public static Answer<T> Of(T value) => new(value, null);

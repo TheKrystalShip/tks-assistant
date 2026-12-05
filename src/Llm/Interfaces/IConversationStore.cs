@@ -403,4 +403,14 @@ public interface IConversationStore
     /// <summary>The conversation's latest rewind and what it took back; null when it was never rewound.</summary>
     Task<RewindState?> GetRewindAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Rewrites every stored result of <paramref name="tool"/> in <paramref name="plugin"/>'s conversations whose key
+    /// starts with <paramref name="conversationPrefix"/> and whose text holds <paramref name="marker"/>: the text the model
+    /// read becomes <paramref name="replacement"/>, in the turn's record and in the result recorded as the call answered.
+    /// Answers how many stored entries changed. How a person's forgotten memory leaves the conversations that read it.
+    /// </summary>
+    Task<int> RedactResultsAsync(
+        string plugin, string conversationPrefix, string tool, string marker, string replacement,
+        CancellationToken cancellationToken = default);
 }

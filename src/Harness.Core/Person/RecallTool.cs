@@ -19,7 +19,7 @@ namespace TheKrystalShip.Harness.Person;
 /// </remarks>
 internal sealed class RecallTool(
     string subject, string plugin, IMemoryStore memories, ILlmContextWindow window, HarnessOptions options,
-    TimeZoneInfo zone, TimeProvider clock)
+    TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images)
 {
     /// <summary>The characters per token the budget assumes, as the memory block's does.</summary>
     private const double CharsPerToken = 3.5;
@@ -29,6 +29,9 @@ internal sealed class RecallTool(
 
     /// <summary>The most matches a search lists, whatever the window.</summary>
     private const int MaxMatches = 8;
+
+    /// <summary>The text every result that shows the entry <paramref name="key"/> holds, and no result that does not.</summary>
+    public static string KeyMark(string key) => $"key {key}: ";
 
     /// <summary>The definition of <c>recall</c>.</summary>
     public static LlmToolDefinition Definition { get; } = new(
@@ -56,7 +59,7 @@ internal sealed class RecallTool(
         var budget = await BudgetAsync(cancellationToken);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
         if (await memories.GetAsync(subject, plugin, query, cancellationToken) is { } entry)
-            return Read(entry, Math.Max(1, call.GetInt("offset") ?? 1), budget, today);
+            return await WithPicturesAsync(entry, Read(entry, Math.Max(1, call.GetInt("offset") ?? 1), budget, today), cancellationToken);
 
         var found = await memories.SearchAsync(subject, plugin, query, MaxMatches, cancellationToken);
         if (found.Count == 0)
@@ -70,7 +73,7 @@ internal sealed class RecallTool(
         {
             // An excerpt that is the summary again says nothing the heading does not.
             var excerpt = Flat(match.Excerpt);
-            var line = $"- key {match.Memory.Key}: {Heading(match.Memory, today)}\n"
+            var line = $"- {KeyMark(match.Memory.Key)}{Heading(match.Memory, today)}\n"
                 + (excerpt == Flat(match.Memory.Summary) ? "" : $"  {excerpt}\n");
             if (listed > 0 && text.Length + line.Length > budget)
                 break;
@@ -85,11 +88,43 @@ internal sealed class RecallTool(
     // says so where the model weighs the two, nearer the reply than the block's header.
     private const string Precedence = "Where an entry disagrees with <person>, <person> is right.";
 
+    // An entry's pictures, shown to the model for the rest of the turn when it reads pictures, as view_image shows one.
+    private async Task<ToolOutput> WithPicturesAsync(MemoryRecord entry, string text, CancellationToken cancellationToken)
+    {
+        var pictures = (entry.Files ?? []).Where(f => f.Kind == TurnAttachment.Image).ToList();
+        if (pictures.Count == 0)
+            return text;
+        if (!(await images.GetAsync(cancellationToken)).Accepted)
+            return pictures.Count == 1
+                ? $"{text}\nIt holds a picture you cannot read."
+                : $"{text}\nIt holds {pictures.Count} pictures you cannot read.";
+
+        var shown = new List<LlmImage>();
+        foreach (var picture in pictures)
+        {
+            if (await memories.ReadFileAsync(subject, plugin, entry.Key, picture.Id, cancellationToken) is not { } bytes)
+                continue;
+            shown.Add(new LlmImage(picture.MimeType, () => bytes, $"{picture.Name} of memory entry {entry.Key}", picture.Size)
+            {
+                HiddenAs = $"[You looked at {picture.Name} of memory entry {entry.Key} here. It is no longer shown to you; "
+                    + $"{BaseTools.Recall} its key to see it again.]",
+            });
+        }
+
+        return shown.Count == 0
+            ? text
+            : new ToolOutput(
+                shown.Count == 1
+                    ? $"{text}\nIts picture is attached below for this turn."
+                    : $"{text}\nIts {shown.Count} pictures are attached below for this turn.",
+                Images: shown);
+    }
+
     // An entry read from a line on, as many lines as the budget takes, and where to read on when it holds more.
     private string Read(MemoryRecord entry, int offset, int budget, DateOnly today)
     {
         var text = new StringBuilder();
-        text.Append("key ").Append(entry.Key).Append(": ").Append(Heading(entry, today)).Append('\n');
+        text.Append(KeyMark(entry.Key)).Append(Heading(entry, today)).Append('\n');
         if (entry.Body.Length == 0)
             return text.Append(Precedence).ToString();
 

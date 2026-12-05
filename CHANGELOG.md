@@ -3,6 +3,22 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.1.0, Harness.Native 8.1.0, Llm 24.0.0, Agent 11.0.1, Agent.Contracts 8.1.0: memory keeps files, finds what was shared before, and forgetting reaches the conversations
+
+Breaking for anything that implements `IMemoryStore` or `IConversationStore`.
+
+- **Files on an entry** (`MemoryFile`, `MemoryFileInfo`, `MemoryWrite.Attachments`, `MemoryEntry.Files`): a write names
+  the person's own uploads, whose bytes are kept with the entry in the store's `memory_files` table; a write that names
+  none keeps the files it had. `GET /people/{subject}/memories/{key}/files/{fileId}` and the native `memories.file`
+  read one (`IMemoryStore.WriteWithFilesAsync`, `ReadFileAsync`).
+- **`recall` with a key shows the entry's pictures** to the model for the rest of the turn, as `view_image` does, or
+  says how many it holds when the model reads none.
+- **The same thing shared again moves its entry up** instead of keeping it twice: a write under a new key whose body
+  and files hash as an entry's (`MemoryRecord.Hash`, SHA-256) rewrites that entry, dated now. A bare line has no hash.
+- **Forgetting reaches the conversations** (`ForgettingMemoryStore`, `IConversationStore.RedactResultsAsync`): every
+  `recall` result that showed a forgotten entry, found by its `key <key>: ` mark in the person's conversations under the
+  agent, reads that a memory entry stood there; its files are deleted with it.
+
 ## TheKrystalShip.Harness 10.0.0, Harness.Native 8.0.0, Llm 23.0.0, Agent 11.0.0, Agent.Contracts 8.0.0, Assistant.Front 1.5.1: memory holds what the person hands over, and `recall` finds it
 
 Breaking for anything that reads the memory's limits, writes past them, or implements `IMemoryStore`.

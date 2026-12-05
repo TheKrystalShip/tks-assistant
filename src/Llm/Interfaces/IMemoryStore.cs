@@ -51,6 +51,17 @@ public interface IMemoryStore
     Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Writes <paramref name="memory"/> as <see cref="WriteAsync"/> does, with <paramref name="files"/> as the entry's files
+    /// in place of any it had: each the bytes of the <see cref="MemoryRecord.Files"/> entry of the same id. A write through
+    /// <see cref="WriteAsync"/> of an entry with no <see cref="MemoryRecord.Files"/> keeps the files it had.
+    /// </summary>
+    Task<bool> WriteWithFilesAsync(
+        string person, MemoryRecord memory, IReadOnlyDictionary<string, byte[]> files, CancellationToken cancellationToken = default);
+
+    /// <summary>The bytes of the file <paramref name="fileId"/> of an entry that stands; null when there is none.</summary>
+    Task<byte[]?> ReadFileAsync(string person, string agent, string key, string fileId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Forgets the memory <paramref name="agent"/> filed under <paramref name="key"/>: every text it was ever written with
     /// is erased, from the log and the search index, and a tombstone records that the key was forgotten. Returns
     /// <see langword="false"/> when nothing stood there, so the caller can say which keys do exist instead of reporting a

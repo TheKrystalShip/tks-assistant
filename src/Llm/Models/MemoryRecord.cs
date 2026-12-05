@@ -40,6 +40,11 @@ namespace TheKrystalShip.Llm.Models;
 /// The last day the entry holds, or <c>null</c> when it holds until it is forgotten. Past it the entry is expired: it is
 /// never removed for that, it leaves the block every turn reads, and wherever it is read it says it has expired.
 /// </param>
+/// <param name="Files">The files kept with the entry, whose bytes the store reads by id; null or empty when it has none.</param>
+/// <param name="Hash">
+/// What the entry holds, hashed (its body and its files' bytes), so the same thing shared again is found rather than kept
+/// twice; null on a line the model saved.
+/// </param>
 /// <param name="Always">
 /// Whether every turn reads it in the memory block. An entry that is not is found by <c>recall</c> when a request
 /// needs it: what a person shares is one, so the block stays the short facts that bear on most requests.
@@ -53,7 +58,9 @@ public sealed record MemoryRecord(
     string Plugin,
     MemorySource? Source = null,
     DateOnly? Until = null,
-    bool Always = true)
+    bool Always = true,
+    IReadOnlyList<MemoryFile>? Files = null,
+    string? Hash = null)
 {
     /// <summary>Whether the entry's last day is before <paramref name="today"/>.</summary>
     public bool ExpiredOn(DateOnly today) => Until is { } until && until < today;

@@ -551,9 +551,10 @@ core profile (§5.1) is the one thing the agents share.
 
 | Route | Answers |
 |---|---|
-| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, writtenAt, source, plugin, from? }] }`, newest first |
+| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, files, writtenAt, source, plugin, from? }] }`, newest first |
+| `GET /memories/{key}/files/{fileId}` | the file's bytes with their type |
 | `GET /memories/limits` | `{ maxSummaryLength }` |
-| `PUT /memories/{key}` | takes `{ summary, body?, until?, always? }`; answers the memory as written |
+| `PUT /memories/{key}` | takes `{ summary, body?, until?, always?, attachments? }`; answers the memory as written |
 | `DELETE /memories/{key}` | `204`, whether or not there was one |
 
 - **`key` is the whole update mechanism.** Writing an existing key rewrites it; a surface offering a
@@ -584,7 +585,12 @@ core profile (§5.1) is the one thing the agents share.
   and a `conversation.updated` event with `change: "reviewed"`; the review count starts again from every review, whether it wrote
   or not. A host may withhold a conversation from review.
 - **Nothing caps the memory.** A person holds as many entries as they write or share, each as long as it is.
-- **Forgetting erases.** What a forgotten key said leaves the harness's store; only that it was forgotten stays.
+- **`attachments`** names the person's uploads (§2.2) to keep with the entry as its `files`, in place of any it had;
+  left out, its files stay. A file is read back by its id.
+- **The same thing shared again is not kept twice**: a write whose body and files match an entry's moves that entry
+  to the top and answers it, under its own key.
+- **Forgetting erases.** What a forgotten key said leaves the harness's store with its files, and the assistant's
+  results that showed it read that it was forgotten; only that it was forgotten stays.
 - **The limits describe the assistant**, so an editor reads its counters from here rather than
   restating them.
 - **A memory the assistant writes or forgets is seen where it happens.** The `tool.success` of a

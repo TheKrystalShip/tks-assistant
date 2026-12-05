@@ -2014,6 +2014,55 @@
         }
       }
     },
+    "/people/{subject}/memories/{key}/files/{fileId}": {
+      "get": {
+        "tags": [
+          "memory"
+        ],
+        "operationId": "readMemoryFile",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/profile": {
       "get": {
         "tags": [
@@ -6384,6 +6433,13 @@
             "type": "boolean",
             "description": "Whether every turn reads it in the memory block; otherwise \u0060recall\u0060 finds it when a request needs it."
           },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryFileInfo"
+            },
+            "description": "The files kept with the entry, each read by its id; empty when it has none."
+          },
           "writtenAt": {
             "type": "string",
             "format": "date-time"
@@ -6407,6 +6463,31 @@
           }
         },
         "description": "One thing the assistant remembers about a person: a line it saved, or what the person wrote or shared."
+      },
+      "MemoryFileInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The file\u0027s id within its entry."
+          },
+          "kind": {
+            "type": "string",
+            "description": "\u0060image\u0060 or \u0060text\u0060."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file\u0027s name, as the person\u0027s device gave it."
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A file kept with a memory entry."
       },
       "MemoryLimits": {
         "type": "object",
@@ -6483,6 +6564,14 @@
           "always": {
             "type": "boolean",
             "description": "Whether every turn reads it in the memory block; absent means it does. What a person shares is not.",
+            "nullable": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of uploaded attachments (\u0060POST /people/{subject}/attachments\u0060) to keep with the entry, in place of any files it had; absent keeps the files it has, and an empty list removes them.",
             "nullable": true
           }
         },

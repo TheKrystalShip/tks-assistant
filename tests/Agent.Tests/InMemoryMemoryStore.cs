@@ -66,4 +66,19 @@ internal sealed class InMemoryMemoryStore : IMemoryStore
 
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         Task.FromResult(Count(person, agent));
+
+    private readonly Dictionary<(string Person, string Agent, string Key, string File), byte[]> _files = [];
+
+    public async Task<bool> WriteWithFilesAsync(
+        string person, MemoryRecord memory, IReadOnlyDictionary<string, byte[]> files, CancellationToken cancellationToken = default)
+    {
+        if (!await WriteAsync(person, memory, cancellationToken))
+            return false;
+        foreach (var (id, bytes) in files)
+            _files[(person, memory.Plugin, memory.Key, id)] = bytes;
+        return true;
+    }
+
+    public Task<byte[]?> ReadFileAsync(string person, string agent, string key, string fileId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_files.GetValueOrDefault((person, agent, key, fileId)));
 }

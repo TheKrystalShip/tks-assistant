@@ -82,7 +82,8 @@ internal sealed record ScheduleRemovedPayload(string ScheduleId, string By);
 /// as what it was, an entry every turn reads.
 /// </remarks>
 internal sealed record MemoryPayload(
-    string Summary, string Body, string? Origin, MemorySource? Source = null, DateOnly? Until = null, bool WhenNeeded = false);
+    string Summary, string Body, string? Origin, MemorySource? Source = null, DateOnly? Until = null, bool WhenNeeded = false,
+    IReadOnlyList<MemoryFile>? Files = null, string? Hash = null);
 
 /// <summary>The stored shape of a memory review of a conversation.</summary>
 internal sealed record MemoryReviewPayload(IReadOnlyList<ReviewedMemory> Remembered, IReadOnlyList<ReviewedMemory> Forgotten);

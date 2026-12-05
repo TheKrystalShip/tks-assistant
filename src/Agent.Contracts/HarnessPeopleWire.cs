@@ -463,6 +463,9 @@ public sealed record MemoryEntry
     /// <summary>Whether every turn reads it in the memory block; otherwise <c>recall</c> finds it when a request needs it.</summary>
     public bool Always { get; set; } = true;
 
+    /// <summary>The files kept with the entry, each read by its id; empty when it has none.</summary>
+    public IReadOnlyList<MemoryFileInfo> Files { get; set; } = [];
+
     public DateTimeOffset WrittenAt { get; set; }
 
     /// <summary><c>person</c> for one written through the memory routes, <c>conversation</c> for one the assistant wrote.</summary>
@@ -495,6 +498,29 @@ public sealed record MemoryWrite
 
     /// <summary>Whether every turn reads it in the memory block; absent means it does. What a person shares is not.</summary>
     public bool? Always { get; set; }
+
+    /// <summary>
+    /// The ids of uploaded attachments (<c>POST /people/{subject}/attachments</c>) to keep with the entry, in place of any
+    /// files it had; absent keeps the files it has, and an empty list removes them.
+    /// </summary>
+    public IReadOnlyList<string>? Attachments { get; set; }
+}
+
+/// <summary>A file kept with a memory entry.</summary>
+public sealed record MemoryFileInfo
+{
+    /// <summary>The file's id within its entry.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary><c>image</c> or <c>text</c>.</summary>
+    public string Kind { get; set; } = "";
+
+    /// <summary>The file's name, as the person's device gave it.</summary>
+    public string Name { get; set; } = "";
+
+    public string MimeType { get; set; } = "";
+
+    public long Size { get; set; }
 }
 
 /// <summary>The bound a memory is written within. Nothing caps how many entries a person holds or how long one is.</summary>

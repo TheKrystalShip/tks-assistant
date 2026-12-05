@@ -72,6 +72,11 @@ public sealed record MemoryReply(MemoryEntry? Memory, HarnessError? Error);
 
 public sealed record ForgetMemoryCall(string Plugin, string Subject, string Key);
 
+public sealed record MemoryFileCall(string Plugin, string Subject, string Key, string FileId);
+
+/// <summary>A memory file's bytes (base64 on the wire) and media type, or why there are none.</summary>
+public sealed record MemoryFileReply(string? MimeType, byte[]? Bytes, HarnessError? Error);
+
 public sealed record PersonCall(string Plugin, string Subject);
 
 public sealed record PersonReply(PersonProfile? Person, HarnessError? Error);
@@ -199,6 +204,8 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(WriteMemoryCall))]
 [JsonSerializable(typeof(MemoryReply))]
 [JsonSerializable(typeof(ForgetMemoryCall))]
+[JsonSerializable(typeof(MemoryFileCall))]
+[JsonSerializable(typeof(MemoryFileReply))]
 [JsonSerializable(typeof(PersonCall))]
 [JsonSerializable(typeof(PersonReply))]
 [JsonSerializable(typeof(WritePersonFactCall))]

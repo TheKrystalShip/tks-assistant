@@ -236,6 +236,114 @@ public class MemoryTests
     }
 
     [Fact]
+    public async Task Forgetting_an_entry_rewrites_the_recall_results_that_showed_it_and_no_other()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "pin", new MemoryWrite { Summary = "Bank card PIN 4321.", Always = false });
+        await PutAsync(fx, "gate", new MemoryWrite { Summary = "Gate B12 for the Lisbon flight.", Always = false });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(
+            Steps.Call(("recall", """{"query":"pin"}""")),
+            Steps.Call(("recall", """{"query":"gate"}""")),
+            Steps.Say("Noted."));
+        await using (var stream = await fx.OpenTurnAsync(hash))
+            await stream.ReadToEndAsync();
+
+        using var client = fx.Client();
+        (await client.DeleteAsync(HarnessRoutes.Memory(Una, "pin"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), AgentContractsJsonContext.Default.ConversationHistory))!;
+        var recalls = history.Entries.Single().Turn!.Tools.Where(t => t.Tool == "recall").Select(t => t.Summary).ToList();
+        recalls[0].Should().Be("A memory entry stood here; the person has since had it forgotten.");
+        recalls[1].Should().Contain("Gate B12", "a result that showed only another entry stays as it was");
+        System.Text.Json.JsonSerializer.Serialize(history, AgentContractsJsonContext.Default.ConversationHistory).Should().NotContain("4321");
+    }
+
+    // A PNG of one pixel, enough for the upload to take it as a picture.
+    private static readonly byte[] Picture =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 3, (byte)'I', (byte)'D', (byte)'A', (byte)'T', 1, 2, 3, 0, 0, 0, 0,
+        0, 0, 0, 0, (byte)'I', (byte)'E', (byte)'N', (byte)'D', 0, 0, 0, 0,
+    ];
+
+    private static async Task<string> UploadAsync(HarnessFixture fx, byte[] bytes, string name, string subject = Una)
+    {
+        var response = await fx.Client(HarnessFixture.KgsmKey).PostAsync(
+            $"/people/{subject}/attachments?name={Uri.EscapeDataString(name)}", new ByteArrayContent(bytes));
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.AttachmentInfo))!.Id;
+    }
+
+    [Fact]
+    public async Task A_shared_picture_is_kept_with_its_entry_read_back_by_id_and_shown_to_the_model_by_recall()
+    {
+        await using var fx = new HarnessFixture();
+        var upload = await UploadAsync(fx, Picture, "boarding.png");
+
+        var put = await PutAsync(fx, "boarding", new MemoryWrite { Summary = "Boarding pass.", Always = false, Attachments = [upload] });
+
+        put.StatusCode.Should().Be(HttpStatusCode.OK, await put.Content.ReadAsStringAsync());
+        var file = (await ListAsync(fx)).Memories.Single().Files.Should().ContainSingle().Subject;
+        file.Kind.Should().Be("image");
+        file.Name.Should().Be("boarding.png");
+        using var client = fx.Client();
+        (await client.GetByteArrayAsync(HarnessRoutes.MemoryFile(Una, "boarding", file.Id))).Should().Equal(Picture);
+        (await client.GetAsync(HarnessRoutes.MemoryFile(Una, "boarding", "nope"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // A rewrite that names no files keeps the ones the entry has.
+        await PutAsync(fx, "boarding", new MemoryWrite { Summary = "Boarding pass, FR1234.", Always = false });
+        (await ListAsync(fx)).Memories.Single().Files.Should().ContainSingle();
+
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"boarding"}""")), Steps.Say("Gate B12."));
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("Its picture is attached below for this turn.");
+        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle()
+            .Which.Bytes.Should().Equal(Picture);
+    }
+
+    [Fact]
+    public async Task The_same_thing_shared_again_moves_its_entry_up_rather_than_keeping_it_twice()
+    {
+        await using var fx = new HarnessFixture();
+        var first = await UploadAsync(fx, Picture, "receipt.png");
+        await PutAsync(fx, "receipt", new MemoryWrite { Summary = "Receipt.", Always = false, Attachments = [first] });
+        await PutAsync(fx, "note", new MemoryWrite { Summary = "A note.", Body = "Something else." });
+        await PutAsync(fx, "plain-one", new MemoryWrite { Summary = "Lives in Girona." });
+        fx.Clock.Advance(TimeSpan.FromMinutes(5));
+        var again = await UploadAsync(fx, Picture, "receipt-again.png");
+
+        var put = await PutAsync(fx, "receipt-2", new MemoryWrite { Summary = "Receipt again.", Always = false, Attachments = [again] });
+        await PutAsync(fx, "plain-two", new MemoryWrite { Summary = "Works in Barcelona." });
+
+        (await put.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.MemoryEntry))!.Key.Should().Be("receipt");
+        var keys = (await ListAsync(fx)).Memories.Select(m => m.Key).ToList();
+        keys.Should().BeEquivalentTo(["receipt", "note", "plain-one", "plain-two"], "a line with nothing behind it is never a duplicate");
+        keys.IndexOf("receipt").Should().BeLessThan(keys.IndexOf("note"), "the entry shared again is the newest");
+    }
+
+    [Fact]
+    public async Task A_file_must_be_the_persons_own_upload_and_forgetting_removes_it()
+    {
+        await using var fx = new HarnessFixture();
+        var others = await UploadAsync(fx, Picture, "theirs.png", subject: "user-2");
+        (await PutAsync(fx, "x", new MemoryWrite { Summary = "Not mine.", Attachments = [others] })).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+
+        var mine = await UploadAsync(fx, Picture, "mine.png");
+        await PutAsync(fx, "mine", new MemoryWrite { Summary = "Mine.", Attachments = [mine] });
+        var id = (await ListAsync(fx)).Memories.Single().Files.Single().Id;
+        using var client = fx.Client();
+        await client.DeleteAsync(HarnessRoutes.Memory(Una, "mine"));
+
+        (await client.GetAsync(HarnessRoutes.MemoryFile(Una, "mine", id))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Recall_reads_a_long_entry_a_share_of_the_window_at_a_time()
     {
         await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:RecallShare"] = "0.002" });

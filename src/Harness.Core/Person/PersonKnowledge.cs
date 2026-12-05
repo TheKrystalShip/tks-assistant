@@ -27,8 +27,8 @@ public sealed class PersonKnowledge(
     public IMemoryStore Memories => memories;
 
     /// <summary><c>recall</c> for a turn of <paramref name="plugin"/>'s for <paramref name="subject"/>, its days in <paramref name="zone"/>.</summary>
-    internal RecallTool Recall(string subject, string plugin, TimeZoneInfo zone, TimeProvider clock) =>
-        new(subject, plugin, memories, window, options.Value, zone, clock);
+    internal RecallTool Recall(string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images) =>
+        new(subject, plugin, memories, window, options.Value, zone, clock, images);
 
     /// <summary>The fields of <paramref name="profile"/> that hold something for <paramref name="subject"/>, in the order they are shown.</summary>
     public async Task<IReadOnlyList<(ReadField Field, PersonFactRecord Fact)>> FactsAsync(
