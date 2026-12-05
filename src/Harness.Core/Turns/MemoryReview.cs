@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
@@ -240,7 +241,8 @@ internal static class MemorySources
 
     /// <summary>
     /// The newest message of the person that holds <paramref name="quote"/>, else the newest tool result that does; null when
-    /// the conversation holds it nowhere. A turn nobody started has no message of the person's.
+    /// the conversation holds it nowhere. A turn nobody started has no message of the person's, and a private entry the
+    /// person opened is no tool result to save from.
     /// </summary>
     public static async Task<MemorySource?> FindAsync(
         IConversationStore store, string plugin, string conversationKey, string quote, CancellationToken cancellationToken)
@@ -266,13 +268,17 @@ internal static class MemorySources
                     return new MemorySource(MemorySource.Message, turn.StartedAt, entry.Id, turn.MessageId);
             }
 
-            result ??= turn.Tools.LastOrDefault(t => Holds(t.Summary, needle)) is { } call
+            // What a private entry showed when the person opened it stays theirs: no line is saved from it.
+            result ??= turn.Tools.LastOrDefault(t => !PrivateOpened(t) && Holds(t.Summary, needle)) is { } call
                 ? new MemorySource(MemorySource.Result, turn.CompletedAt, entry.Id, null, call.Title ?? call.Name.Name)
                 : null;
         }
 
         return result;
     }
+
+    private static bool PrivateOpened(RecordedToolCall call) =>
+        call.Name.Name == BaseTools.Recall && RecallTool.OpenedPrivate(call.Summary);
 
     private static bool Holds(string? text, string needle) =>
         Squash(text).Contains(needle, StringComparison.OrdinalIgnoreCase);

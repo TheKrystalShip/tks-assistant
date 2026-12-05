@@ -819,8 +819,16 @@ public sealed class LocalHarness
             until = day;
         }
 
-        // The files are the person's own uploads, kept with the entry; the uploads themselves expire unused.
-        List<(Llm.Models.MemoryFile File, byte[] Bytes)>? files = null;
+        var current = await _memories.GetAsync(subject, plugin, sanitized, cancellationToken);
+        if (write.Private == true)
+            return await WritePrivateAsync(plugin, subject, sanitized, summary, until, write, current, cancellationToken);
+        if (write.SealedBody is not null || write.SealedFiles is not null)
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.BadRequest, "sealedBody and sealedFiles are a private entry's; write body and attachments, or set private.");
+
+        // The files are the person's own uploads, kept with the entry; the uploads themselves expire unused. An entry that
+        // was private and is written in clear keeps none of its sealed files unless the write names uploads.
+        List<(Llm.Models.MemoryFile File, byte[] Bytes)>? files = current is { Private: true } && write.Attachments is null ? [] : null;
         if (write.Attachments is { } ids)
         {
             files = [];
@@ -840,7 +848,7 @@ public sealed class LocalHarness
         // A line with nothing kept behind it has no hash: two such lines are two things the person wrote.
         var hash = body.Length == 0 && files is not { Count: > 0 } ? null : MemoryHash(body, files?.Select(f => f.Bytes));
         // The same thing shared again moves the entry that holds it to the top rather than keeping it twice.
-        if (hash is not null && await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) is null
+        if (hash is not null && current is null
             && (await _memories.ListAsync(subject, plugin, cancellationToken)).FirstOrDefault(m => m.Hash == hash) is { } same)
         {
             var moved = same with { WrittenAt = _turns.Now };
@@ -857,6 +865,103 @@ public sealed class LocalHarness
             await _memories.WriteWithFilesAsync(subject, record, files.ToDictionary(f => f.File.Id, f => f.Bytes), cancellationToken);
         return Answer<MemoryEntry>.Of(MemoryEntryOf(
             await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) ?? record, today));
+    }
+
+    // A private entry: its summary in clear, its text and files as the host sealed them. Nothing of what the key held in
+    // clear stays (the store erases it), and the recall results that showed it in clear are rewritten.
+    private async Task<Answer<MemoryEntry>> WritePrivateAsync(
+        string plugin, string subject, string key, string summary, DateOnly? until, MemoryWrite write,
+        Llm.Models.MemoryRecord? current, CancellationToken cancellationToken)
+    {
+        if (!_options.PrivateMemory)
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.BadRequest,
+                "Private entries are kept only where the person's device seals them, and this harness has no device to seal them.");
+        if (!string.IsNullOrEmpty(write.Body) || write.Attachments is not null)
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.BadRequest, "A private entry's text and files come sealed, in sealedBody and sealedFiles; leave body and attachments out.");
+
+        var problems = new List<string>();
+        foreach (var (file, i) in (write.SealedFiles ?? []).Select((f, i) => (f, i)))
+        {
+            if (string.IsNullOrWhiteSpace(file.Name))
+                problems.Add($"sealedFiles[{i}].name is required.");
+            if (string.IsNullOrWhiteSpace(file.MimeType))
+                problems.Add($"sealedFiles[{i}].mimeType is required.");
+            if (file.Kind is not (TurnAttachment.Image or TurnAttachment.Text or TurnAttachment.Document))
+                problems.Add($"sealedFiles[{i}].kind is image, text or document.");
+            if (file.Bytes is not { Length: > 0 })
+                problems.Add($"sealedFiles[{i}].bytes is required.");
+        }
+
+        if (problems.Count > 0)
+            return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, problems: problems);
+
+        // What a private entry had sealed stays unless the write gives it again; a clear entry's text and files never do.
+        var keeps = current is { Private: true };
+        var record = new Llm.Models.MemoryRecord(
+            key, summary, "", _turns.Now, Origin: null, plugin, Until: until, Always: false,
+            Files: write.SealedFiles is null && keeps ? null : [])
+        {
+            Private = true,
+            Sealed = write.SealedBody ?? (keeps ? current!.Sealed : null),
+        };
+        if (write.SealedFiles is { } sealedFiles)
+        {
+            var files = sealedFiles
+                .Select(f => (File: new Llm.Models.MemoryFile("mem_" + Guid.NewGuid().ToString("N"), f.Kind, f.Name.Trim(), f.MimeType.Trim(), f.Bytes.LongLength), f.Bytes))
+                .ToList();
+            record = record with { Files = [.. files.Select(f => f.File)] };
+            await _memories.WriteWithFilesAsync(subject, record, files.ToDictionary(f => f.File.Id, f => f.Bytes), cancellationToken);
+        }
+        else if (keeps)
+        {
+            await _memories.WriteAsync(subject, record, cancellationToken);
+        }
+        else
+        {
+            await _memories.WriteWithFilesAsync(subject, record, new Dictionary<string, byte[]>(), cancellationToken);
+        }
+
+        return Answer<MemoryEntry>.Of(MemoryEntryOf(
+            await _memories.GetAsync(subject, plugin, key, cancellationToken) ?? record, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+    }
+
+    /// <summary>
+    /// A private entry's text and files as its device sealed them, for that device to open: <c>not-found</c> when the
+    /// person holds no such entry, <c>bad-request</c> when it is not private.
+    /// </summary>
+    public async Task<Answer<MemorySealedContent>> ReadSealedMemoryAsync(
+        string plugin, string subject, string key, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized
+            || await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) is not { } entry)
+            return Answer<MemorySealedContent>.Refused(HarnessErrors.NotFound, "There is no such memory.");
+        if (!entry.Private)
+            return Answer<MemorySealedContent>.Refused(HarnessErrors.BadRequest, "That memory is not private; its text and files are in clear.");
+
+        var files = new List<MemoryFileBytes>();
+        foreach (var file in entry.Files ?? [])
+        {
+            if (await _memories.ReadFileAsync(subject, plugin, sanitized, file.Id, cancellationToken) is { } bytes)
+                files.Add(new MemoryFileBytes { Id = file.Id, Bytes = bytes });
+        }
+
+        return Answer<MemorySealedContent>.Of(new MemorySealedContent { Body = entry.Sealed, Files = files });
+    }
+
+    /// <summary>
+    /// The host's answer to a turn's <c>memory.open</c>: the private entry opened for that turn, or why it stays closed.
+    /// </summary>
+    public HarnessError? OpenMemory(string plugin, string turnId, string callId, MemoryOpening opening)
+    {
+        if (_turns.Find(plugin, turnId) is not { } turn)
+            return Error(HarnessErrors.TurnUnknown);
+        if (opening.Refused is { } refused ? !MemoryOpenRefusals.All.Contains(refused) : opening.Body is null)
+            return Error(
+                HarnessErrors.BadRequest,
+                $"An answer gives body (and pictures), or refused as one of {string.Join(", ", MemoryOpenRefusals.All)}.");
+        return OutcomeOf(turn.Open(callId, opening));
     }
 
     /// <summary>
@@ -888,13 +993,15 @@ public sealed class LocalHarness
 
     // The body a write gave, then the text of each document it keeps, page by page under the line that names the page, and
     // under the document's name when it keeps more than one. A document with no text layer, a scan, adds nothing: its pages
-    // are pictures, and the harness reads no PDF page as a picture.
+    // are pictures, and the harness reads no PDF page as a picture. Nor does one whose text the body already holds, as the
+    // body of a private entry written in clear again does.
     private static string WithDocumentText(string body, List<(Llm.Models.MemoryFile File, byte[] Bytes)>? files)
     {
         var documents = (files ?? [])
             .Where(f => f.File.Kind == TurnAttachment.Document)
             .Select(f => (f.File.Name, Pages: Llm.Models.DocumentText.Pages(f.Bytes)))
-            .Where(d => d.Pages is { } pages && !Llm.Models.DocumentText.IsScan(pages))
+            .Where(d => d.Pages is { } pages && !Llm.Models.DocumentText.IsScan(pages)
+                && !body.Contains(Llm.Models.DocumentText.Join(pages), StringComparison.Ordinal))
             .ToList();
         if (documents.Count == 0)
             return body;
@@ -940,7 +1047,9 @@ public sealed class LocalHarness
         Until = memory.Until?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         Expired = memory.ExpiredOn(today),
         Always = memory.Always,
-        Read = memory.ReadAt is not null || (memory.Files ?? []).All(f => f.Kind != TurnAttachment.Image),
+        // Nothing reads a private entry's sealed pictures, so it waits on no reading.
+        Read = memory.Private || memory.ReadAt is not null || (memory.Files ?? []).All(f => f.Kind != TurnAttachment.Image),
+        Private = memory.Private,
         Files = [.. (memory.Files ?? []).Select(f => new MemoryFileInfo
         {
             Id = f.Id, Kind = f.Kind, Name = f.Name, MimeType = f.MimeType, Size = f.Size,

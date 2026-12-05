@@ -14,13 +14,27 @@ namespace TheKrystalShip.Harness.Person;
 /// entry's key reads that entry whole, a window's share at a time.
 /// </summary>
 /// <remarks>
+/// <para>
 /// It is offered on every turn whatever the memory holds: what a small model knows of the person is what makes it a
 /// personal assistant, so the tool that reaches that knowledge is never missing.
+/// </para>
+/// <para>
+/// A private entry is found by its summary alone and listed as private. Read by its key, it is opened only by the host
+/// that sealed it (<paramref name="open"/>, a <c>memory.open</c> the host answers): opened, its text and pictures are
+/// shown for the turn and kept for its later pages, never written back; left closed, the result says so and why. With no
+/// <paramref name="open"/>, as on a harness whose host seals nothing, a private entry stays closed.
+/// </para>
 /// </remarks>
 internal sealed class RecallTool(
     string subject, string plugin, IMemoryStore memories, ILlmContextWindow window, HarnessOptions options,
-    TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images)
+    TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images,
+    Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null)
 {
+    // The private entries the turn opened, by key, and the ones the person left closed: a later page of an opened entry
+    // reads what was opened, and an entry the person declined is not put to them again in the same turn.
+    private readonly Dictionary<string, (MemoryRecord Entry, IReadOnlyList<MemoryFileBytes> Pictures)> _opened = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _declined = new(StringComparer.Ordinal);
+
     /// <summary>The characters per token the budget assumes, as the memory block's does.</summary>
     private const double CharsPerToken = 3.5;
 
@@ -61,8 +75,11 @@ internal sealed class RecallTool(
 
         var budget = await BudgetAsync(cancellationToken);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
+        var offset = Math.Max(1, call.GetInt("offset") ?? 1);
         if (await memories.GetAsync(subject, plugin, query, cancellationToken) is { } entry)
-            return await WithPicturesAsync(entry, Read(entry, Math.Max(1, call.GetInt("offset") ?? 1), budget, today), cancellationToken);
+            return entry.Private
+                ? await ReadPrivateAsync(call.Id ?? Guid.NewGuid().ToString("N"), entry, offset, budget, today, cancellationToken)
+                : await WithPicturesAsync(entry, Read(entry, offset, budget, today), cancellationToken);
 
         var found = await memories.SearchAsync(subject, plugin, query, MaxMatches, cancellationToken);
         if (found.Count == 0)
@@ -75,7 +92,8 @@ internal sealed class RecallTool(
         foreach (var match in ordered)
         {
             // An excerpt that is the summary again says nothing the heading does not.
-            var excerpt = Flat(match.Excerpt);
+            // A private entry is matched by its summary alone, which the heading already is.
+            var excerpt = match.Memory.Private ? Flat(match.Memory.Summary) : Flat(match.Excerpt);
             var line = $"- {KeyMark(match.Memory.Key)}{Heading(match.Memory, today)}\n"
                 + (excerpt == Flat(match.Memory.Summary) ? "" : $"  {excerpt}\n");
             if (listed > 0 && text.Length + line.Length > budget)
@@ -86,6 +104,82 @@ internal sealed class RecallTool(
 
         return $"{listed} saved {(listed == 1 ? "entry matches" : "entries match")}; give a key to read one whole:\n{text}{Precedence}";
     }
+
+    // A private entry read by its key: opened by the host for this turn, or left closed with the reason.
+    private async Task<ToolOutput> ReadPrivateAsync(
+        string callId, MemoryRecord entry, int offset, int budget, DateOnly today, CancellationToken cancellationToken)
+    {
+        if (!_opened.TryGetValue(entry.Key, out var opened))
+        {
+            if (open is null)
+                return $"{entry.Key} is a private entry, \"{entry.Summary}\": only the person's own device opens it, and it "
+                    + "stays closed here. Tell the person it is private; answer from anything else you have.";
+            if (_declined.Contains(entry.Key))
+                return Closed(entry, MemoryOpenRefusals.Declined);
+
+            var answer = await open(callId, entry, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (answer is null || answer.Refused is not null || answer.Body is null)
+            {
+                var reason = answer?.Refused ?? MemoryOpenRefusals.Away;
+                if (reason == MemoryOpenRefusals.Declined)
+                    _declined.Add(entry.Key);
+                return Closed(entry, reason);
+            }
+
+            opened = (entry with { Body = answer.Body }, answer.Pictures ?? []);
+            _opened[entry.Key] = opened;
+        }
+
+        var text = Read(opened.Entry, offset, budget, today);
+        var pictures = (entry.Files ?? []).Where(f => f.Kind == TurnAttachment.Image).ToList();
+        if (pictures.Count == 0)
+            return text;
+        if (!(await images.GetAsync(cancellationToken)).Accepted)
+            return pictures.Count == 1
+                ? $"{text}\nIt holds a picture you cannot read."
+                : $"{text}\nIt holds {pictures.Count} pictures you cannot read.";
+
+        var shown = new List<LlmImage>();
+        foreach (var picture in pictures)
+        {
+            if (opened.Pictures.FirstOrDefault(p => p.Id == picture.Id) is not { } bytes)
+                continue;
+            shown.Add(new LlmImage(picture.MimeType, () => bytes.Bytes, $"{picture.Name} of memory entry {entry.Key}", bytes.Bytes.LongLength)
+            {
+                HiddenAs = $"[You looked at {picture.Name} of private memory entry {entry.Key} here. It is no longer shown to you; "
+                    + $"{BaseTools.Recall} its key to ask the person to open it again.]",
+            });
+        }
+
+        return shown.Count == 0
+            ? text
+            : new ToolOutput(
+                shown.Count == 1
+                    ? $"{text}\nIts picture is attached below for this turn."
+                    : $"{text}\nIts {shown.Count} pictures are attached below for this turn.",
+                Images: shown);
+    }
+
+    // What the model reads of a private entry left closed: what it is, why it stays closed, and what to do instead.
+    private static string Closed(MemoryRecord entry, string reason) =>
+        reason == MemoryOpenRefusals.Declined
+            ? $"{entry.Key} is a private entry, \"{entry.Summary}\", and stays closed: the person did not unlock it. "
+                + "Tell them it stays closed unless they unlock it; answer from anything else you have."
+            : $"{entry.Key} is a private entry, \"{entry.Summary}\", and stays closed: nobody is at the device to unlock it. "
+                + "Say it opens only while the person is there to unlock it; answer from anything else you have.";
+
+    /// <summary>Whether <paramref name="result"/>, a result of <c>recall</c>, showed a private entry the person opened.</summary>
+    public static bool OpenedPrivate(string result)
+    {
+        if (!ReadWhole(result))
+            return false;
+        var end = result.IndexOf('\n', StringComparison.Ordinal);
+        return (end < 0 ? result : result[..end]).Contains(OpenedMark, StringComparison.Ordinal);
+    }
+
+    // The words of an opened private entry's heading.
+    private const string OpenedMark = "private, opened by the person for this turn";
 
     // A saved entry is the person's word from some earlier day; what they set in <person> is what holds, and the result
     // says so where the model weighs the two, nearer the reply than the block's header.
@@ -149,10 +243,11 @@ internal sealed class RecallTool(
         return text.Append(Precedence).ToString();
     }
 
-    // The entry's line, the day it was saved, and its last day or that it has passed.
+    // The entry's line, whether it is private, the day it was saved, and its last day or that it has passed.
     private string Heading(MemoryRecord entry, DateOnly today)
     {
-        var heading = $"{entry.Summary} (saved {PersonKnowledge.Day(entry.WrittenAt, zone)}";
+        var kind = !entry.Private ? "" : _opened.ContainsKey(entry.Key) ? OpenedMark + "; " : "private, opening it asks the person; ";
+        var heading = $"{entry.Summary} ({kind}saved {PersonKnowledge.Day(entry.WrittenAt, zone)}";
         if (entry.Until is { } until)
             heading += entry.ExpiredOn(today)
                 ? $"; EXPIRED {until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"

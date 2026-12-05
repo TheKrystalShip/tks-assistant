@@ -81,6 +81,13 @@ public sealed class HarnessOptions
     /// </summary>
     public double RecallShare { get; set; } = 0.08;
 
+    /// <summary>
+    /// Whether the harness keeps private entries: true only where its host seals an entry before writing it and opens it
+    /// when <c>recall</c> asks (<c>memory.open</c>), as an app does with a key of the device's. A harness whose host holds
+    /// no such key refuses a private write, since a key the server held would protect nothing from the server.
+    /// </summary>
+    public bool PrivateMemory { get; set; }
+
     /// <summary>Whether the <c>webfetch</c> tool may fetch anything; off answers every call with a refusal.</summary>
     public bool FetchEnabled { get; set; } = true;
 

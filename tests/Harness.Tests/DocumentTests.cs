@@ -78,6 +78,23 @@ public class DocumentTests
     }
 
     [Fact]
+    public async Task A_document_whose_text_the_body_already_holds_adds_it_no_second_time()
+    {
+        await using var fx = new HarnessFixture();
+        var first = await RememberAsync(fx, "poliza", new MemoryWrite
+        {
+            Summary = "Car insurance policy.", Always = false, Attachments = [(await UploadAsync(fx, Accented, "poliza.pdf")).Id],
+        });
+
+        var again = await RememberAsync(fx, "poliza", new MemoryWrite
+        {
+            Summary = "Car insurance policy.", Body = first.Body, Always = false, Attachments = [(await UploadAsync(fx, Accented, "poliza.pdf")).Id],
+        });
+
+        again.Body.Should().Be(first.Body);
+    }
+
+    [Fact]
     public async Task A_scan_is_kept_with_an_empty_body()
     {
         await using var fx = new HarnessFixture();

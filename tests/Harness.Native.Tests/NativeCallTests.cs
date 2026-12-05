@@ -185,6 +185,62 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
+    public async Task APrivateEntry_IsWrittenSealed_ReadBackSealed_AndOpenedForATurnByTheHostsAnswer()
+    {
+        var write = new MemoryWrite
+        {
+            Summary = "Car insurance policy.",
+            Private = true,
+            SealedBody = [1, 2, 3],
+            SealedFiles = [new MemorySealedFile { Name = "policy.png", MimeType = "image/png", Kind = "image", Bytes = [4, 5] }],
+        };
+        var written = Read(
+            await CallAsync("memories.write", new WriteMemoryCall(Plugin, "owner", "policy", write), NativeJsonContext.Default.WriteMemoryCall),
+            NativeJsonContext.Default.MemoryReply);
+        written.Error.Should().BeNull("the harness in an app keeps private entries");
+        written.Memory!.Private.Should().BeTrue();
+        written.Memory.Body.Should().BeEmpty();
+
+        var sealedReply = Read(
+            await CallAsync("memories.sealed", new SealedMemoryCall(Plugin, "owner", "policy"), NativeJsonContext.Default.SealedMemoryCall),
+            NativeJsonContext.Default.SealedMemoryReply);
+        sealedReply.Sealed!.Body.Should().Equal(1, 2, 3);
+        sealedReply.Sealed.Files.Should().ContainSingle().Which.Bytes.Should().Equal(4, 5);
+        Read(await CallAsync("memories.sealed", new SealedMemoryCall(Plugin, "owner", "nope"), NativeJsonContext.Default.SealedMemoryCall),
+            NativeJsonContext.Default.SealedMemoryReply).Error!.Error.Should().Be(HarnessErrors.NotFound);
+
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("recall", """{"query":"policy"}""")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
+        _engine.Answers.Enqueue([new(Text: "Policy 998877."), new(Done: true, PromptTokens: 120, ResponseTokens: 4)]);
+        var registered = Read(
+            await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
+            NativeJsonContext.Default.RegisterProfileReply);
+        var request = new TurnRequest
+        {
+            MessageId = "m1", ProfileHash = registered.Hash!, ConversationId = "c1", Person = new TurnPerson { Subject = "owner" },
+            Prompt = "what is my policy number?",
+        };
+        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
+        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
+
+        var asked = Read(
+            (await FramesUntilAsync(reader, FrameTypes.MemoryOpen)).Single(f => f.Event == FrameTypes.MemoryOpen).Json,
+            AgentContractsJsonContext.Default.MemoryOpenFrame);
+        asked.Key.Should().Be("policy");
+        var opened = Read(
+            await CallAsync(
+                "memories.open",
+                new OpenMemoryCall(Plugin, started.TurnId!, asked.CallId, new MemoryOpening { Body = "Policy 998877" }),
+                NativeJsonContext.Default.OpenMemoryCall),
+            NativeJsonContext.Default.DoneReply);
+        opened.Error.Should().BeNull();
+
+        var rest = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
+        Read(rest.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).Text.Should().Be("Policy 998877.");
+        _engine.Sent[1].ToolResponses!.Single().Content.Should().Contain("Policy 998877");
+        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
+    }
+
+    [Fact]
     public async Task AnAttachedFile_IsTaken_AndAPictureTheModelCannotRead_IsRefused()
     {
         var text = Read(

@@ -68,6 +68,8 @@ request could not be read.
 | `memories.forget` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/memories/{key}` |
 | `memories.read` | `{ plugin, subject, key }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/read` |
 | `memories.file` | `{ plugin, subject, key, fileId }` | `{ mimeType, bytes }` (`bytes` base64) | `GET /people/{subject}/memories/{key}/files/{fileId}` |
+| `memories.sealed` | `{ plugin, subject, key }` | `{ sealed: { body?, files: [{ id, bytes }] } }` (bytes base64) | a private entry's text and files as the app sealed them, for the app to open (below); `not-found` for no such entry, `bad-request` for one that is not private |
+| `memories.open` | `{ plugin, turnId, callId, opening: { body?, pictures?: [{ id, bytes }], refused? } }` | `{}` | the app's answer to a turn's `memory.open` (below); `call-unknown` for a call that asked nothing, `call-closed` once answered or ended, `bad-request` for an answer with neither `body` nor `refused` (`declined` or `away`) |
 | `person.read` | `{ plugin, subject }` | `{ person: PersonProfile }` | `GET /people/{subject}/profile` |
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
@@ -90,6 +92,23 @@ stream; a turn runs to its end whether or not it has one. `turns.next` answers e
 the last one read, waiting up to `waitMs` when there is none yet; each frame is its event name (its `type`), its
 position and its JSON, exactly as the stream would send it. `finished` says the turn has ended and nothing more
 will come. A gap in the log (frames dropped past its bound) comes first as a `log.gap` frame.
+
+## Private entries
+
+The harness in an app keeps private memory entries (`docs/harness-protocol.md` §10, Private entries): the app seals them
+with a key of the device's that the harness never holds, and opens them when `recall` asks. Opening sets
+`Harness:PrivateMemory`, which the harness over HTTP leaves off.
+
+- **Sealing** is the app's, before the write: `memories.write` with `private: true` carries the sealed text in
+  `sealedBody` and each sealed file in `sealedFiles`. `memories.list` lists the entry with `private: true` and an empty
+  `body`; `memories.sealed` gives its sealed text and files back, which the app opens for its own Memory page, and
+  `memories.file` gives one file's sealed bytes.
+- **Opening for a turn.** `recall` of a private entry's key sends a `memory.open` frame on the turn's stream,
+  `{ callId, key, summary }`, and its call waits until the app answers with `memories.open` or the turn ends. The app
+  reads the sealed bytes with `memories.sealed`, opens them as its key allows (the person's unlock, asked on screen),
+  and answers `{ body, pictures }` with the text and the pictures in clear, or `{ refused: "declined" }` when the person
+  refused or cancelled and `{ refused: "away" }` when nothing of the app is on screen to ask. What it answers is shown to
+  the model for that turn and never written back to the memory.
 
 ## Clocks, signals and notices
 

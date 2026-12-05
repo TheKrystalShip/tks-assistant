@@ -54,6 +54,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="conversationId">The plugin's id for the conversation; a suite's searches are answered from recordings.</param>
     /// <param name="memorySource">The message of the person the turn answers, recorded on every memory line it writes; null on a turn nobody started.</param>
     /// <param name="profile">The profile the turn runs under, whose person fields <c>update_profile</c> writes.</param>
+    /// <param name="openPrivate">Asks the host to open a private memory entry for <c>recall</c>; null where the host opens none.</param>
     public BaseToolHost(
         string plugin,
         PluginProfile profile,
@@ -81,7 +82,8 @@ internal sealed class BaseToolHost : IToolDispatcher
         SubagentScope? subagentScope = null,
         MemorySource? memorySource = null,
         TimeProvider? clock = null,
-        TimeZoneInfo? zone = null)
+        TimeZoneInfo? zone = null,
+        Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? openPrivate = null)
     {
         _subagents = subagents;
         _subagentScope = subagentScope;
@@ -97,7 +99,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _subject = subject;
         _conversationId = conversationId;
         _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin, clock), MemoryNames, memorySource);
-        _recall = person.Recall(subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System, imageInput);
+        _recall = person.Recall(subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System, imageInput, openPrivate);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;

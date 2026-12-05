@@ -1117,7 +1117,9 @@ internal sealed class TurnManager : IDisposable
                 ? new MemorySource(MemorySource.Message, resumed?.Entry.Turn?.StartedAt ?? turn.StartedAt, null, request.MessageId)
                 : null,
             _clock,
-            zone);
+            zone,
+            // A private entry is opened by the host that sealed it, where the harness has one.
+            _options.PrivateMemory ? (callId, entry, cancel) => turn.OpenPrivateAsync(callId, entry.Key, entry.Summary, cancel) : null);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;

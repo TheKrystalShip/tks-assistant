@@ -46,7 +46,8 @@ public interface IMemoryStore
     /// <summary>
     /// Writes <paramref name="memory"/> down for <paramref name="person"/>, superseding whatever stood
     /// under its key for the agent <see cref="MemoryRecord.Plugin"/> names. Returns <see langword="false"/> only when
-    /// the person or the key is empty, which files nothing.
+    /// the person or the key is empty, which files nothing. A <see cref="MemoryRecord.Private"/> write keeps its sealed text
+    /// and erases every earlier text of the key, as forgetting does, so the log holds nothing of it in clear but the summary.
     /// </summary>
     Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default);
 
@@ -71,7 +72,7 @@ public interface IMemoryStore
 
     /// <summary>
     /// The entries of <paramref name="agent"/>'s for <paramref name="person"/> whose summary or body holds the words of
-    /// <paramref name="query"/>, best match first, at most <paramref name="limit"/>. Each word matches as the start of a
+    /// <paramref name="query"/>, best match first, at most <paramref name="limit"/>; a private entry by its summary alone. Each word matches as the start of a
     /// word, and accents are folded, so <c>camion</c> finds <c>camión</c> and <c>reserva</c> finds <c>reservas</c>. A
     /// query with no word in it finds nothing.
     /// </summary>

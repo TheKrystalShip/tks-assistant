@@ -26,9 +26,14 @@ public sealed class PersonKnowledge(
     /// <summary>The person's memory, an agent's own lines and entries.</summary>
     public IMemoryStore Memories => memories;
 
-    /// <summary><c>recall</c> for a turn of <paramref name="plugin"/>'s for <paramref name="subject"/>, its days in <paramref name="zone"/>.</summary>
-    internal RecallTool Recall(string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images) =>
-        new(subject, plugin, memories, window, options.Value, zone, clock, images);
+    /// <summary>
+    /// <c>recall</c> for a turn of <paramref name="plugin"/>'s for <paramref name="subject"/>, its days in <paramref name="zone"/>;
+    /// <paramref name="open"/> asks the host to open a private entry, and is null where the host opens none.
+    /// </summary>
+    internal RecallTool Recall(
+        string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, ILlmImageInput images,
+        Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null) =>
+        new(subject, plugin, memories, window, options.Value, zone, clock, images, open);
 
     /// <summary>The fields of <paramref name="profile"/> that hold something for <paramref name="subject"/>, in the order they are shown.</summary>
     public async Task<IReadOnlyList<(ReadField Field, PersonFactRecord Fact)>> FactsAsync(
@@ -54,8 +59,8 @@ public sealed class PersonKnowledge(
     /// <summary>
     /// The blocks a turn of <paramref name="profile"/> reads before its conversation: <c>person</c>, the fields the
     /// person set, a line each; and <c>memory</c>, the entries every turn reads, newest first within a share of the window,
-    /// each with the day it was saved in <paramref name="zone"/>; only the agent's own. An entry found only when needed, an
-    /// expired one and one past the share are not listed, and the closing line counts them and says <c>recall</c> finds
+    /// each with the day it was saved in <paramref name="zone"/>; only the agent's own. An entry found only when needed, a
+    /// private one, an expired one and one past the share are not listed, and the closing line counts them and says <c>recall</c> finds
     /// them. Null when there is nothing to show. They stand before the conversation, where a small model reads them.
     /// </summary>
     public async Task<string?> PreambleAsync(
@@ -66,7 +71,7 @@ public sealed class PersonKnowledge(
         // An agent reads the lines its own id wrote, and no other agent's.
         var entries = await memories.ListAsync(subject, plugin, cancellationToken);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime((clock ?? TimeProvider.System).GetUtcNow(), zone).DateTime);
-        var lines = entries.Where(m => m.Always && !m.ExpiredOn(today)).ToList();
+        var lines = entries.Where(m => m.Always && !m.Private && !m.ExpiredOn(today)).ToList();
         if (facts.Count == 0 && entries.Count == 0)
             return null;
 

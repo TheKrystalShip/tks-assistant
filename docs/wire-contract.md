@@ -556,10 +556,10 @@ core profile (§5.1) is the one thing the agents share.
 
 | Route | Answers |
 |---|---|
-| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, files, writtenAt, source, plugin, from? }] }`, newest first |
+| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, files, read, writtenAt, source, plugin, from?, private }] }`, newest first |
 | `GET /memories/{key}/files/{fileId}` | the file's bytes with their type |
 | `GET /memories/limits` | `{ maxSummaryLength }` |
-| `PUT /memories/{key}` | takes `{ summary, body?, until?, always?, attachments? }`; answers the memory as written |
+| `PUT /memories/{key}` | takes `{ summary, body?, until?, always?, attachments?, private?, sealedBody?, sealedFiles? }`; answers the memory as written |
 | `DELETE /memories/{key}` | `204`, whether or not there was one |
 
 - **`key` is the whole update mechanism.** Writing an existing key rewrites it; a surface offering a
@@ -597,6 +597,11 @@ core profile (§5.1) is the one thing the agents share.
   to the top and answers it, under its own key.
 - **Forgetting erases.** What a forgotten key said leaves the harness's store with its files, and the assistant's
   results that showed it read that it was forgotten; only that it was forgotten stays.
+- **The hosted harness keeps no private entry.** A private entry's text and files are sealed by the person's device with
+  a key only it holds, and a key the server held would protect nothing from the server, so a write with `private: true`
+  is a `400` saying private entries are kept only where the device seals them. No entry this route lists is private, and
+  the assistant never offers to open one. An app that carries the harness keeps them (tks-assistant's
+  `docs/native-interface.md`).
 - **The limits describe the assistant**, so an editor reads its counters from here rather than
   restating them.
 - **A memory the assistant writes or forgets is seen where it happens.** The `tool.success` of a

@@ -114,6 +114,9 @@
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/MemoryOpenFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
@@ -295,6 +298,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemoryOpenFrame"
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
@@ -1159,6 +1165,9 @@
                       "$ref": "#/components/schemas/LogGapFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/MemoryOpenFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
@@ -1456,6 +1465,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/LogGapFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemoryOpenFrame"
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
@@ -6544,6 +6556,10 @@
               }
             ],
             "nullable": true
+          },
+          "private": {
+            "type": "boolean",
+            "description": "Whether the entry\u0027s text and files are sealed by the device that wrote it. A private entry\u0027s body is empty and its files\u0027 bytes are sealed; only its summary is in clear, and \u0060recall\u0060 opens it only through its host (\u0060memory.open\u0060)."
           }
         },
         "description": "One thing the assistant remembers about a person: a line it saved, or what the person wrote or shared."
@@ -6595,6 +6611,58 @@
           }
         },
         "description": "A person\u0027s memories under one agent, most recently written first."
+      },
+      "MemoryOpenFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "memory.open"
+            ],
+            "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The \u0060recall\u0060 call that asks; the answer names it."
+          },
+          "key": {
+            "type": "string",
+            "description": "The entry\u0027s key, by which the host reads its sealed bytes (\u0060memories.sealed\u0060)."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The entry\u0027s summary, in clear, for the host to say what is being opened."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060memory.open\u0060: \u0060recall\u0060 asks the host to open a private entry for the running turn. The host answers it in process with \u0060memories.open\u0060 (MemoryOpening), and the call waits until it does or the turn ends."
+      },
+      "MemorySealedFile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The file\u0027s name, as the person\u0027s device gave it."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "The media type of the file before it was sealed."
+          },
+          "kind": {
+            "type": "string",
+            "description": "\u0060image\u0060, \u0060text\u0060 or \u0060document\u0060, as the file was before it was sealed."
+          },
+          "bytes": {
+            "type": "string",
+            "description": "The sealed bytes (base64).",
+            "format": "byte"
+          }
+        },
+        "description": "One file of a private entry, sealed by the device that writes it."
       },
       "MemorySourceInfo": {
         "type": "object",
@@ -6656,6 +6724,25 @@
               "type": "string"
             },
             "description": "The ids of uploaded attachments (\u0060POST /people/{subject}/attachments\u0060) to keep with the entry, in place of any files it had; absent keeps the files it has, and an empty list removes them.",
+            "nullable": true
+          },
+          "private": {
+            "type": "boolean",
+            "description": "True writes a private entry, whose text and files the device seals before they reach the harness: they come in \u0060sealedBody\u0060 and \u0060sealedFiles\u0060, and \u0060body\u0060 and \u0060attachments\u0060 stay absent. Only a harness whose host seals keeps one; elsewhere the write is refused. Absent or false writes an entry in clear, which opens a private one: its sealed text and files give way to what the write gives.",
+            "nullable": true
+          },
+          "sealedBody": {
+            "type": "string",
+            "description": "A private entry\u0027s text as its device sealed it (base64); absent keeps the sealed text a private entry has, and an entry written private from clear then has none.",
+            "format": "byte",
+            "nullable": true
+          },
+          "sealedFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorySealedFile"
+            },
+            "description": "A private entry\u0027s files as its device sealed them, in place of any it had; absent keeps the sealed files a private entry has, and an empty list removes them.",
             "nullable": true
           }
         },

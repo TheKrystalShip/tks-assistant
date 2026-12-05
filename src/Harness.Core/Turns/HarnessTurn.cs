@@ -164,6 +164,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     private readonly List<LoggedFrame> _log = [];
     private readonly Dictionary<string, ToolCall> _calls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingAsk> _asks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PendingOpen> _opens = new(StringComparer.Ordinal);
 
     // The signatures of the calls the person said no to in this turn; read and written under the lock.
     private readonly HashSet<string> _rejected = new(StringComparer.Ordinal);
@@ -447,6 +448,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 ask.Settled.TrySetResult(new SettledAsk(ask.Request, PermissionReplies.Reject, null, null));
             }
 
+            foreach (var open in _opens.Values)
+                open.Answer.TrySetResult(null);
+
             Wake();
         }
 
@@ -523,6 +527,44 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim(),
                 Permission: call.Permission));
         return CallOutcome.Accepted;
+    }
+
+    // ---- private entries ----------------------------------------------------------------------
+
+    /// <summary>
+    /// Asks the host to open the private entry <paramref name="key"/> for the call <paramref name="callId"/>: a
+    /// <c>memory.open</c> frame, answered by <see cref="Open"/>. Null when the turn ends, or is cancelled, before an answer.
+    /// </summary>
+    public async Task<MemoryOpening?> OpenPrivateAsync(string callId, string key, string summary, CancellationToken cancellationToken)
+    {
+        var open = new PendingOpen();
+        lock (_gate)
+        {
+            if (_finished || _opens.ContainsKey(callId))
+                return null;
+            _opens[callId] = open;
+        }
+
+        if (Publish(new MemoryOpenFrame { CallId = callId, Key = key, Summary = summary }) == 0)
+            open.Answer.TrySetResult(null);
+        await using var cancelled = cancellationToken.Register(() => open.Answer.TrySetResult(null));
+        return await open.Answer.Task;
+    }
+
+    /// <summary>The host's answer to the <c>memory.open</c> of the call <paramref name="callId"/>.</summary>
+    public CallOutcome Open(string callId, MemoryOpening opening)
+    {
+        lock (_gate)
+        {
+            if (!_opens.TryGetValue(callId, out var open))
+                return CallOutcome.Unknown;
+            return open.Answer.TrySetResult(opening) ? CallOutcome.Accepted : CallOutcome.Closed;
+        }
+    }
+
+    private sealed class PendingOpen
+    {
+        public TaskCompletionSource<MemoryOpening?> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     // ---- asks ---------------------------------------------------------------------------------

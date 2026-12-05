@@ -127,6 +127,8 @@ internal static class NativeCalls
             ["Llm:ContextWindow"] = open.ContextWindow.ToString(CultureInfo.InvariantCulture),
             ["Conversation:DatabasePath"] = Path.Combine(open.StateDirectory, "harness.db"),
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
+            // The app seals a private entry with a key of the device's and opens it when recall asks (memory.open).
+            ["Harness:PrivateMemory"] = "true",
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;
@@ -295,6 +297,17 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.MemoryFileCall);
                 var answer = await harness.ReadMemoryFileAsync(call.Plugin, call.Subject, call.Key, call.FileId, none);
                 return Reply(new MemoryFileReply(answer.Value?.MimeType, answer.Value?.Bytes, answer.Refusal), NativeJsonContext.Default.MemoryFileReply);
+            }
+            case "memories.sealed":
+            {
+                var call = Read(json, NativeJsonContext.Default.SealedMemoryCall);
+                var answer = await harness.ReadSealedMemoryAsync(call.Plugin, call.Subject, call.Key, none);
+                return Reply(new SealedMemoryReply(answer.Value, answer.Refusal), NativeJsonContext.Default.SealedMemoryReply);
+            }
+            case "memories.open":
+            {
+                var call = Read(json, NativeJsonContext.Default.OpenMemoryCall);
+                return Reply(new DoneReply(harness.OpenMemory(call.Plugin, call.TurnId, call.CallId, call.Opening)), NativeJsonContext.Default.DoneReply);
             }
             case "person.read":
             {

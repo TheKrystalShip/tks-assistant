@@ -76,6 +76,14 @@ public sealed record MemoryFileCall(string Plugin, string Subject, string Key, s
 
 public sealed record ReadMemoryCall(string Plugin, string Subject, string Key);
 
+/// <summary><c>memories.sealed</c>: a private entry's text and files as its device sealed them.</summary>
+public sealed record SealedMemoryCall(string Plugin, string Subject, string Key);
+
+public sealed record SealedMemoryReply(MemorySealedContent? Sealed, HarnessError? Error);
+
+/// <summary><c>memories.open</c>: the host's answer to a turn's <c>memory.open</c>.</summary>
+public sealed record OpenMemoryCall(string Plugin, string TurnId, string CallId, MemoryOpening Opening);
+
 /// <summary>A memory file's bytes (base64 on the wire) and media type, or why there are none.</summary>
 public sealed record MemoryFileReply(string? MimeType, byte[]? Bytes, HarnessError? Error);
 
@@ -209,6 +217,9 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(MemoryFileCall))]
 [JsonSerializable(typeof(ReadMemoryCall))]
 [JsonSerializable(typeof(MemoryFileReply))]
+[JsonSerializable(typeof(SealedMemoryCall))]
+[JsonSerializable(typeof(SealedMemoryReply))]
+[JsonSerializable(typeof(OpenMemoryCall))]
 [JsonSerializable(typeof(PersonCall))]
 [JsonSerializable(typeof(PersonReply))]
 [JsonSerializable(typeof(WritePersonFactCall))]

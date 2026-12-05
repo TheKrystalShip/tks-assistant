@@ -9,12 +9,16 @@ namespace TheKrystalShip.Harness.Person;
 /// The memory store as the harness uses it: forgetting an entry also rewrites the <c>recall</c> results that showed it,
 /// in every conversation of the person's under the agent, so what a person asks to be forgotten leaves the
 /// conversations that read it as well as the memory. The conversations stay; a result that showed the entry reads
-/// <see cref="Redacted"/>.
+/// <see cref="Redacted"/>. Making an entry private rewrites the results that showed it in clear the same way, to
+/// <see cref="Sealed"/>; a result that showed it after, opened by the person, stays as it is.
 /// </summary>
 internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationStore conversations) : IMemoryStore
 {
     /// <summary>What a <c>recall</c> result that showed a forgotten entry reads.</summary>
     public const string Redacted = "A memory entry stood here; the person has since had it forgotten.";
+
+    /// <summary>What a <c>recall</c> result that showed an entry in clear reads once the entry is made private.</summary>
+    public const string Sealed = "A memory entry stood here; the person has since made it private.";
 
     public Task<IReadOnlyList<MemoryRecord>> ListAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         inner.ListAsync(person, agent, cancellationToken);
@@ -22,12 +26,28 @@ internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationSto
     public Task<MemoryRecord?> GetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
         inner.GetAsync(person, agent, key, cancellationToken);
 
-    public Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default) =>
-        inner.WriteAsync(person, memory, cancellationToken);
+    public async Task<bool> WriteAsync(string person, MemoryRecord memory, CancellationToken cancellationToken = default)
+    {
+        var sealing = await SealsAsync(person, memory, cancellationToken);
+        var written = await inner.WriteAsync(person, memory, cancellationToken);
+        if (written && sealing)
+            await RedactAsync(person, memory.Plugin, memory.Key, Sealed, cancellationToken);
+        return written;
+    }
 
-    public Task<bool> WriteWithFilesAsync(
-        string person, MemoryRecord memory, IReadOnlyDictionary<string, byte[]> files, CancellationToken cancellationToken = default) =>
-        inner.WriteWithFilesAsync(person, memory, files, cancellationToken);
+    public async Task<bool> WriteWithFilesAsync(
+        string person, MemoryRecord memory, IReadOnlyDictionary<string, byte[]> files, CancellationToken cancellationToken = default)
+    {
+        var sealing = await SealsAsync(person, memory, cancellationToken);
+        var written = await inner.WriteWithFilesAsync(person, memory, files, cancellationToken);
+        if (written && sealing)
+            await RedactAsync(person, memory.Plugin, memory.Key, Sealed, cancellationToken);
+        return written;
+    }
+
+    // Whether the write makes private an entry that stood in clear.
+    private async Task<bool> SealsAsync(string person, MemoryRecord memory, CancellationToken cancellationToken) =>
+        memory.Private && await inner.GetAsync(person, memory.Plugin, memory.Key, cancellationToken) is { Private: false };
 
     public Task<byte[]?> ReadFileAsync(string person, string agent, string key, string fileId, CancellationToken cancellationToken = default) =>
         inner.ReadFileAsync(person, agent, key, fileId, cancellationToken);
@@ -37,12 +57,14 @@ internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationSto
         if (!await inner.ForgetAsync(person, agent, key, cancellationToken))
             return false;
 
-        // Every recall result names each entry it shows by its key, so the key's line marks the results to rewrite.
-        await conversations.RedactResultsAsync(
-            agent, ConversationKeys.PrefixOf(person), BaseTools.Recall,
-            RecallTool.KeyMark(key), Redacted, cancellationToken);
+        await RedactAsync(person, agent, key, Redacted, cancellationToken);
         return true;
     }
+
+    // Every recall result names each entry it shows by its key, so the key's line marks the results to rewrite.
+    private Task RedactAsync(string person, string agent, string key, string text, CancellationToken cancellationToken) =>
+        conversations.RedactResultsAsync(
+            agent, ConversationKeys.PrefixOf(person), BaseTools.Recall, RecallTool.KeyMark(key), text, cancellationToken);
 
     public Task<IReadOnlyList<MemoryMatch>> SearchAsync(
         string person, string agent, string query, int limit, CancellationToken cancellationToken = default) =>

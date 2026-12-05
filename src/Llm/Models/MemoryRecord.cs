@@ -52,6 +52,11 @@ namespace TheKrystalShip.Llm.Models;
 /// Whether every turn reads it in the memory block. An entry that is not is found by <c>recall</c> when a request
 /// needs it: what a person shares is one, so the block stays the short facts that bear on most requests.
 /// </param>
+/// <remarks>
+/// A <see cref="Private"/> entry keeps its summary in clear and its text and files sealed by the device that wrote it:
+/// <see cref="Body"/> is empty, <see cref="Sealed"/> holds the sealed text, and the files' bytes are sealed bytes. The
+/// store never holds the key, so only that device opens it.
+/// </remarks>
 public sealed record MemoryRecord(
     string Key,
     string Summary,
@@ -66,6 +71,12 @@ public sealed record MemoryRecord(
     string? Hash = null,
     DateTimeOffset? ReadAt = null)
 {
+    /// <summary>Whether the entry's text and files are sealed by the device that wrote it; its summary alone is in clear.</summary>
+    public bool Private { get; init; }
+
+    /// <summary>A private entry's text, sealed by its device; null on an entry that is not private, or one with no text.</summary>
+    public byte[]? Sealed { get; init; }
+
     /// <summary>Whether the entry's last day is before <paramref name="today"/>.</summary>
     public bool ExpiredOn(DateOnly today) => Until is { } until && until < today;
 }

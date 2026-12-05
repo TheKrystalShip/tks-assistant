@@ -33,6 +33,8 @@ internal sealed class MemoryReading(ILlmAgent agent, IMemoryStore memories, ILlm
     {
         if (await memories.GetAsync(subject, plugin, key, cancellationToken) is not { } entry)
             return Answer<MemoryRecord>.Refused(HarnessErrors.NotFound, "There is no such memory.");
+        if (entry.Private)
+            return Answer<MemoryRecord>.Refused(HarnessErrors.BadRequest, "The entry is private: its pictures are sealed, and nothing here reads them.");
         var pictures = (entry.Files ?? []).Where(f => f.Kind == TurnAttachment.Image).ToList();
         if (pictures.Count == 0)
             return Answer<MemoryRecord>.Of(entry);

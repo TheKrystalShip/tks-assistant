@@ -3,6 +3,26 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.4.0, Harness.Native 8.4.0, Llm 24.3.0, Agent.Contracts 8.4.0: private memory entries
+
+- **A memory entry may be private** (`MemoryWrite.private`, `MemoryEntry.private`, `MemoryRecord.Private`): its summary
+  in clear, its text and files sealed by the host with a key the harness never holds. A private write carries
+  `sealedBody` and `sealedFiles` (`MemorySealedFile`); absent, they keep what the entry has sealed. Its write erases
+  every earlier text of the key from the store's log, and the `recall` results that showed it in clear are rewritten
+  ("…has since made it private."). It is never `always`, has no hash, and waits on no reading (`memories.read` refuses
+  it). A write without `private` opens it again.
+- **It is found by its summary alone**: out of `<memory>`, indexed without its body, listed by `recall` as private.
+- **`recall` of its key asks the host to open it**: a `memory.open` frame (`MemoryOpenFrame`) on the turn's stream,
+  answered in process with `memories.open` (`MemoryOpening`: the text and pictures in clear, or `refused` `declined` or
+  `away`). Opened, the result shows it for the turn and the turn's later pages read it without asking again; closed,
+  the result says why, and a declined entry is not asked again in the turn. Nothing opened is written back. The memory
+  review takes no line from an opened private entry's result.
+- **The native interface** adds `memories.sealed` (a private entry's sealed text and files, for the app to open) and
+  `memories.open`, and opens with `Harness:PrivateMemory` on. **The hosted harness refuses a private write** with
+  `400 bad-request`: a key the server held would protect nothing from the server.
+- **A document whose text the body already holds adds it no second time**, so a private entry written in clear again,
+  with its text and its PDF, keeps one copy of the PDF's text.
+
 ## TheKrystalShip.Harness 10.3.0, Harness.Native 8.3.0, Llm 24.2.0, Agent.Contracts 8.3.0: what was read stays on the device, and PDFs are read
 
 - **A conversation that has read a memory entry whole asks before the web** (`MemoryReads`, `AgentToolDispatcher`):

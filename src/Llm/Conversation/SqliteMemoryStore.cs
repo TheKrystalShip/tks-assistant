@@ -25,6 +25,11 @@ namespace TheKrystalShip.Llm.Conversation;
 /// The index is FTS5 with the <c>unicode61</c> tokenizer folding accents, and each word of a query matches as a prefix.
 /// Nothing in it knows a language.
 /// </para>
+/// <para>
+/// A private entry (<see cref="MemoryRecord.Private"/>) is indexed by its summary alone, its sealed text is kept in its
+/// payload, and its write erases every earlier text of its key from the log, so nothing of it stands in clear but the
+/// summary.
+/// </para>
 /// </summary>
 public sealed class SqliteMemoryStore : IMemoryStore
 {
@@ -153,7 +158,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         }
 
         foreach (var (person, plugin, key, payload) in standing)
-            Index(connection, person, plugin, key, payload.Summary, payload.Body);
+            Index(connection, person, plugin, key, payload.Summary, payload.Private ? string.Empty : payload.Body);
     }
 
     /// <summary>
@@ -317,11 +322,14 @@ public sealed class SqliteMemoryStore : IMemoryStore
             using var connection = Open();
             InTransaction(connection, () =>
             {
+                // A private entry's text is sealed, and what the key held in clear before leaves the log as forgetting erases it.
+                if (memory.Private)
+                    Erase(connection, person, memory.Plugin, memory.Key);
                 Insert(connection, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
                     JsonSerializer.Serialize(
                         new MemoryPayload(
-                            memory.Summary, memory.Body, memory.Origin, memory.Source, memory.Until, !memory.Always, kept, memory.Hash,
-                            memory.ReadAt),
+                            memory.Summary, memory.Private ? string.Empty : memory.Body, memory.Origin, memory.Source, memory.Until,
+                            !memory.Always, kept, memory.Hash, memory.ReadAt, memory.Private, memory.Private ? memory.Sealed : null),
                         StoreJsonContext.Default.MemoryPayload));
                 if (files is not null)
                 {
@@ -334,7 +342,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 }
 
                 Unindex(connection, person, memory.Plugin, memory.Key);
-                Index(connection, person, memory.Plugin, memory.Key, memory.Summary, memory.Body);
+                Index(connection, person, memory.Plugin, memory.Key, memory.Summary, memory.Private ? string.Empty : memory.Body);
             });
             return true;
         }
@@ -357,22 +365,28 @@ public sealed class SqliteMemoryStore : IMemoryStore
             InTransaction(connection, () =>
             {
                 // What the key was ever written with is erased in place; the tombstone appended after it is what stands.
-                using var erase = connection.CreateCommand();
-                erase.CommandText =
-                    """
-                    UPDATE memory_entries SET payload = ''
-                    WHERE person = $person AND plugin = $agent AND memory_key = $key;
-                    """;
-                erase.Parameters.AddWithValue("$person", person);
-                erase.Parameters.AddWithValue("$agent", agent);
-                erase.Parameters.AddWithValue("$key", key);
-                erase.ExecuteNonQuery();
+                Erase(connection, person, agent, key);
                 Insert(connection, person, agent, key, KindForgotten, _clock.GetUtcNow(), string.Empty);
                 Unindex(connection, person, agent, key);
                 DeleteFiles(connection, person, agent, key);
             });
             return true;
         }
+    }
+
+    /// <summary>Erases in place every text the key was written with, leaving each row's kind and time.</summary>
+    private static void Erase(SqliteConnection connection, string person, string agent, string key)
+    {
+        using var erase = connection.CreateCommand();
+        erase.CommandText =
+            """
+            UPDATE memory_entries SET payload = ''
+            WHERE person = $person AND plugin = $agent AND memory_key = $key;
+            """;
+        erase.Parameters.AddWithValue("$person", person);
+        erase.Parameters.AddWithValue("$agent", agent);
+        erase.Parameters.AddWithValue("$key", key);
+        erase.ExecuteNonQuery();
     }
 
     private int Count(string person, string agent)
@@ -407,7 +421,11 @@ public sealed class SqliteMemoryStore : IMemoryStore
         var writtenAt = DateTimeOffset.TryParse(createdAt, out var parsed) ? parsed : DateTimeOffset.MinValue;
         return new MemoryRecord(
             key, stored.Summary, stored.Body, writtenAt, stored.Origin, plugin, stored.Source, stored.Until, !stored.WhenNeeded,
-            stored.Files, stored.Hash, stored.ReadAt);
+            stored.Files, stored.Hash, stored.ReadAt)
+        {
+            Private = stored.Private,
+            Sealed = stored.Sealed,
+        };
     }
 
     private static MemoryPayload? ReadPayload(string payload)

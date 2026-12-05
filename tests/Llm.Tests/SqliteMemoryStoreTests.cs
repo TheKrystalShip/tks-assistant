@@ -57,6 +57,29 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void APrivateEntry_KeepsItsSealedText_IsFoundByItsSummaryAlone_AndErasesWhatItsKeyHeldInClear()
+    {
+        var store = Create();
+        store.Write("web:alice", Memory("policy", "Car insurance policy.", "Policy 998877 with Mapfre."));
+
+        store.Write("web:alice", Memory("policy", "Car insurance policy.", "") with { Private = true, Sealed = [7, 8, 9], Always = false });
+
+        var got = store.Get("web:alice", TestPlugin, "policy")!;
+        got.Private.Should().BeTrue();
+        got.Sealed.Should().Equal(7, 8, 9);
+        got.Body.Should().BeEmpty();
+        store.Search("web:alice", TestPlugin, "insurance").Should().ContainSingle();
+        store.Search("web:alice", TestPlugin, "Mapfre").Should().BeEmpty();
+        RawRowCount("web:alice", "policy").Should().Be(2, "the log keeps that the key was written");
+        Scalar("SELECT COUNT(*) FROM memory_entries WHERE payload LIKE '%Mapfre%'").Should().Be(0);
+
+        // A private entry's body never reaches the store, whatever the record carried.
+        store.Write("web:alice", Memory("pin", "Bank card PIN.", "4321") with { Private = true });
+        store.Get("web:alice", TestPlugin, "pin")!.Body.Should().BeEmpty();
+        store.Search("web:alice", TestPlugin, "4321").Should().BeEmpty();
+    }
+
+    [Fact]
     public void RewritingAKey_SupersedesRatherThanDuplicating()
     {
         var store = Create();

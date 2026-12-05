@@ -332,7 +332,7 @@ blocks (§10). `<person>` holds the fields of the person's profile the agent rea
 by key: what the person set about themselves, which the model reads and never writes. `<memory>` holds the summaries
 of the entries every turn reads (§10) that have not expired, newest first, each with the day it was saved (`- <text>
 (saved <weekday> <yyyy-MM-dd>)`), within `Harness:MemoryIndexShare` of the slot's window (6% by default, at 3.5
-characters a token). Every entry it does not list (one found only when needed, an expired one, one past the share) is
+characters a token). Every entry it does not list (one found only when needed, a private one, an expired one, one past the share) is
 counted in a closing line, `- <n> more saved entries are not shown; recall finds them.` `<memory>` comes first and `<person>` last, nearest the request: what the person
 set is always true and wins over a saved line that disagrees, and both headers say so. A date in a field is written in words ("2 May", "2 May 1990"), since digits a small
 model reads either way round. The blocks stand after the system prompt rather than in it, so the system prompt, and
@@ -370,7 +370,9 @@ the order here:
 |---|---|---|
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
 | `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
-| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query`, and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
+| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query`, and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
+saying `private, opening it asks the person`; read by its key it is opened only by the host's answer (§10), or the result
+says it stays closed and why. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
 | `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element; in a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily), asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every agent) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query Without a key the tool is not in the catalog. In a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
@@ -1553,7 +1555,7 @@ agent reads, is the one thing shared.
 | Route | Body → answer |
 |---|---|
 | `GET /people/{subject}/memories` | → `{ memories: [MemoryEntry] }`, most recently written first |
-| `PUT /people/{subject}/memories/{key}` | `{ summary, body?, until?, always?, attachments? }` → `MemoryEntry`. Writing a key again replaces it |
+| `PUT /people/{subject}/memories/{key}` | `{ summary, body?, until?, always?, attachments?, private?, sealedBody?, sealedFiles? }` → `MemoryEntry`. Writing a key again replaces it |
 | `GET /people/{subject}/memories/{key}/files/{fileId}` | → the file's bytes with their type; `404` when the entry holds no such file |
 | `POST /people/{subject}/memories/{key}/read` | → `MemoryEntry`, its pictures read: `400` when the model reads no pictures, `503` when the model could not answer |
 | `DELETE /people/{subject}/memories/{key}` | → `204`, also when there was nothing to forget |
@@ -1565,7 +1567,7 @@ person and agent: the store files an entry under the person, the agent and its k
 nor knows of another's entries, and two agents may hold the same key. The person's profile (§10.1) is theirs to set and
 the model only reads it.
 
-`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, read, writtenAt, source, plugin, from? }`:
+`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, read, writtenAt, source, plugin, from?, private }`:
 
 - `summary` is the entry's one line, at most `Memory:MaxSummaryLength` characters; `body` is the whole of what is kept,
   of any length. Nothing caps how many entries a person holds.
@@ -1581,7 +1583,8 @@ the model only reads it.
   is `400 bad-request`. The bytes are copied into the memory, so the upload itself expires unused as any does.
 - **A document's text goes into the body.** A write that keeps a document keeps the PDF as a file and puts its text
   (§9.4) into the body after any body the write gave, separated by a blank line: page by page, each page under a line
-  `--- Page <n> ---`, and each document under a line naming its file when the write keeps more than one. A PDF with no
+  `--- Page <n> ---`, and each document under a line naming its file when the write keeps more than one. A document whose
+  text the body already holds adds it no second time, as when a private entry is written in clear again. A PDF with no
   text layer, a scan, adds nothing, so a scan alone leaves the body empty: reading a scanned page takes its picture, which
   only a render call from the host gives, and no host gives the harness one.
 - `plugin` is the id of the agent that wrote it; `source` is `conversation` for a line the assistant saved and `person`
@@ -1606,6 +1609,41 @@ and when. Every `recall` result that showed the entry, in every conversation of 
 result recorded as the call answered; a result names each entry it shows by `key <key>: `, which is how it is found. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps.
+
+### Private entries
+
+A private entry keeps its summary in clear and its text and files sealed by the device that wrote it, with a key only
+that device holds; the harness stores the sealed bytes and never holds the key. Only a harness whose host seals keeps
+one (`Harness:PrivateMemory`, set where an app carries the harness, `docs/native-interface.md`); the hosted harness
+refuses `private: true` with `400 bad-request`, saying private entries are kept only where the person's device seals
+them, since a key the server held would protect nothing from the server.
+
+- **Writing one.** A write with `private: true` gives its text sealed in `sealedBody` and its files sealed in
+  `sealedFiles`, each `{ name, mimeType, kind, bytes }` (`kind` and `mimeType` as the file was before it was sealed);
+  `body` and `attachments` are refused beside it. Absent, `sealedBody` and `sealedFiles` keep what a private entry has
+  sealed. A private entry is never `always`, has no hash (the same thing sealed again is two entries) and waits on no
+  reading (`read` is true, and `.../read` is a `400`). Its write erases every earlier text of its key from the store's
+  log, as forgetting does, and every `recall` result that showed it in clear reads "A memory entry stood here; the person
+  has since made it private." from then on. A write without `private` opens the entry again: its sealed text and files
+  give way to what the write gives, and with no `attachments` it keeps no file. `sealedBody` or `sealedFiles` without
+  `private` is a `400`.
+- **Listed**, a private entry has `private: true`, an empty `body`, and files whose bytes (`.../files/{fileId}`) are the
+  sealed bytes.
+- **In a turn**, it stands neither in `<memory>` nor in the search index's body: `recall` matches its summary alone and
+  lists it as private. `recall` of its key asks the host to open it with a `memory.open` frame
+  (`{ callId, key, summary }`) on the turn's stream, and the call waits, with no timeout, until the host answers or the
+  turn ends. The host answers with the entry's text and pictures in clear, or that it stays closed: `declined` (the
+  person refused or cancelled) or `away` (nobody could be asked). Opened, the result reads
+  `key <key>: <summary> (private, opened by the person for this turn; saved <day>)` over the text, the pictures are
+  attached for the turn, and the turn's later pages of it read what was opened without asking again. Left closed, the
+  result says the entry stays closed and why, and an entry the person declined is not put to them again in that turn. A
+  turn ending before an answer leaves it closed.
+- **What a conversation holds after one was opened.** The clear text is never written back to the memory, and the
+  pictures are never recorded. The `recall` result that showed the text is a result like any other: it stays in the
+  conversation's record and in what the model reads on later turns (a later turn reopens nothing), until the entry is
+  forgotten, which rewrites it as for any entry; a later write of the private entry leaves it as it is.
+  From then on the conversation asks before `web_search` and `webfetch` (§6.2), and the memory review takes no line from
+  that result (§10.2).
 
 `recall` (§4) searches the summaries and bodies with SQLite's full-text search: each word of the query matches the
 start of a word, accents are folded (`camion` finds `camión`), and nothing in it knows a language. A store written
@@ -1667,7 +1705,8 @@ request as a standing preference, and ends the review with "Nothing to save." wh
 
 `remember` and `forget` take an optional `quote` (the same in every request, so the catalog does not change): left out in
 a turn the person is talking to, where a line records the turn's message as its source, and required in a review, where it
-is a short exact quote (whitespace and case aside) from a message of the person or a tool result in the conversation. The
+is a short exact quote (whitespace and case aside) from a message of the person or a tool result in the conversation, a
+`recall` result that showed a private entry the person opened excepted. The
 harness records the newest entry holding it as the line's source: `from: { kind: "message"|"result", at, recordId?, messageId?, title? }`; a
 quote it cannot find is refused ("No message of the person and no tool result in this conversation holds ..."), and nothing is
 written. A message of a turn nobody started is no message of the person's. A `forget` records the source that showed the line was

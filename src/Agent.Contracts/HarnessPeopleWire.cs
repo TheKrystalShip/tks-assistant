@@ -482,6 +482,13 @@ public sealed record MemoryEntry
 
     /// <summary>The message or result it came from; absent on one written by hand or before lines named their source.</summary>
     public MemorySourceInfo? From { get; set; }
+
+    /// <summary>
+    /// Whether the entry's text and files are sealed by the device that wrote it. A private entry's <see cref="Body"/> is
+    /// empty and its files' bytes are sealed; only its summary is in clear, and <c>recall</c> opens it only through its
+    /// host (<c>memory.open</c>).
+    /// </summary>
+    public bool Private { get; set; }
 }
 
 /// <summary>A person's memories under one agent, most recently written first.</summary>
@@ -510,6 +517,107 @@ public sealed record MemoryWrite
     /// files it had; absent keeps the files it has, and an empty list removes them.
     /// </summary>
     public IReadOnlyList<string>? Attachments { get; set; }
+
+    /// <summary>
+    /// True writes a private entry, whose text and files the device seals before they reach the harness: they come in
+    /// <c>sealedBody</c> and <c>sealedFiles</c>, and <c>body</c> and <c>attachments</c> stay absent. Only a harness whose host seals keeps one; elsewhere the write is refused. Absent or false writes an entry
+    /// in clear, which opens a private one: its sealed text and files give way to what the write gives.
+    /// </summary>
+    public bool? Private { get; set; }
+
+    /// <summary>
+    /// A private entry's text as its device sealed it (base64); absent keeps the sealed text a private entry has, and an
+    /// entry written private from clear then has none.
+    /// </summary>
+    public byte[]? SealedBody { get; set; }
+
+    /// <summary>
+    /// A private entry's files as its device sealed them, in place of any it had; absent keeps the sealed files a private
+    /// entry has, and an empty list removes them.
+    /// </summary>
+    public IReadOnlyList<MemorySealedFile>? SealedFiles { get; set; }
+}
+
+/// <summary>One file of a private entry, sealed by the device that writes it.</summary>
+public sealed record MemorySealedFile
+{
+    /// <summary>The file's name, as the person's device gave it.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The media type of the file before it was sealed.</summary>
+    public string MimeType { get; set; } = "";
+
+    /// <summary><c>image</c>, <c>text</c> or <c>document</c>, as the file was before it was sealed.</summary>
+    public string Kind { get; set; } = "";
+
+    /// <summary>The sealed bytes (base64).</summary>
+    public byte[] Bytes { get; set; } = [];
+}
+
+/// <summary>
+/// <c>memory.open</c>: <c>recall</c> asks the host to open a private entry for the running turn. The host answers it in
+/// process with <c>memories.open</c> (<see cref="MemoryOpening"/>), and the call waits until it does or the turn ends.
+/// </summary>
+public sealed record MemoryOpenFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.MemoryOpen;
+
+    /// <summary>The <c>recall</c> call that asks; the answer names it.</summary>
+    public string CallId { get; set; } = "";
+
+    /// <summary>The entry's key, by which the host reads its sealed bytes (<c>memories.sealed</c>).</summary>
+    public string Key { get; set; } = "";
+
+    /// <summary>The entry's summary, in clear, for the host to say what is being opened.</summary>
+    public string Summary { get; set; } = "";
+}
+
+/// <summary>Why a host left a private entry closed.</summary>
+public static class MemoryOpenRefusals
+{
+    /// <summary>The person was asked and refused, or cancelled.</summary>
+    public const string Declined = "declined";
+
+    /// <summary>Nobody could be asked: nothing of the host is on screen.</summary>
+    public const string Away = "away";
+
+    public static readonly IReadOnlyList<string> All = [Declined, Away];
+}
+
+/// <summary>
+/// The host's answer to a <see cref="MemoryOpenFrame"/>: the entry's text and pictures in clear for that one turn, or why
+/// it stays closed. What is opened is shown in the <c>recall</c> result and never written back to the memory.
+/// </summary>
+public sealed record MemoryOpening
+{
+    /// <summary>The entry's text in clear; present when it was opened, empty when it holds none.</summary>
+    public string? Body { get; set; }
+
+    /// <summary>The entry's pictures in clear, each by its file's id; the model is shown them for the turn.</summary>
+    public IReadOnlyList<MemoryFileBytes>? Pictures { get; set; }
+
+    /// <summary>Why the entry stays closed (<see cref="MemoryOpenRefusals"/>); absent when it was opened.</summary>
+    public string? Refused { get; set; }
+}
+
+/// <summary>One file of a private entry by its id, with its bytes: sealed as the store holds them, or in clear as its device opened them.</summary>
+public sealed record MemoryFileBytes
+{
+    /// <summary>The file's id within its entry.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>The bytes (base64).</summary>
+    public byte[] Bytes { get; set; } = [];
+}
+
+/// <summary>What a private entry holds as its device sealed it, for that device to open: its text and each file's bytes.</summary>
+public sealed record MemorySealedContent
+{
+    /// <summary>The sealed text (base64); absent when the entry has none.</summary>
+    public byte[]? Body { get; set; }
+
+    /// <summary>Each file's sealed bytes, by its id.</summary>
+    public IReadOnlyList<MemoryFileBytes> Files { get; set; } = [];
 }
 
 /// <summary>A file kept with a memory entry.</summary>

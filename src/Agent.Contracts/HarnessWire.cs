@@ -540,6 +540,7 @@ public static class FrameTypes
     public const string PermissionAsked = "permission.asked";
     public const string PermissionReplied = "permission.replied";
     public const string Question = "question";
+    public const string MemoryOpen = "memory.open";
 
     // The turn frames of a person's event stream (GET /people/{subject}/events).
     public const string TurnStarted = "turn.started";
