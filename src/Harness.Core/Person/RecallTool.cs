@@ -102,7 +102,7 @@ internal sealed class RecallTool(
             listed++;
         }
 
-        return $"{listed} saved {(listed == 1 ? "entry matches" : "entries match")}; give a key to read one whole:\n{text}{Precedence}";
+        return $"{listed} saved {(listed == 1 ? "entry matches" : "entries match")}; to see all of one, call the 'recall' tool again with its key as the query:\n{text}{Precedence}";
     }
 
     // A private entry read by its key: opened by the host for this turn, or left closed with the reason.

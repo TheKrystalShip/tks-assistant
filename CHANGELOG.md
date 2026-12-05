@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.8.0, Harness.Native 8.8.0: the web is the last place to look, and recall names itself
+
+- **`web_search`'s description** keeps it to the world outside the person's own things (news, places, current
+  versions, documentation) and never for what `<person>`, `<memory>`, `recall` or another tool holds; a result that does
+  not answer is followed by the next page or a result's page, without the push to search again with other words.
+- **A `recall` search** says to call `recall` again with an entry's key to see all of it, where it said to give a key
+  to read one, which a small model took for the `read` file tool.
+- Measured once each on Pocket's suite with Pocket's memory-first rules (cases version 4): 148 and then 141 of 234
+  against 145, within noise; cases calling `recall` 7, 10, then 12; the boarding-pass gate answered from `recall`.
+
 ## TheKrystalShip.Harness 10.7.0, Harness.Native 8.7.0: the person and memory blocks say what their lines are
 
 - **Each part of `<memory>` and `<person>` says what its lines are, where they came from and what to do with them**,

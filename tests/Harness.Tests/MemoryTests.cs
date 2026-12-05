@@ -246,7 +246,7 @@ public class MemoryTests
 
         frames.Select(f => f.Type).Should().NotContain("tool.called", "the harness runs recall itself");
         var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
-        results[0].Should().StartWith("2 saved entries match; give a key to read one whole:\n- key boarding: Boarding pass, Barcelona to Lisbon.");
+        results[0].Should().StartWith("2 saved entries match; to see all of one, call the 'recall' tool again with its key as the query:\n- key boarding: Boarding pass, Barcelona to Lisbon.");
         results[0].IndexOf("key old-trip", StringComparison.Ordinal).Should().BeGreaterThan(results[0].IndexOf("key boarding", StringComparison.Ordinal),
             "an expired entry ranks after one that holds");
         results[0].Should().Contain("EXPIRED 2000-01-01");
