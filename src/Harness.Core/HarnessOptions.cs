@@ -82,6 +82,12 @@ public sealed class HarnessOptions
     public double RecallShare { get; set; } = 0.08;
 
     /// <summary>
+    /// How many saved entries that share words with a message the turn's reminder shows beside it, best first, so the model
+    /// reads them without calling <c>recall</c>. Zero shows none.
+    /// </summary>
+    public int MemoryMatchLimit { get; set; } = 3;
+
+    /// <summary>
     /// Whether the harness keeps private entries: true only where its host seals an entry before writing it and opens it
     /// when <c>recall</c> asks (<c>memory.open</c>), as an app does with a key of the device's. A harness whose host holds
     /// no such key refuses a private write, since a key the server held would protect nothing from the server.

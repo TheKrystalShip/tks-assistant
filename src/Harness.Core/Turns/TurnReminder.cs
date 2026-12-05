@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Person;
 
 namespace TheKrystalShip.Harness.Turns;
 
@@ -14,17 +15,18 @@ namespace TheKrystalShip.Harness.Turns;
 public sealed record ReminderRequest(string Plugin, TurnRequest Request, TimeZoneInfo Zone);
 
 /// <summary>
-/// The text appended to the latest user message of a turn: what is true now. It follows the conversation, so the cached prefix survives it, and it is never
-/// recorded.
+/// The text appended to the latest user message of a turn: what is true now, and the saved entries that bear on the
+/// message. It follows the message and is replayed with it, so the cached prefix survives it.
 /// </summary>
 /// <remarks>
-/// The reminder holds, in order, the current time in the turn's zone and the voice style note when the turn asked for one. What the
-/// assistant knows of the person stands before the conversation instead (<c>PersonKnowledge</c>).
+/// The reminder holds, in order, the current time in the turn's zone, the voice style note when the turn asked for one,
+/// and the saved entries that share words with the message (<see cref="MemoryMatches"/>). What the assistant always knows of
+/// the person stands before the conversation instead (<c>PersonKnowledge</c>).
 /// </remarks>
 public sealed class TurnReminder(
-    IOptions<HarnessOptions> options, TimeProvider clock)
+    IOptions<HarnessOptions> options, TimeProvider clock, MemoryMatches matches)
 {
-    public Task<string> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
+    public async Task<string> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
     {
         var text = new StringBuilder("<system-reminder>\n");
 
@@ -40,6 +42,11 @@ public sealed class TurnReminder(
         if (turn.Request.Switches.VoiceStyle == true)
             text.Append(options.Value.VoiceStyleNote.Trim()).Append('\n');
 
-        return Task.FromResult(text.Append("</system-reminder>").ToString());
+        if (await matches.ComposeAsync(
+                turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, turn.Zone,
+                DateOnly.FromDateTime(now.DateTime), cancellationToken) is { } found)
+            text.Append(found).Append('\n');
+
+        return text.Append("</system-reminder>").ToString();
     }
 }

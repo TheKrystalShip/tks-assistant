@@ -476,8 +476,18 @@ surface shows the prompt alone:
 <system-reminder>
 The current time is 2026-10-09 16:03 +02:00 (Friday).                     (the turn's zone, §5)
 The reply will be spoken aloud: answer in short, plain sentences, ...      (voiceStyle only)
+Saved entries that share words with this message, best match first. ...   (when any does)
+- key <key>: <summary> (saved <day>[; holds until <day> | ; EXPIRED <day>])
+  <the words around the match>
 </system-reminder>
 ```
+
+The saved entries are the harness's own search of the turn's person and agent's memory (§10) on every message: the
+message's content words, its English, Spanish and Catalan function words and its bare numbers left out, matched by the
+memory's full text as `recall` matches; the lines the `<memory>` block shows are set aside, and at most
+`Harness:MemoryMatchLimit` (3 by default; 0 shows none) are listed, each as `recall` lists it. A private entry is listed
+by its summary alone. The model reads what bears on the request without choosing to call `recall`, which reads an entry
+whole by the key a match carries.
 
 What the person decided since the model's last reply closes the reminder: the changes they undid, one line
 each in a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.

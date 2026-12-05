@@ -1,0 +1,149 @@
+using System.Globalization;
+using System.Text;
+
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Person;
+
+/// <summary>
+/// The saved entries that bear on a message, found by the harness on every message and shown beside it, so the model
+/// reads them without having to choose to call <c>recall</c>: a small model uses what it sees and seldom searches for
+/// what it cannot.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The search is the memory's full text over the message's content words: the words that say what the message is
+/// about, without the small words every sentence holds and without bare numbers, which would match nearly any entry. An
+/// entry matches when it holds one of them. The lines the <c>&lt;memory&gt;</c> block shows are not repeated; a kept
+/// entry, an expired one and a private one are, the private one by its title alone.
+/// </para>
+/// <para>
+/// The matches stand in the turn's reminder, after the message, and are replayed with it, so what stands before the
+/// newest message never changes (<c>kgsm-docs/decisions/0152</c>).
+/// </para>
+/// </remarks>
+public sealed class MemoryMatches(IMemoryStore memories)
+{
+    /// <summary>How many entries the search reads before those the block shows are set aside.</summary>
+    private const int Searched = 12;
+
+    /// <summary>The longest excerpt shown of a match, in characters.</summary>
+    private const int ExcerptChars = 240;
+
+    /// <summary>
+    /// The section of the reminder listing the entries of <paramref name="plugin"/>'s for <paramref name="subject"/> whose
+    /// words <paramref name="message"/> holds, at most <paramref name="limit"/>, best first; null when none does.
+    /// </summary>
+    public async Task<string?> ComposeAsync(
+        string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today,
+        CancellationToken cancellationToken)
+    {
+        if (limit <= 0 || string.IsNullOrEmpty(subject) || ContentWords(message) is not { Count: > 0 } words)
+            return null;
+
+        var found = await memories.SearchAsync(subject, plugin, string.Join(' ', words), Searched, cancellationToken);
+        // A line the block shows is in front of the model already.
+        var shown = found.Where(m => !(m.Memory.Always && !m.Memory.Private && !m.Memory.ExpiredOn(today))).Take(limit).ToList();
+        if (shown.Count == 0)
+            return null;
+
+        var text = new StringBuilder(
+            "Saved entries that share words with this message, best match first. Use one only when it bears on the request; "
+            + $"to read all of one, call the '{BaseTools.Recall}' tool with its key.\n");
+        foreach (var match in shown)
+        {
+            text.Append("- ").Append(RecallTool.KeyMark(match.Memory.Key)).Append(RecallTool.Heading(match.Memory, zone, today)).Append('\n');
+            // A private entry is matched by its title alone, and an excerpt that is the title again says nothing.
+            var excerpt = RecallTool.Flat(match.Excerpt);
+            if (!match.Memory.Private && excerpt.Length > 0 && excerpt != RecallTool.Flat(match.Memory.Summary))
+                text.Append("  ").Append(excerpt.Length > ExcerptChars ? excerpt[..ExcerptChars] + "…" : excerpt).Append('\n');
+        }
+
+        return text.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>
+    /// The words of <paramref name="message"/> that say what it is about: its words of two or more letters, accents
+    /// folded and lower-cased, without bare numbers and without the function words of the languages the assistant is
+    /// spoken to in (<see cref="FunctionWords"/>). Empty when nothing is left.
+    /// </summary>
+    internal static IReadOnlyList<string> ContentWords(string? message)
+    {
+        var words = new List<string>();
+        var word = new StringBuilder();
+        foreach (var c in (message ?? string.Empty) + " ")
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                word.Append(c);
+                continue;
+            }
+
+            if (word.Length > 0)
+            {
+                var folded = Fold(word.ToString());
+                word.Clear();
+                if (folded.Length > 1 && !folded.All(char.IsDigit) && !FunctionWords.Contains(folded) && !words.Contains(folded))
+                    words.Add(folded);
+            }
+        }
+
+        return words;
+    }
+
+    // Lower case with the accents taken off, as the store's index folds them.
+    private static string Fold(string word)
+    {
+        var decomposed = word.ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var folded = new StringBuilder(decomposed.Length);
+        foreach (var c in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                folded.Append(c);
+        }
+
+        return folded.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    /// <summary>
+    /// The words that carry no subject, in English, Spanish and Catalan, accents folded: articles, pronouns and
+    /// possessives, prepositions, conjunctions, auxiliary and modal verbs, question words, the pieces contractions split
+    /// into, and the words of asking and politeness. Each would match nearly every entry, and the search ranks by what is
+    /// left.
+    /// </summary>
+    internal static readonly HashSet<string> FunctionWords = new(StringComparer.Ordinal)
+    {
+        // English
+        "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are", "as", "at", "be",
+        "because", "been", "before", "being", "below", "between", "both", "but", "by", "can", "could", "did", "do", "does",
+        "doing", "down", "during", "each", "few", "for", "from", "further", "had", "has", "have", "having", "he", "her",
+        "here", "hers", "herself", "him", "himself", "his", "how", "if", "in", "into", "is", "it", "its", "itself", "just",
+        "me", "more", "most", "my", "myself", "no", "nor", "not", "now", "of", "off", "on", "once", "only", "or", "other",
+        "our", "ours", "ourselves", "out", "over", "own", "same", "she", "should", "so", "some", "such", "than", "that",
+        "the", "their", "theirs", "them", "themselves", "then", "there", "these", "they", "this", "those", "through", "to",
+        "too", "under", "until", "up", "very", "was", "we", "were", "what", "when", "where", "which", "while", "who", "whom",
+        "why", "will", "with", "would", "you", "your", "yours", "yourself", "yourselves", "shall", "may", "might", "must",
+        "again", "also", "ever", "else", "get", "got", "let", "please", "thanks", "thank", "tell", "know", "want", "need",
+        "like", "ok", "okay", "hey", "hi", "hello", "yes", "yeah", "s", "re", "ve", "ll", "d", "m", "t", "don", "doesn",
+        "didn", "isn", "aren", "wasn", "weren", "won", "wouldn", "can", "cant", "couldn", "shouldn", "haven", "hasn", "hadn",
+        // Spanish
+        "el", "la", "los", "las", "lo", "un", "una", "unos", "unas", "de", "del", "al", "en", "con", "por", "para", "sin",
+        "sobre", "entre", "hasta", "desde", "hacia", "contra", "segun", "y", "e", "o", "u", "ni", "pero", "que", "si", "no",
+        "se", "me", "te", "le", "les", "nos", "os", "mi", "mis", "tu", "tus", "su", "sus", "nuestro", "nuestra", "nuestros",
+        "nuestras", "yo", "el", "ella", "ellos", "ellas", "usted", "ustedes", "nosotros", "nosotras", "vosotros", "este",
+        "esta", "estos", "estas", "ese", "esa", "esos", "esas", "aquel", "aquella", "esto", "eso", "es", "son", "era",
+        "eran", "fue", "ser", "estar", "esta", "estan", "estaba", "ha", "han", "he", "has", "hay", "habia", "tengo",
+        "tiene", "tienes", "puedes", "puede", "puedo", "quiero", "necesito", "cual", "cuales", "cuando", "donde", "como",
+        "quien", "quienes", "cuanto", "cuanta", "cuantos", "cuantas", "porque", "muy", "mas", "ya", "tambien", "aqui",
+        "alli", "hola", "gracias", "favor", "dime", "sabes",
+        // Catalan
+        "els", "les", "uns", "unes", "amb", "per", "pel", "pels", "dels", "als", "fins", "cap", "sense", "pero", "ni",
+        "jo", "ell", "ells", "elles", "nosaltres", "vosaltres", "voste", "vostes", "meu", "meva", "meus", "meves", "teu",
+        "teva", "seu", "seva", "seus", "seves", "aquest", "aquesta", "aquests", "aquestes", "aixo", "allo", "es", "son",
+        "era", "eren", "va", "vaig", "ser", "estar", "esta", "he", "ha", "hem", "heu", "han", "tinc", "te", "tens", "pots",
+        "pot", "puc", "vull", "necessito", "quin", "quina", "quins", "quines", "quan", "on", "com", "qui", "quant", "quanta",
+        "quants", "quantes", "perque", "molt", "mes", "ja", "tambe", "aqui", "alla", "hola", "merci", "digues",
+    };
+}

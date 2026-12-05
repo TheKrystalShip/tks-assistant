@@ -243,10 +243,15 @@ internal sealed class RecallTool(
         return text.Append(Precedence).ToString();
     }
 
-    // The entry's line, whether it is private, the day it was saved, and its last day or that it has passed.
-    private string Heading(MemoryRecord entry, DateOnly today)
+    private string Heading(MemoryRecord entry, DateOnly today) => Heading(entry, zone, today, _opened.ContainsKey(entry.Key));
+
+    /// <summary>
+    /// The entry's line, whether it is private (and opened this turn), the day it was saved in <paramref name="zone"/>, and
+    /// its last day or that it has passed by <paramref name="today"/>.
+    /// </summary>
+    internal static string Heading(MemoryRecord entry, TimeZoneInfo zone, DateOnly today, bool opened = false)
     {
-        var kind = !entry.Private ? "" : _opened.ContainsKey(entry.Key) ? OpenedMark + "; " : "private, opening it asks the person; ";
+        var kind = !entry.Private ? "" : opened ? OpenedMark + "; " : "private, opening it asks the person; ";
         var heading = $"{entry.Summary} ({kind}saved {PersonKnowledge.Day(entry.WrittenAt, zone)}";
         if (entry.Until is { } until)
             heading += entry.ExpiredOn(today)
@@ -255,7 +260,7 @@ internal sealed class RecallTool(
         return heading + ")";
     }
 
-    private static string Flat(string excerpt) =>
+    internal static string Flat(string excerpt) =>
         string.Join(' ', excerpt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private async Task<int> BudgetAsync(CancellationToken cancellationToken)

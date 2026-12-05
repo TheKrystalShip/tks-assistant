@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.9.0, Harness.Native 8.9.0: the saved entries that share words with a message stand beside it
+
+- **The turn's reminder lists the saved entries that share words with the message** (`MemoryMatches`), found by the
+  harness on every message so the model reads them without choosing to call `recall`: the message's content words (its
+  English, Spanish and Catalan function words and its bare numbers left out, accents folded) searched in the memory's
+  full text, the lines `<memory>` already shows set aside, at most `Harness:MemoryMatchLimit` (3) best first, each as
+  `recall` lists it with its key, title, day, expired or private mark and the excerpt that matched; a private entry by
+  its title alone. Nothing is added before the first message, and a message that shares no content word adds nothing.
+- Measured once on Pocket's suite (cases version 4): 152 of 234 against 141; none of the 21 cases that moved holds a
+  kept entry, so their prompts were unchanged. The memory cases did not move: the failing ones share no word with
+  their entry, which the embedding of `kgsm-docs/plans/semantic-memory.md` is for.
+
 ## TheKrystalShip.Harness 10.8.0, Harness.Native 8.8.0: the web is the last place to look, and recall names itself
 
 - **`web_search`'s description** keeps it to the world outside the person's own things (news, places, current
