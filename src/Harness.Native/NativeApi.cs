@@ -284,6 +284,12 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.ForgetMemoryCall);
                 return Reply(new DoneReply(await harness.ForgetMemoryAsync(call.Plugin, call.Subject, call.Key, none)), NativeJsonContext.Default.DoneReply);
             }
+            case "memories.read":
+            {
+                var call = Read(json, NativeJsonContext.Default.ReadMemoryCall);
+                var answer = await harness.ReadMemoryAsync(call.Plugin, call.Subject, call.Key, none);
+                return Reply(new MemoryReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MemoryReply);
+            }
             case "memories.file":
             {
                 var call = Read(json, NativeJsonContext.Default.MemoryFileCall);

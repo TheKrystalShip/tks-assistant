@@ -466,6 +466,12 @@ public sealed record MemoryEntry
     /// <summary>The files kept with the entry, each read by its id; empty when it has none.</summary>
     public IReadOnlyList<MemoryFileInfo> Files { get; set; } = [];
 
+    /// <summary>
+    /// Whether the entry's pictures are read: their text transcribed into the body and the summary saying what they are.
+    /// True for an entry with no pictures; false until a reading (<c>POST .../memories/{key}/read</c>) has run.
+    /// </summary>
+    public bool Read { get; set; } = true;
+
     public DateTimeOffset WrittenAt { get; set; }
 
     /// <summary><c>person</c> for one written through the memory routes, <c>conversation</c> for one the assistant wrote.</summary>

@@ -53,6 +53,13 @@ internal static class MemoryEndpoints
             .Produces(StatusCodes.Status200OK)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapPost("/people/{subject}/memories/{key}/read", ReadAsync)
+            .WithName("readMemory").WithTags(Tag)
+            .Produces<MemoryEntry>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound)
+            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
+
         routes.MapDelete("/people/{subject}/memories/{key}", DeleteAsync)
             .WithName("forgetMemory").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -84,6 +91,14 @@ internal static class MemoryEndpoints
         return written.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(written.Value!, AgentContractsJsonContext.Default.MemoryEntry);
+    }
+
+    private static async Task<IResult> ReadAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var read = await harness.ReadMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted);
+        return read.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(read.Value!, AgentContractsJsonContext.Default.MemoryEntry);
     }
 
     private static async Task<IResult> ReadFileAsync(

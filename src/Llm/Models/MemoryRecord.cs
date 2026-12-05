@@ -45,6 +45,9 @@ namespace TheKrystalShip.Llm.Models;
 /// What the entry holds, hashed (its body and its files' bytes), so the same thing shared again is found rather than kept
 /// twice; null on a line the model saved.
 /// </param>
+/// <param name="ReadAt">
+/// When the model read the entry's pictures into its body and summary; null while it has not, or when it has none.
+/// </param>
 /// <param name="Always">
 /// Whether every turn reads it in the memory block. An entry that is not is found by <c>recall</c> when a request
 /// needs it: what a person shares is one, so the block stays the short facts that bear on most requests.
@@ -60,7 +63,8 @@ public sealed record MemoryRecord(
     DateOnly? Until = null,
     bool Always = true,
     IReadOnlyList<MemoryFile>? Files = null,
-    string? Hash = null)
+    string? Hash = null,
+    DateTimeOffset? ReadAt = null)
 {
     /// <summary>Whether the entry's last day is before <paramref name="today"/>.</summary>
     public bool ExpiredOn(DateOnly today) => Until is { } until && until < today;

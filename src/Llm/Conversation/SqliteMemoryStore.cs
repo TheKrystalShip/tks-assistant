@@ -320,7 +320,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 Insert(connection, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
                     JsonSerializer.Serialize(
                         new MemoryPayload(
-                            memory.Summary, memory.Body, memory.Origin, memory.Source, memory.Until, !memory.Always, kept, memory.Hash),
+                            memory.Summary, memory.Body, memory.Origin, memory.Source, memory.Until, !memory.Always, kept, memory.Hash,
+                            memory.ReadAt),
                         StoreJsonContext.Default.MemoryPayload));
                 if (files is not null)
                 {
@@ -406,7 +407,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         var writtenAt = DateTimeOffset.TryParse(createdAt, out var parsed) ? parsed : DateTimeOffset.MinValue;
         return new MemoryRecord(
             key, stored.Summary, stored.Body, writtenAt, stored.Origin, plugin, stored.Source, stored.Until, !stored.WhenNeeded,
-            stored.Files, stored.Hash);
+            stored.Files, stored.Hash, stored.ReadAt);
     }
 
     private static MemoryPayload? ReadPayload(string payload)

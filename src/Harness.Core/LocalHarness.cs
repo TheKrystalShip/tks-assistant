@@ -46,6 +46,7 @@ public sealed class LocalHarness
     public const int MaxFeedbackNote = 2000;
 
     private readonly ProfileRegistry _registry;
+    private readonly MemoryReading _reading;
     private readonly ProfileWarmer _warmer;
     private readonly TurnManager _turns;
     private readonly ScheduleBook _schedules;
@@ -77,7 +78,7 @@ public sealed class LocalHarness
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
-        ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, IAgentTools? agents = null)
+        ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, IAgentTools? agents = null)
     {
         _breakdowns = breakdowns;
         _conversationWarmer = conversationWarmer;
@@ -94,6 +95,7 @@ public sealed class LocalHarness
         _person = person;
         _personLimits = personLimits.Value;
         _registry = registry;
+        _reading = reading;
         _warmer = warmer;
         _turns = turns;
         _attachments = attachments;
@@ -857,6 +859,21 @@ public sealed class LocalHarness
             await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) ?? record, today));
     }
 
+    /// <summary>
+    /// Reads the pictures of one of <paramref name="plugin"/>'s memory entries with the model, writing their text into the
+    /// body and what they are into the summary (<see cref="MemoryReading"/>); an entry with no pictures answers as it is.
+    /// </summary>
+    public async Task<Answer<MemoryEntry>> ReadMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
+            return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory's person and key are required.");
+        var family = _registry.Current(plugin)?.Family;
+        var read = await _reading.ReadAsync(plugin, subject, sanitized, family, cancellationToken);
+        return read.Refusal is { } refusal
+            ? new Answer<MemoryEntry>(null, refusal)
+            : Answer<MemoryEntry>.Of(MemoryEntryOf(read.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+    }
+
     /// <summary>The bytes of a file kept with one of <paramref name="plugin"/>'s memory entries of the person.</summary>
     public async Task<Answer<MemoryFileContent>> ReadMemoryFileAsync(
         string plugin, string subject, string key, string fileId, CancellationToken cancellationToken)
@@ -902,6 +919,7 @@ public sealed class LocalHarness
         Until = memory.Until?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         Expired = memory.ExpiredOn(today),
         Always = memory.Always,
+        Read = memory.ReadAt is not null || (memory.Files ?? []).All(f => f.Kind != TurnAttachment.Image),
         Files = [.. (memory.Files ?? []).Select(f => new MemoryFileInfo
         {
             Id = f.Id, Kind = f.Kind, Name = f.Name, MimeType = f.MimeType, Size = f.Size,

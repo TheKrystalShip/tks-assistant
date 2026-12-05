@@ -307,6 +307,46 @@ public class MemoryTests
     }
 
     [Fact]
+    public async Task Reading_a_shared_picture_writes_its_text_and_what_it_is_and_keeps_it_one_entry()
+    {
+        await using var fx = new HarnessFixture();
+        await fx.RegisterAsync(Profiles.Kgsm());
+        var upload = await UploadAsync(fx, Picture, "pass.png");
+        await PutAsync(fx, "pass", new MemoryWrite { Summary = "Picture from Gallery, 5 Dec 09:14", Always = false, Attachments = [upload] });
+        (await ListAsync(fx)).Memories.Single().Read.Should().BeFalse();
+        fx.Scheduler.Enqueue(Steps.Say("RYANAIR\nFlight FR1234\nGate B12\nIt is: a boarding pass."));
+
+        using var client = fx.Client();
+        var response = await client.PostAsync(HarnessRoutes.Memory(Una, "pass") + "/read", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var read = (await ListAsync(fx)).Memories.Single();
+        read.Body.Should().Be("RYANAIR\nFlight FR1234\nGate B12");
+        read.Summary.Should().Be("a boarding pass");
+        read.Read.Should().BeTrue();
+        read.Files.Should().ContainSingle();
+        var request = fx.Scheduler.Requests.Last();
+        request.Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle();
+        request.Tools.Should().BeNullOrEmpty();
+
+        // Shared again, the same picture is still one entry: the hash is of what was shared, not of the reading.
+        var again = await UploadAsync(fx, Picture, "pass-again.png");
+        await PutAsync(fx, "pass-2", new MemoryWrite { Summary = "Picture again", Always = false, Attachments = [again] });
+        (await ListAsync(fx)).Memories.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("A\nB\nIt is: a receipt.", "A\nB", "a receipt")]
+    [InlineData("A\nit is: a menu\nB", "A\nB", "a menu")]
+    [InlineData("A\nB", "A\nB", null)]
+    public void A_reading_is_split_into_the_text_and_what_the_picture_is(string answer, string body, string? what)
+    {
+        var (gotBody, gotWhat) = TheKrystalShip.Harness.Person.MemoryReading.Split(answer);
+        gotBody.Should().Be(body);
+        gotWhat.Should().Be(what);
+    }
+
+    [Fact]
     public async Task The_same_thing_shared_again_moves_its_entry_up_rather_than_keeping_it_twice()
     {
         await using var fx = new HarnessFixture();

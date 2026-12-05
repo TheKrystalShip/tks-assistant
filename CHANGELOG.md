@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.2.0, Harness.Native 8.2.0, Llm 24.1.0, Agent.Contracts 8.2.0: a shared picture is read into its entry
+
+- **`POST /people/{subject}/memories/{key}/read`** and the native `memories.read` (`MemoryReading`): one request of the
+  agent's model with the entry's pictures and no tools, never written to a conversation, transcribes their text into
+  the body and makes the line marked `It is:` the summary. `MemoryRecord.ReadAt` and `MemoryEntry.Read` say whether it
+  has run. The hash stays that of what was shared.
+- Measured on Gemma 4 E2B on the GPU over the vision fixtures: the marked line on 14 of 15 pictures, every fact on the
+  phone-sized pictures but one, accents kept, about 1.4 s a picture; a desktop console of small text loops to the
+  output cap, as it did before.
+
 ## TheKrystalShip.Harness 10.1.1, Harness.Native 8.1.1: a picture is uploaded whatever the model reads
 
 - **An upload takes a picture whether or not the model reads pictures**, so a memory entry keeps a picture shared on a

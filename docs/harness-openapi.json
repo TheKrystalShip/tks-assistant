@@ -2063,6 +2063,74 @@
         }
       }
     },
+    "/people/{subject}/memories/{key}/read": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "operationId": "readMemory",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/profile": {
       "get": {
         "tags": [
@@ -6439,6 +6507,10 @@
               "$ref": "#/components/schemas/MemoryFileInfo"
             },
             "description": "The files kept with the entry, each read by its id; empty when it has none."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Whether the entry\u0027s pictures are read: their text transcribed into the body and the summary saying what they are. True for an entry with no pictures; false until a reading (\u0060POST .../memories/{key}/read\u0060) has run."
           },
           "writtenAt": {
             "type": "string",

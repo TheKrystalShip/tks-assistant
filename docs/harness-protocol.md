@@ -1533,6 +1533,7 @@ agent reads, is the one thing shared.
 | `GET /people/{subject}/memories` | → `{ memories: [MemoryEntry] }`, most recently written first |
 | `PUT /people/{subject}/memories/{key}` | `{ summary, body?, until?, always?, attachments? }` → `MemoryEntry`. Writing a key again replaces it |
 | `GET /people/{subject}/memories/{key}/files/{fileId}` | → the file's bytes with their type; `404` when the entry holds no such file |
+| `POST /people/{subject}/memories/{key}/read` | → `MemoryEntry`, its pictures read: `400` when the model reads no pictures, `503` when the model could not answer |
 | `DELETE /people/{subject}/memories/{key}` | → `204`, also when there was nothing to forget |
 | `GET /memories/limits` | → `{ maxSummaryLength }` |
 
@@ -1542,7 +1543,7 @@ person and agent: the store files an entry under the person, the agent and its k
 nor knows of another's entries, and two agents may hold the same key. The person's profile (§10.1) is theirs to set and
 the model only reads it.
 
-`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, writtenAt, source, plugin, from? }`:
+`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, read, writtenAt, source, plugin, from? }`:
 
 - `summary` is the entry's one line, at most `Memory:MaxSummaryLength` characters; `body` is the whole of what is kept,
   of any length. Nothing caps how many entries a person holds.
@@ -1558,6 +1559,11 @@ the model only reads it.
   `400 bad-request`. The bytes are copied into the memory, so the upload itself expires unused as any does.
 - `plugin` is the id of the agent that wrote it; `source` is `conversation` for a line the assistant saved and `person`
   for one written through this route; `from` is the message or result a line came from.
+- **Reading an entry's pictures** (`POST .../read`) runs one request of the agent's model with the pictures attached and
+  no tools, written to no conversation: the text they show, transcribed line by line, becomes the body, and the line the
+  model marks `It is:` becomes the summary (the whole answer is the body when no line is marked). `read` is false while
+  an entry has pictures no reading has run on. When a reading runs is the host's to decide; the hash stays that of what
+  was shared, so the same picture shared again is still found.
 - **The same thing shared again is not kept twice.** A write under a new key whose body and files hash the same as an
   entry's (SHA-256 over the body and each file's bytes) moves that entry to the top, dated now, and answers it; a line
   with no body and no files has no hash and is never taken for another.

@@ -103,6 +103,9 @@ public static class HarnessCoreServices
             sp.GetService<IAgentEvents>()));
         services.AddSingleton<ContextBreakdowns>();
         services.AddSingleton<ConversationWarmer>();
+        services.AddSingleton(sp => new MemoryReading(
+            sp.GetRequiredService<ILlmAgent>(), sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<ILlmImageInput>(),
+            sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddSingleton(sp => new LocalHarness(
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<ProfileWarmer>(),
@@ -128,6 +131,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ILogger<LocalHarness>>(),
             sp.GetRequiredService<ContextBreakdowns>(),
             sp.GetRequiredService<ConversationWarmer>(),
+            sp.GetRequiredService<MemoryReading>(),
             sp.GetService<IAgentTools>()));
         return services;
     }
