@@ -101,6 +101,12 @@ public sealed class HarnessOptions
     public TimeSpan MemoryEmbedInterval { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// How often a host looks for pictures people shared into their memory that have not been read, and reads them while the
+    /// language model is idle. An app in whose process the harness runs asks for each reading itself. Zero reads none.
+    /// </summary>
+    public TimeSpan MemoryReadInterval { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// Whether the harness keeps private entries: true only where its host seals an entry before writing it and opens it
     /// when <c>recall</c> asks (<c>memory.open</c>), as an app does with a key of the device's. A harness whose host holds
     /// no such key refuses a private write, since a key the server held would protect nothing from the server.

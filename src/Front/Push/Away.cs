@@ -129,6 +129,8 @@ internal sealed class Away(
                         NoticeKinds.Ask or NoticeKinds.TurnEnded when present => true,
                         NoticeKinds.Ask => await notices.TellAskAsync(notice, cancellationToken),
                         NoticeKinds.TurnEnded => await TellEndedAsync(notice, cancellationToken),
+                        // A reminder is for the evening before, wherever the person is, so it is told present or not.
+                        NoticeKinds.Reminder => await notices.TellReminderAsync(notice, cancellationToken),
                         _ => null,
                     };
                     if (told is null)
@@ -203,16 +205,22 @@ internal sealed class AskPushWorker(Away away, Notices notices, IOptions<FrontOp
 }
 
 /// <summary>
-/// Answers an ask from a notification's buttons. The library has verified the handle and voided it and its sibling; the
-/// person it was minted for is the one the ask waits on, and the button's argument names the agent, turn and ask. The harness
-/// takes the answer as that person's, and refuses one for an ask that is not theirs or was answered.
+/// Answers a notification's buttons. The library has verified the handle and voided it and its sibling; the person it was
+/// minted for is the one it was told to. An ask's buttons name the agent, turn and ask, and the harness takes the answer as that
+/// person's, refusing one for an ask that is not theirs or was answered. A reminder's Done with it names the agent and the
+/// entry, and the harness ends the entry today.
 /// </summary>
-internal sealed class AskActions(HarnessClient harness, ILogger<AskActions> logger) : INotificationActionHandler
+internal sealed class NoticeActions(HarnessClient harness, ILogger<NoticeActions> logger) : INotificationActionHandler
 {
     public const string Handled = "That has already been answered, or its turn has ended.";
 
+    public const string Gone = "That entry is no longer in your memory.";
+
     public async Task<(bool Ok, string Message)> RedeemAsync(string person, string name, string argument, CancellationToken ct)
     {
+        if (name == ReminderNotice.EndButton)
+            return await EndAsync(person, argument, ct);
+
         if (AskNotice.ParseArgument(argument) is not var (agent, turnId, requestId)
             || name is not (AskNotice.OnceButton or AskNotice.RejectButton))
             return (false, Handled);
@@ -229,5 +237,22 @@ internal sealed class AskActions(HarnessClient harness, ILogger<AskActions> logg
         }
 
         return name == AskNotice.OnceButton ? (true, "Allowed — the assistant goes on now.") : (true, "Rejected.");
+    }
+
+    private async Task<(bool Ok, string Message)> EndAsync(string person, string argument, CancellationToken ct)
+    {
+        if (ReminderNotice.ParseArgument(argument) is not var (agent, key))
+            return (false, Gone);
+        try
+        {
+            await harness.EndMemoryAsync(agent, person, key, ct);
+        }
+        catch (HarnessException ex)
+        {
+            logger.LogInformation("A reminder's Done with it was not taken: {Error}", ex.Error);
+            return (false, Gone);
+        }
+
+        return (true, "Done. It is kept, marked as over.");
     }
 }

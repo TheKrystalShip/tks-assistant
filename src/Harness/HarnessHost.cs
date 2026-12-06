@@ -11,6 +11,7 @@ using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Gpu;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
+using TheKrystalShip.Harness.Models;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Tools;
@@ -88,6 +89,10 @@ public static class HarnessHost
                 : new NoImageBackend();
         });
 
+        // The card the models share, as its broker divides it: whether a drawing job fits, and the Models panel's figures.
+        services.Configure<CardOptions>(builder.Configuration.GetSection(CardOptions.Section));
+        services.AddSingleton<ICardShare, BrokerCardShare>();
+
         services.AddHarnessCore(builder.Configuration);
 
         services.AddSingleton<FrontKeyStore>();
@@ -111,6 +116,8 @@ public static class HarnessHost
         }
 
         services.AddHostedService<MemoryEmbeddingSweep>();
+        services.AddSingleton<MemoryReadingSweep>();
+        services.AddHostedService(provider => provider.GetRequiredService<MemoryReadingSweep>());
         services.AddHostedService<ImageSweep>();
         services.AddHostedService<BackendWatchWorker>();
         services.AddHostedService<Harness.Schedules.ScheduleClock>();

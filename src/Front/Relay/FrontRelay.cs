@@ -118,6 +118,12 @@ internal sealed class FrontRelay(
             return;
         }
 
+        if (route.Gate == Gate.Models && !caller.MaySeeModels)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "You may not see the assistant's models.", HarnessErrors.Forbidden);
+            return;
+        }
+
         if (PathOf(route.Harness, caller.Subject, http.Request.RouteValues) is not { } path)
         {
             await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "The address is not valid.", HarnessErrors.BadRequest);

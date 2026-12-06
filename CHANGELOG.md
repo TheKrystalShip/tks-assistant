@@ -3,6 +3,28 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.15.0, Harness.Native 8.15.0, Llm 27.1.0, Agent.Contracts 8.7.0, Assistant.Front 1.6.0: what the hosted chats' memory needs
+
+- **A last day has a reminder, however it is set.** An accepted proposal, now on its own day or another the person chose
+  (`MemoryProposalAnswer.day`), and the person's own write that changes `until` both make the reminder at 18:00 the evening
+  before in the person's zone; a day of today, a day past or no day has none and settles the one it had.
+  `POST /people/{subject}/memories/{key}/end` ends an entry today ("done with it").
+- **`memory.used`**: a turn whose message any saved entry bears on sends the entries the harness put beside the message,
+  with how each was found (`words`, `meaning`, `both`), before its answer; the turn's record keeps them
+  (`ConversationTurnRecord.Memories`, Llm 27.1) and the history shows them (`HistoryTurn.memories`).
+- **A host reads what was shared while its model is idle** (`MemoryReadingSweep`, `Harness:MemoryReadInterval`, one
+  minute): entries with pictures not yet read, newest first, while no slot runs or queues, re-warming the agent's prompt
+  after; a failed reading waits an hour.
+- **The card**: `ICardShare` reads how the GPU broker divides the card (`BrokerCardShare`, `Card:SocketPath`,
+  TheKrystalShip.Gpu.Client 1.0.0-dev.2). `GET /models` carries it as `card`, and a job that cannot run says why
+  (`ModelJobStatus.reason`): the image generator is unavailable when its job cannot fit beside the resident models, and
+  the picture presets then say `available: false`, so a surface offers no drawing.
+- **The front 1.6.0** relays an entry's files, its reading, the proposal's answer and its end, and `GET /models` to a person
+  whose `assistant` token lists the new `assistant:models` action (the manifest declares it). A memory reminder is pushed
+  the evening before, present or not, as the `reminder` kind: "Tomorrow: " and the entry, opening it at the site's
+  `MemoryPath` (`/?memory={key}`), with a Done with it button that ends it.
+- Measured nothing on a model: these are routes, records and pushes; the hosted suites run once in the release.
+
 ## TheKrystalShip.Harness 10.14.0, Harness.Native 8.14.0, Llm 27.0.0, tks-model-server 1.4.0: the host's embedding model
 
 - **`LlamaCppTextEmbedder`** (`Llm:Embedding`): the host's embedding model, a llama-server router's. A text is phrased as

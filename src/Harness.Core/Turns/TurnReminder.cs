@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Person;
+using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Turns;
 
@@ -26,7 +27,7 @@ public sealed record ReminderRequest(string Plugin, TurnRequest Request, TimeZon
 public sealed class TurnReminder(
     IOptions<HarnessOptions> options, TimeProvider clock, MemoryMatches matches)
 {
-    public async Task<string> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
+    public async Task<ComposedReminder> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
     {
         var text = new StringBuilder("<system-reminder>\n");
 
@@ -42,11 +43,15 @@ public sealed class TurnReminder(
         if (turn.Request.Switches.VoiceStyle == true)
             text.Append(options.Value.VoiceStyleNote.Trim()).Append('\n');
 
-        if (await matches.ComposeAsync(
-                turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, options.Value.MemoryMatchFloor, turn.Zone,
-                DateOnly.FromDateTime(now.DateTime), cancellationToken) is { } found)
-            text.Append(found).Append('\n');
+        var found = await matches.ComposeAsync(
+            turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, options.Value.MemoryMatchFloor, turn.Zone,
+            DateOnly.FromDateTime(now.DateTime), cancellationToken);
+        if (found.Section is { } section)
+            text.Append(section).Append('\n');
 
-        return text.Append("</system-reminder>").ToString();
+        return new ComposedReminder(text.Append("</system-reminder>").ToString(), found.Used);
     }
 }
+
+/// <summary>The reminder's text, and the saved entries it put beside the message.</summary>
+public sealed record ComposedReminder(string Text, IReadOnlyList<MemoryUseRecord> MemoryUses);

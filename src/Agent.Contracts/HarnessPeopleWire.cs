@@ -232,6 +232,12 @@ public sealed record HistoryTurn
     /// <summary>The tool calls in the order they were made.</summary>
     public IReadOnlyList<HistoryTool> Tools { get; set; } = [];
 
+    /// <summary>
+    /// The saved entries the harness put beside <see cref="Prompt"/> for the model to answer from, best match first, as the
+    /// turn's <c>memory.used</c> frame carried them. Empty when none bore on the message.
+    /// </summary>
+    public IReadOnlyList<MemoryUse> Memories { get; set; } = [];
+
     /// <summary>The producing call's token accounting; absent when the backend reported none.</summary>
     public TurnUsage? Usage { get; set; }
 
@@ -556,6 +562,12 @@ public sealed record MemoryProposalAnswer
     /// way the proposal is answered and stands no more.
     /// </summary>
     public bool Accept { get; set; }
+
+    /// <summary>
+    /// The day to keep it until when accepting, <c>yyyy-MM-dd</c>, in place of the one proposed: the person chose another.
+    /// Absent keeps the proposed day; today or a day ahead.
+    /// </summary>
+    public string? Day { get; set; }
 }
 
 /// <summary>One file of a private entry, sealed by the device that writes it.</summary>
@@ -590,6 +602,45 @@ public sealed record MemoryOpenFrame : HarnessFrame
 
     /// <summary>The entry's summary, in clear, for the host to say what is being opened.</summary>
     public string Summary { get; set; } = "";
+}
+
+/// <summary>
+/// <c>memory.used</c>: the saved entries the harness put beside the person's message for the model to answer from, found by
+/// their words or by meaning (the turn's reminder). Sent once, before the answer, on a turn whose message any entry bears on;
+/// a surface shows them as a step of the turn ("Used your memory"), and the history keeps them (<see cref="HistoryTurn.Memories"/>).
+/// </summary>
+public sealed record MemoryUsedFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.MemoryUsed;
+
+    /// <summary>The entries, best match first.</summary>
+    public IReadOnlyList<MemoryUse> Entries { get; set; } = [];
+}
+
+/// <summary>One saved entry put beside a message, and how it was found.</summary>
+public sealed record MemoryUse
+{
+    /// <summary>The entry's key, which opens it.</summary>
+    public string Key { get; set; } = "";
+
+    /// <summary>The entry's one line, as it stood when it was found.</summary>
+    public string Summary { get; set; } = "";
+
+    /// <summary>How it was found: one of <see cref="MemoryMatchKinds"/>.</summary>
+    public string Match { get; set; } = "";
+}
+
+/// <summary>How an entry beside a message was found.</summary>
+public static class MemoryMatchKinds
+{
+    /// <summary>By the words of the message, in the entry's full text.</summary>
+    public const string Words = "words";
+
+    /// <summary>By meaning, its vector near the message's.</summary>
+    public const string Meaning = "meaning";
+
+    /// <summary>By both.</summary>
+    public const string Both = "both";
 }
 
 /// <summary>Why a host left a private entry closed.</summary>

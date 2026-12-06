@@ -117,6 +117,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(MemoryProposalAnswer))]
 [JsonSerializable(typeof(MemorySealedFile))]
 [JsonSerializable(typeof(MemoryOpenFrame))]
+[JsonSerializable(typeof(MemoryUsedFrame))]
 [JsonSerializable(typeof(MemoryOpening))]
 [JsonSerializable(typeof(MemoryFileBytes))]
 [JsonSerializable(typeof(MemorySealedContent))]

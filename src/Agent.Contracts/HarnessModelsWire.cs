@@ -50,10 +50,48 @@ public sealed record ModelJobStatus
 
     /// <summary>Whether it can do its job now, as last measured; absent until measured.</summary>
     public bool? Available { get; set; }
+
+    /// <summary>
+    /// Why it cannot do its job, in an operator's words, when the harness knows ("needs 2,114 MiB; the card has 1,696 beside
+    /// the resident models"); absent when it can, or when the reason is not known.
+    /// </summary>
+    public string? Reason { get; set; }
 }
 
 /// <summary>The answer to <c>GET /models</c>: every job, in <see cref="ModelJobs.All"/>'s order.</summary>
 public sealed record ModelJobList
 {
     public IReadOnlyList<ModelJobStatus> Jobs { get; set; } = [];
+
+    /// <summary>How the card the models share is divided, as its broker last said; absent where there is no broker.</summary>
+    public ModelCard? Card { get; set; }
+}
+
+/// <summary>The card the models share, as its broker (tks-gpu) divides it.</summary>
+public sealed record ModelCard
+{
+    /// <summary>The memory the broker divides, in MiB; absent when it cannot read the card.</summary>
+    public int? CapacityMiB { get; set; }
+
+    /// <summary>The memory kept out of every grant, in MiB.</summary>
+    public int HeadroomMiB { get; set; }
+
+    /// <summary>Each model the broker knows, in its order.</summary>
+    public IReadOnlyList<ModelCardTenant> Tenants { get; set; } = [];
+}
+
+/// <summary>One model's share of the card.</summary>
+public sealed record ModelCardTenant
+{
+    /// <summary>The broker's name for it: <c>model-server</c>, <c>voice</c>, <c>vision</c>, <c>embedding</c>.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary><c>resident</c>, always held, or <c>queued</c>, held while it works.</summary>
+    public string Policy { get; set; } = "";
+
+    /// <summary>What it needs: a resident's reservation, a queued model's peak of one job.</summary>
+    public int BudgetMiB { get; set; }
+
+    /// <summary>What it holds now.</summary>
+    public int HeldMiB { get; set; }
 }

@@ -26,4 +26,10 @@ public sealed class ImageOptions
 
     /// <summary>How long the presets the daemon listed are remembered before it is asked again.</summary>
     public TimeSpan PresetsCache { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// The card broker's name for the image daemon (tks-gpu's tenant): a host whose broker says its job cannot fit beside the
+    /// resident models draws no pictures.
+    /// </summary>
+    public string BrokerTenant { get; set; } = "vision";
 }

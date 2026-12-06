@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -34,12 +36,16 @@ internal sealed class ModelJobCatalog
     private readonly PictureReading _pictures;
     private readonly SpeechService _speech;
     private readonly IReadOnlyDictionary<string, string> _plugins;
+    private readonly ICardShare _card;
+    private readonly string _drawingTenant;
 
     public ModelJobCatalog(
         IOptions<LlmBackendOptions> backend, IBackendTopology topology, ILlmImageInput images, ITextEmbedder embedder,
         IOptions<ImageOptions> imageOptions, SpeechService speech, IConfiguration configuration, PictureReading pictures,
-        HostJobs? host = null)
+        ICardShare card, HostJobs? host = null)
     {
+        _card = card;
+        _drawingTenant = imageOptions.Value.BrokerTenant;
         _pictures = pictures;
         _host = (host?.Jobs ?? []).Where(j => ModelJobs.All.Contains(j.Job)).ToDictionary(j => j.Job, StringComparer.Ordinal);
         _backend = backend;
@@ -79,6 +85,7 @@ internal sealed class ModelJobCatalog
         var reads = await _images.GetAsync(cancellationToken);
         var speech = _speech.Snapshot();
         var embedding = _embedder.Model;
+        var card = await _card.ReadAsync(cancellationToken);
 
         ModelJobStatus Job(string job, string? model, bool? available) =>
             new() { Job = job, Plugin = _plugins[job], Model = model, Available = available };
@@ -101,13 +108,38 @@ internal sealed class ModelJobCatalog
                         Job = ModelJobs.ImageReader, Plugin = ModelPlugins.LanguageModel, Model = languageModel,
                         Available = languageRead ? reads.Accepted : null,
                     },
-                Job(ModelJobs.ImageGenerator, null, _plugins[ModelJobs.ImageGenerator] == ModelPlugins.None ? false : null),
+                DrawingJob(card),
                 Job(ModelJobs.SpeechRecognition, null, speech.Enabled ? speech.Hearing : false),
                 Job(ModelJobs.Voice, speech.Voice, speech.Enabled ? speech.Speaking : false),
                 Job(ModelJobs.MusicGenerator, null, false),
                 }.Select(Hosted),
             ],
+            Card = card is null
+                ? null
+                : new ModelCard
+                {
+                    CapacityMiB = card.CapacityMiB,
+                    HeadroomMiB = card.HeadroomMiB,
+                    Tenants = [.. card.Tenants.Select(t => new ModelCardTenant { Id = t.Id, Policy = t.Policy, BudgetMiB = t.BudgetMiB, HeldMiB = t.HeldMiB })],
+                },
         };
+    }
+
+    // The image generator's daemon starts when asked, so it is never asked here; whether its job fits beside the resident
+    // models is the broker's to say, with the two figures that decide it.
+    private ModelJobStatus DrawingJob(CardState? card)
+    {
+        var job = new ModelJobStatus { Job = ModelJobs.ImageGenerator, Plugin = _plugins[ModelJobs.ImageGenerator] };
+        if (job.Plugin == ModelPlugins.None)
+            return job with { Available = false };
+        if (card?.Fits(_drawingTenant) == false && card.Tenants.First(t => t.Id == _drawingTenant) is var drawing)
+            return job with
+            {
+                Available = false,
+                Reason = string.Create(
+                    CultureInfo.InvariantCulture, $"Needs {drawing.BudgetMiB:N0} MiB; the card has {card.RoomMiB:N0} beside the models it always holds."),
+            };
+        return job;
     }
 
     private static string ProviderName(LlmProvider provider) => provider switch

@@ -327,6 +327,53 @@ public class AwayTests
         fx.Harness.Calls.Should().NotContain(c => c.PathOnly.EndsWith("/notices"));
     }
 
+    // The harness owes una a reminder of the cinema ticket, due now.
+    private static Notice ReminderNotice(FrontFixture fx) => new()
+    {
+        Id = "reminder_1",
+        Agent = "galley",
+        Subject = "una",
+        Kind = NoticeKinds.Reminder,
+        CreatedAt = fx.Clock.GetUtcNow(),
+        Reminder = new MemoryReminder { Key = "ticket", Summary = "Cinema ticket: Dune Part Three, 20:30.", Day = "2026-12-14" },
+    };
+
+    [Fact]
+    public async Task A_reminder_is_told_present_or_not_with_its_day_in_words_opening_the_entry_with_done_with_it()
+    {
+        var (fx, notifier, _) = Start();
+        await using var _ = fx;
+        var reminder = ReminderNotice(fx);
+        fx.Harness.Owe(reminder);
+        using var present = fx.Services.GetRequiredService<PresenceBook>().Enter("galley", "una");
+
+        await AwayOf(fx).HandleAsync("galley", "una", Due(reminder), CancellationToken.None);
+
+        var (person, draft) = notifier.Told.Should().ContainSingle().Subject;
+        person.Should().Be("una");
+        (draft.Kind, draft.Key, draft.Text, draft.Detail).Should().Be(
+            ("reminder", "reminder:reminder_1", "Tomorrow: Cinema ticket: Dune Part Three, 20:30", "Monday 14 December"));
+        draft.Url.Should().Be("https://galley.test/?memory=ticket");
+        draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(("Done with it", "end", "galley|ticket"));
+        fx.Harness.Told.Should().Equal("reminder_1");
+    }
+
+    [Fact]
+    public async Task Done_with_it_ends_the_entry_at_the_harness_as_the_person_and_a_gone_entry_is_handled()
+    {
+        var (fx, _, _) = Start();
+        await using var _ = fx;
+        fx.Harness.Answer("POST", "/people/una/memories/ticket/end", 200, "{}");
+        fx.Harness.Answer("POST", "/people/una/memories/gone/end", 404, """{"error":"not-found"}""");
+        var actions = fx.Services.GetRequiredService<INotificationActionHandler>();
+
+        (await actions.RedeemAsync("una", "end", "galley|ticket", CancellationToken.None)).Ok.Should().BeTrue();
+        (await actions.RedeemAsync("una", "end", "galley|gone", CancellationToken.None)).Ok.Should().BeFalse();
+        (await actions.RedeemAsync("una", "end", "garbled", CancellationToken.None)).Ok.Should().BeFalse();
+        fx.Harness.Calls.Where(c => c.PathOnly.EndsWith("/end")).Select(c => (c.Agent, c.PathOnly)).Should().Equal(
+            ("galley", "/people/una/memories/ticket/end"), ("galley", "/people/una/memories/gone/end"));
+    }
+
     [Fact]
     public async Task A_button_answers_the_ask_at_the_harness_as_the_person_and_says_it_came_from_a_notification()
     {

@@ -34,6 +34,9 @@ internal sealed class Caller
     /// <summary>Whether the <c>assistant</c> token lists the drawing action.</summary>
     public bool MayDraw => AssistantActions.Contains(AssistantApplication.Draw);
 
+    /// <summary>Whether the <c>assistant</c> token lists the action of seeing the models.</summary>
+    public bool MaySeeModels => AssistantActions.Contains(AssistantApplication.Models);
+
     /// <summary>Whether the site's token lists the agent's application's review action.</summary>
     public bool MayReview => SiteActions.Contains(AgentOptions.ReviewAction);
 

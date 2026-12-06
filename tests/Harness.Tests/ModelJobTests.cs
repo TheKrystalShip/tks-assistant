@@ -1,6 +1,10 @@
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Models;
 using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -36,6 +40,52 @@ public class ModelJobTests
                 new ModelJobStatus { Job = ModelJobs.MusicGenerator, Plugin = ModelPlugins.None, Available = false },
             },
             o => o.WithStrictOrdering());
+    }
+
+    /// <summary>A broker that divides a 3060 as hotrod's does: drawing needs more than the resident models leave.</summary>
+    private sealed class FakeCard(int drawingMiB) : ICardShare
+    {
+        public Task<CardState?> ReadAsync(CancellationToken cancellationToken) => Task.FromResult<CardState?>(new CardState(
+            11960, 128,
+            [
+                new CardTenant("model-server", CardState.Resident, 10136, 10136),
+                new CardTenant("voice", "queued", 1488, 0),
+                new CardTenant("vision", "queued", drawingMiB, 0),
+                new CardTenant("embedding", "queued", 544, 544),
+            ]));
+    }
+
+    private static HarnessFixture WithCard(int drawingMiB) => new(configure: builder =>
+    {
+        builder.Services.RemoveAll<ICardShare>();
+        builder.Services.AddSingleton<ICardShare>(new FakeCard(drawingMiB));
+    });
+
+    [Fact]
+    public async Task A_drawing_job_the_card_cannot_hold_is_unavailable_with_the_figures_and_the_card_is_listed()
+    {
+        await using var fx = WithCard(2114);
+
+        var list = await ListAsync(fx);
+
+        list.Jobs.Single(j => j.Job == ModelJobs.ImageGenerator).Should().BeEquivalentTo(new ModelJobStatus
+        {
+            Job = ModelJobs.ImageGenerator, Plugin = "tks-vision", Available = false,
+            Reason = "Needs 2,114 MiB; the card has 1,696 beside the models it always holds.",
+        });
+        list.Card!.CapacityMiB.Should().Be(11960);
+        list.Card.Tenants.Select(t => (t.Id, t.BudgetMiB, t.HeldMiB)).Should().Equal(
+            ("model-server", 10136, 10136), ("voice", 1488, 0), ("vision", 2114, 0), ("embedding", 544, 544));
+    }
+
+    [Fact]
+    public async Task A_drawing_job_that_fits_stays_unknown_until_its_daemon_is_asked_and_no_broker_lists_no_card()
+    {
+        await using var fits = WithCard(1500);
+        await using var none = new HarnessFixture();
+
+        (await ListAsync(fits)).Jobs.Single(j => j.Job == ModelJobs.ImageGenerator).Available.Should().BeNull();
+        (await ListAsync(none)).Card.Should().BeNull();
     }
 
     [Fact]

@@ -1,17 +1,18 @@
-using System.Net;
 using System.Net.Http.Json;
-using System.Text;
+using System.Net;
 using System.Text.Json;
+using System.Text;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using TheKrystalShip.Llm.Conversation;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Models;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Testing;
@@ -29,7 +30,7 @@ public sealed class ImageTests
     private static readonly DateTimeOffset Start = new(2026, 10, 9, 14, 3, 0, TimeSpan.Zero);
 
     private static HarnessFixture Fixture(
-        FakeImageBackend backend, SettableClock? clock = null, Action<Dictionary<string, string?>>? shape = null)
+        FakeImageBackend backend, SettableClock? clock = null, Action<Dictionary<string, string?>>? shape = null, ICardShare? card = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -42,6 +43,12 @@ public sealed class ImageTests
         {
             builder.Services.RemoveAll<IImageBackend>();
             builder.Services.AddSingleton<IImageBackend>(backend);
+            if (card is not null)
+            {
+                builder.Services.RemoveAll<ICardShare>();
+                builder.Services.AddSingleton(card);
+            }
+
             if (clock is not null)
             {
                 builder.Services.RemoveAll<TimeProvider>();
@@ -296,6 +303,27 @@ public sealed class ImageTests
         var presets = await fx.Client().GetFromJsonAsync(HarnessRoutes.ImagePresets(Subject), AgentContractsJsonContext.Default.ImagePresets);
         presets!.Available.Should().BeFalse();
         presets.Presets.Should().BeEmpty();
+    }
+
+    /// <summary>A card whose broker gives a drawing job <paramref name="roomMiB"/> beside the resident models.</summary>
+    private sealed class FakeCard(int roomMiB) : ICardShare
+    {
+        public Task<CardState?> ReadAsync(CancellationToken cancellationToken) => Task.FromResult<CardState?>(new CardState(
+            10000 + 128 + roomMiB, 128,
+            [new CardTenant("model-server", CardState.Resident, 10000, 10000), new CardTenant("vision", "queued", 2114, 0)]));
+    }
+
+    [Fact]
+    public async Task A_card_whose_broker_cannot_hold_a_drawing_job_draws_nothing_and_one_that_can_draws()
+    {
+        await using var full = Fixture(new FakeImageBackend(), card: new FakeCard(1696));
+        await using var room = Fixture(new FakeImageBackend(), card: new FakeCard(2200));
+
+        var refused = (await full.Client().GetFromJsonAsync(HarnessRoutes.ImagePresets(Subject), AgentContractsJsonContext.Default.ImagePresets))!;
+        var offered = (await room.Client().GetFromJsonAsync(HarnessRoutes.ImagePresets(Subject), AgentContractsJsonContext.Default.ImagePresets))!;
+
+        refused.Available.Should().BeFalse();
+        offered.Available.Should().BeTrue();
     }
 
     [Fact]

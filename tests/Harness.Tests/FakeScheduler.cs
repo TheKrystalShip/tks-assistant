@@ -45,6 +45,9 @@ internal static class Steps
     /// <summary>A model that never answers; <paramref name="cancelled"/> is set when the request is cancelled.</summary>
     public static ModelStep Hang(TaskCompletionSource? cancelled = null) => (_, ct) => HangAsync(cancelled, ct);
 
+    /// <summary>The backend fails the request: its stream throws before a token.</summary>
+    public static ModelStep Fail(string message) => (_, _) => FailAsync(message);
+
     private static async IAsyncEnumerable<LlmStreamChunk> SayAsync(string text, int pieces, LlmUsage usage)
     {
         var size = Math.Max(1, text.Length / Math.Max(1, pieces));
@@ -67,6 +70,15 @@ internal static class Steps
         foreach (var chunk in chunks)
             yield return chunk;
         await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<LlmStreamChunk> FailAsync(string message)
+    {
+        await Task.CompletedTask;
+        throw new HttpRequestException(message);
+#pragma warning disable CS0162 // An iterator needs a yield to be one.
+        yield break;
+#pragma warning restore CS0162
     }
 
     private static async IAsyncEnumerable<LlmStreamChunk> HangAsync(
@@ -192,8 +204,13 @@ internal sealed class FakeScheduler : IBackendScheduler
     /// <summary>The slots <see cref="State"/> reports: one per family, in the order given, each holding that family.</summary>
     public IReadOnlyList<string> SlotFamilies { get; set; } = [];
 
+    /// <summary>Whether <see cref="State"/> reports a request running: on every slot, or on the one lane when there are none.</summary>
+    public bool Busy { get; set; }
+
     public SchedulerState State => new(
-        [.. SlotFamilies.Select((family, slot) => new SlotStatus(slot, family, 0, 0))],
+        SlotFamilies.Count > 0
+            ? [.. SlotFamilies.Select((family, slot) => new SlotStatus(slot, family, Busy ? 1 : 0, 0))]
+            : Busy ? [new SlotStatus(null, null, 1, 0)] : [],
         SlotFamilies.Select((family, slot) => (family, slot)).ToDictionary(x => x.family, x => x.slot),
         _warmedAt.Count,
         Evictions: 3,

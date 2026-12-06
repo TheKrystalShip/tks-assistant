@@ -1004,7 +1004,11 @@ internal sealed class TurnManager : IDisposable
 
         // The zone every local time of the turn is stated and converted in, resolved once.
         var zone = await _zone.ResolveAsync(request, token);
-        var reminder = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone), token);
+        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone), token);
+        var reminder = composed.Text;
+        // The entries put beside the message, for the person to see what the answer drew on.
+        if (composed.MemoryUses.Count > 0)
+            turn.Publish(new MemoryUsedFrame { Entries = [.. composed.MemoryUses.Select(ConversationShapes.MemoryUseOf)] });
         // What the turn reads of the person before the conversation: the profile's fields that hold something.
         var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, zone, token, _clock);
 
@@ -1210,6 +1214,7 @@ internal sealed class TurnManager : IDisposable
             Think = request.Switches.Think ?? preferences.Think ?? _backend.Think,
             PromptFamily = registered.Family,
             Reminder = reminder,
+            MemoryUses = composed.MemoryUses,
             Dispatcher = dispatcher,
             Files = plugin,
             OpeningCalls = opening,

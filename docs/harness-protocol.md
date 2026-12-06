@@ -644,6 +644,7 @@ line and its in-band `type`, which are equal.
 | `input.delivered` | `inputId`, `text`, `messageId?` | a message the person steered into the turn reached it, before its next model call (§5.7) |
 | `turn.gated` | `gate`, `open` | a stop gate sent the reply back and the turn goes on: `gate` is `todo` (the todo list still had items open, their text in `open`). The reply written so far stands as the start of the turn's reply |
 | `turn.resumed` | `after` | the turn picks up where a restart of the harness left it, `after` of its calls answered (§5.6) |
+| `memory.used` | `entries` | the saved entries the harness put beside the person's message for the model to answer from (§10), best match first, each `{ key, summary, match }`, `match` being `words`, `meaning` or `both` (how it was found). Sent once, before the answer, on a turn whose message any entry bears on; the history keeps them as the turn's `memories` |
 | `text.delta` | `text` | one slice of the reply |
 | `text.reset` | — | the reply text sent so far is taken back, because it failed its review and is being written again; the `text.delta` frames that follow are the reply, and `turn.final`'s text holds only them |
 | `audio.delta` | `mime`, `data` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order the sentences were written (§12). The last precedes `turn.final` |
@@ -1567,7 +1568,8 @@ has passed. A notice stands until it is told, or settled:
   person end with the process);
 - an ask or an end is settled when the person opens its conversation: a read of its history
   (`GET .../conversations/{id}`), or a message they send into it, as a turn or held in its inbox;
-- a reminder is settled when its entry is forgotten, or when the person accepts a day for the entry again.
+- a reminder is settled when its entry is forgotten, when the entry's last day changes (a new reminder follows the new
+  day), or when the entry is ended today.
 
 | Route | Body → answer |
 |---|---|
@@ -1592,7 +1594,8 @@ agent reads, is the one thing shared.
 | `PUT /people/{subject}/memories/{key}` | `{ summary, body?, until?, always?, attachments?, private?, sealedBody?, sealedFiles? }` → `MemoryEntry`. Writing a key again replaces it |
 | `GET /people/{subject}/memories/{key}/files/{fileId}` | → the file's bytes with their type; `404` when the entry holds no such file |
 | `POST /people/{subject}/memories/{key}/read` | → `MemoryEntry`, its pictures read: `400` when the model reads no pictures, `503` when the model could not answer |
-| `POST /people/{subject}/memories/{key}/proposal` | `{ accept }` → `MemoryEntry`, the day its reading proposed answered: `400` when it proposes none |
+| `POST /people/{subject}/memories/{key}/proposal` | `{ accept, day? }` → `MemoryEntry`, the day its reading proposed answered, kept until `day` (`yyyy-MM-dd`, today or later) when the person chose another: `400` when it proposes none, or the day has passed |
+| `POST /people/{subject}/memories/{key}/end` | → `MemoryEntry`, ended today in the person's zone ("done with it"): its last day is today, its proposal is answered, and the reminder it was owed is settled |
 | `DELETE /people/{subject}/memories/{key}` | → `204`, also when there was nothing to forget |
 | `GET /memories/limits` | → `{ maxSummaryLength }` |
 
@@ -1634,10 +1637,18 @@ the model only reads it.
 - **A day the reading finds is a proposal, never a write.** A last line `Day:` holding a `yyyy-MM-dd` date that is not
   before today in the person's zone, nor the entry's `until` already, stands on the entry as `proposedDay`; a line
   holding anything else is dropped, and a day already past proposes nothing. The person answers it with
-  `POST .../proposal`: `{ accept: true }` sets `until` to the day and makes a reminder, a notice of kind `reminder`
-  (§9.7) due at 18:00 in the person's zone the day before (at once when that has passed, and none when the day itself
-  has); `{ accept: false }` leaves the entry as it was. Either answer clears `proposedDay`, as a rewrite of the entry
-  or a later reading does. A reminder runs no model and opens no conversation.
+  `POST .../proposal`: `{ accept: true }` sets `until` to the day, or to the `day` they chose instead;
+  `{ accept: false }` leaves the entry as it was. Either answer clears `proposedDay`, as a rewrite of the entry or a
+  later reading does.
+- **A last day has a reminder.** Whatever sets an entry's `until` to a day still ahead in the person's zone (an accepted
+  proposal, or the person's own write that changes it) makes a reminder, a notice of kind `reminder` (§9.7) due at 18:00
+  in the person's zone the day before, or at once when that has passed; it replaces any the entry had. A day of today,
+  a day past or no day has none, and settles any the entry had. `POST .../end` ends an entry today. A reminder runs no
+  model and opens no conversation.
+- **A host reads what was shared while its model is idle.** Every `Harness:MemoryReadInterval` (one minute; zero reads
+  none), while no slot of the language model runs or queues a request, a hosted harness reads the entries that hold
+  pictures and have not been read, newest first, one at a time, and warms the agent's prompt again after; a reading
+  that fails waits an hour. An app in whose process the harness runs asks for each reading with `memories.read`.
 - **The same thing shared again is not kept twice.** A write under a new key whose body and files hash the same as an
   entry's (SHA-256 over the body and each file's bytes) moves that entry to the top, dated now, and answers it; a line
   with no body and no files has no hash and is never taken for another.
@@ -1924,7 +1935,7 @@ as it clears any picture and the model asks again.
 
 ### 14.1 The models' jobs
 
-`GET /models`, for any valid key and with no agent named, being the harness's own, answers `{ jobs }`, one `ModelJobStatus` per job in this order:
+`GET /models`, for any valid key and with no agent named, being the harness's own, answers `{ jobs, card? }`, one `ModelJobStatus` per job in this order:
 `language`, `embedding`, `image-reader`, `image-generator`, `speech-recognition`, `voice`, `music-generator`
 (`ModelJobs`). Each names its `plugin`: the language model's provider (`llama.cpp`, `ollama`, `litert-lm`); `host`
 for the embedding model an app gives (`docs/native-interface.md`, The embedder) or a host's embedding router; `language-model` for the image
@@ -1932,8 +1943,14 @@ reader, which is the language model; `tks-vision` for the image generator; `tks-
 voice; `none` for a job nothing fills, whose feature is off. `model` is the model's id where the plugin names one (the
 language model's, the embedder's, the voice's). `available` is whether the job can be done now, as last measured, and
 absent until it has been: the language model and the image reader once the backend has answered a look, speech once
-`GET /speech` has read the daemon; the image generator's daemon starts when asked, so it is never asked here. A job
-whose plugin is `none` is `false`.
+`GET /speech` has read the daemon; the image generator's daemon starts when asked, so it is never asked here, and it is
+`false` when the card's broker says its job cannot fit beside the models that hold the card always, with `reason` giving
+the two figures ("Needs 2,114 MiB; the card has 1,696 beside the models it always holds."). The picture presets then say
+`available: false` too, so a surface offers no drawing. A job whose plugin is `none` is `false`.
+
+`card` is how the card's broker (tks-gpu, at `Card:SocketPath`) divides it, absent where there is none:
+`{ capacityMiB?, headroomMiB, tenants }`, each tenant `{ id, policy, budgetMiB, heldMiB }`, `policy` being `resident`
+(held always) or `queued` (held while it works). It is read at most every ten seconds.
 
 An operator may name a job's plugin as `Models:<job>:Plugin`. Each job has one plugin in this harness: naming it is
 accepted, and naming another stops the harness from starting, with the job and the plugin it has in the error.

@@ -11,6 +11,9 @@ internal enum Gate
 
     /// <summary>A person whose site token lists the agent's application's review action.</summary>
     Review,
+
+    /// <summary>A person whose <c>assistant</c> token lists the action of seeing the models: the host's operators.</summary>
+    Models,
 }
 
 /// <summary>How a relayed route's body and answer are handled.</summary>
@@ -73,6 +76,10 @@ internal static class RelayRoutes
         new("GET", "/memories/limits", "/memories/limits"),
         new("PUT", "/memories/{key}", "/people/{me}/memories/{key}"),
         new("DELETE", "/memories/{key}", "/people/{me}/memories/{key}"),
+        new("GET", "/memories/{key}/files/{fileId}", "/people/{me}/memories/{key}/files/{fileId}", Shape: Shape.Download),
+        new("POST", "/memories/{key}/read", "/people/{me}/memories/{key}/read", Shape: Shape.JsonOrEmpty),
+        new("POST", "/memories/{key}/proposal", "/people/{me}/memories/{key}/proposal"),
+        new("POST", "/memories/{key}/end", "/people/{me}/memories/{key}/end", Shape: Shape.JsonOrEmpty),
 
         new("GET", "/profile", "/people/{me}/profile"),
         new("PUT", "/profile/{key}", "/people/{me}/profile/{key}"),
@@ -102,6 +109,8 @@ internal static class RelayRoutes
         new("GET", "/review/people/{subject}/conversations/{id}/images/{imageId}",
             "/review/people/{subject}/conversations/{id}/images/{imageId}", Gate.Review, Shape.Download),
         new("GET", "/review/usage", "/review/usage", Gate.Review),
+
+        new("GET", "/models", "/models", Gate.Models),
 
         new("GET", "/speech", "/speech"),
         new("POST", "/speech/wake", "/speech/wake", Shape: Shape.JsonOrEmpty),

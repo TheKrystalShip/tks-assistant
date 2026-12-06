@@ -117,6 +117,9 @@
                       "$ref": "#/components/schemas/MemoryOpenFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/MemoryUsedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
@@ -301,6 +304,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/MemoryOpenFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemoryUsedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
@@ -1168,6 +1174,9 @@
                       "$ref": "#/components/schemas/MemoryOpenFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/MemoryUsedFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
@@ -1468,6 +1477,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/MemoryOpenFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemoryUsedFrame"
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
@@ -2177,6 +2189,64 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/memories/{key}/end": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "operationId": "endMemory",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5833,6 +5903,13 @@
             },
             "description": "The tool calls in the order they were made."
           },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryUse"
+            },
+            "description": "The saved entries the harness put beside prompt for the model to answer from, best match first, as the turn\u0027s \u0060memory.used\u0060 frame carried them. Empty when none bore on the message."
+          },
           "usage": {
             "type": "object",
             "oneOf": [
@@ -6740,6 +6817,11 @@
           "accept": {
             "type": "boolean",
             "description": "True keeps the entry until the day and makes a reminder of it the day before; false leaves the entry as it is. Either way the proposal is answered and stands no more."
+          },
+          "day": {
+            "type": "string",
+            "description": "The day to keep it until when accepting, \u0060yyyy-MM-dd\u0060, in place of the one proposed: the person chose another. Absent keeps the proposed day; today or a day ahead.",
+            "nullable": true
           }
         },
         "description": "The body of \u0060POST /people/{subject}/memories/{key}/proposal\u0060: the person\u0027s answer to the day a reading proposed (string? MemoryEntry.ProposedDay)."
@@ -6816,6 +6898,63 @@
         },
         "description": "Where a memory line came from: the message of the person, or the tool result, that shows what it says. A surface draws it as \u0022From your message at 8:04 PM\u0022 or \u0022From the result of string? MemorySourceInfo.Title at 8:04 PM\u0022."
       },
+      "MemoryUse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The entry\u0027s key, which opens it."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The entry\u0027s one line, as it stood when it was found."
+          },
+          "match": {
+            "type": "string",
+            "description": "How it was found: one of MemoryMatchKinds."
+          }
+        },
+        "description": "One saved entry put beside a message, and how it was found."
+      },
+      "MemoryUsedFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "memory.used"
+            ],
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "The entry\u0027s key, which opens it."
+                },
+                "summary": {
+                  "type": "string",
+                  "description": "The entry\u0027s one line, as it stood when it was found."
+                },
+                "match": {
+                  "type": "string",
+                  "description": "How it was found: one of MemoryMatchKinds."
+                }
+              },
+              "description": "One saved entry put beside a message, and how it was found."
+            },
+            "description": "The entries, best match first."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060memory.used\u0060: the saved entries the harness put beside the person\u0027s message for the model to answer from, found by their words or by meaning (the turn\u0027s reminder). Sent once, before the answer, on a turn whose message any entry bears on; a surface shows them as a step of the turn (\u0022Used your memory\u0022), and the history keeps them (IReadOnlyList\u0026lt;MemoryUse\u0026gt; HistoryTurn.Memories)."
+      },
       "MemoryWrite": {
         "type": "object",
         "properties": {
@@ -6869,6 +7008,54 @@
         },
         "description": "The body of the request that writes a memory. The key is the route\u0027s."
       },
+      "ModelCard": {
+        "type": "object",
+        "properties": {
+          "capacityMiB": {
+            "type": "integer",
+            "description": "The memory the broker divides, in MiB; absent when it cannot read the card.",
+            "format": "int32",
+            "nullable": true
+          },
+          "headroomMiB": {
+            "type": "integer",
+            "description": "The memory kept out of every grant, in MiB.",
+            "format": "int32"
+          },
+          "tenants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCardTenant"
+            },
+            "description": "Each model the broker knows, in its order."
+          }
+        },
+        "description": "The card the models share, as its broker (tks-gpu) divides it."
+      },
+      "ModelCardTenant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The broker\u0027s name for it: \u0060model-server\u0060, \u0060voice\u0060, \u0060vision\u0060, \u0060embedding\u0060."
+          },
+          "policy": {
+            "type": "string",
+            "description": "\u0060resident\u0060, always held, or \u0060queued\u0060, held while it works."
+          },
+          "budgetMiB": {
+            "type": "integer",
+            "description": "What it needs: a resident\u0027s reservation, a queued model\u0027s peak of one job.",
+            "format": "int32"
+          },
+          "heldMiB": {
+            "type": "integer",
+            "description": "What it holds now.",
+            "format": "int32"
+          }
+        },
+        "description": "One model\u0027s share of the card."
+      },
       "ModelJobList": {
         "type": "object",
         "properties": {
@@ -6877,6 +7064,15 @@
             "items": {
               "$ref": "#/components/schemas/ModelJobStatus"
             }
+          },
+          "card": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelCard"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "The answer to \u0060GET /models\u0060: every job, in IReadOnlyList\u0026lt;string\u0026gt; ModelJobs.All\u0027s order."
@@ -6900,6 +7096,11 @@
           "available": {
             "type": "boolean",
             "description": "Whether it can do its job now, as last measured; absent until measured.",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it cannot do its job, in an operator\u0027s words, when the harness knows (\u0022needs 2,114 MiB; the card has 1,696 beside the resident models\u0022); absent when it can, or when the reason is not known.",
             "nullable": true
           }
         },

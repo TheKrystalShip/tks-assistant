@@ -93,6 +93,15 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    /// <summary>Ends one of the person's memory entries today: they are done with it, and no reminder of it is owed.</summary>
+    public async Task EndMemoryAsync(string agent, string subject, string key, CancellationToken cancellationToken)
+    {
+        // The route reads no body.
+        using var request = Request(agent, HttpMethod.Post, HarnessRoutes.MemoryEnd(subject, key));
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     /// <summary>Decides a change of a person's conversation: keeps it, or has the harness undo it as them.</summary>
     public async Task<ConfirmationResolution> DecideChangeAsync(
         string agent, string subject, string conversationId, string handle, string decision, string? timeZone,

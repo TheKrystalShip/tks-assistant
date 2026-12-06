@@ -48,10 +48,11 @@ public class MemoryProposalTests
         return (fx, (await read.Content.ReadFromJsonAsync(Json.MemoryEntry))!);
     }
 
-    private static async Task<HttpResponseMessage> AnswerAsync(HarnessFixture fx, bool accept, string key = "pass")
+    private static async Task<HttpResponseMessage> AnswerAsync(HarnessFixture fx, bool accept, string key = "pass", string? day = null)
     {
         using var client = fx.Client();
-        return await client.PostAsJsonAsync(HarnessRoutes.MemoryProposal(Una, key), new MemoryProposalAnswer { Accept = accept }, Json.MemoryProposalAnswer);
+        return await client.PostAsJsonAsync(
+            HarnessRoutes.MemoryProposal(Una, key), new MemoryProposalAnswer { Accept = accept, Day = day }, Json.MemoryProposalAnswer);
     }
 
     private static async Task<MemoryEntry> EntryAsync(HarnessFixture fx)
@@ -140,16 +141,81 @@ public class MemoryProposalTests
     }
 
     [Fact]
-    public async Task A_reminder_whose_evening_has_passed_is_due_at_once()
+    public async Task A_reminder_whose_evening_has_passed_is_due_at_once_and_a_day_of_today_has_none()
     {
-        var (fx, _) = await ReadAsync("Parking\nIt is: a parking ticket.\nDay: 2026-10-09");
+        var (fx, _) = await ReadAsync("Parking\nIt is: a parking ticket.\nDay: 2026-10-10");
         await using var __ = fx;
+        // 20:00 in Madrid: the evening before the day has passed.
+        fx.Clock.Advance(TimeSpan.FromHours(4));
 
         (await AnswerAsync(fx, accept: true)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var reminder = (await DueAsync(fx)).Should().ContainSingle().Subject;
-        reminder.Reminder!.Day.Should().Be("2026-10-09");
+        reminder.Reminder!.Day.Should().Be("2026-10-10");
         reminder.NotBefore.Should().BeNull();
+
+        var (today, _) = await ReadAsync("Parking\nIt is: a parking ticket.\nDay: 2026-10-09");
+        await using var ___ = today;
+        (await AnswerAsync(today, accept: true)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EntryAsync(today)).Until.Should().Be("2026-10-09");
+        (await DueAsync(today)).Should().BeEmpty("the day is today: nothing is ahead to be reminded of");
+    }
+
+    [Fact]
+    public async Task Accepting_another_day_keeps_the_entry_until_that_day_and_a_day_past_is_refused()
+    {
+        var (fx, _) = await ReadAsync("Hotel\nIt is: a booking.\nDay: 2026-10-20");
+        await using var __ = fx;
+
+        (await AnswerAsync(fx, accept: true, day: "2026-10-08")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await AnswerAsync(fx, accept: true, day: "20 October")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await AnswerAsync(fx, accept: true, day: "2026-10-25")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await EntryAsync(fx)).Until.Should().Be("2026-10-25");
+        fx.Clock.Advance(new DateTimeOffset(2026, 10, 24, 16, 0, 0, TimeSpan.Zero) - fx.Clock.GetUtcNow());
+        (await DueAsync(fx)).Should().ContainSingle().Which.Reminder!.Day.Should().Be("2026-10-25");
+    }
+
+    [Fact]
+    public async Task A_last_day_the_person_writes_is_reminded_of_moved_with_it_and_settled_when_cleared()
+    {
+        await using var fx = new HarnessFixture();
+        await fx.RegisterAsync(Profiles.Kgsm());
+        using var client = fx.Client();
+        (await client.PutAsJsonAsync(HarnessRoutes.PersonFact(Una, "time-zone"), new PersonFactWrite { Value = "Europe/Madrid" }, Json.PersonFactWrite))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        async Task WriteAsync(string? until) =>
+            (await client.PutAsJsonAsync(
+                HarnessRoutes.Memory(Una, "dentist"), new MemoryWrite { Summary = "Dentist at 10:00", Until = until }, Json.MemoryWrite))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await WriteAsync("2026-10-15");
+        await WriteAsync("2026-10-16");
+        fx.Clock.Advance(new DateTimeOffset(2026, 10, 14, 16, 0, 0, TimeSpan.Zero) - fx.Clock.GetUtcNow());
+        (await DueAsync(fx)).Should().BeEmpty("the reminder moved with the day");
+        fx.Clock.Advance(TimeSpan.FromDays(1));
+        (await DueAsync(fx)).Should().ContainSingle().Which.Reminder!.Day.Should().Be("2026-10-16");
+
+        await WriteAsync(null);
+        (await DueAsync(fx)).Should().BeEmpty("an entry with no last day is reminded of nothing");
+    }
+
+    [Fact]
+    public async Task Ending_an_entry_today_answers_its_proposal_and_settles_its_reminder()
+    {
+        var (fx, _) = await ReadAsync("Hotel\nIt is: a booking.\nDay: 2026-10-20");
+        await using var __ = fx;
+        (await AnswerAsync(fx, accept: true)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var client = fx.Client();
+        var ended = await client.PostAsync(HarnessRoutes.MemoryEnd(Una, "pass"), null);
+
+        ended.StatusCode.Should().Be(HttpStatusCode.OK);
+        var entry = await EntryAsync(fx);
+        (entry.Until, entry.ProposedDay).Should().Be(("2026-10-09", null));
+        fx.Clock.Advance(TimeSpan.FromDays(30));
+        (await DueAsync(fx)).Should().BeEmpty("the person is done with it");
+        (await client.PostAsync(HarnessRoutes.MemoryEnd(Una, "nope"), null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

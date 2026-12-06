@@ -47,7 +47,7 @@ public sealed class NativeFixedTimeTests : IDisposable
         var madrid = TimeZoneInfo.FindSystemTimeZoneById("Europe/Madrid");
         var reminder = await services.GetRequiredService<TurnReminder>()
             .ComposeAsync(new ReminderRequest("pocket", new TurnRequest(), madrid), CancellationToken.None);
-        reminder.Should().Contain("The current time is 2026-11-20 16:05 +01:00 (Friday).");
+        reminder.Text.Should().Contain("The current time is 2026-11-20 16:05 +01:00 (Friday).");
     }
 
     [Fact]

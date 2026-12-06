@@ -97,6 +97,7 @@ internal static class ConversationShapes
                     : null,
             }),
         ],
+        Memories = turn.Memories is { } memories ? [.. memories.Select(MemoryUseOf)] : [],
         Usage = TurnManager.UsageOf(turn.Usage),
         Steers = turn.Steers is { } steered
             ? [.. steered.Select(s => new HistorySteer { Text = s.Text, MessageId = s.MessageId, At = s.At, After = s.After, ReplyAt = s.ReplyAt })]
@@ -118,6 +119,10 @@ internal static class ConversationShapes
         Continues = turn.Continues,
         MessageId = turn.MessageId,
     };
+
+    /// <summary>The wire form of a saved entry put beside a message.</summary>
+    internal static MemoryUse MemoryUseOf(Llm.Models.MemoryUseRecord use) =>
+        new() { Key = use.Key, Summary = use.Summary, Match = use.Match };
 
     /// <summary>The wire form of a recorded change, with how it ended when it has.</summary>
     internal static Agent.Contracts.PendingConfirmation? ConfirmationOf(

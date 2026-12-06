@@ -173,12 +173,15 @@ internal sealed class HarnessFixture : IAsyncDisposable
             ["Harness:Heartbeat"] = "00:00:20",
             // The background embedding of the memory stays off: a test that embeds asks for it itself.
             ["Harness:MemoryEmbedInterval"] = "00:00:00",
+            ["Harness:MemoryReadInterval"] = "00:00:00",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = model,
 
             // Speech is off unless a test brings a daemon of its own: the real socket is never opened.
             ["Speech:Enabled"] = speech is null ? "false" : "true",
             ["Speech:SocketPath"] = Path.Combine(Root, "no-voice.sock"),
+            // The card's broker is never the host's own: a test that needs one brings a fake.
+            ["Card:SocketPath"] = Path.Combine(Root, "no-gpu.sock"),
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
             configuration[key] = value;

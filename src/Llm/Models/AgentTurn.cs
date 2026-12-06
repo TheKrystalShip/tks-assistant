@@ -99,6 +99,12 @@ public sealed record AgentTurn
     public string? Reminder { get; init; }
 
     /// <summary>
+    /// The saved entries the host put in <see cref="Reminder"/> for the model to answer from, recorded with the turn so a
+    /// surface shows them; null or empty when none.
+    /// </summary>
+    public IReadOnlyList<MemoryUseRecord>? MemoryUses { get; init; }
+
+    /// <summary>
     /// Runs this turn's tool calls in place of the dispatcher the agent was built with. A host whose
     /// tools are reached through the turn itself (a different caller for every turn) supplies one per
     /// turn. Null uses the registered dispatcher.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 using Microsoft.Extensions.Logging;
@@ -86,7 +87,41 @@ internal static class TurnEndNotice
 }
 
 /// <summary>
-/// Tells a person about a waiting ask or a finished turn, and rewrites an ask's row as it settles. Telling answers whether the
+/// What a reminder of a memory entry reads as in the person's notifications: the evening before the entry's day, its one line,
+/// with the day in words; the notification opens the entry, and Done with it ends the entry today.
+/// </summary>
+internal static class ReminderNotice
+{
+    /// <summary>The button that ends the entry today: the person is done with what it was about.</summary>
+    public const string EndButton = "end";
+
+    public static readonly NotificationKind Kind = new("reminder", "Reminders of what you kept", "calendar", "teal")
+    {
+        Description = "The evening before the day of something you kept: a booking, a ticket, an appointment.",
+    };
+
+    /// <summary>The key of the row about a reminder: a person is told about one reminder once.</summary>
+    public static string Key(string noticeId) => "reminder:" + noticeId;
+
+    /// <summary>The one line on a locked phone: the entry, as what comes tomorrow.</summary>
+    public static string Text(MemoryReminder reminder) => "Tomorrow: " + reminder.Summary.TrimEnd('.');
+
+    /// <summary>The entry's day in words, or as written when it does not read as a day.</summary>
+    public static string Detail(MemoryReminder reminder) =>
+        DateOnly.TryParseExact(reminder.Day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            ? day.ToString("dddd d MMMM", CultureInfo.InvariantCulture)
+            : reminder.Day;
+
+    /// <summary>What the button carries: the agent and the entry, all the front needs to end it.</summary>
+    public static string Argument(string agent, string key) => agent + "|" + key;
+
+    /// <summary>Reads what <see cref="Argument"/> wrote; null for any other text.</summary>
+    public static (string Agent, string Key)? ParseArgument(string argument) =>
+        argument.Split('|', 2) is [{ Length: > 0 } agent, { Length: > 0 } key] ? (agent, key) : null;
+}
+
+/// <summary>
+/// Tells a person about a waiting ask, a finished turn or a reminder, and rewrites an ask's row as it settles. Telling answers whether the
 /// library took the row, so the harness is told only of what was told; settling is best effort: the ask is answered or ends
 /// with its turn whether or not the notification hears of it.
 /// </summary>
@@ -154,6 +189,40 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Could not record how an ask {Request} ended", replied.RequestId);
+        }
+    }
+
+    /// <summary>Tells a person of a memory entry whose day is tomorrow. True once the library has answered.</summary>
+    public async Task<bool> TellReminderAsync(Notice notice, CancellationToken ct)
+    {
+        if (notice.Reminder is not { } reminder)
+            return false;
+
+        try
+        {
+            var site = options.Value.Agents[notice.Agent];
+            await notifier.TellAsync(
+                notice.Subject,
+                new NotificationDraft
+                {
+                    Kind = ReminderNotice.Kind.Id,
+                    Key = ReminderNotice.Key(notice.Id),
+                    Text = ReminderNotice.Text(reminder),
+                    Detail = ReminderNotice.Detail(reminder),
+                    Url = site.MemoryUrl(reminder.Key),
+                    Buttons =
+                    [
+                        new NotificationButton(
+                            "Done with it", ReminderNotice.EndButton, ReminderNotice.Argument(notice.Agent, reminder.Key), DateTimeOffset.MaxValue),
+                    ],
+                },
+                ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not tell a reminder of {Key}", reminder.Key);
+            return false;
         }
     }
 

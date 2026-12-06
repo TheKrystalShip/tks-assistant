@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Models;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -52,7 +53,8 @@ internal sealed class ImageService(
     PersonEvents events,
     IOptions<ImageOptions> options,
     TimeProvider clock,
-    ILogger<ImageService> logger) : IDisposable
+    ILogger<ImageService> logger,
+    ICardShare card) : IDisposable
 {
     private const string Png = "image/png";
 
@@ -102,13 +104,17 @@ internal sealed class ImageService(
         return listed is { Count: > 0 } ? listed : null;
     }
 
-    /// <summary>The presets and bounds a form is built from.</summary>
+    /// <summary>
+    /// The presets and bounds a form is built from. It draws nothing when the daemon does not answer, or when the card's broker
+    /// says a job cannot fit beside the models that hold the card always.
+    /// </summary>
     public async Task<ImagePresets> DescribeAsync(CancellationToken cancellationToken)
     {
         var presets = await PresetsAsync(cancellationToken);
+        var fits = (await card.ReadAsync(cancellationToken))?.Fits(options.Value.BrokerTenant);
         return new ImagePresets
         {
-            Available = presets is not null,
+            Available = presets is not null && fits != false,
             Presets = presets?.Select(PresetOf).ToList() ?? [],
             UndecidedDays = (int)options.Value.UndecidedRetention.TotalDays,
             Limits = new ImageLimits

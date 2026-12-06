@@ -869,6 +869,8 @@ public sealed class LocalHarness
             await _memories.WriteAsync(subject, record, cancellationToken);
         else
             await _memories.WriteWithFilesAsync(subject, record, files.ToDictionary(f => f.File.Id, f => f.Bytes), cancellationToken);
+        if (current?.Until != until)
+            await _proposals.FollowAsync(plugin, subject, record, cancellationToken);
         return Answer<MemoryEntry>.Of(MemoryEntryOf(
             await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) ?? record, today));
     }
@@ -928,6 +930,9 @@ public sealed class LocalHarness
         {
             await _memories.WriteWithFilesAsync(subject, record, new Dictionary<string, byte[]>(), cancellationToken);
         }
+
+        if (current?.Until != until)
+            await _proposals.FollowAsync(plugin, subject, record, cancellationToken);
 
         return Answer<MemoryEntry>.Of(MemoryEntryOf(
             await _memories.GetAsync(subject, plugin, key, cancellationToken) ?? record, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
@@ -994,10 +999,32 @@ public sealed class LocalHarness
     {
         if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory's person and key are required.");
-        var answered = await _proposals.AnswerAsync(plugin, subject, sanitized, answer.Accept, cancellationToken);
+        DateOnly? day = null;
+        if (!string.IsNullOrWhiteSpace(answer.Day))
+        {
+            if (!DateOnly.TryParseExact(answer.Day.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var chosen))
+                return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "day is a day written yyyy-MM-dd.");
+            day = chosen;
+        }
+
+        var answered = await _proposals.AnswerAsync(plugin, subject, sanitized, answer.Accept, day, cancellationToken);
         return answered.Refusal is { } refusal
             ? new Answer<MemoryEntry>(null, refusal)
             : Answer<MemoryEntry>.Of(MemoryEntryOf(answered.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+    }
+
+    /// <summary>
+    /// Ends one of <paramref name="plugin"/>'s entries today, as the person asked ("done with it"): it holds until today in the
+    /// person's zone, its proposal is answered, and the reminder it was owed is settled.
+    /// </summary>
+    public async Task<Answer<MemoryEntry>> EndMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
+            return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory's person and key are required.");
+        var ended = await _proposals.EndTodayAsync(plugin, subject, sanitized, cancellationToken);
+        return ended.Refusal is { } refusal
+            ? new Answer<MemoryEntry>(null, refusal)
+            : Answer<MemoryEntry>.Of(MemoryEntryOf(ended.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
     }
 
     /// <summary>The bytes of a file kept with one of <paramref name="plugin"/>'s memory entries of the person.</summary>

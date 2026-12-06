@@ -243,6 +243,9 @@ public static class HarnessRoutes
 
     /// <summary><c>POST</c> answers the day a reading of the memory <paramref name="key"/> proposed (<see cref="MemoryProposalAnswer"/>).</summary>
     public static string MemoryProposal(string subject, string key) => $"{Memory(subject, key)}/proposal";
+
+    /// <summary>Ends a memory entry today: <c>POST</c>, answered with the entry.</summary>
+    public static string MemoryEnd(string subject, string key) => $"{Memory(subject, key)}/end";
 }
 
 /// <summary>The error codes of a refusal body (<see cref="HarnessError.Error"/>).</summary>
@@ -547,6 +550,7 @@ public static class FrameTypes
     public const string PermissionReplied = "permission.replied";
     public const string Question = "question";
     public const string MemoryOpen = "memory.open";
+    public const string MemoryUsed = "memory.used";
 
     // The turn frames of a person's event stream (GET /people/{subject}/events).
     public const string TurnStarted = "turn.started";

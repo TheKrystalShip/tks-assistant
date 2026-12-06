@@ -104,6 +104,12 @@ public sealed class FrontAgentOptions
     /// </summary>
     public string ConversationPath { get; set; } = "/?conversation={conversationId}";
 
+    /// <summary>
+    /// Where opening a notification about a memory entry takes the person on the site, <c>{key}</c> replaced by the entry's
+    /// key: the chat opens its Memory panel at the entry.
+    /// </summary>
+    public string MemoryPath { get; set; } = "/?memory={key}";
+
     /// <summary>The action that opens this agent to a person at all.</summary>
     internal string UseAction => $"{Application}:assistant.use";
 
@@ -113,6 +119,10 @@ public sealed class FrontAgentOptions
     /// <summary>The address on the site that opens a conversation.</summary>
     internal string ConversationUrl(string conversationId) =>
         Origin.TrimEnd('/') + ConversationPath.Replace("{conversationId}", Uri.EscapeDataString(conversationId), StringComparison.Ordinal);
+
+    /// <summary>The address on the site that opens a memory entry.</summary>
+    internal string MemoryUrl(string key) =>
+        Origin.TrimEnd('/') + MemoryPath.Replace("{key}", Uri.EscapeDataString(key), StringComparison.Ordinal);
 }
 
 /// <summary>How the notification for what happens while a person is away behaves.</summary>

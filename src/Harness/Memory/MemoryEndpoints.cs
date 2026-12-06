@@ -68,6 +68,12 @@ internal static class MemoryEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapPost("/people/{subject}/memories/{key}/end", EndAsync)
+            .WithName("endMemory").WithTags(Tag)
+            .Produces<MemoryEntry>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapDelete("/people/{subject}/memories/{key}", DeleteAsync)
             .WithName("forgetMemory").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -113,12 +119,21 @@ internal static class MemoryEndpoints
     {
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.MemoryProposalAnswer);
         if (request is null)
-            return Bad("The body is an answer: { accept }.");
+            return Bad("The body is an answer: { accept, day? }.");
 
         var answered = await harness.AnswerMemoryProposalAsync(FrontAuthentication.AgentOf(http), subject, key, request, http.RequestAborted);
         return answered.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(answered.Value!, AgentContractsJsonContext.Default.MemoryEntry);
+    }
+
+    // The person is done with the entry: it holds until today in their zone, and no reminder of it is owed.
+    private static async Task<IResult> EndAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var ended = await harness.EndMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted);
+        return ended.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(ended.Value!, AgentContractsJsonContext.Default.MemoryEntry);
     }
 
     private static async Task<IResult> ReadFileAsync(

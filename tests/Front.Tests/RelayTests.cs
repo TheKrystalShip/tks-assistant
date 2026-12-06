@@ -180,6 +180,45 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task The_models_take_the_assistant_token_s_models_action()
+    {
+        await using var fx = new FrontFixture();
+        fx.Auth.AssistantActions = subject => subject == "ops" ? ["assistant:models"] : [];
+        fx.Harness.Answer("GET", "/models", 200, """{"jobs":[]}""");
+        var una = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        var ops = fx.Client(fx.Auth.Site("ops", FrontFixture.GalleyAudience));
+
+        (await una.GetAsync("/models")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly == "/models");
+
+        (await ops.GetAsync("/models")).StatusCode.Should().Be(HttpStatusCode.OK);
+        fx.Harness.Calls.Should().Contain(c => c.Method == "GET" && c.PathOnly == "/models");
+    }
+
+    [Fact]
+    public async Task An_entry_s_files_reading_proposal_and_end_are_relayed_as_the_signed_in_person()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("POST", "/people/una/memories/ticket/read", 200);
+        fx.Harness.Answer("POST", "/people/una/memories/ticket/proposal", 200);
+        fx.Harness.Answer("POST", "/people/una/memories/ticket/end", 200);
+        var una = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+
+        await una.GetAsync("/memories/ticket/files/f1");
+        await una.PostAsync("/memories/ticket/read", null);
+        await una.PostAsync("/memories/ticket/proposal", Json("""{"accept":true,"day":"2026-12-20"}"""));
+        await una.PostAsync("/memories/ticket/end", null);
+
+        fx.Harness.Calls.Select(c => (c.Method, c.PathOnly)).Should().Contain([
+            ("GET", "/people/una/memories/ticket/files/f1"),
+            ("POST", "/people/una/memories/ticket/read"),
+            ("POST", "/people/una/memories/ticket/proposal"),
+            ("POST", "/people/una/memories/ticket/end"),
+        ]);
+        fx.Harness.Calls.Single(c => c.PathOnly.EndsWith("/proposal")).Body.Should().Contain("2026-12-20");
+    }
+
+    [Fact]
     public async Task A_turn_is_opened_for_the_signed_in_person_and_answered_buffered_or_as_a_stream()
     {
         await using var fx = new FrontFixture();

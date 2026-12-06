@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -108,6 +109,34 @@ public class MemoryMeaningTests
         embedded.Value.Should().Be(new MemoryEmbedding(1, 0));
         after.Should().Contain("- key flat: Holiday flat in Cadaqués: arrival details (saved Friday 2026-10-09)\n")
             .And.Contain("WiFi CasaMar_5G, password gaviota2026");
+    }
+
+    [Fact]
+    public async Task The_entries_put_beside_a_message_are_streamed_before_the_answer_and_kept_in_the_history()
+    {
+        var embedder = new TopicEmbedder();
+        await using var fx = With(embedder);
+        await PutAsync(fx, "flat", Flat());
+        await EmbedAsync(fx);
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "How do I get online at the place we're renting?", conversation: "c-used");
+        var frames = await stream.ReadToEndAsync();
+        await using var other = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "Tell me a joke about penguins.", conversation: "c-used");
+        var none = await other.ReadToEndAsync();
+
+        var used = frames.Single(f => f.Event == FrameTypes.MemoryUsed);
+        frames.IndexOf(used).Should().BeLessThan(frames.FindIndex(f => f.Event == FrameTypes.TurnFinal));
+        var entries = JsonSerializer.Deserialize(used.Data.GetRawText(), AgentContractsJsonContext.Default.MemoryUsedFrame)!.Entries;
+        entries.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new MemoryUse { Key = "flat", Summary = "Holiday flat in Cadaqués: arrival details", Match = MemoryMatchKinds.Meaning });
+        none.Should().NotContain(f => f.Event == FrameTypes.MemoryUsed, "no entry bears on a joke about penguins");
+
+        using var client = fx.Client(HarnessFixture.KgsmKey);
+        var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c-used"), AgentContractsJsonContext.Default.ConversationHistory);
+        var turns = history!.Entries.Where(e => e.Turn is not null).Select(e => e.Turn!).ToList();
+        turns[0].Memories.Should().BeEquivalentTo(entries);
+        turns[1].Memories.Should().BeEmpty();
     }
 
     [Fact]

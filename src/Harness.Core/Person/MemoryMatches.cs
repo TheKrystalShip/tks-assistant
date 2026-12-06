@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -37,14 +38,14 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
     /// <summary>
     /// The section of the reminder listing the entries of <paramref name="plugin"/>'s for <paramref name="subject"/> that bear
     /// on <paramref name="message"/>, at most <paramref name="limit"/>, best first, those found by meaning scoring at least
-    /// <paramref name="floor"/>; null when none does.
+    /// <paramref name="floor"/>, with each entry and how it was found; no section and no entries when none does.
     /// </summary>
-    public async Task<string?> ComposeAsync(
+    public async Task<MemoryMatchResult> ComposeAsync(
         string subject, string plugin, string message, int limit, double floor, TimeZoneInfo zone, DateOnly today,
         CancellationToken cancellationToken)
     {
         if (limit <= 0 || string.IsNullOrEmpty(subject) || string.IsNullOrWhiteSpace(message))
-            return null;
+            return MemoryMatchResult.None;
 
         var words = ContentWords(message);
         var byWords = words.Count > 0
@@ -55,7 +56,9 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
         var shown = MemorySearch.Fuse(byWords, byMeaning)
             .Where(m => !(m.Memory.Always && !m.Memory.Private && !m.Memory.ExpiredOn(today))).Take(limit).ToList();
         if (shown.Count == 0)
-            return null;
+            return MemoryMatchResult.None;
+        var wordKeys = byWords.Select(m => m.Memory.Key).ToHashSet(StringComparer.Ordinal);
+        var meaningKeys = byMeaning.Select(m => m.Memory.Key).ToHashSet(StringComparer.Ordinal);
 
         var text = new StringBuilder(
             "Saved entries that may bear on this message, best match first. Use one only when it bears on the request; "
@@ -69,7 +72,15 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
                 text.Append("  ").Append(excerpt.Length > ExcerptChars ? excerpt[..ExcerptChars] + "…" : excerpt).Append('\n');
         }
 
-        return text.ToString().TrimEnd('\n');
+        var used = shown.Select(m => new MemoryUseRecord(
+            m.Memory.Key, m.Memory.Summary,
+            (wordKeys.Contains(m.Memory.Key), meaningKeys.Contains(m.Memory.Key)) switch
+            {
+                (true, true) => MemoryMatchKinds.Both,
+                (false, true) => MemoryMatchKinds.Meaning,
+                _ => MemoryMatchKinds.Words,
+            })).ToList();
+        return new MemoryMatchResult(text.ToString().TrimEnd('\n'), used);
     }
 
     /// <summary>
@@ -154,4 +165,11 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
         "pot", "puc", "vull", "necessito", "quin", "quina", "quins", "quines", "quan", "on", "com", "qui", "quant", "quanta",
         "quants", "quantes", "perque", "molt", "mes", "ja", "tambe", "aqui", "alla", "hola", "merci", "digues",
     };
+}
+
+/// <summary>The reminder's section of saved entries that bear on a message, and those entries with how each was found.</summary>
+public sealed record MemoryMatchResult(string? Section, IReadOnlyList<MemoryUseRecord> Used)
+{
+    /// <summary>No entry bears on the message.</summary>
+    public static readonly MemoryMatchResult None = new(null, []);
 }

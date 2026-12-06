@@ -1324,6 +1324,7 @@ public class LlmAgent : ILlmAgent
             CompletedAt = startedAt,
             UserPrompt = turn.UserPrompt,
             Reminder = Reminder,
+            Memories = turn.MemoryUses is { Count: > 0 } heldUses ? heldUses : null,
             Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
             SystemPromptHash = turn.SystemPromptHash ?? PromptHash.Short(turn.SystemPrompt),
             Tools = [],
@@ -1361,6 +1362,7 @@ public class LlmAgent : ILlmAgent
                 CompletedAt = _clock.GetUtcNow(),
                 UserPrompt = turn.UserPrompt,
                 Reminder = log.Reminder,
+                Memories = turn.MemoryUses is { Count: > 0 } uses ? uses : null,
                 Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
                 // Prefer the host's template fingerprint (tracks prompt EDITS, not injected lists);
                 // fall back to hashing the whole assembled prompt for hosts that don't supply one.
