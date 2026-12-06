@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.16.0, Harness.Native 8.16.0, Llm 27.2.0, Agent.Contracts 8.8.0: what a Remember keeps, and an entry's own files
+
+- **A Remember names where it came from.** `MemoryWrite.from` (`MemoryShare`: `{ conversation, recordId?, kind }`, kind
+  `message` or `answer`) ties what the person kept to their conversation and its turn: the entry's `from` is the message
+  (with its id, at the turn's start) or the answer (at its end), `MemorySource.Answer` (Llm 27.2), and its new
+  `conversation` names the conversation by the id a surface opens. A turn still running is kept as of now; a turn the
+  conversation does not hold is refused. The entry stays the person's (`source: person`, `MemoryRecord.Kept`).
+- **A correction keeps what the entry was.** Writing an entry again keeps where it came from, its reading (while its
+  files stay the same) and the day a reading proposed (while its last day stays the same). It used to drop all three,
+  so a corrected ticket was read again over the person's correction and a note the assistant saved became one they
+  wrote.
+- **`attachments` may name the entry's own files**, by their ids, beside new uploads, so adding a picture keeps the ones
+  there without sending them again. A change of files reads the entry again.
+
 ## TheKrystalShip.Harness 10.15.0, Harness.Native 8.15.0, Llm 27.1.0, Agent.Contracts 8.7.0, Assistant.Front 1.6.0: what the hosted chats' memory needs
 
 - **A last day has a reminder, however it is set.** An accepted proposal, now on its own day or another the person chose

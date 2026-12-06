@@ -832,14 +832,22 @@ public sealed class LocalHarness
             return Answer<MemoryEntry>.Refused(
                 HarnessErrors.BadRequest, "sealedBody and sealedFiles are a private entry's; write body and attachments, or set private.");
 
-        // The files are the person's own uploads, kept with the entry; the uploads themselves expire unused. An entry that
-        // was private and is written in clear keeps none of its sealed files unless the write names uploads.
+        // The files are the person's own uploads, kept with the entry, and the entry's own files it keeps, named by their
+        // ids; the uploads themselves expire unused. An entry that was private and is written in clear keeps none of its
+        // sealed files unless the write names uploads.
         List<(Llm.Models.MemoryFile File, byte[] Bytes)>? files = current is { Private: true } && write.Attachments is null ? [] : null;
         if (write.Attachments is { } ids)
         {
             files = [];
             foreach (var id in ids.Distinct(StringComparer.Ordinal))
             {
+                if (current is { Private: false } && (current.Files ?? []).FirstOrDefault(f => f.Id == id) is { } own
+                    && await _memories.ReadFileAsync(subject, plugin, sanitized, id, cancellationToken) is { } ownBytes)
+                {
+                    files.Add((own, ownBytes));
+                    continue;
+                }
+
                 var stored = await _attachments.GetAsync(plugin, id, cancellationToken);
                 if (stored is null || stored.Owner != ConversationKeys.ScopeOf(subject))
                     return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, $"No upload of this person's has the id {id}.");
@@ -849,10 +857,28 @@ public sealed class LocalHarness
             }
         }
 
+        // Where it came from: a Remember names its conversation and message, and a correction keeps what the entry had.
+        var (origin, source, kept) = (current?.Origin, current?.Source, current?.Kept ?? false);
+        if (write.From is { } from)
+        {
+            var found = await KeptFromAsync(plugin, subject, from, cancellationToken);
+            if (found.Refusal is { } refusal)
+                return Answer<MemoryEntry>.Refused(refusal);
+            (origin, source, kept) = (ConversationKeys.Of(subject, from.Conversation), found.Value, true);
+        }
+
         var body = WithDocumentText(write.Body?.Trim() ?? "", files);
         var today = DateOnly.FromDateTime(_turns.Now.UtcDateTime);
+        // A correction that leaves the files as they are keeps their reading, and the day a reading proposed while the last
+        // day stands as it was.
+        var sameFiles = current is not null
+            && (write.Attachments is null
+                || (files is not null && files.Select(f => f.File.Id).ToHashSet(StringComparer.Ordinal)
+                    .SetEquals((current.Files ?? []).Select(f => f.Id))));
         // A line with nothing kept behind it has no hash: two such lines are two things the person wrote.
-        var hash = body.Length == 0 && files is not { Count: > 0 } ? null : MemoryHash(body, files?.Select(f => f.Bytes));
+        var hash = sameFiles && body == current!.Body
+            ? current.Hash
+            : body.Length == 0 && files is not { Count: > 0 } ? null : MemoryHash(body, files?.Select(f => f.Bytes));
         // The same thing shared again moves the entry that holds it to the top rather than keeping it twice.
         if (hash is not null && current is null
             && (await _memories.ListAsync(subject, plugin, cancellationToken)).FirstOrDefault(m => m.Hash == hash) is { } same)
@@ -863,8 +889,12 @@ public sealed class LocalHarness
         }
 
         var record = new Llm.Models.MemoryRecord(
-            sanitized, summary, body, _turns.Now, Origin: null, plugin, Until: until, Always: write.Always ?? true,
-            Files: files?.Select(f => f.File).ToList(), Hash: hash);
+            sanitized, summary, body, _turns.Now, origin, plugin, source, Until: until, Always: write.Always ?? true,
+            Files: files?.Select(f => f.File).ToList(), Hash: hash, ReadAt: sameFiles ? current!.ReadAt : null)
+        {
+            Kept = kept,
+            ProposedDay = sameFiles && current!.Until == until ? current.ProposedDay : null,
+        };
         if (files is null)
             await _memories.WriteAsync(subject, record, cancellationToken);
         else
@@ -873,6 +903,33 @@ public sealed class LocalHarness
             await _proposals.FollowAsync(plugin, subject, record, cancellationToken);
         return Answer<MemoryEntry>.Of(MemoryEntryOf(
             await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) ?? record, today));
+    }
+
+    // The message or answer a person kept with Remember, in one of their own conversations: a turn's message was sent when it
+    // started, its answer written when it completed. A turn still running has no record yet, and is kept as of now.
+    private async Task<Answer<Llm.Models.MemorySource>> KeptFromAsync(
+        string plugin, string subject, MemoryShare from, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(from.Conversation))
+            return Answer<Llm.Models.MemorySource>.Refused(HarnessErrors.BadRequest, "from names the conversation it was kept in.");
+        var kind = from.Kind switch
+        {
+            Llm.Models.MemorySource.Message => Llm.Models.MemorySource.Message,
+            Llm.Models.MemorySource.Answer => Llm.Models.MemorySource.Answer,
+            _ => null,
+        };
+        if (kind is null)
+            return Answer<Llm.Models.MemorySource>.Refused(HarnessErrors.BadRequest, "from.kind is message or answer.");
+        if (from.RecordId is not { } recordId)
+            return Answer<Llm.Models.MemorySource>.Of(new Llm.Models.MemorySource(kind, _turns.Now));
+
+        var history = await _conversations.GetHistoryAsync(plugin, ConversationKeys.Of(subject, from.Conversation), cancellationToken);
+        if (history.FirstOrDefault(e => e.Id == recordId)?.Turn is not { } turn)
+            return Answer<Llm.Models.MemorySource>.Refused(
+                HarnessErrors.BadRequest, $"The conversation {from.Conversation} of this person's holds no turn {recordId}.");
+        return Answer<Llm.Models.MemorySource>.Of(kind == Llm.Models.MemorySource.Message
+            ? new Llm.Models.MemorySource(kind, turn.StartedAt, recordId, turn.MessageId)
+            : new Llm.Models.MemorySource(kind, turn.CompletedAt, recordId));
     }
 
     // A private entry: its summary in clear, its text and files as the host sealed them. Nothing of what the key held in
@@ -1120,9 +1177,10 @@ public sealed class LocalHarness
             Id = f.Id, Kind = f.Kind, Name = f.Name, MimeType = f.MimeType, Size = f.Size,
         })],
         WrittenAt = memory.WrittenAt,
-        Source = memory.Origin is null ? "person" : "conversation",
+        Source = memory.Origin is null || memory.Kept ? "person" : "conversation",
         Plugin = memory.Plugin,
         From = ConversationShapes.SourceOf(memory.Source),
+        Conversation = memory.Origin is { } origin ? ConversationKeys.Split(origin)?.ConversationId : null,
     };
 
     // ---- what the assistant knows of the person -----------------------------------------------

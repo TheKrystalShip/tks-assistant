@@ -1,11 +1,12 @@
 namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
-/// Where a memory line came from: the message of the person, or the tool result, that shows what the line says.
+/// Where a memory line came from: the message of the person, the assistant's answer the person kept, or the tool result,
+/// that shows what the line says.
 /// Provenance only; a surface draws it ("From your message at 8:04 PM") and nothing reads a memory back through it.
 /// </summary>
-/// <param name="Kind"><see cref="Message"/> or <see cref="Result"/>.</param>
-/// <param name="At">When the message was sent, or the result was written.</param>
+/// <param name="Kind"><see cref="Message"/>, <see cref="Answer"/> or <see cref="Result"/>.</param>
+/// <param name="At">When the message was sent, or the answer or the result was written.</param>
 /// <param name="RecordId">
 /// The history entry that holds it (<see cref="ConversationEntry.Id"/>); null when the source is the turn still running,
 /// which has no entry yet.
@@ -16,6 +17,9 @@ public sealed record MemorySource(string Kind, DateTimeOffset At, long? RecordId
 {
     /// <summary>A message of the person.</summary>
     public const string Message = "message";
+
+    /// <summary>The assistant's answer, kept by the person.</summary>
+    public const string Answer = "answer";
 
     /// <summary>The result of a tool call.</summary>
     public const string Result = "result";

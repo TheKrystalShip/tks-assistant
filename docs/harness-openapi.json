@@ -6712,7 +6712,7 @@
           },
           "source": {
             "type": "string",
-            "description": "\u0060person\u0060 for one written through the memory routes, \u0060conversation\u0060 for one the assistant wrote."
+            "description": "\u0060person\u0060 for one the person wrote or kept (through the memory routes), \u0060conversation\u0060 for one the assistant saved."
           },
           "plugin": {
             "type": "string",
@@ -6725,6 +6725,11 @@
                 "$ref": "#/components/schemas/MemorySourceInfo"
               }
             ],
+            "nullable": true
+          },
+          "conversation": {
+            "type": "string",
+            "description": "The conversation it was saved or kept from, by the id the surface opens it with; absent on one written by hand.",
             "nullable": true
           },
           "private": {
@@ -6867,6 +6872,26 @@
         },
         "description": "One file of a private entry, sealed by the device that writes it."
       },
+      "MemoryShare": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "type": "string",
+            "description": "The conversation\u0027s id, one of the person\u0027s own."
+          },
+          "recordId": {
+            "type": "integer",
+            "description": "The history entry (recordId) of the turn whose message or answer it is; absent while that turn is still running.",
+            "format": "int64",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "description": "\u0060message\u0060 for the person\u0027s message or a picture it carried, \u0060answer\u0060 for the assistant\u0027s answer."
+          }
+        },
+        "description": "Where in a conversation a person kept an entry from (MemoryShare? MemoryWrite.From)."
+      },
       "MemorySourceInfo": {
         "type": "object",
         "properties": {
@@ -6983,7 +7008,16 @@
             "items": {
               "type": "string"
             },
-            "description": "The ids of uploaded attachments (\u0060POST /people/{subject}/attachments\u0060) to keep with the entry, in place of any files it had; absent keeps the files it has, and an empty list removes them.",
+            "description": "The files to keep with the entry, in place of any it had: ids of uploaded attachments (\u0060POST /people/{subject}/attachments\u0060), and ids of the entry\u0027s own files to keep as they are. Absent keeps the files it has, and an empty list removes them.",
+            "nullable": true
+          },
+          "from": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryShare"
+              }
+            ],
             "nullable": true
           },
           "private": {

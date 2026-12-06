@@ -487,7 +487,10 @@ public sealed record MemoryEntry
 
     public DateTimeOffset WrittenAt { get; set; }
 
-    /// <summary><c>person</c> for one written through the memory routes, <c>conversation</c> for one the assistant wrote.</summary>
+    /// <summary>
+    /// <c>person</c> for one the person wrote or kept (through the memory routes), <c>conversation</c> for one the assistant
+    /// saved.
+    /// </summary>
     public string Source { get; set; } = "";
 
     /// <summary>The agent that wrote it.</summary>
@@ -495,6 +498,10 @@ public sealed record MemoryEntry
 
     /// <summary>The message or result it came from; absent on one written by hand or before lines named their source.</summary>
     public MemorySourceInfo? From { get; set; }
+    /// <summary>
+    /// The conversation it was saved or kept from, by the id the surface opens it with; absent on one written by hand.
+    /// </summary>
+    public string? Conversation { get; set; }
 
     /// <summary>
     /// Whether the entry's text and files are sealed by the device that wrote it. A private entry's <see cref="Body"/> is
@@ -526,11 +533,17 @@ public sealed record MemoryWrite
     public bool? Always { get; set; }
 
     /// <summary>
-    /// The ids of uploaded attachments (<c>POST /people/{subject}/attachments</c>) to keep with the entry, in place of any
-    /// files it had; absent keeps the files it has, and an empty list removes them.
+    /// The files to keep with the entry, in place of any it had: ids of uploaded attachments
+    /// (<c>POST /people/{subject}/attachments</c>), and ids of the entry's own files to keep as they are. Absent keeps the
+    /// files it has, and an empty list removes them.
     /// </summary>
     public IReadOnlyList<string>? Attachments { get; set; }
 
+    /// <summary>
+    /// Where in a conversation the person kept this from, with Remember on a message, an answer, a selection of one or a
+    /// picture; absent on one written by hand, and on a write that corrects an entry, which keeps where it came from.
+    /// </summary>
+    public MemoryShare? From { get; set; }
     /// <summary>
     /// True writes a private entry, whose text and files the device seals before they reach the harness: they come in
     /// <c>sealedBody</c> and <c>sealedFiles</c>, and <c>body</c> and <c>attachments</c> stay absent. Only a harness whose host seals keeps one; elsewhere the write is refused. Absent or false writes an entry
@@ -549,6 +562,20 @@ public sealed record MemoryWrite
     /// entry has, and an empty list removes them.
     /// </summary>
     public IReadOnlyList<MemorySealedFile>? SealedFiles { get; set; }
+}
+
+/// <summary>Where in a conversation a person kept an entry from (<see cref="MemoryWrite.From"/>).</summary>
+public sealed record MemoryShare
+{
+    /// <summary>The conversation's id, one of the person's own.</summary>
+    public string Conversation { get; set; } = "";
+    /// <summary>
+    /// The history entry (<see cref="HistoryEntry.RecordId"/>) of the turn whose message or answer it is; absent while that
+    /// turn is still running.
+    /// </summary>
+    public long? RecordId { get; set; }
+    /// <summary><c>message</c> for the person's message or a picture it carried, <c>answer</c> for the assistant's answer.</summary>
+    public string Kind { get; set; } = "";
 }
 
 /// <summary>

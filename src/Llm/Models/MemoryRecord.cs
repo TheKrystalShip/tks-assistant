@@ -27,8 +27,7 @@ namespace TheKrystalShip.Llm.Models;
 /// preference.
 /// </param>
 /// <param name="Origin">
-/// The conversation it was written in, or <c>null</c> when it was not written by a turn (a person
-/// entering one by hand). Provenance only: it answers "where did it learn that" for a surface showing
+/// The conversation it was written or kept in, or <c>null</c> when it came from none (a person entering one by hand). Provenance only: it answers "where did it learn that" for a surface showing
 /// the memory, and nothing resolves a person from it.
 /// </param>
 /// <param name="Source">
@@ -71,6 +70,11 @@ public sealed record MemoryRecord(
     string? Hash = null,
     DateTimeOffset? ReadAt = null)
 {
+    /// <summary>
+    /// Whether the person kept it from <see cref="Origin"/> with Remember, rather than the assistant saving it there.
+    /// </summary>
+    public bool Kept { get; init; }
+
     /// <summary>Whether the entry's text and files are sealed by the device that wrote it; its summary alone is in clear.</summary>
     public bool Private { get; init; }
 

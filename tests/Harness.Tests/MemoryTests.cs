@@ -426,6 +426,84 @@ public class MemoryTests
     }
 
     [Fact]
+    public async Task A_kept_message_or_answer_names_its_conversation_and_turn_and_stays_the_persons()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Say("Row H, seat 12."));
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m-seat", prompt: "which seat?", conversation: "c-film"))
+        {
+            var frames = await stream.ReadToEndAsync();
+            var record = frames.Last().Long("recordId");
+
+            (await PutAsync(fx, "seat", new MemoryWrite
+            {
+                Summary = "Row H, seat 12.", Always = false,
+                From = new MemoryShare { Conversation = "c-film", RecordId = record, Kind = "answer" },
+            })).StatusCode.Should().Be(HttpStatusCode.OK);
+            await PutAsync(fx, "asked", new MemoryWrite
+            {
+                Summary = "which seat?", From = new MemoryShare { Conversation = "c-film", RecordId = record, Kind = "message" },
+            });
+            (await PutAsync(fx, "nowhere", new MemoryWrite
+            {
+                Summary = "x", From = new MemoryShare { Conversation = "c-other", RecordId = record, Kind = "message" },
+            })).StatusCode.Should().Be(HttpStatusCode.BadRequest, "that conversation holds no such turn");
+
+            var entries = (await ListAsync(fx)).Memories.ToDictionary(m => m.Key);
+            entries["seat"].Should().Match<MemoryEntry>(m => m.Source == "person" && m.Conversation == "c-film");
+            entries["seat"].From!.Should().Match<MemorySourceInfo>(f => f.Kind == "answer" && f.RecordId == record && f.MessageId == null);
+            entries["asked"].From!.Should().Match<MemorySourceInfo>(f => f.Kind == "message" && f.MessageId == "m-seat");
+        }
+    }
+
+    [Fact]
+    public async Task Correcting_an_entry_keeps_where_it_came_from_its_reading_and_the_day_proposed()
+    {
+        await using var fx = new HarnessFixture();
+        await fx.RegisterAsync(Profiles.Kgsm());
+        var upload = await UploadAsync(fx, Picture, "ticket.png");
+        await PutAsync(fx, "ticket", new MemoryWrite
+        {
+            Summary = "The picture you sent", Always = false, Attachments = [upload],
+            From = new MemoryShare { Conversation = "c-film", Kind = "message" },
+        });
+        fx.Scheduler.Enqueue(Steps.Say("CINES ALBENIZ\nLUNES 14/12/2026 20:30\nIt is: a cinema ticket."));
+        using (var client = fx.Client())
+            (await client.PostAsync(HarnessRoutes.Memory(Una, "ticket") + "/read", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var read = (await ListAsync(fx)).Memories.Single();
+
+        await PutAsync(fx, "ticket", new MemoryWrite { Summary = "Cinema ticket, Dune", Body = read.Body + "\nSeat H12", Always = false });
+
+        var corrected = (await ListAsync(fx)).Memories.Single();
+        corrected.Should().Match<MemoryEntry>(m =>
+            m.Summary == "Cinema ticket, Dune" && m.Read && m.Source == "person" && m.Conversation == "c-film"
+            && m.Files.Count == 1 && m.ProposedDay == read.ProposedDay);
+        corrected.From!.Kind.Should().Be("message");
+    }
+
+    [Fact]
+    public async Task A_write_keeps_the_entrys_own_files_by_id_beside_a_new_upload_and_reads_again_only_when_they_change()
+    {
+        await using var fx = new HarnessFixture();
+        var first = await UploadAsync(fx, Picture, "front.png");
+        await PutAsync(fx, "ticket", new MemoryWrite { Summary = "Ticket", Always = false, Attachments = [first] });
+        var own = (await ListAsync(fx)).Memories.Single().Files.Single().Id;
+
+        await PutAsync(fx, "ticket", new MemoryWrite { Summary = "Ticket, front", Always = false, Attachments = [own] });
+        (await ListAsync(fx)).Memories.Single().Files.Select(f => f.Id).Should().Equal([own]);
+
+        var second = await UploadAsync(fx, [.. Picture, 0], "back.png");
+        await PutAsync(fx, "ticket", new MemoryWrite { Summary = "Ticket, both sides", Always = false, Attachments = [own, second] });
+
+        var entry = (await ListAsync(fx)).Memories.Single();
+        entry.Files.Select(f => f.Name).Should().Equal(["front.png", "back.png"]);
+        entry.Read.Should().BeFalse("a picture was added, which is read with the rest");
+        using var client = fx.Client();
+        (await client.GetAsync(HarnessRoutes.MemoryFile(Una, "ticket", own))).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task The_remember_tool_saves_a_line_for_the_turns_person_tagged_with_the_plugin_and_runs_in_process()
     {
         await using var fx = new HarnessFixture();
