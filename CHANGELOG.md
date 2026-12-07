@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.19.0, Harness.Native 8.19.0, Llm 27.5.0: `read` shows a picture
+
+- **`read` on a picture shows it to the model for the rest of the turn**, as `view_image` shows one: the result is one
+  line naming its path, type and size, the picture stands in a message after the round's results, and a line naming the
+  path stands in for it afterwards (`FileView.Picture`, `TextFile.Picture`, `FileShape.Picture`; Llm 27.5). A picture the
+  person attached is read so at `/conversation/attachments/`, where read refused it before. A file tool's pictures
+  reach the loop through its call (`ToolCall.Pictures`).
+- **`read`'s description** says a picture is shown for the turn, within its length.
+
 ## TheKrystalShip.Harness 10.18.0, Harness.Native 8.18.0, Llm 27.4.0, Agent.Contracts 8.10.0, Agent 11.2.0, Agent.Mcp 2.1.1, Assistant.Front 1.8.0: which notes stand beside a message, a section's kind, and the deferred-look check as a host's choice
 
 - **A section of the knowledge is found beside a message by its meaning alone**, scoring at least

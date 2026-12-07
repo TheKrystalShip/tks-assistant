@@ -127,11 +127,25 @@ public class FileToolsTests
     [Fact]
     public async Task A_file_that_is_not_text_is_refused_saying_what_it_is()
     {
-        var read = await Run("read", """{"path":"/conversation/attachments/cat.png"}""",
-            Attachments(new TextFile("cat.png", null, 900, NotText: "a picture (image/png)")));
+        var read = await Run("read", """{"path":"/conversation/attachments/scan.pdf"}""",
+            Attachments(new TextFile("scan.pdf", null, 900, NotText: "a scanned PDF with no text in it")));
 
         read.IsError.Should().BeTrue();
-        read.Summary.Should().Be("/conversation/attachments/cat.png is a picture (image/png), which read does not show.");
+        read.Summary.Should().Be("/conversation/attachments/scan.pdf is a scanned PDF with no text in it, which read does not show.");
+    }
+
+    [Fact]
+    public async Task A_picture_is_shown_for_the_turn_and_its_line_afterwards_names_how_to_see_it_again()
+    {
+        byte[] bytes = [1, 2, 3];
+        var read = await Run("read", """{"path":"/conversation/attachments/cat.png"}""",
+            Attachments(new TextFile("cat.png", null, 3, Picture: new LlmImage("image/png", bytes))));
+
+        read.IsError.Should().BeFalse();
+        read.Summary.Should().Be("/conversation/attachments/cat.png is a picture (image/png, 3 B), attached below for this turn.");
+        var shown = read.Images.Should().ContainSingle().Subject;
+        shown.Bytes.Should().Equal(bytes);
+        shown.HiddenAs.Should().Be("[You looked at /conversation/attachments/cat.png here. It is no longer shown to you; read it again to see it.]");
     }
 
     [Theory]

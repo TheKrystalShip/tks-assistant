@@ -11,8 +11,9 @@ namespace TheKrystalShip.Llm.Files;
 /// <param name="Text">The file's text; null for a file that is not text.</param>
 /// <param name="Size">The file's size in bytes.</param>
 /// <param name="Label">A few words a listing and a glob print beside the path; null prints none.</param>
-/// <param name="NotText">What a file without text is, as a refusal names it: <c>a picture (image/png)</c>.</param>
-public sealed record TextFile(string Path, string? Text, long Size, string? Label = null, string? NotText = null);
+/// <param name="NotText">What a file without text is, as a refusal names it: <c>a PDF that cannot be read</c>.</param>
+/// <param name="Picture">The picture a file without text is, which a read shows the model; null for any other file.</param>
+public sealed record TextFile(string Path, string? Text, long Size, string? Label = null, string? NotText = null, LlmImage? Picture = null);
 
 /// <summary>
 /// A read-only mount over files the process holds as text: the conversation's attachments and tool results, the agent's
@@ -35,6 +36,8 @@ public sealed class TextMount(string path, string about, Func<CancellationToken,
         inside = inside.Trim('/');
         if (Find(all, inside) is { } file)
         {
+            if (file.Picture is { } picture)
+                return Result.Success(new FileView { Picture = picture });
             if (file.Text is null)
                 return Result.Failure<FileView>($"{Shown(file.Path)} is {file.NotText ?? "not text"}, which read does not show.");
 

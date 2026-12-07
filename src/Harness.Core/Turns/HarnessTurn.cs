@@ -113,6 +113,9 @@ internal sealed class ToolCall(string id, string tool, JsonElement arguments, Ti
 
     /// <summary>Whether <see cref="Refusal"/> has the model answer with its tools disabled: a call the person already said no to.</summary>
     public bool RefusalCloses { get; set; }
+
+    /// <summary>The pictures the call shows the model for the rest of the turn, set before its answer: a file tool's read of a picture.</summary>
+    public IReadOnlyList<Llm.Models.LlmImage>? Pictures { get; set; }
 }
 
 /// <summary>An ask a call put to the person, waiting or answered.</summary>
@@ -525,6 +528,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 ToolHeadline.Lead(post.Text ?? "", post.IsError, pending),
                 post.Card, post.IsError, post.Terminate, post.DurationMs, pending,
                 Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim(),
+                Images: post.IsError ? null : call.Pictures,
                 Permission: call.Permission));
         return CallOutcome.Accepted;
     }

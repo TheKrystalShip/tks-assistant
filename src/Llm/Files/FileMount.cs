@@ -60,6 +60,9 @@ public sealed record FileView
 
     /// <summary>Sentences the mount knows about what was read, printed under the answer.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>A picture the file is, shown to the model for the rest of the turn in place of lines; null for text.</summary>
+    public LlmImage? Picture { get; init; }
 }
 
 /// <summary>One line of a file and its number, from 1.</summary>

@@ -106,7 +106,7 @@ internal sealed class FileSpace(
             {
                 TurnAttachment.Text => Text(name, Encoding.UTF8.GetString(stored.Bytes)),
                 TurnAttachment.Document => DocumentFile(name, attachment, stored.Bytes),
-                _ => new TextFile(name, null, attachment.Size, NotText: $"a picture ({attachment.MimeType}), shown with the message it came with"),
+                _ => new TextFile(name, null, attachment.Size, Picture: new LlmImage(attachment.MimeType, () => stored.Bytes, name, stored.Bytes.Length)),
             });
         }
 

@@ -74,6 +74,10 @@ public static class FileShape
         return $"{path} (lines {first}-{last} of {view.TotalLines})\n{Quoted(path, numbered)}{more}";
     }
 
+    /// <summary>A picture's heading: its whole path, what it is and its size, and that it is attached after the result.</summary>
+    public static string Picture(string path, Models.LlmImage picture) =>
+        $"{path} is a picture ({picture.MimeType}, {Bytes(picture.Size)}), attached below for this turn.";
+
     /// <summary>A folder's entries, one a line: folders first, ending in <c>/</c>, then files with their sizes.</summary>
     public static string Listing(string folder, IReadOnlyList<FolderItem> entries)
     {

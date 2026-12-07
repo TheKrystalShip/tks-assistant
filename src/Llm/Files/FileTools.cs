@@ -57,9 +57,10 @@ public static class FileTools
         {
             new(new Tool(Read),
                 $"Read a file, or list a folder. {under}\n"
-                + $"- A file comes back as \"N: text\" lines from offset (1-based), up to limit lines (default {FileShape.MaxLines}), fewer when they are long. When more follows, the last line names the offset to continue from.\n"
-                + "- A negative offset reads the end of the file: offset=-100 is the last 100 lines.\n"
-                + "- A folder lists its entries, folders ending in \"/\", files with their sizes.\n"
+                + $"- A file comes back as \"N: text\" lines from offset (1-based), up to limit lines (default {FileShape.MaxLines}). When more follows, the last line names the offset to continue from.\n"
+                + "- A negative offset reads the end: offset=-100 is the last 100 lines.\n"
+                + "- A picture is shown to you for this turn.\n"
+                + "- A folder lists its entries, folders ending in \"/\", files with sizes.\n"
                 + "- To find a file by name, use glob; to find text inside files, grep.",
                 [
                     new LlmToolParameter("path", "The file or folder, such as /conversation/attachments/notes.txt."),
@@ -189,6 +190,10 @@ public static class FileTools
                 var shown = Shown(mount, inside);
                 if (view.Folder)
                     return new ToolOutput(FileShape.Listing(shown, view.Entries) + FileShape.Notes(view.Notes), Outcome: Entries(view.Entries.Count));
+                if (view.Picture is { } picture)
+                    return new ToolOutput(
+                        FileShape.Picture(shown, picture) + FileShape.Notes(view.Notes), Outcome: "picture",
+                        Images: [picture with { Name = shown, HiddenAs = $"[You looked at {shown} here. It is no longer shown to you; {Read} it again to see it.]" }]);
                 return new ToolOutput(
                     FileShape.Page(shown, view, offset, fromEnd: offset < 0) + FileShape.Notes(view.Notes),
                     Outcome: view.TotalLines == 0 ? "empty" : FileShape.Number(view.TotalLines, "line"));

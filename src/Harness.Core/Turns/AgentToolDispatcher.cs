@@ -153,6 +153,7 @@ internal sealed class AgentToolDispatcher(
             }
 
             var output = await FileTools.ExecuteAsync(call, mounts, cancellationToken);
+            pending.Pictures = output.Images;
             post = new ToolResultPost
             {
                 Text = output.Summary,

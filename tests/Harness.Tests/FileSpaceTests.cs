@@ -72,7 +72,7 @@ public class FileSpaceTests
     }
 
     [Fact]
-    public async Task The_persons_attachments_are_read_by_name_and_a_picture_is_refused_saying_what_it_is()
+    public async Task The_persons_attachments_are_read_by_name()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
@@ -88,6 +88,23 @@ public class FileSpaceTests
         var tools = fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
         tools[0].Should().Contain("(lines 2-2 of 2)").And.Contain("2: motd=hi");
         tools[1].Should().Contain("/conversation/attachments/server.properties:1:max-players=29");
+    }
+
+    [Fact]
+    public async Task An_attached_picture_read_is_shown_to_the_model_after_the_round()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var file = await UploadAsync(fx, Picture, "pass.png");
+        fx.Scheduler.Enqueue(Steps.Say("Noted."));
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "keep this", shape: r => r.Attachments = [file.Id]))
+            await first.ReadToEndAsync();
+
+        var read = await ReadAsync(fx, hash, "read", """{"path":"/conversation/attachments/pass.png"}""", "m2");
+
+        read.Should().StartWith("/conversation/attachments/pass.png is a picture (image/png, ").And.EndWith("), attached below for this turn.");
+        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle()
+            .Which.Bytes.Should().Equal(Picture);
     }
 
     [Fact]
@@ -318,6 +335,14 @@ public class FileSpaceTests
         rules!.Rules.Select(r => (r.Permission, r.Title)).Should().ContainInOrder(
             ("write", BaseTools.WriteRuleTitle), ("edit", BaseTools.EditRuleTitle));
     }
+
+    private static readonly byte[] Picture =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 3, (byte)'I', (byte)'D', (byte)'A', (byte)'T', 1, 2, 3, 0, 0, 0, 0,
+        0, 0, 0, 0, (byte)'I', (byte)'E', (byte)'N', (byte)'D', 0, 0, 0, 0,
+    ];
 
     private static async Task<AttachmentInfo> UploadAsync(HarnessFixture fx, byte[] bytes, string name)
     {
