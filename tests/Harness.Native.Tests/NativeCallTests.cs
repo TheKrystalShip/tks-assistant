@@ -191,6 +191,31 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
+    public async Task TheAgentsKnowledge_IsWritten_Listed_AndRemoved_WithNoPersonInvolved()
+    {
+        var written = Read(
+            await CallAsync("knowledge.write", new WriteKnowledgeCall(Plugin, "kn-valheim-join", new KnowledgeWrite
+            {
+                Heading = "Valheim: friends cannot join", Text = "Open the game port.", Subject = "Valheim",
+            }), NativeJsonContext.Default.WriteKnowledgeCall),
+            NativeJsonContext.Default.KnowledgeSectionReply);
+        written.Error.Should().BeNull();
+        written.Section!.Draft.Should().BeFalse();
+
+        Read(await CallAsync("knowledge.list", new KnowledgeCall(Plugin), NativeJsonContext.Default.KnowledgeCall), NativeJsonContext.Default.KnowledgeReply)
+            .Knowledge!.Sections.Should().ContainSingle(s => s.Key == "kn-valheim-join");
+        Read(await CallAsync("knowledge.drafts", new KnowledgeCall(Plugin), NativeJsonContext.Default.KnowledgeCall), NativeJsonContext.Default.KnowledgeDraftsReply)
+            .Drafts!.WriteUps.Should().BeEmpty();
+        Read(await CallAsync("knowledge.confirm", new WriteUpCall(Plugin, "wu-none"), NativeJsonContext.Default.WriteUpCall), NativeJsonContext.Default.KnowledgeReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+
+        Read(await CallAsync("knowledge.delete", new DeleteKnowledgeCall(Plugin, "kn-valheim-join"), NativeJsonContext.Default.DeleteKnowledgeCall), NativeJsonContext.Default.DoneReply)
+            .Error.Should().BeNull();
+        Read(await CallAsync("knowledge.list", new KnowledgeCall(Plugin), NativeJsonContext.Default.KnowledgeCall), NativeJsonContext.Default.KnowledgeReply)
+            .Knowledge!.Sections.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task APrivateEntry_IsWrittenSealed_ReadBackSealed_AndOpenedForATurnByTheHostsAnswer()
     {
         var write = new MemoryWrite

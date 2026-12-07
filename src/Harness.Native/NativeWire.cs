@@ -82,6 +82,27 @@ public sealed record MemoryFileCall(string Plugin, string Subject, string Key, s
 
 public sealed record ReadMemoryCall(string Plugin, string Subject, string Key);
 
+/// <summary><c>knowledge.list</c> and <c>knowledge.drafts</c>: the agent's knowledge, which belongs to no person.</summary>
+public sealed record KnowledgeCall(string Plugin);
+
+public sealed record KnowledgeReply(KnowledgeList? Knowledge, HarnessError? Error);
+
+public sealed record KnowledgeDraftsReply(KnowledgeDrafts? Drafts, HarnessError? Error);
+
+/// <summary><c>knowledge.write</c>: a person's write of one section.</summary>
+public sealed record WriteKnowledgeCall(string Plugin, string Key, KnowledgeWrite Write);
+
+public sealed record KnowledgeSectionReply(KnowledgeSection? Section, HarnessError? Error);
+
+/// <summary><c>knowledge.delete</c>.</summary>
+public sealed record DeleteKnowledgeCall(string Plugin, string Key);
+
+/// <summary><c>knowledge.confirm</c> and <c>knowledge.discard</c>: one write-up of drafts.</summary>
+public sealed record WriteUpCall(string Plugin, string Id);
+
+/// <summary><c>knowledge.embed</c>: embed up to <see cref="Limit"/> of the agent's confirmed sections that wait for a vector.</summary>
+public sealed record EmbedKnowledgeCall(string Plugin, int Limit = 32);
+
 /// <summary><c>models.list</c>: the jobs the assistant's models do and what fills each.</summary>
 public sealed record ModelsReply(ModelJobList? Models, HarnessError? Error);
 
@@ -247,6 +268,14 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(MemoryFileCall))]
 [JsonSerializable(typeof(ReadMemoryCall))]
 [JsonSerializable(typeof(AnswerMemoryProposalCall))]
+[JsonSerializable(typeof(KnowledgeCall))]
+[JsonSerializable(typeof(KnowledgeReply))]
+[JsonSerializable(typeof(KnowledgeDraftsReply))]
+[JsonSerializable(typeof(WriteKnowledgeCall))]
+[JsonSerializable(typeof(KnowledgeSectionReply))]
+[JsonSerializable(typeof(DeleteKnowledgeCall))]
+[JsonSerializable(typeof(WriteUpCall))]
+[JsonSerializable(typeof(EmbedKnowledgeCall))]
 [JsonSerializable(typeof(ModelsReply))]
 [JsonSerializable(typeof(EmbedMemoriesCall))]
 [JsonSerializable(typeof(EmbedMemoriesReply))]

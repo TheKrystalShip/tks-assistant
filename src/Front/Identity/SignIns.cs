@@ -40,6 +40,9 @@ internal sealed class Caller
     /// <summary>Whether the site's token lists the agent's application's review action.</summary>
     public bool MayReview => SiteActions.Contains(AgentOptions.ReviewAction);
 
+    /// <summary>Whether the site's token lists the agent's application's knowledge action.</summary>
+    public bool MayKeepKnowledge => SiteActions.Contains(AgentOptions.KnowledgeAction);
+
     public override string ToString() => $"Caller {{ Subject = {Subject}, Agent = {Agent} }}";
 }
 

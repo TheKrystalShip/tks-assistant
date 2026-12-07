@@ -119,6 +119,9 @@ public sealed record AgentCallResult
     /// <summary>A question the tool put to the person in place of a result.</summary>
     public ToolAsk? Question { get; init; }
 
+    /// <summary>The subject of the agent's reference notes the harness puts after <see cref="Text"/>.</summary>
+    public AgentKnowledgeReference? Knowledge { get; init; }
+
     /// <summary>Whether the call could not run because the person's grant has ended.</summary>
     public bool GrantEnded { get; init; }
 
@@ -130,6 +133,10 @@ public sealed record AgentCallResult
 
     public static AgentCallResult Failure(string text) => new() { Text = text, IsError = true };
 }
+
+/// <summary>A subject of the agent's reference notes a result names, which the harness reads and puts after the result's text.</summary>
+public sealed record AgentKnowledgeReference(
+    string Subject, string? About, IReadOnlyDictionary<string, string>? Replace, string? Missing);
 
 /// <summary>Whether the harness may act as a person for an agent, and if not, why.</summary>
 public enum AgentStanding

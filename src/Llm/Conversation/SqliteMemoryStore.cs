@@ -167,7 +167,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
             }
         }
 
-        foreach (var (person, plugin, key, payload) in standing)
+        foreach (var (person, plugin, key, payload) in standing.Where(s => s.Payload.Knowledge is not { Draft: true }))
             Index(connection, person, plugin, key, payload.Summary, payload.Private ? string.Empty : payload.Body);
     }
 
@@ -423,7 +423,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
                         new MemoryPayload(
                             memory.Summary, memory.Private ? string.Empty : memory.Body, memory.Origin, memory.Source, memory.Until,
                             !memory.Always, kept, memory.Hash, memory.ReadAt, memory.Private, memory.Private ? memory.Sealed : null,
-                            memory.ProposedDay, memory.Kept),
+                            memory.ProposedDay, memory.Kept, memory.Knowledge),
                         StoreJsonContext.Default.MemoryPayload));
                 if (files is not null)
                 {
@@ -435,8 +435,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
                     }
                 }
 
+                // A draft of the agent's knowledge is kept and listed but never searched: it enters the index when it is confirmed.
                 Unindex(connection, person, memory.Plugin, memory.Key);
-                Index(connection, person, memory.Plugin, memory.Key, memory.Summary, memory.Private ? string.Empty : memory.Body);
+                if (memory.Knowledge is not { Draft: true })
+                    Index(connection, person, memory.Plugin, memory.Key, memory.Summary, memory.Private ? string.Empty : memory.Body);
             });
             return true;
         }
@@ -534,6 +536,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
             Sealed = stored.Sealed,
             ProposedDay = stored.ProposedDay,
             Kept = stored.Kept,
+            Knowledge = stored.Knowledge,
         };
     }
 

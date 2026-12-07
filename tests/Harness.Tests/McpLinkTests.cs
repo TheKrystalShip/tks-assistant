@@ -154,6 +154,7 @@ public class McpLinkTests
         [
             ("list_recipes", ToolClasses.Search, false),
             ("recipe_count", ToolClasses.Read, false),
+            ("cooking_notes", ToolClasses.Read, false),
             ("delete_recipe", ToolClasses.Write, false),
             ("rename_recipe", ToolClasses.Reversible, false),
             ("pick_cuisine", ToolClasses.Read, false),

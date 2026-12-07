@@ -115,6 +115,28 @@ public sealed record ResultMeta
 
     /// <summary>The change the call made.</summary>
     public Change? Change { get; init; }
+
+    /// <summary>The agent's reference notes the harness puts after the result's text.</summary>
+    public KnowledgeReference? Knowledge { get; init; }
+}
+
+/// <summary>
+/// A subject of the agent's reference notes, which the harness keeps and the agent cannot read: the harness puts the
+/// subject's confirmed sections after the result's text, in their groups and the order they were written.
+/// </summary>
+public sealed record KnowledgeReference
+{
+    /// <summary>The subject, as the notes name it (a game's name).</summary>
+    public string Subject { get; init; } = "";
+
+    /// <summary>Words that narrow the notes to the groups or headings they name, such as <c>trouble</c>; null for all.</summary>
+    public string? About { get; init; }
+
+    /// <summary>Texts replaced in the notes, each key by its value: a placeholder the notes write and what it is for this call.</summary>
+    public IReadOnlyDictionary<string, string>? Replace { get; init; }
+
+    /// <summary>What the harness puts in the notes' place when the subject has none.</summary>
+    public string? Missing { get; init; }
 }
 
 /// <summary>A change with a clean undo, in <see cref="ResultMeta.Change"/>.</summary>

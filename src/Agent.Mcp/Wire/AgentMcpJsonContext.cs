@@ -14,6 +14,7 @@ namespace TheKrystalShip.Agent.Mcp;
 [JsonSerializable(typeof(ToolSettings))]
 [JsonSerializable(typeof(CallMeta))]
 [JsonSerializable(typeof(ResultMeta))]
+[JsonSerializable(typeof(KnowledgeReference))]
 [JsonSerializable(typeof(Change))]
 [JsonSerializable(typeof(UndoCall))]
 [JsonSerializable(typeof(RequestState))]

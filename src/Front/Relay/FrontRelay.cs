@@ -118,6 +118,12 @@ internal sealed class FrontRelay(
             return;
         }
 
+        if (route.Gate == Gate.Knowledge && !caller.MayKeepKnowledge)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "You may not manage the assistant's knowledge.", HarnessErrors.Forbidden);
+            return;
+        }
+
         if (route.Gate == Gate.Models && !caller.MaySeeModels)
         {
             await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "You may not see the assistant's models.", HarnessErrors.Forbidden);
@@ -253,6 +259,7 @@ internal sealed class FrontRelay(
             Speak = body.Speak == true && wantsStream,
             SpeechFormat = SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav,
             MayDraw = caller.MayDraw,
+            MayKeepKnowledge = caller.MayKeepKnowledge,
             TimeZone = TimeZoneOf(http),
             Delivery = body.Delivery,
             RewindThrough = body.RewindThrough,

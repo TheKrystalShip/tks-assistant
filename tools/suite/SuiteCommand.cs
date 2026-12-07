@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Text.Json;
+
+using TheKrystalShip.Agent.Contracts;
 
 using TheKrystalShip.Assistant.Suite.Cases;
 using TheKrystalShip.Assistant.Suite.Hosting;
@@ -12,7 +15,7 @@ public sealed class SuiteArguments
 {
     public const string Usage = """
         tks-assistant-suite --world <url> --cases <dir> --agent <id> [--filter <text>] [--family <f> --variant <v>]
-                            [--out <dir>] [--timeout <seconds>]
+                            [--out <dir>] [--timeout <seconds>] [--knowledge <file>] [--embedding <model>]
           --world <url>        the product's world server
           --cases <dir>        the product's cases: a directory of case files, or one file
           --agent <id>         the agent's id, which its conversations are filed under
@@ -20,6 +23,10 @@ public sealed class SuiteArguments
           --family, --variant  the model profile the harness runs (default gemma4 12b)
           --out <dir>          where a run is written (default suite-results beside the cases directory)
           --timeout <seconds>  the longest one turn may take (default 300)
+          --knowledge <file>   the agent's knowledge, a KnowledgeList document ({"sections": [...]}), written into the
+                               harness as confirmed sections before the first case
+          --embedding <model>  the embedding model the harness finds memory and knowledge by meaning with, on the server
+                               TKS_SUITE_EMBEDDING_ENDPOINT names (default http://127.0.0.1:8084), with the model's key
         The model server is Llm__Endpoint (default http://127.0.0.1:8081); its key is read from the file
         TKS_SUITE_MODEL_KEY_FILE names (default ~/.config/tks-assistant-suite/model-key).
         """;
@@ -39,6 +46,10 @@ public sealed class SuiteArguments
     public string? Out { get; private set; }
 
     public int TimeoutSeconds { get; private set; } = 300;
+
+    public string? Knowledge { get; private set; }
+
+    public string? Embedding { get; private set; }
 
     public bool Help { get; private set; }
 
@@ -60,6 +71,8 @@ public sealed class SuiteArguments
                 case "--family": parsed.Family = Value(); break;
                 case "--variant": parsed.Variant = Value(); break;
                 case "--out": parsed.Out = Value(); break;
+                case "--knowledge": parsed.Knowledge = Value(); break;
+                case "--embedding": parsed.Embedding = Value(); break;
                 case "--timeout":
                     parsed.TimeoutSeconds = int.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
                         ? seconds
@@ -147,7 +160,31 @@ public static class SuiteCommand
         var setup = new RunSetup(
             options.Agent, worldUrl,
             Environment.GetEnvironmentVariable("Llm__Endpoint") is { Length: > 0 } endpoint ? endpoint : "http://127.0.0.1:8081",
-            key, options.Family, options.Variant, Path.Combine(suiteDirectory, "web-search"), TimeSpan.FromSeconds(options.TimeoutSeconds));
+            key, options.Family, options.Variant, Path.Combine(suiteDirectory, "web-search"), TimeSpan.FromSeconds(options.TimeoutSeconds))
+        {
+            Embedding = options.Embedding is { Length: > 0 } model
+                ? new EmbeddingSetup(
+                    Environment.GetEnvironmentVariable("TKS_SUITE_EMBEDDING_ENDPOINT") is { Length: > 0 } at ? at : "http://127.0.0.1:8084",
+                    model)
+                : null,
+        };
+        if (options.Knowledge is { Length: > 0 } knowledgeFile)
+        {
+            try
+            {
+                await using var read = File.OpenRead(knowledgeFile);
+                setup = setup with
+                {
+                    Knowledge = await JsonSerializer.DeserializeAsync(read, AgentContractsJsonContext.Default.KnowledgeList)
+                        ?? throw new JsonException("the file holds no knowledge list"),
+                };
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                Console.Error.WriteLine($"The knowledge could not be read from {knowledgeFile}: {ex.Message}");
+                return 2;
+            }
+        }
 
         using var cancel = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>

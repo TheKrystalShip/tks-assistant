@@ -33,6 +33,9 @@ public sealed class RunTests
         (parsed.World, parsed.Cases, parsed.Agent, parsed.Filter, parsed.Family, parsed.Variant, parsed.Out, parsed.TimeoutSeconds)
             .Should().Be(("http://127.0.0.1:5000", "cases", "kgsm", "start", "qwen3.5", "9b", "results", 90));
         SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Should().BeEquivalentTo(new { Family = "gemma4", Variant = "12b", TimeoutSeconds = 300 });
+        SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--knowledge", "k.json", "--embedding", "embeddinggemma-2-q8_0"])
+            .Should().BeEquivalentTo(new { Knowledge = "k.json", Embedding = "embeddinggemma-2-q8_0" });
+        SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Should().BeEquivalentTo(new { Knowledge = (string?)null, Embedding = (string?)null });
 
         foreach (var wrong in new[] { new[] { "--world", "http://w", "--cases", "c" }, ["--world", "w", "--cases", "c", "--agent", "a"], ["--agent"], ["--bogus"], ["--world", "http://w", "--cases", "c", "--agent", "a", "--timeout", "0"] })
             ((Action)(() => SuiteArguments.Parse(wrong))).Should().Throw<ArgumentException>();

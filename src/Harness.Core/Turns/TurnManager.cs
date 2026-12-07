@@ -1123,7 +1123,8 @@ internal sealed class TurnManager : IDisposable
             _clock,
             zone,
             // A private entry is opened by the host that sealed it, where the harness has one.
-            _options.PrivateMemory ? (callId, entry, cancel) => turn.OpenPrivateAsync(callId, entry.Key, entry.Summary, cancel) : null);
+            _options.PrivateMemory ? (callId, entry, cancel) => turn.OpenPrivateAsync(callId, entry.Key, entry.Summary, cancel) : null,
+            request.MayKeepKnowledge);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;

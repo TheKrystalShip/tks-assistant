@@ -42,6 +42,7 @@ public class McpAgentTests
         [
             ("list_recipes", ToolClasses.Search),
             ("recipe_count", ToolClasses.Read),
+            ("cooking_notes", ToolClasses.Read),
             ("delete_recipe", ToolClasses.Write),
             ("rename_recipe", ToolClasses.Reversible),
             ("pick_cuisine", ToolClasses.Read),
@@ -112,6 +113,31 @@ public class McpAgentTests
         (meta.GetProperty("conversationId").GetString(), meta.GetProperty("attended").GetBoolean()).Should().Be(("c1", true));
         meta.GetProperty("turnId").GetString().Should().Be(frames.First().Str("turnId"));
         meta.GetProperty("callId").GetString().Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task A_result_that_names_a_subject_of_the_reference_notes_is_followed_by_them()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        await world.Harness.Services.GetRequiredService<TheKrystalShip.Llm.Interfaces.IMemoryStore>().WriteAsync(
+            TheKrystalShip.Llm.Models.MemoryOwners.Knowledge,
+            new TheKrystalShip.Llm.Models.MemoryRecord(
+                "kn-pancakes-batter", "Pancakes: the batter is lumpy", "<cook> whisks the flour in slowly.", world.Harness.Clock.GetUtcNow(),
+                null, "sample", Always: false)
+            {
+                Knowledge = new TheKrystalShip.Llm.Models.KnowledgeInfo(
+                    false, "Pancakes", "Pancakes cooking", null, null, null, false, null, world.Harness.Clock.GetUtcNow(),
+                    TheKrystalShip.Llm.Models.KnowledgeWriters.Person),
+            });
+        world.Harness.Scheduler.Enqueue(
+            Steps.Call(("cooking_notes", """{"dish":"pancakes"}""")), Steps.Call(("cooking_notes", """{"dish":"waffles"}""")), Steps.Say("Done."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var texts = (await stream.ReadToEndAsync()).Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Str("text")).ToList();
+
+        texts[0].Should().Be("Notes on pancakes:\n\n## Pancakes: the batter is lumpy\nAlex whisks the flour in slowly.");
+        texts[1].Should().Be("Notes on waffles:\n\nThere are no notes on waffles.");
     }
 
     [Fact]

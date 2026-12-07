@@ -172,7 +172,7 @@ public class BaseToolTests
             BaseTools.Remember, BaseTools.Forget, BaseTools.Recall, BaseTools.WebFetch, BaseTools.WebSearch,
             BaseTools.Question, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolCall, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Delete,
-            Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove, Subagents.SubagentTools.Name,
+            Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove, Subagents.SubagentTools.Name, Knowledge.WriteKnowledgeTool.Name,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name,
         ];
 

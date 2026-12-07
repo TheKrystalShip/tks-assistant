@@ -34,6 +34,15 @@ public sealed partial class RecipeCountTool : AgentTool<RecipeCountArgs>
         ValueTask.FromResult(ToolOutcome.Text($"The book holds {context.Services.GetRequiredService<SampleWorld>().Count()} recipes."));
 }
 
+[AgentTool("cooking_notes", ToolClass.Read, Title = "Notes on {dish}")]
+[Description("The kitchen's notes on cooking one dish, which the assistant keeps.")]
+public sealed partial class CookingNotesTool : AgentTool<CookingNotesArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(CookingNotesArgs args, ToolContext context) =>
+        ValueTask.FromResult(ToolOutcome.Text($"Notes on {args.Dish}:").WithKnowledge(
+            args.Dish, "cooking", new Dictionary<string, string> { ["<cook>"] = "Alex" }, $"There are no notes on {args.Dish}."));
+}
+
 [AgentTool("delete_recipe", ToolClass.Write, Title = "Delete {id}", Permission = ToolPermission.Ask, RuleTitle = "Delete recipes")]
 [Description("Deletes a recipe from the book for good. Asks the person first.")]
 public sealed partial class DeleteRecipeTool : AgentTool<DeleteRecipeArgs>

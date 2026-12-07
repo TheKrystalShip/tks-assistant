@@ -655,6 +655,9 @@ public sealed record MemoryUse
 
     /// <summary>How it was found: one of <see cref="MemoryMatchKinds"/>.</summary>
     public string Match { get; set; } = "";
+
+    /// <summary>True on a section of the agent's knowledge (<c>kn-</c> keys), which is no one person's; absent on a saved entry.</summary>
+    public bool? Knowledge { get; set; }
 }
 
 /// <summary>How an entry beside a message was found.</summary>

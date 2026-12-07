@@ -3,6 +3,40 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.17.0, Harness.Native 8.17.0, Llm 27.3.0, Agent.Contracts 8.9.0, Agent 11.1.0, Agent.Mcp 2.1.0, Assistant.Front 1.7.0: the agent's knowledge
+
+- **Sections of reference notes that belong to the agent.** They are kept in the memory store under the reserved owner
+  `@knowledge` (`MemoryOwners.Knowledge`, Llm 27.3), entries whose `MemoryRecord.Knowledge` (`KnowledgeInfo`) holds the
+  draft state, subject, group, source and write-up. No person's route, listing, reminder or reading sweep reaches that
+  owner. A draft is kept and listed but never indexed or embedded until it is written again as confirmed.
+- **Routes** (`docs/harness-protocol.md` §10.3): `GET /knowledge`, `GET /knowledge/drafts`, `PUT` and `DELETE
+  /knowledge/{key}`, `POST /knowledge/write-ups/{id}/confirm` and `DELETE /knowledge/write-ups/{id}`. A section is at most
+  300 words and its key is `kn-` and letters, digits and hyphens. The front relays them for the caller's agent: reading is
+  open, the rest takes `<application>:assistant.knowledge` in the site token (`Gate.Knowledge`), which also sets the
+  new `TurnRequest.mayKeepKnowledge`.
+- **Beside every message** the confirmed knowledge is searched like the person's memory, with a limit and a floor of its
+  own (`Harness:KnowledgeMatchLimit` 2, `Harness:KnowledgeMatchFloor` 0.70), sections whole with their attribution line,
+  after the person's matches, and recorded in `memory.used` with `knowledge: true` (`MemoryUse.knowledge`,
+  `MemoryUseRecord.Knowledge`). A message that names a subject the knowledge holds (`KnowledgeSubjects.Named`) is answered
+  from that subject's sections and those with none. `recall` finds both and marks a note "(reference note)"; `forget`
+  refuses a `kn-` key.
+- **`write_knowledge`** is a deferred tool of the harness, declared for an agent whose skill lists it among its allowed
+  tools (the profile validator and the MCP generator accept the name, Agent 11.1 and Agent.Mcp 2.1; it is reserved,
+  Agent.Contracts 8.9). It writes one section a call; a conversation's sections of one source are one write-up, and a
+  heading the notes or the write-up already hold is refused naming its key. It is refused naming the permission, and
+  saying nothing was written, without `mayKeepKnowledge`.
+- **A result can name a subject of the notes.** An agent's tool result whose `_meta` `com.thekrystalship/result` carries
+  `knowledge` (`{ subject, about?, replace?, missing? }`; `ToolOutcome.WithKnowledge`, Agent.Mcp 2.1) is followed by the
+  subject's confirmed sections, which the harness reads: the agent knows which subject a call is about and the harness
+  keeps the notes.
+- **The notes beside a message** are led by a line saying they are the assistant's notes for everyone, not the person's
+  word and no stand-in for what a tool reports: without its last clause, the Terraria notes beside "what do I need to run
+  a Terraria server" were answered from in place of `game_info`, which holds the memory a server needs.
+- **The suite runner** takes a case's `managesKnowledge`, and `--knowledge <file>` (a `KnowledgeList` written into its harness before the first case) and
+  `--embedding <model>` (the host's embedding server, so memory and knowledge are found by meaning as on a host).
+- **The native interface** gains `knowledge.list`, `.drafts`, `.write`, `.delete`, `.confirm`, `.discard` and `.embed`;
+  `turns.start` always sets `mayKeepKnowledge`.
+
 ## TheKrystalShip.Harness 10.16.0, Harness.Native 8.16.0, Llm 27.2.0, Agent.Contracts 8.8.0: what a Remember keeps, and an entry's own files
 
 - **A Remember names where it came from.** `MemoryWrite.from` (`MemoryShare`: `{ conversation, recordId?, kind }`, kind

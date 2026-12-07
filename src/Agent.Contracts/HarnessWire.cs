@@ -79,6 +79,21 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the agent's skills without their instructions, the same for every person.</summary>
     public const string Skills = "/skills";
 
+    /// <summary><c>GET</c>: the confirmed sections of the agent's knowledge (<c>KnowledgeList</c>).</summary>
+    public const string Knowledge = "/knowledge";
+
+    /// <summary><c>GET</c>: the write-ups waiting for confirmation (<c>KnowledgeDrafts</c>).</summary>
+    public const string KnowledgeDraftList = "/knowledge/drafts";
+
+    /// <summary><c>PUT</c> writes a section (<c>KnowledgeWrite</c>); <c>DELETE</c> removes it.</summary>
+    public static string KnowledgeEntry(string key) => $"{Knowledge}/{Uri.EscapeDataString(key)}";
+
+    /// <summary><c>POST</c>: confirms a write-up; answers the confirmed sections.</summary>
+    public static string KnowledgeWriteUpConfirm(string id) => $"{KnowledgeWriteUpPath(id)}/confirm";
+
+    /// <summary><c>DELETE</c>: discards every draft of a write-up.</summary>
+    public static string KnowledgeWriteUpPath(string id) => $"{Knowledge}/write-ups/{Uri.EscapeDataString(id)}";
+
     /// <summary><c>GET</c>: the bounds a memory is written within.</summary>
     public const string MemoryLimits = "/memories/limits";
 
@@ -454,6 +469,12 @@ public sealed record TurnRequest
     /// model is offered <c>generate_image</c> only when it is set.
     /// </summary>
     public bool MayDraw { get; set; }
+
+    /// <summary>
+    /// Whether the person manages the agent's knowledge, which the front decides from the person's actions. A skill's
+    /// <c>write_knowledge</c> is refused naming the permission unless it is set.
+    /// </summary>
+    public bool MayKeepKnowledge { get; set; }
 
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; <c>wav</c> for a browser, <c>pcm</c> for a voice channel.</summary>
     public string SpeechFormat { get; set; } = SpeechFormats.Wav;

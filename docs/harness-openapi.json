@@ -2281,6 +2281,190 @@
         }
       }
     },
+    "/knowledge": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "listKnowledge",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/drafts": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "listKnowledgeDrafts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDrafts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/{key}": {
+      "put": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "writeKnowledge",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "deleteKnowledge",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/write-ups/{id}/confirm": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "confirmKnowledgeWriteUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/write-ups/{id}": {
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "discardKnowledgeWriteUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/people/{subject}/profile": {
       "get": {
         "tags": [
@@ -6640,6 +6824,214 @@
         "description": "Where an input came from when a person did not send it."
       },
       "JsonElement": {},
+      "KnowledgeDrafts": {
+        "type": "object",
+        "properties": {
+          "writeUps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeWriteUp"
+            }
+          }
+        },
+        "description": "The write-ups waiting for confirmation, newest first."
+      },
+      "KnowledgeList": {
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSection"
+            }
+          },
+          "maxWords": {
+            "type": "integer",
+            "description": "The most words a section\u0027s text holds.",
+            "format": "int32"
+          }
+        },
+        "description": "The confirmed sections of an agent\u0027s knowledge, by group and then heading."
+      },
+      "KnowledgeSection": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The section\u0027s key, \u0060kn-\u0060 and then letters, digits and hyphens."
+          },
+          "heading": {
+            "type": "string",
+            "description": "The section\u0027s heading: the question or trouble as people ask it, naming its subject."
+          },
+          "text": {
+            "type": "string",
+            "description": "The section\u0027s text, at most maxWords words."
+          },
+          "subject": {
+            "type": "string",
+            "description": "What the section is about; for KGSM, the game.",
+            "nullable": true
+          },
+          "group": {
+            "type": "string",
+            "description": "The title of the source the section came from; sections of one group list together."
+          },
+          "source": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeSourceInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "Whether the section waits for confirmation. A draft is searched by nobody."
+          },
+          "out": {
+            "type": "boolean",
+            "description": "Set on a draft taken out during review, which is dropped when its write-up is confirmed.",
+            "nullable": true
+          },
+          "writeUp": {
+            "type": "string",
+            "description": "The write-up the section belongs to, the drafts of one source.",
+            "nullable": true
+          },
+          "differs": {
+            "type": "string",
+            "description": "The key of the confirmed section a draft disagrees with.",
+            "nullable": true
+          },
+          "writtenBy": {
+            "type": "string",
+            "description": "One of writtenByAssistant and writtenByPerson."
+          },
+          "conversation": {
+            "type": "string",
+            "description": "The conversation it was written in, by the id a surface opens it with.",
+            "nullable": true
+          },
+          "writtenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "One section of the agent\u0027s knowledge: a heading, its text, and where it came from."
+      },
+      "KnowledgeSourceInfo": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The source\u0027s title."
+          },
+          "address": {
+            "type": "string",
+            "description": "The address the text came from.",
+            "nullable": true
+          },
+          "licence": {
+            "type": "string",
+            "description": "The source\u0027s licence.",
+            "nullable": true
+          },
+          "attribution": {
+            "type": "string",
+            "description": "The line that credits the source, which a section carries wherever it is read.",
+            "nullable": true
+          }
+        },
+        "description": "Where a section\u0027s text came from."
+      },
+      "KnowledgeWrite": {
+        "type": "object",
+        "properties": {
+          "heading": {
+            "type": "string",
+            "description": "Required: the section\u0027s heading.",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "description": "The section\u0027s text; at most maxWords words.",
+            "nullable": true
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "group": {
+            "type": "string",
+            "description": "The source\u0027s title; a new section with none is grouped under its subject, or \u0022Notes\u0022.",
+            "nullable": true
+          },
+          "source": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeSourceInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "out": {
+            "type": "boolean",
+            "description": "Takes a draft out of its write-up, or puts it back; applies to a draft only.",
+            "nullable": true
+          }
+        },
+        "description": "The body of the request that writes a section. The key is the route\u0027s."
+      },
+      "KnowledgeWriteUp": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The source\u0027s title."
+          },
+          "source": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeSourceInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "conversation": {
+            "type": "string",
+            "nullable": true
+          },
+          "leftOut": {
+            "type": "string",
+            "description": "The write-up\u0027s own words on what it left out of the source.",
+            "nullable": true
+          },
+          "writtenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSection"
+            },
+            "description": "Its drafts, those taken out included."
+          }
+        },
+        "description": "The drafts of one source, written together and confirmed as one piece."
+      },
       "LogGapFrame": {
         "type": "object",
         "properties": {
@@ -6937,6 +7329,11 @@
           "match": {
             "type": "string",
             "description": "How it was found: one of MemoryMatchKinds."
+          },
+          "knowledge": {
+            "type": "boolean",
+            "description": "True on a section of the agent\u0027s knowledge (\u0060kn-\u0060 keys), which is no one person\u0027s; absent on a saved entry.",
+            "nullable": true
           }
         },
         "description": "One saved entry put beside a message, and how it was found."
@@ -6966,6 +7363,11 @@
                 "match": {
                   "type": "string",
                   "description": "How it was found: one of MemoryMatchKinds."
+                },
+                "knowledge": {
+                  "type": "boolean",
+                  "description": "True on a section of the agent\u0027s knowledge (\u0060kn-\u0060 keys), which is no one person\u0027s; absent on a saved entry.",
+                  "nullable": true
                 }
               },
               "description": "One saved entry put beside a message, and how it was found."
@@ -10100,6 +10502,10 @@
             "type": "boolean",
             "description": "Whether the person may draw pictures on this turn, which the front decides from the person\u0027s actions. The model is offered \u0060generate_image\u0060 only when it is set."
           },
+          "mayKeepKnowledge": {
+            "type": "boolean",
+            "description": "Whether the person manages the agent\u0027s knowledge, which the front decides from the person\u0027s actions. A skill\u0027s \u0060write_knowledge\u0060 is refused naming the permission unless it is set."
+          },
           "speechFormat": {
             "type": "string",
             "description": "The format spoken audio is sent in, one of SpeechFormats; \u0060wav\u0060 for a browser, \u0060pcm\u0060 for a voice channel."
@@ -10322,6 +10728,9 @@
     },
     {
       "name": "memory"
+    },
+    {
+      "name": "knowledge"
     },
     {
       "name": "person"

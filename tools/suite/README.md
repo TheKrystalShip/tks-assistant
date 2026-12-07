@@ -45,6 +45,8 @@ tks-assistant-suite --world <url> --cases <dir> --agent <id> [--filter <text>] [
 | `--family`, `--variant` | the model profile the harness runs (`Llm:Family`, `Llm:Variant`); `gemma4` `12b` by default |
 | `--out <dir>` | where a run is written; `suite-results` beside the cases directory by default, which the product's `.gitignore` names |
 | `--timeout <seconds>` | the longest one turn may take before it is cancelled; 300 by default |
+| `--knowledge <file>` | the agent's knowledge, a `KnowledgeList` document, written into the harness as confirmed sections before the first case |
+| `--embedding <model>` | the embedding model the harness finds memory and knowledge by meaning with, on the server `TKS_SUITE_EMBEDDING_ENDPOINT` names (`http://127.0.0.1:8084` by default), reached with the model server's key; without it, by words alone |
 
 The model server is `Llm__Endpoint` from the environment, `http://127.0.0.1:8081` by default. Its key is read from the
 file `TKS_SUITE_MODEL_KEY_FILE` names, `~/.config/tks-assistant-suite/model-key` by default (mode 0600); the key is

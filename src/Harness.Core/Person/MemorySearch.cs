@@ -45,7 +45,8 @@ public sealed class MemorySearch(IMemoryStore memories, ITextEmbedder embedder)
             // A vector of what an entry said before stands until the entry is embedded again; it is not a match for what
             // the entry says now.
             if (await memories.GetAsync(subject, plugin, vector.Key, cancellationToken) is not { } memory
-                || TextHash(Document(memory)) != vector.TextHash)
+                || TextHash(Document(memory)) != vector.TextHash
+                || memory.Knowledge is { Draft: true })
                 continue;
             nearest.Add((memory, score));
             if (nearest.Count == limit)
@@ -88,7 +89,8 @@ public sealed class MemorySearch(IMemoryStore memories, ITextEmbedder embedder)
             return [];
 
         var held = (await memories.VectorsAsync(subject, plugin, model, cancellationToken)).ToDictionary(v => v.Key, v => v.TextHash, StringComparer.Ordinal);
-        return [.. standing.Where(m => !held.TryGetValue(m.Key, out var hash) || hash != TextHash(Document(m)))];
+        // A draft of the agent's knowledge is searched by nobody, so it waits for its confirmation to be embedded.
+        return [.. standing.Where(m => m.Knowledge is not { Draft: true } && (!held.TryGetValue(m.Key, out var hash) || hash != TextHash(Document(m))))];
     }
 
     /// <summary>

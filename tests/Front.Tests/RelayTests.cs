@@ -180,6 +180,45 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task Managing_the_knowledge_takes_the_agents_knowledge_action_in_the_site_token_and_reading_it_is_open()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("POST", "/turns", _ => Turn("hello"));
+        var plain = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        var otherProducts = fx.Client(fx.Auth.Site("kai", FrontFixture.KgsmAudience, ["galley:assistant.knowledge"]));
+        var manager = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience, ["galley:assistant.knowledge"]));
+
+        (await plain.GetAsync("/knowledge")).StatusCode.Should().Be(HttpStatusCode.OK);
+        foreach (var client in new[] { plain, otherProducts })
+        {
+            var refused = await client.GetAsync("/knowledge/drafts");
+            refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await refused.Content.ReadAsStringAsync()).Should().Contain("You may not manage the assistant").And.Contain("knowledge.");
+            (await client.PutAsync("/knowledge/kn-a", Json("""{"heading":"A","text":"B"}"""))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await client.DeleteAsync("/knowledge/kn-a")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await client.PostAsync("/knowledge/write-ups/wu-1/confirm", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await client.DeleteAsync("/knowledge/write-ups/wu-1")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/knowledge")).Select(c => (c.Method, c.PathOnly)).Should().Equal(("GET", "/knowledge"));
+
+        (await manager.GetAsync("/knowledge/drafts")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await manager.PutAsync("/knowledge/kn-a", Json("""{"heading":"A","text":"B"}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await manager.PostAsync("/knowledge/write-ups/wu-1/confirm", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await manager.DeleteAsync("/knowledge/write-ups/wu-1")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await manager.DeleteAsync("/knowledge/kn-a")).StatusCode.Should().Be(HttpStatusCode.OK);
+        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/knowledge") && c.Agent == "galley").Select(c => (c.Method, c.PathOnly)).Should().Contain(
+            [("GET", "/knowledge/drafts"), ("PUT", "/knowledge/kn-a"), ("POST", "/knowledge/write-ups/wu-1/confirm"),
+             ("DELETE", "/knowledge/write-ups/wu-1"), ("DELETE", "/knowledge/kn-a")]);
+
+        await plain.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        await manager.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        var turns = fx.Harness.Calls.Where(c => c.Method == "POST" && c.Path == "/turns")
+            .Select(c => JsonSerializer.Deserialize(c.Body, AgentContractsJsonContext.Default.TurnRequest)!).ToList();
+        turns.Select(t => (t.Person.Subject, t.MayKeepKnowledge)).Should().Equal(("una", false), ("rae", true));
+    }
+
+    [Fact]
     public async Task The_models_take_the_assistant_token_s_models_action()
     {
         await using var fx = new FrontFixture();

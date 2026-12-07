@@ -11,7 +11,17 @@ namespace TheKrystalShip.Assistant.Suite;
 /// <summary>What a run is given: the world, the agent, the model, and how long a turn may take.</summary>
 public sealed record RunSetup(
     string Agent, Uri World, string ModelEndpoint, string ModelKey, string Family, string Variant, string WebSearchDirectory,
-    TimeSpan TurnTimeout);
+    TimeSpan TurnTimeout)
+{
+    /// <summary>The embedding model the harness finds memory and knowledge by meaning with; null finds them by words alone.</summary>
+    public EmbeddingSetup? Embedding { get; init; }
+
+    /// <summary>The agent's knowledge, written into the harness as confirmed sections before the first case; null for none.</summary>
+    public KnowledgeList? Knowledge { get; init; }
+}
+
+/// <summary>An embedding server and the model it serves, reached with the model server's key.</summary>
+public sealed record EmbeddingSetup(string Endpoint, string Model);
 
 /// <summary>
 /// Runs cases one after another against one world server: the model server is shared and answers a turn at a time. The
@@ -52,6 +62,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
                 Person = new TurnPerson { Subject = loaded.Subject, DisplayName = DisplayName },
                 Prompt = turn.Say ?? "",
                 Answers = turn.Answers is { Count: > 0 } answers ? Answers(answers, outcome.Turns.LastOrDefault()) : null,
+                MayKeepKnowledge = spec.ManagesKnowledge,
             };
             var allow = turn.Expect?.Allow ?? spec.Expect.Allow ?? false;
             var result = await TurnClient.RunAsync(client, request, allow, setup.TurnTimeout, order, cancellationToken);
@@ -107,10 +118,15 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
         _harness = await SuiteHarness.StartAsync(
             new HarnessSetup(
                 setup.Agent, new Uri(setup.World, "mcp").ToString(), loaded.Application, loaded.Audience, identity.Address,
-                setup.ModelEndpoint, setup.ModelKey, setup.Family, setup.Variant, setup.WebSearchDirectory),
+                setup.ModelEndpoint, setup.ModelKey, setup.Family, setup.Variant, setup.WebSearchDirectory)
+            {
+                Embedding = setup.Embedding,
+            },
             cancellationToken);
         if (await _harness.DefinitionReadAsync(TimeSpan.FromSeconds(60), cancellationToken) is { } problem)
             throw new InvalidOperationException($"The harness could not read the agent's definition from the world server: {problem}");
+        if (setup.Knowledge is { Sections.Count: > 0 } knowledge)
+            await _harness.SeedKnowledgeAsync(knowledge, cancellationToken);
         return _harness;
     }
 

@@ -1,5 +1,6 @@
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Events;
+using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Tools;
@@ -34,6 +35,23 @@ public static class HarnessSkills
         ];
     }
 
+    /// <summary>
+    /// <c>write_knowledge</c>, which writes drafts into the agent's knowledge, when one of the profile's own skills lists it
+    /// among its allowed tools; empty otherwise. It is deferred like the cron tools, and whether the person may write is
+    /// decided when it is called.
+    /// </summary>
+    public static IReadOnlyList<LlmToolDefinition> KnowledgeTools(PluginProfile profile) => Listed(profile, WriteKnowledgeTool.Definition);
+
+    private static IReadOnlyList<LlmToolDefinition> Listed(PluginProfile profile, LlmToolDefinition tool) =>
+        profile.Skills.Any(skill => skill.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) == true)
+        && PermissionRules.Evaluate(tool.Name, [], profile.Permissions).Effect != PermissionActions.Deny
+            ? [tool]
+            : [];
+
+    /// <summary>The tools of the harness's own that are deferred for <paramref name="profile"/>: the cron skill's and the knowledge tool.</summary>
+    public static IReadOnlyList<LlmToolDefinition> DeferredBaseTools(PluginProfile profile) =>
+        [.. CronTools(profile), .. KnowledgeTools(profile)];
+
     /// <summary>The skill <c>cron</c> for <paramref name="profile"/>, listing its tools; null when none of them remain.</summary>
     public static ProfileSkill? CronFor(PluginProfile profile)
     {
@@ -66,7 +84,7 @@ public static class HarnessSkills
     public static IReadOnlyList<ProfileTool> DeferredOf(PluginProfile profile) =>
     [
         .. profile.Tools.Where(t => t.Deferred),
-        .. CronTools(profile).Select(t => new ProfileTool
+        .. DeferredBaseTools(profile).Select(t => new ProfileTool
         {
             Name = t.Name,
             Description = t.Description,

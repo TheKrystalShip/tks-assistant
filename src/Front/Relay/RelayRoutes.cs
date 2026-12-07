@@ -12,6 +12,9 @@ internal enum Gate
     /// <summary>A person whose site token lists the agent's application's review action.</summary>
     Review,
 
+    /// <summary>A person whose site token lists the agent's application's knowledge action.</summary>
+    Knowledge,
+
     /// <summary>A person whose <c>assistant</c> token lists the action of seeing the models: the host's operators.</summary>
     Models,
 }
@@ -80,6 +83,13 @@ internal static class RelayRoutes
         new("POST", "/memories/{key}/read", "/people/{me}/memories/{key}/read", Shape: Shape.JsonOrEmpty),
         new("POST", "/memories/{key}/proposal", "/people/{me}/memories/{key}/proposal"),
         new("POST", "/memories/{key}/end", "/people/{me}/memories/{key}/end", Shape: Shape.JsonOrEmpty),
+
+        new("GET", "/knowledge", "/knowledge"),
+        new("GET", "/knowledge/drafts", "/knowledge/drafts", Gate.Knowledge),
+        new("PUT", "/knowledge/{key}", "/knowledge/{key}", Gate.Knowledge),
+        new("DELETE", "/knowledge/{key}", "/knowledge/{key}", Gate.Knowledge),
+        new("POST", "/knowledge/write-ups/{id}/confirm", "/knowledge/write-ups/{id}/confirm", Gate.Knowledge, Shape.JsonOrEmpty),
+        new("DELETE", "/knowledge/write-ups/{id}", "/knowledge/write-ups/{id}", Gate.Knowledge),
 
         new("GET", "/profile", "/people/{me}/profile"),
         new("PUT", "/profile/{key}", "/people/{me}/profile/{key}"),

@@ -116,6 +116,9 @@ public sealed class FrontAgentOptions
     /// <summary>The action that opens review for this agent.</summary>
     internal string ReviewAction => $"{Application}:assistant.review";
 
+    /// <summary>The action that lets a person manage this agent's knowledge: confirm, write and remove its sections.</summary>
+    internal string KnowledgeAction => $"{Application}:assistant.knowledge";
+
     /// <summary>The address on the site that opens a conversation.</summary>
     internal string ConversationUrl(string conversationId) =>
         Origin.TrimEnd('/') + ConversationPath.Replace("{conversationId}", Uri.EscapeDataString(conversationId), StringComparison.Ordinal);

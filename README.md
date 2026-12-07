@@ -553,6 +553,7 @@ Its routes, at a high level:
 | `POST /complete` | a completion with no tools |
 | `/people/{subject}/conversations[/{id}[/branches, /compact, /turns/{recordId}/feedback, /confirmations/{handle}]]` | a person's conversations |
 | `/people/{subject}/memories[/{key}]` and `GET /memories/limits` | a person's memories |
+| `/knowledge[/drafts, /{key}, /write-ups/{id}[/confirm]]` | the agent's knowledge, no person's |
 | `/people/{subject}/profile[/{key}]` | the person's profile fields |
 | `POST /people/{subject}/attachments`, `GET /people/{subject}/conversations/{id}/attachments/{attachmentId}` and `GET /attachments/limits` | the files a person attaches to a message |
 | `/people/{subject}/images[/presets]`, `/people/{subject}/conversations/{id}/images[/{imageId}[/keep, /discard]]` | the pictures a person draws, keeps and discards |

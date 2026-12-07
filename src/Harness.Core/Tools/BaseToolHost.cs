@@ -7,7 +7,9 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Fetch;
+using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Search;
@@ -42,6 +44,8 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly PictureReading _imageInput;
     private readonly ImageContext _imageContext;
     private readonly bool _mayDraw;
+    private readonly WriteKnowledgeTool _writeKnowledge;
+    private readonly KnowledgeReader _knowledge;
     private readonly ScheduleBook? _schedules;
     private readonly ScheduleScope? _scheduleScope;
     private readonly SubagentBook? _subagents;
@@ -55,6 +59,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="conversationId">The plugin's id for the conversation; a suite's searches are answered from recordings.</param>
     /// <param name="memorySource">The message of the person the turn answers, recorded on every memory line it writes; null on a turn nobody started.</param>
     /// <param name="profile">The profile the turn runs under, whose person fields <c>update_profile</c> writes.</param>
+    /// <param name="mayKeepKnowledge">Whether the person manages the agent's knowledge, which <c>write_knowledge</c> needs.</param>
     /// <param name="openPrivate">Asks the host to open a private memory entry for <c>recall</c>; null where the host opens none.</param>
     public BaseToolHost(
         string plugin,
@@ -84,8 +89,13 @@ internal sealed class BaseToolHost : IToolDispatcher
         MemorySource? memorySource = null,
         TimeProvider? clock = null,
         TimeZoneInfo? zone = null,
-        Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? openPrivate = null)
+        Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? openPrivate = null,
+        bool mayKeepKnowledge = false)
     {
+        _writeKnowledge = new WriteKnowledgeTool(
+            new KnowledgeBook(memories, plugin, () => (clock ?? TimeProvider.System).GetUtcNow()), mayKeepKnowledge,
+            ConversationKeys.Of(subject, conversationId));
+        _knowledge = new KnowledgeReader(memories, plugin);
         _subagents = subagents;
         _subagentScope = subagentScope;
         _schedules = schedules;
@@ -107,11 +117,15 @@ internal sealed class BaseToolHost : IToolDispatcher
         _options = options;
     }
 
+    /// <summary>The agent's confirmed reference notes on a subject, which a result of the agent's names.</summary>
+    public Task<KnowledgeNotes> KnowledgeNotesAsync(string subject, string? about, CancellationToken cancellationToken) =>
+        _knowledge.NotesAsync(subject, about, cancellationToken);
+
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.WebFetch
             or BaseTools.WebSearch or BaseTools.Question or BaseTools.ToolSearch
-            or BaseTools.GenerateImage or BaseTools.ViewImage
+            or BaseTools.GenerateImage or BaseTools.ViewImage or WriteKnowledgeTool.Name
         || ScheduleTools.Handles(tool)
         || SubagentTools.Handles(tool)
         || tool == SkillTools.Tool;
@@ -154,6 +168,9 @@ internal sealed class BaseToolHost : IToolDispatcher
 
             case BaseTools.ViewImage:
                 return await ImageTools.ViewAsync(call, _imageStore, _imageInput, _imageContext, cancellationToken);
+
+            case WriteKnowledgeTool.Name:
+                return await _writeKnowledge.RunAsync(call, cancellationToken);
 
             case BaseTools.ToolSearch:
                 return _deferred.Search(call.GetString("query"), _options.ToolSearchResults);

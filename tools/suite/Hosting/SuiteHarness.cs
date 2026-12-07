@@ -11,6 +11,8 @@ using Microsoft.Extensions.Logging;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness;
 using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Person;
+using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Assistant.Suite.Hosting;
 
@@ -27,7 +29,11 @@ namespace TheKrystalShip.Assistant.Suite.Hosting;
 /// <param name="WebSearchDirectory">The recordings a suite conversation's web searches are answered from.</param>
 public sealed record HarnessSetup(
     string Agent, string McpUrl, string Application, string Audience, string IdentityAddress,
-    string ModelEndpoint, string ModelKey, string Family, string Variant, string WebSearchDirectory);
+    string ModelEndpoint, string ModelKey, string Family, string Variant, string WebSearchDirectory)
+{
+    /// <summary>The embedding server and model, reached with <see cref="ModelKey"/>; null finds memory by words alone.</summary>
+    public EmbeddingSetup? Embedding { get; init; }
+}
 
 /// <summary>
 /// The harness, built as its service builds it, on an in-process test server: its state in a directory of its own that
@@ -89,6 +95,10 @@ public sealed class SuiteHarness : IAsyncDisposable
             ["WebSearch:ReplayDirectory"] = setup.WebSearchDirectory,
             ["WebSearch:StatePath"] = Path.Combine(root, "web-search-calls"),
 
+            ["Llm:Embedding:Endpoint"] = setup.Embedding?.Endpoint,
+            ["Llm:Embedding:Model"] = setup.Embedding?.Model,
+            ["Llm:Embedding:ApiKey"] = setup.Embedding is null ? null : setup.ModelKey,
+
             // No daemon of the host's is reached.
             ["Speech:Enabled"] = "false",
             ["Images:Enabled"] = "false",
@@ -128,6 +138,36 @@ public sealed class SuiteHarness : IAsyncDisposable
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _key);
         client.DefaultRequestHeaders.Add(FrontAuthentication.AgentHeader, Setup.Agent);
         return client;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="knowledge"/> as the agent's confirmed sections, through the harness's own route, and embeds
+    /// them when the harness has an embedding model, so the first case finds them by meaning as a host's would.
+    /// </summary>
+    public async Task SeedKnowledgeAsync(KnowledgeList knowledge, CancellationToken cancellationToken)
+    {
+        using var client = Client();
+        foreach (var section in knowledge.Sections)
+        {
+            var write = new KnowledgeWrite
+            {
+                Heading = section.Heading, Text = section.Text, Subject = section.Subject, Group = section.Group, Source = section.Source,
+            };
+            using var response = await client.PutAsync(
+                "/knowledge/" + Uri.EscapeDataString(section.Key),
+                JsonContent.Create(write, AgentContractsJsonContext.Default.KnowledgeWrite),
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException(
+                    $"The knowledge section {section.Key} was refused: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken)}");
+        }
+
+        if (Setup.Embedding is null)
+            return;
+        var search = _app.Services.GetRequiredService<MemorySearch>();
+        var (_, waiting) = await search.EmbedWaitingAsync(MemoryOwners.Knowledge, Setup.Agent, knowledge.Sections.Count, cancellationToken);
+        if (waiting > 0)
+            throw new InvalidOperationException($"{waiting} knowledge sections could not be embedded: the embedding server did not answer.");
     }
 
     /// <summary>Waits until the harness has read the agent's definition; answers why it could not when it gives up.</summary>

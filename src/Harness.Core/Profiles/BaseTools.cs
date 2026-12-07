@@ -64,7 +64,8 @@ public static class BaseTools
 /// the model writes. The tools are offered in a fixed order: the memory tools (<c>remember</c>, <c>forget</c>),
 /// <c>webfetch</c>, <c>web_search</c> when the harness holds a search key, <c>question</c>, the file tools (<c>read</c>,
 /// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>todowrite</c>, the
-/// cron tools, <c>subagent</c>, the event tools when the agent offers event types, <c>generate_image</c> and
+/// cron tools, <c>subagent</c>, the event tools when the agent offers event types, <c>write_knowledge</c> when a skill of
+/// the agent lists it, <c>generate_image</c> and
 /// <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> when the profile has deferred tools, then
 /// <c>skill</c> when it has skills, then <c>tool_call</c> when the profile's deferred tools are left out of the request
 /// (<see cref="ToolBridge"/>).
@@ -217,6 +218,8 @@ public sealed class BaseToolCatalog
         tools.AddRange(cron.Where(t => ScheduleTools.Handles(t.Tool)));
         tools.Add(SubagentTools.Definition);
         tools.AddRange(cron.Where(t => EventTools.Handles(t.Tool)));
+        if (!bridged)
+            tools.AddRange(HarnessSkills.KnowledgeTools(profile));
 
         if (_generateImage is not null && _viewImage is not null)
         {

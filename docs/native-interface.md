@@ -50,7 +50,7 @@ request could not be read.
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
 | `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | registers the agent's profile in process (`docs/harness-protocol.md` §3); an agent with a server has its definition read from it instead |
-| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`; a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7) |
+| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`, with `mayKeepKnowledge` always set (one person manages the phone's own knowledge); a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7) |
 | `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
 | `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
 | `turns.close` | `{ reader }` | `{}` | the stream closed |
@@ -74,6 +74,13 @@ request could not be read.
 | `memories.read` | `{ plugin, subject, key }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/read` |
 | `models.list` | `{}` | `{ models: ModelJobList }` | `GET /models`: the jobs the assistant's models do and what fills each |
 | `memories.embed` | `{ plugin, subject, limit }` | `{ embedded, waiting }` | embeds up to `limit` (32 when absent) of the agent's entries that have no vector of what they say now, newest first, through the host's embedder, and answers how many it embedded and how many still wait; `limit` 0 only counts them. It embeds none while the embedder answers `unavailable` |
+| `knowledge.list` | `{ plugin }` | `{ knowledge: KnowledgeList }` | `GET /knowledge`: the agent's confirmed sections (`docs/harness-protocol.md` §10.3); the knowledge belongs to no person, so no call names a subject |
+| `knowledge.drafts` | `{ plugin }` | `{ drafts: KnowledgeDrafts }` | `GET /knowledge/drafts` |
+| `knowledge.write` | `{ plugin, key, write: KnowledgeWrite }` | `{ section: KnowledgeSection }` | `PUT /knowledge/{key}`: a section the person writes or edits |
+| `knowledge.delete` | `{ plugin, key }` | `{}` | `DELETE /knowledge/{key}`; `not-found` when nothing stands |
+| `knowledge.confirm` | `{ plugin, id }` | `{ knowledge: KnowledgeList }` | `POST /knowledge/write-ups/{id}/confirm`; `not-found` for a write-up with no draft |
+| `knowledge.discard` | `{ plugin, id }` | `{}` | `DELETE /knowledge/write-ups/{id}` |
+| `knowledge.embed` | `{ plugin, limit }` | `{ embedded, waiting }` | as `memories.embed`, for the agent's confirmed sections; drafts are not embedded |
 | `memories.proposal` | `{ plugin, subject, key, accept }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/proposal`: the person's answer to the day a reading proposed (`proposedDay`); accepted, a `reminder` notice falls due the day before |
 | `memories.file` | `{ plugin, subject, key, fileId }` | `{ mimeType, bytes }` (`bytes` base64) | `GET /people/{subject}/memories/{key}/files/{fileId}` |
 | `memories.sealed` | `{ plugin, subject, key }` | `{ sealed: { body?, files: [{ id, bytes }] } }` (bytes base64) | a private entry's text and files as the app sealed them, for the app to open (below); `not-found` for no such entry, `bad-request` for one that is not private |

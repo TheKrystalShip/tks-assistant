@@ -33,6 +33,9 @@ public sealed record ToolOutcome
     /// <summary>The change the call made.</summary>
     public Change? Change { get; private init; }
 
+    /// <summary>The subject of the agent's reference notes the harness puts after the text.</summary>
+    public KnowledgeReference? Knowledge { get; private init; }
+
     /// <summary>A result the model reads as text.</summary>
     public static ToolOutcome Text(string text) => new() { Content = text };
 
@@ -45,6 +48,15 @@ public sealed record ToolOutcome
     /// <summary>A result with one line the surface shows beside the call.</summary>
     public ToolOutcome WithOutcome(string line) => this with { Outcome = line };
 
+    /// <summary>
+    /// A result followed by the agent's reference notes on <paramref name="subject"/>, which the harness keeps and puts
+    /// after the text: narrowed to <paramref name="about"/>, each key of <paramref name="replace"/> replaced by its value,
+    /// and <paramref name="missing"/> in their place when the subject has none.
+    /// </summary>
+    public ToolOutcome WithKnowledge(
+        string subject, string? about = null, IReadOnlyDictionary<string, string>? replace = null, string? missing = null) =>
+        this with { Knowledge = new KnowledgeReference { Subject = subject, About = about, Replace = replace, Missing = missing } };
+
     /// <summary>A result after whose round the turn ends.</summary>
     public ToolOutcome Terminating() => this with { Terminate = true };
 
@@ -53,7 +65,7 @@ public sealed record ToolOutcome
     internal ToolOutcome WithChange(Change change) => this with { Change = change };
 
     internal ResultMeta? ToMeta() =>
-        Card is null && Outcome is null && !Terminate && Change is null
+        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null
             ? null
-            : new ResultMeta { Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change };
+            : new ResultMeta { Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change, Knowledge = Knowledge };
 }

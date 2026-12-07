@@ -54,6 +54,9 @@ internal sealed class MemoryReadingSweep(
         var agents = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (person, agent) in await memories.OwnersAsync(cancellationToken))
         {
+            // The agent's knowledge is no person's and holds no pictures to read.
+            if (MemoryOwners.IsKnowledge(person))
+                continue;
             var waiting = (await memories.ListAsync(person, agent, cancellationToken))
                 .Where(m => !m.Private && m.ReadAt is null && (m.Files ?? []).Any(f => f.Kind == TurnAttachment.Image))
                 .OrderByDescending(m => m.WrittenAt);

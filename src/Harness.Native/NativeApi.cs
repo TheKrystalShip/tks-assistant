@@ -186,6 +186,8 @@ internal static class NativeCalls
             case "turns.start":
             {
                 var call = Read(json, NativeJsonContext.Default.StartTurnCall);
+                // One person manages the phone's own knowledge.
+                call.Request.MayKeepKnowledge = true;
                 var answer = await harness.StartTurnAsync(call.Plugin, call.Request, none);
                 return Reply(
                     new StartTurnReply(answer.Value?.TurnId, answer.Refusal, answer.Value?.Held), NativeJsonContext.Default.StartTurnReply);
@@ -319,6 +321,48 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.ReadMemoryCall);
                 var answer = await harness.ReadMemoryAsync(call.Plugin, call.Subject, call.Key, none);
                 return Reply(new MemoryReply(answer.Value, answer.Refusal), NativeJsonContext.Default.MemoryReply);
+            }
+            case "knowledge.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeCall);
+                var answer = await harness.KnowledgeAsync(call.Plugin, none);
+                return Reply(new KnowledgeReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeReply);
+            }
+            case "knowledge.drafts":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeCall);
+                var answer = await harness.KnowledgeDraftsAsync(call.Plugin, none);
+                return Reply(new KnowledgeDraftsReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeDraftsReply);
+            }
+            case "knowledge.write":
+            {
+                var call = Read(json, NativeJsonContext.Default.WriteKnowledgeCall);
+                var answer = await harness.WriteKnowledgeAsync(call.Plugin, call.Key, call.Write, none);
+                return Reply(new KnowledgeSectionReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeSectionReply);
+            }
+            case "knowledge.delete":
+            {
+                var call = Read(json, NativeJsonContext.Default.DeleteKnowledgeCall);
+                return Reply(new DoneReply(await harness.DeleteKnowledgeAsync(call.Plugin, call.Key, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.confirm":
+            {
+                var call = Read(json, NativeJsonContext.Default.WriteUpCall);
+                var answer = await harness.ConfirmWriteUpAsync(call.Plugin, call.Id, none);
+                return Reply(new KnowledgeReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeReply);
+            }
+            case "knowledge.discard":
+            {
+                var call = Read(json, NativeJsonContext.Default.WriteUpCall);
+                return Reply(new DoneReply(await harness.DiscardWriteUpAsync(call.Plugin, call.Id, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.embed":
+            {
+                var call = Read(json, NativeJsonContext.Default.EmbedKnowledgeCall);
+                var answer = await harness.EmbedKnowledgeAsync(call.Plugin, call.Limit, none);
+                return Reply(
+                    new EmbedMemoriesReply(answer.Value?.Embedded ?? 0, answer.Value?.Waiting ?? 0, answer.Refusal),
+                    NativeJsonContext.Default.EmbedMemoriesReply);
             }
             case "models.list":
                 return Reply(new ModelsReply(await harness.ModelsAsync(none), null), NativeJsonContext.Default.ModelsReply);

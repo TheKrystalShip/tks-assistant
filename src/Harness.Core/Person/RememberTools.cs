@@ -51,8 +51,15 @@ internal sealed class RememberTools(string subject, MemoryTools memory, MemoryTo
             return await memory.RememberAsync(call, names, source, null, cancellationToken);
     }
 
+    /// <summary>What <c>forget</c> answers when it is given the key of one of the agent's reference notes.</summary>
+    public const string NoteRefusal =
+        "That is one of this assistant's reference notes, not something saved for this person; it can't be forgotten here.";
+
     public async Task<ToolOutput> ForgetAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
+        if (MemoryOwners.IsKnowledgeKey(call.Arg("text")?.Trim()))
+            return ToolOutput.Failure(NoteRefusal);
+
         using (MemoryOwner.BeginTurn(subject))
             return await memory.ForgetAsync(call, names, source, null, cancellationToken);
     }

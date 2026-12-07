@@ -789,7 +789,7 @@ public sealed class LocalHarness
     /// <summary>What the person's memory holds for <paramref name="plugin"/>: the lines that agent wrote.</summary>
     public async Task<Answer<MemoryList>> ListMemoriesAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject))
+        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
             return Answer<MemoryList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var standing = await _memories.ListAsync(subject, plugin, cancellationToken);
         var today = DateOnly.FromDateTime(_turns.Now.UtcDateTime);
@@ -803,7 +803,7 @@ public sealed class LocalHarness
     public async Task<Answer<MemoryEntry>> WriteMemoryAsync(
         string plugin, string subject, string key, MemoryWrite write, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject))
+        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         if (MemoryKey.Sanitize(key) is not { } sanitized)
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory needs a name made of letters and numbers.");
@@ -1152,13 +1152,49 @@ public sealed class LocalHarness
     /// <summary>Forgets a memory of <paramref name="plugin"/>'s; forgetting what is already forgotten is the state asked for.</summary>
     public async Task<HarnessError?> ForgetMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject))
+        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
         // A memory is the agent's own: a key it holds no line under is already forgotten.
         if (MemoryKey.Sanitize(key) is { } sanitized)
             await _memories.ForgetAsync(subject, plugin, sanitized, cancellationToken);
         return null;
     }
+
+    // ---- the agent's knowledge ----------------------------------------------------------------
+
+    private Knowledge.KnowledgeBook KnowledgeOf(string plugin) => new(_memories, plugin, () => _turns.Now);
+
+    /// <summary>The confirmed sections of <paramref name="plugin"/>'s knowledge, read in every person's conversations with it.</summary>
+    public async Task<Answer<KnowledgeList>> KnowledgeAsync(string plugin, CancellationToken cancellationToken) =>
+        Answer<KnowledgeList>.Of(await KnowledgeOf(plugin).ListAsync(cancellationToken));
+
+    /// <summary>The write-ups of <paramref name="plugin"/>'s knowledge that wait for confirmation, newest first.</summary>
+    public async Task<Answer<KnowledgeDrafts>> KnowledgeDraftsAsync(string plugin, CancellationToken cancellationToken) =>
+        Answer<KnowledgeDrafts>.Of(await KnowledgeOf(plugin).DraftsAsync(cancellationToken));
+
+    /// <summary>Writes the section <paramref name="key"/> of <paramref name="plugin"/>'s knowledge as a person wrote it.</summary>
+    public Task<Answer<KnowledgeSection>> WriteKnowledgeAsync(
+        string plugin, string key, KnowledgeWrite write, CancellationToken cancellationToken) =>
+        KnowledgeOf(plugin).WriteAsync(key, write, cancellationToken);
+
+    /// <summary>Removes a section, confirmed or a draft; <c>not-found</c> when nothing stands under the key.</summary>
+    public async Task<HarnessError?> DeleteKnowledgeAsync(string plugin, string key, CancellationToken cancellationToken) =>
+        await KnowledgeOf(plugin).DeleteAsync(key, cancellationToken) ? null : Error(HarnessErrors.NotFound, "No such section.");
+
+    /// <summary>Confirms a write-up: its drafts not taken out become confirmed sections, and the others are dropped.</summary>
+    public Task<Answer<KnowledgeList>> ConfirmWriteUpAsync(string plugin, string id, CancellationToken cancellationToken) =>
+        KnowledgeOf(plugin).ConfirmAsync(id, cancellationToken);
+
+    /// <summary>Drops every draft of a write-up.</summary>
+    public async Task<HarnessError?> DiscardWriteUpAsync(string plugin, string id, CancellationToken cancellationToken)
+    {
+        await KnowledgeOf(plugin).DiscardAsync(id, cancellationToken);
+        return null;
+    }
+
+    /// <summary>Embeds up to <paramref name="limit"/> of <paramref name="plugin"/>'s confirmed sections that have no vector of what they say now.</summary>
+    public Task<Answer<MemoryEmbedding>> EmbedKnowledgeAsync(string plugin, int limit, CancellationToken cancellationToken) =>
+        EmbedMemoriesAsync(plugin, Llm.Models.MemoryOwners.Knowledge, limit, cancellationToken);
 
     internal static MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory, DateOnly today) => new()
     {

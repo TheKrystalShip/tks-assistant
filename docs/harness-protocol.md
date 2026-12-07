@@ -163,6 +163,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
 | `GET /memories/limits` | the bounds a memory is written within |
+| `GET /knowledge`, `GET /knowledge/drafts`, `PUT /knowledge/{key}`, `DELETE /knowledge/{key}`, `POST /knowledge/write-ups/{id}/confirm`, `DELETE /knowledge/write-ups/{id}` | the agent's knowledge, no person's (§10.3) |
 | `GET /people/{subject}/profile` | what the assistant knows about a person, as the agent reads it (§10.1) |
 | `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
 | `DELETE /people/{subject}/profile/{key}` | clear a field; `204` |
@@ -183,7 +184,9 @@ called with the verified subject in the path, so nothing a caller writes in a bo
 person. The routes that name a person in their path are the conversations, the inbox, the attachments, the
 pictures, the memories, the person's profile, the permissions, the schedules and rules, the person's events and
 turns, and the answer to an ask. The front decides, from the person's tokens, who may call the routes the
-harness does not scope to a person: review (the site token lists `<application>:assistant.review`) and the picture
+harness does not scope to a person: review (the site token lists `<application>:assistant.review`), the agent's knowledge
+other than reading it (the site token lists `<application>:assistant.knowledge`, which a turn also says in
+`mayKeepKnowledge`, §10.3) and the picture
 routes that draw, the presets and the submit (the `assistant` token lists the drawing action, which a turn also
 says in `mayDraw`, §13).
 
@@ -273,7 +276,7 @@ A skill is `{ name, description, body, references, allowedTools? }`, written as 
 loads a skill with `skill`.
 
 - **Its tools come with it.** `allowedTools` is the spec's `allowed-tools` field: a space- or
-  comma-separated string, an inline list or a block list of tool names. Each must be a tool of the profile;
+  comma-separated string, an inline list or a block list of tool names. Each must be a tool of the profile or the harness's `write_knowledge` (§10.3);
   one that is not is refused when the definition is read, naming the skill and the tool. When `skill` loads the
   skill's instructions, each listed tool that is deferred becomes callable, and the result names those tools
   after the instructions, in a `<skill_tools>` element, without repeating what their definitions say. A tool that
@@ -389,6 +392,7 @@ says it stays closed and why. Either closes with the line that where an entry di
 | `web_search` | when the harness holds a search key (`WebSearch:ApiKey`) and `WebSearch:MaxCallsPerDay` is above zero | searches the web through the provider (Tavily), asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. One daily budget (`WebSearch:MaxCallsPerDay`, counted per UTC day across every agent) guards the provider's quota; the count is kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), so a restart does not reset it. A spent budget answers the model that search is unavailable until tomorrow. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches the provider or the budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query Without a key the tool is not in the catalog. Its description keeps it to the world outside the person's own things and away from what `<person>`, `<memory>`, `recall` or another tool holds. In a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
+| `write_knowledge` | when one of the profile's skills lists it among its allowed tools, deferred like the cron tools (§3.2) | writes one section as a draft of the agent's knowledge (§10.3). Takes `source_title`, `subject`, `heading` and `text` (at most 300 words), and optionally `source_address`, `licence`, `attribution`, `left_out` and `differs_from`. The sections a conversation writes with the same `source_title`, while they wait, are one write-up. A turn whose request does not set `mayKeepKnowledge` is refused naming the permission; a section over the cap, with no heading, whose heading the notes or the write-up already hold (the refusal names the key) or whose `differs_from` names no confirmed section is refused with the reason, and nothing is written. Class `write` |
 | `question` | always | puts one to four questions to the person and ends the turn (§5.5). Each question has two to six options, or none for one the person answers in their own words; `multiple` (default false) and `custom` (default true, always true without options: the person may answer in their own words). A question given as its header alone is that header, an option given as plain text is its label, and with `custom` on an option meaning "something else" (`Other`, `Please specify`) is dropped. A set still outside the bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)` |
 | `read` | always | reads a file of the conversation's file space (below), or lists a folder: `path`; `offset`, the first line from 1, a negative one counting from the end (`-100` is the last 100 lines); `limit`, the lines, default and most 2000. A file answers `<path> (lines a-b of n)` then `N: text` lines inside `<quoted source="<path>">`, fewer lines when they are long so the page fits the result, and ends `[More lines: continue with offset=N]` when more follows; a folder lists its entries, folders first ending in `/`, files with their sizes; `/` lists the mounts with what each holds. A file that is not text is refused saying what it is; a path that does not exist names the closest ones that do. Class `read` |
 | `write` | when the agent's mount is writable | replaces a file's whole text with `content`, and makes a file that does not exist, on a writable mount (below). Answers `Wrote <path> (n lines)`. Class `write` |
@@ -498,6 +502,15 @@ by meaning alone over the head of its text. A private entry is listed by its sum
 the request without choosing to call `recall`, which reads an entry whole by the key a match carries and searches by
 meaning too.
 
+The agent's confirmed knowledge (§10.3) is searched the same way, in its own section after the saved entries, with a limit
+and a floor of its own (`Harness:KnowledgeMatchLimit`, 2 by default, and `Harness:KnowledgeMatchFloor`, 0.70). Its
+sections stand whole, each with its source's attribution line, under the lead "Reference notes this assistant keeps for
+everyone it talks to, which may bear on this message. They are not something the person said or saved. Use one only when
+it bears on the request." A message that names one or more of the subjects the confirmed sections hold (every word of a
+subject, in order, accents and case ignored) is answered from the sections of those subjects and those with no subject
+alone, since by meaning another subject's section scores nearly as high as the right one. The sections are recorded with
+the turn in `memory.used` entries marked `knowledge: true`.
+
 What the person decided since the model's last reply closes the reminder: the changes they undid, one line
 each in a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
 
@@ -567,6 +580,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "switches": { "think": false, "voiceStyle": false },
   "mayDraw": false,
+  "mayKeepKnowledge": false,
   "speak": false,
   "speechFormat": "wav",
   "timeZone": "Europe/Madrid",
@@ -593,6 +607,8 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 - `mayDraw` is the front's word that the person may draw pictures on this turn, decided from the person's tokens
   (§13). The model is offered `generate_image` only when it is set and the profile's rules do not deny it; absent is
   false.
+- `mayKeepKnowledge` is the front's word that the person manages the agent's knowledge, decided from the site token (§10.3).
+  `write_knowledge` is refused naming the permission unless it is set; absent is false.
 - **`messageId` makes the request idempotent.** A message id the front has already used for the person does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.3) and is scoped to the agent and the person.
@@ -902,6 +918,11 @@ and the person's time zone, so the product's own journal records them. A result 
   `outcome` is one line a surface shows beside the call for what came of it; the model never reads it either.
   `isError` marks a failure, which becomes `tool.failed`. `durationMs` is the harness's own measurement of the
   round trip.
+- `knowledge`, `{ subject, about?, replace?, missing? }`, names a subject of the agent's knowledge (§10.3) that the
+  server cannot read: the harness puts the subject's confirmed sections after the text, in their groups and the order
+  they were written (narrowed to the groups or headings `about` names, each key of `replace` replaced by its value, at
+  most 14,000 characters with the rest named), or `missing` when the subject has none. The `outcome` is the count of
+  sections when the server gave none.
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
@@ -1666,6 +1687,11 @@ reminder of the entry not yet told is settled. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps.
 
+The agent's confirmed knowledge (§10.3) is searched by `recall` as well, and its matches follow the person's, each
+heading ending " (reference note)"; a `kn-` key read as the query reads that section whole, with its attribution line,
+and a draft's key reads nothing. `forget` refuses a `kn-` key: "That is one of this assistant's reference notes, not
+something saved for this person; it can't be forgotten here."
+
 ### Private entries
 
 A private entry keeps its summary in clear and its text and files sealed by the device that wrote it, with a key only
@@ -1771,6 +1797,39 @@ wrong, the same way. The review never writes the person's profile fields.
 A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
 remembered or forgot something shows in the history as a `review` entry (§9.5) and in a `conversation.updated` event with
 `change: "reviewed"`. A host may withhold a conversation (`IReviewableConversations`), as a sub-agent's is.
+
+### 10.3 · The agent's knowledge
+
+The agent's knowledge is the part of its memory that belongs to the agent rather than to a person: reference notes read in
+every person's conversations with it, written and confirmed by the people who manage it. It is kept in the memory
+store under the reserved owner `@knowledge`, which is no person (no person's route reaches it and nothing that lists
+people or reads their memory visits it), filed by the agent as every entry is. The unit is a section: a `heading` (the
+entry's summary), a `text` of at most 300 words (the body), a `subject`, a `group` (its source's title) and a `source`
+(`title`, `address?`, `licence?`, `attribution?`). A section's key is `kn-` and then letters, digits and hyphens, at most 64
+characters.
+
+A section the model writes is a **draft**: kept and listed for the people who manage the knowledge, found by no search
+and embedded by no sweep until confirmed. The drafts written together from one source are a **write-up**, confirmed as
+one piece; a draft taken out during review (`out`) is dropped at the confirm. A section a person writes or edits by hand
+outside a review is confirmed as it is saved; an edit to a draft leaves it a draft.
+
+| Route | Body → answer |
+|---|---|
+| `GET /knowledge` | → `{ sections: [KnowledgeSection], maxWords }`, the confirmed sections by group and then heading |
+| `GET /knowledge/drafts` | → `{ writeUps: [{ id, title, source?, conversation?, leftOut?, writtenAt, sections }] }`, newest first, the sections of a write-up in the order written, those taken out included |
+| `PUT /knowledge/{key}` | `{ heading, text, subject?, group?, source?, out? }` → `KnowledgeSection`. A new key is a confirmed section written by a person; a confirmed one is rewritten and stays confirmed; a draft is rewritten and stays a draft, `out` taking it out or putting it back. What the body leaves out the section keeps. An empty heading, a text over `maxWords` words or a key that is not `kn-` and letters, digits and hyphens is `400 bad-request` with the sentence a person reads |
+| `DELETE /knowledge/{key}` | → `204`; `404 not-found` when nothing stands |
+| `POST /knowledge/write-ups/{id}/confirm` | → `{ sections, maxWords }`, the confirmed sections: every draft of the write-up not taken out is confirmed and the ones taken out are deleted; `404` for a write-up with no draft |
+| `DELETE /knowledge/write-ups/{id}` | → `204`; deletes every draft of the write-up |
+
+`KnowledgeSection` is `{ key, heading, text, subject?, group, source?, draft, out?, writeUp?, differs?, writtenBy, conversation?,
+writtenAt, confirmedAt? }`: `differs` is the key of the confirmed section a draft disagrees with, `writtenBy` is `assistant`
+or `person`, `conversation` is the conversation the draft was written in.
+
+Reading is open to everyone the front signs in to the agent. Every other route is the front's gate
+`<application>:assistant.knowledge` in the site token (`403 forbidden`, "You may not manage the assistant's knowledge."),
+so a client learns whether the person manages the knowledge by asking `GET /knowledge/drafts`. The same action is the turn's
+`mayKeepKnowledge`.
 
 ## 11 · Commands
 

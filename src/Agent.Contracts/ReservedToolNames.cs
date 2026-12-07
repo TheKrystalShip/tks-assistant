@@ -7,6 +7,12 @@ namespace TheKrystalShip.Agent.Contracts;
 /// </summary>
 public static class ReservedToolNames
 {
+    /// <summary>
+    /// The harness's tool that writes drafts into an agent's knowledge. An agent's skill lists it among its allowed
+    /// tools to bring it in.
+    /// </summary>
+    public const string WriteKnowledge = "write_knowledge";
+
     /// <summary>Every reserved name.</summary>
     public static readonly System.Collections.Generic.IReadOnlyList<string> All =
     [
@@ -34,6 +40,7 @@ public static class ReservedToolNames
         "event_list",
         "event_remove",
         "subagent",
+        WriteKnowledge,
     ];
 
     /// <summary>Whether <paramref name="name"/> is reserved.</summary>

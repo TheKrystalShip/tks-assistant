@@ -287,6 +287,9 @@ internal sealed class McpAgentTools(
             Card = meta?.Card,
             Outcome = meta?.Outcome,
             Terminate = meta?.Terminate == true,
+            Knowledge = meta?.Knowledge is { Subject.Length: > 0 } knowledge && result.IsError != true
+                ? new AgentKnowledgeReference(knowledge.Subject, knowledge.About, knowledge.Replace, knowledge.Missing)
+                : null,
             Change = meta?.Change is { } change && result.IsError != true
                 ? new AgentChange
                 {

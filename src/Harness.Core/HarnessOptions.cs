@@ -95,6 +95,15 @@ public sealed class HarnessOptions
     public double MemoryMatchFloor { get; set; } = 0.70;
 
     /// <summary>
+    /// How many sections of the agent's knowledge the turn's reminder shows beside a message, each whole, best first. Zero
+    /// shows none. A limit of its own keeps the knowledge and the person's memory from crowding each other out.
+    /// </summary>
+    public int KnowledgeMatchLimit { get; set; } = 2;
+
+    /// <summary>The least cosine a section of the knowledge's vector must reach with a request's to be found by meaning.</summary>
+    public double KnowledgeMatchFloor { get; set; } = 0.70;
+
+    /// <summary>
     /// How often a host with an embedding model embeds the memory entries that wait for a vector, so an entry is found by
     /// meaning this long after it is written at most. An app in whose process the harness runs asks for it itself.
     /// </summary>

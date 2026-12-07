@@ -25,6 +25,9 @@ public sealed class SuiteCase
     /// <summary>What holds of the whole conversation: tool expectations over every turn's calls, reply expectations over the last turn.</summary>
     public Expect Expect { get; set; } = new();
 
+    /// <summary>Whether the person manages the agent's knowledge, as the front says when their token lists the action.</summary>
+    public bool ManagesKnowledge { get; set; }
+
     /// <summary>The case's file, absolute.</summary>
     [JsonIgnore]
     public string Path { get; set; } = "";

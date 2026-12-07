@@ -110,7 +110,7 @@ public sealed class PromptComposer
 
     // The declarations of every deferred tool: the harness's cron skill's, then the profile's own.
     private static IEnumerable<LlmToolDefinition> DeferredDefinitions(PluginProfile profile) =>
-        HarnessSkills.CronTools(profile).Concat(profile.Tools.Where(t => t.Deferred).Select(DefinitionOf));
+        HarnessSkills.DeferredBaseTools(profile).Concat(profile.Tools.Where(t => t.Deferred).Select(DefinitionOf));
 
     /// <summary>Whether deferred tools taking <paramref name="tokens"/> are declared on a window of <paramref name="window"/>.</summary>
     public bool DeclaresDeferred(int tokens, int window) => tokens <= _share * window;
@@ -140,7 +140,7 @@ public sealed class PromptComposer
         var bridges = !declareDeferred && DeferredDefinitions(profile).Any();
         var tools = new List<LlmToolDefinition>(_baseTools.For(profile, bridges));
         var baseToolCount = tools.Count;
-        var bridged = new List<LlmToolDefinition>(bridges ? HarnessSkills.CronTools(profile) : []);
+        var bridged = new List<LlmToolDefinition>(bridges ? HarnessSkills.DeferredBaseTools(profile) : []);
         foreach (var tool in profile.Tools)
             (bridges && tool.Deferred ? bridged : tools).Add(DefinitionOf(tool));
 

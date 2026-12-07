@@ -9,6 +9,8 @@ public sealed record RecipeList(Recipe[] Recipes, int Total);
 
 public sealed record RecipeCountArgs();
 
+public sealed record CookingNotesArgs(string Dish);
+
 public sealed record DeleteRecipeArgs(string Id);
 
 public sealed record RenameRecipeArgs(string Id, string Title);
@@ -37,6 +39,7 @@ public sealed record RecipeCooked(string Recipe, string Cook);
 [JsonSerializable(typeof(ListRecipesArgs))]
 [JsonSerializable(typeof(RecipeList))]
 [JsonSerializable(typeof(RecipeCountArgs))]
+[JsonSerializable(typeof(CookingNotesArgs))]
 [JsonSerializable(typeof(DeleteRecipeArgs))]
 [JsonSerializable(typeof(RenameRecipeArgs))]
 [JsonSerializable(typeof(UndoRenameArgs))]

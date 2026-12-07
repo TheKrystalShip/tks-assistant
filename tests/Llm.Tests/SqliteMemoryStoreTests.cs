@@ -33,6 +33,30 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         new(key, summary, body, DateTimeOffset.UtcNow, origin, plugin);
 
     [Fact]
+    public void AKnowledgeSection_KeepsItsInfo_AndADraftIsKeptButOnlyFoundOnceItIsWrittenConfirmed()
+    {
+        var store = Create();
+        var source = new KnowledgeSource("Valheim guide", "https://example.org", "CC BY-NC-SA 3.0", "From the Valheim wiki");
+        var draft = Memory("kn-valheim-join", "Valheim: friends cannot join", "Open the game port.", origin: null) with { Always = false };
+        var info = new KnowledgeInfo(true, "Valheim", "Valheim guide", source, "wu-1", "kn-other", false, "The install steps.", null, KnowledgeWriters.Assistant);
+
+        store.Write(MemoryOwners.Knowledge, draft with { Knowledge = info });
+
+        store.Search(MemoryOwners.Knowledge, TestPlugin, "friends join", 5).Should().BeEmpty("a draft is searched by nobody");
+        var kept = store.Get(MemoryOwners.Knowledge, TestPlugin, "kn-valheim-join")!;
+        kept.Knowledge.Should().Be(info);
+        kept.Always.Should().BeFalse();
+        store.List(MemoryOwners.Knowledge, TestPlugin).Should().ContainSingle();
+
+        store.Write(MemoryOwners.Knowledge, kept with { Knowledge = info with { Draft = false, ConfirmedAt = DateTimeOffset.UtcNow } });
+
+        store.Search(MemoryOwners.Knowledge, TestPlugin, "friends join", 5).Should().ContainSingle()
+            .Which.Memory.Knowledge!.Draft.Should().BeFalse();
+        store.Write("web:alice", Memory("a"));
+        store.Get("web:alice", TestPlugin, "a")!.Knowledge.Should().BeNull();
+    }
+
+    [Fact]
     public void UnknownOwner_RemembersNothing()
     {
         var store = Create();

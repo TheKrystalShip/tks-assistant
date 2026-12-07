@@ -45,7 +45,8 @@ public sealed class TurnReminder(
 
         var found = await matches.ComposeAsync(
             turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, options.Value.MemoryMatchFloor, turn.Zone,
-            DateOnly.FromDateTime(now.DateTime), cancellationToken);
+            DateOnly.FromDateTime(now.DateTime), cancellationToken,
+            options.Value.KnowledgeMatchLimit, options.Value.KnowledgeMatchFloor);
         if (found.Section is { } section)
             text.Append(section).Append('\n');
 

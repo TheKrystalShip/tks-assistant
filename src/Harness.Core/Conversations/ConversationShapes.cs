@@ -122,7 +122,7 @@ internal static class ConversationShapes
 
     /// <summary>The wire form of a saved entry put beside a message.</summary>
     internal static MemoryUse MemoryUseOf(Llm.Models.MemoryUseRecord use) =>
-        new() { Key = use.Key, Summary = use.Summary, Match = use.Match };
+        new() { Key = use.Key, Summary = use.Summary, Match = use.Match, Knowledge = use.Knowledge ? true : null };
 
     /// <summary>The wire form of a recorded change, with how it ended when it has.</summary>
     internal static Agent.Contracts.PendingConfirmation? ConfirmationOf(

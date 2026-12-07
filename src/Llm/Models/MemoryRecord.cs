@@ -87,6 +87,12 @@ public sealed record MemoryRecord(
     /// </summary>
     public DateOnly? ProposedDay { get; init; }
 
+    /// <summary>
+    /// What makes the entry a section of an agent's knowledge; null on an entry of a person's memory. A knowledge entry
+    /// is written with <see cref="Always"/> false, no files and no last day.
+    /// </summary>
+    public KnowledgeInfo? Knowledge { get; init; }
+
     /// <summary>Whether the entry's last day is before <paramref name="today"/>.</summary>
     public bool ExpiredOn(DateOnly today) => Until is { } until && until < today;
 }

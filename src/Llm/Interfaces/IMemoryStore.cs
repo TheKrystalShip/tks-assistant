@@ -74,7 +74,8 @@ public interface IMemoryStore
     /// The entries of <paramref name="agent"/>'s for <paramref name="person"/> whose summary or body holds the words of
     /// <paramref name="query"/>, best match first, at most <paramref name="limit"/>; a private entry by its summary alone. Each word matches as the start of a
     /// word, and accents are folded, so <c>camion</c> finds <c>camión</c> and <c>reserva</c> finds <c>reservas</c>. A
-    /// query with no word in it finds nothing.
+    /// query with no word in it finds nothing. A draft of an agent's knowledge (<see cref="MemoryRecord.Knowledge"/>) is
+    /// never found until it is written again as confirmed.
     /// </summary>
     Task<IReadOnlyList<MemoryMatch>> SearchAsync(
         string person, string agent, string query, int limit, CancellationToken cancellationToken = default);

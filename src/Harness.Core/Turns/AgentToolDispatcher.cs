@@ -285,7 +285,29 @@ internal sealed class AgentToolDispatcher(
             cancellationToken);
 
     private Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<AgentCallResult>> run, CancellationToken cancellationToken) =>
-        RunAsync(pending, async (IAgentCallSession session) => PostOf(await run(session), 0), cancellationToken);
+        RunAsync(pending, async (IAgentCallSession session) => PostOf(await WithKnowledgeAsync(await run(session), cancellationToken), 0), cancellationToken);
+
+    // A result that names a subject of the agent's reference notes is followed by them: the agent knows which subject a
+    // call is about (the game a server runs), and the harness keeps the notes.
+    private async Task<AgentCallResult> WithKnowledgeAsync(AgentCallResult result, CancellationToken cancellationToken)
+    {
+        if (result.Knowledge is not { } reference || result.IsError)
+            return result;
+
+        var notes = await baseTools.KnowledgeNotesAsync(reference.Subject, reference.About, cancellationToken);
+        var text = notes.Shown == 0 && reference.Missing is { Length: > 0 } missing ? missing : notes.Text;
+        if (notes.Shown > 0)
+        {
+            foreach (var (placeholder, value) in reference.Replace ?? new Dictionary<string, string>())
+                text = text.Replace(placeholder, value, StringComparison.Ordinal);
+        }
+
+        return result with
+        {
+            Text = result.Text.Length == 0 ? text : result.Text.TrimEnd('\n') + "\n\n" + text,
+            Outcome = result.Outcome ?? (notes.Shown > 0 ? Knowledge.KnowledgeReader.Counted(notes.Shown) : null),
+        };
+    }
 
     private async Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<ToolResultPost>> run, CancellationToken cancellationToken)
     {
