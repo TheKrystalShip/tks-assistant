@@ -1,0 +1,422 @@
+[
+ {
+  "id": 0,
+  "shot": "p01",
+  "kind": "value",
+  "text": "the chat that gives the gate code 4471"
+ },
+ {
+  "id": 1,
+  "shot": "p01",
+  "kind": "person",
+  "text": "what was the code for the building gate"
+ },
+ {
+  "id": 2,
+  "shot": "p02",
+  "kind": "value",
+  "text": "the message with pickup reference VX-2291"
+ },
+ {
+  "id": 3,
+  "shot": "p02",
+  "kind": "person",
+  "text": "where is the reference for picking up my order"
+ },
+ {
+  "id": 4,
+  "shot": "p03",
+  "kind": "value",
+  "text": "the chat saying to ask for Dagny Halvorsen"
+ },
+ {
+  "id": 5,
+  "shot": "p03",
+  "kind": "person",
+  "text": "who was I supposed to ask for at reception"
+ },
+ {
+  "id": 6,
+  "shot": "p04",
+  "kind": "value",
+  "text": "the supermarket receipt with the total 47,20"
+ },
+ {
+  "id": 7,
+  "shot": "p04",
+  "kind": "person",
+  "text": "how much did the big shop at the supermarket cost"
+ },
+ {
+  "id": 8,
+  "shot": "p05",
+  "kind": "value",
+  "text": "the restaurant receipt paid with the card ending 3317"
+ },
+ {
+  "id": 9,
+  "shot": "p05",
+  "kind": "person",
+  "text": "which card did I pay the dinner bill with"
+ },
+ {
+  "id": 10,
+  "shot": "p06",
+  "kind": "value",
+  "text": "the cafe receipt with order number CF-0937"
+ },
+ {
+  "id": 11,
+  "shot": "p06",
+  "kind": "person",
+  "text": "what number was my coffee order at the cafe"
+ },
+ {
+  "id": 12,
+  "shot": "p07",
+  "kind": "value",
+  "text": "the hotel confirmation with booking reference K7Q2XP"
+ },
+ {
+  "id": 13,
+  "shot": "p07",
+  "kind": "person",
+  "text": "the hotel booking number I need for check-in"
+ },
+ {
+  "id": 14,
+  "shot": "p08",
+  "kind": "value",
+  "text": "the train booking TQ9PLM4"
+ },
+ {
+  "id": 15,
+  "shot": "p08",
+  "kind": "person",
+  "text": "the code for my train ticket"
+ },
+ {
+  "id": 16,
+  "shot": "p09",
+  "kind": "value",
+  "text": "the table reservation under Oskar Lindqvist"
+ },
+ {
+  "id": 17,
+  "shot": "p09",
+  "kind": "person",
+  "text": "the restaurant booking for two that I made"
+ },
+ {
+  "id": 18,
+  "shot": "p10",
+  "kind": "value",
+  "text": "the About phone screen with serial number Y3VWUCXT"
+ },
+ {
+  "id": 19,
+  "shot": "p10",
+  "kind": "person",
+  "text": "what is the serial number of my phone"
+ },
+ {
+  "id": 20,
+  "shot": "p11",
+  "kind": "value",
+  "text": "the settings screen with tomas.riveiro@mailbox.example as the recovery email"
+ },
+ {
+  "id": 21,
+  "shot": "p11",
+  "kind": "person",
+  "text": "which email address is my account recovery email"
+ },
+ {
+  "id": 22,
+  "shot": "p12",
+  "kind": "value",
+  "text": "the device settings screen with device code 884019"
+ },
+ {
+  "id": 23,
+  "shot": "p12",
+  "kind": "person",
+  "text": "what was the device code the phone asked for"
+ },
+ {
+  "id": 24,
+  "shot": "p13",
+  "kind": "value",
+  "text": "the boarding pass with seat 14C"
+ },
+ {
+  "id": 25,
+  "shot": "p13",
+  "kind": "person",
+  "text": "which seat was I given on the plane"
+ },
+ {
+  "id": 26,
+  "shot": "p14",
+  "kind": "value",
+  "text": "the boarding pass for gate B22"
+ },
+ {
+  "id": 27,
+  "shot": "p14",
+  "kind": "person",
+  "text": "what gate do I go to for the flight"
+ },
+ {
+  "id": 28,
+  "shot": "p15",
+  "kind": "value",
+  "text": "the boarding pass for Ines Caldeira with ZJ4R8W"
+ },
+ {
+  "id": 29,
+  "shot": "p15",
+  "kind": "person",
+  "text": "the reference my airline gave me for the flight"
+ },
+ {
+  "id": 30,
+  "shot": "p16",
+  "kind": "value",
+  "text": "the delivery tracking page for JD0038291GB"
+ },
+ {
+  "id": 31,
+  "shot": "p16",
+  "kind": "person",
+  "text": "the tracking number for the parcel"
+ },
+ {
+  "id": 32,
+  "shot": "p17",
+  "kind": "value",
+  "text": "the delivery page with safe place code 6638"
+ },
+ {
+  "id": 33,
+  "shot": "p17",
+  "kind": "person",
+  "text": "what code do I need to open the parcel locker"
+ },
+ {
+  "id": 34,
+  "shot": "p18",
+  "kind": "value",
+  "text": "the delivery screen showing Pieter van Dijk the driver"
+ },
+ {
+  "id": 35,
+  "shot": "p18",
+  "kind": "person",
+  "text": "who is bringing my parcel today"
+ },
+ {
+  "id": 36,
+  "shot": "p19",
+  "kind": "value",
+  "text": "the bank transfer with reference INV-7741-LOR"
+ },
+ {
+  "id": 37,
+  "shot": "p19",
+  "kind": "person",
+  "text": "the reference I typed for the landlord payment"
+ },
+ {
+  "id": 38,
+  "shot": "p20",
+  "kind": "value",
+  "text": "the bank transfer of 1,250.00 to N. Okonkwo"
+ },
+ {
+  "id": 39,
+  "shot": "p20",
+  "kind": "person",
+  "text": "how much did I send Okonkwo"
+ },
+ {
+  "id": 40,
+  "shot": "p21",
+  "kind": "value",
+  "text": "the payment confirmation GYM-JUN-22"
+ },
+ {
+  "id": 41,
+  "shot": "p21",
+  "kind": "person",
+  "text": "what reference did I use for the gym payment"
+ },
+ {
+  "id": 42,
+  "shot": "p22",
+  "kind": "value",
+  "text": "the Wi-Fi screen with the password Maple-Ridge-7392"
+ },
+ {
+  "id": 43,
+  "shot": "p22",
+  "kind": "person",
+  "text": "what was my Wi-Fi password"
+ },
+ {
+  "id": 44,
+  "shot": "p23",
+  "kind": "value",
+  "text": "the screenshot showing the password vB4kQ9mZ2 for the network"
+ },
+ {
+  "id": 45,
+  "shot": "p23",
+  "kind": "person",
+  "text": "what password do I use to get on the home network"
+ },
+ {
+  "id": 46,
+  "shot": "p24",
+  "kind": "value",
+  "text": "the guest network screen with tulip-harbour-58"
+ },
+ {
+  "id": 47,
+  "shot": "p24",
+  "kind": "person",
+  "text": "the password for the guests' Wi-Fi at the house"
+ },
+ {
+  "id": 48,
+  "shot": "p25",
+  "kind": "value",
+  "text": "the error popup with code 4082"
+ },
+ {
+  "id": 49,
+  "shot": "p25",
+  "kind": "person",
+  "text": "the error that stopped my photos from syncing"
+ },
+ {
+  "id": 50,
+  "shot": "p26",
+  "kind": "value",
+  "text": "the browser error 0x3F7A"
+ },
+ {
+  "id": 51,
+  "shot": "p26",
+  "kind": "person",
+  "text": "the network error I got when the page failed to load"
+ },
+ {
+  "id": 52,
+  "shot": "p27",
+  "kind": "value",
+  "text": "the screen saying the payment was declined DECL-19"
+ },
+ {
+  "id": 53,
+  "shot": "p27",
+  "kind": "person",
+  "text": "why did my card payment get refused"
+ },
+ {
+  "id": 54,
+  "shot": "p28",
+  "kind": "value",
+  "text": "the calendar invite with meet code vrq-tbxk-ahw"
+ },
+ {
+  "id": 55,
+  "shot": "p28",
+  "kind": "person",
+  "text": "the video call link for Thursday's meeting"
+ },
+ {
+  "id": 56,
+  "shot": "p29",
+  "kind": "value",
+  "text": "the calendar entry with Iker Zubiaurre for padel"
+ },
+ {
+  "id": 57,
+  "shot": "p29",
+  "kind": "person",
+  "text": "when is my padel game and who is playing"
+ },
+ {
+  "id": 58,
+  "shot": "p30",
+  "kind": "value",
+  "text": "the calendar entry at 18:15 for the parents evening"
+ },
+ {
+  "id": 59,
+  "shot": "p30",
+  "kind": "person",
+  "text": "what time is the parents' evening at school"
+ },
+ {
+  "id": 60,
+  "shot": null,
+  "kind": "none",
+  "text": "my vaccination certificate"
+ },
+ {
+  "id": 61,
+  "shot": null,
+  "kind": "none",
+  "text": "the x-ray of my knee"
+ },
+ {
+  "id": 62,
+  "shot": null,
+  "kind": "none",
+  "text": "the guitar in the living room"
+ },
+ {
+  "id": 63,
+  "shot": null,
+  "kind": "none",
+  "text": "how many kilometres did I run this week"
+ },
+ {
+  "id": 64,
+  "shot": null,
+  "kind": "none",
+  "text": "what's the weather tomorrow"
+ },
+ {
+  "id": 65,
+  "shot": null,
+  "kind": "none",
+  "text": "renew my driving licence"
+ },
+ {
+  "id": 66,
+  "shot": null,
+  "kind": "none",
+  "text": "my boarding pass to Tokyo"
+ },
+ {
+  "id": 67,
+  "shot": null,
+  "kind": "none",
+  "text": "the bank statement for last January"
+ },
+ {
+  "id": 68,
+  "shot": null,
+  "kind": "none",
+  "text": "the Spotify playlist with the road trip songs"
+ },
+ {
+  "id": 69,
+  "shot": null,
+  "kind": "none",
+  "text": "the wifi password for the beach house"
+ }
+]
