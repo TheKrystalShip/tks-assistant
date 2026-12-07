@@ -63,6 +63,26 @@ public sealed record FileView
 
     /// <summary>A picture the file is, shown to the model for the rest of the turn in place of lines; null for text.</summary>
     public LlmImage? Picture { get; init; }
+
+    /// <summary>
+    /// What the file is when it is neither text nor a picture a read can show, as the result names it after the path:
+    /// <c>a video (video/mp4, 12 MB), which you cannot watch</c>. Null for any file a read shows.
+    /// </summary>
+    public string? Unread { get; init; }
+
+    /// <summary>The window of <paramref name="text"/>'s lines a read asks for: <paramref name="limit"/> lines from <paramref name="offset"/>, negative from the end.</summary>
+    public static FileView Window(string text, int offset, int limit, IReadOnlyList<string>? notes = null)
+    {
+        var lines = FileShape.SplitLines(text);
+        var start = offset > 0 ? offset : Math.Max(1, lines.Count + offset + 1);
+        var count = Math.Max(0, Math.Min(limit, lines.Count - start + 1));
+        return new FileView
+        {
+            TotalLines = lines.Count,
+            Lines = [.. Enumerable.Range(start, count).Select(n => new NumberedLine(n, lines[n - 1]))],
+            Notes = notes ?? [],
+        };
+    }
 }
 
 /// <summary>One line of a file and its number, from 1.</summary>

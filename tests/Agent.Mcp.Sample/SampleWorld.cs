@@ -72,6 +72,9 @@ public sealed class SampleWorld(AgentEventHub events)
         }
     }
 
+    /// <summary>The notebook's files that are not text (a photo of a dish, a scanned menu), by path: kind, media type and bytes.</summary>
+    public Dictionary<string, (string Kind, string MimeType, byte[] Bytes)> Media { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Whether undoing a rename asks the person first.</summary>
     public bool UndoAsks { get; set; }
 

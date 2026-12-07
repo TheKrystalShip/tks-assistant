@@ -8,7 +8,7 @@ namespace TheKrystalShip.Agent.Mcp;
 /// <summary>
 /// The storage behind an agent's mount (<see cref="AgentMcpOptions.AddAgentFiles{T}"/>). The harness owns the model's
 /// <c>read</c>, <c>write</c>, <c>edit</c>, <c>grep</c> and <c>glob</c>: their arguments, their output, the edit's
-/// uniqueness rule, the permission ask and the undo of a change. Behind them it calls these five methods, through hidden
+/// uniqueness rule, the permission ask and the undo of a change. Behind them it calls these methods, through hidden
 /// tools, as the person: what that person may reach, and where the files really live, is the agent's to decide.
 /// </summary>
 /// <remarks>
@@ -46,6 +46,14 @@ public interface IAgentFiles
 
     /// <summary>The lines that match a regular expression, as grep finds them, at most <see cref="FilesGrepRequest.Limit"/> matching lines.</summary>
     ValueTask<FilesGrepAnswer> GrepAsync(FilesGrepRequest request, ToolContext context);
+
+    /// <summary>
+    /// A picture's or a document's bytes, for a file <see cref="ReadAsync"/> answered as <see cref="FileKinds.Picture"/>
+    /// or <see cref="FileKinds.Document"/>; a picture shrunk to what the model sees (<see cref="FilesBytesAnswer"/>).
+    /// Storage that holds only text never answers either kind, and keeps this refusal.
+    /// </summary>
+    ValueTask<FilesBytesAnswer> BytesAsync(FilesBytesRequest request, ToolContext context) =>
+        throw new ToolRefusal($"{request.Path} holds no picture or document.");
 }
 
 /// <summary>One of the hidden storage tools: the request read through this package's context, the answer written as JSON.</summary>
@@ -93,7 +101,7 @@ internal static class AgentFilesTools
     /// <summary>The paths of the file space the harness keeps for itself, under which no agent mounts its files.</summary>
     private static readonly string[] HarnessMounts = ["/conversation", "/skills"];
 
-    /// <summary>The five tools, each calling the storage <paramref name="files"/> resolves from the request's services.</summary>
+    /// <summary>The hidden tools, each calling the storage <paramref name="files"/> resolves from the request's services.</summary>
     public static IEnumerable<Func<AgentJson, AgentTool>> For(Func<IServiceProvider, IAgentFiles> files)
     {
         var json = AgentMcpJsonContext.Default;
@@ -112,6 +120,9 @@ internal static class AgentFilesTools
         yield return options => new AgentFilesTool<FilesGrepRequest, FilesGrepAnswer>(
             options, Declare(AgentFileTools.Grep, ToolClass.Read, "Answers the lines that match a regular expression for the harness's grep."),
             json.FilesGrepRequest, json.FilesGrepAnswer, files, (f, r, c) => f.GrepAsync(r, c));
+        yield return options => new AgentFilesTool<FilesBytesRequest, FilesBytesAnswer>(
+            options, Declare(AgentFileTools.Bytes, ToolClass.Read, "Answers a picture's or a document's bytes for the harness's read."),
+            json.FilesBytesRequest, json.FilesBytesAnswer, files, (f, r, c) => f.BytesAsync(r, c));
     }
 
     /// <summary>Why <paramref name="path"/> cannot be a mount; null when it can.</summary>

@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.20.0, Harness.Native 8.20.0, Llm 27.6.0, Agent.Contracts 8.11.0, Agent.Mcp 2.2.0: a mount holds files of any kind
+
+- **An agent's mount holds pictures, documents, videos and other files** beside text (`FileKinds.Picture`, `Document`,
+  `Video`, `Other`; `FilesReadAnswer.MimeType` and `Size`; Agent.Contracts 8.11). A file's kind is told by its bytes.
+- **`files_bytes`**, a sixth hidden storage tool (`AgentFileTools.Bytes`, `FilesBytesRequest`, `FilesBytesAnswer`),
+  answers a picture's or a document's bytes; a picture is answered already shrunk, and the harness decodes none.
+  `IAgentFiles.BytesAsync` (Agent.Mcp 2.2) refuses by default, so storage that holds only text implements nothing new.
+- **`read` over an agent's mount** shows a picture for the turn, reads a PDF as its text, each page under the line that
+  names it, and names a video or another file with its type and size as one the model cannot read
+  (`FileView.Unread`, `FileView.Window`; Llm 27.6). The agent's notes follow each.
+
 ## TheKrystalShip.Harness 10.19.0, Harness.Native 8.19.0, Llm 27.5.0: `read` shows a picture
 
 - **`read` on a picture shows it to the model for the rest of the turn**, as `view_image` shows one: the result is one

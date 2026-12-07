@@ -208,6 +208,32 @@ public class FileSpaceTests
     }
 
     [Fact]
+    public async Task The_agents_picture_is_shown_its_document_read_as_text_and_its_video_named_with_the_agents_notes()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        var pdf = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Documents", "two-pages-accented.pdf"));
+        world.Recipes.Media["plate.png"] = (FileKinds.Picture, "image/png", Picture);
+        world.Recipes.Media["menu.pdf"] = (FileKinds.Document, "application/pdf", pdf);
+        world.Recipes.Media["dinner.mp4"] = (FileKinds.Video, "video/mp4", new byte[2048]);
+        world.Harness.Scheduler.Enqueue(
+            Steps.Call(("read", """{"path":"/notebook/plate.png"}""")),
+            Steps.Call(("read", """{"path":"/notebook/menu.pdf"}""")),
+            Steps.Call(("read", """{"path":"/notebook/dinner.mp4"}""")),
+            Steps.Say("Seen."));
+
+        await using (var stream = await world.OpenTurnAsync(hash))
+            await stream.ReadToEndAsync();
+
+        var tools = world.Harness.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
+        tools[0].Should().StartWith("/notebook/plate.png is a picture (image/png, ").And.EndWith("Kept 2026-11-20, Girona.");
+        world.Harness.Scheduler.Requests.ElementAt(1).Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle()
+            .Which.Bytes.Should().Equal(Picture);
+        tools[1].Should().Contain("/notebook/menu.pdf (lines 1-").And.Contain("Página dos: año 2026").And.Contain("Kept 2026-11-20, Girona.");
+        tools[2].Should().StartWith("/notebook/dinner.mp4 is a video (video/mp4, 2 KB), which you cannot watch.");
+    }
+
+    [Fact]
     public async Task An_edit_asks_with_the_diff_writes_what_was_read_and_keeps_an_undo_that_writes_it_back()
     {
         await using var world = new McpWorld();

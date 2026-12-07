@@ -38,6 +38,8 @@ namespace TheKrystalShip.Agent.Mcp;
 [JsonSerializable(typeof(AgentMount))]
 [JsonSerializable(typeof(FilesReadRequest))]
 [JsonSerializable(typeof(FilesReadAnswer))]
+[JsonSerializable(typeof(FilesBytesRequest))]
+[JsonSerializable(typeof(FilesBytesAnswer))]
 [JsonSerializable(typeof(FilesContentRequest))]
 [JsonSerializable(typeof(FilesContentAnswer))]
 [JsonSerializable(typeof(FilesWriteRequest))]

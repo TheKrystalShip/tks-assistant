@@ -174,6 +174,33 @@ internal sealed class AgentFilesMount(AgentMount mount, IAgentTools? agents, Age
             return Result.Failure<FileView>(read.Error!);
 
         var answer = read.Value!;
+        var notes = answer.Notes ?? [];
+        var what = $"{answer.MimeType ?? "unknown type"}{(answer.Size is { } size ? $", {FileShape.Bytes(size)}" : "")}";
+        switch (answer.Kind)
+        {
+            case FileKinds.Picture:
+            case FileKinds.Document:
+                var bytes = await CallAsync(
+                    AgentFileTools.Bytes, new FilesBytesRequest { Path = inside }, Json.FilesBytesRequest, Json.FilesBytesAnswer, cancellationToken);
+                if (bytes.IsFailure)
+                    return Result.Failure<FileView>(bytes.Error!);
+                var got = bytes.Value!;
+                notes = [.. notes, .. got.Notes ?? []];
+                if (answer.Kind == FileKinds.Picture)
+                    return Result.Success(new FileView { Picture = new LlmImage(got.MimeType, got.Data), Notes = notes });
+                // A document reads as all of its text, each page under the line that names it, as an attached one does.
+                return Result.Success(DocumentText.Pages(got.Data) switch
+                {
+                    null => new FileView { Unread = $"a PDF that cannot be read ({what})", Notes = notes },
+                    var pages when DocumentText.IsScan(pages) => new FileView { Unread = $"a scanned PDF with no text in it ({what})", Notes = notes },
+                    var pages => FileView.Window(DocumentText.Join(pages), offset, limit, notes),
+                });
+            case FileKinds.Video:
+                return Result.Success(new FileView { Unread = $"a video ({what}), which you cannot watch", Notes = notes });
+            case FileKinds.Other:
+                return Result.Success(new FileView { Unread = $"a file that is not text ({what}), which you cannot read", Notes = notes });
+        }
+
         return Result.Success(answer.Kind == FileKinds.Folder
             ? new FileView
             {

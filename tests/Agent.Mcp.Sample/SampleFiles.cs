@@ -12,6 +12,12 @@ public sealed class SampleFiles(SampleWorld world) : IAgentFiles
 {
     public ValueTask<FilesReadAnswer> ReadAsync(FilesReadRequest request, ToolContext context)
     {
+        if (world.Media.TryGetValue(request.Path, out var media))
+            return ValueTask.FromResult(new FilesReadAnswer
+            {
+                Kind = media.Kind, MimeType = media.MimeType, Size = media.Bytes.Length, Notes = [$"Kept 2026-11-20, Girona."],
+            });
+
         var pages = world.Notebook();
         if (pages.TryGetValue(request.Path, out var page))
         {
@@ -95,6 +101,11 @@ public sealed class SampleFiles(SampleWorld world) : IAgentFiles
             Truncated = !request.Count && matches.Count > request.Limit,
         });
     }
+
+    public ValueTask<FilesBytesAnswer> BytesAsync(FilesBytesRequest request, ToolContext context) =>
+        world.Media.TryGetValue(request.Path, out var media) && media.Kind is FileKinds.Picture or FileKinds.Document
+            ? ValueTask.FromResult(new FilesBytesAnswer { MimeType = media.MimeType, Data = media.Bytes })
+            : throw new ToolRefusal($"/notebook/{request.Path} holds no picture or document.");
 
     private static string[] Lines(string text) =>
         text.Length == 0 ? [] : text.TrimEnd('\n').Split('\n');

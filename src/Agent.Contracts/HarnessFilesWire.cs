@@ -39,15 +39,36 @@ public static class AgentFileTools
     /// <summary>The lines that match a regular expression: <see cref="FilesGrepRequest"/>, <see cref="FilesGrepAnswer"/>.</summary>
     public const string Grep = "files_grep";
 
+    /// <summary>
+    /// A picture's or a document's bytes, which <c>files_read</c> said it is: <see cref="FilesBytesRequest"/>,
+    /// <see cref="FilesBytesAnswer"/>. Called only for a file of kind <see cref="FileKinds.Picture"/> or
+    /// <see cref="FileKinds.Document"/>.
+    /// </summary>
+    public const string Bytes = "files_bytes";
+
     /// <summary>Every hidden storage tool, in the order above.</summary>
-    public static IReadOnlyList<string> All { get; } = [Read, Content, Write, Glob, Grep];
+    public static IReadOnlyList<string> All { get; } = [Read, Content, Write, Glob, Grep, Bytes];
 }
 
-/// <summary>What <see cref="FilesReadAnswer.Kind"/> says a path is.</summary>
+/// <summary>What <see cref="FilesReadAnswer.Kind"/> says a path is, told by the file's bytes, not its name.</summary>
 public static class FileKinds
 {
+    /// <summary>A text file, answered as lines.</summary>
     public const string File = "file";
+
     public const string Folder = "folder";
+
+    /// <summary>A picture, whose bytes <c>files_bytes</c> answers for the harness to show the model.</summary>
+    public const string Picture = "picture";
+
+    /// <summary>A PDF, whose bytes <c>files_bytes</c> answers for the harness to read its text.</summary>
+    public const string Document = "document";
+
+    /// <summary>A video, which the model cannot watch.</summary>
+    public const string Video = "video";
+
+    /// <summary>Any other file that is not text, which the model cannot read.</summary>
+    public const string Other = "other";
 }
 
 /// <summary>The arguments of <c>files_read</c>.</summary>
@@ -80,6 +101,12 @@ public sealed record FilesReadAnswer
 
     /// <summary>Sentences the agent knows about what was read, printed under the answer.</summary>
     public IReadOnlyList<string>? Notes { get; set; }
+
+    /// <summary>A file's media type, such as <c>image/jpeg</c>, for a file that is not text; absent for text and folders.</summary>
+    public string? MimeType { get; set; }
+
+    /// <summary>A file's size in bytes, for a file that is not text; absent when it is not known.</summary>
+    public long? Size { get; set; }
 }
 
 /// <summary>One line of a file.</summary>
@@ -271,4 +298,27 @@ public sealed record FilesUndo
     public string Tool { get; set; } = AgentFileTools.Write;
 
     public FilesWriteRequest Arguments { get; set; } = new();
+}
+
+/// <summary>The arguments of <c>files_bytes</c>.</summary>
+public sealed record FilesBytesRequest
+{
+    /// <summary>The file, relative to the mount.</summary>
+    public string Path { get; set; } = "";
+}
+
+/// <summary>
+/// The answer to <c>files_bytes</c>: the file's bytes and media type. A picture is answered as the model should see it:
+/// at most 2048 pixels on its longer side, its orientation applied and the camera's metadata dropped
+/// (<c>kgsm-docs/decisions/0071</c>); the harness decodes nothing.
+/// </summary>
+public sealed record FilesBytesAnswer
+{
+    public string MimeType { get; set; } = "";
+
+    /// <summary>The bytes, base64 in JSON.</summary>
+    public byte[] Data { get; set; } = [];
+
+    /// <summary>Sentences the agent knows about the file, printed under the answer.</summary>
+    public IReadOnlyList<string>? Notes { get; set; }
 }

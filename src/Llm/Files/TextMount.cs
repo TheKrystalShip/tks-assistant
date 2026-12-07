@@ -41,14 +41,7 @@ public sealed class TextMount(string path, string about, Func<CancellationToken,
             if (file.Text is null)
                 return Result.Failure<FileView>($"{Shown(file.Path)} is {file.NotText ?? "not text"}, which read does not show.");
 
-            var lines = FileShape.SplitLines(file.Text);
-            var start = offset > 0 ? offset : Math.Max(1, lines.Count + offset + 1);
-            var count = Math.Max(0, Math.Min(limit, lines.Count - start + 1));
-            return Result.Success(new FileView
-            {
-                TotalLines = lines.Count,
-                Lines = [.. Enumerable.Range(start, count).Select(n => new NumberedLine(n, lines[n - 1]))],
-            });
+            return Result.Success(FileView.Window(file.Text, offset, limit));
         }
 
         var under = Under(all, inside).ToList();

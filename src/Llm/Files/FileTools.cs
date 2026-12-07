@@ -190,6 +190,8 @@ public static class FileTools
                 var shown = Shown(mount, inside);
                 if (view.Folder)
                     return new ToolOutput(FileShape.Listing(shown, view.Entries) + FileShape.Notes(view.Notes), Outcome: Entries(view.Entries.Count));
+                if (view.Unread is { } unread)
+                    return new ToolOutput($"{shown} is {unread}." + FileShape.Notes(view.Notes), Outcome: "not read");
                 if (view.Picture is { } picture)
                     return new ToolOutput(
                         FileShape.Picture(shown, picture) + FileShape.Notes(view.Notes), Outcome: "picture",
