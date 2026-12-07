@@ -129,7 +129,7 @@ public sealed record KnowledgeReference
     /// <summary>The subject, as the notes name it (a game's name).</summary>
     public string Subject { get; init; } = "";
 
-    /// <summary>Words that narrow the notes to the groups or headings they name, such as <c>trouble</c>; null for all.</summary>
+    /// <summary>The kind of notes wanted, such as <c>trouble</c>: the sections of that kind and those of none; null for all.</summary>
     public string? About { get; init; }
 
     /// <summary>Texts replaced in the notes, each key by its value: a placeholder the notes write and what it is for this call.</summary>

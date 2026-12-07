@@ -49,14 +49,15 @@ public class KnowledgeTests
     }
 
     private static Task SeedAsync(
-        HarnessFixture fx, string key, string heading, string text, string? subject, bool draft = false, string? attribution = Attribution) =>
+        HarnessFixture fx, string key, string heading, string text, string? subject, bool draft = false, string? attribution = Attribution,
+        string? kind = null) =>
         fx.Services.GetRequiredService<IMemoryStore>().WriteAsync(
             MemoryOwners.Knowledge,
             new MemoryRecord(key, heading, text, fx.Clock.GetUtcNow(), null, "kgsm", Always: false)
             {
                 Knowledge = new KnowledgeInfo(
                     draft, subject, "Troubleshooting", new KnowledgeSource("Troubleshooting", "https://example.org/guide", "CC BY-NC-SA 3.0", attribution),
-                    draft ? "wu-seed" : null, null, false, null, draft ? null : fx.Clock.GetUtcNow(), KnowledgeWriters.Person)
+                    draft ? "wu-seed" : null, null, false, null, draft ? null : fx.Clock.GetUtcNow(), KnowledgeWriters.Person, kind)
             });
 
     private static async Task<List<Frame>> TurnAsync(
@@ -78,11 +79,39 @@ public class KnowledgeTests
     private static readonly (string Tool, string Json)[] TwoSections =
         [Section("Valheim: friends cannot join", "Open the game port."), Section("Valheim: server lags", "Lower the world size.")];
 
-    private static async Task<string> MessageAsync(HarnessFixture fx, string prompt)
+    // A harness whose embedding model places a text by the topics it names: texts that share a topic are near each
+    // other, and a text that names none is near nothing.
+    private static HarnessFixture Meaning(params string[] topics) => new(configure: builder =>
+    {
+        builder.Services.RemoveAll<ITextEmbedder>();
+        builder.Services.AddSingleton<ITextEmbedder>(new TopicEmbedder(topics));
+    });
+
+    private static async Task EmbedAsync(HarnessFixture fx) =>
+        (await fx.Services.GetRequiredService<LocalHarness>().EmbedKnowledgeAsync("kgsm", 64, CancellationToken.None)).Value!.Waiting.Should().Be(0);
+
+    private sealed class TopicEmbedder(string[] topics) : ITextEmbedder
+    {
+        public string? Model => "topics";
+
+        public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken)
+        {
+            var text = $"{input.Title} {input.Text}";
+            var vector = new float[topics.Length + 1];
+            for (var i = 0; i < topics.Length; i++)
+                vector[i] = text.Contains(topics[i], StringComparison.OrdinalIgnoreCase) ? 1f : 0f;
+            if (vector.All(v => v == 0f))
+                vector[^1] = 1f;
+            var norm = MathF.Sqrt(vector.Sum(v => v * v));
+            return Task.FromResult<TextEmbedding?>(new TextEmbedding("topics", [.. vector.Select(v => v / norm)]));
+        }
+    }
+
+    private static async Task<string> MessageAsync(HarnessFixture fx, string prompt, string? conversation = null)
     {
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var id = Guid.NewGuid().ToString("N");
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: "c-" + id);
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: conversation ?? "c-" + id);
         await stream.ReadToEndAsync();
         return fx.Scheduler.Requests.Last().Messages[^1].Content;
     }
@@ -168,7 +197,7 @@ public class KnowledgeTests
     [Fact]
     public async Task A_draft_is_not_searched_nor_beside_a_message_until_its_write_up_is_confirmed()
     {
-        await using var fx = new HarnessFixture();
+        await using var fx = Meaning("join");
         await TurnAsync(
             fx, Writer(), true, Steps.LoadSkill("write-up"), Steps.Call(TwoSections), Steps.Say("Done."));
         var writeUp = (await DraftsAsync(fx)).WriteUps.Single();
@@ -181,6 +210,7 @@ public class KnowledgeTests
         (await confirmed.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.KnowledgeList))!.Sections
             .Select(s => s.Key).Should().Equal("kn-valheim-friends-cannot-join", "kn-valheim-server-lags");
         (await DraftsAsync(fx)).WriteUps.Should().BeEmpty();
+        await EmbedAsync(fx);
 
         var message = await MessageAsync(fx, "My friends cannot join my Valheim server");
         message.Should().Contain(
@@ -203,10 +233,13 @@ public class KnowledgeTests
         var first = writeUps.Single(w => w.Title == "Valheim troubleshooting");
         var second = writeUps.Single(w => w.Title == "Other");
 
-        // Taking a draft out keeps it a draft and keeps its text.
-        var out1 = await PutAsync(fx, "kn-valheim-server-lags", new KnowledgeWrite { Heading = "Valheim: server lags", Text = "Edited.", Out = true });
-        var edited = (await out1.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.KnowledgeSection))!;
-        (edited.Draft, edited.Out, edited.Text, edited.WrittenBy).Should().Be((true, true, "Edited.", "assistant"));
+        // Taking a draft out keeps it a draft, and the model's as long as its words are.
+        var out1 = await PutAsync(fx, "kn-valheim-server-lags", new KnowledgeWrite { Heading = "Valheim: server lags", Text = "Lower the world size.", Out = true });
+        var taken = (await out1.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.KnowledgeSection))!;
+        (taken.Draft, taken.Out, taken.WrittenBy).Should().Be((true, true, "assistant"));
+        var out2 = await PutAsync(fx, "kn-valheim-server-lags", new KnowledgeWrite { Heading = "Valheim: server lags", Text = "Edited." });
+        var edited = (await out2.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.KnowledgeSection))!;
+        (edited.Draft, edited.Out, edited.Text, edited.WrittenBy).Should().Be((true, true, "Edited.", "person"));
         (await ListAsync(fx)).Sections.Should().BeEmpty("an edit made during a review stays a draft");
 
         using var client = fx.Client();
@@ -331,12 +364,13 @@ public class KnowledgeTests
     [Fact]
     public async Task A_knowledge_match_is_marked_in_memory_used_and_stands_after_the_persons_own_matches()
     {
-        await using var fx = new HarnessFixture();
+        await using var fx = Meaning("join");
         using (var client = fx.Client())
             (await client.PutAsJsonAsync(
                 HarnessRoutes.Memory("user-1", "valheim-server"), new MemoryWrite { Summary = "Valheim server: Una's world is Midgard", Always = false },
                 AgentContractsJsonContext.Default.MemoryWrite)).EnsureSuccessStatusCode();
         await SeedAsync(fx, "kn-valheim-join", "Valheim: friends cannot join", "Open the game port.", "Valheim");
+        await EmbedAsync(fx);
 
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "Friends cannot join my Valheim server");
@@ -357,9 +391,10 @@ public class KnowledgeTests
     [Fact]
     public async Task The_limit_of_knowledge_sections_is_its_own()
     {
-        await using var fx = new HarnessFixture();
+        await using var fx = Meaning("join");
         for (var i = 1; i <= 4; i++)
-            await SeedAsync(fx, $"kn-valheim-{i}", $"Valheim: joining {i}", $"Joining step {i}.", "Valheim");
+            await SeedAsync(fx, $"kn-valheim-{i}", $"Valheim: joining the server fails {i}", $"Joining step {i}.", "Valheim");
+        await EmbedAsync(fx);
 
         var message = await MessageAsync(fx, "Joining my Valheim server fails");
 
@@ -472,25 +507,180 @@ public class KnowledgeTests
     }
 
     [Fact]
-    public async Task A_subjects_notes_are_read_whole_in_their_order_narrowed_by_about_and_a_subject_with_none_says_which_there_are()
+    public async Task A_subjects_notes_are_read_whole_those_of_the_kind_asked_then_those_of_none_and_a_subject_with_none_says_which_there_are()
     {
         await using var fx = new HarnessFixture();
-        await SeedAsync(fx, "kn-valheim-runs", "Valheim: how it runs on this machine", "Ports 2456 to 2458, UDP.", "Valheim");
+        await SeedAsync(fx, "kn-valheim-guide", "Valheim: a player is refused for a mod mismatch", "Match the mod versions.", "Valheim");
         fx.Clock.Advance(TimeSpan.FromSeconds(1));
-        await SeedAsync(fx, "kn-valheim-join", "Valheim: friends cannot join", "Forward the UDP ports.", "Valheim");
+        await SeedAsync(fx, "kn-valheim-runs", "Valheim: how it runs on this machine", "Ports 2456 to 2458, UDP.", "Valheim", kind: "trouble");
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
+        await SeedAsync(fx, "kn-valheim-join", "Valheim: friends cannot join", "Forward the UDP ports.", "Valheim", kind: "trouble");
+        await SeedAsync(fx, "kn-valheim-world", "Valheim: world", "The world's name is a launch argument.", "Valheim", kind: "settings");
         await SeedAsync(fx, "kn-valheim-draft", "Valheim: a draft", "Not confirmed.", "Valheim", draft: true);
-        await SeedAsync(fx, "kn-factorio-join", "Factorio: friends cannot join", "Forward 34197.", "Factorio");
+        await SeedAsync(fx, "kn-factorio-join", "Factorio: friends cannot join", "Forward 34197.", "Factorio", kind: "trouble");
         var reader = new KnowledgeReader(fx.Services.GetRequiredService<IMemoryStore>(), "kgsm");
 
         var all = await reader.NotesAsync("valheim", null, CancellationToken.None);
-        var join = await reader.NotesAsync("Valheim: Dedicated", "join", CancellationToken.None);
+        var trouble = await reader.NotesAsync("Valheim: Dedicated", "Trouble", CancellationToken.None);
+        var settings = await reader.NotesAsync("Valheim", "settings", CancellationToken.None);
+        var unknown = await reader.NotesAsync("Factorio", "settings", CancellationToken.None);
         var none = await reader.NotesAsync("Core Keeper", null, CancellationToken.None);
 
-        all.Shown.Should().Be(2);
-        all.Text.Should().StartWith("## Valheim: how it runs on this machine\nPorts 2456 to 2458, UDP.\n(" + Attribution + ")")
-            .And.Contain("## Valheim: friends cannot join\nForward the UDP ports.").And.NotContain("Not confirmed.").And.NotContain("34197");
-        (join.Shown, join.Text.Contains("Ports 2456", StringComparison.Ordinal)).Should().Be((1, false));
+        all.Shown.Should().Be(4);
+        all.Text.Should().NotContain("Not confirmed.").And.NotContain("34197");
+        // The kind's own sections in the order they were written, then the one nobody has sorted.
+        trouble.Shown.Should().Be(3);
+        trouble.Text.Should().StartWith("## Valheim: how it runs on this machine\nPorts 2456 to 2458, UDP.\n(" + Attribution + ")")
+            .And.Contain("## Valheim: friends cannot join\nForward the UDP ports.").And.NotContain("launch argument");
+        trouble.Text.IndexOf("friends cannot join", StringComparison.Ordinal).Should().BeLessThan(trouble.Text.IndexOf("mod mismatch", StringComparison.Ordinal));
+        (settings.Shown, settings.Text.Contains("launch argument", StringComparison.Ordinal), settings.Text.Contains("mod mismatch", StringComparison.Ordinal),
+            settings.Text.Contains("Ports 2456", StringComparison.Ordinal)).Should().Be((2, true, true, false));
+        unknown.Should().Be(new KnowledgeNotes("The notes on Factorio hold nothing of the kind \"settings\". Their kinds are: trouble.", 0));
         none.Should().Be(new KnowledgeNotes("There are no reference notes on \"Core Keeper\". The notes cover: Factorio, Valheim.", 0));
+    }
+
+    [Fact]
+    public async Task A_note_stands_beside_a_message_by_its_meaning_and_never_by_a_word_they_share()
+    {
+        await using var fx = Meaning("whitelist", "locked out");
+        await SeedAsync(
+            fx, "kn-minecraft-whitelist", "Minecraft: the whitelist has no effect",
+            "Names in the list do nothing while the servers file turns it off. Restart the server.", "Minecraft");
+        await SeedAsync(fx, "kn-valheim-locked", "Valheim: everyone is locked out", "The permitted list has an entry.", "Valheim");
+        await EmbedAsync(fx);
+
+        (await MessageAsync(fx, "list my servers")).Should().NotContain("Reference notes");
+        (await MessageAsync(fx, "restart the Minecraft server")).Should().NotContain("Reference notes");
+        (await MessageAsync(fx, "we are all locked out")).Should().Contain("- Valheim: everyone is locked out").And.NotContain("whitelist");
+    }
+
+    [Fact]
+    public async Task A_host_with_no_embedding_model_puts_no_note_beside_a_message()
+    {
+        await using var fx = new HarnessFixture();
+        await SeedAsync(fx, "kn-valheim-join", "Valheim: friends cannot join", "Open the game port.", "Valheim");
+
+        (await MessageAsync(fx, "Friends cannot join my Valheim server")).Should().NotContain("Reference notes");
+    }
+
+    [Fact]
+    public async Task A_section_beside_an_earlier_message_of_the_conversation_is_not_written_again_until_it_changes()
+    {
+        await using var fx = Meaning("join", "list");
+        await SeedAsync(fx, "kn-valheim-join", "Valheim: friends cannot join", "Open the game port.", "Valheim");
+        await SeedAsync(fx, "kn-valheim-list", "Valheim: friends cannot see the server in the list", "Set it public.", "Valheim");
+        await EmbedAsync(fx);
+
+        var first = await MessageAsync(fx, "Friends cannot join my Valheim server", "c-same");
+        fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        var second = await MessageAsync(fx, "My friends still cannot join", "c-same");
+        var elsewhere = await MessageAsync(fx, "My friends still cannot join", "c-other");
+        fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        (await PutAsync(fx, "kn-valheim-join", new KnowledgeWrite { Heading = "Valheim: friends cannot join", Text = "Open UDP 2456." })).EnsureSuccessStatusCode();
+        await EmbedAsync(fx);
+        fx.Clock.Advance(TimeSpan.FromMinutes(1));
+        var third = await MessageAsync(fx, "Friends cannot join, again", "c-same");
+
+        first.Should().Contain("- Valheim: friends cannot join\n  Open the game port.");
+        second.Should().NotContain("Reference notes", "the section stands beside the first message");
+        elsewhere.Should().Contain("- Valheim: friends cannot join");
+        third.Should().Contain("- Valheim: friends cannot join\n  Open UDP 2456.").And.NotContain("Set it public.");
+    }
+
+    [Fact]
+    public async Task A_figure_of_a_note_beside_an_earlier_message_is_one_the_turn_was_given()
+    {
+        await using var fx = Meaning("join");
+        await SeedAsync(fx, "kn-valheim-join", "Valheim: friends cannot join", "Forward UDP 24567 on the router.", "Valheim");
+        await EmbedAsync(fx);
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await using (var first = await fx.OpenTurnAsync(hash, messageId: "m-1", prompt: "Friends cannot join my Valheim server", conversation: "c-figures"))
+            await first.ReadToEndAsync();
+
+        // The note stands beside the first message and is not written out again; the reply quotes its figure after a call.
+        fx.Scheduler.Enqueue([Steps.Call(("recall", """{"query":"qqqq"}""")), Steps.Say("Forward UDP 24567 on the router.")]);
+        await using var second = await fx.OpenTurnAsync(hash, messageId: "m-2", prompt: "They still cannot join", conversation: "c-figures");
+        var frames = await second.ReadToEndAsync();
+
+        fx.Scheduler.Requests.Last().Messages[^1].Content.Should().NotContain("Reference notes");
+        frames.Should().NotContain(f => f.Type == "text.reset");
+        frames.Single(f => f.Type == "turn.final").Str("text").Should().Be("Forward UDP 24567 on the router.");
+    }
+
+    [Fact]
+    public async Task A_subjects_section_is_found_by_meaning_however_many_of_another_subjects_score_as_high()
+    {
+        await using var fx = new HarnessFixture(configure: builder =>
+        {
+            builder.Services.RemoveAll<ITextEmbedder>();
+            builder.Services.AddSingleton<ITextEmbedder>(new SameMeaningEmbedder());
+        });
+        for (var i = 1; i <= 30; i++)
+            await SeedAsync(fx, $"kn-minecraft-{i:00}", $"Minecraft: trouble {i}", "Text.", "Minecraft");
+        await SeedAsync(fx, "kn-terraria-crash", "Terraria: the world will not load", "Restore the backup.", "Terraria");
+        (await fx.Services.GetRequiredService<LocalHarness>().EmbedKnowledgeAsync("kgsm", 64, CancellationToken.None)).Value!.Embedded.Should().Be(31);
+
+        (await MessageAsync(fx, "Terraria is broken")).Should().Contain("- Terraria: the world will not load").And.NotContain("Minecraft");
+    }
+
+    [Fact]
+    public async Task A_person_sets_and_clears_a_sections_subject_and_kind_and_a_source_with_no_title_takes_the_group()
+    {
+        await using var fx = new HarnessFixture();
+        var written = await PutAsync(fx, "kn-valheim-ports", new KnowledgeWrite
+        {
+            Heading = "Valheim: ports to open", Text = "UDP 2456 to 2458.", Subject = "Valheim", Kind = " Trouble ", Create = true,
+            Source = new KnowledgeSourceInfo { Address = "https://example.org/ports", Licence = "CC BY-SA 4.0" },
+        });
+        var section = (await written.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.KnowledgeSection))!;
+        (section.Subject, section.Kind, section.Group, section.Source!.Title, section.Source.Address).Should().Be(
+            ("Valheim", "trouble", "Valheim", "Valheim", "https://example.org/ports"));
+
+        // Absent keeps, empty clears.
+        var kept = await PutAsync(fx, "kn-valheim-ports", new KnowledgeWrite { Heading = "Valheim: ports to open", Text = "UDP 2456 to 2458." });
+        var same = (await kept.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.KnowledgeSection))!;
+        (same.Subject, same.Kind).Should().Be(("Valheim", "trouble"));
+        var cleared = await PutAsync(fx, "kn-valheim-ports", new KnowledgeWrite { Heading = "Valheim: ports to open", Text = "UDP 2456 to 2458.", Subject = "", Kind = "" });
+        var bare = (await cleared.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.KnowledgeSection))!;
+        (bare.Subject, bare.Kind, bare.Group).Should().Be((null, null, "Valheim"));
+
+        var again = await PutAsync(fx, "kn-valheim-ports", new KnowledgeWrite { Heading = "Another", Text = "Text.", Create = true });
+        again.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await again.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error.Should().Be(HarnessErrors.Conflict);
+        (await ListAsync(fx)).Sections.Single().Heading.Should().Be("Valheim: ports to open");
+    }
+
+    [Fact]
+    public async Task The_source_a_draft_is_given_is_the_source_of_every_draft_of_its_write_up()
+    {
+        await using var fx = new HarnessFixture();
+        await TurnAsync(fx, Writer(), true, Steps.LoadSkill("write-up"), Steps.Call(TwoSections), Steps.Say("Done."));
+
+        (await PutAsync(fx, "kn-valheim-server-lags", new KnowledgeWrite
+        {
+            Heading = "Valheim: server lags", Text = "Lower the world size.",
+            Source = new KnowledgeSourceInfo { Title = "Valheim troubleshooting", Address = "https://example.org/valheim", Licence = "CC BY-SA 4.0", Attribution = Attribution },
+        })).EnsureSuccessStatusCode();
+
+        var writeUp = (await DraftsAsync(fx)).WriteUps.Single();
+        writeUp.Source!.Licence.Should().Be("CC BY-SA 4.0");
+        writeUp.Sections.Select(s => (s.Source!.Licence, s.WrittenBy)).Should().AllBeEquivalentTo(("CC BY-SA 4.0", "assistant"));
+    }
+
+    [Fact]
+    public async Task Forget_removes_the_persons_own_entry_though_its_key_is_shaped_like_a_notes()
+    {
+        await using var fx = new HarnessFixture();
+        using (var client = fx.Client())
+            (await client.PutAsJsonAsync(
+                HarnessRoutes.Memory("user-1", "kn-95-masks"), new MemoryWrite { Summary = "KN-95 masks are in the hall drawer", Always = false },
+                AgentContractsJsonContext.Default.MemoryWrite)).EnsureSuccessStatusCode();
+
+        var frames = await TurnAsync(fx, Profiles.Kgsm(), false, Steps.Call(("forget", """{"text":"kn-95-masks"}""")), Steps.Say("Done."));
+
+        frames.Should().NotContain(f => f.Type == "tool.failed");
+        using var read = fx.Client();
+        (await read.GetFromJsonAsync(HarnessRoutes.Memories("user-1"), AgentContractsJsonContext.Default.MemoryList))!.Memories.Should().BeEmpty();
     }
 
     [Fact]

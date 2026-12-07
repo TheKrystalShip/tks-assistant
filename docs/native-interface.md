@@ -76,7 +76,7 @@ request could not be read.
 | `memories.embed` | `{ plugin, subject, limit }` | `{ embedded, waiting }` | embeds up to `limit` (32 when absent) of the agent's entries that have no vector of what they say now, newest first, through the host's embedder, and answers how many it embedded and how many still wait; `limit` 0 only counts them. It embeds none while the embedder answers `unavailable` |
 | `knowledge.list` | `{ plugin }` | `{ knowledge: KnowledgeList }` | `GET /knowledge`: the agent's confirmed sections (`docs/harness-protocol.md` §10.3); the knowledge belongs to no person, so no call names a subject |
 | `knowledge.drafts` | `{ plugin }` | `{ drafts: KnowledgeDrafts }` | `GET /knowledge/drafts` |
-| `knowledge.write` | `{ plugin, key, write: KnowledgeWrite }` | `{ section: KnowledgeSection }` | `PUT /knowledge/{key}`: a section the person writes or edits |
+| `knowledge.write` | `{ plugin, key, write: KnowledgeWrite }` | `{ section: KnowledgeSection }` | `PUT /knowledge/{key}`: a section the person writes or edits; `conflict` for a `create` whose key holds one |
 | `knowledge.delete` | `{ plugin, key }` | `{}` | `DELETE /knowledge/{key}`; `not-found` when nothing stands |
 | `knowledge.confirm` | `{ plugin, id }` | `{ knowledge: KnowledgeList }` | `POST /knowledge/write-ups/{id}/confirm`; `not-found` for a write-up with no draft |
 | `knowledge.discard` | `{ plugin, id }` | `{}` | `DELETE /knowledge/write-ups/{id}` |

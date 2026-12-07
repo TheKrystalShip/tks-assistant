@@ -299,6 +299,9 @@ public static class HarnessErrors
     /// <summary><see cref="TurnRequest.RewindThrough"/> names no turn the conversation holds.</summary>
     public const string RewindUnknown = "rewind-unknown";
 
+    /// <summary>What was to be written new already stands.</summary>
+    public const string Conflict = "conflict";
+
     /// <summary>The conversation's inbox holds as many inputs as it may.</summary>
     public const string QueueFull = "queue-full";
 

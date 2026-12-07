@@ -1004,11 +1004,6 @@ internal sealed class TurnManager : IDisposable
 
         // The zone every local time of the turn is stated and converted in, resolved once.
         var zone = await _zone.ResolveAsync(request, token);
-        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone), token);
-        var reminder = composed.Text;
-        // The entries put beside the message, for the person to see what the answer drew on.
-        if (composed.MemoryUses.Count > 0)
-            turn.Publish(new MemoryUsedFrame { Entries = [.. composed.MemoryUses.Select(ConversationShapes.MemoryUseOf)] });
         // What the turn reads of the person before the conversation: the profile's fields that hold something.
         var preamble = await _person.PreambleAsync(registered.Profile, turn.Plugin, request.Person.Subject, zone, token, _clock);
 
@@ -1061,6 +1056,22 @@ internal sealed class TurnManager : IDisposable
 
         var replay = await _store.GetReplayAsync(turn.Plugin, conversation, token);
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
+        // A section of the agent's knowledge beside a message the conversation still replays is in front of the model.
+        var knowledgeAbove = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        foreach (var earlier in replayed)
+        {
+            foreach (var use in earlier.Memories ?? [])
+            {
+                if (use.Knowledge)
+                    knowledgeAbove[use.Key] = earlier.StartedAt;
+            }
+        }
+
+        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone, knowledgeAbove), token);
+        var reminder = composed.Text;
+        // The entries put beside the message, for the person to see what the answer drew on.
+        if (composed.MemoryUses.Count > 0)
+            turn.Publish(new MemoryUsedFrame { Entries = [.. composed.MemoryUses.Select(ConversationShapes.MemoryUseOf)] });
         // A branch is told what happened in the conversation it was made from after its cut, and a conversation taken back to an
         // earlier message what happened after that cut; a branch that was taken back is told both, each under its own lead.
         List<DecisionsSince.Cut> cuts = [];
@@ -1175,7 +1186,8 @@ internal sealed class TurnManager : IDisposable
             registered.Profile,
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
-                turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution));
+                turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution),
+            _options.DeferredLookCheck);
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, prompt.SystemPrompt);
@@ -1187,12 +1199,13 @@ internal sealed class TurnManager : IDisposable
         }
 
         // What backs a claim beside the tools' results: the live context, and what the conversation said
-        // before (the model reads it as its history, and each reply in it passed the same review).
+        // before (the model reads it as its history, and each reply in it passed the same review). An earlier
+        // message's reminder is replayed with it, and a note that stands there is not written out again.
         MeasuredValues.NoteContext(reminder);
         if (preamble is not null)
             MeasuredValues.NoteContext(preamble);
         MeasuredValues.NoteHistory(string.Join(
-            '\n', replayed.SelectMany(t => new[] { t.UserPrompt, t.Final })
+            '\n', replayed.SelectMany(t => new[] { t.UserPrompt, t.Reminder, t.Final })
                 .Prepend(replay.Summary).Where(s => !string.IsNullOrEmpty(s))));
 
         var agentTurn = new AgentTurn

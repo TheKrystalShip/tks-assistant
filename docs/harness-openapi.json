@@ -2367,6 +2367,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
           }
         }
       },
@@ -6877,6 +6887,11 @@
             "type": "string",
             "description": "The title of the source the section came from; sections of one group list together."
           },
+          "kind": {
+            "type": "string",
+            "description": "What the section is for, the word a tool of the agent\u0027s asks its notes by (for KGSM, \u0060trouble\u0060 or \u0060settings\u0060); a section with none is read whatever is asked.",
+            "nullable": true
+          },
           "source": {
             "type": "object",
             "oneOf": [
@@ -6966,6 +6981,12 @@
           },
           "subject": {
             "type": "string",
+            "description": "Absent keeps the subject the section has; empty leaves it with none.",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "description": "Absent keeps the kind the section has; empty leaves it with none.",
             "nullable": true
           },
           "group": {
@@ -6980,6 +7001,11 @@
                 "$ref": "#/components/schemas/KnowledgeSourceInfo"
               }
             ],
+            "nullable": true
+          },
+          "create": {
+            "type": "boolean",
+            "description": "Writes a new section only: refused with \u0060conflict\u0060 when the key already holds one.",
             "nullable": true
           },
           "out": {

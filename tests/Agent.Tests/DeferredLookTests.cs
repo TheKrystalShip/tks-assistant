@@ -80,4 +80,15 @@ public sealed class DeferredLookTests
         TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(toolless).Select(c => c.Name)
             .Should().Equal([ReplyChecks.UnreadResultsName], "a search is a base tool, offered without the plugin's");
     }
+
+    [Fact]
+    public void A_host_that_turns_the_check_off_holds_no_reply_to_looking()
+    {
+        var withTools = TestProfile.Sample(guards: new TheKrystalShip.Agent.Contracts.ProfileGuards { FabricatedFigures = false });
+
+        TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(withTools, deferredLook: false).Select(c => c.Name)
+            .Should().NotContain(ReplyChecks.DeferredLookName);
+        TheKrystalShip.Agent.Profiles.ProfileReplyReview.Create(withTools, deferredLook: false)("Once the server is started I can check its console.")
+            .Should().Be(TheKrystalShip.Llm.Models.ReplyReview.Accept);
+    }
 }

@@ -31,7 +31,8 @@ internal static class KnowledgeEndpoints
             .WithName("writeKnowledge").WithTags(Tag)
             .Accepts<KnowledgeWrite>("application/json")
             .Produces<KnowledgeSection>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
 
         routes.MapDelete($"{HarnessRoutes.Knowledge}/{{key}}", DeleteAsync)
             .WithName("deleteKnowledge").WithTags(Tag)

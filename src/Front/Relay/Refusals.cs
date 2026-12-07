@@ -60,6 +60,8 @@ internal static class Refusals
             case HarnessErrors.BadRequest:
                 return (StatusCodes.Status400BadRequest, new RefusalBody(
                     ex.Problems.Count > 0 ? string.Join("; ", ex.Problems) : ex.Detail ?? "The request is not valid.", HarnessErrors.BadRequest));
+            case HarnessErrors.Conflict:
+                return (StatusCodes.Status409Conflict, new RefusalBody(ex.Detail ?? "That already exists.", HarnessErrors.Conflict));
             case HarnessErrors.AttachmentRefused:
                 return (ex.Status == StatusCodes.Status413PayloadTooLarge ? ex.Status : StatusCodes.Status400BadRequest,
                     new RefusalBody(ex.Detail ?? "That file cannot be attached.", HarnessErrors.AttachmentRefused));

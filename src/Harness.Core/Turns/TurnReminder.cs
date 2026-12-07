@@ -13,7 +13,12 @@ namespace TheKrystalShip.Harness.Turns;
 /// <param name="Plugin">The plugin the turn belongs to.</param>
 /// <param name="Request">The turn as the plugin opened it.</param>
 /// <param name="Zone">The turn's time zone (<see cref="TurnZone"/>).</param>
-public sealed record ReminderRequest(string Plugin, TurnRequest Request, TimeZoneInfo Zone);
+/// <param name="KnowledgeAbove">
+/// The sections of the agent's knowledge that stand beside an earlier message the conversation still replays: each key,
+/// and when that message's turn began. They are not written out again.
+/// </param>
+public sealed record ReminderRequest(
+    string Plugin, TurnRequest Request, TimeZoneInfo Zone, IReadOnlyDictionary<string, DateTimeOffset>? KnowledgeAbove = null);
 
 /// <summary>
 /// The text appended to the latest user message of a turn: what is true now, and the saved entries that bear on the
@@ -46,7 +51,7 @@ public sealed class TurnReminder(
         var found = await matches.ComposeAsync(
             turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, options.Value.MemoryMatchFloor, turn.Zone,
             DateOnly.FromDateTime(now.DateTime), cancellationToken,
-            options.Value.KnowledgeMatchLimit, options.Value.KnowledgeMatchFloor);
+            options.Value.KnowledgeMatchLimit, options.Value.KnowledgeMatchFloor, turn.KnowledgeAbove);
         if (found.Section is { } section)
             text.Append(section).Append('\n');
 

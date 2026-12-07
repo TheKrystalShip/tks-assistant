@@ -24,10 +24,12 @@ public sealed class MemorySearch(IMemoryStore memories, ITextEmbedder embedder)
     /// <summary>
     /// The entries of <paramref name="plugin"/>'s for <paramref name="subject"/> whose meaning is nearest
     /// <paramref name="query"/>, closest first, at most <paramref name="limit"/>, each scoring at least
-    /// <paramref name="floor"/> (the cosine of their vectors); empty with no embedder ready.
+    /// <paramref name="floor"/> (the cosine of their vectors) and passing <paramref name="only"/> when one is given, so
+    /// the limit counts the entries asked for; empty with no embedder ready.
     /// </summary>
     public async Task<IReadOnlyList<(MemoryRecord Memory, double Score)>> NearestAsync(
-        string subject, string plugin, string query, int limit, double floor, CancellationToken cancellationToken)
+        string subject, string plugin, string query, int limit, double floor, CancellationToken cancellationToken,
+        Func<MemoryRecord, bool>? only = null)
     {
         if (limit <= 0 || string.IsNullOrWhiteSpace(query))
             return [];
@@ -46,7 +48,8 @@ public sealed class MemorySearch(IMemoryStore memories, ITextEmbedder embedder)
             // the entry says now.
             if (await memories.GetAsync(subject, plugin, vector.Key, cancellationToken) is not { } memory
                 || TextHash(Document(memory)) != vector.TextHash
-                || memory.Knowledge is { Draft: true })
+                || memory.Knowledge is { Draft: true }
+                || only?.Invoke(memory) == false)
                 continue;
             nearest.Add((memory, score));
             if (nearest.Count == limit)

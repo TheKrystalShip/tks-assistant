@@ -172,6 +172,11 @@ internal sealed class FrontRelay(
             http,
             () => harness.ForwardAsync(caller.Agent, new HttpMethod(route.Method), path + query, body, contentType, http.RequestAborted),
             file: route.Shape == Shape.Download);
+
+        // A section reaches every person's conversations with the agent, so who changed one is in the journal.
+        if (route.Gate == Gate.Knowledge && route.Method != "GET" && http.Response.StatusCode < StatusCodes.Status400BadRequest)
+            logger.LogInformation(
+                "{Subject} changed the knowledge of {Agent}: {Method} {Path}", caller.Subject, caller.Agent, route.Method, path);
     }
 
     // The harness's path for a route: the person's subject for {me}, the request's own values for the rest.

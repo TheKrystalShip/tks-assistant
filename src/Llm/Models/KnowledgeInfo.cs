@@ -14,6 +14,10 @@ namespace TheKrystalShip.Llm.Models;
 /// <param name="LeftOut">The write-up's own words on what it left out of the source.</param>
 /// <param name="ConfirmedAt">When a person confirmed it, or wrote it by hand.</param>
 /// <param name="WrittenBy"><see cref="KnowledgeWriters.Assistant"/> or <see cref="KnowledgeWriters.Person"/>.</param>
+/// <param name="Kind">
+/// What the section is for, the word a tool of the agent's asks its notes by (for KGSM, <c>trouble</c> or
+/// <c>settings</c>); a section with none is read whatever is asked.
+/// </param>
 public sealed record KnowledgeInfo(
     bool Draft,
     string? Subject,
@@ -24,7 +28,8 @@ public sealed record KnowledgeInfo(
     bool Out,
     string? LeftOut,
     DateTimeOffset? ConfirmedAt,
-    string WrittenBy);
+    string WrittenBy,
+    string? Kind = null);
 
 /// <summary>Where a section's text came from: the source's title and address, its licence, and the line that credits it.</summary>
 public sealed record KnowledgeSource(string Title, string? Address, string? Licence, string? Attribution);
@@ -35,6 +40,6 @@ public static class KnowledgeWriters
     /// <summary>The assistant's model wrote it, as a draft.</summary>
     public const string Assistant = "assistant";
 
-    /// <summary>A person wrote it, or confirmed the model's.</summary>
+    /// <summary>A person wrote it, or changed what the model wrote.</summary>
     public const string Person = "person";
 }

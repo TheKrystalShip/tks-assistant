@@ -479,7 +479,8 @@ in process, and maps each refusal's code to its status. The harness holds:
   watching; a permission ask is an elicitation the permission engine answers.
 - **Its own work.** Queued input, schedule wakes and unfinished turns are started by the harness under the
   person's grant, and a schedule's check runs as the person.
-- **The reply guards.** The fabricated-figures check and the deferred-look check, for every agent.
+- **The reply guards.** The fabricated-figures check and the deferred-look check, for every agent; a host turns
+  the deferred-look check off with `Harness:DeferredLookCheck`.
 - **Permission, after OpenCode** (kgsm-docs decisions 0110 and 0114). Rules of a permission, a pattern and
   an action, from the profile, the person's saved approvals and, for a turn nobody is attached to, the unattended
   set: deny first, then the last match, and no match asks. An ask the rules leave to the person is sent as

@@ -3,6 +3,36 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.18.0, Harness.Native 8.18.0, Llm 27.4.0, Agent.Contracts 8.10.0, Agent 11.2.0, Agent.Mcp 2.1.1, Assistant.Front 1.8.0: which notes stand beside a message, a section's kind, and the deferred-look check as a host's choice
+
+- **A section of the knowledge is found beside a message by its meaning alone**, scoring at least
+  `Harness:KnowledgeMatchFloor`. Its words find nothing, so a host with no embedding model puts no note beside a
+  message; `recall` and an agent's tool still read the notes. The subject rule applies before the limit
+  (`MemorySearch.NearestAsync` takes a filter), so a subject's section is found however many of another subject's
+  score as high.
+- **The suite runner's harness reads its settings before it chooses its services**, so `--embedding` gives it the
+  embedding model, and seeding the knowledge fails when the harness holds none.
+- **A section stands beside a conversation's messages once.** One that stands beside an earlier message the
+  conversation still replays, as it reads now, keeps its place among the best and is not written out again
+  (`ReminderRequest.KnowledgeAbove`); a section changed since is written out again. The figures check counts the
+  reminders of the conversation's earlier messages among what a turn was given, so a figure of a note that stands
+  beside one is the turn's to quote.
+- **A section has a kind** (`KnowledgeSection.kind`, `KnowledgeWrite.kind`, `KnowledgeInfo.Kind`; Agent.Contracts 8.10,
+  Llm 27.4): the word a tool of the agent's asks its notes by. A result's `knowledge.about` reads the subject's sections
+  of that kind and those of no kind, the kind's own first, so a section nobody has sorted is read whatever is asked. The
+  sections past the result's budget are named by key and heading for `recall`. The suite runner's `--knowledge` file
+  carries each section's kind.
+- **Writing a section by hand** (`PUT /knowledge/{key}`): an empty `subject` or `kind` leaves the section with none; a
+  `source` with no title takes the section's group as its title; `create: true` writes a new section only and answers
+  `409 conflict` (`HarnessErrors.Conflict`) when the key holds one, which the front relays. The source a draft is given
+  becomes the source of every draft of its write-up, and a draft whose heading or text a person changed is
+  `writtenBy: person`.
+- **`forget`** refuses a `kn-` key only when the agent's knowledge holds it and the person's memory does not.
+- **The deferred-look check is the host's choice**: `Harness:DeferredLookCheck`, on by default
+  (`ProfileReplyReview.Create` and `Checks` take it, Agent 11.2). Off, a reply that offers to look stands as written.
+- **The front logs who changed an agent's knowledge**: the person, the agent, the method and the path of every
+  write, removal, confirmation and discard that succeeded.
+
 ## TheKrystalShip.Harness 10.17.0, Harness.Native 8.17.0, Llm 27.3.0, Agent.Contracts 8.9.0, Agent 11.1.0, Agent.Mcp 2.1.0, Assistant.Front 1.7.0: the agent's knowledge
 
 - **Sections of reference notes that belong to the agent.** They are kept in the memory store under the reserved owner

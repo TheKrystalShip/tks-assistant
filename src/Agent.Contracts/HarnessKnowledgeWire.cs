@@ -18,7 +18,7 @@ public static class KnowledgeLimits
     /// <summary>A section the assistant's model wrote.</summary>
     public const string WrittenByAssistant = "assistant";
 
-    /// <summary>A section a person wrote, or edited by hand.</summary>
+    /// <summary>A section a person wrote, or changed by hand.</summary>
     public const string WrittenByPerson = "person";
 }
 
@@ -55,6 +55,12 @@ public sealed record KnowledgeSection
 
     /// <summary>The title of the source the section came from; sections of one group list together.</summary>
     public string Group { get; set; } = "";
+
+    /// <summary>
+    /// What the section is for, the word a tool of the agent's asks its notes by (for KGSM, <c>trouble</c> or
+    /// <c>settings</c>); a section with none is read whatever is asked.
+    /// </summary>
+    public string? Kind { get; set; }
 
     public KnowledgeSourceInfo? Source { get; set; }
 
@@ -126,13 +132,23 @@ public sealed record KnowledgeWrite
     /// <summary>The section's text; at most <see cref="KnowledgeLimits.MaxWords"/> words.</summary>
     public string? Text { get; set; }
 
+    /// <summary>Absent keeps the subject the section has; empty leaves it with none.</summary>
     public string? Subject { get; set; }
+
+    /// <summary>Absent keeps the kind the section has; empty leaves it with none.</summary>
+    public string? Kind { get; set; }
 
     /// <summary>The source's title; a new section with none is grouped under its subject, or "Notes".</summary>
     public string? Group { get; set; }
 
-    /// <summary>Absent keeps the source the section has.</summary>
+    /// <summary>
+    /// Absent keeps the source the section has. One with no title takes the section's group as its title. On a draft
+    /// it becomes the source of every draft of the write-up, which has one source.
+    /// </summary>
     public KnowledgeSourceInfo? Source { get; set; }
+
+    /// <summary>Writes a new section only: refused with <c>conflict</c> when the key already holds one.</summary>
+    public bool? Create { get; set; }
 
     /// <summary>Takes a draft out of its write-up, or puts it back; applies to a draft only.</summary>
     public bool? Out { get; set; }

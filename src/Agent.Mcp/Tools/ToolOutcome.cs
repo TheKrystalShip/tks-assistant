@@ -50,7 +50,7 @@ public sealed record ToolOutcome
 
     /// <summary>
     /// A result followed by the agent's reference notes on <paramref name="subject"/>, which the harness keeps and puts
-    /// after the text: narrowed to <paramref name="about"/>, each key of <paramref name="replace"/> replaced by its value,
+    /// after the text: those of the kind <paramref name="about"/> and those of none, each key of <paramref name="replace"/> replaced by its value,
     /// and <paramref name="missing"/> in their place when the subject has none.
     /// </summary>
     public ToolOutcome WithKnowledge(

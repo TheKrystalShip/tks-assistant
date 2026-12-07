@@ -109,7 +109,11 @@ internal sealed class BaseToolHost : IToolDispatcher
         _search = search;
         _subject = subject;
         _conversationId = conversationId;
-        _remember = new RememberTools(subject, new MemoryTools(memories, memoryOptions, plugin, clock), MemoryNames, memorySource);
+        _remember = new RememberTools(
+            subject, new MemoryTools(memories, memoryOptions, plugin, clock), MemoryNames, memorySource,
+            // A key shaped like a note's is the person's own entry when their memory holds it.
+            async (key, cancel) => await memories.GetAsync(subject, plugin, key, cancel) is null
+                && await memories.GetAsync(MemoryOwners.Knowledge, plugin, key, cancel) is not null);
         _recall = person.Recall(subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System, imageInput, openPrivate);
         _fetcher = fetcher;
         _skills = skills;

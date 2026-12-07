@@ -65,7 +65,8 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
     /// <summary>
     /// A person's write of the section <paramref name="key"/>: a new key is a confirmed section; an existing confirmed one
     /// is rewritten and stays confirmed; an existing draft is rewritten and stays a draft, taken out or put back by
-    /// <see cref="KnowledgeWrite.Out"/>.
+    /// <see cref="KnowledgeWrite.Out"/>, and the source it is given becomes the source of every draft of its write-up.
+    /// A draft whose heading or text the person changed is theirs from then on.
     /// </summary>
     public async Task<Answer<KnowledgeSection>> WriteAsync(string key, KnowledgeWrite write, CancellationToken cancellationToken)
     {
@@ -80,20 +81,44 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
         var heading = write.Heading!.Trim();
         var text = write.Text!.Trim();
         var current = await memories.GetAsync(Owner, plugin, key, cancellationToken);
+        if (write.Create == true && current is not null)
+            return Answer<KnowledgeSection>.Refused(HarnessErrors.Conflict, $"A section already stands under {key}.");
+
         var info = current?.Knowledge;
-        var subject = Clean(write.Subject) ?? info?.Subject;
-        var source = write.Source is { } given ? SourceOf(given) : info?.Source;
-        var group = Clean(write.Group) ?? info?.Group ?? source?.Title ?? subject ?? DefaultGroup;
+        // Absent keeps what the section has; empty leaves it with none.
+        var subject = write.Subject is null ? info?.Subject : Clean(write.Subject);
+        var kind = write.Kind is null ? info?.Kind : KindOf(write.Kind);
+        var group = Clean(write.Group) ?? info?.Group ?? Clean(write.Source?.Title) ?? subject ?? DefaultGroup;
+        var source = write.Source is { } given ? SourceOf(given, group) : info?.Source;
         var at = now();
         var kept = info is { Draft: true }
-            ? info with { Subject = subject, Group = group, Source = source, Out = write.Out ?? info.Out }
+            ? info with
+            {
+                Subject = subject,
+                Kind = kind,
+                Group = group,
+                Source = source,
+                Out = write.Out ?? info.Out,
+                WrittenBy = heading != current!.Summary || text != current.Body ? KnowledgeWriters.Person : info.WrittenBy,
+            }
             : new KnowledgeInfo(
-                false, subject, group, source, info?.WriteUp, null, false, info?.LeftOut, at, KnowledgeWriters.Person);
+                false, subject, group, source, info?.WriteUp, null, false, info?.LeftOut, at, KnowledgeWriters.Person, kind);
         var record = new MemoryRecord(key, heading, text, current?.WrittenAt ?? at, current?.Origin, plugin, Always: false)
         {
             Knowledge = kept,
         };
         await memories.WriteAsync(Owner, record, cancellationToken);
+
+        // A write-up has one source: the one a draft is given is every draft's.
+        if (info is { Draft: true, WriteUp: { } writeUp } && source != info.Source)
+        {
+            foreach (var other in await DraftsOfAsync(writeUp, cancellationToken))
+            {
+                if (other.Key != key && other.Knowledge!.Source != source)
+                    await memories.WriteAsync(Owner, other with { Knowledge = other.Knowledge with { Source = source } }, cancellationToken);
+            }
+        }
+
         return Answer<KnowledgeSection>.Of(SectionOf(record));
     }
 
@@ -245,6 +270,7 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
             Text = record.Body,
             Subject = info.Subject,
             Group = info.Group,
+            Kind = info.Kind,
             Source = SourceOf(info.Source),
             Draft = info.Draft,
             Out = info.Draft && info.Out ? true : null,
@@ -264,12 +290,17 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
         ? null
         : new KnowledgeSourceInfo { Title = source.Title, Address = source.Address, Licence = source.Licence, Attribution = source.Attribution };
 
-    private static KnowledgeSource? SourceOf(KnowledgeSourceInfo? source) =>
-        source is null || string.IsNullOrWhiteSpace(source.Title)
+    // The source a person gave, titled with the section's group when it names none; null when it says nothing.
+    private static KnowledgeSource? SourceOf(KnowledgeSourceInfo source, string group) =>
+        Clean(source.Title) is null && Clean(source.Address) is null && Clean(source.Licence) is null && Clean(source.Attribution) is null
             ? null
-            : new KnowledgeSource(source.Title.Trim(), Clean(source.Address), Clean(source.Licence), Clean(source.Attribution));
+            : new KnowledgeSource(Clean(source.Title) ?? group, Clean(source.Address), Clean(source.Licence), Clean(source.Attribution));
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>A kind as it is kept and compared: one word in lower case with the accents taken off; null for none.</summary>
+    internal static string? KindOf(string? kind) =>
+        KnowledgeSubjects.Words(kind) is { Count: > 0 } words ? string.Join('-', words) : null;
 
     // The sentence a person or the model reads when a section's heading or text cannot be kept; null when both can.
     private static string? Refusal(string? heading, string? text)

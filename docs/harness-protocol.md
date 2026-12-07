@@ -84,6 +84,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `bad-request` | 400 | the body is missing a field or unusable; `problems` names each fault |
 | `profile-unknown` | 409 | the profile hash is not one the harness holds for the agent (§3) |
 | `rewind-unknown` | 400 | `rewindThrough` (§9.6) names no turn the conversation shows: not its own, not inherited through a branch's cut, or one an earlier rewind took back |
+| `conflict` | 409 | what was to be written new already stands: a section's `create` (§10.3) named a key that holds one |
 | `queue-full` | 409 | the conversation's inbox holds as many messages as it may (§5.7) |
 | `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes, and the front's answer to the person is `404` in both |
 | `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn, or whose unfinished turn is followed by another |
@@ -250,7 +251,9 @@ its step cap still hold.
 
 - **Unread results**: a page of web results the model was pointed at and did not read, when the reply says the
   answer was not found. The reply is sent back to call the next page.
-- **A deferred look**, asked of every reply of a profile with tools: a promise or an offer to look something
+- **A deferred look**, asked of every reply of a profile with tools while the host keeps the check on
+  (`Harness:DeferredLookCheck`, on by default; it reads the reply's words, so an offer that is the right answer is sent
+  back too, and a host turns it off to leave such replies as written): a promise or an offer to look something
   up ("I'll check the logs", "Would you like me to search for it?", "I am currently investigating"). A statement of a
   limit ("I can only read files inside the server's folder", "I can't check that") and a report of what was read
   ("I could find no file") are not one. The reply is sent back with a note quoting the promise: looking needs
@@ -502,14 +505,20 @@ by meaning alone over the head of its text. A private entry is listed by its sum
 the request without choosing to call `recall`, which reads an entry whole by the key a match carries and searches by
 meaning too.
 
-The agent's confirmed knowledge (§10.3) is searched the same way, in its own section after the saved entries, with a limit
-and a floor of its own (`Harness:KnowledgeMatchLimit`, 2 by default, and `Harness:KnowledgeMatchFloor`, 0.70). Its
-sections stand whole, each with its source's attribution line, under the lead "Reference notes this assistant keeps for
-everyone it talks to, which may bear on this message. They are not something the person said or saved. Use one only when
-it bears on the request." A message that names one or more of the subjects the confirmed sections hold (every word of a
-subject, in order, accents and case ignored) is answered from the sections of those subjects and those with no subject
-alone, since by meaning another subject's section scores nearly as high as the right one. The sections are recorded with
-the turn in `memory.used` entries marked `knowledge: true`.
+The agent's confirmed knowledge (§10.3) is searched too, in its own section after the saved entries, with a limit and a
+floor of its own (`Harness:KnowledgeMatchLimit`, 2 by default, and `Harness:KnowledgeMatchFloor`, 0.70 by default and
+set to what the host's embedding model measures). A section is found by its meaning alone, scoring at least the floor.
+Its words find nothing: the notes of one product share most of their words, so a word a message shares with a section
+says nothing about which section it asks for, and a host with no embedding model puts no note beside a message. Its
+sections stand whole, each with its
+source's attribution line, under the lead "Reference notes this assistant keeps for everyone it talks to, which may bear
+on this message. They are not something the person said or saved, and they do not stand in for what a tool reports. Use
+one only when it bears on the request." A message that names one or more of the subjects the confirmed sections hold
+(every word of a subject, in order, accents and case ignored) is answered from the sections of those subjects and those
+with no subject alone, since by meaning another subject's section scores nearly as high as the right one; the subject
+rule applies before the limit, so a subject's section is found however many of another's score as high. A section that
+stands beside an earlier message the conversation still replays, as it reads now, keeps its place among the best and is
+not written out again. The sections are recorded with the turn in `memory.used` entries marked `knowledge: true`.
 
 What the person decided since the model's last reply closes the reminder: the changes they undid, one line
 each in a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
@@ -919,10 +928,11 @@ and the person's time zone, so the product's own journal records them. A result 
   `isError` marks a failure, which becomes `tool.failed`. `durationMs` is the harness's own measurement of the
   round trip.
 - `knowledge`, `{ subject, about?, replace?, missing? }`, names a subject of the agent's knowledge (§10.3) that the
-  server cannot read: the harness puts the subject's confirmed sections after the text, in their groups and the order
-  they were written (narrowed to the groups or headings `about` names, each key of `replace` replaced by its value, at
-  most 14,000 characters with the rest named), or `missing` when the subject has none. The `outcome` is the count of
-  sections when the server gave none.
+  server cannot read: the harness puts the subject's confirmed sections after the text: those whose `kind` is `about`
+  and those of no kind (every section when `about` is absent), the kind's own first, in their groups and the order
+  they were written, each key of `replace` replaced by its value, at most 14,000 characters with the rest named by key
+  and heading for `recall` to read. `missing` stands in their place when there is none to show. The `outcome` is the
+  count of sections when the server gave none.
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
@@ -1804,27 +1814,32 @@ The agent's knowledge is the part of its memory that belongs to the agent rather
 every person's conversations with it, written and confirmed by the people who manage it. It is kept in the memory
 store under the reserved owner `@knowledge`, which is no person (no person's route reaches it and nothing that lists
 people or reads their memory visits it), filed by the agent as every entry is. The unit is a section: a `heading` (the
-entry's summary), a `text` of at most 300 words (the body), a `subject`, a `group` (its source's title) and a `source`
-(`title`, `address?`, `licence?`, `attribution?`). A section's key is `kn-` and then letters, digits and hyphens, at most 64
-characters.
+entry's summary), a `text` of at most 300 words (the body), a `subject`, a `kind`, a `group` (its source's title) and a
+`source` (`title`, `address?`, `licence?`, `attribution?`). A section's key is `kn-` and then letters, digits and hyphens,
+at most 64 characters. The `kind` is what the section is for, the word a tool of the agent's asks its notes by in a
+result's `knowledge.about` (§6); it is kept as lower-case words joined by hyphens. A section with no kind is read whatever
+is asked, so a note is reached before anyone has sorted it.
 
 A section the model writes is a **draft**: kept and listed for the people who manage the knowledge, found by no search
 and embedded by no sweep until confirmed. The drafts written together from one source are a **write-up**, confirmed as
 one piece; a draft taken out during review (`out`) is dropped at the confirm. A section a person writes or edits by hand
-outside a review is confirmed as it is saved; an edit to a draft leaves it a draft.
+outside a review is confirmed as it is saved; an edit to a draft leaves it a draft, the person's from then on
+(`writtenBy`) when its heading or text changed. A write-up has one source: the source a draft is given becomes the source
+of every draft of its write-up.
 
 | Route | Body → answer |
 |---|---|
 | `GET /knowledge` | → `{ sections: [KnowledgeSection], maxWords }`, the confirmed sections by group and then heading |
 | `GET /knowledge/drafts` | → `{ writeUps: [{ id, title, source?, conversation?, leftOut?, writtenAt, sections }] }`, newest first, the sections of a write-up in the order written, those taken out included |
-| `PUT /knowledge/{key}` | `{ heading, text, subject?, group?, source?, out? }` → `KnowledgeSection`. A new key is a confirmed section written by a person; a confirmed one is rewritten and stays confirmed; a draft is rewritten and stays a draft, `out` taking it out or putting it back. What the body leaves out the section keeps. An empty heading, a text over `maxWords` words or a key that is not `kn-` and letters, digits and hyphens is `400 bad-request` with the sentence a person reads |
+| `PUT /knowledge/{key}` | `{ heading, text, subject?, kind?, group?, source?, out?, create? }` → `KnowledgeSection`. A new key is a confirmed section written by a person; a confirmed one is rewritten and stays confirmed; a draft is rewritten and stays a draft, `out` taking it out or putting it back. What the body leaves out the section keeps; an empty `subject` or `kind` leaves the section with none. A new section with no `group` is grouped under its source's title, its subject, or "Notes"; a `source` with no title takes the group as its title. `create: true` writes a new section only: `409 conflict` when the key already holds one. An empty heading, a text over `maxWords` words or a key that is not `kn-` and letters, digits and hyphens is `400 bad-request` with the sentence a person reads |
 | `DELETE /knowledge/{key}` | → `204`; `404 not-found` when nothing stands |
 | `POST /knowledge/write-ups/{id}/confirm` | → `{ sections, maxWords }`, the confirmed sections: every draft of the write-up not taken out is confirmed and the ones taken out are deleted; `404` for a write-up with no draft |
 | `DELETE /knowledge/write-ups/{id}` | → `204`; deletes every draft of the write-up |
 
-`KnowledgeSection` is `{ key, heading, text, subject?, group, source?, draft, out?, writeUp?, differs?, writtenBy, conversation?,
-writtenAt, confirmedAt? }`: `differs` is the key of the confirmed section a draft disagrees with, `writtenBy` is `assistant`
-or `person`, `conversation` is the conversation the draft was written in.
+`KnowledgeSection` is `{ key, heading, text, subject?, kind?, group, source?, draft, out?, writeUp?, differs?, writtenBy,
+conversation?, writtenAt, confirmedAt? }`: `differs` is the key of the confirmed section a draft disagrees with, `writtenBy`
+is `assistant` or `person` (a person wrote it, or changed what the assistant wrote), `conversation` is the conversation
+the draft was written in.
 
 Reading is open to everyone the front signs in to the agent. Every other route is the front's gate
 `<application>:assistant.knowledge` in the site token (`403 forbidden`, "You may not manage the assistant's knowledge."),

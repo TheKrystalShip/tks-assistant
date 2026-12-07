@@ -11,7 +11,10 @@ namespace TheKrystalShip.Harness.Person;
 /// person's profile fields are theirs to set, through the plugin's own screens; the model reads them in the person
 /// block and never writes one.
 /// </summary>
-internal sealed class RememberTools(string subject, MemoryTools memory, MemoryToolNames names, MemorySource? source = null)
+/// <param name="isNote">Whether a key names one of the agent's reference notes and nothing the person saved.</param>
+internal sealed class RememberTools(
+    string subject, MemoryTools memory, MemoryToolNames names, MemorySource? source = null,
+    Func<string, CancellationToken, Task<bool>>? isNote = null)
 {
     // The same on both tools and in every request, so a turn and the memory review share one catalog and the review reuses
     // the turn's prefix; the review requires it (MemoryReview).
@@ -57,7 +60,8 @@ internal sealed class RememberTools(string subject, MemoryTools memory, MemoryTo
 
     public async Task<ToolOutput> ForgetAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
-        if (MemoryOwners.IsKnowledgeKey(call.Arg("text")?.Trim()))
+        if (call.Arg("text")?.Trim() is { } named && MemoryOwners.IsKnowledgeKey(named) && isNote is not null
+            && await isNote(named, cancellationToken))
             return ToolOutput.Failure(NoteRefusal);
 
         using (MemoryOwner.BeginTurn(subject))

@@ -13,7 +13,7 @@ namespace TheKrystalShip.Agent.Profiles;
 /// The checks, in the order they are asked, are the unmade-change check (a reply that says a change was made in a turn
 /// whose every change failed or was refused, asked when the profile has a tool that makes changes), the unread-results check (a reply that gives up while the
 /// latest search pointed at a page it did not read), the deferred-look check (a reply that stops on a promise
-/// or an offer to look something up, asked when the profile has tools) and the figures check (a number of four
+/// or an offer to look something up, asked when the profile has tools and the host keeps the check on) and the figures check (a number of four
 /// digits or more in the reply that no tool reported; <see cref="ProfileGuards.FabricatedFigures"/>). Each gets a
 /// second attempt and then a correction appended to the reply (<see cref="ReplyGuard"/>).
 /// </para>
@@ -31,12 +31,16 @@ public static class ProfileReplyReview
     /// <summary>The review for a turn.</summary>
     /// <param name="profile">The profile whose guard data drives the checks.</param>
     /// <param name="observed">Told of every fault and what was done about it, for the host's log and record.</param>
+    /// <param name="deferredLook">Whether the host holds replies to the deferred-look check.</param>
     public static Func<string, ReplyReview> Create(
-        PluginProfile profile, Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null) =>
-        ReplyGuard.Review(Checks(profile), observed);
+        PluginProfile profile, Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null, bool deferredLook = true) =>
+        ReplyGuard.Review(Checks(profile, deferredLook), observed);
 
-    /// <summary>The checks the profile asks for, in the order they are asked.</summary>
-    public static IReadOnlyList<ReplyCheck> Checks(PluginProfile profile)
+    /// <summary>
+    /// The checks the profile asks for, in the order they are asked; the deferred-look check among them when
+    /// <paramref name="deferredLook"/> is set.
+    /// </summary>
+    public static IReadOnlyList<ReplyCheck> Checks(PluginProfile profile, bool deferredLook = true)
     {
         var guards = profile.Guards ?? new ProfileGuards();
         var checks = new List<ReplyCheck>();
@@ -47,7 +51,7 @@ public static class ProfileReplyReview
 
         checks.Add(ReplyChecks.UnreadResults());
 
-        if (profile.Tools.Count > 0)
+        if (deferredLook && profile.Tools.Count > 0)
             checks.Add(ReplyChecks.DeferredLook());
 
         if (guards.FabricatedFigures)

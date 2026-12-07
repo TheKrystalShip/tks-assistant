@@ -180,6 +180,23 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task A_change_to_the_knowledge_is_logged_with_who_made_it_and_a_key_that_is_taken_is_a_conflict()
+    {
+        await using var fx = new FrontFixture();
+        var manager = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience, ["galley:assistant.knowledge"]));
+        fx.Harness.Answer("PUT", "/knowledge/kn-taken", 409, """{"error":"conflict","message":"A section already stands under kn-taken."}""");
+
+        (await manager.GetAsync("/knowledge/drafts")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await manager.PutAsync("/knowledge/kn-a", Json("""{"heading":"A","text":"B"}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var taken = await manager.PutAsync("/knowledge/kn-taken", Json("""{"heading":"A","text":"B","create":true}"""));
+
+        taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await taken.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"conflict\"").And.Contain("already stands under kn-taken");
+        fx.Logs.Lines.Where(l => l.Contains("changed the knowledge")).Should().Equal(
+            ["rae changed the knowledge of galley: PUT /knowledge/kn-a"], "a read and a refused write change nothing");
+    }
+
+    [Fact]
     public async Task Managing_the_knowledge_takes_the_agents_knowledge_action_in_the_site_token_and_reading_it_is_open()
     {
         await using var fx = new FrontFixture();

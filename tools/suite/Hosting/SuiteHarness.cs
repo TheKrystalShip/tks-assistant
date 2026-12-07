@@ -12,6 +12,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Person;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Assistant.Suite.Hosting;
@@ -104,10 +105,12 @@ public sealed class SuiteHarness : IAsyncDisposable
             ["Images:Enabled"] = "false",
         };
 
-        var app = HarnessHost.Build([], builder =>
+        // The settings are the host's command line, read before it chooses its services: the embedding model is one
+        // the host registers only when it is configured.
+        var arguments = settings.Where(s => s.Value is not null).Select(s => $"--{s.Key}={s.Value}").ToArray();
+        var app = HarnessHost.Build(arguments, builder =>
         {
             builder.WebHost.UseTestServer();
-            builder.Configuration.AddInMemoryCollection(settings);
             builder.Logging.ClearProviders();
             builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
             builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -151,7 +154,8 @@ public sealed class SuiteHarness : IAsyncDisposable
         {
             var write = new KnowledgeWrite
             {
-                Heading = section.Heading, Text = section.Text, Subject = section.Subject, Group = section.Group, Source = section.Source,
+                Heading = section.Heading, Text = section.Text, Subject = section.Subject, Kind = section.Kind, Group = section.Group,
+                Source = section.Source,
             };
             using var response = await client.PutAsync(
                 "/knowledge/" + Uri.EscapeDataString(section.Key),
@@ -164,6 +168,8 @@ public sealed class SuiteHarness : IAsyncDisposable
 
         if (Setup.Embedding is null)
             return;
+        if (_app.Services.GetRequiredService<ITextEmbedder>().Model is null)
+            throw new InvalidOperationException("The harness was given an embedding model and holds none.");
         var search = _app.Services.GetRequiredService<MemorySearch>();
         var (_, waiting) = await search.EmbedWaitingAsync(MemoryOwners.Knowledge, Setup.Agent, knowledge.Sections.Count, cancellationToken);
         if (waiting > 0)

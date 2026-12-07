@@ -122,6 +122,13 @@ public sealed class HarnessOptions
     /// </summary>
     public bool PrivateMemory { get; set; }
 
+    /// <summary>
+    /// Whether a reply that stops on a promise or an offer to look something up is sent back for the model to look
+    /// instead (the deferred-look check). It reads the reply's words, so an offer that is the right answer ("once the
+    /// server is started I can check its console") is sent back too; off leaves such replies as the model wrote them.
+    /// </summary>
+    public bool DeferredLookCheck { get; set; } = true;
+
     /// <summary>Whether the <c>webfetch</c> tool may fetch anything; off answers every call with a refusal.</summary>
     public bool FetchEnabled { get; set; } = true;
 

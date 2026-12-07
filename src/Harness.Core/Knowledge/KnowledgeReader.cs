@@ -1,6 +1,7 @@
 using System.Text;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -9,7 +10,8 @@ namespace TheKrystalShip.Harness.Knowledge;
 /// <summary>
 /// The agent's confirmed reference notes on one subject, read whole for a tool of the agent's that names the subject in its
 /// result (<c>WithKnowledge</c> in the agent package): the agent knows which subject a call is about (the game a server
-/// runs) and the harness keeps the notes, so the harness puts them after the result's text.
+/// runs) and which kind of notes it wants, and the harness keeps the notes, so the harness puts them after the result's
+/// text. A section that says no kind is read whatever is asked, so a note is reached before anyone has sorted it.
 /// </summary>
 internal sealed class KnowledgeReader(IMemoryStore memories, string plugin)
 {
@@ -20,9 +22,10 @@ internal sealed class KnowledgeReader(IMemoryStore memories, string plugin)
     internal static string Counted(int shown) => shown == 1 ? "1 section" : $"{shown} sections";
 
     /// <summary>
-    /// The confirmed sections on <paramref name="asked"/> narrowed to <paramref name="about"/>, each as a heading and its
-    /// text, in their groups and the order they were written, within <see cref="Budget"/>; with no section, the sentence
-    /// that says why (no such subject, and the subjects there are; or nothing about it, and the groups there are).
+    /// The confirmed sections on <paramref name="asked"/> of the kind <paramref name="about"/> and those of no kind (every
+    /// section when <paramref name="about"/> names none), each as a heading and its text: the kind's own first, in their
+    /// groups and the order they were written, within <see cref="Budget"/>; with no section, the sentence that says why
+    /// (no such subject, and the subjects there are; or nothing of that kind, and the kinds there are).
     /// </summary>
     public async Task<KnowledgeNotes> NotesAsync(string asked, string? about, CancellationToken cancellationToken)
     {
@@ -42,15 +45,16 @@ internal sealed class KnowledgeReader(IMemoryStore memories, string plugin)
                 ? "There are no reference notes."
                 : $"There are no reference notes on \"{asked}\". The notes cover: {string.Join(", ", subjects)}.", 0);
 
-        var wanted = KnowledgeSubjects.Words(about);
+        var wanted = KnowledgeBook.KindOf(about);
         var ofSubject = confirmed.Where(m => named.Contains(m.Knowledge!.Subject ?? "", StringComparer.Ordinal)).ToList();
         var sections = ofSubject
-            .Where(m => wanted.Count == 0 || Mentions(m, wanted))
-            .OrderBy(m => m.Knowledge!.Group, StringComparer.Ordinal).ThenBy(m => m.WrittenAt).ToList();
+            .Where(m => wanted is null || m.Knowledge!.Kind is null || m.Knowledge.Kind == wanted)
+            .OrderBy(m => m.Knowledge!.Kind is null)
+            .ThenBy(m => m.Knowledge!.Group, StringComparer.Ordinal).ThenBy(m => m.WrittenAt).ToList();
         if (sections.Count == 0)
             return new KnowledgeNotes(
-                $"The notes on {string.Join(", ", named)} hold nothing about \"{about}\". Their groups are: "
-                + string.Join(", ", ofSubject.Select(m => m.Knowledge!.Group).Distinct(StringComparer.Ordinal)) + ".", 0);
+                $"The notes on {string.Join(", ", named)} hold nothing of the kind \"{about}\". Their kinds are: "
+                + string.Join(", ", ofSubject.Select(m => m.Knowledge!.Kind).OfType<string>().Distinct(StringComparer.Ordinal)) + ".", 0);
 
         var text = new StringBuilder();
         var shown = 0;
@@ -66,18 +70,11 @@ internal sealed class KnowledgeReader(IMemoryStore memories, string plugin)
             shown++;
         }
 
+        // The sections past the budget are named with their keys, which <c>recall</c> reads one whole by.
         if (shown < sections.Count)
-            text.Append($"[{sections.Count - shown} more sections: {string.Join("; ", sections.Skip(shown).Select(s => s.Summary))}. "
-                + "]");
+            text.Append($"[{sections.Count - shown} more sections, each read whole by {BaseTools.Recall} with its key: "
+                + string.Join("; ", sections.Skip(shown).Select(s => $"{s.Key} ({s.Summary})")) + "]");
         return new KnowledgeNotes(text.ToString().TrimEnd('\n'), shown);
-    }
-
-    // Whether a word of the section's group or heading starts with one of the wanted words: "trouble" reaches a group
-    // named "troubleshooting".
-    private static bool Mentions(MemoryRecord section, IReadOnlyList<string> wanted)
-    {
-        var words = KnowledgeSubjects.Words(section.Knowledge!.Group + " " + section.Summary);
-        return wanted.Any(w => words.Any(word => word.StartsWith(w, StringComparison.Ordinal)));
     }
 }
 
