@@ -4,7 +4,7 @@ How an assistant finds a screenshot a person kept: by the picture's own vector, 
 it, or by the words of that reading. Each of the 30 fixtures is searched for with three kinds of query, and each search
 is scored by whether it puts the right screenshot first and in the top three, so a change of embedding model, image
 reader or word matching is measured rather than assumed. The design it informs is
-`../../../kgsm-docs/plans/assistant-photos-and-files.md`.
+`../../../kgsm-docs/decisions/0169-a-picture-is-found-by-its-own-vector.md`.
 
 ```bash
 PHOTO_CHECK_PYTHON=<venv>/bin/python tools/photo-check/run.sh [OUT]
