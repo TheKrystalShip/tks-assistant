@@ -403,7 +403,7 @@ internal static class NativeCalls
             case "index.describe":
             {
                 var call = Read(json, NativeJsonContext.Default.IndexPassCall);
-                var answer = await harness.DescribeFilesAsync(call.Plugin, call.Subject, call.Limit, none);
+                var answer = await harness.DescribeFilesAsync(call.Plugin, call.Subject, call.Limit, call.Path, none);
                 return Reply(new IndexProgressReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexProgressReply);
             }
             case "index.list":

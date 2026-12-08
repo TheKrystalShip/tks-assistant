@@ -52,6 +52,9 @@ public sealed record FileIndexRow
     /// <summary>The image reader's model, when it wrote the description.</summary>
     public string? TextModel { get; set; }
 
+    /// <summary>When a reader or the person wrote the text; absent for a document's own.</summary>
+    public DateTimeOffset? TextAt { get; set; }
+
     /// <summary>Whether the file has been read: a picture has a description (or its person deleted it), a document or text file its text.</summary>
     public bool Read { get; set; }
 
@@ -118,6 +121,9 @@ public sealed record FileIndexPath
 public sealed record FileIndexLimit
 {
     public int Limit { get; set; } = 32;
+
+    /// <summary>For the slow pass: one picture to describe, whatever the switch for describing says; absent describes the newest waiting.</summary>
+    public string? Path { get; set; }
 }
 
 /// <summary>What asking the mount what changed found.</summary>

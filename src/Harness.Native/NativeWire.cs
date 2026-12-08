@@ -144,7 +144,7 @@ public sealed record NativeFilesAnswer(string Text, bool IsError = false);
 public sealed record IndexCall(string Plugin, string Subject);
 
 /// <summary><c>index.embed</c> and <c>index.describe</c>: a pass over up to <see cref="Limit"/> files that wait.</summary>
-public sealed record IndexPassCall(string Plugin, string Subject, int Limit = 32);
+public sealed record IndexPassCall(string Plugin, string Subject, int Limit = 32, string? Path = null);
 
 /// <summary><c>index.list</c>: the counts and a page of rows, of <see cref="Kind"/> when it is given.</summary>
 public sealed record IndexListCall(string Plugin, string Subject, string? Kind = null, int Offset = 0, int Limit = 100);

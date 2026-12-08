@@ -296,6 +296,28 @@ public sealed class FileIndexTests
         (await harness.ReadFileIndexRowAsync(Agent, Una, "Camera/boarding.png", CancellationToken.None)).Value!.Text.Should().Be("a boarding pass\nGate B12");
     }
 
+    [Fact]
+    public async Task One_picture_the_person_asks_for_is_described_with_the_switch_off_and_its_description_carries_when()
+    {
+        var (world, _) = await ReadyAsync(new TopicEmbedder());
+        await using var _ = world;
+        var harness = HarnessOf(world);
+        await harness.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+        await harness.WriteFileDescriptionAsync(Agent, Una, "Camera/luna.png", "Luna on the beach", CancellationToken.None);
+        world.Harness.Scheduler.Enqueue(Steps.Say("Gate B12\nIt is: a boarding pass."));
+
+        (await harness.DescribeFilesAsync(Agent, Una, 8, CancellationToken.None)).Refusal.Should().NotBeNull("the pass is off");
+        var one = await harness.DescribeFilesAsync(Agent, Una, 1, "Camera/boarding.png", CancellationToken.None);
+        var persons = await harness.DescribeFilesAsync(Agent, Una, 1, "Camera/luna.png", CancellationToken.None);
+
+        one.Value.Should().BeEquivalentTo(new FileIndexProgress { Done = 1, Waiting = 0 });
+        var row = (await harness.ReadFileIndexRowAsync(Agent, Una, "Camera/boarding.png", CancellationToken.None)).Value!;
+        (row.Text, row.TextBy).Should().Be(("a boarding pass\nGate B12", FileTextSources.Reader));
+        row.TextAt.Should().NotBeNull();
+        persons.Refusal.Should().NotBeNull("no reading replaces the person's description");
+        (await harness.ReadFileIndexRowAsync(Agent, Una, "Camera/luna.png", CancellationToken.None)).Value!.TextAt.Should().NotBeNull();
+    }
+
     // ---- beside a message ------------------------------------------------------------------------------
 
     private static async Task<string> MessageAsync(McpWorld world, string hash, string prompt, string conversation = "c1")

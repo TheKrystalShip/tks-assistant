@@ -128,7 +128,7 @@ internal static class FileIndexEndpoints
     private static async Task<IResult> DescribeAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
     {
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.FileIndexLimit) ?? new FileIndexLimit();
-        var made = await harness.DescribeFilesAsync(FrontAuthentication.AgentOf(http), subject, request.Limit, http.RequestAborted);
+        var made = await harness.DescribeFilesAsync(FrontAuthentication.AgentOf(http), subject, request.Limit, request.Path, http.RequestAborted);
         return made.Refusal is { } refusal ? HarnessEndpoints.Refusal(refusal) : Results.Json(made.Value!, AgentContractsJsonContext.Default.FileIndexProgress);
     }
 

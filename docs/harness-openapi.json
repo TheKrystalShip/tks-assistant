@@ -6166,6 +6166,11 @@
           "limit": {
             "type": "integer",
             "format": "int32"
+          },
+          "path": {
+            "type": "string",
+            "description": "For the slow pass: one picture to describe, whatever the switch for describing says; absent describes the newest waiting.",
+            "nullable": true
           }
         },
         "description": "How many files a pass takes in one call."
@@ -6278,6 +6283,12 @@
           "textModel": {
             "type": "string",
             "description": "The image reader\u0027s model, when it wrote the description.",
+            "nullable": true
+          },
+          "textAt": {
+            "type": "string",
+            "description": "When a reader or the person wrote the text; absent for a document\u0027s own.",
+            "format": "date-time",
             "nullable": true
           },
           "read": {

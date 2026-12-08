@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.25.0, Harness.Native 8.25.0, Llm 27.10.0, Agent.Contracts 8.14.0: one picture described on request, and when a description was written
+
+- **`index.describe` with a `path`** (`FileIndexLimit.Path`, `IndexPassCall.Path`) describes that one picture whatever
+  `Harness:DescribePictures` says, again when a reader described it, and refuses one whose description the person wrote:
+  a file page's Read now and Read again with descriptions off.
+- **A row says when its text was written** (`FileIndexRow.TextAt`, `FileIndexEntry.TextAt`; `file_index.text_at`):
+  by a reader or the person, absent for a document's own text.
+- The `file_index` table gains a `text_at` column; an index made before it is dropped once.
+
 ## TheKrystalShip.Harness 10.24.0, Harness.Native 8.24.0, Llm 27.9.0: an index row's words, and a file that fails waits
 
 - **A file is found by its words before anything reads it**: the index's full text holds every row's folders and name,

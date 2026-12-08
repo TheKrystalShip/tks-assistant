@@ -1170,7 +1170,11 @@ public sealed class LocalHarness
     /// newest first. Refused while <c>Harness:DescribePictures</c> is off.
     /// </summary>
     public Task<Answer<FileIndexProgress>> DescribeFilesAsync(string plugin, string subject, int limit, CancellationToken cancellationToken) =>
-        _fileIndex.DescribeAsync(plugin, subject, limit, cancellationToken);
+        _fileIndex.DescribeAsync(plugin, subject, limit, null, cancellationToken);
+
+    /// <summary>The slow pass, or one picture <paramref name="path"/> names, described whatever the switch says.</summary>
+    public Task<Answer<FileIndexProgress>> DescribeFilesAsync(string plugin, string subject, int limit, string? path, CancellationToken cancellationToken) =>
+        _fileIndex.DescribeAsync(plugin, subject, limit, path, cancellationToken);
 
     /// <summary>The person's index with its counts by kind and a page of its rows, newest first.</summary>
     public Task<Answer<FileIndexList>> ListFileIndexAsync(

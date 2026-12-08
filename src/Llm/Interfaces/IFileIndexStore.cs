@@ -37,10 +37,11 @@ public interface IFileIndexStore
     /// <summary>
     /// Sets a row's text, and who wrote it, and with the hash of what is embedded from it (<paramref name="embedHash"/>), and
     /// puts it in the full-text index; false when the row is gone. A null <paramref name="text"/> clears it.
+    /// <paramref name="at"/> is when a reader or the person wrote it.
     /// </summary>
     Task<bool> SetTextAsync(
         string person, string agent, string path, string? text, string? by, string? model, string? embedHash,
-        CancellationToken cancellationToken = default);
+        DateTimeOffset? at = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Has a file read again: its text is cleared and its readers' vectors of the text are dropped. A row whose text the person

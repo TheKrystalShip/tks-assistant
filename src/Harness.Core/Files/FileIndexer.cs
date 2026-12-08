@@ -279,7 +279,7 @@ internal sealed class FileIndexer(
         if (text.Length > MaxTextChars)
             text = text[..MaxTextChars];
         var hash = MemorySearch.TextHash(Head(row.Path, text));
-        await store.SetTextAsync(subject, plugin, row.Path, text, FileTextSources.Document, null, hash, cancellationToken);
+        await store.SetTextAsync(subject, plugin, row.Path, text, FileTextSources.Document, null, hash, null, cancellationToken);
         return row with { Text = text, TextBy = FileTextSources.Document, EmbedHash = hash };
     }
 
@@ -304,19 +304,35 @@ internal sealed class FileIndexer(
     /// newest first, and each is embedded as text once written. Refused while descriptions are off. A reading is one request
     /// with the picture and no tools, never a conversation.
     /// </summary>
-    public async Task<Answer<FileIndexProgress>> DescribeAsync(string plugin, string subject, int limit, CancellationToken cancellationToken)
+    public async Task<Answer<FileIndexProgress>> DescribeAsync(
+        string plugin, string subject, int limit, string? path, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(subject))
             return NoSubject<FileIndexProgress>();
         if (MountOf(plugin) is null)
             return NoMount<FileIndexProgress>();
-        if (!Options.DescribePictures)
+        // One picture the person asked for is described whatever the switch says; the pass describes only with it on.
+        if (path is null && !Options.DescribePictures)
             return Answer<FileIndexProgress>.Refused(HarnessErrors.BadRequest, "Describing pictures is off.");
         if (!await reading.ReadsAsync(cancellationToken))
             return Answer<FileIndexProgress>.Refused(HarnessErrors.BadRequest, "There is no image reader, so no picture is described.");
 
-        var waiting = (await store.ListAsync(subject, plugin, null, cancellationToken))
-            .Where(r => r.Kind == FileKinds.Picture && r.TextBy is null).ToList();
+        List<FileIndexEntry> waiting;
+        if (path is not null)
+        {
+            if (await store.GetAsync(subject, plugin, path, cancellationToken) is not { Kind: FileKinds.Picture } one)
+                return Answer<FileIndexProgress>.Refused(HarnessErrors.NotFound, $"The index holds no picture at {path}.");
+            if (one.TextBy == FileTextSources.Person)
+                return Answer<FileIndexProgress>.Refused(HarnessErrors.BadRequest, "The person wrote this picture's description; no reading replaces it.");
+            if (one.TextBy is not null)
+                await store.ResetTextAsync(subject, plugin, path, includingPerson: false, cancellationToken);
+            waiting = [one with { Text = null, TextBy = null }];
+        }
+        else
+        {
+            waiting = [.. (await store.ListAsync(subject, plugin, null, cancellationToken))
+                .Where(r => r.Kind == FileKinds.Picture && r.TextBy is null)];
+        }
         var family = registry.Current(plugin)?.Family;
         var zone = await zones.ResolveAsync(subject, null, cancellationToken);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
@@ -382,7 +398,7 @@ internal sealed class FileIndexer(
         // A person who wrote a description while the reader read keeps theirs.
         if (await store.GetAsync(subject, plugin, picture.Path, cancellationToken) is not { TextBy: null })
             return true;
-        await store.SetTextAsync(subject, plugin, picture.Path, text, FileTextSources.Reader, model, hash, cancellationToken);
+        await store.SetTextAsync(subject, plugin, picture.Path, text, FileTextSources.Reader, model, hash, clock.GetUtcNow(), cancellationToken);
         if (hash is not null && embedder.Model is not null)
             await EmbedTextAsync(plugin, subject, picture with { Text = text }, cancellationToken);
         return true;
@@ -442,6 +458,7 @@ internal sealed class FileIndexer(
         Text = withText && !string.IsNullOrEmpty(row.Text) ? row.Text : null,
         TextBy = row.TextBy,
         TextModel = row.TextModel,
+        TextAt = row.TextAt,
         Read = IsRead(row),
         Embedded = !Needs(row, held).Any,
     };
@@ -473,7 +490,7 @@ internal sealed class FileIndexer(
             return Answer<FileIndexRow>.Refused(HarnessErrors.BadRequest, "A document's text is its own; only a picture, a video or another file is described.");
 
         var trimmed = text.Trim();
-        await store.SetTextAsync(subject, plugin, path, trimmed, FileTextSources.Person, null, MemorySearch.TextHash(Head(path, trimmed)), cancellationToken);
+        await store.SetTextAsync(subject, plugin, path, trimmed, FileTextSources.Person, null, MemorySearch.TextHash(Head(path, trimmed)), clock.GetUtcNow(), cancellationToken);
         return await ReadRowAsync(plugin, subject, path, cancellationToken);
     }
 
@@ -506,7 +523,7 @@ internal sealed class FileIndexer(
             return LocalHarness.Error(HarnessErrors.NotFound, "The index holds no such file.");
         if (row.Kind is FileKinds.Document or FileKinds.File or FileKinds.Folder)
             return LocalHarness.Error(HarnessErrors.BadRequest, "A document's text is its own.");
-        await store.SetTextAsync(subject, plugin, path, null, FileTextSources.None, null, null, cancellationToken);
+        await store.SetTextAsync(subject, plugin, path, null, FileTextSources.None, null, null, null, cancellationToken);
         return null;
     }
 
