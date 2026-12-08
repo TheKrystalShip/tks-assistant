@@ -123,6 +123,9 @@ internal sealed class PendingAsk(PermissionRequest request)
 {
     public PermissionRequest Request { get; } = request;
 
+    /// <summary>Whether only the person answers it: no rule saved while it waits settles it.</summary>
+    public bool EveryTime { get; init; }
+
     /// <summary>Completes with the reply once the ask is answered or its turn ends, which settles it as a rejection.</summary>
     public TaskCompletionSource<SettledAsk> Settled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -621,7 +624,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 request.Title = call.Tool;
 
             // An ask no rule may allow goes to the person every time, whatever the rules, approvals and conversation settings say.
-            var always = Events.EventTools.AlwaysAsks(request.Permission);
+            var always = post.EveryTime || Events.EventTools.AlwaysAsks(request.Permission);
             if (always)
                 request.Always = [];
             var verdict = Evaluate(request.Permission, request.Patterns, approvals);
@@ -638,7 +641,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             }
             else if (effect == PermissionActions.Ask)
             {
-                _asks[request.RequestId] = new PendingAsk(request);
+                _asks[request.RequestId] = new PendingAsk(request) { EveryTime = always };
                 call.Asking = true;
             }
         }
@@ -724,7 +727,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         {
             allowed = [.. _asks.Values
                 .Where(a => a.Reply is null
-                            && !Events.EventTools.AlwaysAsks(a.Request.Permission)
+                            && !a.EveryTime
                             && Evaluate(a.Request.Permission, a.Request.Patterns, approvals, here).Effect == PermissionActions.Allow)
                 .Select(a => a.Request)];
         }

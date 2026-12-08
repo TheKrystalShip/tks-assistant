@@ -70,6 +70,9 @@ public sealed record FileView
     /// </summary>
     public string? Unread { get; init; }
 
+    /// <summary>Whether the lines are a document's text, a PDF's, which the read's outcome names.</summary>
+    public bool Document { get; init; }
+
     /// <summary>The window of <paramref name="text"/>'s lines a read asks for: <paramref name="limit"/> lines from <paramref name="offset"/>, negative from the end.</summary>
     public static FileView Window(string text, int offset, int limit, IReadOnlyList<string>? notes = null)
     {

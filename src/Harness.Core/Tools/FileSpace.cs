@@ -201,7 +201,7 @@ internal sealed class AgentFilesMount(
                 {
                     null => new FileView { Unread = $"a PDF that cannot be read ({what})", Notes = notes },
                     var pages when DocumentText.IsScan(pages) => new FileView { Unread = $"a scanned PDF with no text in it ({what})", Notes = notes },
-                    var pages => FileView.Window(DocumentText.Join(pages), offset, limit, notes),
+                    var pages => FileView.Window(DocumentText.Join(pages), offset, limit, notes) with { Document = true },
                 });
             case FileKinds.Video:
                 return Result.Success(new FileView { Unread = $"a video ({what}), which you cannot watch", Notes = notes });

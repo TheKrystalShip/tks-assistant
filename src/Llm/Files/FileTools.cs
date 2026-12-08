@@ -29,6 +29,12 @@ public static class FileTools
     /// <summary>The mount of the files the person attached to the conversation.</summary>
     public const string AttachmentsPath = "/conversation/attachments";
 
+    /// <summary>What a read's outcome starts with when it read a document's text: <c>PDF, 34 lines</c>.</summary>
+    public const string DocumentOutcome = "PDF, ";
+
+    /// <summary>A read's outcome when it showed a picture.</summary>
+    public const string PictureOutcome = "picture";
+
     /// <summary>The mount of the agent's skills.</summary>
     public const string SkillsPath = "/skills";
 
@@ -194,11 +200,11 @@ public static class FileTools
                     return new ToolOutput($"{shown} is {unread}." + FileShape.Notes(view.Notes), Outcome: "not read");
                 if (view.Picture is { } picture)
                     return new ToolOutput(
-                        FileShape.Picture(shown, picture) + FileShape.Notes(view.Notes), Outcome: "picture",
+                        FileShape.Picture(shown, picture) + FileShape.Notes(view.Notes), Outcome: PictureOutcome,
                         Images: [picture with { Name = shown, HiddenAs = $"[You looked at {shown} here. It is no longer shown to you; {Read} it again to see it.]" }]);
                 return new ToolOutput(
                     FileShape.Page(shown, view, offset, fromEnd: offset < 0) + FileShape.Notes(view.Notes),
-                    Outcome: view.TotalLines == 0 ? "empty" : FileShape.Number(view.TotalLines, "line"));
+                    Outcome: view.TotalLines == 0 ? "empty" : (view.Document ? DocumentOutcome : "") + FileShape.Number(view.TotalLines, "line"));
             default:
                 return Failed(space.Outside(path));
         }

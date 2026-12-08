@@ -13,8 +13,9 @@ using TheKrystalShip.Harness.Search;
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
-/// What was read stays on the device: once a conversation has read a memory entry whole, <c>web_search</c> and
-/// <c>webfetch</c> ask the person before the query or the address leaves, through the permission engine.
+/// What was read stays on the device: once a conversation has read a memory entry whole, or a photo or document from the
+/// agent's mount, <c>web_search</c> and <c>webfetch</c> ask the person before the query or the address leaves, through
+/// the permission engine.
 /// </summary>
 public class MemoryWebAskTests : IDisposable
 {
@@ -196,5 +197,64 @@ public class MemoryWebAskTests : IDisposable
 
         other.Data.GetProperty("request").GetProperty("patterns").EnumerateArray().Select(p => p.GetString()).Should().Equal("QX7Z2P");
         provider.Bodies.Should().HaveCount(2, "the query answered always went without asking, in another conversation too");
+    }
+
+    // Reads a turn's frames to the first of type, answering the storage calls of the profile's mount as its host would: the
+    // picture /phone/pass.png.
+    private static async Task<(Frame Found, string TurnId)> HostUntilAsync(HarnessFixture fx, SseStream stream, string type)
+    {
+        string? turnId = null;
+        while (await stream.NextAsync() is { } frame)
+        {
+            if (frame.Type == "turn.admitted")
+                turnId = frame.Str("turnId");
+            if (frame.Type == type)
+                return (frame, turnId!);
+            if (frame.Type != FrameTypes.ToolCalled)
+                continue;
+            var answer = frame.Str("tool") == AgentFileTools.Bytes
+                ? $$"""{"mimeType":"image/png","data":"{{Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47])}}"}"""
+                : """{"kind":"picture","mimeType":"image/png","size":4}""";
+            (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = answer })).EnsureSuccessStatusCode();
+        }
+
+        throw new InvalidOperationException($"The turn ended without {type}.");
+    }
+
+    [Fact]
+    public async Task A_photo_read_from_the_agents_mount_asks_before_every_search_with_no_always_whatever_was_allowed()
+    {
+        var provider = new StubProvider();
+        await using var fx = Harness(provider);
+        await ReadyAsync(fx);
+        var hash = await fx.RegisterAsync(Profiles.Kgsm() with { Mount = new AgentMount { Path = "/phone" } });
+
+        // The person always allowed this query after a memory read.
+        fx.Scheduler.Enqueue(
+            Steps.Call(("recall", """{"query":"boarding"}""")), Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
+        await using (var first = await fx.OpenTurnAsync(hash))
+        {
+            var (asked, before) = await first.UntilAsync(FrameTypes.PermissionAsked);
+            await ReplyAsync(fx, before.First().Str("turnId")!, asked, PermissionReplies.Always);
+            await first.ReadToEndAsync();
+        }
+
+        fx.Scheduler.Enqueue(
+            Steps.Call(("read", """{"path":"/phone/pass.png"}""")), Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
+        await using (var photo = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2"))
+        {
+            var (asked, turnId) = await HostUntilAsync(fx, photo, FrameTypes.PermissionAsked);
+            var request = asked.Data.GetProperty("request");
+            request.GetProperty("always").EnumerateArray().Should().BeEmpty("the ask offers Allow once and Reject");
+            request.GetProperty("summary").GetString().Should().Contain("read your photos or documents");
+            await ReplyAsync(fx, turnId, asked, PermissionReplies.Once);
+            await photo.ReadToEndAsync();
+        }
+
+        fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
+        await using var again = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c2");
+        var (later, _) = await again.UntilAsync(FrameTypes.PermissionAsked);
+        later.Data.GetProperty("request").GetProperty("always").EnumerateArray().Should().BeEmpty("an earlier turn's photo still asks, every time");
+        provider.Bodies.Should().HaveCount(2, "nothing left before the last ask was answered");
     }
 }

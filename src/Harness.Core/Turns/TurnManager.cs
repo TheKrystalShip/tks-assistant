@@ -1161,7 +1161,7 @@ internal sealed class TurnManager : IDisposable
             new MemoryReads(
                 async cancellation => (await _store.GetHistoryAsync(turn.Plugin, conversation, cancellation))
                     .SelectMany(e => e.Turn?.Tools ?? []),
-                resumed?.Rounds.SelectMany(r => r.Results) ?? []));
+                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path));
         var changing = registered.Profile.Tools
             .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);

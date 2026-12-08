@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.22.0, Harness.Native 8.22.0, Llm 27.7.0, Agent.Contracts 8.12.0: the ask before the web after a photo or document
+
+- **A conversation that has read a picture or a document's text from the agent's mount** asks the person before every
+  `web_search` and `webfetch`, in that turn and every later one, whatever the rules say (`PrivateRead.Files`). A read
+  from the conversation's attachments does not count.
+- **`PermissionAskPost.EveryTime`** (Agent.Contracts 8.12): an ask that goes to the person every time, as an event
+  subscription's does. Its request has an empty `always`, so a surface offers Allow once and Reject, and no rule saved
+  while it waits settles it.
+- **A read's outcome names a document** (`PDF, 34 lines`) and a picture (`picture`), so a recorded read says what it
+  opened (`FileTools.DocumentOutcome`, `FileTools.PictureOutcome`, `FileView.Document`; Llm 27.7).
+
 ## TheKrystalShip.Harness 10.21.0, Harness.Native 8.21.0: an app serves a mount
 
 - **A mount whose agent the harness does not reach is read on the agent's host**: each hidden storage call is a

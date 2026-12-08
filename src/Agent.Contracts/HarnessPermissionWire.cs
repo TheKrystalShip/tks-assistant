@@ -73,6 +73,12 @@ public sealed record PermissionAskPost
     /// <summary>The patterns an <c>always</c> saves an allow rule for; <see cref="Patterns"/> when absent.</summary>
     public IReadOnlyList<string>? Always { get; set; }
 
+    /// <summary>
+    /// Whether the ask goes to the person every time, whatever the rules, approvals and conversation settings say. Its
+    /// request carries an empty <see cref="PermissionRequest.Always"/>, so a surface offers Allow once and Reject.
+    /// </summary>
+    public bool EveryTime { get; set; }
+
     /// <summary>The action as a person reads it, a short line: <c>Stop Valheim</c>.</summary>
     public string Title { get; set; } = "";
 

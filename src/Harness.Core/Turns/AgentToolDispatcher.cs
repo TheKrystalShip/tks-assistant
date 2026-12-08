@@ -54,9 +54,11 @@ internal sealed class AgentToolDispatcher(
             return ToolOutput.Failure(refusal);
         if (BaseToolHost.Handles(call.Name))
         {
-            // Once the conversation has read a memory entry whole, what it held may be in a query or an address: the person
-            // sees each one before it leaves.
-            if (memoryReads is not null && WebAsk(call) is { } ask && await memoryReads.AnyAsync(cancellationToken))
+            // Once the conversation has read a memory entry whole, or a photo or document of the person's, what it held may be
+            // in a query or an address: the person sees each one before it leaves.
+            if (memoryReads is not null && call.Name.Name is BaseTools.WebSearch or BaseTools.WebFetch
+                && await memoryReads.ReadAsync(cancellationToken) is var read and not PrivateRead.None
+                && WebAsk(call, read) is { } ask)
                 return await RunAskingFirstAsync(call, ask, cancellationToken);
 
             var output = await baseTools.ExecuteAsync(call, cancellationToken);
@@ -111,6 +113,7 @@ internal sealed class AgentToolDispatcher(
 
             // The loop answers the file tools beside the turn's measuring dispatcher, so what they report is noted here.
             MeasuredValues.Note(output.Summary);
+            memoryReads?.Note(call, output);
             if (call.Name.Name is FileTools.Write or FileTools.Edit)
                 MeasuredValues.NoteChange(made: !output.IsError);
             return output;
@@ -218,20 +221,24 @@ internal sealed class AgentToolDispatcher(
         ExpiresAt = DateTimeOffset.MaxValue,
     };
 
-    // The ask a web tool puts once the conversation has read a memory entry: the query or the address it sends. Null for
-    // any other tool, and for a call with nothing to send, which the tool refuses itself.
-    private static PermissionAskPost? WebAsk(LlmToolCall call)
+    // The ask a web tool puts once the conversation has read something of the person's own: the query or the address it
+    // sends. After a photo or a document it is put every time, whatever the rules say. Null for any other tool, and for a
+    // call with nothing to send, which the tool refuses itself.
+    private static PermissionAskPost? WebAsk(LlmToolCall call, PrivateRead read)
     {
-        const string Why = "This conversation has read from your memory, so what it sends to the web is shown to you first.";
+        var why = read == PrivateRead.Files
+            ? "This conversation has read your photos or documents, so what it sends to the web is shown to you first."
+            : "This conversation has read from your memory, so what it sends to the web is shown to you first.";
+        var everyTime = read == PrivateRead.Files;
         switch (call.Name.Name)
         {
             case BaseTools.WebSearch when call.GetString("query")?.Trim() is { Length: > 0 } query:
                 return new PermissionAskPost
                 {
-                    Permission = BaseTools.WebSearch, Patterns = [query], Title = $"Search the web for \"{query}\"", Summary = Why,
+                    Permission = BaseTools.WebSearch, Patterns = [query], EveryTime = everyTime, Title = $"Search the web for \"{query}\"", Summary = why,
                 };
             case BaseTools.WebFetch when call.GetString("url")?.Trim() is { Length: > 0 } url:
-                return new PermissionAskPost { Permission = BaseTools.WebFetch, Patterns = [url], Title = $"Open {url}", Summary = Why };
+                return new PermissionAskPost { Permission = BaseTools.WebFetch, Patterns = [url], EveryTime = everyTime, Title = $"Open {url}", Summary = why };
             default:
                 return null;
         }
