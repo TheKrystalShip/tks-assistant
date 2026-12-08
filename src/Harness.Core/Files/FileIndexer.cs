@@ -173,7 +173,8 @@ internal sealed class FileIndexer(
     /// <summary>
     /// The quick pass: for up to <paramref name="limit"/> files that wait, newest first, a picture's vector from its bytes, a
     /// document's or text file's text, and the vector of a row's name and text. Stops when the embedding model is not ready,
-    /// or after a few files the mount would not answer; the next call takes up the rest.
+    /// or after a few files the mount would not answer; the next call takes up the rest. A picture the model does not embed
+    /// now (an app's GPU held by its language model) waits, and the pass goes on with the files that need no picture vector.
     /// </summary>
     public async Task<Answer<FileIndexProgress>> EmbedAsync(string plugin, string subject, int limit, CancellationToken cancellationToken)
     {
@@ -186,12 +187,20 @@ internal sealed class FileIndexer(
         var waiting = (await store.ListAsync(subject, plugin, null, cancellationToken))
             .Select(row => (Row: row, Need: Needs(row, held))).Where(w => w.Need.Any).ToList();
         int done = 0, failures = 0;
-        foreach (var (listed, _) in waiting.Take(Math.Max(0, limit)))
+        var picturesWait = false;
+        foreach (var (listed, need) in waiting.Take(Math.Max(0, limit)))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (picturesWait && need.PictureVector)
+                continue;
             var outcome = await EmbedRowAsync(plugin, subject, listed.Path, held, cancellationToken);
             if (outcome == RowOutcome.NotReady)
                 break;
+            if (outcome == RowOutcome.PictureNotReady)
+            {
+                picturesWait = true;
+                continue;
+            }
             if (outcome == RowOutcome.Failed)
             {
                 await store.MarkFailedAsync(subject, plugin, listed.Path, listed.Version, cancellationToken);
@@ -208,7 +217,7 @@ internal sealed class FileIndexer(
         return Answer<FileIndexProgress>.Of(new FileIndexProgress { Done = done, Waiting = waiting.Count - done });
     }
 
-    private enum RowOutcome { Done, Failed, NotReady }
+    private enum RowOutcome { Done, Failed, NotReady, PictureNotReady }
 
     private async Task<RowOutcome> EmbedRowAsync(string plugin, string subject, string path, Hashes held, CancellationToken cancellationToken)
     {
@@ -233,7 +242,7 @@ internal sealed class FileIndexer(
             }
 
             if (await embedder.EmbedPictureAsync(bytes.Value!.MimeType, bytes.Value.Data, cancellationToken) is not { } made)
-                return RowOutcome.NotReady;
+                return RowOutcome.PictureNotReady;
             await store.SetVectorAsync(subject, plugin, path, FileVectorKinds.Picture, new FileVector(path, made.Model, row.Version, made.Vector), cancellationToken);
         }
 

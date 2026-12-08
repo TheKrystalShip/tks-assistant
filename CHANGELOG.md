@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.25.2, Harness.Native 8.25.2: a picture the embedder does not take now waits, and the pass goes on
+
+- **The quick pass goes on past a picture the embedding model does not embed now** (`FileIndexer.EmbedAsync`): the
+  pictures wait for the next pass and the documents and text files behind them are embedded. A picture refused stopped
+  the whole pass, so an app whose GPU its language model holds embedded nothing while a picture stood first.
+
 ## TheKrystalShip.Harness 10.25.1, Harness.Native 8.25.1, Llm 27.10.1, Agent.Contracts 8.14.1: the index's counts follow what it gives, and a marker line goes wherever it stands
 
 - **A file counts as read when it holds everything the index gives its kind now** (`FileIndexCount.Read`, `Waiting`): a

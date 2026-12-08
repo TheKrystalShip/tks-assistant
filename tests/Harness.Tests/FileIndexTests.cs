@@ -51,6 +51,9 @@ public sealed class FileIndexTests
 
         public bool Ready { get; set; } = true;
 
+        /// <summary>Whether a picture is embedded now: an app's GPU may be held by its language model.</summary>
+        public bool PicturesNow { get; set; } = true;
+
         public List<string> Pictures { get; } = [];
 
         public List<string> Texts { get; } = [];
@@ -67,7 +70,7 @@ public sealed class FileIndexTests
 
         public Task<TextEmbedding?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken)
         {
-            if (!Ready || !EmbedsPictures)
+            if (!Ready || !EmbedsPictures || !PicturesNow)
                 return Task.FromResult<TextEmbedding?>(null);
             Pictures.Add(Convert.ToHexString(bytes));
             return Task.FromResult<TextEmbedding?>(Of([.. Topics.Select((_, i) => i == bytes[4] ? 1f : 0f)]));
@@ -219,6 +222,24 @@ public sealed class FileIndexTests
 
         stalled.Value!.Done.Should().Be(0);
         resumed.Value.Should().BeEquivalentTo(new FileIndexProgress { Done = 6, Waiting = 0 });
+    }
+
+    [Fact]
+    public async Task Pictures_the_embedder_does_not_take_now_wait_and_the_other_files_are_embedded()
+    {
+        var embedder = new TopicEmbedder { PicturesNow = false };
+        var (world, _) = await ReadyAsync(embedder);
+        await using var _ = world;
+        var harness = HarnessOf(world);
+        await harness.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+
+        var held = await harness.EmbedFilesAsync(Agent, Una, 32, CancellationToken.None);
+        embedder.PicturesNow = true;
+        var resumed = await harness.EmbedFilesAsync(Agent, Una, 32, CancellationToken.None);
+
+        held.Value.Should().BeEquivalentTo(new FileIndexProgress { Done = 4, Waiting = 2 }, "a document and three text files; the two pictures wait");
+        embedder.Pictures.Should().HaveCount(2, "the pictures are embedded once the embedder takes them");
+        resumed.Value.Should().BeEquivalentTo(new FileIndexProgress { Done = 2, Waiting = 0 });
     }
 
     [Fact]
