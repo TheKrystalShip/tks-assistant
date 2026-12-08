@@ -49,6 +49,12 @@ public interface IFileIndexStore
     /// </summary>
     Task<int> ResetTextAsync(string person, string agent, string? path, bool includingPerson, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Marks that a file could not be read or embedded at <paramref name="version"/>, so the passes leave it until it changes
+    /// or is asked for again; false when the row is gone.
+    /// </summary>
+    Task<bool> MarkFailedAsync(string person, string agent, string path, string version, CancellationToken cancellationToken = default);
+
     /// <summary>Keeps a vector of a row, one per row, kind and model; false when the row is gone.</summary>
     Task<bool> SetVectorAsync(string person, string agent, string path, string vectorKind, FileVector vector, CancellationToken cancellationToken = default);
 

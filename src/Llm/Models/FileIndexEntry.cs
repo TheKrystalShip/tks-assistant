@@ -12,9 +12,10 @@ namespace TheKrystalShip.Llm.Models;
 /// <param name="TextBy">Who wrote <see cref="Text"/>: <c>document</c>, <c>reader</c>, <c>person</c> or <c>none</c>; null while nothing has.</param>
 /// <param name="TextModel">The model that wrote a description, when a reader did.</param>
 /// <param name="EmbedHash">The hash of what the row's text vector is made from, which a vector must carry to stand for the row now.</param>
+/// <param name="Failed">The version a pass could not read or embed the file at; the passes leave it until the file changes or is asked for again.</param>
 public sealed record FileIndexEntry(
     string Path, string Version, string Kind, string? MimeType = null, string? Day = null, string? Place = null, long? Size = null,
-    string? Text = null, string? TextBy = null, string? TextModel = null, string? EmbedHash = null);
+    string? Text = null, string? TextBy = null, string? TextModel = null, string? EmbedHash = null, string? Failed = null);
 
 /// <summary>A row's vector under one embedding model, and the hash of what it was made from.</summary>
 public sealed record FileVector(string Path, string Model, string TextHash, float[] Vector);

@@ -53,6 +53,7 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
                 text_by     TEXT,
                 text_model  TEXT,
                 embed_hash  TEXT,
+                failed      TEXT,
                 PRIMARY KEY (person, plugin, path)
             );
             -- A row's vector per kind (picture, text) and embedding model, of what text_hash names; little-endian float32s.
@@ -126,7 +127,10 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
                 {
                     var changes = 0;
                     foreach (var entry in changed)
+                    {
                         changes += Upsert(connection, person, agent, entry) ? 1 : 0;
+                        Reindex(connection, person, agent, entry.Path);
+                    }
                     var gone = 0;
                     foreach (var path in removed.Distinct(StringComparer.Ordinal))
                         gone += Delete(connection, person, agent, path) ? 1 : 0;
@@ -190,16 +194,14 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
         update.CommandText = same
             ? "UPDATE file_index SET kind = $kind, mime = $mime, day = $day, place = $place, size = $size WHERE person = $person AND plugin = $agent AND path = $path;"
             : by == "person"
-                ? "UPDATE file_index SET version = $version, kind = $kind, mime = $mime, day = $day, place = $place, size = $size WHERE person = $person AND plugin = $agent AND path = $path;"
-                : "UPDATE file_index SET version = $version, kind = $kind, mime = $mime, day = $day, place = $place, size = $size, text = NULL, text_by = NULL, text_model = NULL, embed_hash = NULL WHERE person = $person AND plugin = $agent AND path = $path;";
+                ? "UPDATE file_index SET version = $version, kind = $kind, mime = $mime, day = $day, place = $place, size = $size, failed = NULL WHERE person = $person AND plugin = $agent AND path = $path;"
+                : "UPDATE file_index SET version = $version, kind = $kind, mime = $mime, day = $day, place = $place, size = $size, text = NULL, text_by = NULL, text_model = NULL, embed_hash = NULL, failed = NULL WHERE person = $person AND plugin = $agent AND path = $path;";
         BindMetadata(update, person, agent, entry);
         update.ExecuteNonQuery();
         if (same)
             return false;
 
         DeleteVectors(connection, person, agent, entry.Path);
-        if (by != "person")
-            Unindex(connection, person, agent, entry.Path);
         return true;
     }
 
@@ -245,19 +247,51 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
         cmd.ExecuteNonQuery();
     }
 
-    private static void Index(SqliteConnection connection, string person, string agent, string path, string? text)
+    // A row's words: its folders and name, its day (as written and as its month and year) and its place, so a file is found
+    // by where it is, when and where it was taken before anything reads it; and its text when it has one.
+    private static void Reindex(SqliteConnection connection, string person, string agent, string path)
     {
         Unindex(connection, person, agent, path);
+        using var find = connection.CreateCommand();
+        find.CommandText = "SELECT day, place, text FROM file_index WHERE person = $person AND plugin = $agent AND path = $path;";
+        Bind(find, person, agent);
+        find.Parameters.AddWithValue("$path", path);
+        string? day, place, text;
+        using (var reader = find.ExecuteReader())
+        {
+            if (!reader.Read())
+                return;
+            day = reader.IsDBNull(0) ? null : reader.GetString(0);
+            place = reader.IsDBNull(1) ? null : reader.GetString(1);
+            text = reader.IsDBNull(2) ? null : reader.GetString(2);
+        }
+
         using var cmd = connection.CreateCommand();
         cmd.CommandText = "INSERT INTO file_index_search (name, text, person, plugin, path) VALUES ($name, $text, $person, $agent, $path);";
         Bind(cmd, person, agent);
         cmd.Parameters.AddWithValue("$path", path);
-        cmd.Parameters.AddWithValue("$name", path[(path.LastIndexOf('/') + 1)..]);
+        cmd.Parameters.AddWithValue("$name", Names(path, day, place));
         cmd.Parameters.AddWithValue("$text", text ?? "");
         cmd.ExecuteNonQuery();
     }
 
-    private const string Columns = "path, version, kind, mime, day, place, size, text, text_by, text_model, embed_hash";
+    /// <summary>The words a row is found by before its text: its folders and name split into words, its day and place.</summary>
+    internal static string Names(string path, string? day, string? place)
+    {
+        var words = new List<string> { string.Join(' ', path.Split(['/', '_', '-', '.', ' '], StringSplitOptions.RemoveEmptyEntries)) };
+        if (day is not null)
+        {
+            words.Add(day);
+            if (DateOnly.TryParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+                words.Add(date.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (!string.IsNullOrWhiteSpace(place))
+            words.Add(place);
+        return string.Join(' ', words);
+    }
+
+    private const string Columns = "path, version, kind, mime, day, place, size, text, text_by, text_model, embed_hash, failed";
 
     private static FileIndexEntry Read(SqliteDataReader reader, bool withText) => new(
         reader.GetString(0), reader.GetString(1), reader.GetString(2),
@@ -268,7 +302,8 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
         withText && !reader.IsDBNull(7) ? reader.GetString(7) : null,
         reader.IsDBNull(8) ? null : reader.GetString(8),
         reader.IsDBNull(9) ? null : reader.GetString(9),
-        reader.IsDBNull(10) ? null : reader.GetString(10));
+        reader.IsDBNull(10) ? null : reader.GetString(10),
+        reader.IsDBNull(11) ? null : reader.GetString(11));
 
     public Task<IReadOnlyList<FileIndexEntry>> ListAsync(
         string person, string agent, IReadOnlyCollection<string>? textOf = null, CancellationToken cancellationToken = default) =>
@@ -279,7 +314,7 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
             var kinds = (textOf ?? []).Select((kind, i) => (Name: $"$k{i}", Kind: kind)).ToList();
             var text = kinds.Count == 0 ? "NULL" : $"CASE WHEN kind IN ({string.Join(", ", kinds.Select(k => k.Name))}) THEN text END";
             cmd.CommandText =
-                $"SELECT path, version, kind, mime, day, place, size, {text}, text_by, text_model, embed_hash FROM file_index"
+                $"SELECT path, version, kind, mime, day, place, size, {text}, text_by, text_model, embed_hash, failed FROM file_index"
                 + " WHERE person = $person AND plugin = $agent ORDER BY day IS NULL, day DESC, path DESC;";
             Bind(cmd, person, agent);
             foreach (var (name, kind) in kinds)
@@ -338,12 +373,7 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
                     cmd.Parameters.AddWithValue("$hash", (object?)embedHash ?? DBNull.Value);
                     var found = cmd.ExecuteNonQuery() > 0;
                     if (found)
-                    {
-                        if (string.IsNullOrEmpty(text))
-                            Unindex(connection, person, agent, path);
-                        else
-                            Index(connection, person, agent, path, text);
-                    }
+                        Reindex(connection, person, agent, path);
 
                     Execute(connection, "COMMIT;");
                     return found;
@@ -383,11 +413,11 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
                     {
                         using var clear = connection.CreateCommand();
                         clear.CommandText =
-                            "UPDATE file_index SET text = NULL, text_by = NULL, text_model = NULL, embed_hash = NULL WHERE person = $person AND plugin = $agent AND path = $path;";
+                            "UPDATE file_index SET text = NULL, text_by = NULL, text_model = NULL, embed_hash = NULL, failed = NULL WHERE person = $person AND plugin = $agent AND path = $path;";
                         Bind(clear, person, agent);
                         clear.Parameters.AddWithValue("$path", each);
                         clear.ExecuteNonQuery();
-                        Unindex(connection, person, agent, each);
+                        Reindex(connection, person, agent, each);
                     }
 
                     Execute(connection, "COMMIT;");
@@ -398,6 +428,21 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
                     Execute(connection, "ROLLBACK;");
                     throw;
                 }
+            }
+        });
+
+    public Task<bool> MarkFailedAsync(string person, string agent, string path, string version, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+        {
+            lock (_writeGate)
+            {
+                using var connection = Open();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = "UPDATE file_index SET failed = $version WHERE person = $person AND plugin = $agent AND path = $path;";
+                Bind(cmd, person, agent);
+                cmd.Parameters.AddWithValue("$path", path);
+                cmd.Parameters.AddWithValue("$version", version);
+                return cmd.ExecuteNonQuery() > 0;
             }
         });
 

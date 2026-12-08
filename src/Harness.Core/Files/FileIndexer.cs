@@ -153,6 +153,10 @@ internal sealed class FileIndexer(
     /// </summary>
     private static Need Needs(FileIndexEntry row, Hashes held)
     {
+        // A file that failed at this version waits until it changes or is asked for again.
+        if (row.Failed is { } failed && failed == row.Version)
+            return new Need(false, false, false);
+
         var reads = row.Kind is FileKinds.Document or FileKinds.File;
         var read = reads && row.TextBy is null;
         var pictureVector = row.Kind == FileKinds.Picture && held.Pictures && held.Model is not null
@@ -188,8 +192,12 @@ internal sealed class FileIndexer(
             var outcome = await EmbedRowAsync(plugin, subject, listed.Path, held, cancellationToken);
             if (outcome == RowOutcome.NotReady)
                 break;
-            if (outcome == RowOutcome.Failed && ++failures >= MaxFailures)
-                break;
+            if (outcome == RowOutcome.Failed)
+            {
+                await store.MarkFailedAsync(subject, plugin, listed.Path, listed.Version, cancellationToken);
+                if (++failures >= MaxFailures)
+                    break;
+            }
             if (outcome == RowOutcome.Done)
             {
                 done++;

@@ -376,9 +376,45 @@ public sealed class FileIndexTests
         await using var _ = world;
         await BringUpToDateAsync(world);
 
-        var reminder = await MessageAsync(world, hash, "the boarding picture of my flight?");
+        // "gate" names the boarding pass's topic for the vectors and no file's name, day or place for the words.
+        var reminder = await MessageAsync(world, hash, "which gate was it?");
 
         reminder.Should().NotContain("Files in /notebook");
+    }
+
+    [Fact]
+    public async Task A_file_is_found_by_the_words_of_its_folders_name_day_and_place_before_anything_reads_it()
+    {
+        var embedder = new TopicEmbedder { EmbedsPictures = false };
+        var (world, hash) = await ReadyAsync(embedder);
+        await using var _ = world;
+        await HarnessOf(world).SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+        var store = world.Harness.Services.GetRequiredService<IFileIndexStore>();
+
+        (await store.SearchAsync(Una, Agent, ["girona"], 5)).Should().Contain("Camera/boarding.png");
+        (await store.SearchAsync(Una, Agent, ["november"], 5)).Should().Contain("Camera/luna.png");
+        (await store.SearchAsync(Una, Agent, ["documents"], 5)).Should().Equal("Documents/policy.pdf");
+    }
+
+    [Fact]
+    public async Task A_picture_that_fails_waits_until_it_changes_and_does_not_hold_up_the_rest()
+    {
+        var embedder = new TopicEmbedder();
+        var (world, hash) = await ReadyAsync(embedder);
+        await using var _ = world;
+        var harness = HarnessOf(world);
+        world.Recipes.Media["Camera/a-broken.png"] = (FileKinds.Picture, "image/png", Picture(0));
+        world.Recipes.Media["Camera/b-broken.png"] = (FileKinds.Picture, "image/png", Picture(0));
+        world.Recipes.Media["Camera/c-broken.png"] = (FileKinds.Picture, "image/png", Picture(0));
+        await harness.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+        foreach (var broken in new[] { "Camera/a-broken.png", "Camera/b-broken.png", "Camera/c-broken.png" })
+            world.Recipes.Media.Remove(broken);
+
+        var first = (await harness.EmbedFilesAsync(Agent, Una, 64, CancellationToken.None)).Value!;
+        var second = (await harness.EmbedFilesAsync(Agent, Una, 64, CancellationToken.None)).Value!;
+
+        second.Waiting.Should().Be(0, "the three that failed wait for a change, and the rest were embedded");
+        (first.Done + second.Done).Should().BeGreaterThan(0);
     }
 
     [Fact]

@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.24.0, Harness.Native 8.24.0, Llm 27.9.0: an index row's words, and a file that fails waits
+
+- **A file is found by its words before anything reads it**: the index's full text holds every row's folders and name,
+  its day (as written and as its month and year) and its place from the moment the row is made, and its text once it
+  has one (`SqliteFileIndexStore`). With descriptions off, a picture was in the full text only once a description
+  existed, so "the photos from Lisbon" or "the Downloads folder" found nothing by words.
+- **A file a pass could not read or embed waits until it changes** or is asked for again
+  (`FileIndexEntry.Failed`, `IFileIndexStore.MarkFailedAsync`), and holds up no other: a failing file at the front of the
+  queue stopped every `index.embed` after three.
+- The `file_index` table gains a `failed` column. An index made by Harness 10.23 is dropped once (it holds nothing a
+  pass cannot fill again).
+
 ## TheKrystalShip.Harness 10.23.0, Harness.Native 8.23.0, Llm 27.8.0, Agent.Contracts 8.13.0, Agent.Mcp 2.3.0: the index of an agent's files
 
 - **An indexed mount** (`AgentMount.Indexed`; `AddAgentFiles<T>(…, indexed: true)`, Agent.Mcp 2.3): the harness keeps a row a
