@@ -6144,12 +6144,12 @@
           },
           "read": {
             "type": "integer",
-            "description": "How many are read: a picture described, a document or text file with its text taken.",
+            "description": "How many hold everything the index gives their kind now: a document or text file its text and vectors, a picture its description while descriptions are on and its vector while the embedding model embeds pictures. A kind the index gives nothing, and a file that failed at its version, count as read.",
             "format": "int32"
           },
           "waiting": {
             "type": "integer",
-            "description": "How many wait to be read; zero for a kind nothing reads.",
+            "description": "How many wait for something the index gives their kind; zero for a kind it gives nothing.",
             "format": "int32"
           },
           "embedded": {

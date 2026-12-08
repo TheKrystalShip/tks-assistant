@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.25.1, Harness.Native 8.25.1, Llm 27.10.1, Agent.Contracts 8.14.1: the index's counts follow what it gives, and a marker line goes wherever it stands
+
+- **A file counts as read when it holds everything the index gives its kind now** (`FileIndexCount.Read`, `Waiting`): a
+  document or text file its text and vectors, a picture its description while descriptions are on and its vector while
+  the embedding model embeds pictures. With descriptions off, every picture waited forever, so a person's index never
+  reached all read.
+- **A steering-marker line is dropped wherever it stands in a reply** (`SteerMarkerGuard`), not only as its first line,
+  with the line break before it held until the next line is known.
+
 ## TheKrystalShip.Harness 10.25.0, Harness.Native 8.25.0, Llm 27.10.0, Agent.Contracts 8.14.0: one picture described on request, and when a description was written
 
 - **`index.describe` with a `path`** (`FileIndexLimit.Path`, `IndexPassCall.Path`) describes that one picture whatever

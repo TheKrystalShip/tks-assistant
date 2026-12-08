@@ -174,11 +174,34 @@ public sealed class FileIndexTests
         [
             new FileIndexCount { Kind = FileKinds.Document, Total = 1, Read = 1, Waiting = 0, Embedded = 1 },
             new FileIndexCount { Kind = FileKinds.File, Total = 3, Read = 3, Waiting = 0, Embedded = 3 },
-            new FileIndexCount { Kind = FileKinds.Picture, Total = 2, Read = 0, Waiting = 2, Embedded = 2 },
+            new FileIndexCount { Kind = FileKinds.Picture, Total = 2, Read = 2, Waiting = 0, Embedded = 2 },
             new FileIndexCount { Kind = FileKinds.Video, Total = 1, Read = 1, Waiting = 0, Embedded = 1 },
         ]);
         listed.EmbedsPictures.Should().BeTrue();
         listed.EmbeddingModel.Should().Be("topics");
+    }
+
+    [Fact]
+    public async Task A_picture_waits_only_for_what_the_index_gives_it_now()
+    {
+        var (textOnly, _) = await ReadyAsync(new TopicEmbedder { EmbedsPictures = false });
+        await using var a = textOnly;
+        var harness = HarnessOf(textOnly);
+        await harness.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+        await harness.EmbedFilesAsync(Agent, Una, 32, CancellationToken.None);
+        var nothingGiven = (await harness.ListFileIndexAsync(Agent, Una, null, 0, 0, CancellationToken.None)).Value!;
+
+        var (describing, _) = await ReadyAsync(new TopicEmbedder(), o => o.DescribePictures = true);
+        await using var b = describing;
+        var described = HarnessOf(describing);
+        await described.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+        await described.EmbedFilesAsync(Agent, Una, 32, CancellationToken.None);
+        var waitsForWords = (await described.ListFileIndexAsync(Agent, Una, null, 0, 0, CancellationToken.None)).Value!;
+
+        nothingGiven.Counts.Should().ContainSingle(c => c.Kind == FileKinds.Picture).Which
+            .Should().BeEquivalentTo(new { Read = 2, Waiting = 0 }, "a model that embeds no pictures and no descriptions give a picture nothing to wait for");
+        waitsForWords.Counts.Should().ContainSingle(c => c.Kind == FileKinds.Picture).Which
+            .Should().BeEquivalentTo(new { Read = 0, Waiting = 2, Embedded = 2 }, "with descriptions on, a picture with its vector still waits for its description");
     }
 
     [Fact]

@@ -418,12 +418,13 @@ internal sealed class FileIndexer(
             return NoSubject<FileIndexList>();
         var held = await HashesAsync(plugin, subject, cancellationToken);
         var rows = await store.ListAsync(subject, plugin, [FileKinds.Picture], cancellationToken);
+        var gives = new Gives(Options.DescribePictures, embedder.Model is not null && embedder.EmbedsPictures);
         var counts = rows.GroupBy(r => r.Kind).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new FileIndexCount
         {
             Kind = g.Key,
             Total = g.Count(),
-            Read = g.Count(r => IsRead(r)),
-            Waiting = g.Count(r => ReadsAtAll(r.Kind) && !IsRead(r)),
+            Read = g.Count(r => HasAll(r, held, gives)),
+            Waiting = g.Count(r => gives.Reads(r.Kind) && !HasAll(r, held, gives)),
             Embedded = g.Count(r => !Needs(r, held).Any),
         }).ToList();
         var chosen = (string.IsNullOrEmpty(kind) ? rows : [.. rows.Where(r => r.Kind == kind)]);
@@ -445,6 +446,29 @@ internal sealed class FileIndexer(
     private static bool ReadsAtAll(string kind) => kind is FileKinds.Picture or FileKinds.Document or FileKinds.File;
 
     private static bool IsRead(FileIndexEntry row) => !ReadsAtAll(row.Kind) || row.TextBy is not null;
+
+    /// <summary>
+    /// What the index gives each kind now: a document or text file its text and vectors, and a picture its description while
+    /// descriptions are on and its vector while the embedding model embeds pictures; a picture is given nothing when neither is.
+    /// </summary>
+    private readonly record struct Gives(bool Describing, bool PictureVectors)
+    {
+        public bool Reads(string kind) => kind switch
+        {
+            FileKinds.Document or FileKinds.File => true,
+            FileKinds.Picture => Describing || PictureVectors,
+            _ => false,
+        };
+    }
+
+    // A file holds everything the index gives its kind now; one that failed at its version holds what it can.
+    private static bool HasAll(FileIndexEntry row, Hashes held, Gives gives)
+    {
+        if (!gives.Reads(row.Kind) || (row.Failed is { } failed && failed == row.Version))
+            return true;
+        var textTaken = (row.Kind == FileKinds.Picture && !gives.Describing) || row.TextBy is not null;
+        return textTaken && !Needs(row, held).Any;
+    }
 
     private static FileIndexRow RowOf(FileIndexEntry row, bool withText, Hashes held) => new()
     {

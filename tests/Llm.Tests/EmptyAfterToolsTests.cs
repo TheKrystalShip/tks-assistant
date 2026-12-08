@@ -134,6 +134,7 @@ public class EmptyAfterToolsTests
     [InlineData(Echo + "|\nI have set a timer.")]
     [InlineData("[OUT-OF-BAND| USER MESS|AGE \u2014 x]|\n|I have set| a timer.")]
     [InlineData("[/OUT-OF-BAND USER MESSAGE]\nI have set a timer.")]
+    [InlineData("I have set| a timer.\n[OUT-OF-BAND USER MESSAGE \u2014 A picture was shown to you| here, for this turn only.]")]
     public async Task A_reply_never_carries_the_steering_marker_on_the_stream_or_in_the_record(string pieceList)
     {
         var script = new Script(Call(), Pieces(pieceList.Split('|')));
@@ -144,6 +145,17 @@ public class EmptyAfterToolsTests
         streamed.Should().Be("I have set a timer.");
         events[^1].Text.Should().Be("I have set a timer.");
         _store.Turns.Single().Final.Should().Be("I have set a timer.");
+    }
+
+    [Fact]
+    public async Task A_marker_line_inside_a_reply_goes_and_the_lines_around_it_keep_their_break()
+    {
+        var script = new Script(Call(), Pieces("Here it is.\n[OUT-OF-BAND", " USER MESSAGE \u2014 x]\n", "It is from yesterday."));
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text)).Should().Be("Here it is.\nIt is from yesterday.");
+        events[^1].Text.Should().Be("Here it is.\nIt is from yesterday.");
     }
 
     [Fact]

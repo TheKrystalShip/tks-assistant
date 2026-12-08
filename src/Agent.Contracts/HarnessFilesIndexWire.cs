@@ -70,10 +70,14 @@ public sealed record FileIndexCount
 
     public int Total { get; set; }
 
-    /// <summary>How many are read: a picture described, a document or text file with its text taken.</summary>
+    /// <summary>
+    /// How many hold everything the index gives their kind now: a document or text file its text and vectors, a picture its
+    /// description while descriptions are on and its vector while the embedding model embeds pictures. A kind the index gives
+    /// nothing, and a file that failed at its version, count as read.
+    /// </summary>
     public int Read { get; set; }
 
-    /// <summary>How many wait to be read; zero for a kind nothing reads.</summary>
+    /// <summary>How many wait for something the index gives their kind; zero for a kind it gives nothing.</summary>
     public int Waiting { get; set; }
 
     /// <summary>How many hold the vectors they can have under the embedding model now.</summary>
