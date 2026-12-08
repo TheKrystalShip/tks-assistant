@@ -404,6 +404,26 @@ public class FileToolsTests
         write.Summary.Should().Be("locked.ini is kept by the game.");
     }
 
+    [Fact]
+    public async Task A_read_of_a_document_says_how_many_of_its_pages_it_gave()
+    {
+        var whole = await Run("read", """{"path":"/phone/policy.pdf"}""", new DocumentMount());
+        var middle = await Run("read", """{"path":"/phone/policy.pdf","offset":7,"limit":4}""", new DocumentMount());
+
+        whole.Outcome.Should().Be("PDF, 3 pages");
+        middle.Summary.Should().Contain("7: Glass").And.Contain("10: --- Page 3 ---");
+        middle.Outcome.Should().Be("PDF, 2 pages");
+    }
+
+    [Fact]
+    public void A_page_line_names_a_page_by_its_number()
+    {
+        DocumentText.IsPageLine(DocumentText.PageLine(12)).Should().BeTrue();
+        DocumentText.IsPageLine("--- Page ---").Should().BeFalse();
+        DocumentText.IsPageLine("--- Page two ---").Should().BeFalse();
+        DocumentText.IsPageLine("Page 2").Should().BeFalse();
+    }
+
     // ---- the offer ----------------------------------------------------------------------------
 
     [Fact]
@@ -415,6 +435,33 @@ public class FileToolsTests
         tools.Select(t => t.Name).Should().Equal("read", "write", "edit", "grep", "glob");
         tools[0].Description.Should().StartWith("Read a file, or list a folder. The files are under /conversation/attachments, /conversation/results and /servers;");
         tools[2].Description.Should().Contain("Files under /servers can be changed");
+    }
+
+    /// <summary>A mount at <c>/phone</c> whose one file is a document of three pages, read as its text.</summary>
+    private sealed class DocumentMount : IFileMount
+    {
+        private static readonly string Text = DocumentText.Join(["Policy\nHolder: A. Person", "Section 4\nGlass\ncover", "Claims"]);
+
+        public string Path => "/phone";
+
+        public string About => "the phone's files";
+
+        public bool Writable => false;
+
+        public Task<Result<FileView>> ReadAsync(string inside, int offset, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(FileView.Window(Text, offset, limit) with { Document = true }));
+
+        public Task<Result<GlobFound>> GlobAsync(string pattern, string inside, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new GlobFound([])));
+
+        public Task<Result<GrepFound>> GrepAsync(GrepQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new GrepFound([])));
+
+        public Task<Result<FileContent>> ContentAsync(string inside, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<FileContent>("not here"));
+
+        public Task<Result<FileWritten>> WriteAsync(FileWrite write, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<FileWritten>("not here"));
     }
 
     /// <summary>A writable mount at <c>/servers</c> over a dictionary, with a version per file, that records what it is asked to write.</summary>

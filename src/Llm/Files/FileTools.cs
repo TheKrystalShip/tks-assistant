@@ -29,7 +29,7 @@ public static class FileTools
     /// <summary>The mount of the files the person attached to the conversation.</summary>
     public const string AttachmentsPath = "/conversation/attachments";
 
-    /// <summary>What a read's outcome starts with when it read a document's text: <c>PDF, 34 lines</c>.</summary>
+    /// <summary>What a read's outcome starts with when it read a document's text: <c>PDF, 3 pages</c>, the pages it gave.</summary>
     public const string DocumentOutcome = "PDF, ";
 
     /// <summary>A read's outcome when it showed a picture.</summary>
@@ -204,7 +204,9 @@ public static class FileTools
                         Images: [picture with { Name = shown, HiddenAs = $"[You looked at {shown} here. It is no longer shown to you; {Read} it again to see it.]" }]);
                 return new ToolOutput(
                     FileShape.Page(shown, view, offset, fromEnd: offset < 0) + FileShape.Notes(view.Notes),
-                    Outcome: view.TotalLines == 0 ? "empty" : (view.Document ? DocumentOutcome : "") + FileShape.Number(view.TotalLines, "line"));
+                    Outcome: view.TotalLines == 0 ? "empty"
+                        : view.Document ? DocumentOutcome + FileShape.Number(FileShape.PagesShown(view, fromEnd: offset < 0), "page")
+                        : FileShape.Number(view.TotalLines, "line"));
             default:
                 return Failed(space.Outside(path));
         }

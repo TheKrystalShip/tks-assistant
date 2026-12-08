@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using UglyToad.PdfPig;
@@ -50,6 +51,11 @@ public static class DocumentText
 
     /// <summary>The line that names page <paramref name="number"/> above its text.</summary>
     public static string PageLine(int number) => $"--- Page {number} ---";
+
+    /// <summary>Whether <paramref name="line"/> is the line that names a page above its text.</summary>
+    public static bool IsPageLine(string line) =>
+        line.Length > 13 && line.StartsWith("--- Page ", StringComparison.Ordinal) && line.EndsWith(" ---", StringComparison.Ordinal)
+        && int.TryParse(line.AsSpan(9, line.Length - 13), NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     /// <summary>
     /// <paramref name="pages"/> from the first, each under the line that names it, separated by a blank line; at most

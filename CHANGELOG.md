@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.25.3, Harness.Native 8.25.3, Llm 27.10.2: a document's read says how many pages it gave
+
+- **A read of a document's text names its pages** (`FileTools`, outcome `PDF, 3 pages`): the pages whose text the
+  window shows, the one its first line continues included. A person's chat says how much of a document the model read.
+  `DocumentText.IsPageLine` tells a page's heading line.
+
 ## TheKrystalShip.Harness 10.25.2, Harness.Native 8.25.2: a picture the embedder does not take now waits, and the pass goes on
 
 - **The quick pass goes on past a picture the embedding model does not embed now** (`FileIndexer.EmbedAsync`): the

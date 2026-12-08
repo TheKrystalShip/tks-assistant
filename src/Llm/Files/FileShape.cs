@@ -51,6 +51,29 @@ public static class FileShape
         if (view.Lines.Count == 0)
             return $"{path} has {Number(view.TotalLines, "line")}; there is nothing from line {offset} on.";
 
+        var kept = Kept(view, fromEnd);
+        int first = kept[0].Number, last = kept[^1].Number;
+        var numbered = string.Join('\n', kept.Select(l => $"{l.Number}: {l.Text}"));
+        var more = last < view.TotalLines ? $"\n[More lines: continue with offset={last + 1}]" : "";
+        return $"{path} (lines {first}-{last} of {view.TotalLines})\n{Quoted(path, numbered)}{more}";
+    }
+
+    /// <summary>
+    /// How many of a document's pages the lines <see cref="Page"/> shows of <paramref name="view"/> reach into: each page
+    /// whose heading line it shows, and the page its first line continues when that is no heading.
+    /// </summary>
+    public static int PagesShown(FileView view, bool fromEnd)
+    {
+        if (view.Lines.Count == 0)
+            return 0;
+        var kept = Kept(view, fromEnd);
+        var headings = kept.Count(l => Models.DocumentText.IsPageLine(l.Text));
+        return Models.DocumentText.IsPageLine(kept[0].Text) ? headings : headings + 1;
+    }
+
+    // The lines of a window that fit one page, in the file's order: its first lines, or its last read from the end.
+    private static List<NumberedLine> Kept(FileView view, bool fromEnd)
+    {
         IEnumerable<NumberedLine> order = fromEnd ? view.Lines.Reverse() : view.Lines;
         var kept = new List<NumberedLine>();
         var used = 0;
@@ -67,11 +90,7 @@ public static class FileShape
 
         if (fromEnd)
             kept.Reverse();
-
-        int first = kept[0].Number, last = kept[^1].Number;
-        var numbered = string.Join('\n', kept.Select(l => $"{l.Number}: {l.Text}"));
-        var more = last < view.TotalLines ? $"\n[More lines: continue with offset={last + 1}]" : "";
-        return $"{path} (lines {first}-{last} of {view.TotalLines})\n{Quoted(path, numbered)}{more}";
+        return kept;
     }
 
     /// <summary>A picture's heading: its whole path, what it is and its size, and that it is attached after the result.</summary>
