@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.21.0, Harness.Native 8.21.0: an app serves a mount
+
+- **A mount whose agent the harness does not reach is read on the agent's host**: each hidden storage call is a
+  `tool.called` frame of its own, answered with `tools.answer` whose text is the storage answer's JSON or the host's
+  refusal, under the file tool's timeout. An app in process declares a mount in its profile and serves it so; a mount
+  that answered "cannot be reached from here" is now asked of its host.
+- **A change to such a mount is refused** where it is written: a change is made only on an agent server the harness
+  reaches, which its undo goes back to.
+
 ## TheKrystalShip.Harness 10.20.0, Harness.Native 8.20.0, Llm 27.6.0, Agent.Contracts 8.11.0, Agent.Mcp 2.2.0: a mount holds files of any kind
 
 - **An agent's mount holds pictures, documents, videos and other files** beside text (`FileKinds.Picture`, `Document`,

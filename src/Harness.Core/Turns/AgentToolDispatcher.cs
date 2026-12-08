@@ -137,7 +137,7 @@ internal sealed class AgentToolDispatcher(
             AgentFilesMount? agentMount = null;
             if (turn.Profile.Profile.Mount is { } mount)
             {
-                agentMount = new AgentFilesMount(mount, agents, new AgentCall
+                agentMount = new AgentFilesMount(mount, agents, (tool, arguments, ct) => HostStorageAsync(pending, tool, arguments, ct), new AgentCall
                 {
                     Agent = turn.Plugin,
                     Subject = turn.Request.Person.Subject,
@@ -179,6 +179,30 @@ internal sealed class AgentToolDispatcher(
         }
 
         turn.Answer(pending.Id, post);
+    }
+
+    private int _storageCalls;
+
+    // One hidden storage call on the in-process host that serves the agent: a call of its own, announced as tool.called
+    // and answered as the host answers its tools, under the file tool's timeout. Its text is the storage answer's JSON, or
+    // the host's refusal.
+    private async Task<AgentCallResult> HostStorageAsync(ToolCall parent, string tool, JsonElement arguments, CancellationToken cancellationToken)
+    {
+        var id = $"{parent.Id}-{tool}-{Interlocked.Increment(ref _storageCalls)}";
+        var storage = turn.OpenCall(id, tool, arguments, parent.Timeout);
+        try
+        {
+            var output = await WaitAsync(storage, cancellationToken, interrupts: false);
+            var text = output.IsError && output.Summary.StartsWith(ToolHeadline.Failed + "\n", StringComparison.Ordinal)
+                ? output.Summary[(ToolHeadline.Failed.Length + 1)..]
+                : output.Summary;
+            return new AgentCallResult { Text = text, IsError = output.IsError };
+        }
+        catch
+        {
+            turn.Abandon(storage);
+            throw;
+        }
     }
 
     private static Agent.Contracts.PendingConfirmation ConfirmationOf(Llm.Models.PendingConfirmation change) => new()

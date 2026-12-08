@@ -157,14 +157,33 @@ public class FileSpaceTests
     }
 
     [Fact]
-    public async Task An_agent_mount_the_harness_does_not_reach_says_so()
+    public async Task An_agent_mount_its_host_serves_is_read_through_tool_called_frames_and_its_refusal_reaches_the_model()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm() with { Mount = new AgentMount { Path = "/servers" } });
+        fx.Scheduler.Enqueue(Steps.Call(("read", """{"path":"/servers/a.log"}""")), Steps.Say("ok"));
 
-        var read = await ReadAsync(fx, hash, "read", """{"path":"/servers/a.log"}""");
+        var called = new List<string>();
+        await using (var stream = await fx.OpenTurnAsync(hash))
+        {
+            string? turnId = null;
+            while (await stream.NextAsync() is { } frame)
+            {
+                if (frame.Type == "turn.admitted")
+                    turnId = frame.Str("turnId");
+                if (frame.Type == FrameTypes.ToolCalled)
+                {
+                    called.Add(frame.Str("tool")!);
+                    (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = "/servers/a.log is not on this host.", IsError = true }))
+                        .EnsureSuccessStatusCode();
+                }
+                if (frame.Type is FrameTypes.TurnFinal or "turn.error")
+                    break;
+            }
+        }
 
-        read.Should().Be("Failed: nothing was done.\n/servers cannot be reached from here, so nothing was read or written.");
+        called.Should().Equal(AgentFileTools.Read);
+        LastResult(fx).Should().Be("Failed: nothing was done.\n/servers/a.log is not on this host.");
     }
 
     [Theory]

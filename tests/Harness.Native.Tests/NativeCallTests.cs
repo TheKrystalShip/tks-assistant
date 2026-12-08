@@ -86,6 +86,53 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
+    public async Task AMountTheHostServes_IsReadThroughToolCalledFrames_AndItsPictureReachesTheModel()
+    {
+        byte[] picture = [0x89, 0x50, 0x4E, 0x47];
+        _engine.Pictures = new ImageInput(true, 256);
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("read", """{"path":"/phone/DCIM/Screenshots/shot.png"}""")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
+        _engine.Answers.Enqueue([new(Text: "A boarding pass."), new(Done: true, PromptTokens: 400, ResponseTokens: 4)]);
+
+        var profile = Profile() with { Mount = new AgentMount { Path = "/phone", Description = "the phone's photos and files" } };
+        var registered = Read(
+            await CallAsync("profiles.register", new RegisterProfileCall(Plugin, profile), NativeJsonContext.Default.RegisterProfileCall),
+            NativeJsonContext.Default.RegisterProfileReply);
+        registered.Error.Should().BeNull();
+        var request = new TurnRequest
+        {
+            MessageId = "m1", ProfileHash = registered.Hash!, ConversationId = "c1", Person = new TurnPerson { Subject = "owner" },
+            Prompt = "what's in my last screenshot?",
+        };
+        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
+        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
+
+        async Task<ToolCalledFrame> AnswerNextAsync(string text)
+        {
+            var frames = await FramesUntilAsync(reader, FrameTypes.ToolCalled);
+            var called = Read(frames.Last(f => f.Event == FrameTypes.ToolCalled).Json, AgentContractsJsonContext.Default.ToolCalledFrame);
+            Read(await CallAsync("tools.answer", new AnswerToolCall(Plugin, started.TurnId!, called.CallId, new ToolResultPost { Text = text }), NativeJsonContext.Default.AnswerToolCall),
+                NativeJsonContext.Default.DoneReply).Error.Should().BeNull();
+            return called;
+        }
+
+        var read = await AnswerNextAsync("""{"kind":"picture","mimeType":"image/png","size":4,"notes":["2026-11-20, Girona."]}""");
+        read.Tool.Should().Be(AgentFileTools.Read);
+        read.Arguments.GetProperty("path").GetString().Should().Be("DCIM/Screenshots/shot.png");
+        var bytes = await AnswerNextAsync($$"""{"mimeType":"image/png","data":"{{Convert.ToBase64String(picture)}}"}""");
+        bytes.Tool.Should().Be(AgentFileTools.Bytes);
+
+        var rest = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
+        Read(rest.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).Text.Should().Be("A boarding pass.");
+        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
+
+        // A picture reopens the engine's conversation with it, so the model's second request is the last one opened.
+        var model = _engine.Opens.Last().Messages.Concat(_engine.Sent.Skip(1)).ToList();
+        model.SelectMany(m => m.ToolResponses ?? []).Single().Content.Should()
+            .Contain("/phone/DCIM/Screenshots/shot.png is a picture (image/png, 4 B), attached below for this turn.").And.Contain("2026-11-20, Girona.");
+        model.SelectMany(m => m.Images ?? []).Should().ContainSingle().Which.Bytes.Should().Equal(picture);
+    }
+
+    [Fact]
     public async Task ATurn_RunsToItsToolCall_TheHostAnswersIt_AndTheReplyComesBack()
     {
         _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("current_time", "{}")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
@@ -502,7 +549,7 @@ public sealed class NativeCallTests : IDisposable
 
         public List<LiteRtLmMessage> Sent { get; } = [];
 
-        public ImageInput Pictures => ImageInput.None;
+        public ImageInput Pictures { get; set; } = ImageInput.None;
 
         public string? ModelFile { get; set; }
 

@@ -145,16 +145,24 @@ internal sealed class FileSpace(
 }
 
 /// <summary>
-/// An agent's mount, read and written through its hidden storage tools (<see cref="AgentFileTools"/>) on its server, as
-/// the person, within one call of the turn: an ask the change puts goes through the permission engine on that call.
+/// An agent's mount, read and written through its hidden storage tools (<see cref="AgentFileTools"/>) as the person,
+/// within one call of the turn: on its server when the harness reaches the agent itself, an ask the change puts going
+/// through the permission engine on that call; otherwise on the in-process host that serves the agent, each storage call
+/// a <c>tool.called</c> frame of its own that the host answers as it answers its tools. A host's mount is read: a change
+/// is made only on a server the harness reaches, which its undo goes back to.
 /// </summary>
 /// <param name="mount">The mount the agent's definition declared.</param>
-/// <param name="agents">What reaches the agent's server; null for an agent the harness does not reach itself.</param>
+/// <param name="agents">What reaches the agent's server; null, or not serving the agent, for an agent its host serves.</param>
+/// <param name="host">Makes one storage call on the agent's in-process host; null where no host serves it.</param>
 /// <param name="call">The call the storage calls are made as: its agent, person, provenance and id.</param>
 /// <param name="session">The running call's progress and permission engine.</param>
-internal sealed class AgentFilesMount(AgentMount mount, IAgentTools? agents, AgentCall call, IAgentCallSession session) : IFileMount
+internal sealed class AgentFilesMount(
+    AgentMount mount, IAgentTools? agents, Func<string, JsonElement, CancellationToken, Task<AgentCallResult>>? host,
+    AgentCall call, IAgentCallSession session) : IFileMount
 {
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
+
+    private bool Served => agents is not null && agents.Serves(call.Agent);
 
     public string Path => mount.Path;
 
@@ -266,6 +274,9 @@ internal sealed class AgentFilesMount(AgentMount mount, IAgentTools? agents, Age
 
     public async Task<Result<FileWritten>> WriteAsync(FileWrite write, CancellationToken cancellationToken)
     {
+        if (!Served)
+            return Result.Failure<FileWritten>($"Files under {Path} are changed only on the agent's own server, which is not reached from here, so nothing was written.");
+
         var ask = write.Ask;
         var reply = await session.AskAsync(new PermissionAskPost
         {
@@ -299,11 +310,14 @@ internal sealed class AgentFilesMount(AgentMount mount, IAgentTools? agents, Age
         CancellationToken cancellationToken)
         where TAnswer : class
     {
-        if (agents is null || !agents.Serves(call.Agent))
+        var arguments = JsonSerializer.SerializeToElement(request, requestType);
+        AgentCallResult result;
+        if (Served)
+            result = await agents!.CallAsync(call with { Tool = tool, Arguments = arguments }, session, cancellationToken);
+        else if (host is not null)
+            result = await host(tool, arguments, cancellationToken);
+        else
             return Result.Failure<TAnswer>($"{Path} cannot be reached from here, so nothing was read or written.");
-
-        var result = await agents.CallAsync(
-            call with { Tool = tool, Arguments = JsonSerializer.SerializeToElement(request, requestType) }, session, cancellationToken);
         if (result.Suspended)
             Suspended = true;
         if (result.IsError || result.Suspended)
