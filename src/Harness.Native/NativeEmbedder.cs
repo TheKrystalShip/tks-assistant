@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Native;
@@ -24,8 +26,12 @@ public unsafe struct EmbedderFunctions
 }
 
 /// <summary>The host's embedder behind its function pointers.</summary>
-internal sealed class NativeEmbedder(EmbedderFunctions functions) : ITextEmbedder
+/// <param name="functions">The host's embedder functions.</param>
+/// <param name="pictures">Whether the host's model embeds pictures as well as texts (<c>NativeOpen.EmbedsPictures</c>).</param>
+internal sealed class NativeEmbedder(EmbedderFunctions functions, bool pictures = false) : ITextEmbedder
 {
+    public bool EmbedsPictures => pictures;
+
     public unsafe string? Model
     {
         get
@@ -44,9 +50,15 @@ internal sealed class NativeEmbedder(EmbedderFunctions functions) : ITextEmbedde
         }
     }
 
-    public async Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken)
+    public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken) =>
+        EmbedAsync(new NativeEmbedRequest(input.Kind, input.Text, input.Title));
+
+    public Task<TextEmbedding?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken) =>
+        pictures ? EmbedAsync(new NativeEmbedRequest(NativeEmbedRequest.PictureKind, "", null, mimeType, bytes)) : Task.FromResult<TextEmbedding?>(null);
+
+    private async Task<TextEmbedding?> EmbedAsync(NativeEmbedRequest request)
     {
-        var json = JsonSerializer.Serialize(new NativeEmbedRequest(input.Kind, input.Text, input.Title), NativeJsonContext.Default.NativeEmbedRequest);
+        var json = JsonSerializer.Serialize(request, NativeJsonContext.Default.NativeEmbedRequest);
         var answer = await Task.Run(() => EmbedOnHost(json), CancellationToken.None);
         if (answer is null)
             return null;
@@ -127,6 +139,54 @@ internal sealed class NativeImageReader(ReaderFunctions functions) : ILlmImageRe
         byte* answer;
         fixed (byte* request = bytes)
             answer = functions.Read(request);
+        if (answer is null)
+            return null;
+        try
+        {
+            return Marshal.PtrToStringUTF8((nint)answer);
+        }
+        finally
+        {
+            functions.Free(answer);
+        }
+    }
+}
+
+/// <summary>The host's file functions, as <c>tks_harness_set_files</c> gives them.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct FilesFunctions
+{
+    /// <summary>
+    /// Makes one hidden storage call of the agent's mount (a <see cref="NativeFilesRequest"/>) and returns a
+    /// <see cref="NativeFilesAnswer"/> the host allocated: the storage answer's JSON as the text, or a refusal in words.
+    /// </summary>
+    public delegate* unmanaged<byte*, byte*> Call;
+
+    /// <summary>Frees what <see cref="Call"/> returned.</summary>
+    public delegate* unmanaged<byte*, void> Free;
+}
+
+/// <summary>The host's files behind its function pointer: the mount's storage calls outside a turn, which the index's passes make.</summary>
+internal sealed class NativeMountHost(FilesFunctions functions) : TheKrystalShip.Harness.Tools.IMountHost
+{
+    public async Task<AgentCallResult> CallAsync(
+        string plugin, string subject, string tool, JsonElement arguments, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.Serialize(
+            new NativeFilesRequest(plugin, subject, tool, arguments.GetRawText()), NativeJsonContext.Default.NativeFilesRequest);
+        var answer = await Task.Run(() => CallOnHost(json), CancellationToken.None);
+        if (answer is null)
+            return AgentCallResult.Failure("The host did not answer the call.");
+        var read = JsonSerializer.Deserialize(answer, NativeJsonContext.Default.NativeFilesAnswer);
+        return read is null ? AgentCallResult.Failure("The host's answer could not be read.") : new AgentCallResult { Text = read.Text, IsError = read.IsError };
+    }
+
+    private unsafe string? CallOnHost(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json + "\0");
+        byte* answer;
+        fixed (byte* request = bytes)
+            answer = functions.Call(request);
         if (answer is null)
             return null;
         try

@@ -24,6 +24,9 @@ public sealed record NativeOpen
     /// it opened: <c>models.list</c> reports these in place of the harness's own.
     /// </summary>
     public IReadOnlyList<ModelJobStatus>? Jobs { get; init; }
+
+    /// <summary>Whether the host's embedding model embeds pictures too: its embed function is then asked for a <c>picture</c>.</summary>
+    public bool EmbedsPictures { get; init; }
 }
 
 public sealed record RegisterProfileCall(string Plugin, PluginProfile Profile);
@@ -119,10 +122,49 @@ public sealed record EmbedMemoriesCall(string Plugin, string Subject, int Limit 
 public sealed record EmbedMemoriesReply(int Embedded, int Waiting, HarnessError? Error);
 
 /// <summary>What the harness asks the host's embedder: a text of a kind (<c>query</c> or <c>document</c>) with its title.</summary>
-public sealed record NativeEmbedRequest(string Kind, string Text, string? Title);
+public sealed record NativeEmbedRequest(string Kind, string Text, string? Title, string? MimeType = null, byte[]? Data = null)
+{
+    /// <summary>The <see cref="Kind"/> of a request to embed a picture: <see cref="MimeType"/> and <see cref="Data"/> hold it, <see cref="Text"/> is empty.</summary>
+    public const string PictureKind = "picture";
+}
 
 /// <summary>The host's embedder's answer: the vector and its model, or why there is none (no embedder ready).</summary>
 public sealed record NativeEmbedAnswer(string? Model, float[]? Vector, string? Unavailable);
+
+/// <summary>
+/// What the host's files function is asked: one hidden storage call (<see cref="Tool"/>, one of <c>AgentFileTools</c>) of the
+/// agent's mount as <see cref="Subject"/>, with its arguments as the JSON text of the tool's request.
+/// </summary>
+public sealed record NativeFilesRequest(string Plugin, string Subject, string Tool, string Arguments);
+
+/// <summary>The host's files function's answer: the storage answer's JSON as <see cref="Text"/>, or, with <see cref="IsError"/>, the words of a refusal.</summary>
+public sealed record NativeFilesAnswer(string Text, bool IsError = false);
+
+/// <summary><c>index.sync</c> and <c>index.delete</c>: the person's index of the agent's indexed mount.</summary>
+public sealed record IndexCall(string Plugin, string Subject);
+
+/// <summary><c>index.embed</c> and <c>index.describe</c>: a pass over up to <see cref="Limit"/> files that wait.</summary>
+public sealed record IndexPassCall(string Plugin, string Subject, int Limit = 32);
+
+/// <summary><c>index.list</c>: the counts and a page of rows, of <see cref="Kind"/> when it is given.</summary>
+public sealed record IndexListCall(string Plugin, string Subject, string? Kind = null, int Offset = 0, int Limit = 100);
+
+/// <summary><c>index.row</c> and <c>index.forget</c>: one file of the index, by its path relative to the mount.</summary>
+public sealed record IndexPathCall(string Plugin, string Subject, string Path);
+
+/// <summary><c>index.write</c>: the person's description of a file.</summary>
+public sealed record IndexWriteCall(string Plugin, string Subject, string Path, string Text);
+
+/// <summary><c>index.reread</c>: have <see cref="Path"/> read again, or every file read by a reader when it is absent.</summary>
+public sealed record IndexRereadCall(string Plugin, string Subject, string? Path = null);
+
+public sealed record IndexSyncReply(FileIndexSync? Result, HarnessError? Error);
+
+public sealed record IndexProgressReply(FileIndexProgress? Result, HarnessError? Error);
+
+public sealed record IndexListReply(FileIndexList? Result, HarnessError? Error);
+
+public sealed record IndexRowReply(FileIndexRow? Result, HarnessError? Error);
 
 /// <summary><c>memories.proposal</c>: the person's answer to the day a reading of the entry proposed.</summary>
 public sealed record AnswerMemoryProposalCall(string Plugin, string Subject, string Key, bool Accept);
@@ -277,6 +319,18 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(WriteUpCall))]
 [JsonSerializable(typeof(EmbedKnowledgeCall))]
 [JsonSerializable(typeof(ModelsReply))]
+[JsonSerializable(typeof(IndexCall))]
+[JsonSerializable(typeof(IndexPassCall))]
+[JsonSerializable(typeof(IndexListCall))]
+[JsonSerializable(typeof(IndexPathCall))]
+[JsonSerializable(typeof(IndexWriteCall))]
+[JsonSerializable(typeof(IndexRereadCall))]
+[JsonSerializable(typeof(IndexSyncReply))]
+[JsonSerializable(typeof(IndexProgressReply))]
+[JsonSerializable(typeof(IndexListReply))]
+[JsonSerializable(typeof(IndexRowReply))]
+[JsonSerializable(typeof(NativeFilesRequest))]
+[JsonSerializable(typeof(NativeFilesAnswer))]
 [JsonSerializable(typeof(EmbedMemoriesCall))]
 [JsonSerializable(typeof(EmbedMemoriesReply))]
 [JsonSerializable(typeof(NativeEmbedRequest))]

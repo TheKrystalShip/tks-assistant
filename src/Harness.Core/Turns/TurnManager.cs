@@ -100,6 +100,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IAgentTools? _agents;
     private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
+    private readonly IFileIndexStore? _fileIndex;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -136,8 +137,10 @@ internal sealed class TurnManager : IDisposable
         ILogger<HarnessTurn> turnLogger,
         IAgentTools? agents = null,
         MemoryReview? review = null,
-        IAttachmentStore? attachments = null)
+        IAttachmentStore? attachments = null,
+        IFileIndexStore? fileIndex = null)
     {
+        _fileIndex = fileIndex;
         _attachments = attachments;
         _review = review;
         _agents = agents;
@@ -1058,16 +1061,20 @@ internal sealed class TurnManager : IDisposable
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
         // A section of the agent's knowledge beside a message the conversation still replays is in front of the model.
         var knowledgeAbove = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        // So is a file of the agent's indexed mount.
+        var filesAbove = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
         foreach (var earlier in replayed)
         {
             foreach (var use in earlier.Memories ?? [])
             {
                 if (use.Knowledge)
                     knowledgeAbove[use.Key] = earlier.StartedAt;
+                else if (use.File)
+                    filesAbove[use.Key] = earlier.StartedAt;
             }
         }
 
-        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone, knowledgeAbove), token);
+        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone, knowledgeAbove, filesAbove), token);
         var reminder = composed.Text;
         // The entries put beside the message, for the person to see what the answer drew on.
         if (composed.MemoryUses.Count > 0)
@@ -1161,7 +1168,8 @@ internal sealed class TurnManager : IDisposable
             new MemoryReads(
                 async cancellation => (await _store.GetHistoryAsync(turn.Plugin, conversation, cancellation))
                     .SelectMany(e => e.Turn?.Tools ?? []),
-                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path));
+                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
+            _fileIndex);
         var changing = registered.Profile.Tools
             .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);

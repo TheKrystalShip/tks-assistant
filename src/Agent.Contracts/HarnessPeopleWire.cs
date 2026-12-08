@@ -658,6 +658,9 @@ public sealed record MemoryUse
 
     /// <summary>True on a section of the agent's knowledge (<c>kn-</c> keys), which is no one person's; absent on a saved entry.</summary>
     public bool? Knowledge { get; set; }
+
+    /// <summary>True on a file of the agent's indexed mount, whose <see cref="Key"/> is its whole path; absent on a saved entry.</summary>
+    public bool? File { get; set; }
 }
 
 /// <summary>How an entry beside a message was found.</summary>

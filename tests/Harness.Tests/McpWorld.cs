@@ -220,9 +220,11 @@ internal sealed class McpWorld : IAsyncDisposable
     public const string Subject = "user-1";
 
     private readonly bool _ownsServer = true;
+    private readonly Action<IServiceCollection>? _harnessServices;
 
-    public McpWorld(Action<IServiceCollection>? serverServices = null)
+    public McpWorld(Action<IServiceCollection>? serverServices = null, Action<IServiceCollection>? harnessServices = null)
     {
+        _harnessServices = harnessServices;
         Server = new AgentMcpHost<SampleProgram>("sample", "sample", Subject, [SampleActions.Edit], serverServices);
         Identity = new FakeIdentity(Server);
         Tap = new WireTap();
@@ -269,6 +271,7 @@ internal sealed class McpWorld : IAsyncDisposable
                 builder.Services.AddSingleton(provider => new AuthClient(new HttpClient(Identity), provider.GetRequiredService<IOptions<AssistantOptions>>()));
                 builder.Services.RemoveAll<AgentHttp>();
                 builder.Services.AddSingleton(new AgentHttp(Server.Http(Tap)));
+                _harnessServices?.Invoke(builder.Services);
             });
     }
 

@@ -77,6 +77,9 @@ public static class HarnessCoreServices
         services.TryAddSingleton<ICardShare, NoCardShare>();
         services.AddSingleton<MemorySearch>();
         services.AddSingleton<MemoryMatches>();
+        services.AddSingleton<Files.FileMatches>();
+        services.AddSingleton(sp => new Files.MountReach(sp.GetService<IAgentTools>(), sp.GetService<IMountHost>()));
+        services.AddSingleton<Files.FileIndexer>();
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<TurnZone>();
         services.AddSingleton<PersonEvents>();
@@ -149,6 +152,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<MemoryReading>(),
             sp.GetRequiredService<MemoryProposals>(),
             sp.GetRequiredService<ModelJobCatalog>(),
+            sp.GetRequiredService<Files.FileIndexer>(),
             sp.GetService<IAgentTools>()));
         return services;
     }

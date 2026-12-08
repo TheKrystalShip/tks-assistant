@@ -97,6 +97,32 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the bounds a memory is written within.</summary>
     public const string MemoryLimits = "/memories/limits";
 
+    /// <summary>
+    /// <c>GET</c>: the index of the agent's mount for the person (<see cref="FileIndexList"/>; query <c>kind</c>, <c>offset</c>,
+    /// <c>limit</c>); <c>DELETE</c> deletes the whole index.
+    /// </summary>
+    public static string FileIndex(string subject) => $"/people/{Uri.EscapeDataString(subject)}/files/index";
+
+    /// <summary><c>GET</c>: one row of the index, by <c>?path=</c> (<see cref="FileIndexRow"/>).</summary>
+    public static string FileIndexRowOf(string subject) => $"{FileIndex(subject)}/row";
+
+    /// <summary>
+    /// <c>PUT</c>: the person writes a description (<see cref="FileDescriptionWrite"/>); <c>DELETE</c> deletes one, by <c>?path=</c>.
+    /// </summary>
+    public static string FileIndexDescription(string subject) => $"{FileIndex(subject)}/description";
+
+    /// <summary><c>POST</c>: has a file read again, or every file read by a reader (<see cref="FileIndexPath"/>); the person's descriptions stay.</summary>
+    public static string FileIndexReread(string subject) => $"{FileIndex(subject)}/reread";
+
+    /// <summary><c>POST</c>: asks the mount what changed and brings the index up to it (<see cref="FileIndexSync"/>).</summary>
+    public static string FileIndexSyncOf(string subject) => $"{FileIndex(subject)}/sync";
+
+    /// <summary><c>POST</c>: the quick pass, a vector for each picture and the text and head vector of each document (<see cref="FileIndexLimit"/>, <see cref="FileIndexProgress"/>).</summary>
+    public static string FileIndexEmbed(string subject) => $"{FileIndex(subject)}/embed";
+
+    /// <summary><c>POST</c>: the slow pass, the image reader's descriptions (<see cref="FileIndexLimit"/>, <see cref="FileIndexProgress"/>).</summary>
+    public static string FileIndexDescribe(string subject) => $"{FileIndex(subject)}/describe";
+
     /// <summary><c>POST</c>: runs a command.</summary>
     public static string Command(string name) => $"/commands/{Uri.EscapeDataString(name)}";
 

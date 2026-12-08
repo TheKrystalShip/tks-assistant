@@ -48,6 +48,7 @@ public sealed class LocalHarness
 
     private readonly ProfileRegistry _registry;
     private readonly MemoryReading _reading;
+    private readonly Files.FileIndexer _fileIndex;
     private readonly MemoryProposals _proposals;
     private readonly ProfileWarmer _warmer;
     private readonly TurnManager _turns;
@@ -82,8 +83,9 @@ public sealed class LocalHarness
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
-        Models.ModelJobCatalog models, IAgentTools? agents = null)
+        Models.ModelJobCatalog models, Files.FileIndexer fileIndex, IAgentTools? agents = null)
     {
+        _fileIndex = fileIndex;
         _models = models;
         _proposals = proposals;
         _breakdowns = breakdowns;
@@ -1145,6 +1147,56 @@ public sealed class LocalHarness
         var (embedded, waiting) = await _person.Search.EmbedWaitingAsync(subject, plugin, limit, cancellationToken);
         return Answer<MemoryEmbedding>.Of(new MemoryEmbedding(embedded, waiting));
     }
+
+    // ---- the index of the agent's files -------------------------------------------------------
+
+    /// <summary>
+    /// Asks <paramref name="plugin"/>'s indexed mount what changed since the harness last asked and brings the person's index
+    /// up to it (<see cref="Files.FileIndexer.SyncAsync"/>). The mount is reached on the agent's server, or on the in-process
+    /// host (<see cref="Tools.IMountHost"/>).
+    /// </summary>
+    public Task<Answer<FileIndexSync>> SyncFileIndexAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        _fileIndex.SyncAsync(plugin, subject, cancellationToken);
+
+    /// <summary>
+    /// The index's quick pass: for up to <paramref name="limit"/> files that wait, a picture's vector, a document's text and a
+    /// vector of each row's name and text. The host's work while nothing else needs its embedder, as <see cref="EmbedMemoriesAsync"/> is.
+    /// </summary>
+    public Task<Answer<FileIndexProgress>> EmbedFilesAsync(string plugin, string subject, int limit, CancellationToken cancellationToken) =>
+        _fileIndex.EmbedAsync(plugin, subject, limit, cancellationToken);
+
+    /// <summary>
+    /// The index's slow pass: the image reader describes up to <paramref name="limit"/> pictures that have no description,
+    /// newest first. Refused while <c>Harness:DescribePictures</c> is off.
+    /// </summary>
+    public Task<Answer<FileIndexProgress>> DescribeFilesAsync(string plugin, string subject, int limit, CancellationToken cancellationToken) =>
+        _fileIndex.DescribeAsync(plugin, subject, limit, cancellationToken);
+
+    /// <summary>The person's index with its counts by kind and a page of its rows, newest first.</summary>
+    public Task<Answer<FileIndexList>> ListFileIndexAsync(
+        string plugin, string subject, string? kind, int offset, int limit, CancellationToken cancellationToken) =>
+        _fileIndex.ListAsync(plugin, subject, kind, offset, limit, cancellationToken);
+
+    /// <summary>One row of the person's index, with its whole text.</summary>
+    public Task<Answer<FileIndexRow>> ReadFileIndexRowAsync(string plugin, string subject, string path, CancellationToken cancellationToken) =>
+        _fileIndex.ReadRowAsync(plugin, subject, path, cancellationToken);
+
+    /// <summary>Writes a description of a file as the person's, which no reading replaces.</summary>
+    public Task<Answer<FileIndexRow>> WriteFileDescriptionAsync(
+        string plugin, string subject, string path, string text, CancellationToken cancellationToken) =>
+        _fileIndex.WriteDescriptionAsync(plugin, subject, path, text, cancellationToken);
+
+    /// <summary>Has a file, or every file a reader described or a document's text, read again; the person's descriptions stay.</summary>
+    public Task<Answer<FileIndexSync>> RereadFilesAsync(string plugin, string subject, string? path, CancellationToken cancellationToken) =>
+        _fileIndex.RereadAsync(plugin, subject, path, cancellationToken);
+
+    /// <summary>Deletes a file's description; nothing reads the file again until the person asks.</summary>
+    public Task<HarnessError?> ForgetFileDescriptionAsync(string plugin, string subject, string path, CancellationToken cancellationToken) =>
+        _fileIndex.ForgetDescriptionAsync(plugin, subject, path, cancellationToken);
+
+    /// <summary>Deletes the person's whole index; the mount's files are untouched.</summary>
+    public Task<HarnessError?> DeleteFileIndexAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        _fileIndex.DeleteAsync(plugin, subject, cancellationToken);
 
     /// <summary>The jobs the assistant's models do and what fills each, as last measured (<see cref="Models.ModelJobCatalog"/>).</summary>
     public Task<ModelJobList> ModelsAsync(CancellationToken cancellationToken) => _models.ListAsync(cancellationToken);

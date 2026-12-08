@@ -157,9 +157,11 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
     /// <summary>
     /// The words of <paramref name="message"/> that say what it is about: its words of two or more letters, accents
     /// folded and lower-cased, without bare numbers and without the function words of the languages the assistant is
-    /// spoken to in (<see cref="FunctionWords"/>). Empty when nothing is left.
+    /// spoken to in (<see cref="FunctionWords"/>). Empty when nothing is left. The memory's search drops bare numbers, which
+    /// would match nearly any entry; the index of files keeps them (<paramref name="keepNumbers"/>), since a value asked alone
+    /// is found only as a word of a file's text.
     /// </summary>
-    internal static IReadOnlyList<string> ContentWords(string? message)
+    internal static IReadOnlyList<string> ContentWords(string? message, bool keepNumbers = false)
     {
         var words = new List<string>();
         var word = new StringBuilder();
@@ -175,7 +177,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
             {
                 var folded = Fold(word.ToString());
                 word.Clear();
-                if (folded.Length > 1 && !folded.All(char.IsDigit) && !FunctionWords.Contains(folded) && !words.Contains(folded))
+                if (folded.Length > 1 && (keepNumbers || !folded.All(char.IsDigit)) && !FunctionWords.Contains(folded) && !words.Contains(folded))
                     words.Add(folded);
             }
         }
@@ -184,7 +186,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
     }
 
     // Lower case with the accents taken off, as the store's index folds them.
-    private static string Fold(string word)
+    internal static string Fold(string word)
     {
         var decomposed = word.ToLowerInvariant().Normalize(NormalizationForm.FormD);
         var folded = new StringBuilder(decomposed.Length);

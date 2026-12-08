@@ -241,4 +241,11 @@ public sealed record AgentTurn
     /// takes none.
     /// </summary>
     public SteerSource? Steers { get; init; }
+
+    /// <summary>
+    /// The most tokens a reply may run to, and a guard against one stuck repeating itself: the generation stops at the cap,
+    /// or as soon as the reply is one short piece repeated (<see cref="Agent.RepetitionWatch"/>), and what was written stands as
+    /// the reply. Null leaves the reply to the step's own bound. For a one-shot reading, which has nobody to stop it.
+    /// </summary>
+    public int? MaxReplyTokens { get; init; }
 }

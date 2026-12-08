@@ -99,7 +99,8 @@ internal sealed class ModelJobCatalog
                 .. new[]
                 {
                 Job(ModelJobs.Language, languageModel, languageRead ? true : null),
-                Job(ModelJobs.Embedding, embedding, _plugins[ModelJobs.Embedding] == ModelPlugins.None ? false : embedding is not null),
+                Job(ModelJobs.Embedding, embedding, _plugins[ModelJobs.Embedding] == ModelPlugins.None ? false : embedding is not null)
+                    with { Pictures = embedding is null ? null : _embedder.EmbedsPictures },
                 // The person may switch readers while the harness runs: the reader stands as it is now.
                 _pictures.ReaderModel is { } reader
                     ? new ModelJobStatus { Job = ModelJobs.ImageReader, Plugin = ModelPlugins.Host, Model = reader, Available = true }

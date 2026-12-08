@@ -3,6 +3,40 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 10.23.0, Harness.Native 8.23.0, Llm 27.8.0, Agent.Contracts 8.13.0, Agent.Mcp 2.3.0: the index of an agent's files
+
+- **An indexed mount** (`AgentMount.Indexed`; `AddAgentFiles<T>(…, indexed: true)`, Agent.Mcp 2.3): the harness keeps a row a
+  file under the agent and the person, in tables beside the memory (`IFileIndexStore`, `SqliteFileIndexStore`; Llm 27.8):
+  path, the mount's version, kind, day, place and size, the text (a document's or text file's own, or a picture's
+  description written by the reader or the person), a full-text index over the name and text, a picture vector, and a text
+  vector under the embedding model's id and the hash of what it was made from. A row follows its file: a path the mount no
+  longer holds loses its row, and a changed version is read again unless the description is the person's.
+- **`files_changes`**, a seventh hidden storage tool (`AgentFileTools.Changes`, `FilesChangesRequest`, `FilesChangesAnswer`,
+  `FileChange`; `IAgentFiles.ChangesAsync` refuses by default): the files added or changed since the cursor the last answer
+  gave, the paths gone, and the cursor to ask from next, in pages while `more` is set.
+- **Two passes the host runs**, as it runs `memories.embed`: the quick pass (`index.embed`; `POST …/files/index/embed`) gives
+  every picture a vector from its bytes and every document and text file its text and a vector of its name and opening text;
+  the slow pass (`index.describe`; `…/describe`), only while `Harness:DescribePictures` is on (off by default), has the image
+  reader describe pictures newest first with the memory's reading, bounded in length and stopped when it repeats itself
+  (`AgentTurn.MaxReplyTokens`, `RepetitionWatch.WithoutLoop`; Llm 27.8). `index.sync` asks the mount what changed.
+- **The embedding model embeds pictures when it can**: `ITextEmbedder.EmbedsPictures` and `EmbedPictureAsync` (Llm 27.8),
+  `NativeOpen.EmbedsPictures` and a `picture` request to the host's embed function, and `ModelJobStatus.Pictures` on the
+  embedding job (Agent.Contracts 8.13).
+- **`tks_harness_set_files`**: the host answers the mount's storage calls outside a turn, which the passes make
+  (`IMountHost`, `FilesFunctions`; Harness.Native 8.23).
+- **The search beside a message** adds a block of its own after the memory's and the knowledge's: at most
+  `Harness:FileMatchLimit` (3) lines, each a path with what the file is, its day and place, found by the message's vector
+  against the pictures' vectors (`Harness:FilePictureFloor`, 0.723, measured with EmbeddingGemma 2's text-and-vision build)
+  and the texts' (`Harness:FileTextFloor`, 0.70) and by the index's full text over the message's words with bare numbers
+  kept, merged by reciprocal rank. A line the conversation still replays is not written again; `memory.used` entries carry
+  `file: true` (`MemoryUse.File`, `MemoryUseRecord.File`).
+- **`grep` over an indexed mount** searches the index's text of pictures and documents beside the files' own text and marks
+  a description's line as the reader's (or the person's) words about the picture; `read` of a picture names its description.
+- **The person's side**: list the index with its counts, read a row, write a description (the person's, never replaced by a
+  reading), have a file read again, delete a description, delete the whole index (`/people/{subject}/files/index…`;
+  `index.list`, `index.row`, `index.write`, `index.reread`, `index.forget`, `index.delete`; `FileIndexList`, `FileIndexRow`
+  and the types beside them in Agent.Contracts 8.13).
+
 ## TheKrystalShip.Harness 10.22.0, Harness.Native 8.22.0, Llm 27.7.0, Agent.Contracts 8.12.0: the ask before the web after a photo or document
 
 - **A conversation that has read a picture or a document's text from the agent's mount** asks the person before every

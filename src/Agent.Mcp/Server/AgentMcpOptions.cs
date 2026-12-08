@@ -86,7 +86,7 @@ public sealed class AgentMcpOptions
     /// <summary>
     /// Serves the agent's files under <paramref name="mount"/> (such as <c>/servers</c>), from the storage
     /// <typeparamref name="T"/>, which the harness reads and, when <paramref name="writable"/>, changes with the model's
-    /// <c>read</c>, <c>write</c>, <c>edit</c>, <c>grep</c> and <c>glob</c>. It registers the five hidden storage tools
+    /// <c>read</c>, <c>write</c>, <c>edit</c>, <c>grep</c> and <c>glob</c>. It registers the hidden storage tools
     /// the harness calls as the person (<see cref="AgentFileTools"/>) and declares the mount in the agent's definition.
     /// <typeparamref name="T"/> is taken from the request's services, and registered scoped when the product has not
     /// registered it. One mount per agent.
@@ -94,8 +94,12 @@ public sealed class AgentMcpOptions
     /// <param name="mount">An absolute path of plain segments, outside <c>/conversation</c> and <c>/skills</c>, which the harness keeps.</param>
     /// <param name="writable">Whether <c>write</c> and <c>edit</c> may change the files.</param>
     /// <param name="description">What the files are, one line the listing of <c>/</c> shows beside the mount.</param>
+    /// <param name="indexed">
+    /// Whether the harness keeps an index of the files (<see cref="AgentMount.Indexed"/>); the storage then answers
+    /// <see cref="IAgentFiles.ChangesAsync"/>.
+    /// </param>
     public AgentMcpOptions AddAgentFiles<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>(
-        string mount, bool writable, string? description = null)
+        string mount, bool writable, string? description = null, bool indexed = false)
         where T : class, IAgentFiles
     {
         if (Mount is not null)
@@ -108,6 +112,7 @@ public sealed class AgentMcpOptions
             Path = mount,
             Writable = writable,
             Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+            Indexed = indexed,
         };
         FilesServices = services => services.TryAddScoped<T>();
         _tools.AddRange(AgentFilesTools.For(services => services.GetRequiredService<T>()));

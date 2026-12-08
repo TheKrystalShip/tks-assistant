@@ -125,7 +125,7 @@ public sealed class NativeEmbedderTests : IDisposable
         var jobs = reply.Models!.Jobs.ToDictionary(j => j.Job);
         jobs[ModelJobs.Language].Plugin.Should().Be("litert-lm");
         jobs[ModelJobs.Embedding].Should().BeEquivalentTo(
-            new ModelJobStatus { Job = ModelJobs.Embedding, Plugin = ModelPlugins.Host, Model = "host-model", Available = true });
+            new ModelJobStatus { Job = ModelJobs.Embedding, Plugin = ModelPlugins.Host, Model = "host-model", Available = true, Pictures = false });
         jobs[ModelJobs.ImageReader].Should().BeEquivalentTo(
             new ModelJobStatus { Job = ModelJobs.ImageReader, Plugin = ModelPlugins.Host, Model = "reader-model", Available = true });
         jobs[ModelJobs.ImageGenerator].Should().BeEquivalentTo(

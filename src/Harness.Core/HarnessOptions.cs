@@ -104,6 +104,42 @@ public sealed class HarnessOptions
     public double KnowledgeMatchFloor { get; set; } = 0.70;
 
     /// <summary>
+    /// How many files of an indexed mount the turn's reminder shows beside a message, best first, in a block of their own
+    /// after the memory's. Zero shows none.
+    /// </summary>
+    public int FileMatchLimit { get; set; } = 3;
+
+    /// <summary>The most changed files one page of <c>files_changes</c> carries; a mount with more answers them in pages.</summary>
+    public int FileChangesPage { get; set; } = 500;
+
+    /// <summary>
+    /// The least cosine a picture's own vector must reach with a request's to be found by meaning. Measured with
+    /// EmbeddingGemma 2's text-and-vision build (<c>tools/photo-check</c>): every request that matches nothing scored at most
+    /// 0.722 against any picture and every right screenshot, named by a value in it, at least 0.724. A floor is the
+    /// embedding model's own and says nothing matches; it does not pick the right picture.
+    /// </summary>
+    public double FilePictureFloor { get; set; } = 0.723;
+
+    /// <summary>
+    /// The least cosine the vector of a file's name and text (a document's opening text, a picture's description) must
+    /// reach with a request's to be found by meaning; the memory's floor, text against text, with the same model.
+    /// </summary>
+    public double FileTextFloor { get; set; } = 0.70;
+
+    /// <summary>
+    /// Whether the image reader writes a description of each picture of an indexed mount (the slow pass of the index), which
+    /// the search by words reads and the person sees. Off, a picture has a description only when the person writes one. The
+    /// host's switch: an app sets it from the person's own.
+    /// </summary>
+    public bool DescribePictures { get; set; }
+
+    /// <summary>
+    /// The most tokens one description of a picture runs to. A reading that reaches it is kept as far as it went: 9 of 85
+    /// readings in the measurement ran on to the cap.
+    /// </summary>
+    public int FileDescriptionTokens { get; set; } = 700;
+
+    /// <summary>
     /// How often a host with an embedding model embeds the memory entries that wait for a vector, so an entry is found by
     /// meaning this long after it is written at most. An app in whose process the harness runs asks for it itself.
     /// </summary>

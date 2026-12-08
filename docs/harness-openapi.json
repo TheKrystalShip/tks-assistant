@@ -2281,6 +2281,475 @@
         }
       }
     },
+    "/people/{subject}/files/index": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "listFileIndex",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIndexList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "deleteFileIndex",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/files/index/row": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "readFileIndexRow",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIndexRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/files/index/description": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "writeFileDescription",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileDescriptionWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIndexRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "deleteFileDescription",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/files/index/reread": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "rereadFiles",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileIndexPath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIndexSync"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/files/index/sync": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "syncFileIndex",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIndexSync"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/files/index/embed": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "embedFiles",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileIndexLimit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIndexProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/files/index/describe": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "describeFiles",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileIndexLimit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIndexProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/knowledge": {
       "get": {
         "tags": [
@@ -5650,6 +6119,199 @@
         },
         "description": "The body of the request that rates a turn."
       },
+      "FileDescriptionWrite": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "description": "A description the person writes (person)."
+      },
+      "FileIndexCount": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "One of FileKinds."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "read": {
+            "type": "integer",
+            "description": "How many are read: a picture described, a document or text file with its text taken.",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "How many wait to be read; zero for a kind nothing reads.",
+            "format": "int32"
+          },
+          "embedded": {
+            "type": "integer",
+            "description": "How many hold the vectors they can have under the embedding model now.",
+            "format": "int32"
+          }
+        },
+        "description": "What the index holds of one kind of file."
+      },
+      "FileIndexLimit": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "How many files a pass takes in one call."
+      },
+      "FileIndexList": {
+        "type": "object",
+        "properties": {
+          "mount": {
+            "type": "string",
+            "description": "The mount\u0027s path, which a row\u0027s path is relative to."
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileIndexCount"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileIndexRow"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether more rows follow the page."
+          },
+          "describing": {
+            "type": "boolean",
+            "description": "Whether the slow pass writes descriptions (\u0060Harness:DescribePictures\u0060)."
+          },
+          "embeddingModel": {
+            "type": "string",
+            "description": "The embedding model the vectors are read under; absent where the host has none.",
+            "nullable": true
+          },
+          "embedsPictures": {
+            "type": "boolean",
+            "description": "Whether the embedding model embeds pictures. When it does not, a picture is found by name, day, folder, place and description."
+          }
+        },
+        "description": "The answer to listing the index: counts by kind, and a page of its rows, newest first."
+      },
+      "FileIndexPath": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "A file of the index; absent is every file the call may apply to."
+      },
+      "FileIndexProgress": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "What a pass did: the files it took, and how many still wait."
+      },
+      "FileIndexRow": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "The file\u0027s version as the mount gave it."
+          },
+          "kind": {
+            "type": "string",
+            "description": "One of FileKinds."
+          },
+          "mimeType": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "string",
+            "description": "The day, \u0060yyyy-MM-dd\u0060.",
+            "nullable": true
+          },
+          "place": {
+            "type": "string",
+            "nullable": true
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "description": "A picture\u0027s description, or a document\u0027s own text. A list carries a picture\u0027s description and leaves a document\u0027s text out; reading the row carries either.",
+            "nullable": true
+          },
+          "textBy": {
+            "type": "string",
+            "description": "Who wrote string? FileIndexRow.Text: one of FileTextSources; absent while nothing has.",
+            "nullable": true
+          },
+          "textModel": {
+            "type": "string",
+            "description": "The image reader\u0027s model, when it wrote the description.",
+            "nullable": true
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Whether the file has been read: a picture has a description (or its person deleted it), a document or text file its text."
+          },
+          "embedded": {
+            "type": "boolean",
+            "description": "Whether the file has the vectors it can have under the embedding model now."
+          }
+        },
+        "description": "One file of the index."
+      },
+      "FileIndexSync": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "description": "Files added or changed, now waiting to be read.",
+            "format": "int32"
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Files the mount no longer holds, whose rows were deleted.",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many files the index holds after.",
+            "format": "int32"
+          }
+        },
+        "description": "What asking the mount what changed found."
+      },
       "GrantStart": {
         "type": "object",
         "properties": {
@@ -7360,6 +8022,11 @@
             "type": "boolean",
             "description": "True on a section of the agent\u0027s knowledge (\u0060kn-\u0060 keys), which is no one person\u0027s; absent on a saved entry.",
             "nullable": true
+          },
+          "file": {
+            "type": "boolean",
+            "description": "True on a file of the agent\u0027s indexed mount, whose key is its whole path; absent on a saved entry.",
+            "nullable": true
           }
         },
         "description": "One saved entry put beside a message, and how it was found."
@@ -7393,6 +8060,11 @@
                 "knowledge": {
                   "type": "boolean",
                   "description": "True on a section of the agent\u0027s knowledge (\u0060kn-\u0060 keys), which is no one person\u0027s; absent on a saved entry.",
+                  "nullable": true
+                },
+                "file": {
+                  "type": "boolean",
+                  "description": "True on a file of the agent\u0027s indexed mount, whose key is its whole path; absent on a saved entry.",
                   "nullable": true
                 }
               },
@@ -7563,6 +8235,11 @@
           "reason": {
             "type": "string",
             "description": "Why it cannot do its job, in an operator\u0027s words, when the harness knows (\u0022needs 2,114 MiB; the card has 1,696 beside the resident models\u0022); absent when it can, or when the reason is not known.",
+            "nullable": true
+          },
+          "pictures": {
+            "type": "boolean",
+            "description": "For the embedding job: whether its model embeds pictures as well as text, so a picture is found by its own vector. Absent on every other job and where it is not known.",
             "nullable": true
           }
         },
@@ -10754,6 +11431,9 @@
     },
     {
       "name": "memory"
+    },
+    {
+      "name": "files"
     },
     {
       "name": "knowledge"

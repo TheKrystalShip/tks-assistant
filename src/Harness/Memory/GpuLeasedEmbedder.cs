@@ -39,7 +39,15 @@ internal sealed class GpuLeasedEmbedder : ITextEmbedder, IAsyncDisposable
 
     public string? Model => _inner.Model;
 
-    public async Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken)
+    public bool EmbedsPictures => _inner.EmbedsPictures;
+
+    public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken) =>
+        LeasedAsync($"{input.Kind}'s", () => _inner.EmbedAsync(input, cancellationToken), cancellationToken);
+
+    public Task<TextEmbedding?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken) =>
+        LeasedAsync("picture's", () => _inner.EmbedPictureAsync(mimeType, bytes, cancellationToken), cancellationToken);
+
+    private async Task<TextEmbedding?> LeasedAsync(string what, Func<Task<TextEmbedding?>> embed, CancellationToken cancellationToken)
     {
         GpuLease lease;
         using (var waited = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(1, _options.WaitSeconds)), _clock))
@@ -51,7 +59,7 @@ internal sealed class GpuLeasedEmbedder : ITextEmbedder, IAsyncDisposable
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                _logger.LogInformation("The card stayed busy for a {Kind}'s embedding; it goes without", input.Kind);
+                _logger.LogInformation("The card stayed busy for a {Kind} embedding; it goes without", what);
                 return null;
             }
             catch (GpuRejectedException ex)
@@ -62,7 +70,7 @@ internal sealed class GpuLeasedEmbedder : ITextEmbedder, IAsyncDisposable
         }
 
         await using (lease)
-            return await _inner.EmbedAsync(input, cancellationToken);
+            return await embed();
     }
 
     // The broker asks for the memory back once no embedding runs: the model is unloaded before the broker is answered.

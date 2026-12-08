@@ -14,7 +14,7 @@ The calls are the harness protocol's (`docs/harness-protocol.md`) made in proces
 over HTTP the embedding app does here through one entry point; what differs is only how the bytes travel. The app
 is its own front and its own agent: it names its person, runs its own tools (the agent has no server, so its tools
 reach it as `tool.called` frames, `docs/harness-protocol.md` §6, as do the hidden storage tools of a mount its profile
-declares, `files_read` and `files_bytes` answered with their JSON as the text) and decides who may do what. There is no sign-in,
+declares, `files_read` and `files_bytes` answered with their JSON as the text; outside a turn the host answers the same calls through its files function, below) and decides who may do what. There is no sign-in,
 grant or entitlement in process. A request's `plugin` is the id of the agent the call acts for.
 
 ## Exports
@@ -26,17 +26,19 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 | `void tks_harness_set_engine(EngineFunctions*)` | Gives the host's model engine. Called once, before `tks_harness_open`. |
 | `void tks_harness_set_reader(ReaderFunctions*)` | Gives the host's image reader of its own (below, The image reader). Optional, and called before `tks_harness_open`; a harness given none has the language model read pictures, when it reads them. |
 | `void tks_harness_set_embedder(EmbedderFunctions*)` | Gives the host's embedding model (below, The embedder). Optional, and called before `tks_harness_open`; a harness given none finds the memory by its words alone. |
+| `void tks_harness_set_files(FilesFunctions*)` | Gives the host's files (below, The files). Optional, and called before `tks_harness_open`; a harness given none keeps no index of the app's indexed mount. |
 | `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. Opening again, between turns, replaces the harness with one built from the new settings, and closes every reader. |
 | `char* tks_harness_call(const char* method, const char* request)` | One call (below): its JSON request in, its JSON reply out. Never null. |
 | `void tks_harness_engine_chunk(int64_t send, const char* chunk)` | A chunk of the engine's answer to send `send`, given while the host's `send` runs. |
 | `void tks_harness_free(char*)` | Frees what the harness returned. |
 
-`NativeOpen` is `{ stateDirectory, promptsDirectory, contextWindow, settings?, jobs? }`: the conversation store is
+`NativeOpen` is `{ stateDirectory, promptsDirectory, contextWindow, settings?, jobs?, embedsPictures? }`: the conversation store is
 `harness.db` in the state directory, the base prompts are read from the prompts directory, and `settings` holds
 any setting by its configuration key (`Harness:…`, `LlmAgent:…`, `Llm:Model`), as `appsettings.json` would. `jobs`
 names the jobs the app fills itself, outside the harness (its own speech recognition and voice), each a `ModelJobStatus`
 as the app measured it when it opened the harness; `models.list` reports those in place of the harness's own
-(`docs/harness-protocol.md` §14.1).
+(`docs/harness-protocol.md` §14.1). `embedsPictures` says the host's embedding model also embeds pictures, which its embed
+function is then asked for (below, The embedder); `models.list` reports it as the embedding job's `pictures`.
 The model provider is LiteRT-LM (`Llm:Provider`), on the host's engine. `Harness:FixedTime`, an ISO-8601 instant
 with its offset (`2026-11-20T16:05:00+01:00`), is what every clock of the harness reads as now: the time a turn is told,
 the times it records, and the time the schedules and notices are fired as of. It stands still, so a behaviour suite's
@@ -75,6 +77,15 @@ request could not be read.
 | `memories.read` | `{ plugin, subject, key }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/read` |
 | `models.list` | `{}` | `{ models: ModelJobList }` | `GET /models`: the jobs the assistant's models do and what fills each |
 | `memories.embed` | `{ plugin, subject, limit }` | `{ embedded, waiting }` | embeds up to `limit` (32 when absent) of the agent's entries that have no vector of what they say now, newest first, through the host's embedder, and answers how many it embedded and how many still wait; `limit` 0 only counts them. It embeds none while the embedder answers `unavailable` |
+| `index.sync` | `{ plugin, subject }` | `{ result: FileIndexSync }` | `POST /people/{subject}/files/index/sync`: asks the app's indexed mount what changed (`files_changes`) through the files function and brings the person's index up to it; `bad-request` for an agent with no indexed mount, `backend-unavailable` when the harness has no files function |
+| `index.embed` | `{ plugin, subject, limit }` | `{ result: FileIndexProgress }` | the quick pass (`docs/harness-protocol.md` §10.4): a vector for each picture, and each document's text and head vector; `limit` is 32 when absent. It stops while the embedder answers `unavailable` |
+| `index.describe` | `{ plugin, subject, limit }` | `{ result: FileIndexProgress }` | the slow pass: the image reader's descriptions, newest first; `bad-request` while `Harness:DescribePictures` is off |
+| `index.list` | `{ plugin, subject, kind?, offset, limit }` | `{ result: FileIndexList }` | `GET /people/{subject}/files/index`: the counts by kind and a page of rows |
+| `index.row` | `{ plugin, subject, path }` | `{ result: FileIndexRow }` | `GET .../files/index/row?path=` |
+| `index.write` | `{ plugin, subject, path, text }` | `{ result: FileIndexRow }` | `PUT .../files/index/description`: the person's description, which no reading replaces |
+| `index.reread` | `{ plugin, subject, path? }` | `{ result: FileIndexSync }` | `POST .../files/index/reread`: `changed` rows will be read again; the person's descriptions stay, and `bad-request` names a path whose description is theirs |
+| `index.forget` | `{ plugin, subject, path }` | `{}` | `DELETE .../files/index/description?path=` |
+| `index.delete` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/files/index`: the whole index |
 | `knowledge.list` | `{ plugin }` | `{ knowledge: KnowledgeList }` | `GET /knowledge`: the agent's confirmed sections (`docs/harness-protocol.md` §10.3); the knowledge belongs to no person, so no call names a subject |
 | `knowledge.drafts` | `{ plugin }` | `{ drafts: KnowledgeDrafts }` | `GET /knowledge/drafts` |
 | `knowledge.write` | `{ plugin, key, write: KnowledgeWrite }` | `{ section: KnowledgeSection }` | `PUT /knowledge/{key}`: a section the person writes or edits; `conflict` for a `create` whose key holds one |
@@ -225,7 +236,7 @@ harness keeps each entry's vector beside the entry; the host only embeds.
 ```c
 typedef struct {
     char* (*model)(void);                 // the model's id, known without loading it; null when the host has none
-    char* (*embed)(const char* request);  // { kind, text, title? } -> { model, vector } or { unavailable }
+    char* (*embed)(const char* request);  // { kind, text, title?, mimeType?, data? } -> { model, vector } or { unavailable }
     void  (*free)(char*);                 // frees what model and embed returned
 } EmbedderFunctions;
 ```
@@ -236,8 +247,39 @@ made it, which every vector of the entries is kept under: a vector of another mo
 changes the entries wait to be embedded again. `unavailable` says no embedder is loaded now; the harness then finds the
 memory by its words alone and embeds nothing.
 
+A model that also embeds pictures (`NativeOpen.embedsPictures`) is asked for them in the same function: `kind` is
+`picture`, `text` is empty, and `mimeType` and `data` (base64) are the picture as the mount answers it, at most 2048
+pixels on the longer side. Its vector lies in the same space as its texts, so a picture is compared with a `query`, and
+the model id is the one the picture's vector is kept under. A host whose model embeds no pictures never sets the flag
+and is never asked; its pictures are found by name, day, folder and place, and by their descriptions when the person
+turned those on.
+
 The harness embeds a turn's message as it composes the turn's reminder, and an entry only through `memories.embed`: the
-host calls it when its embedder is loaded and nothing else needs it, as an app's idle pass does after its readings.
+host calls it when its embedder is loaded and nothing else needs it, as an app's idle pass does after its readings. The
+files of an indexed mount are embedded the same way, through `index.embed`.
+
+## The files
+
+An app whose agent declares an indexed mount (`mount.indexed`) answers the mount's hidden storage calls (`files_read`,
+`files_bytes`, `files_content`, `files_changes`) during a turn as `tool.called` frames. The index's passes run outside any
+turn, so the host gives one more function, which answers the same calls with the same bodies:
+
+```c
+typedef struct {
+    char* (*call)(const char* request);   // { plugin, subject, tool, arguments } -> { text, isError? }
+    void  (*free)(char*);                 // frees what call returned
+} FilesFunctions;
+```
+
+`tool` is one of the hidden storage tools, `arguments` the JSON text of its request, and `text` the JSON text of its answer
+(`FilesChangesAnswer` for `files_changes`, `FilesBytesAnswer` for `files_bytes`), or, with `isError`, a sentence in words.
+The harness calls it on its own threads, one call at a time per pass.
+
+**How a host fills the index**, in order, whenever it has the means (idle, charging, as the person chose): `index.sync`
+(what changed; cheap, so first), then `index.embed` with a `limit` until its `waiting` is 0, and, only when the person
+turned descriptions on (`Harness:DescribePictures`, a setting read as the harness opens), `index.describe` until its
+`waiting` is 0, a picture at a time while nothing else needs the language model. The person's side is `index.list`,
+`index.row`, `index.write`, `index.reread`, `index.forget` and `index.delete`.
 
 ## The image reader
 

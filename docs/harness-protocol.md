@@ -164,6 +164,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
 | `GET /memories/limits` | the bounds a memory is written within |
+| `GET /people/{subject}/files/index` and the routes under it | the index of the agent's indexed mount: the person's side and the host's passes (§10.4) |
 | `GET /knowledge`, `GET /knowledge/drafts`, `PUT /knowledge/{key}`, `DELETE /knowledge/{key}`, `POST /knowledge/write-ups/{id}/confirm`, `DELETE /knowledge/write-ups/{id}` | the agent's knowledge, no person's (§10.3) |
 | `GET /people/{subject}/profile` | what the assistant knows about a person, as the agent reads it (§10.1) |
 | `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
@@ -461,7 +462,7 @@ read-only, and a change to one says so.
 | `/conversation/attachments/<name>` | the files the person attached to the conversation, newest first, a name held twice told apart by a number; a picture is listed and refused by `read` |
 | `/conversation/results/<call_id>` | every tool result of the conversation, whole, by its call id: the running turn's, which the loop holds, then the recorded ones. A cut result's marker and a cleared result's account name the path |
 | `/skills/<skill>/SKILL.md` and `/skills/<skill>/<reference>` | the agent's skills: each skill's instructions and its reference files by their paths, when the agent has skills |
-| the agent's mount (`mount.path`) | what the agent serves, read and changed through its hidden storage tools (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`) on its server as the person; writable when its definition says so (`reference/assistant-mcp.md`) |
+| the agent's mount (`mount.path`) | what the agent serves, read and changed through its hidden storage tools (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`, `files_bytes`) on its server as the person; writable when its definition says so, indexed (§10.4) when it says so (`reference/assistant-mcp.md`) |
 
 A mount's notes, sentences the agent knows about what was read, are printed under the harness's answer, and a path's
 label beside it. A refusal of the agent's storage is the model's to read, in the agent's words.
@@ -487,6 +488,8 @@ The reply will be spoken aloud: answer in short, plain sentences, ...      (voic
 Saved entries that may bear on this message, best match first. ...      (when any does)
 - key <key>: <summary> (saved <day>[; holds until <day> | ; EXPIRED <day>])
   <the words around the match>
+Files in <mount> that may bear on this message, best match first. ...    (an indexed mount, when any does)
+- <mount>/<path> (<what it is>, <day>, <place>)
 </system-reminder>
 ```
 
@@ -519,6 +522,18 @@ with no subject alone, since by meaning another subject's section scores nearly 
 rule applies before the limit, so a subject's section is found however many of another's score as high. A section that
 stands beside an earlier message the conversation still replays, as it reads now, keeps its place among the best and is
 not written out again. The sections are recorded with the turn in `memory.used` entries marked `knowledge: true`.
+
+The files of an indexed mount (§10.4) that bear on the message stand in a block of their own after the memory's and the
+knowledge's: "Files in `<mount>` that may bear on this message, best match first. Use one only when it bears on the
+request; to see one, call the 'read' tool with its path." and at most `Harness:FileMatchLimit` (3 by default; 0 shows
+none) lines, each the file's whole path with what it is (a picture, with the first line of its description when it has
+one; a document; a text file; a video), its day and its place. Three searches find them and merge by reciprocal rank:
+the message's vector against the pictures' own vectors, scoring at least `Harness:FilePictureFloor`; against the
+vectors of the files' names and texts, scoring at least `Harness:FileTextFloor`; and the index's full text over the
+message's content words, **bare numbers kept** (a value asked alone is a word of a screenshot's text and nothing else
+finds it). A line that stands beside an earlier message the conversation still replays keeps its place among the best
+and is not written out again. The files are recorded with the turn in `memory.used` entries marked `file: true`, their
+`key` being the file's whole path.
 
 What the person decided since the model's last reply closes the reminder: the changes they undid, one line
 each in a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
@@ -1846,6 +1861,50 @@ Reading is open to everyone the front signs in to the agent. Every other route i
 so a client learns whether the person manages the knowledge by asking `GET /knowledge/drafts`. The same action is the turn's
 `mayKeepKnowledge`.
 
+### 10.4 · The index of the agent's files
+
+A mount the agent's definition declares `indexed` (`mount.indexed`) has an **index** in the harness's store, beside the
+memory, under the agent and the person: a row a file, holding the path (relative to the mount), the file's version as the
+mount gave it, its kind (`file`, `document`, `picture`, `video`, `other`), day, place and size, its text (a document's or
+text file's own, or a picture's description with who wrote it), a full-text index over the file's name and text, a
+picture vector under the embedding model's id, and a text vector under the model's id and the hash of what it was made
+from (the name and the first 2,000 characters of the text). Nothing is written into the mount or beside a file. A row
+follows its file: a path the mount no longer holds loses its row, and a file whose version changed is read again, its
+vectors dropped and its text cleared, unless the description is the person's.
+
+**What the mount says.** The mount answers the hidden call `files_changes` (`{ since?, limit }` →
+`{ changed: [{ path, version, kind, mimeType?, day?, place?, size? }], removed: [path], cursor?, more?, notes? }`): the
+files it holds that were added or changed since the cursor it gave last (a file whose `version` is not the one the harness
+holds is read again), the paths it no longer holds, and the cursor the next ask carries. The harness asks again from the
+cursor while `more` is set, and keeps each page and its cursor before it asks for the next. A mount that does not answer
+`files_changes` is refused with a sentence, and keeps no index. On an agent the harness reaches itself the call is an
+ordinary hidden storage call on its server as the person; on an app's agent outside a turn it goes to the host through
+`tks_harness_set_files` (`docs/native-interface.md`).
+
+**The host's passes** (when it has the means, as it embeds the memory):
+
+| Route | Does |
+|---|---|
+| `POST /people/{subject}/files/index/sync` | asks the mount what changed, page after page → `{ changed, removed, total }` |
+| `POST /people/{subject}/files/index/embed` `{ limit? }` | the quick pass: up to `limit` (32) files that wait, newest first: a picture's vector from its bytes (`files_bytes`), when the embedding model embeds pictures; a document's text (a PDF's, each page under the line naming it) or a text file's (`files_content`), kept as the file's own and cut at 200,000 characters; and the vector of a row's name and text. It stops when the embedder is not ready, or after three files the mount would not answer → `{ done, waiting }`. What a row still needs is read off the row and its vectors, so a changed embedding model or text queues exactly what is stale |
+| `POST /people/{subject}/files/index/describe` `{ limit? }` | the slow pass: the image reader describes up to `limit` pictures that have no description, newest first, one request each with the picture and no tools, never a conversation, with the memory's reading instruction (the line marked `It is:` first, then the text transcribed), at most `Harness:FileDescriptionTokens` (700) tokens and stopped when it repeats itself; each description is embedded as text once written. `400 bad-request` while `Harness:DescribePictures` is off (it is off by default) or no image reader reads → `{ done, waiting }` |
+
+**The person's calls:**
+
+| Route | Body → answer |
+|---|---|
+| `GET /people/{subject}/files/index` (`?kind=`, `offset`, `limit`) | → `{ mount, counts: [{ kind, total, read, waiting, embedded }], rows: [FileIndexRow], more, describing, embeddingModel?, embedsPictures }`, the rows newest first (by day, then path); a picture's description is in its row, a document's text only when the row is read |
+| `GET /people/{subject}/files/index/row?path=` | → `FileIndexRow` `{ path, version, kind, mimeType?, day?, place?, size?, text?, textBy?, textModel?, read, embedded }`; `404` for a path the index does not hold. `textBy` is `document`, `reader`, `person` or `none` |
+| `PUT /people/{subject}/files/index/description` | `{ path, text }` → `FileIndexRow`: the person's description (1 to 4,000 characters) of a picture, a video or another file, which no reading replaces. `400` for a document or text file, whose text is its own |
+| `DELETE /people/{subject}/files/index/description?path=` | → `204`: deletes the description; the file is not read again on its own |
+| `POST /people/{subject}/files/index/reread` `{ path? }` | → `{ changed }`: has the file read again, or, with no path, every file a reader described or whose text was taken, a deleted description included; the person's descriptions stay. `400` for a path whose description is the person's: delete it first |
+| `DELETE /people/{subject}/files/index` | → `204`: deletes every row, vector and cursor; the mount's files are untouched |
+
+**The file tools.** `glob` over an indexed mount answers what the mount answers, newest first with the labels the mount
+gives (day, place, size). `grep` searches the mount's own text files and the index's text of its pictures and documents;
+a line of a description is marked "[the image reader's words about the picture]" (or "[the person's words about the
+picture]" when the person wrote it). `read` of a picture names its description beside the mount's own notes.
+
 ## 11 · Commands
 
 The commands every assistant answers to. The front lists them and relays a typed one; authorizing the person is the
@@ -2020,7 +2079,9 @@ absent until it has been: the language model and the image reader once the backe
 `GET /speech` has read the daemon; the image generator's daemon starts when asked, so it is never asked here, and it is
 `false` when the card's broker says its job cannot fit beside the models that hold the card always, with `reason` giving
 the two figures ("Needs 2,114 MiB; the card has 1,696 beside the models it always holds."). The picture presets then say
-`available: false` too, so a surface offers no drawing. A job whose plugin is `none` is `false`.
+`available: false` too, so a surface offers no drawing. A job whose plugin is `none` is `false`. The embedding job's
+`pictures` says whether its model also embeds pictures (§10.4): `true` or `false` once the host has an embedder, absent on
+every other job.
 
 `card` is how the card's broker (tks-gpu, at `Card:SocketPath`) divides it, absent where there is none:
 `{ capacityMiB?, headroomMiB, tenants }`, each tenant `{ id, policy, budgetMiB, heldMiB }`, `policy` being `resident`

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Files;
 using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -156,9 +157,10 @@ internal sealed class FileSpace(
 /// <param name="host">Makes one storage call on the agent's in-process host; null where no host serves it.</param>
 /// <param name="call">The call the storage calls are made as: its agent, person, provenance and id.</param>
 /// <param name="session">The running call's progress and permission engine.</param>
+/// <param name="indexed">The index's text of the mount, when the mount is indexed: <c>grep</c> searches it beside the files, and a picture's description stands in its read.</param>
 internal sealed class AgentFilesMount(
     AgentMount mount, IAgentTools? agents, Func<string, JsonElement, CancellationToken, Task<AgentCallResult>>? host,
-    AgentCall call, IAgentCallSession session) : IFileMount
+    AgentCall call, IAgentCallSession session, IndexedText? indexed = null) : IFileMount
 {
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
 
@@ -194,6 +196,8 @@ internal sealed class AgentFilesMount(
                     return Result.Failure<FileView>(bytes.Error!);
                 var got = bytes.Value!;
                 notes = [.. notes, .. got.Notes ?? []];
+                if (answer.Kind == FileKinds.Picture && indexed is not null && await indexed.DescriptionAsync(inside, cancellationToken) is { } description)
+                    notes = [.. notes, description];
                 if (answer.Kind == FileKinds.Picture)
                     return Result.Success(new FileView { Picture = new LlmImage(got.MimeType, got.Data), Notes = notes });
                 // A document reads as all of its text, each page under the line that names it, as an attached one does.
@@ -252,14 +256,40 @@ internal sealed class AgentFilesMount(
                 Limit = query.Limit,
             },
             Json.FilesGrepRequest, Json.FilesGrepAnswer, cancellationToken);
+        var described = indexed is null ? null : await indexed.GrepAsync(query, cancellationToken);
         if (found.IsFailure)
-            return Result.Failure<GrepFound>(found.Error!);
+            return described is { IsSuccess: true } && (described.Value!.Matches.Count > 0 || described.Value.Counts is { Count: > 0 })
+                ? described
+                : Result.Failure<GrepFound>(found.Error!);
 
         var answer = found.Value!;
-        return Result.Success(new GrepFound(
+        var own = new GrepFound(
             [.. answer.Matches.Select(m => new GrepHit(m.Path, m.Line, m.Text, m.Context))],
             answer.Counts?.Select(c => new GrepTally(c.Path, c.Count)).ToList(),
-            answer.Truncated, answer.Incomplete, answer.Notes));
+            answer.Truncated, answer.Incomplete, answer.Notes);
+        return Result.Success(described is { IsSuccess: true } ? Merged(own, described.Value!, query) : own);
+    }
+
+    // The files' own matches and the index's, in the order of their paths, within the query's limit.
+    private static GrepFound Merged(GrepFound files, GrepFound index, GrepQuery query)
+    {
+        var matches = files.Matches.Concat(index.Matches).OrderBy(m => m.Path, StringComparer.Ordinal).ToList();
+        var counts = files.Counts is null && index.Counts is null
+            ? null
+            : (files.Counts ?? []).Concat(index.Counts ?? []).OrderBy(c => c.Path, StringComparer.Ordinal).ToList();
+        var truncated = files.Truncated || index.Truncated;
+        var lines = 0;
+        for (var i = 0; i < matches.Count && !query.Count; i++)
+        {
+            if (!matches[i].Context && ++lines > query.Limit)
+            {
+                matches = matches[..i];
+                truncated = true;
+                break;
+            }
+        }
+
+        return new GrepFound(matches, counts, truncated, files.Incomplete || index.Incomplete, files.Notes);
     }
 
     public async Task<Result<FileContent>> ContentAsync(string inside, CancellationToken cancellationToken)
@@ -320,6 +350,17 @@ internal sealed class AgentFilesMount(
             return Result.Failure<TAnswer>($"{Path} cannot be reached from here, so nothing was read or written.");
         if (result.Suspended)
             Suspended = true;
+        return AgentStorage.Decode(result, tool, answerType);
+    }
+}
+
+/// <summary>What an agent's storage answered, read as the answer's type.</summary>
+internal static class AgentStorage
+{
+    /// <summary>The answer of a hidden storage call; a failure carries the words the model, or the person, reads.</summary>
+    public static Result<TAnswer> Decode<TAnswer>(AgentCallResult result, string tool, JsonTypeInfo<TAnswer> answerType)
+        where TAnswer : class
+    {
         if (result.IsError || result.Suspended)
             return Result.Failure<TAnswer>(result.Text);
         if (result.Question is not null)

@@ -158,4 +158,65 @@ public class RepetitionWatchTests
         events[^1].Text.Should().Be("I found Alien (1979).");
         store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
     }
+
+    // ---- a bounded reply -------------------------------------------------------------------------------
+
+    /// <summary>A reply that begins well and then says one thing for as long as it is read.</summary>
+    private sealed class RepeatsItsReply : ILlmClient
+    {
+        public LlmRequestOptions? Seen { get; private set; }
+
+        public int ChunksSent { get; private set; }
+
+        public Task<Result<LlmResponse>> ChatAsync(
+            IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
+            LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
+            IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
+            LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            Seen = options;
+            yield return new("It is: a till receipt.\n", null, false);
+            for (var i = 0; i < 1_000_000; i++)
+            {
+                ChunksSent++;
+                yield return new LlmStreamChunk(i % 2 == 0 ? "TOTAL 4721 " : "EUR ", null, false);
+            }
+
+            yield return new(null, null, true);
+        }
+    }
+
+    private static AgentTurn Reading(int? cap) => new()
+    {
+        Plugin = "tests", ConversationId = "c1", UserPrompt = "read it", SystemPrompt = "system", Tools = [], MaxReplyTokens = cap,
+    };
+
+    [Fact]
+    public async Task A_bounded_reply_that_repeats_itself_is_stopped_where_it_stands_and_carries_its_cap()
+    {
+        var client = new RepeatsItsReply();
+        var agent = TestContext.RoomyAgent(TestScheduler.Over(client), Substitute.For<IToolDispatcher>(), new TestConversationStore(), Options.Create(new LlmAgentOptions()));
+
+        var run = await agent.RunAsync(Reading(300));
+
+        run.IsSuccess.Should().BeTrue();
+        client.ChunksSent.Should().BeLessThan(200, "the loop is stopped within a few hundred characters");
+        client.Seen!.MaxTokens.Should().Be(300);
+        run.Value!.Text.Should().StartWith("It is: a till receipt.");
+        run.Value.Text.Should().NotContain("TOTAL 4721 EUR TOTAL 4721 EUR", "the loop is cut off the reply");
+    }
+
+    [Fact]
+    public void A_text_that_ends_in_a_loop_is_cut_back_to_what_stands_before_it_and_other_text_is_left()
+    {
+        var kept = "It is: a till receipt.\nShop: Mercat de Girona.";
+        var looped = kept + string.Concat(Enumerable.Repeat("TOTAL 4721 EUR ", 60));
+
+        RepetitionWatch.WithoutLoop(looped).Should().Be(kept);
+        RepetitionWatch.WithoutLoop(kept).Should().Be(kept);
+    }
 }

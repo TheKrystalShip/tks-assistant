@@ -18,6 +18,19 @@ public interface ITextEmbedder
     /// ready now (none loaded, or none at all). Vectors of different models are never compared.
     /// </summary>
     Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether the model also embeds pictures, into the same space as its texts, so a picture is found by a question asked in
+    /// words. A model that does not leaves pictures to be found by what is written about them.
+    /// </summary>
+    bool EmbedsPictures => false;
+
+    /// <summary>
+    /// The vector of a picture, normalised, with the model that made it; null when <see cref="EmbedsPictures"/> is false or
+    /// the host has no embedder ready now. A picture's vector is compared with a <see cref="EmbeddingKinds.Query"/>'s.
+    /// </summary>
+    Task<TextEmbedding?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken) =>
+        Task.FromResult<TextEmbedding?>(null);
 }
 
 /// <summary>

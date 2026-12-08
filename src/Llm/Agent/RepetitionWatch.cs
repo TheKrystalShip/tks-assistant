@@ -29,6 +29,21 @@ public sealed class RepetitionWatch
 
     private readonly StringBuilder _tail = new();
 
+    /// <summary>
+    /// <paramref name="text"/> without the loop it ends in: what stands before the repeated piece, or the text itself when it
+    /// ends in none.
+    /// </summary>
+    public static string WithoutLoop(string text)
+    {
+        var watch = new RepetitionWatch();
+        if (!watch.Observe(text) || watch.Loop is not { Length: > 0 } unit)
+            return text;
+        var end = text.Length;
+        while (end >= unit.Length && string.CompareOrdinal(text, end - unit.Length, unit, 0, unit.Length) == 0)
+            end -= unit.Length;
+        return text[..end].TrimEnd();
+    }
+
     /// <summary>The repeated piece once a loop is seen; null until then.</summary>
     public string? Loop { get; private set; }
 

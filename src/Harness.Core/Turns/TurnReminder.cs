@@ -17,8 +17,13 @@ namespace TheKrystalShip.Harness.Turns;
 /// The sections of the agent's knowledge that stand beside an earlier message the conversation still replays: each key,
 /// and when that message's turn began. They are not written out again.
 /// </param>
+/// <param name="FilesAbove">
+/// The files of the agent's indexed mount that stand beside an earlier message the conversation still replays: each whole path,
+/// and when that message's turn began. They are not written out again.
+/// </param>
 public sealed record ReminderRequest(
-    string Plugin, TurnRequest Request, TimeZoneInfo Zone, IReadOnlyDictionary<string, DateTimeOffset>? KnowledgeAbove = null);
+    string Plugin, TurnRequest Request, TimeZoneInfo Zone, IReadOnlyDictionary<string, DateTimeOffset>? KnowledgeAbove = null,
+    IReadOnlyDictionary<string, DateTimeOffset>? FilesAbove = null);
 
 /// <summary>
 /// The text appended to the latest user message of a turn: what is true now, and the saved entries that bear on the
@@ -26,11 +31,12 @@ public sealed record ReminderRequest(
 /// </summary>
 /// <remarks>
 /// The reminder holds, in order, the current time in the turn's zone, the voice style note when the turn asked for one,
-/// and the saved entries that bear on the message (<see cref="MemoryMatches"/>). What the assistant always knows of
+/// the saved entries that bear on the message (<see cref="MemoryMatches"/>) and the files of an indexed mount that do
+/// (<see cref="Files.FileMatches"/>). What the assistant always knows of
 /// the person stands before the conversation instead (<c>PersonKnowledge</c>).
 /// </remarks>
 public sealed class TurnReminder(
-    IOptions<HarnessOptions> options, TimeProvider clock, MemoryMatches matches)
+    IOptions<HarnessOptions> options, TimeProvider clock, MemoryMatches matches, Files.FileMatches files)
 {
     public async Task<ComposedReminder> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
     {
@@ -55,7 +61,12 @@ public sealed class TurnReminder(
         if (found.Section is { } section)
             text.Append(section).Append('\n');
 
-        return new ComposedReminder(text.Append("</system-reminder>").ToString(), found.Used);
+        // The files of an indexed mount that bear on it stand in a block of their own after the memory's.
+        var seen = await files.ComposeAsync(turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, turn.FilesAbove, cancellationToken);
+        if (seen.Section is { } block)
+            text.Append(block).Append('\n');
+
+        return new ComposedReminder(text.Append("</system-reminder>").ToString(), [.. found.Used, .. seen.Used]);
     }
 }
 

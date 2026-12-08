@@ -56,6 +56,12 @@ public sealed record ModelJobStatus
     /// the resident models"); absent when it can, or when the reason is not known.
     /// </summary>
     public string? Reason { get; set; }
+
+    /// <summary>
+    /// For the embedding job: whether its model embeds pictures as well as text, so a picture is found by its own vector.
+    /// Absent on every other job and where it is not known.
+    /// </summary>
+    public bool? Pictures { get; set; }
 }
 
 /// <summary>The answer to <c>GET /models</c>: every job, in <see cref="ModelJobs.All"/>'s order.</summary>

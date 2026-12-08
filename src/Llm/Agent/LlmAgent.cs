@@ -931,6 +931,8 @@ public class LlmAgent : ILlmAgent
         // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
         // captured and surfaced as a terminal error event, and C# forbids `yield` in a catch.
         var stepTokens = await _fitter.StepTokensAsync(cancellationToken);
+        if (turn.MaxReplyTokens is { } cap)
+            stepTokens = Math.Min(stepTokens, Math.Max(1, cap));
         await using var chunks = _scheduler
             .ChatStreamAsync(
                 turn.PromptFamily, working, tools,
@@ -938,6 +940,7 @@ public class LlmAgent : ILlmAgent
             .GetAsyncEnumerator(cancellationToken);
 
         var looping = new RepetitionWatch();
+        var replyLoop = turn.MaxReplyTokens is null ? null : new RepetitionWatch();
         var marker = new SteerMarkerGuard();
         while (true)
         {
@@ -964,11 +967,25 @@ public class LlmAgent : ILlmAgent
             if (step.Error is not null || chunk is null)
                 break;
 
+            var loopedReply = false;
             if (!string.IsNullOrEmpty(chunk.ContentDelta) && marker.Feed(chunk.ContentDelta) is { Length: > 0 } shown)
             {
                 step.Content.Append(shown);
                 streamed.Append(shown);
                 yield return AgentEvent.Token(shown);
+                // A bounded reply stuck repeating one piece is stopped where it stands; the text so far is the reply.
+                loopedReply = replyLoop?.Observe(shown) == true;
+            }
+
+            if (loopedReply)
+            {
+                _logger.LogWarning(
+                    "Model repeated {Loop} in its reply; stopped the generation for conversation {Conversation}",
+                    replyLoop!.Loop, turn.ConversationId);
+                // What stands is the reply up to where it began to repeat.
+                var kept = RepetitionWatch.WithoutLoop(step.Content.ToString());
+                step.Content.Clear().Append(kept);
+                break;
             }
 
             if (!string.IsNullOrEmpty(chunk.ThinkingDelta))

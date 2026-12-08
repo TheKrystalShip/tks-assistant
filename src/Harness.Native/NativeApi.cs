@@ -50,6 +50,16 @@ public static unsafe class NativeApi
     [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_reader")]
     public static void SetReader(ReaderFunctions* functions) => _reader = *functions;
 
+    private static FilesFunctions? _files;
+
+    /// <summary>
+    /// Gives the host's files. Optional, and called before <c>tks_harness_open</c>: the index of an agent's indexed mount makes
+    /// its storage calls outside any turn (asking what changed, reading a picture's bytes), and the host answers them here as
+    /// it answers the same calls during a turn. A harness given none keeps no index of a mount an app serves.
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_files")]
+    public static void SetFiles(FilesFunctions* functions) => _files = *functions;
+
     /// <summary>
     /// Opens the harness with a <see cref="NativeOpen"/>, or opens it again with new settings, replacing the one
     /// open. Returns null, or an error to free.
@@ -68,7 +78,7 @@ public static unsafe class NativeApi
             _harness = null;
             NativeCalls.CloseReaders();
             previous?.Dispose();
-            _services = NativeCalls.Build(open, engine, _embedder, _reader);
+            _services = NativeCalls.Build(open, engine, _embedder, _reader, _files);
             _harness = _services.GetRequiredService<LocalHarness>();
             return null;
         }
@@ -124,13 +134,15 @@ internal static class NativeCalls
     private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
     private static long _nextReader;
 
-    internal static ServiceProvider Build(NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder, ReaderFunctions? reader) =>
+    internal static ServiceProvider Build(
+        NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder, ReaderFunctions? reader, FilesFunctions? files) =>
         Build(
-            open, new NativeEngine(engine), embedder: embedder is { } given ? new NativeEmbedder(given) : null,
-            reader: reader is { } read ? new NativeImageReader(read) : null);
+            open, new NativeEngine(engine), embedder: embedder is { } given ? new NativeEmbedder(given, open.EmbedsPictures) : null,
+            reader: reader is { } read ? new NativeImageReader(read) : null, files: files is { } host ? new NativeMountHost(host) : null);
 
     internal static ServiceProvider Build(
-        NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null, ITextEmbedder? embedder = null, ILlmImageReader? reader = null)
+        NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null, ITextEmbedder? embedder = null, ILlmImageReader? reader = null,
+        Tools.IMountHost? files = null)
     {
         Directory.CreateDirectory(open.StateDirectory);
         // TLS (web search, page fetch) checks certificates against the system's roots. Android keeps them as
@@ -166,6 +178,8 @@ internal static class NativeCalls
             services.AddSingleton(embedder);
         if (reader is not null)
             services.AddSingleton(reader);
+        if (files is not null)
+            services.AddSingleton(files);
         if (clock is not null)
             services.AddSingleton(clock);
         services.AddHarnessCore(configuration);
@@ -373,6 +387,58 @@ internal static class NativeCalls
                 return Reply(
                     new EmbedMemoriesReply(answer.Value?.Embedded ?? 0, answer.Value?.Waiting ?? 0, answer.Refusal),
                     NativeJsonContext.Default.EmbedMemoriesReply);
+            }
+            case "index.sync":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexCall);
+                var answer = await harness.SyncFileIndexAsync(call.Plugin, call.Subject, none);
+                return Reply(new IndexSyncReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexSyncReply);
+            }
+            case "index.embed":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexPassCall);
+                var answer = await harness.EmbedFilesAsync(call.Plugin, call.Subject, call.Limit, none);
+                return Reply(new IndexProgressReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexProgressReply);
+            }
+            case "index.describe":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexPassCall);
+                var answer = await harness.DescribeFilesAsync(call.Plugin, call.Subject, call.Limit, none);
+                return Reply(new IndexProgressReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexProgressReply);
+            }
+            case "index.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexListCall);
+                var answer = await harness.ListFileIndexAsync(call.Plugin, call.Subject, call.Kind, call.Offset, call.Limit, none);
+                return Reply(new IndexListReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexListReply);
+            }
+            case "index.row":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexPathCall);
+                var answer = await harness.ReadFileIndexRowAsync(call.Plugin, call.Subject, call.Path, none);
+                return Reply(new IndexRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexRowReply);
+            }
+            case "index.write":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexWriteCall);
+                var answer = await harness.WriteFileDescriptionAsync(call.Plugin, call.Subject, call.Path, call.Text, none);
+                return Reply(new IndexRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexRowReply);
+            }
+            case "index.reread":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexRereadCall);
+                var answer = await harness.RereadFilesAsync(call.Plugin, call.Subject, call.Path, none);
+                return Reply(new IndexSyncReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexSyncReply);
+            }
+            case "index.forget":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexPathCall);
+                return Reply(new DoneReply(await harness.ForgetFileDescriptionAsync(call.Plugin, call.Subject, call.Path, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "index.delete":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexCall);
+                return Reply(new DoneReply(await harness.DeleteFileIndexAsync(call.Plugin, call.Subject, none)), NativeJsonContext.Default.DoneReply);
             }
             case "memories.proposal":
             {
