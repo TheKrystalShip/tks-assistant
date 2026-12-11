@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 11.0.0, Harness.Native 9.0.0: web search through an ordered list of providers, Tavily and SearXNG
+
+- **`web_search` searches through `WebSearch:Providers`**, an ordered list of `tavily` (by `ApiKey`) and `searxng` (by
+  `Endpoint`, with an optional `Token` sent as a bearer header and a `Language`, `auto` unless set) entries
+  (`ISearchProvider`, `TavilyProvider`, `SearxngProvider`). A search goes to the first provider and moves to the next
+  on a timeout, a refused connection, a non-success status, an unreadable answer, a spent budget, or a SearXNG answer
+  of no results with engines refusing; an answer of no results with none refusing ends it. The tool is offered while
+  one entry is usable.
+- **Each provider has its own daily budget and timeout** (`MaxCallsPerDay`, default 200; `Timeout`, 10 s for Tavily and
+  4 s for SearXNG). `web-search-calls` holds one `provider yyyy-MM-dd count` line each.
+- **Breaking configuration:** `WebSearch:ApiKey`, `WebSearch:Endpoint`, `WebSearch:MaxCallsPerDay`,
+  `WebSearch:SearchDepth` and `WebSearch:Timeout` leave the top level for an entry of `WebSearch:Providers`
+  (`WebSearch__Providers__0__Kind=tavily`, `WebSearch__Providers__0__ApiKey=…`). A host or app that sets only the old
+  keys offers no web search until it is moved.
+
 ## TheKrystalShip.Harness 10.25.3, Harness.Native 8.25.3, Llm 27.10.2: a document's read says how many pages it gave
 
 - **A read of a document's text names its pages** (`FileTools`, outcome `PDF, 3 pages`): the pages whose text the

@@ -516,8 +516,9 @@ in process, and maps each refusal's code to its status. The harness holds:
   are read by that agent alone, and the chat's settings set them.
 - **Base tools** the harness runs itself, in the standard names and shapes of the open harnesses, described tersely
   by what they do: the memory tools, `webfetch` (http and https text only, never a private or loopback address, with
-  byte and time caps and a head-and-tail window on a long page), `web_search` (Tavily, offered only
-  with `WebSearch:ApiKey`, under one daily budget `WebSearch:MaxCallsPerDay` that survives a restart),
+  byte and time caps and a head-and-tail window on a long page), `web_search` (through the ordered
+  providers of `WebSearch:Providers`, Tavily by key and SearXNG by address, each the next one's fallback and each
+  under its own daily budget that survives a restart; offered while one is usable),
   `generate_image` and `view_image` (offered with `Images:SocketPath`, and `generate_image` only on a turn whose
   `mayDraw` the front set), `tool_search`, which returns the full definitions of a profile's deferred tools (declared
   from the first request while they fit `Llm:Tools:DeclareDeferredShare` of the window; the first call of one a skill

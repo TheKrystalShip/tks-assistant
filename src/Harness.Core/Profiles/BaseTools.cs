@@ -62,7 +62,7 @@ public static class BaseTools
 /// A description is terse on purpose, as the open harnesses describe theirs: the first sentence says what the tool
 /// does, then one fact to a line. Why a call failed is in its result, and a limit is stated only where it changes what
 /// the model writes. The tools are offered in a fixed order: the memory tools (<c>remember</c>, <c>forget</c>),
-/// <c>webfetch</c>, <c>web_search</c> when the harness holds a search key, <c>question</c>, the file tools (<c>read</c>,
+/// <c>webfetch</c>, <c>web_search</c> when the harness has a usable search provider, <c>question</c>, the file tools (<c>read</c>,
 /// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>todowrite</c>, the
 /// cron tools, <c>subagent</c>, the event tools when the agent offers event types, <c>write_knowledge</c> when a skill of
 /// the agent lists it, <c>generate_image</c> and

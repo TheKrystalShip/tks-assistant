@@ -23,21 +23,34 @@ public sealed class WebSearchTests : IDisposable
             Directory.Delete(_directory, recursive: true);
     }
 
-    /// <summary>Answers for the provider and keeps what it was asked.</summary>
+    /// <summary>What a stubbed provider answers.</summary>
+    private sealed record Reply(HttpStatusCode Status = HttpStatusCode.OK, string Body = "", TimeSpan? Delay = null, bool Unreachable = false);
+
+    /// <summary>
+    /// Answers for the providers, each by its host (any host without one of its own takes the default), and keeps
+    /// what it was asked.
+    /// </summary>
     private sealed class StubProvider(HttpStatusCode status = HttpStatusCode.OK, string body = "", TimeSpan? delay = null)
         : HttpMessageHandler
     {
-        public List<(string Path, string? Authorization, string Body)> Requests { get; } = [];
+        public Dictionary<string, Reply> ByHost { get; } = [];
+
+        public List<(string Host, string PathAndQuery, string? Authorization, string Body)> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            var uri = request.RequestUri!;
             Requests.Add((
-                request.RequestUri!.AbsolutePath,
+                uri.Host,
+                uri.PathAndQuery,
                 request.Headers.Authorization?.ToString(),
-                await request.Content!.ReadAsStringAsync(cancellationToken)));
-            if (delay is { } wait)
+                request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
+            var reply = ByHost.GetValueOrDefault(uri.Host) ?? new Reply(status, body, delay);
+            if (reply.Delay is { } wait)
                 await Task.Delay(wait, cancellationToken);
-            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            if (reply.Unreachable)
+                throw new HttpRequestException("Connection refused");
+            return new HttpResponseMessage(reply.Status) { Content = new StringContent(reply.Body, Encoding.UTF8, "application/json") };
         }
     }
 
@@ -55,11 +68,21 @@ public sealed class WebSearchTests : IDisposable
           {"title":"No address","url":"","content":"dropped","score":0.1}]}
         """;
 
-    private WebSearchOptions Options(Action<WebSearchOptions>? shape = null)
+    /// <summary>One Tavily entry with a key, shaped by <paramref name="tavily"/>, and the shared options by <paramref name="shape"/>.</summary>
+    private WebSearchOptions Options(Action<WebSearchOptions>? shape = null, Action<SearchProviderOptions>? tavily = null)
     {
-        var options = new WebSearchOptions { ApiKey = "k-secret", StatePath = Path.Combine(_directory, "calls") };
+        var entry = new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k-secret" };
+        tavily?.Invoke(entry);
+        var options = new WebSearchOptions { Providers = [entry], StatePath = Path.Combine(_directory, "calls") };
         shape?.Invoke(options);
         return options;
+    }
+
+    private static SearchProviderOptions Searxng(string endpoint = "http://searx.example/", Action<SearchProviderOptions>? shape = null)
+    {
+        var entry = new SearchProviderOptions { Kind = SearchProviderKind.Searxng, Endpoint = endpoint };
+        shape?.Invoke(entry);
+        return entry;
     }
 
     private static IOptions<T> Wrap<T>(T value) where T : class => Microsoft.Extensions.Options.Options.Create(value);
@@ -76,50 +99,51 @@ public sealed class WebSearchTests : IDisposable
     [Fact]
     public void The_budget_allows_its_limit_and_refuses_the_next_call()
     {
-        var budget = Budget(Options(o => o.MaxCallsPerDay = 2));
+        var budget = Budget(Options());
 
-        budget.TryConsume().Should().BeTrue();
-        budget.TryConsume().Should().BeTrue();
-        budget.TryConsume().Should().BeFalse();
+        budget.TryConsume("tavily", 2).Should().BeTrue();
+        budget.TryConsume("tavily", 2).Should().BeTrue();
+        budget.TryConsume("tavily", 2).Should().BeFalse();
     }
 
     [Fact]
     public void A_restart_does_not_hand_back_a_spent_day()
     {
-        var options = Options(o => o.MaxCallsPerDay = 2);
+        var options = Options();
         var first = Budget(options);
-        first.TryConsume();
-        first.TryConsume();
+        first.TryConsume("tavily", 2);
+        first.TryConsume("tavily", 2);
+        first.TryConsume("searxng", 5);
 
-        Budget(options).TryConsume().Should().BeFalse();
-        File.ReadAllText(options.StatePath!).Trim().Should().Be("2026-10-09 2");
+        Budget(options).TryConsume("tavily", 2).Should().BeFalse();
+        File.ReadAllText(options.StatePath!).Should().Be("searxng 2026-10-09 1\ntavily 2026-10-09 2\n");
     }
 
     [Fact]
     public void The_count_starts_again_on_the_next_utc_day()
     {
         var clock = new MovableClock(new DateTimeOffset(2026, 10, 9, 23, 59, 0, TimeSpan.Zero));
-        var options = Options(o => o.MaxCallsPerDay = 1);
+        var options = Options();
         var budget = Budget(options, clock);
-        budget.TryConsume().Should().BeTrue();
-        budget.TryConsume().Should().BeFalse();
+        budget.TryConsume("tavily", 1).Should().BeTrue();
+        budget.TryConsume("tavily", 1).Should().BeFalse();
 
         clock.Now = clock.Now.AddMinutes(2);
 
-        budget.TryConsume().Should().BeTrue();
-        Budget(options, clock).TryConsume().Should().BeFalse();
+        budget.TryConsume("tavily", 1).Should().BeTrue();
+        Budget(options, clock).TryConsume("tavily", 1).Should().BeFalse();
     }
 
     [Fact]
     public void A_count_from_an_earlier_day_or_a_damaged_file_counts_for_nothing()
     {
-        var options = Options(o => o.MaxCallsPerDay = 1);
+        var options = Options();
         Directory.CreateDirectory(_directory);
-        File.WriteAllText(options.StatePath!, "2026-10-08 99\n");
-        Budget(options).TryConsume().Should().BeTrue();
+        File.WriteAllText(options.StatePath!, "tavily 2026-10-08 99\n");
+        Budget(options).TryConsume("tavily", 1).Should().BeTrue();
 
-        File.WriteAllText(options.StatePath!, "garbage");
-        Budget(options).TryConsume().Should().BeTrue();
+        File.WriteAllText(options.StatePath!, "garbage\n2026-10-09 99\n");
+        Budget(options).TryConsume("tavily", 1).Should().BeTrue();
     }
 
     [Fact]
@@ -128,7 +152,7 @@ public sealed class WebSearchTests : IDisposable
         var options = Options(o => o.StatePath = null);
         var budget = Budget(options, conversation: new ConversationOptions { DatabasePath = Path.Combine(_directory, "a.db") });
 
-        budget.TryConsume();
+        budget.TryConsume("tavily", 1);
 
         File.Exists(Path.Combine(_directory, "web-search-calls")).Should().BeTrue();
     }
@@ -146,7 +170,8 @@ public sealed class WebSearchTests : IDisposable
         result.IsSuccess.Should().BeTrue();
         result.Value!.Select(h => h.Url).Should().Equal("https://terraria.example/patch", "https://forum.example/t/1");
         var request = provider.Requests.Single();
-        request.Path.Should().Be("/search");
+        request.Host.Should().Be("api.tavily.com");
+        request.PathAndQuery.Should().Be("/search");
         request.Authorization.Should().Be("Bearer k-secret");
         using var sent = JsonDocument.Parse(request.Body);
         sent.RootElement.GetProperty("query").GetString().Should().Be("terraria patch");
@@ -177,7 +202,7 @@ public sealed class WebSearchTests : IDisposable
     [Fact]
     public async Task A_slow_provider_is_cut_off_at_the_timeout()
     {
-        using var client = Client(Options(o => o.Timeout = TimeSpan.FromMilliseconds(50)),
+        using var client = Client(Options(tavily: t => t.Timeout = TimeSpan.FromMilliseconds(50)),
             new StubProvider(body: Answer, delay: TimeSpan.FromSeconds(10)));
 
         var result = await client.SearchAsync("q", "chat-1", default);
@@ -190,13 +215,197 @@ public sealed class WebSearchTests : IDisposable
     public async Task A_spent_budget_never_reaches_the_provider()
     {
         var provider = new StubProvider(body: Answer);
-        using var client = Client(Options(o => o.MaxCallsPerDay = 1), provider);
+        using var client = Client(Options(tavily: t => t.MaxCallsPerDay = 1), provider);
         await client.SearchAsync("one", "chat-1", default);
 
         var result = await client.SearchAsync("two", "chat-1", default);
 
         result.Error.Should().Be(WebSearchClient.BudgetSpent);
         provider.Requests.Should().HaveCount(1);
+    }
+
+    // ---- the providers ------------------------------------------------------------------------
+
+    private const string SearxAnswer = """
+        {"query":"q","number_of_results":0,"results":[
+          {"title":"Girona","url":"https://searx-hit.example/girona","content":"A city.","engines":["duckduckgo"],"score":1.5}],
+          "answers":[],"infoboxes":[],"suggestions":[],"unresponsive_engines":[["google","timeout"]]}
+        """;
+
+    private const string SearxEmpty = """{"query":"q","results":[],"unresponsive_engines":[]}""";
+
+    private const string SearxRefused = """{"query":"q","results":[],"unresponsive_engines":[["duckduckgo","CAPTCHA"],["google","too many requests"]]}""";
+
+    /// <summary>SearXNG at <c>searx.example</c> first, then Tavily.</summary>
+    private WebSearchOptions Both(Action<SearchProviderOptions>? searxng = null, Action<SearchProviderOptions>? tavily = null) =>
+        Options(o => o.Providers.Insert(0, Searxng(shape: searxng)), tavily);
+
+    [Fact]
+    public async Task A_searxng_search_gets_json_with_the_language_and_the_token()
+    {
+        var provider = new StubProvider(body: SearxAnswer);
+        using var client = Client(
+            new WebSearchOptions
+            {
+                Providers = [Searxng("http://searx.example/searx", s => s.Token = "t-secret")],
+                StatePath = Path.Combine(_directory, "calls"),
+            },
+            provider);
+
+        var result = await client.SearchAsync("paella & arroz", "chat-1", default);
+
+        result.Value!.Single().Url.Should().Be("https://searx-hit.example/girona");
+        var request = provider.Requests.Single();
+        request.PathAndQuery.Should().Be("/searx/search?format=json&q=paella%20%26%20arroz&language=auto");
+        request.Authorization.Should().Be("Bearer t-secret");
+    }
+
+    [Fact]
+    public async Task A_searxng_entry_with_a_blank_language_leaves_it_to_the_instance_and_sends_no_token()
+    {
+        var provider = new StubProvider(body: SearxAnswer);
+        using var client = Client(
+            new WebSearchOptions { Providers = [Searxng(shape: s => s.Language = "")], StatePath = Path.Combine(_directory, "calls") },
+            provider);
+
+        await client.SearchAsync("girona", "chat-1", default);
+
+        provider.Requests.Single().PathAndQuery.Should().Be("/search?format=json&q=girona");
+        provider.Requests.Single().Authorization.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("timeout")]
+    [InlineData("unreadable")]
+    [InlineData("unreachable")]
+    [InlineData("engines refused")]
+    public async Task A_failing_first_provider_hands_the_search_to_the_next(string failure)
+    {
+        var provider = new StubProvider(body: Answer);
+        provider.ByHost["searx.example"] = failure switch
+        {
+            "status" => new Reply(HttpStatusCode.InternalServerError),
+            "timeout" => new Reply(Body: SearxAnswer, Delay: TimeSpan.FromSeconds(10)),
+            "unreadable" => new Reply(Body: "<html>"),
+            "unreachable" => new Reply(Unreachable: true),
+            _ => new Reply(Body: SearxRefused),
+        };
+        using var client = Client(Both(s => s.Timeout = TimeSpan.FromMilliseconds(50)), provider);
+
+        var result = await client.SearchAsync("terraria patch", "chat-1", default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.First().Url.Should().Be("https://terraria.example/patch");
+        provider.Requests.Select(r => r.Host).Should().Equal("searx.example", "api.tavily.com");
+    }
+
+    [Fact]
+    public async Task An_answer_of_no_results_with_no_engine_refusing_ends_the_search()
+    {
+        var provider = new StubProvider(body: Answer);
+        provider.ByHost["searx.example"] = new Reply(Body: SearxEmpty);
+        using var client = Client(Both(), provider);
+
+        var result = await client.SearchAsync("xyzzy plugh", "chat-1", default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeEmpty();
+        provider.Requests.Select(r => r.Host).Should().Equal("searx.example");
+    }
+
+    [Fact]
+    public async Task Results_with_some_engines_refusing_are_an_answer()
+    {
+        var provider = new StubProvider(body: Answer);
+        provider.ByHost["searx.example"] = new Reply(Body: SearxAnswer);
+        using var client = Client(Both(), provider);
+
+        var result = await client.SearchAsync("girona", "chat-1", default);
+
+        result.Value!.Single().Url.Should().Be("https://searx-hit.example/girona");
+        provider.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Each_provider_spends_its_own_budget()
+    {
+        var provider = new StubProvider(body: Answer);
+        provider.ByHost["searx.example"] = new Reply(Body: SearxAnswer);
+        using var client = Client(Both(s => s.MaxCallsPerDay = 1, t => t.MaxCallsPerDay = 1), provider);
+
+        (await client.SearchAsync("one", "chat-1", default)).Value!.Single().Url.Should().Be("https://searx-hit.example/girona");
+        (await client.SearchAsync("two", "chat-1", default)).Value!.First().Url.Should().Be("https://terraria.example/patch");
+        (await client.SearchAsync("three", "chat-1", default)).Error.Should().Be(WebSearchClient.BudgetSpent);
+
+        provider.Requests.Select(r => r.Host).Should().Equal("searx.example", "api.tavily.com");
+    }
+
+    [Fact]
+    public async Task When_every_provider_fails_the_first_ones_failure_is_the_answer()
+    {
+        var provider = new StubProvider(HttpStatusCode.ServiceUnavailable);
+        provider.ByHost["searx.example"] = new Reply(HttpStatusCode.Forbidden);
+        using var client = Client(Both(), provider);
+
+        var result = await client.SearchAsync("q", "chat-1", default);
+
+        result.Error.Should().Be("the search provider answered 403");
+        provider.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_spent_provider_is_passed_over_and_a_failure_after_it_is_not_a_spent_budget()
+    {
+        var provider = new StubProvider(HttpStatusCode.BadGateway);
+        using var client = Client(Both(s => s.MaxCallsPerDay = 0), provider);
+
+        var result = await client.SearchAsync("q", "chat-1", default);
+
+        result.Error.Should().Be("the search provider answered 502");
+        provider.Requests.Select(r => r.Host).Should().Equal("api.tavily.com");
+    }
+
+    [Fact]
+    public void An_entry_is_usable_only_with_what_its_kind_needs()
+    {
+        new SearchProviderOptions { Kind = SearchProviderKind.Tavily }.Usable.Should().BeFalse();
+        new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k" }.Usable.Should().BeTrue();
+        new SearchProviderOptions { Kind = SearchProviderKind.Searxng }.Usable.Should().BeFalse();
+        new SearchProviderOptions { Kind = SearchProviderKind.Searxng, Endpoint = "not an address" }.Usable.Should().BeFalse();
+        Searxng().Usable.Should().BeTrue();
+        Searxng(shape: s => s.MaxCallsPerDay = 0).Usable.Should().BeFalse();
+        new WebSearchOptions { Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Searxng }] }.Enabled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_searxng_entry_bound_from_configuration_is_offered_and_searched()
+    {
+        var provider = new StubProvider(body: SearxAnswer);
+        await using var fx = new HarnessFixture(
+            new Dictionary<string, string?>
+            {
+                ["WebSearch:Providers:0:Kind"] = "searxng",
+                ["WebSearch:Providers:0:Endpoint"] = "http://searx.example/",
+                ["WebSearch:Providers:0:Timeout"] = "00:00:03",
+                ["WebSearch:StatePath"] = Path.Combine(_directory, "calls"),
+            },
+            configure: builder =>
+            {
+                builder.Services.RemoveAll<WebSearchClient>();
+                builder.Services.AddSingleton(services => new WebSearchClient(
+                    services.GetRequiredService<IOptions<WebSearchOptions>>(),
+                    services.GetRequiredService<WebSearchBudget>(),
+                    NullLogger<WebSearchClient>.Instance, provider));
+            });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":"girona"}""")), Steps.Say("Found it."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("https://searx-hit.example/girona");
+        provider.Requests.Single().Host.Should().Be("searx.example");
     }
 
     // ---- a suite's searches ---------------------------------------------------------------------
@@ -294,16 +503,18 @@ public sealed class WebSearchTests : IDisposable
 
     // ---- the tool in a turn -------------------------------------------------------------------
 
-    private HarnessFixture Harness(StubProvider provider, Action<WebSearchOptions>? shape = null)
+    private HarnessFixture Harness(StubProvider provider, Action<WebSearchOptions>? shape = null, int maxCallsPerDay = 200)
     {
         var options = Options(shape);
         return new HarnessFixture(
             new Dictionary<string, string?>
             {
-                ["WebSearch:ApiKey"] = options.ApiKey,
+                ["WebSearch:Providers:0:Kind"] = "tavily",
+                ["WebSearch:Providers:0:ApiKey"] = "k-secret",
+                ["WebSearch:Providers:0:MaxCallsPerDay"] = maxCallsPerDay.ToString(),
                 ["WebSearch:StatePath"] = options.StatePath,
-                ["WebSearch:MaxCallsPerDay"] = options.MaxCallsPerDay.ToString(),
                 ["WebSearch:SnippetChars"] = options.SnippetChars.ToString(),
+                ["WebSearch:PageSize"] = options.PageSize.ToString(),
             },
             configure: builder =>
             {
@@ -371,7 +582,7 @@ public sealed class WebSearchTests : IDisposable
     public async Task A_spent_budget_answers_the_model_that_search_is_unavailable_until_tomorrow()
     {
         var provider = new StubProvider(body: Answer);
-        await using var fx = Harness(provider, o => o.MaxCallsPerDay = 1);
+        await using var fx = Harness(provider, maxCallsPerDay: 1);
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(
             Steps.Call(("web_search", """{"query":"one"}""")),
@@ -401,7 +612,7 @@ public sealed class WebSearchTests : IDisposable
     }
 
     [Fact]
-    public async Task With_no_key_the_tool_is_not_offered()
+    public async Task With_no_provider_the_tool_is_not_offered()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());

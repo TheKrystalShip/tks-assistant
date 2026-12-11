@@ -49,12 +49,12 @@ public class BaseToolTests
     }
 
     [Fact]
-    public void Web_search_is_offered_after_fetch_only_when_a_key_is_held()
+    public void Web_search_is_offered_after_fetch_only_with_a_usable_provider()
     {
-        Catalog(search: s => s.ApiKey = "k").For(Profiles.Kgsm()).Select(t => t.Name)
+        Catalog(search: s => s.Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k" }]).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().Equal("remember", "forget", "recall", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
-        Catalog(search: s => { s.ApiKey = "k"; s.MaxCallsPerDay = 0; }).For(Profiles.Kgsm()).Select(t => t.Name)
+        Catalog(search: s => s.Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k", MaxCallsPerDay = 0 }]).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
     }
 
@@ -78,7 +78,12 @@ public class BaseToolTests
     [Fact]
     public void Web_searchs_description_says_what_it_does_and_is_terse()
     {
-        var tool = Catalog(search: s => { s.ApiKey = "k"; s.PageSize = 3; s.SnippetChars = 250; })
+        var tool = Catalog(search: s =>
+            {
+                s.Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k" }];
+                s.PageSize = 3;
+                s.SnippetChars = 250;
+            })
             .For(Profiles.Kgsm()).Single(t => t.Name == "web_search");
 
         tool.Description.Should().StartWith("Searches the web").And.Contain("next page").And.Contain("webfetch")

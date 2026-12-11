@@ -90,8 +90,9 @@ public sealed class SuiteHarness : IAsyncDisposable
 
             // A suite conversation's searches are answered from recordings: the key only puts the tool on offer, and the
             // provider's address leads nowhere.
-            ["WebSearch:ApiKey"] = "suite-recordings-only",
-            ["WebSearch:Endpoint"] = "http://127.0.0.1:9/",
+            ["WebSearch:Providers:0:Kind"] = "tavily",
+            ["WebSearch:Providers:0:ApiKey"] = "suite-recordings-only",
+            ["WebSearch:Providers:0:Endpoint"] = "http://127.0.0.1:9/",
             ["WebSearch:ReplayPrefix"] = SuiteRun.ConversationPrefix,
             ["WebSearch:ReplayDirectory"] = setup.WebSearchDirectory,
             ["WebSearch:StatePath"] = Path.Combine(root, "web-search-calls"),

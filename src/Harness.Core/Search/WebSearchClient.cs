@@ -1,7 +1,4 @@
-using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,24 +7,25 @@ using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Search;
 
-/// <summary>One result of a search.</summary>
-internal sealed record SearchHit(string Title, string Url, string Snippet);
-
 /// <summary>
-/// Runs a search against the provider (Tavily), or answers a suite's from recordings. Never throws except for cancellation: a spent budget, a
-/// transport failure, a non-success status and an unreadable answer are each a failure whose message the
-/// model can act on.
+/// Runs a search through the configured providers in order, or answers a suite's from recordings. Never throws
+/// except for cancellation: a spent budget, a transport failure, a non-success status, an unreadable answer and a
+/// search past its timeout are each a failure whose message the model can act on.
 /// </summary>
 /// <remarks>
-/// Requests ask for <c>include_answer=false</c>: the model does the synthesis, so the provider's own
-/// answer would be spend for nothing. The key travels as a bearer header.
+/// A search goes to the first provider whose day's budget allows it, and moves to the next when that one fails in
+/// any of those ways (a SearXNG instance whose engines all refused it included). A provider that answers results, or
+/// answers none with no engine refusing, ends the search. When every provider fails, the failure is
+/// <see cref="BudgetSpent"/> if every budget was spent, else the first provider's. Which provider answered is the
+/// log's, never the model's.
 /// </remarks>
 internal sealed class WebSearchClient : IDisposable
 {
     private readonly WebSearchOptions _options;
     private readonly WebSearchBudget _budget;
     private readonly ILogger<WebSearchClient> _logger;
-    private readonly HttpClient _http;
+    private readonly HttpMessageHandler _handler;
+    private readonly List<ISearchProvider> _providers;
     private readonly WebSearchRecordings _recordings;
     private readonly Lock _gate = new();
     private readonly List<(string Key, IReadOnlyList<SearchHit> Hits)> _kept = [];
@@ -37,23 +35,27 @@ internal sealed class WebSearchClient : IDisposable
     {
     }
 
-    /// <param name="handler">The transport; a test answers for the provider by passing its own.</param>
+    /// <param name="handler">The transport every provider shares; a test answers for the providers by passing its own.</param>
     internal WebSearchClient(
         IOptions<WebSearchOptions> options, WebSearchBudget budget, ILogger<WebSearchClient> logger, HttpMessageHandler handler)
     {
         _options = options.Value;
         _budget = budget;
         _logger = logger;
+        _handler = handler;
         _recordings = new WebSearchRecordings(_options, budget.StateDirectory, logger);
-        _http = new HttpClient(handler)
+
+        var seen = new Dictionary<SearchProviderKind, int>();
+        _providers = [];
+        foreach (var entry in _options.Providers.Where(p => p.Usable))
         {
-            BaseAddress = new Uri(_options.Endpoint, UriKind.Absolute),
-            Timeout = Timeout.InfiniteTimeSpan,
-        };
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+            var n = seen[entry.Kind] = seen.GetValueOrDefault(entry.Kind) + 1;
+            var name = entry.Kind.ToString().ToLowerInvariant() + (n > 1 ? $"-{n}" : "");
+            _providers.Add(SearchProvider.Create(name, entry, handler, logger));
+        }
     }
 
-    /// <summary>Whether the tool is on offer: a key is held and the daily budget allows a search.</summary>
+    /// <summary>Whether the tool is on offer: at least one provider is usable.</summary>
     public bool Enabled => _options.Enabled;
 
     /// <summary>The most characters of a snippet the model is given.</summary>
@@ -65,7 +67,7 @@ internal sealed class WebSearchClient : IDisposable
     /// <summary>How many searches are kept for their later pages, the newest first.</summary>
     public const int KeptSearches = 64;
 
-    /// <summary>The failure that says the day's budget is spent, as opposed to a fault of the search.</summary>
+    /// <summary>The failure that says every provider's budget for the day is spent, as opposed to a fault of the search.</summary>
     public const string BudgetSpent = "the daily search limit is spent";
 
     /// <summary>
@@ -104,39 +106,44 @@ internal sealed class WebSearchClient : IDisposable
         if (_recordings.Covers(conversationId))
             return _recordings.Answer(query);
 
-        if (!_options.Enabled)
+        if (_providers.Count == 0)
             return Fail("web search is not configured on this harness");
 
-        if (!_budget.TryConsume())
-            return Fail(BudgetSpent);
+        string? firstFailure = null;
+        foreach (var provider in _providers)
+        {
+            if (!_budget.TryConsume(provider.Name, provider.Options.MaxCallsPerDay))
+            {
+                _logger.LogInformation("The search provider {Provider} has spent its searches for today", provider.Name);
+                continue;
+            }
 
-        var body = JsonSerializer.Serialize(
-            new SearchRequest(query, _options.SearchDepth, _options.MaxResults, IncludeAnswer: false),
-            WebSearchJson.Default.SearchRequest);
+            var searched = await AskAsync(provider, query, cancellationToken);
+            if (searched.IsSuccess)
+            {
+                _logger.LogDebug("The search provider {Provider} answered {Count} results", provider.Name, searched.Value!.Count);
+                return searched;
+            }
 
+            firstFailure ??= searched.Error;
+        }
+
+        return Fail(firstFailure ?? BudgetSpent);
+    }
+
+    private async Task<Result<IReadOnlyList<SearchHit>>> AskAsync(
+        ISearchProvider provider, string query, CancellationToken cancellationToken)
+    {
+        var timeout = provider.Options.EffectiveTimeout;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(_options.Timeout);
+        deadline.CancelAfter(timeout);
 
         try
         {
-            using var content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var response = await _http.PostAsync("search", content, deadline.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("The search provider answered {Status}", (int)response.StatusCode);
-                return Fail($"the search provider answered {(int)response.StatusCode}");
-            }
-
-            var json = await response.Content.ReadAsStringAsync(deadline.Token);
-            var parsed = JsonSerializer.Deserialize(json, WebSearchJson.Default.SearchResponse);
-            IReadOnlyList<SearchHit> hits =
-            [
-                .. (parsed?.Results ?? [])
-                    .Where(r => !string.IsNullOrWhiteSpace(r.Url))
-                    .Take(_options.MaxResults)
-                    .Select(r => new SearchHit(r.Title ?? "", r.Url!, r.Content ?? "")),
-            ];
-            return Result.Success(hits);
+            var searched = await provider.SearchAsync(query, _options.MaxResults, deadline.Token);
+            if (searched.IsFailure)
+                _logger.LogWarning("The search provider {Provider} failed: {Error}", provider.Name, searched.Error);
+            return searched;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -144,36 +151,23 @@ internal sealed class WebSearchClient : IDisposable
         }
         catch (OperationCanceledException)
         {
-            return Fail($"the search did not answer within {(int)_options.Timeout.TotalSeconds} seconds");
+            _logger.LogWarning("The search provider {Provider} did not answer within {Seconds} seconds", provider.Name, timeout.TotalSeconds);
+            return Fail($"the search did not answer within {timeout.TotalSeconds:0.#} seconds");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
-            _logger.LogWarning(ex, "The web search failed");
+            _logger.LogWarning(ex, "The search provider {Provider} could not complete the search", provider.Name);
             return Fail("the search could not be completed");
         }
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        foreach (var provider in _providers)
+            provider.Dispose();
+        _handler.Dispose();
+    }
 
     private static Result<IReadOnlyList<SearchHit>> Fail(string error) =>
         Result.Failure<IReadOnlyList<SearchHit>>(error);
 }
-
-internal sealed record SearchRequest(
-    [property: JsonPropertyName("query")] string Query,
-    [property: JsonPropertyName("search_depth")] string SearchDepth,
-    [property: JsonPropertyName("max_results")] int MaxResults,
-    [property: JsonPropertyName("include_answer")] bool IncludeAnswer);
-
-internal sealed record SearchResponse(
-    [property: JsonPropertyName("results")] List<SearchResponseHit>? Results);
-
-internal sealed record SearchResponseHit(
-    [property: JsonPropertyName("title")] string? Title,
-    [property: JsonPropertyName("url")] string? Url,
-    [property: JsonPropertyName("content")] string? Content);
-
-[JsonSerializable(typeof(SearchRequest))]
-[JsonSerializable(typeof(SearchResponse))]
-[JsonSerializable(typeof(WebSearchRecording))]
-internal sealed partial class WebSearchJson : JsonSerializerContext;

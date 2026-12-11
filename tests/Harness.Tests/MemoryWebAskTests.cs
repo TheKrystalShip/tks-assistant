@@ -45,7 +45,8 @@ public class MemoryWebAskTests : IDisposable
     private HarnessFixture Harness(StubProvider provider) => new(
         new Dictionary<string, string?>
         {
-            ["WebSearch:ApiKey"] = "k-secret",
+            ["WebSearch:Providers:0:Kind"] = "tavily",
+            ["WebSearch:Providers:0:ApiKey"] = "k-secret",
             ["WebSearch:StatePath"] = Path.Combine(_directory, "calls"),
         },
         configure: builder =>
