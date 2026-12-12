@@ -7,12 +7,11 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Auth.Sessions;
 
 namespace TheKrystalShip.Agent.Mcp;
 
 /// <summary>
-/// What a tool call knows and can do: the person it runs as, the call's provenance, and the means to ask them
+/// What a tool call knows and can do: the caller it runs as, the call's provenance, and the means to ask them
 /// before changing anything, to question them, to report a change and its undo, and to report progress.
 /// </summary>
 /// <remarks>
@@ -22,19 +21,19 @@ namespace TheKrystalShip.Agent.Mcp;
 public sealed class ToolContext
 {
     private readonly RequestContext<CallToolRequestParams> _request;
-    private readonly AgentMcpRuntime _runtime;
+    private readonly IToolHost _host;
     private readonly string _argumentsHash;
     private readonly AnsweredInput[] _answers;
     private int _next;
 
     internal ToolContext(
-        RequestContext<CallToolRequestParams> request, AgentMcpRuntime runtime, string tool, SessionPerson person,
+        RequestContext<CallToolRequestParams> request, IToolHost host, string tool, IToolCaller caller,
         CallMeta call, string argumentsHash, AnsweredInput[] answers, CancellationToken cancellationToken)
     {
         _request = request;
-        _runtime = runtime;
+        _host = host;
         ToolName = tool;
-        Person = person;
+        Caller = caller;
         Call = call;
         _argumentsHash = argumentsHash;
         _answers = answers;
@@ -44,8 +43,8 @@ public sealed class ToolContext
     /// <summary>The tool being called.</summary>
     public string ToolName { get; }
 
-    /// <summary>The person the call runs as: their subject and the actions their token lists.</summary>
-    public SessionPerson Person { get; }
+    /// <summary>The caller the call runs as: their subject and the actions they hold.</summary>
+    public IToolCaller Caller { get; }
 
     /// <summary>The call's provenance: the conversation, the turn, the call, whether a person started the turn, and their time zone.</summary>
     public CallMeta Call { get; }
@@ -57,18 +56,18 @@ public sealed class ToolContext
     public CancellationToken CancellationToken { get; }
 
     /// <summary>The clock.</summary>
-    public TimeProvider Time => _runtime.Time;
+    public TimeProvider Time => _host.Time;
 
     /// <summary>The product's JSON options, for types its context registers.</summary>
-    public AgentJson Json => _runtime.Json;
+    public AgentJson Json => _host.Json;
 
-    /// <summary>Whether the person's token lists <paramref name="action"/>.</summary>
-    public bool Holds(string action) => Person.Holds(action);
+    /// <summary>Whether the caller holds <paramref name="action"/>.</summary>
+    public bool Holds(string action) => Caller.Holds(action);
 
-    /// <summary>Ends the call as a refusal naming what the person lacks, unless their token lists <paramref name="action"/>.</summary>
+    /// <summary>Ends the call as a refusal naming what the person lacks, unless they hold <paramref name="action"/>.</summary>
     public void Require(string action, string? lacks = null)
     {
-        if (!Person.Holds(action))
+        if (!Caller.Holds(action))
             throw new ToolRefusal(lacks ?? $"You are not allowed to do this: it needs the action {action}.");
     }
 
@@ -112,7 +111,7 @@ public sealed class ToolContext
             Meta = new JsonObject
             {
                 [McpKeys.Permission] = JsonSerializer.SerializeToNode(
-                    reasked ? withPermission with { Reasked = true } : withPermission, AgentMcpJsonContext.Default.PermissionAskPost),
+                    reasked ? withPermission with { Reasked = true } : withPermission, AgentMcpCoreJsonContext.Default.PermissionAskPost),
             },
         };
         throw InputRequired(key, parameters, digest);
@@ -166,7 +165,7 @@ public sealed class ToolContext
     public UndoCall Undo<TArgs>(string tool, TArgs arguments)
         where TArgs : class
     {
-        var element = JsonSerializer.SerializeToElement(arguments, _runtime.Json.Of<TArgs>());
+        var element = JsonSerializer.SerializeToElement(arguments, _host.Json.Of<TArgs>());
         var flat = new Dictionary<string, JsonElement>();
         foreach (var property in element.EnumerateObject())
             flat[property.Name] = property.Value.Clone();
@@ -193,13 +192,13 @@ public sealed class ToolContext
     /// <summary>A result whose text is <paramref name="value"/> as JSON, with the value as the call's structured content.</summary>
     public ToolOutcome Ok<T>(T value)
     {
-        var info = _runtime.Json.Of<T>();
+        var info = _host.Json.Of<T>();
         var element = JsonSerializer.SerializeToElement(value, info);
         return ToolOutcome.Text(JsonSerializer.Serialize(value, info)).WithStructured(element);
     }
 
     /// <summary>A card for <see cref="ToolOutcome.WithCard"/>, from a type the product's context registers.</summary>
-    public JsonElement Card<T>(T value) => JsonSerializer.SerializeToElement(value, _runtime.Json.Of<T>());
+    public JsonElement Card<T>(T value) => JsonSerializer.SerializeToElement(value, _host.Json.Of<T>());
 
     /// <summary>Reports progress of a long call: each report resets the call's timeout and reaches the person as its progress line.</summary>
     public async ValueTask ReportProgressAsync(float progress, float? total = null, string? message = null)
@@ -254,7 +253,7 @@ public sealed class ToolContext
             Edits = ask.Edits is null ? null : [.. ask.Edits],
         };
         return Convert.ToHexStringLower(
-            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content, AgentMcpJsonContext.Default.AskContent)));
+            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content, AgentMcpCoreJsonContext.Default.AskContent)));
     }
 
     // The state keeps the answers given before this input request, which is the call's next: an answer to an ask
@@ -263,26 +262,28 @@ public sealed class ToolContext
     {
         if (!_request.Server.IsMrtrSupported)
             return new ToolRefusal("This client cannot answer the person's ask, so nothing was done.");
+        if (_host.States is not { } states)
+            return new ToolRefusal("This server cannot carry the person's ask to an answer, so nothing was done.");
 
         var state = new RequestState
         {
-            Subject = Person.Subject,
+            Subject = Caller.Subject,
             Tool = ToolName,
             ArgumentsHash = _argumentsHash,
             Answers = [.. _answers.Take(_next - 1)],
             PendingKey = key,
             PendingDigest = digest,
-            ExpiresAt = _runtime.Time.GetUtcNow() + _runtime.Options.StateLifetime,
+            ExpiresAt = _host.Time.GetUtcNow() + states.Lifetime,
         };
         return new InputRequiredException(
             new Dictionary<string, InputRequest> { [key] = InputRequest.ForElicitation(parameters) },
-            RequestStateSealer.Seal(state, _runtime.StateKey));
+            states.Seal(state));
     }
 
     internal static McpProtocolException AskExpired(string message)
     {
         var exception = new McpProtocolException(message, McpErrorCode.InvalidParams);
-        exception.Data[McpKeys.AskExpired] = JsonSerializer.SerializeToElement(true, AgentMcpJsonContext.Default.Boolean);
+        exception.Data[McpKeys.AskExpired] = JsonSerializer.SerializeToElement(true, AgentMcpCoreJsonContext.Default.Boolean);
         return exception;
     }
 }

@@ -3,6 +3,27 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Mcp.Core 1.0.0, Agent.Mcp 2.4.0, Agent.Mcp.Testing 1.1.1: the tools of an MCP server without a web host or a person
+
+- **`TheKrystalShip.Agent.Mcp.Core`** holds what an agent's tools are made of: the declarations, `AgentJson`, `AgentTool`,
+  `ToolContext`, `ToolOutcome`, the questions, the wire records with `AgentMcpCoreJsonContext`, and the source generator,
+  which travels in it as an analyzer. It depends on the MCP SDK's core package and on `Agent.Contracts`: no ASP.NET Core and
+  no `TheKrystalShip.Auth.Sessions`. Its namespace is `TheKrystalShip.Agent.Mcp`.
+- **A host supplies the caller.** `IToolHost` gives a tool call its `IToolCaller` (a subject and the actions it holds), the
+  JSON, the clock, whether a call must carry its provenance, and the optional `IRequestStates` that carry an ask across
+  calls. `ToolContext.Caller` is the caller, and `Holds` and `Require` ask it. `LocalToolHost` with `AgentToolSet` and
+  `LocalOwner` serves generated tools to the machine's own owner over any SDK transport, stdio included; it keeps no request
+  state, so a tool that asks ends with a refusal that says so, and a call without provenance runs with an empty
+  `CallMeta`.
+- **`AddGeneratedTools()` takes any `IAgentToolRegistry`**: `AgentMcpOptions` and `AgentToolSet`.
+- **`Agent.Mcp` is the web host on Core.** It references Core with its analyzer and build targets flowing to whoever
+  references it, so generated tools compile unchanged. Bearer validation, the person as the caller (`PersonCaller`), sealed
+  request state, events, files, `AgentSettings` and the protected-resource document stay in it, and `AgentMcpJsonContext`
+  registers every record it did. `ToolContext.Person` is an extension property of this package: source-compatible, not
+  binary-compatible, so a consumer is rebuilt against it. A tool that runs as no person reads `Caller`.
+- **`tests/Agent.Mcp.Core.Tests`** serves generated tools to a client over the SDK's stream transport as a local owner;
+  **`tests/Agent.Mcp.Core.Sample`** is a stdio server that publishes Native AOT.
+
 ## TheKrystalShip.Harness 11.0.0, Harness.Native 9.0.0: web search through an ordered list of providers, Tavily and SearXNG
 
 - **`web_search` searches through `WebSearch:Providers`**, an ordered list of `tavily` (by `ApiKey`) and `searxng` (by

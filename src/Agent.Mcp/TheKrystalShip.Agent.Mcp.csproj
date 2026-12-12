@@ -13,7 +13,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Mcp</PackageId>
-    <Version>2.3.0</Version>
+    <Version>2.4.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>What a product serves its assistant agent over MCP with: stateless Streamable HTTP at /mcp, the agent's definition (instructions, settings, tools, skills, the mount of its files), the hidden storage tools the harness's file tools read and write that mount through, bearer validation through TheKrystalShip.Auth.Sessions for a person's token and the assistant's own, permission asks and questions as elicitations with sealed request state, changes with their undo, and a source generator that turns declared tools into server tools built with the product's own JSON context.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -36,17 +36,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
-
-    <!-- The generator is built beside the package and carried in it as an analyzer; this project does not
-         use it. -->
-    <ProjectReference Include="..\Agent.Mcp.Generator\TheKrystalShip.Agent.Mcp.Generator.csproj"
-                      ReferenceOutputAssembly="false" PrivateAssets="all" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="..\Agent.Mcp.Generator\bin\$(Configuration)\netstandard2.0\TheKrystalShip.Agent.Mcp.Generator.dll"
-          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="build\TheKrystalShip.Agent.Mcp.targets" Pack="true" PackagePath="build" />
+    <!-- The generator and the build targets travel in Core and reach whoever references this package. -->
+    <ProjectReference Include="..\Agent.Mcp.Core\TheKrystalShip.Agent.Mcp.Core.csproj" PrivateAssets="none" />
   </ItemGroup>
 
   <ItemGroup>

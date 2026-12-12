@@ -73,7 +73,7 @@ internal static class Emitter
         code.AppendLine("    internal static class GeneratedTools_" + Identifier(assembly));
         code.AppendLine("    {");
         code.AppendLine("        /// <summary>Adds every tool declared in this assembly.</summary>");
-        code.AppendLine("        internal static AgentMcpOptions AddGeneratedTools(this AgentMcpOptions options)");
+        code.AppendLine("        internal static T AddGeneratedTools<T>(this T options) where T : IAgentToolRegistry");
         code.AppendLine("        {");
         foreach (var tool in tools)
             code.AppendLine("            options.AddTool(json => new " + tool.TypeDisplay + "(json));");

@@ -1,5 +1,9 @@
 using System.Security.Claims;
 
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Auth.Sessions;
@@ -21,10 +25,30 @@ internal enum CallerKind
 /// <param name="Person">The person; null for the assistant's own token, which names nobody.</param>
 internal sealed record Caller(CallerKind Kind, SessionPerson? Person);
 
+/// <summary>A person a bearer token identified, as the tool they call sees its caller.</summary>
+internal sealed class PersonCaller(SessionPerson person) : IToolCaller
+{
+    public SessionPerson Person { get; } = person;
+
+    public string Subject => Person.Subject;
+
+    public bool Holds(string action) => Person.Holds(action);
+}
+
+/// <summary>Request state sealed under the server's key, for the stateless transport that keeps nothing between calls.</summary>
+internal sealed class SealedStates(byte[] key, TimeSpan lifetime) : IRequestStates
+{
+    public TimeSpan Lifetime { get; } = lifetime;
+
+    public string Seal(RequestState state) => RequestStateSealer.Seal(state, key);
+
+    public RequestState? Open(string sealedState) => RequestStateSealer.Open(sealedState, key);
+}
+
 /// <summary>What the server's filters and tools share: the options, the JSON, the sealing key and the clock.</summary>
 internal sealed class AgentMcpRuntime(
     AgentMcpOptions options, AgentJson json, byte[] stateKey, TimeProvider time, IOptions<SessionsOptions> sessions,
-    IReadOnlyList<AgentEventType> events)
+    IReadOnlyList<AgentEventType> events) : IToolHost
 {
     /// <summary>The event types the server offers.</summary>
     public IReadOnlyList<AgentEventType> Events { get; } = events;
@@ -34,6 +58,16 @@ internal sealed class AgentMcpRuntime(
     public AgentJson Json { get; } = json;
 
     public byte[] StateKey { get; } = stateKey;
+
+    public bool RequiresCallMeta => true;
+
+    public IRequestStates? States { get; } = new SealedStates(stateKey, options.StateLifetime);
+
+    /// <summary>A tool is called with a person's token, and no other.</summary>
+    public IToolCaller Identify(RequestContext<CallToolRequestParams> request) =>
+        Identify(request.User) is { Kind: CallerKind.Person, Person: { } person }
+            ? new PersonCaller(person)
+            : throw new McpProtocolException("A tool is called with a person's token.", McpErrorCode.InvalidRequest);
 
     public TimeProvider Time { get; } = time;
 

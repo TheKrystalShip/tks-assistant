@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Agent.Mcp</RootNamespace>
+    <AssemblyName>TheKrystalShip.Agent.Mcp.Core</AssemblyName>
+
+    <!-- Tools enter the server only as generated McpServerTool classes built with the product's own
+         source-generated JSON context, so nothing here reflects over a type. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+
+    <PackageId>TheKrystalShip.Agent.Mcp.Core</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Heisenberg</Authors>
+    <Description>What an MCP server's tools are made of, with no web host and no person: the tool declarations and the source generator that turns them into server tools built with the product's own JSON context, the context a call carries (its caller, its provenance, asks and questions, changes with their undo), the wire records of the assistant's MCP conventions, and the caller a host supplies, which a stdio server answers with its local owner.</Description>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/TheKrystalShip/tks-assistant</RepositoryUrl>
+    <RepositoryType>GitHub</RepositoryType>
+    <NeutralLanguage>en</NeutralLanguage>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
+
+    <!-- The generator is built beside the package and carried in it as an analyzer; this project does not
+         use it. -->
+    <ProjectReference Include="..\Agent.Mcp.Generator\TheKrystalShip.Agent.Mcp.Generator.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Agent.Mcp.Generator\bin\$(Configuration)\netstandard2.0\TheKrystalShip.Agent.Mcp.Generator.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="build\TheKrystalShip.Agent.Mcp.Core.targets" Pack="true" PackagePath="build" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp" />
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp.Testing" />
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp.Core.Tests" />
+    <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp.Sample.Tests" />
+  </ItemGroup>
+
+</Project>

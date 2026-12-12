@@ -49,7 +49,7 @@ public static class AgentMcpExtensions
         if (string.IsNullOrWhiteSpace(options.Instructions))
             throw new InvalidOperationException("AgentMcpOptions.Instructions holds the agent's instructions.");
 
-        var json = new AgentJson(options.Json);
+        var json = new AgentJson(options.Json, AgentMcpJsonContext.Default);
         var tools = options.Tools.Select(create => create(json)).OrderBy(t => t.Declaration.Order).ToList();
         foreach (var duplicate in tools.GroupBy(t => t.Declaration.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
             throw new InvalidOperationException($"The tool name '{duplicate.Key}' is declared twice.");
@@ -64,6 +64,7 @@ public static class AgentMcpExtensions
         services.AddSingleton(provider => new AgentMcpRuntime(
             options, json, StateKeyOf(provider.GetService<IConfiguration>(), section, options),
             provider.GetService<TimeProvider>() ?? TimeProvider.System, provider.GetRequiredService<IOptions<SessionsOptions>>(), events));
+        services.AddSingleton<IToolHost>(provider => provider.GetRequiredService<AgentMcpRuntime>());
         services.AddSingleton(provider => new AgentEventHub(provider.GetRequiredService<AgentMcpRuntime>()));
         services.AddSingleton<IStartupFilter, StateKeyCheck>();
 

@@ -23,6 +23,6 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <Import Project="..\..\src\Agent.Mcp\build\TheKrystalShip.Agent.Mcp.targets" />
+  <Import Project="..\..\src\Agent.Mcp.Core\build\TheKrystalShip.Agent.Mcp.Core.targets" />
 
 </Project>

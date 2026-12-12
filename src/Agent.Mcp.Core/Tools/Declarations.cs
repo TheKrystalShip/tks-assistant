@@ -51,7 +51,7 @@ public enum ToolLoading
 /// <see cref="AgentTool{TArgs}"/>, carries a <see cref="System.ComponentModel.DescriptionAttribute"/> and
 /// declares no constructor. The package's source generator writes its constructor, its JSON schema, its
 /// annotations and its <c>com.thekrystalship/tool</c> settings from this declaration, and the registration
-/// <c>AddGeneratedTools()</c> on <see cref="AgentMcpOptions"/>.
+/// <c>AddGeneratedTools()</c> on <see cref="IAgentToolRegistry"/>.
 /// </summary>
 /// <param name="name">What the model calls the tool: lowercase letters, digits and underscores.</param>
 /// <param name="toolClass">The tool's class.</param>

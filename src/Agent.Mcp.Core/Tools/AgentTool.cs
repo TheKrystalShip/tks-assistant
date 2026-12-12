@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -9,8 +11,6 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-
-using TheKrystalShip.Auth.Sessions;
 
 namespace TheKrystalShip.Agent.Mcp;
 
@@ -63,7 +63,7 @@ public abstract class AgentTool : McpServerTool
             Annotations = new ToolAnnotations { ReadOnlyHint = readOnly, DestructiveHint = destructive },
             Meta = new JsonObject
             {
-                [McpKeys.Tool] = JsonSerializer.SerializeToNode(declaration.ToSettings(), AgentMcpJsonContext.Default.ToolSettings),
+                [McpKeys.Tool] = JsonSerializer.SerializeToNode(declaration.ToSettings(), AgentMcpCoreJsonContext.Default.ToolSettings),
             },
         };
     }
@@ -86,36 +86,35 @@ public abstract class AgentTool : McpServerTool
     public sealed override async ValueTask<CallToolResult> InvokeAsync(
         RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken = default)
     {
-        var runtime = request.Services?.GetRequiredService<AgentMcpRuntime>()
+        var host = request.Services?.GetRequiredService<IToolHost>()
             ?? throw new InvalidOperationException("The request has no services.");
-        if (runtime.Identify(request.User) is not { Kind: CallerKind.Person, Person: { } person })
-            throw new McpProtocolException("A tool is called with a person's token.", McpErrorCode.InvalidRequest);
+        var caller = host.Identify(request);
 
-        var call = ReadCall(request, runtime);
+        var call = ReadCall(request, host);
         var arguments = JsonSerializer.SerializeToElement(
             new Dictionary<string, JsonElement>(request.Params?.Arguments ?? new Dictionary<string, JsonElement>()),
-            AgentMcpJsonContext.Default.DictionaryStringJsonElement);
-        var hash = RequestStateSealer.HashArguments(arguments);
-        var answers = ReadAnswers(request, runtime, person, hash);
+            AgentMcpCoreJsonContext.Default.DictionaryStringJsonElement);
+        var hash = HashArguments(arguments);
+        var answers = ReadAnswers(request, host, caller, hash);
 
-        var context = new ToolContext(request, runtime, Declaration.Name, person, call, hash, answers, cancellationToken);
+        var context = new ToolContext(request, host, Declaration.Name, caller, call, hash, answers, cancellationToken);
         try
         {
             if (_required.FirstOrDefault(name => !arguments.TryGetProperty(name, out var value)
                     || (value.ValueKind == JsonValueKind.Null && !_nullable.Contains(name))) is { } missing)
-                return Render(ToolOutcome.Error($"The argument '{missing}' is required. You sent: {Sent(arguments)}"), runtime);
+                return Render(ToolOutcome.Error($"The argument '{missing}' is required. You sent: {Sent(arguments)}"));
 
-            return Render(await RunAsync(arguments, context).ConfigureAwait(false), runtime);
+            return Render(await RunAsync(arguments, context).ConfigureAwait(false));
         }
         catch (ToolRefusal refusal)
         {
-            return Render(ToolOutcome.Error(refusal.Message), runtime);
+            return Render(ToolOutcome.Error(refusal.Message));
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or McpProtocolException or InputRequiredException))
         {
             request.Services.GetService<ILoggerFactory>()?.CreateLogger("TheKrystalShip.Agent.Mcp")
                 .LogError(ex, "{Tool} failed", Declaration.Name);
-            return Render(ToolOutcome.Error($"{Declaration.Name} could not finish."), runtime);
+            return Render(ToolOutcome.Error($"{Declaration.Name} could not finish."));
         }
     }
 
@@ -126,13 +125,15 @@ public abstract class AgentTool : McpServerTool
             ? type.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "null")
             : type.ValueKind == JsonValueKind.String && type.GetString() == "null");
 
-    private static CallMeta ReadCall(RequestContext<CallToolRequestParams> request, AgentMcpRuntime runtime)
+    private static CallMeta ReadCall(RequestContext<CallToolRequestParams> request, IToolHost host)
     {
         if (request.Params?.Meta?[McpKeys.Call] is not { } node)
-            throw new McpProtocolException($"A tool call carries its provenance in _meta {McpKeys.Call}.", McpErrorCode.InvalidParams);
+            return host.RequiresCallMeta
+                ? throw new McpProtocolException($"A tool call carries its provenance in _meta {McpKeys.Call}.", McpErrorCode.InvalidParams)
+                : new CallMeta();
         try
         {
-            return JsonSerializer.Deserialize(node, AgentMcpJsonContext.Default.CallMeta)
+            return JsonSerializer.Deserialize(node, AgentMcpCoreJsonContext.Default.CallMeta)
                 ?? throw new McpProtocolException($"_meta {McpKeys.Call} is empty.", McpErrorCode.InvalidParams);
         }
         catch (JsonException)
@@ -145,17 +146,17 @@ public abstract class AgentTool : McpServerTool
     // the last round made. A state that is not this server's, names another person or call, or has run out ends the
     // call, so the harness sends it again without one and the tool asks again.
     private AnsweredInput[] ReadAnswers(
-        RequestContext<CallToolRequestParams> request, AgentMcpRuntime runtime, SessionPerson person, string hash)
+        RequestContext<CallToolRequestParams> request, IToolHost host, IToolCaller caller, string hash)
     {
         if (request.Params?.RequestState is not { } sealedState)
             return [];
 
-        var state = RequestStateSealer.Open(sealedState, runtime.StateKey);
+        var state = host.States?.Open(sealedState);
         if (state is null)
             throw ToolContext.AskExpired("The request state is not this server's own.");
-        if (state.ExpiresAt <= runtime.Time.GetUtcNow())
+        if (state.ExpiresAt <= host.Time.GetUtcNow())
             throw ToolContext.AskExpired("The request state has expired.");
-        if (!string.Equals(state.Subject, person.Subject, StringComparison.Ordinal)
+        if (!string.Equals(state.Subject, caller.Subject, StringComparison.Ordinal)
             || !string.Equals(state.Tool, Declaration.Name, StringComparison.Ordinal)
             || !string.Equals(state.ArgumentsHash, hash, StringComparison.Ordinal))
             throw ToolContext.AskExpired("The request state belongs to another person or call.");
@@ -177,13 +178,16 @@ public abstract class AgentTool : McpServerTool
         return [.. answers];
     }
 
+    private static string HashArguments(JsonElement arguments) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Contracts.CanonicalJson.Write(arguments))));
+
     private protected static string Sent(JsonElement arguments)
     {
         var json = Contracts.CanonicalJson.Write(arguments);
         return json.Length <= SentLimit ? json : json[..SentLimit] + "…";
     }
 
-    private static CallToolResult Render(ToolOutcome outcome, AgentMcpRuntime runtime)
+    private static CallToolResult Render(ToolOutcome outcome)
     {
         var result = new CallToolResult
         {
@@ -193,7 +197,7 @@ public abstract class AgentTool : McpServerTool
         if (outcome.Structured is { } structured)
             result.StructuredContent = structured;
         if (outcome.ToMeta() is { } meta)
-            result.Meta = new JsonObject { [McpKeys.Result] = JsonSerializer.SerializeToNode(meta, AgentMcpJsonContext.Default.ResultMeta) };
+            result.Meta = new JsonObject { [McpKeys.Result] = JsonSerializer.SerializeToNode(meta, AgentMcpCoreJsonContext.Default.ResultMeta) };
         return result;
     }
 }
@@ -217,7 +221,7 @@ public abstract class AgentTool<TArgs> : AgentTool
         _arguments = json.Of<TArgs>();
     }
 
-    /// <summary>Runs one call as the person in <paramref name="context"/>.</summary>
+    /// <summary>Runs one call as the caller in <paramref name="context"/>.</summary>
     protected abstract ValueTask<ToolOutcome> RunAsync(TArgs args, ToolContext context);
 
     private protected sealed override ValueTask<ToolOutcome> RunAsync(JsonElement arguments, ToolContext context)

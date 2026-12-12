@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A stdio MCP server made of Agent.Mcp.Core alone: one tool declared through the generator, answered to the local
+       owner. It publishes Native AOT, which is the check that Core and its generated tools are free of reflection. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TheKrystalShip.Agent.Mcp.Core.Sample</RootNamespace>
+    <AssemblyName>agent-mcp-core-sample</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Agent.Mcp.Core\TheKrystalShip.Agent.Mcp.Core.csproj" />
+    <ProjectReference Include="..\..\src\Agent.Mcp.Generator\TheKrystalShip.Agent.Mcp.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

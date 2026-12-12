@@ -13,7 +13,9 @@ namespace TheKrystalShip.Agent.Mcp;
 /// </summary>
 public sealed class AgentJson
 {
-    internal AgentJson(JsonSerializerContext product)
+    /// <param name="product">The product's own context.</param>
+    /// <param name="packaged">The metadata of records a host's own package declares as hidden tools' arguments, beside this package's.</param>
+    public AgentJson(JsonSerializerContext product, IJsonTypeInfoResolver? packaged = null)
     {
         if (product.Options.PropertyNamingPolicy != JsonNamingPolicy.CamelCase || !product.Options.PropertyNameCaseInsensitive)
             throw new InvalidOperationException(
@@ -22,7 +24,9 @@ public sealed class AgentJson
 
         Product = product;
         var options = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions);
-        options.TypeInfoResolverChain.Insert(0, AgentMcpJsonContext.Default);
+        options.TypeInfoResolverChain.Insert(0, AgentMcpCoreJsonContext.Default);
+        if (packaged is not null)
+            options.TypeInfoResolverChain.Insert(0, packaged);
         options.TypeInfoResolverChain.Insert(0, product);
         options.MakeReadOnly();
         Options = options;

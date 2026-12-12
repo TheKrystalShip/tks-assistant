@@ -12,7 +12,7 @@ namespace TheKrystalShip.Agent.Mcp;
 /// What a product declares about its agent. The agent's tools enter only through <see cref="AddTool"/>,
 /// which the generated <c>AddGeneratedTools()</c> calls once for each declared tool.
 /// </summary>
-public sealed class AgentMcpOptions
+public sealed class AgentMcpOptions : IAgentToolRegistry
 {
     /// <summary>The configuration section the options bind from unless the product names another.</summary>
     public const string Section = "AgentMcp";
@@ -82,6 +82,8 @@ public sealed class AgentMcpOptions
         _tools.Add(create);
         return this;
     }
+
+    IAgentToolRegistry IAgentToolRegistry.AddTool(Func<AgentJson, AgentTool> create) => AddTool(create);
 
     /// <summary>
     /// Serves the agent's files under <paramref name="mount"/> (such as <c>/servers</c>), from the storage
