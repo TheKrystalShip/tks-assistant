@@ -652,4 +652,125 @@ public sealed class FileIndexTests
         (await harness.DescribeFilesAsync("kgsm", Una, 8, CancellationToken.None)).Refusal!.Error.Should().Be(HarnessErrors.BadRequest);
         (await harness.ListFileIndexAsync("kgsm", Una, null, 0, 0, CancellationToken.None)).Value!.Rows.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Each_search_beside_a_message_reads_twelve_files_however_high_the_limit()
+    {
+        var (world, hash) = await ReadyAsync(new TopicEmbedder(), o => o.FileMatchLimit = 20);
+        await using var _ = world;
+        for (var i = 1; i <= 15; i++)
+            world.Recipes.Media[$"Camera/p{i:00}.png"] = (FileKinds.Picture, "image/png", Picture(0, version: (byte)i));
+        await BringUpToDateAsync(world);
+
+        // "gate" names the boarding topic for the pictures' vectors and no file's name, day or place for the words.
+        var reminder = await MessageAsync(world, hash, "which gate was it?");
+
+        reminder.Split('\n').Count(l => l.StartsWith("- /notebook/", StringComparison.Ordinal)).Should().Be(12);
+    }
+
+    [Fact]
+    public async Task Each_kind_of_file_is_named_by_what_it_is_and_marked_by_the_searches_that_found_it()
+    {
+        var (world, hash) = await ReadyAsync(new TopicEmbedder());
+        await using var _ = world;
+        await BringUpToDateAsync(world);
+
+        async Task<(string Line, MemoryUse Use)> FoundAsync(string prompt)
+        {
+            var id = Guid.NewGuid().ToString("N");
+            await using var stream = await world.Harness.OpenTurnAsync(hash, id, prompt, "c-" + id, agent: Agent);
+            var frames = await stream.ReadToEndAsync();
+            var used = System.Text.Json.JsonSerializer.Deserialize(
+                frames.Single(f => f.Event == FrameTypes.MemoryUsed).Data.GetRawText(), AgentContractsJsonContext.Default.MemoryUsedFrame)!.Entries;
+            var line = world.Harness.Scheduler.Requests.Last().Messages[^1].Content.Split('\n').First(l => l.StartsWith("- /notebook/", StringComparison.Ordinal));
+            return (line, used[0]);
+        }
+
+        var document = await FoundAsync("my insurance policy");
+        var text = await FoundAsync("pancakes");
+        var picture = await FoundAsync("which gate was it?");
+
+        document.Line.Should().Be("- /notebook/Documents/policy.pdf (a document, 2026-11-20, Girona)");
+        document.Use.Match.Should().Be(MemoryMatchKinds.Both, "its name holds the word and its name and text the topic");
+        text.Line.Should().Be("- /notebook/pancakes.md (a text file)");
+        text.Use.Match.Should().Be(MemoryMatchKinds.Words);
+        picture.Line.Should().Be("- /notebook/Camera/boarding.png (a picture, 2026-11-20, Girona)");
+        picture.Use.Match.Should().Be(MemoryMatchKinds.Meaning);
+    }
+
+    [Fact]
+    public async Task A_documents_text_is_its_pages_under_their_lines_and_its_vector_is_of_its_name_and_head()
+    {
+        var embedder = new TopicEmbedder();
+        var (world, _) = await ReadyAsync(embedder);
+        await using var _ = world;
+        world.Recipes.WritePage("long.md", string.Concat(Enumerable.Repeat("0123456789", 25_000)), null);
+        await BringUpToDateAsync(world);
+        var harness = HarnessOf(world);
+
+        var policy = (await harness.ReadFileIndexRowAsync(Agent, Una, "Documents/policy.pdf", CancellationToken.None)).Value!;
+        var longText = (await harness.ReadFileIndexRowAsync(Agent, Una, "long.md", CancellationToken.None)).Value!;
+
+        policy.Text.Should().StartWith("--- Page 1 ---\n").And.Contain("\n\n--- Page 2 ---\n");
+        embedder.Texts.Should().Contain("document:policy.pdf:" + policy.Text![..Math.Min(2000, policy.Text.Length)]);
+        longText.Text.Should().HaveLength(200_000, "the index keeps at most 200,000 characters of a file's text");
+        embedder.Texts.Should().Contain("document:long.md:" + longText.Text[..2000], "the vector is of the name and the first 2,000 characters");
+    }
+
+    [Fact]
+    public async Task A_description_holds_at_most_four_thousand_characters_and_is_kept_trimmed()
+    {
+        var (world, _) = await ReadyAsync(new TopicEmbedder());
+        await using var _ = world;
+        var harness = HarnessOf(world);
+        await harness.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+
+        var tooLong = await harness.WriteFileDescriptionAsync(Agent, Una, "Camera/clip.mp4", new string('a', 4001), CancellationToken.None);
+        var trimmed = await harness.WriteFileDescriptionAsync(Agent, Una, "Camera/clip.mp4", "  Lucia's birthday, the cake  ", CancellationToken.None);
+
+        tooLong.Refusal!.Error.Should().Be(HarnessErrors.BadRequest);
+        trimmed.Value!.Text.Should().Be("Lucia's birthday, the cake");
+        trimmed.Value.TextBy.Should().Be(FileTextSources.Person);
+    }
+
+    [Fact]
+    public async Task Three_failures_in_a_row_stop_a_pass_and_the_files_that_failed_wait_for_a_change()
+    {
+        var (world, _) = await ReadyAsync(new TopicEmbedder());
+        await using var _ = world;
+        var harness = HarnessOf(world);
+        // Newest first is the day, then the path from last to first: these three come before every other file.
+        foreach (var broken in new[] { "zz/1.png", "zz/2.png", "zz/3.png" })
+            world.Recipes.Media[broken] = (FileKinds.Picture, "image/png", Picture(0));
+        await harness.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+        foreach (var broken in new[] { "zz/1.png", "zz/2.png", "zz/3.png" })
+            world.Recipes.Media.Remove(broken);
+
+        var stopped = (await harness.EmbedFilesAsync(Agent, Una, 64, CancellationToken.None)).Value!;
+        var rest = (await harness.EmbedFilesAsync(Agent, Una, 64, CancellationToken.None)).Value!;
+
+        stopped.Done.Should().Be(0, "the pass stops at its third failure in a row");
+        rest.Should().BeEquivalentTo(new FileIndexProgress { Done = 6, Waiting = 0 });
+    }
+
+    [Fact]
+    public async Task The_list_comes_in_pages_newest_first()
+    {
+        var (world, _) = await ReadyAsync(new TopicEmbedder());
+        await using var _ = world;
+        var harness = HarnessOf(world);
+        await harness.SyncFileIndexAsync(Agent, Una, CancellationToken.None);
+
+        var first = (await harness.ListFileIndexAsync(Agent, Una, null, 0, 2, CancellationToken.None)).Value!;
+        var last = (await harness.ListFileIndexAsync(Agent, Una, null, 6, 2, CancellationToken.None)).Value!;
+        var all = (await harness.ListFileIndexAsync(Agent, Una, null, -5, 0, CancellationToken.None)).Value!;
+
+        first.Rows.Select(r => r.Path).Should().Equal("Documents/policy.pdf", "Camera/luna.png");
+        first.More.Should().BeTrue();
+        last.Rows.Should().ContainSingle();
+        last.More.Should().BeFalse();
+        all.Rows.Should().HaveCount(7);
+        all.Rows.Select(r => r.Path).Should().Equal(
+            "Documents/policy.pdf", "Camera/luna.png", "Camera/clip.mp4", "Camera/boarding.png", "shopping/list.txt", "pancakes.md", "kitchen.md");
+    }
 }
