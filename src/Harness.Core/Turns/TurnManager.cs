@@ -100,7 +100,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IAgentTools? _agents;
     private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
-    private readonly IFileIndexStore? _fileIndex;
+    private readonly TheKrystalShip.Embedding.EmbeddingEngine? _fileIndex;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -138,7 +138,7 @@ internal sealed class TurnManager : IDisposable
         IAgentTools? agents = null,
         MemoryReview? review = null,
         IAttachmentStore? attachments = null,
-        IFileIndexStore? fileIndex = null)
+        TheKrystalShip.Embedding.EmbeddingEngine? fileIndex = null)
     {
         _fileIndex = fileIndex;
         _attachments = attachments;

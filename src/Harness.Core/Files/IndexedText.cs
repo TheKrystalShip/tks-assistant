@@ -1,6 +1,6 @@
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Files;
-using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Embedding;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Files;
@@ -10,7 +10,7 @@ namespace TheKrystalShip.Harness.Files;
 /// it as it searches the mount's own text: a document's own text, and a picture's description with the line marked as the
 /// words of whoever wrote it.
 /// </summary>
-internal sealed class IndexedText(IFileIndexStore store, string plugin, string subject)
+internal sealed class IndexedText(MountIndex index, ItemOwner owner)
 {
     /// <summary>What marks a line of a description the image reader wrote.</summary>
     internal const string ReaderMark = "[the image reader's words about the picture] ";
@@ -21,11 +21,9 @@ internal sealed class IndexedText(IFileIndexStore store, string plugin, string s
     /// <summary>The lines of the index's text that match <paramref name="query"/>, with paths relative to the mount.</summary>
     public async Task<Result<GrepFound>> GrepAsync(GrepQuery query, CancellationToken cancellationToken)
     {
-        var rows = (await store.ListAsync(subject, plugin, [FileKinds.Picture, FileKinds.Document], cancellationToken))
-            .Where(r => r.Kind is FileKinds.Picture or FileKinds.Document && !string.IsNullOrEmpty(r.Text) && r.TextBy != FileTextSources.None)
-            .ToDictionary(r => r.Path, StringComparer.Ordinal);
+        var rows = index.Texts(owner).ToDictionary(r => r.Path, StringComparer.Ordinal);
         var mount = new TextMount("/", "", _ => Task.FromResult<IReadOnlyList<TextFile>>(
-            [.. rows.Values.Select(r => new TextFile(r.Path, r.Text, r.Text!.Length))]));
+            [.. rows.Values.Select(r => new TextFile(r.Path, r.Text, r.Text.Length))]));
         var found = await mount.GrepAsync(query, cancellationToken);
         if (found.IsFailure)
             return found;
@@ -43,12 +41,13 @@ internal sealed class IndexedText(IFileIndexStore store, string plugin, string s
     }
 
     /// <summary>A picture's description as the model is told of it beside the picture; null when it has none.</summary>
-    public async Task<string?> DescriptionAsync(string path, CancellationToken cancellationToken)
+    public Task<string?> DescriptionAsync(string path, CancellationToken cancellationToken) =>
+        Task.FromResult(index.Description(owner, path) is { } row ? Told(row) : null);
+
+    private static string Told(MountText row)
     {
-        if (await store.GetAsync(subject, plugin, path, cancellationToken) is not { Kind: FileKinds.Picture, Text.Length: > 0 } row)
-            return null;
         var by = row.TextBy == FileTextSources.Person ? "the person's own words" : "the image reader's words";
-        var text = row.Text!.Length > DescriptionChars ? row.Text[..DescriptionChars].TrimEnd() + "…" : row.Text;
+        var text = row.Text.Length > DescriptionChars ? row.Text[..DescriptionChars].TrimEnd() + "…" : row.Text;
         return $"Its description, {by} about it: {text.Replace("\n", " ", StringComparison.Ordinal)}";
     }
 

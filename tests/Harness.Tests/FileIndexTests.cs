@@ -70,7 +70,7 @@ public sealed class FileIndexTests
             {
                 var words = text.ToLowerInvariant().Split(
                     [' ', ',', '.', '?', '!', ':', '|', '\n', '/', '-', '_'], StringSplitOptions.RemoveEmptyEntries);
-                return Of([.. Topics.Select(t => (float)words.Count(t.Contains))]);
+                return Of([.. Topics.Select(t => (float)words.Count(t.Contains))], text);
             })]);
         }
 
@@ -79,14 +79,18 @@ public sealed class FileIndexTests
             if (!Ready || !EmbedsPictures || !PicturesNow)
                 return Task.FromResult<float[]?>(null);
             Pictures.Add(Convert.ToHexString(bytes));
-            return Task.FromResult<float[]?>(Of([.. Topics.Select((_, i) => i == bytes[4] ? 1f : 0f)]));
+            return Task.FromResult<float[]?>(Of([.. Topics.Select((_, i) => i == bytes[4] ? 1f : 0f)], Convert.ToHexString(bytes)));
         }
 
-        // A text of no topic lies nowhere: no text is near it.
-        private static float[] Of(float[] topics)
+        // A text of no topic lies on a dimension of its own, near no text of a topic.
+        private static float[] Of(float[] topics, string text)
         {
-            var norm = (float)Math.Sqrt(topics.Sum(v => v * v));
-            return norm == 0 ? topics : [.. topics.Select(v => v / norm)];
+            var vector = new float[768];
+            topics.CopyTo(vector, 0);
+            if (topics.All(v => v == 0f))
+                vector[topics.Length + (int)((uint)text.GetHashCode(StringComparison.Ordinal) % (256u - (uint)topics.Length))] = 1f;
+            var norm = (float)Math.Sqrt(vector.Sum(v => v * v));
+            return [.. vector.Select(v => v / norm)];
         }
     }
 
@@ -98,9 +102,16 @@ public sealed class FileIndexTests
         {
             services.RemoveAll<ITextEmbedder>();
             services.AddSingleton<ITextEmbedder>(embedder);
+            // The test's embedder is a model no floor is shipped for: the deployment's own floors.
+            services.Configure<HarnessOptions>(o => { o.FilePictureFloor = 0.723; o.FileTextFloor = 0.70; });
             if (options is not null)
                 services.Configure(options);
         });
+
+    // The paths the engine's search beside a message finds for <paramref name="text"/> in the person's index.
+    private static async Task<IReadOnlyList<string>> SearchAsync(McpWorld world, string text) =>
+        [.. (await world.Harness.Services.GetRequiredService<TheKrystalShip.Embedding.EmbeddingEngine>().Mounts.SearchAsync(
+            new TheKrystalShip.Embedding.MountSearchRequest(new TheKrystalShip.Embedding.ItemOwner(Una, Agent), text, 5))).Select(h => h.Path)];
 
     private static LocalHarness HarnessOf(McpWorld world) => world.Harness.Services.GetRequiredService<LocalHarness>();
 
@@ -324,7 +335,7 @@ public sealed class FileIndexTests
         var row = (await harness.ReadFileIndexRowAsync(Agent, Una, "Camera/luna.png", CancellationToken.None)).Value!;
         (row.Text, row.TextBy).Should().Be(("a dog on a beach\nBooking reference 4721", FileTextSources.Reader));
         row.TextModel.Should().NotBeNullOrEmpty();
-        (await world.Harness.Services.GetRequiredService<IFileIndexStore>().SearchAsync(Una, Agent, ["4721"], 5)).Should().Equal("Camera/luna.png");
+        (await SearchAsync(world, "4721")).Should().Equal("Camera/luna.png");
     }
 
     [Fact]
@@ -461,11 +472,9 @@ public sealed class FileIndexTests
         var (world, hash) = await ReadyAsync(embedder);
         await using var _ = world;
         await HarnessOf(world).SyncFileIndexAsync(Agent, Una, CancellationToken.None);
-        var store = world.Harness.Services.GetRequiredService<IFileIndexStore>();
-
-        (await store.SearchAsync(Una, Agent, ["girona"], 5)).Should().Contain("Camera/boarding.png");
-        (await store.SearchAsync(Una, Agent, ["november"], 5)).Should().Contain("Camera/luna.png");
-        (await store.SearchAsync(Una, Agent, ["documents"], 5)).Should().Equal("Documents/policy.pdf");
+        (await SearchAsync(world, "girona")).Should().Contain("Camera/boarding.png");
+        (await SearchAsync(world, "november")).Should().Contain("Camera/luna.png");
+        (await SearchAsync(world, "documents")).Should().Equal("Documents/policy.pdf");
     }
 
     [Fact]
@@ -516,19 +525,6 @@ public sealed class FileIndexTests
         var reminder = await MessageAsync(world, hash, "the boarding picture of my flight?");
 
         reminder.Split('\n').Count(l => l.StartsWith("- /notebook/", StringComparison.Ordinal)).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Fusing_ranks_gives_a_file_several_searches_find_the_lead_by_reciprocal_rank()
-    {
-        FileMatches.Fuse([["a", "b", "c"], ["c", "b"], ["b"]]).Should().Equal("b", "c", "a");
-    }
-
-    [Fact]
-    public void The_words_of_a_message_keep_bare_numbers_the_memorys_rule_drops()
-    {
-        FileMatches.Words("what was the code 4721 in my last screenshot?").Should().Equal("code", "4721", "last", "screenshot");
-        Harness.Person.MemoryMatches.ContentWords("what was the code 4721 in my last screenshot?").Should().NotContain("4721");
     }
 
     // ---- grep and read ----------------------------------------------------------------------------------
@@ -657,21 +653,6 @@ public sealed class FileIndexTests
         (await harness.EmbedFilesAsync("kgsm", Una, 8, CancellationToken.None)).Refusal!.Error.Should().Be(HarnessErrors.BadRequest);
         (await harness.DescribeFilesAsync("kgsm", Una, 8, CancellationToken.None)).Refusal!.Error.Should().Be(HarnessErrors.BadRequest);
         (await harness.ListFileIndexAsync("kgsm", Una, null, 0, 0, CancellationToken.None)).Value!.Rows.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Each_search_beside_a_message_reads_twelve_files_however_high_the_limit()
-    {
-        var (world, hash) = await ReadyAsync(new TopicEmbedder(), o => o.FileMatchLimit = 20);
-        await using var _ = world;
-        for (var i = 1; i <= 15; i++)
-            world.Recipes.Media[$"Camera/p{i:00}.png"] = (FileKinds.Picture, "image/png", Picture(0, version: (byte)i));
-        await BringUpToDateAsync(world);
-
-        // "gate" names the boarding topic for the pictures' vectors and no file's name, day or place for the words.
-        var reminder = await MessageAsync(world, hash, "which gate was it?");
-
-        reminder.Split('\n').Count(l => l.StartsWith("- /notebook/", StringComparison.Ordinal)).Should().Be(12);
     }
 
     [Fact]

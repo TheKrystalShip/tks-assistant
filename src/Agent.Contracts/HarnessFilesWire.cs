@@ -21,11 +21,27 @@ public sealed record AgentMount
     public string? Description { get; set; }
 
     /// <summary>
-    /// Whether the harness keeps an index of the mount's files, under the agent and the person (<c>files_changes</c> says
-    /// what changed, <see cref="FileIndexList"/> is what the person sees): a file is found by what it shows or says as well
-    /// as by its name. A mount is not indexed by default.
+    /// Whether the harness keeps an index of the mount's files (<c>files_changes</c> says what changed,
+    /// <see cref="FileIndexList"/> is what the person sees): a file is found by what it shows or says as well as by its
+    /// name. A mount is not indexed by default.
     /// </summary>
     public bool Indexed { get; set; }
+
+    /// <summary>
+    /// Whose the index of an indexed mount is (<see cref="MountIndexScopes"/>): each person's own, the default, for files
+    /// that are each person's; or one the agent keeps for everyone it serves, for files that are the same for all.
+    /// </summary>
+    public string? IndexScope { get; set; }
+}
+
+/// <summary>Whose an indexed mount's index is (<see cref="AgentMount.IndexScope"/>).</summary>
+public static class MountIndexScopes
+{
+    /// <summary>Each person's own, under the agent and the person: the default.</summary>
+    public const string Person = "person";
+
+    /// <summary>One index under the agent alone, for everyone it serves.</summary>
+    public const string Shared = "shared";
 }
 
 /// <summary>The names of the hidden tools an agent answers behind its mount, which the harness calls as the person.</summary>

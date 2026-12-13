@@ -70,19 +70,19 @@ public sealed class NativeIndexTests : IDisposable
     /// <summary>A model that embeds a text as the same vector, a picture by its fifth byte, and records what it was asked.</summary>
     private sealed class PictureEmbedder : ITextEmbedder
     {
-        public string? Model => "host-model";
+        public string? Model => "embeddinggemma-2-text-vision-440m";
 
         public bool EmbedsPictures => true;
 
         public List<byte> Pictures { get; } = [];
 
         public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(_ => new[] { 0f, 1f })]);
+            Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(_ => (float[])[0f, 1f, .. new float[766]])]);
 
         public Task<float[]?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken)
         {
             Pictures.Add(bytes[4]);
-            return Task.FromResult<float[]?>([1f, 0f]);
+            return Task.FromResult<float[]?>([1f, 0f, .. new float[766]]);
         }
     }
 

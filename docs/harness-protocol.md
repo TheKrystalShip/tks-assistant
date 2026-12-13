@@ -531,8 +531,9 @@ knowledge's: "Files in `<mount>` that may bear on this message, best match first
 request; to see one, call the 'read' tool with its path." and at most `Harness:FileMatchLimit` (3 by default; 0 shows
 none) lines, each the file's whole path with what it is (a picture, with the first line of its description when it has
 one; a document; a text file; a video), its day and its place. Three searches find them and merge by reciprocal rank:
-the message's vector against the pictures' own vectors, scoring at least `Harness:FilePictureFloor`; against the
-vectors of the files' names and texts, scoring at least `Harness:FileTextFloor`; and the index's full text over the
+the message's vector against the pictures' own vectors and against the vectors of the files' names and texts, each over a
+floor of its own (tks-embedding's for the model's build, or `Harness:FilePictureFloor` and `Harness:FileTextFloor` when
+the deployment sets its own); and the index's full text over the
 message's content words, **bare numbers kept** (a value asked alone is a word of a screenshot's text and nothing else
 finds it). A line that stands beside an earlier message the conversation still replays keeps its place among the best
 and is not written out again. The files are recorded with the turn in `memory.used` entries marked `file: true`, their
@@ -1866,8 +1867,9 @@ so a client learns whether the person manages the knowledge by asking `GET /know
 
 ### 10.4 · The index of the agent's files
 
-A mount the agent's definition declares `indexed` (`mount.indexed`) has an **index** in the harness's store, beside the
-memory, under the agent and the person: a row a file, holding the path (relative to the mount), the file's version as the
+A mount the agent's definition declares `indexed` (`mount.indexed`) has an **index**, kept by tks-embedding's engine in the
+harness's database beside the memory: under the agent and the person, or, for a mount whose `indexScope` is `shared`,
+under the agent alone, one index for everyone the agent serves. A row a file, holding the path (relative to the mount), the file's version as the
 mount gave it, its kind (`file`, `document`, `picture`, `video`, `other`), day, place and size, its text (a document's or
 text file's own, or a picture's description with who wrote it), a full-text index over the file's name and text, a
 picture vector under the embedding model's id, and a text vector under the model's id and the hash of what it was made

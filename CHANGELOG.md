@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 30.0.0, Agent.Contracts 8.15.0, Harness 14.0.0, Harness.Native 10.2.0: an agent's mount is indexed by tks-embedding's engine
+
+- **The index of an agent's mount is `EmbeddingEngine.Mounts`.** `FileIndexer` reaches the mount through `MountSource`
+  (`files_changes`, `files_bytes` and `files_content` as the person; the wire's `file` is the index's `text`) and answers
+  every call of the index from the engine; the image reader stays the harness's, writing through
+  `MountIndex.WriteReadingAsync`. The files beside a message are `MountIndex.SearchAsync`'s, and `grep` and `read` take
+  the index's text from `MountIndex.Texts` and `Description`. `SqliteFileIndexStore`, `IFileIndexStore` and
+  `FileIndexEntry` are gone.
+- **`AgentMount.IndexScope`** (`MountIndexScopes`): `person`, each person's own index under the agent (the default), or
+  `shared`, one under the agent for everyone it serves.
+- **`Harness:FilePictureFloor` and `Harness:FileTextFloor`** lose their defaults and become the deployment's own floors
+  for any model, as the memory's are; the engine's shipped floors hold otherwise.
+- **A database whose mounts' index the harness kept itself moves once** (`FileIndexMove`, recorded in
+  `harness_mount_index`): every row with its text and who wrote it, its failure and its cursor, the old tables dropped in
+  one transaction; with `Harness:KeepVectorsOnIndexMove` a picture's vector of its version and a text vector of what the
+  file holds are kept, the current model's first.
+
 ## TheKrystalShip.Llm 29.0.0, Harness 13.0.0, Harness.Native 10.1.0: the memory and the knowledge are searched by tks-embedding's engine
 
 - **The memory's index is tks-embedding's engine,** in the conversation database. `SqliteMemoryStore` writes each entry's

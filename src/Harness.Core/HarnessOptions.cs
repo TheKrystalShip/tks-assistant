@@ -123,18 +123,17 @@ public sealed class HarnessOptions
     public int FileChangesPage { get; set; } = 500;
 
     /// <summary>
-    /// The least cosine a picture's own vector must reach with a request's to be found by meaning. Measured with
-    /// EmbeddingGemma 2's text-and-vision build (<c>tools/photo-check</c>): every request that matches nothing scored at most
-    /// 0.722 against any picture and every right screenshot, named by a value in it, at least 0.724. A floor is the
-    /// embedding model's own and says nothing matches; it does not pick the right picture.
+    /// The deployment's own least cosine a picture's own vector must reach with a request's to be found by meaning,
+    /// whatever the model; none uses the floor tks-embedding ships for the model.
     /// </summary>
-    public double FilePictureFloor { get; set; } = 0.723;
+    public double? FilePictureFloor { get; set; }
 
     /// <summary>
-    /// The least cosine the vector of a file's name and text (a document's opening text, a picture's description) must
-    /// reach with a request's to be found by meaning; the memory's floor, text against text, with the same model.
+    /// The deployment's own least cosine the vector of a file's name and text (a document's opening text, a picture's
+    /// description) must reach with a request's to be found by meaning, whatever the model; none uses the floor
+    /// tks-embedding ships for the model.
     /// </summary>
-    public double FileTextFloor { get; set; } = 0.70;
+    public double? FileTextFloor { get; set; }
 
     /// <summary>
     /// Whether the image reader writes a description of each picture of an indexed mount (the slow pass of the index), which

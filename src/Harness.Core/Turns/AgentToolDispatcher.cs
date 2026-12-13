@@ -45,7 +45,7 @@ namespace TheKrystalShip.Harness.Turns;
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
     string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null, FileSpace? files = null,
-    MemoryReads? memoryReads = null, IFileIndexStore? index = null)
+    MemoryReads? memoryReads = null, TheKrystalShip.Embedding.EmbeddingEngine? index = null)
     : IToolDispatcher, IFileToolHost
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -153,7 +153,9 @@ internal sealed class AgentToolDispatcher(
                     Attended = turn.Attended,
                     TimeZone = timeZone,
                 }, new CallSession(turn, pending, turns),
-                    mount.Indexed && index is not null ? new IndexedText(index, turn.Plugin, turn.Request.Person.Subject) : null);
+                    mount.Indexed && index is not null
+                        ? new IndexedText(index.Mounts, FileIndexer.OwnerOf(mount, turn.Plugin, turn.Request.Person.Subject))
+                        : null);
                 mounts.Add(agentMount);
             }
 

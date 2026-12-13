@@ -105,7 +105,17 @@ public static class HarnessCoreServices
         services.AddSingleton<MemoryMatches>();
         services.AddSingleton<Files.FileMatches>();
         services.AddSingleton(sp => new Files.MountReach(sp.GetService<IAgentTools>(), sp.GetService<IMountHost>()));
-        services.AddSingleton<Files.FileIndexer>();
+        // The move of a database whose mounts' index the harness kept itself runs once, before the index is first used.
+        services.AddSingleton(sp =>
+        {
+            var engine = sp.GetRequiredService<EmbeddingEngine>();
+            var embedder = sp.GetRequiredService<ITextEmbedder>();
+            Files.FileIndexMove.Run(
+                ConversationDatabase.PathOf(sp.GetRequiredService<IOptions<ConversationOptions>>().Value), engine, embedder.Model,
+                sp.GetRequiredService<IOptions<HarnessOptions>>().Value.KeepVectorsOnIndexMove,
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Files.FileIndexMove)));
+            return ActivatorUtilities.CreateInstance<Files.FileIndexer>(sp);
+        });
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<TurnZone>();
         services.AddSingleton<PersonEvents>();
@@ -191,6 +201,10 @@ public static class HarnessCoreServices
             floors[ItemKinds.MemoryEntry] = memory;
         if (options.KnowledgeMatchFloor is { } knowledge)
             floors[ItemKinds.KnowledgeSection] = knowledge;
+        if (options.FileTextFloor is { } file)
+            floors[ItemKinds.MountFile] = file;
+        if (options.FilePictureFloor is { } picture)
+            floors[ItemKinds.MountPicture] = picture;
         return new EmbeddingOptions { KindFloors = floors };
     }
 
