@@ -25,8 +25,10 @@ public sealed class SuiteArguments
           --timeout <seconds>  the longest one turn may take (default 300)
           --knowledge <file>   the agent's knowledge, a KnowledgeList document ({"sections": [...]}), written into the
                                harness as confirmed sections before the first case
-          --embedding <model>  the embedding model the harness finds memory and knowledge by meaning with, on the server
-                               TKS_SUITE_EMBEDDING_ENDPOINT names (default http://127.0.0.1:8084), with the model's key
+          --embedding <model>  the embedding model the harness finds memory and knowledge by meaning with, on the router
+                               TKS_SUITE_EMBEDDING_ENDPOINT names (default http://127.0.0.1:8084), with the runner's key
+                               of the router's own, read from the file TKS_SUITE_EMBEDDING_KEY_FILE names (default
+                               ~/.config/tks-assistant-suite/embedding-key)
         The model server is Llm__Endpoint (default http://127.0.0.1:8081); its key is read from the file
         TKS_SUITE_MODEL_KEY_FILE names (default ~/.config/tks-assistant-suite/model-key).
         """;
@@ -99,6 +101,10 @@ public static class SuiteCommand
     public static string DefaultKeyFile =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "tks-assistant-suite", "model-key");
 
+    /// <summary>The embedding router's key's file unless <c>TKS_SUITE_EMBEDDING_KEY_FILE</c> names another.</summary>
+    public static string DefaultEmbeddingKeyFile =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "tks-assistant-suite", "embedding-key");
+
     /// <summary>0 when every case passed, 1 when one failed, 2 when the run could not start.</summary>
     public static async Task<int> RunAsync(string[] args)
     {
@@ -154,6 +160,27 @@ public static class SuiteCommand
             return 2;
         }
 
+        string? embeddingKey = null;
+        if (options.Embedding is { Length: > 0 })
+        {
+            var embeddingKeyFile = Environment.GetEnvironmentVariable("TKS_SUITE_EMBEDDING_KEY_FILE") is { Length: > 0 } file ? file : DefaultEmbeddingKeyFile;
+            try
+            {
+                embeddingKey = (await File.ReadAllTextAsync(embeddingKeyFile)).Trim();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"The embedding router's key could not be read from {embeddingKeyFile}: {ex.Message}");
+                return 2;
+            }
+
+            if (embeddingKey.Length == 0)
+            {
+                Console.Error.WriteLine($"{embeddingKeyFile} holds no key.");
+                return 2;
+            }
+        }
+
         var casesDirectory = Directory.Exists(options.Cases) ? Path.GetFullPath(options.Cases) : Path.GetDirectoryName(Path.GetFullPath(options.Cases))!;
         var suiteDirectory = Path.GetDirectoryName(casesDirectory.TrimEnd(Path.DirectorySeparatorChar)) ?? casesDirectory;
         var worldUrl = new Uri(options.World.TrimEnd('/') + "/");
@@ -165,7 +192,7 @@ public static class SuiteCommand
             Embedding = options.Embedding is { Length: > 0 } model
                 ? new EmbeddingSetup(
                     Environment.GetEnvironmentVariable("TKS_SUITE_EMBEDDING_ENDPOINT") is { Length: > 0 } at ? at : "http://127.0.0.1:8084",
-                    model)
+                    model, embeddingKey!)
                 : null,
         };
         if (options.Knowledge is { Length: > 0 } knowledgeFile)

@@ -32,7 +32,7 @@ public sealed record HarnessSetup(
     string Agent, string McpUrl, string Application, string Audience, string IdentityAddress,
     string ModelEndpoint, string ModelKey, string Family, string Variant, string WebSearchDirectory)
 {
-    /// <summary>The embedding server and model, reached with <see cref="ModelKey"/>; null finds memory by words alone.</summary>
+    /// <summary>The embedding router, its model and the runner's key of it; null finds memory by words alone.</summary>
     public EmbeddingSetup? Embedding { get; init; }
 }
 
@@ -99,7 +99,7 @@ public sealed class SuiteHarness : IAsyncDisposable
 
             ["Llm:Embedding:Endpoint"] = setup.Embedding?.Endpoint,
             ["Llm:Embedding:Model"] = setup.Embedding?.Model,
-            ["Llm:Embedding:ApiKey"] = setup.Embedding is null ? null : setup.ModelKey,
+            ["Llm:Embedding:ApiKey"] = setup.Embedding?.Key,
 
             // No daemon of the host's is reached.
             ["Speech:Enabled"] = "false",

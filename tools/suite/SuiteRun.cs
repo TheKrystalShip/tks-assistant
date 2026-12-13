@@ -21,7 +21,8 @@ public sealed record RunSetup(
 }
 
 /// <summary>An embedding server and the model it serves, reached with the model server's key.</summary>
-public sealed record EmbeddingSetup(string Endpoint, string Model);
+/// <summary>The embedding router, the model the harness embeds with there, and the runner's key of the router's own.</summary>
+public sealed record EmbeddingSetup(string Endpoint, string Model, string Key);
 
 /// <summary>
 /// Runs cases one after another against one world server: the model server is shared and answers a turn at a time. The
