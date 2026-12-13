@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 14.0.1, Harness.Native 10.2.1: sqlite-vec on the library path
+
+- The engine (tks-embedding 0.1.0-dev.12) loads sqlite-vec from the library path when it is not beside the program, as
+  where the Linux harness is loaded into a JVM (Pocket's suite).
+- The host's background embedding counts what it embeds as the passages of the memory and the knowledge.
+
 ## tks-model-server 1.5.0: the embedding router is tks-embedding's
 
 - `tks-embedding-server` leaves this deployment for tks-embedding's package: the model server's deploy no longer

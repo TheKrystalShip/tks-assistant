@@ -46,7 +46,7 @@ internal sealed class MemoryEmbeddingSweep(
         var (embedded, waiting) = await search.EmbedAllWaitingAsync(cancellationToken);
 
         if (embedded > 0)
-            logger.LogInformation("Embedded {Count} memory entries, {Waiting} wait", embedded, waiting);
+            logger.LogInformation("Embedded {Count} passages of the memory and the knowledge, {Waiting} wait", embedded, waiting);
         return (embedded, waiting);
     }
 }
