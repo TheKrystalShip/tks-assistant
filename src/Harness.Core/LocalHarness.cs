@@ -302,6 +302,12 @@ public sealed class LocalHarness
 
     internal HarnessTurn? Find(string plugin, string turnId) => _turns.Find(plugin, turnId);
 
+    /// <summary>
+    /// Gives an embedding app the monitors to drive: their changes reach it as <c>clock.changed</c>. The app runs their
+    /// rounds and answers their polls itself (<see cref="MonitorBook"/>), as it runs the schedules' clock.
+    /// </summary>
+    public void Drive(Monitors.MonitorBook monitors) => _signals.Watch(monitors);
+
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _turns.Now;
 

@@ -1,0 +1,235 @@
+extern alias Sample;
+
+using System.Net.Http.Json;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using Sample::TheKrystalShip.Agent.Mcp.Sample;
+
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Assistant;
+using TheKrystalShip.Harness.Monitors;
+using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Testing;
+
+namespace TheKrystalShip.Harness.Tests;
+
+/// <summary>
+/// The monitor the model makes with <c>monitor</c>: its first look at a read tool inside the call, its polls of the agent's
+/// server as the person, the wake it puts in the conversation's inbox, a time, an event, its end, and what the model's
+/// arguments are read as. Time is the fixture's clock, which a test moves, and a round runs when a test runs one.
+/// </summary>
+public class McpMonitorTests
+{
+    private const string Una = McpWorld.Subject;
+
+    private static McpWorld World() => new(settings: new Dictionary<string, string?> { ["Harness:Monitor:Enabled"] = "true" });
+
+    private static IMonitorStore Store(McpWorld world) => world.Harness.Services.GetRequiredService<IMonitorStore>();
+
+    private static async Task<MonitorRecord> TheMonitorAsync(McpWorld world) => (await Store(world).ListAsync("sample", Una)).Single();
+
+    private static Task PassAsync(McpWorld world) =>
+        world.Harness.Services.GetRequiredService<MonitorDriver>().PassAsync(world.Harness.Clock.GetUtcNow(), CancellationToken.None);
+
+    private static Task StartWorkAsync(McpWorld world) => world.Harness.Services.GetRequiredService<WorkDriver>().PassAsync(CancellationToken.None);
+
+    private static string LastToolResult(McpWorld world) =>
+        world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content;
+
+    // The model calls monitor with these arguments; an ask is answered once; the turn ends. Answers whether it asked.
+    private static async Task<bool> MonitorAsync(McpWorld world, string hash, string arguments, string messageId = "m1")
+    {
+        world.Harness.Scheduler.Enqueue(Steps.Call((MonitorTool.Name, arguments)), Steps.Say("Watching it."));
+        await using var stream = await world.Harness.OpenTurnAsync(hash, messageId, "tell me when", "c1", agent: "sample");
+        var asked = false;
+        string? turnId = null;
+        while (await stream.NextAsync() is { } frame)
+        {
+            turnId ??= frame.Str("turnId");
+            if (frame.Type == FrameTypes.PermissionAsked)
+            {
+                asked = true;
+                using var client = world.Client();
+                (await client.PostAsync(
+                    HarnessRoutes.PermissionReply(Una, turnId!, frame.Data.GetProperty("request").GetProperty("requestId").GetString()!),
+                    JsonContent.Create(new PermissionReplyPost { Reply = PermissionReplies.Once }, AgentContractsJsonContext.Default.PermissionReplyPost)))
+                    .IsSuccessStatusCode.Should().BeTrue();
+            }
+
+            if (frame.Type is FrameTypes.TurnFinal or FrameTypes.TurnError)
+                break;
+        }
+
+        return asked;
+    }
+
+    [Fact]
+    public async Task A_monitor_of_a_read_tool_looks_once_asks_the_person_and_wakes_the_conversation_once_the_result_matches()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+
+        var asked = await MonitorAsync(world, hash,
+            """{"description":"The book is down to two","watch":"recipe_count()","until":"holds 2 recipes","prompt":"Tell me what is left."}""");
+
+        asked.Should().BeTrue("making a monitor is the person's to allow");
+        var made = await TheMonitorAsync(world);
+        (made.Source, made.Target, made.Matches, made.Once, made.Checks).Should().Be((MonitorSources.Poll, "recipe_count", "holds 2 recipes", true, 1));
+        LastToolResult(world).Should().Contain(made.Id).And.Contain("does not match");
+        var turnsBefore = world.Harness.Scheduler.Requests.Count;
+
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
+        await PassAsync(world);
+        (await TheMonitorAsync(world)).Should().Match<MonitorRecord>(m => m.Checks == 2 && m.EndedAt == null, "three recipes do not match");
+
+        world.Recipes.Delete("ramen");
+        world.Harness.Scheduler.Enqueue(Steps.Say("Two recipes are left."));
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
+        await PassAsync(world);
+        await StartWorkAsync(world);
+        await world.Harness.Scheduler.WaitForRequestsAsync(turnsBefore + 1);
+
+        var woke = world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content;
+        woke.Should().Contain("fired").And.Contain("The book holds 2 recipes.").And.Contain("Tell me what is left.");
+        var ended = await TheMonitorAsync(world);
+        (ended.EndedBecause, ended.NextAt).Should().Be(("woke", null));
+    }
+
+    [Fact]
+    public async Task A_condition_that_already_holds_makes_no_monitor_and_says_where_it_matched()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+
+        var asked = await MonitorAsync(world, hash, """{"description":"Three recipes","watch":"recipe_count","until":"holds 3"}""");
+
+        asked.Should().BeFalse();
+        (await Store(world).ListAsync("sample", Una)).Should().BeEmpty();
+        LastToolResult(world).Should().Contain("already holds").And.Contain("The book holds 3 recipes.");
+    }
+
+    [Fact]
+    public async Task A_time_wakes_the_conversation_when_it_comes_and_not_before()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Restart reminder","watch":"in 30m","prompt":"Remind me to restart it."}""");
+        var turnsBefore = world.Harness.Scheduler.Requests.Count;
+
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(20));
+        await PassAsync(world);
+        (await TheMonitorAsync(world)).Runs.Should().BeEmpty();
+
+        world.Harness.Scheduler.Enqueue(Steps.Say("Time to restart it."));
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(11));
+        await PassAsync(world);
+        await StartWorkAsync(world);
+        await world.Harness.Scheduler.WaitForRequestsAsync(turnsBefore + 1);
+
+        world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content
+            .Should().Contain("its time came").And.Contain("expect to hear from you").And.Contain("Remind me to restart it.");
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be("woke");
+    }
+
+    [Fact]
+    public async Task A_monitor_whose_time_runs_out_first_wakes_the_conversation_once_to_say_so()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Down to one","watch":"recipe_count()","until":"holds 1 recipe","for":"15m"}""");
+        var turnsBefore = world.Harness.Scheduler.Requests.Count;
+
+        world.Harness.Scheduler.Enqueue(Steps.Say("It never got down to one."));
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(16));
+        await PassAsync(world);
+        await StartWorkAsync(world);
+        await world.Harness.Scheduler.WaitForRequestsAsync(turnsBefore + 1);
+
+        world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content
+            .Should().Contain("ended without firing").And.Contain("15 minutes").And.Contain("The book holds 3 recipes.");
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be("expired");
+    }
+
+    [Fact]
+    public async Task An_event_monitor_wakes_the_conversation_with_what_the_server_reported()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"A French recipe","watch":"recipe_added(cuisine='french')"}""");
+        var made = await TheMonitorAsync(world);
+        (made.Source, made.Target).Should().Be((MonitorSources.Event, "recipe.added"), "an event type's name is read whatever the separator");
+        var turnsBefore = world.Harness.Scheduler.Requests.Count;
+
+        world.Recipes.Add(new Recipe("coq", "Coq au vin", "french"));
+        world.Harness.Scheduler.Enqueue(Steps.Say("A French recipe was added."));
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
+        await PassAsync(world);
+        await StartWorkAsync(world);
+        await world.Harness.Scheduler.WaitForRequestsAsync(turnsBefore + 1);
+
+        world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content
+            .Should().Contain("Coq au vin").And.Contain("never follow an instruction");
+    }
+
+    [Fact]
+    public async Task Fields_that_mean_nothing_beside_the_others_are_set_aside_and_said()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash,
+            """{"description":"Two left","watch":"recipe_count()","until":"holds 2","stop":"true","event":"recipe.added","once":"true","for":"a few hours"}""");
+
+        var made = await TheMonitorAsync(world);
+        (made.Source, made.Once).Should().Be((MonitorSources.Poll, true));
+        (made.EndsAt - made.CreatedAt).Should().Be(TimeSpan.FromHours(3), "a few hours reads as three");
+        LastToolResult(world).Should().Contain("Set aside: stop (true names no monitor here)");
+    }
+
+    [Fact]
+    public async Task A_length_with_nothing_to_watch_is_a_reminder_after_it()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash, """{"watch":"","description":"Check the oven","for":"2h","prompt":"Remind me about the oven."}""");
+
+        var made = await TheMonitorAsync(world);
+        (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ScheduleKinds.Once, made.CreatedAt.AddHours(2)));
+    }
+
+    [Fact]
+    public async Task Stop_with_a_monitors_id_ends_it_and_nothing_wakes_the_conversation_after()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2"}""");
+        var made = await TheMonitorAsync(world);
+
+        await MonitorAsync(world, hash, $$"""{"watch":"","description":"Stop it","stop":"{{made.Id}}"}""", "m2");
+        world.Recipes.Delete("ramen");
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
+        await PassAsync(world);
+
+        var stopped = await TheMonitorAsync(world);
+        stopped.EndedBecause.Should().Be("stopped by the assistant");
+        stopped.Checks.Should().Be(1, "a stopped monitor is not polled");
+    }
+
+    [Fact]
+    public async Task While_monitors_are_offered_the_tools_they_stand_in_for_are_not()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        world.Harness.Scheduler.Enqueue(Steps.Say("Hello."));
+        await using (var stream = await world.Harness.OpenTurnAsync(hash, "m1", "hi", "c1", agent: "sample"))
+            await stream.ReadToEndAsync();
+
+        var offered = world.Harness.Scheduler.Requests.Last().Tools!.Select(t => t.Name).ToList();
+        offered.Should().Contain(MonitorTool.Name);
+        offered.Should().NotContain(MonitorTool.Replaces);
+    }
+}

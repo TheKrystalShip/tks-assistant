@@ -88,6 +88,8 @@ public static class ReplyChecks
 
     public const string UnmadeChangeName = "unmade-change";
 
+    public const string UnbackedFollowUpName = "unbacked-follow-up";
+
     /// <summary>
     /// A reply that says a change was made in a turn whose every change failed or was refused
     /// (<see cref="UnmadeChangeClaim"/>). Sent back once, then corrected: the person must not leave believing it was
@@ -118,6 +120,16 @@ public static class ReplyChecks
         Replies.DeferredLook.In(reply) is { } promise
             ? new ReplyFault(Replies.DeferredLook.NudgeFor(promise), Replies.DeferredLook.RetryNotice, "", promise)
             : null, Attempts: 2);
+
+    /// <summary>
+    /// A reply that promises to come back to the person later while nothing will bring the assistant back
+    /// (<see cref="UnbackedFollowUp"/>). <paramref name="watching"/> says whether a monitor stands in the conversation as the
+    /// reply is written. Sent back once, then corrected: the person must not wait for a message that never comes.
+    /// </summary>
+    public static ReplyCheck UnbackedFollowUpCheck(Func<bool> watching) => new(UnbackedFollowUpName, reply =>
+        Replies.UnbackedFollowUp.In(reply) is { } promise && !watching()
+            ? new ReplyFault(Replies.UnbackedFollowUp.NudgeFor(promise), Replies.UnbackedFollowUp.RetryNotice, Replies.UnbackedFollowUp.Correction, promise)
+            : null);
 
     /// <summary>
     /// A figure no tool reported. Asked on any turn that called a tool, whether or not it also acted: a

@@ -3,6 +3,7 @@ using System.Text.Json;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Harness.Events;
+using TheKrystalShip.Harness.Monitors;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Tools;
@@ -44,7 +45,7 @@ namespace TheKrystalShip.Harness.Turns;
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
     string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null, FileSpace? files = null,
-    MemoryReads? memoryReads = null)
+    MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null)
     : IToolDispatcher, IFileToolHost
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -69,6 +70,10 @@ internal sealed class AgentToolDispatcher(
             return events is null || eventScope is null
                 ? ToolOutput.Failure("This assistant follows no events.")
                 : await RunEventToolAsync(call, events, eventScope, cancellationToken);
+        if (MonitorTool.Handles(call.Name))
+            return monitors is null || monitorScope is null
+                ? ToolOutput.Failure("This assistant keeps no monitors.")
+                : await RunMonitorAsync(call, monitors, monitorScope, cancellationToken);
 
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds
             ? TimeSpan.FromSeconds(seconds)
@@ -292,6 +297,96 @@ internal sealed class AgentToolDispatcher(
         {
             await running.CancelAsync();
         }
+    }
+
+    // monitor is run by the harness itself, as a call of the turn: its first look at a tool is a call of that tool as the
+    // person, which asks nobody anything, and making the monitor asks the person through the permission engine.
+    private async Task<ToolOutput> RunMonitorAsync(LlmToolCall call, MonitorBook monitors, MonitorScope scope, CancellationToken cancellationToken)
+    {
+        var callId = call.Id ?? Guid.NewGuid().ToString("N");
+        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, defaultTimeout, null, announce: false);
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            _ = RunAsync(pending, session => monitors.RunAsync(call, scope, session, (tool, arguments, ct) => LookAsync(pending, tool, arguments, ct), running.Token), running.Token);
+            var output = await WaitAsync(pending, cancellationToken, interrupts: false);
+            // Making or stopping a monitor is a change of the turn's: a reply that claims one after it failed is caught.
+            MeasuredValues.NoteChange(made: !output.IsError);
+            return output;
+        }
+        catch
+        {
+            turn.Abandon(pending);
+            throw;
+        }
+        finally
+        {
+            await running.CancelAsync();
+        }
+    }
+
+    private int _looks;
+
+    // One call of a read tool for a monitor's first look, as the person: on the agent's server, refusing any ask, or on
+    // the in-process host that owns the tool, announced as a call of its own.
+    private async Task<MonitorRead> LookAsync(ToolCall parent, string tool, JsonElement arguments, CancellationToken cancellationToken)
+    {
+        var timeout = turn.Profile.TimeoutSecondsOf(tool) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
+        if (agents is not null && agents.Serves(turn.Plugin))
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(timeout);
+            try
+            {
+                var result = await agents.CallAsync(
+                    new AgentCall
+                    {
+                        Agent = turn.Plugin,
+                        Subject = turn.Request.Person.Subject,
+                        Tool = tool,
+                        Arguments = arguments,
+                        ConversationId = turn.Request.ConversationId,
+                        TurnId = turn.Id,
+                        CallId = $"{parent.Id}-look-{Interlocked.Increment(ref _looks)}",
+                        Attended = false,
+                        TimeZone = timeZone,
+                    },
+                    new RefusingSession(),
+                    limit.Token);
+                return new MonitorRead(result.Text, result.IsError || result.Suspended);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new MonitorRead($"{tool} did not answer within {(int)timeout.TotalSeconds} seconds.", true);
+            }
+        }
+
+        var id = $"{parent.Id}-look-{Interlocked.Increment(ref _looks)}";
+        var look = turn.OpenCall(id, tool, arguments, timeout);
+        try
+        {
+            var output = await WaitAsync(look, cancellationToken, interrupts: false);
+            var text = output.IsError && output.Summary.StartsWith(ToolHeadline.Failed + "\n", StringComparison.Ordinal)
+                ? output.Summary[(ToolHeadline.Failed.Length + 1)..]
+                : output.Summary;
+            return new MonitorRead(text, output.IsError);
+        }
+        catch
+        {
+            turn.Abandon(look);
+            throw;
+        }
+    }
+
+    // A monitor's look asks nobody anything: a read tool that wants a permission is refused.
+    private sealed class RefusingSession : IAgentCallSession
+    {
+        public void Progress(string text)
+        {
+        }
+
+        public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken) =>
+            Task.FromResult(PermissionReplies.Reject);
     }
 
     // Runs the call on the agent's server and answers it, as a host that owns the tool posts its result.

@@ -72,4 +72,7 @@ public sealed class TurnResult
 
     /// <summary>Why the turn did not complete; null when it did.</summary>
     public string? Error { get; set; }
+
+    /// <summary>On a step of time: whether a monitor woke the conversation; null on a person's turn.</summary>
+    public bool? Woke { get; set; }
 }

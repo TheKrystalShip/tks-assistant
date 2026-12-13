@@ -3,6 +3,30 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 15.1.0, Harness.Native 11.1.0, Llm 31.1.0, Agent 11.3.0, Agent.Contracts 9.1.0: one monitor watches a call, an event or a time
+
+- **`monitor`**, a base tool offered while `Harness:Monitor:Enabled` is set, which then denies `cron_create`,
+  `cron_list`, `cron_delete`, `event_subscribe`, `event_list` and `event_remove` in every profile; they are offered as
+  before while it is off. `watch` takes a read tool's call written as a call, an event type's call or a time; `until`
+  a pattern for the result (absent, any change); with `description`, `prompt`, `for`, `once` and `stop`. Making one
+  asks under the permission `monitor`, pattern the source, `always` offered for every source.
+- The first look at a call is made inside the call, and a condition that already holds makes nothing. Polls run without
+  the model as the person, refusing any ask, in the person's zone, from `Harness:Monitor:MinimumPoll` (5 seconds) to
+  `MaximumPoll` (5 minutes); a wake is an inbox input with `source.kind` `monitor`, quoting what was reported; a once
+  monitor ends on its first wake, and one whose time runs out wakes once to say so. A wake carries the silence note only
+  for a change of a result, and a silent change-wake watches on.
+- Arguments a model fills that mean nothing beside the others are set aside and named in the result: a `stop` naming no
+  monitor, an event or a time beside a call, a time written as a call or in `for`, a wrapped call, a length with
+  nothing to watch, an event's name with another separator, a description naming a read tool.
+- The reminder lists the conversation's standing monitors. The reply check `unbacked-follow-up` sends back a reply that
+  promises to come back later while no monitor stands. A `monitor` call counts as a change for the unmade-change check.
+- `IMonitorStore` (SQLite, table `monitors`, Llm). A host runs `MonitorDriver`; an app runs a round in `clock.tick`,
+  takes due polls from `work`'s `polls`, and answers them with `monitors.answer`; `monitors.round` runs a round at a
+  given time for a suite. `clock.changed` follows every monitor change.
+- `Agent.Contracts`: `monitor` is a reserved tool name, and `InputSources.Monitor` names a monitor's wake.
+- The suite runner takes steps of time (`wake.after`, `expect.woke`): the turn's `before`, one monitor round at the
+  case's clock, and each wake it held followed as the turn.
+
 ## TheKrystalShip.Harness 15.0.2, Harness.Native 11.0.2: tks-embedding's libraries at their stable versions
 
 - The harness takes tks-embedding's contracts, engine and LlamaCpp at 0.1.0; nothing else changes.

@@ -39,6 +39,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(SubagentSpec))]
 [JsonSerializable(typeof(SubagentReport))]
 [JsonSerializable(typeof(EventSubscriptionRecord))]
+[JsonSerializable(typeof(MonitorRecord))]
 [JsonSerializable(typeof(MemoryPayload))]
 [JsonSerializable(typeof(MemoryReviewPayload))]
 [JsonSerializable(typeof(PersonFactPayload))]

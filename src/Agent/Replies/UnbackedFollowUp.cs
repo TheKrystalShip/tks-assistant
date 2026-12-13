@@ -1,0 +1,60 @@
+using System.Text.RegularExpressions;
+
+namespace TheKrystalShip.Agent.Replies;
+
+/// <summary>
+/// Detects a reply that promises to come back to the person later ("I'll let you know when it's ready", "I'll keep an eye
+/// on it", "I'll remind you at six") in a conversation where nothing will bring the assistant back.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Once a reply is sent the assistant stops running, and only a monitor wakes it again. A small model writes the promise
+/// from the request as readily as it makes the monitor, and the person then waits for a message that never comes.
+/// </para>
+/// <para>
+/// <b>Only a promise to tell or watch later is caught,</b> and only while no monitor stands in the conversation. A promise
+/// to look now ("I'll check the logs") is the deferred-look check's, and what the person may do ("let me know if...") is
+/// no promise of the assistant's.
+/// </para>
+/// </remarks>
+public static partial class UnbackedFollowUp
+{
+    /// <summary>Shown after the rejected reply, before it is taken back and written again.</summary>
+    public const string RetryNotice = "\n\n(Setting up the follow-up instead of only promising it.)\n\n";
+
+    /// <summary>Appended when the second attempt still promises with nothing set up.</summary>
+    public const string Correction =
+        "\n\n**Correction: nothing is set up to follow up on this.** I will not come back on my own; ask me again to check.";
+
+    /// <summary>What the model is told when its reply promised <paramref name="promise"/> with nothing watching.</summary>
+    public static string NudgeFor(string promise) =>
+        $"Your previous reply promises to come back to the person (\"{promise}\"), but no monitor stands in this "
+        + "conversation: once you reply you stop running and nothing will bring you back. Call monitor now to watch what you "
+        + "promised, then reply. If it cannot be watched, write the reply again without the promise and tell the person to "
+        + "ask again later.";
+
+    // Up to three words between the modal and the verb ("I'll be sure to let you know", "I will also keep").
+    private const string Between = @"(?:(?!not\b|never\b|n't\b)[a-z]+\s+){0,3}?";
+
+    private const string Later =
+        @"let\s+you\s+know|keep\s+(?:an\s+eye|watching|monitoring|checking|you\s+(?:posted|updated|informed))|notify\s+you|"
+        + @"ping\s+you|alert\s+you|remind\s+you|message\s+you|get\s+back\s+to\s+you|check\s+(?:back|again\s+later|in\s+again)|"
+        + @"(?:monitor|watch)\s+(?:it|the|for|this|that|them|its|their|his|her|\w+'s)|"
+        + @"tell\s+you\s+(?:when|once|as\s+soon|if|the\s+moment|whenever)|update\s+you\s+(?:when|once|as\s+soon|if)";
+
+    [GeneratedRegex(
+        @"\b(?:I|we)(?:'ll|\s+will|\s+shall|'m\s+going\s+to|\s+am\s+going\s+to|'re\s+going\s+to)\s+" + Between + "(?:" + Later + @")\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Promise();
+
+    [GeneratedRegex(@"`[^`\n]*`")]
+    private static partial Regex CodeSpan();
+
+    /// <summary>The words of the first promise to come back later in <paramref name="reply"/>, or null when it makes none.</summary>
+    public static string? In(string reply)
+    {
+        var prose = CodeSpan().Replace(reply.Replace('’', '\''), "");
+        var match = Promise().Match(prose);
+        return match.Success ? match.Value : null;
+    }
+}

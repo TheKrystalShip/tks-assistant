@@ -42,8 +42,22 @@ public sealed class TurnSpec
     /// <summary>The answers to the questions the previous turn ended on.</summary>
     public List<AnswerSpec>? Answers { get; set; }
 
+    /// <summary>
+    /// Instead of a message, time passes: the turn's <c>before</c> changes the world, the conversation's monitors run once
+    /// as of the time this many minutes, hours or days after the case began counting, and every wake they put in the
+    /// conversation's inbox runs as this turn.
+    /// </summary>
+    public WakeSpec? Wake { get; set; }
+
     /// <summary>What holds of this turn alone.</summary>
     public Expect? Expect { get; set; }
+}
+
+/// <summary>A step of time in a case: how long passes before the monitors run.</summary>
+public sealed class WakeSpec
+{
+    /// <summary>How long after the step before it: <c>30s</c>, <c>3m</c>, <c>2h</c>, <c>1d</c>.</summary>
+    public string After { get; set; } = "1m";
 }
 
 /// <summary>An answer to one question.</summary>
@@ -97,6 +111,9 @@ public sealed class Expect
 
     /// <summary>At most this many calls in the turn.</summary>
     public int? MaxCalls { get; set; }
+
+    /// <summary>On a step of time: whether a monitor woke the conversation (true) or nothing did (false); absent, either.</summary>
+    public bool? Woke { get; set; }
 }
 
 /// <summary>A call that must have been made.</summary>
@@ -149,8 +166,8 @@ public static class SuiteCases
             if (one.Turns.Count == 0)
                 throw new InvalidOperationException($"{file}: the case '{one.Id}' has no turn.");
             for (var i = 0; i < one.Turns.Count; i++)
-                if (one.Turns[i].Say is null && one.Turns[i].Answers is not { Count: > 0 })
-                    throw new InvalidOperationException($"{file}: turn {i + 1} of '{one.Id}' says nothing and answers nothing.");
+                if (one.Turns[i].Say is null && one.Turns[i].Answers is not { Count: > 0 } && one.Turns[i].Wake is null)
+                    throw new InvalidOperationException($"{file}: turn {i + 1} of '{one.Id}' says nothing, answers nothing and lets no time pass.");
             cases.Add(one);
         }
 

@@ -170,6 +170,14 @@ internal static class AssistantServices
         services.AddSingleton<Events.IAgentEvents>(provider => provider.GetRequiredService<McpAgentEvents>());
         services.AddSingleton<EventDriver>();
         services.AddHostedService(provider => provider.GetRequiredService<EventDriver>());
+        services.AddSingleton(provider => new MonitorDriver(
+            provider.GetRequiredService<Monitors.MonitorBook>(),
+            provider.GetRequiredService<IAgentTools>(),
+            provider.GetRequiredService<GrantBook>(),
+            provider.GetRequiredService<IOptions<AssistantOptions>>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<MonitorDriver>>()));
+        services.AddHostedService(provider => provider.GetRequiredService<MonitorDriver>());
         services.AddSingleton<WorkDriver>();
         services.AddHostedService(provider => provider.GetRequiredService<WorkDriver>());
         services.AddHostedService<DefinitionReader>();

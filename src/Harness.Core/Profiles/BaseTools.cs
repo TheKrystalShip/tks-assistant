@@ -94,6 +94,7 @@ public sealed class BaseToolCatalog
     private readonly LlmToolDefinition _toolSearch;
     private readonly PersonOptions _person;
     private readonly MemoryOptions _notes;
+    private readonly bool _monitors;
 
     public BaseToolCatalog(
         IOptions<HarnessOptions> harness, IOptions<MemoryOptions> memory, IOptions<WebSearchOptions> search, IOptions<ImageOptions> images,
@@ -101,6 +102,7 @@ public sealed class BaseToolCatalog
     {
         _person = person.Value;
         _notes = memory.Value;
+        _monitors = harness.Value.Monitor.Enabled;
         var web = search.Value;
         var fetchChars = harness.Value.FetchResultChars;
 
@@ -216,6 +218,8 @@ public sealed class BaseToolCatalog
         // share, and reached through tool_call past it.
         IReadOnlyList<LlmToolDefinition> cron = bridged ? [] : HarnessSkills.CronTools(profile);
         tools.AddRange(cron.Where(t => ScheduleTools.Handles(t.Tool)));
+        if (_monitors)
+            tools.Add(Monitors.MonitorTool.For(profile.Events));
         tools.Add(SubagentTools.Definition);
         tools.AddRange(cron.Where(t => EventTools.Handles(t.Tool)));
         if (!bridged)

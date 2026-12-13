@@ -165,7 +165,7 @@ public sealed class ScheduleBook
             info, ScheduleJson.Default.ScheduleInfo) with { Outcome = info.When };
     }
 
-    private const string Forms =
+    internal const string Forms =
         "when is one of: 'in 30m' (once, after a delay), 'at 08:00' or 'at 2026-12-05 09:00' (once, local), "
         + "'every 15m' or 'every 1d at 08:00' (repeating, from a first local time), or a five-field cron, minute hour day "
         + "month weekday: '0 8 * * *'.";
@@ -174,13 +174,13 @@ public sealed class ScheduleBook
         @"^every\s+(?<span>.+?)(?:\s+(?:at|from)\s+(?<first>.+))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>When a schedule fires, read from <c>when</c>, or why it cannot be; null when it is none of the forms.</summary>
-    private sealed record ParsedWhen(string Kind, DateTimeOffset At, int? EverySeconds = null, string? Cron = null, string? Error = null)
+    internal sealed record ParsedWhen(string Kind, DateTimeOffset At, int? EverySeconds = null, string? Cron = null, string? Error = null)
     {
         public static ParsedWhen Refused(string error) => new("", default, Error: error);
     }
 
     // One string for every form: a delay, a local time, an interval with its first time, or a cron.
-    private static ParsedWhen? When(string? text, TimeZoneInfo zone, DateTimeOffset now)
+    internal static ParsedWhen? When(string? text, TimeZoneInfo zone, DateTimeOffset now)
     {
         text = string.Join(' ', (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (text.Length == 0)
@@ -222,7 +222,7 @@ public sealed class ScheduleBook
 
     private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new ScheduleCreateArgs(), ScheduleJson.Default.ScheduleCreateArgs);
 
-    private static bool ValidPattern(string pattern)
+    internal static bool ValidPattern(string pattern)
     {
         try
         {
@@ -236,7 +236,7 @@ public sealed class ScheduleBook
     }
 
     // A delay or interval: '30m', '2 hours', '1d'.
-    private static TimeSpan? SpanOf(string? text)
+    internal static TimeSpan? SpanOf(string? text)
     {
         var m = Duration.Match(text ?? "");
         if (!m.Success || !int.TryParse(m.Groups[1].Value, out var n))

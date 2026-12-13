@@ -766,7 +766,10 @@ are `{ tool, says }`; each of `runs` is `{ due, at, outcome, detail? }`, `outcom
 nothing runs as them; the due time is not spent, and the schedule fires, late, once they are back, and the
 conversation's history says so in one `notice`). A schedule's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn
 carry `unattended: true` and `source: { kind: "schedule", id, title }`, and an inbox row it waits as carries the same
-`source`. The assistant's `cron_create` and `cron_delete` results carry the schedule as their `card`.
+`source`. The assistant's `cron_create` and `cron_delete` results carry the schedule as their `card`. A monitor's wake carries
+`source: { kind: "monitor", id, title }` the same way, `title` being the monitor's description; `monitor`'s result
+carries the monitor as its `card`: `{ id, conversationId, description, prompt, source, watches, once, endsAt?, nextAt?,
+createdAt, endedAt?, endedBecause?, checks, runs }`.
 
 ### 7.2 A change: `POST /confirm`
 

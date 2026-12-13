@@ -178,6 +178,7 @@ public class BaseToolTests
             BaseTools.Question, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolCall, BaseTools.GenerateImage, BaseTools.ViewImage,
             Schedules.ScheduleTools.Create, Schedules.ScheduleTools.List, Schedules.ScheduleTools.Delete,
             Events.EventTools.Subscribe, Events.EventTools.List, Events.EventTools.Remove, Subagents.SubagentTools.Name, Knowledge.WriteKnowledgeTool.Name,
+            Monitors.MonitorTool.Name,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name,
         ];
 

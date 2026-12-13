@@ -40,6 +40,7 @@ public static class ReservedToolNames
         "event_list",
         "event_remove",
         "subagent",
+        "monitor",
         WriteKnowledge,
     ];
 

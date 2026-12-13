@@ -1052,6 +1052,27 @@ notification. The same holds for every unattended turn, a schedule's wake includ
 notification of an unattended turn: `turn.ended` and `permission.asked` carry `notifyAfter` when the turn's moment falls
 inside the hours, and a notice (§9.7) for it is not due before it. A turn a person started is never held.
 
+### 5.9.1 Monitors
+
+With `Harness:Monitor:Enabled` the harness runs `monitor` for every agent, always declared, and denies `cron_create`,
+`cron_list`, `cron_delete`, `event_subscribe`, `event_list` and `event_remove` in every profile (canon:
+`kgsm-docs/systems/assistant/harness.md`, "Monitors"). Its arguments are `watch` (a read tool's call written as a
+call, `tool_name(argument='value')`; an event type's call; or a time in the forms of `cron_create`'s `when`), `until`
+(a case-insensitive pattern for the result's text; absent, any change), `description`, `prompt`, `for`, `once` and
+`stop` (a monitor's id). Making one asks under the permission `monitor`, its pattern the source (`clock`, `poll`,
+`event`), with `always` offered for every source.
+
+- **A call's first look** is made inside the call, as the person, refusing any ask; when `until` already matches, no
+  monitor is made.
+- **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title }` (`title` the
+  monitor's description); its turn is unattended and its message id names the monitor and the wake's count. It carries
+  the silence note only for a wake on any change of a result, and a wake answered with `[SILENT]` watches on.
+- **The reminder** of every turn lists the conversation's standing monitors with their ids.
+- **A host** runs the monitors in a driver of its own; an app runs a round in `clock.tick` and takes the polls due
+  from `work` (`docs/native-interface.md`).
+- The reply check `unbacked-follow-up` sends back a reply that promises to come back later while no monitor stands in
+  the conversation.
+
 ### 5.10 Sub-agents
 
 After OpenCode's `subagent` tool, the harness runs `subagent` for every agent: `description` (three to five words),

@@ -48,7 +48,7 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
     /// <param name="profile">The profile as the plugin sent it.</param>
     public Registration Register(string plugin, PluginProfile profile)
     {
-        profile = Normalize(profile);
+        profile = WithMonitor(Normalize(profile));
 
         var problems = new List<string>(ProfileValidator.Validate(profile, BaseTools.ReservedNames));
         problems.AddRange(Person.PersonFieldCatalog.Problems(profile));
@@ -129,6 +129,19 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
 
     /// <summary>The prompt family a plugin's profile runs under.</summary>
     public static string FamilyOf(string plugin, string hash) => $"{plugin}:{hash}";
+
+    // While the harness offers monitor every profile denies the schedule and event tools it stands in for, and a denied
+    // base tool is not offered.
+    private PluginProfile WithMonitor(PluginProfile profile) => !options.Value.Monitor.Enabled
+        ? profile
+        : profile with
+        {
+            Permissions =
+            [
+                .. profile.Permissions ?? [],
+                .. Monitors.MonitorTool.Replaces.Select(tool => new PermissionRule { Permission = tool, Pattern = "*", Action = PermissionActions.Deny }),
+            ],
+        };
 
     private static PluginProfile Normalize(PluginProfile profile) => profile with
     {

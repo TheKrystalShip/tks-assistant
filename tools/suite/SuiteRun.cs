@@ -52,10 +52,25 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
         using var client = harness.Client();
         var conversation = $"{ConversationPrefix}{spec.Id}-{runId}";
         var order = 0;
+        // The case's own clock for its steps of time: the harness's clock plus the time the steps let pass.
+        var passed = TimeSpan.Zero;
+        var wakes = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var index = 0; index < spec.Turns.Count; index++)
         {
             var turn = spec.Turns[index];
             await world.BeforeAsync(spec.Path, index, cancellationToken);
+
+            if (turn.Wake is { } wake)
+            {
+                passed += Span(wake.After);
+                var stepped = await WakeAsync(harness, client, loaded.Subject, conversation, passed, wake.After, wakes,
+                    turn.Expect?.Allow ?? spec.Expect.Allow ?? false, order, cancellationToken);
+                order += stepped.Calls.Count;
+                outcome.Turns.Add(stepped);
+                if (stepped.Error is not null)
+                    break;
+                continue;
+            }
 
             var request = new TurnRequest
             {
@@ -82,6 +97,73 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
             outcome.Failures.Add($"{spec.Turns.Count - outcome.Turns.Count} turns did not run: an earlier turn did not complete");
         outcome.Failures.AddRange(await world.CheckAsync(spec.Path, outcome.Transcript(), cancellationToken));
         return outcome;
+    }
+
+    // A step of time: the monitors run once as of the harness's clock plus what has passed, and each wake they hold runs, as
+    // one turn of the case: its calls together, its replies one after another.
+    private async Task<TurnResult> WakeAsync(
+        SuiteHarness harness, HttpClient client, string subject, string conversation, TimeSpan passed, string after,
+        Dictionary<string, int> known, bool allow, int order, CancellationToken cancellationToken)
+    {
+        var step = new TurnResult { Say = $"(time passes: {after})" };
+        var at = DateTimeOffset.UtcNow + passed;
+        var held = await harness.RunMonitorsAsync(subject, conversation, at, known, cancellationToken);
+        step.Woke = held.Count > 0;
+        var replies = new List<string>();
+        foreach (var (messageId, inputId) in held)
+        {
+            var request = new TurnRequest
+            {
+                MessageId = messageId,
+                ConversationId = conversation,
+                Person = new TurnPerson { Subject = subject, DisplayName = DisplayName },
+                InputId = inputId,
+                // The harness's own driver may have started the wake already, taking its input: the message id then
+                // answers with the turn it opened, and the prompt only satisfies the route.
+                Prompt = inputId is null ? "(monitor wake)" : "",
+            };
+            var woken = await TurnClient.RunAsync(client, request, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);
+            // The harness's own driver took the input first: the turn it started answers to the message id.
+            if (woken.Error is { } refused && refused.Contains("inbox held", StringComparison.Ordinal) && inputId is not null)
+                woken = await TurnClient.RunAsync(client, request with { InputId = null, Prompt = "(monitor wake)" }, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);
+            // What woke the conversation is what the turn was given, as a person's message is: the checks read it.
+            if (await harness.LatestPromptAsync(subject, conversation, cancellationToken) is { Length: > 0 } woke)
+                step.Say += "\n" + woke;
+            step.Calls.AddRange(woken.Calls);
+            step.Asks.AddRange(woken.Asks);
+            step.Questions.AddRange(woken.Questions);
+            step.Frames.AddRange(woken.Frames);
+            step.Seconds += woken.Seconds;
+            step.PromptTokens = woken.PromptTokens ?? step.PromptTokens;
+            step.CachedTokens = woken.CachedTokens ?? step.CachedTokens;
+            step.ResponseTokens = woken.ResponseTokens ?? step.ResponseTokens;
+            if (woken.Reply.Length > 0)
+                replies.Add(woken.Reply);
+            if (woken.Error is not null)
+            {
+                step.Error = woken.Error;
+                break;
+            }
+        }
+
+        step.Reply = string.Join("\n\n", replies);
+        return step;
+    }
+
+    // A step's length: '30s', '3m', '2h', '1d'.
+    private static TimeSpan Span(string text)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\d+)\s*(s|m|h|d)$");
+        if (!m.Success)
+            throw new InvalidOperationException($"A wake's after is a length such as '30s', '3m', '2h' or '1d', not '{text}'.");
+        var n = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        return m.Groups[2].Value switch
+        {
+            "s" => TimeSpan.FromSeconds(n),
+            "m" => TimeSpan.FromMinutes(n),
+            "h" => TimeSpan.FromHours(n),
+            _ => TimeSpan.FromDays(n),
+        };
     }
 
     /// <summary>

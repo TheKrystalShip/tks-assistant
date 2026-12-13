@@ -421,6 +421,49 @@ internal sealed class TurnManager : IDisposable
     }
 
     /// <summary>
+    /// Puts a monitor's wake in its conversation's inbox, queued, whether or not a turn runs there: the agent's turn runs
+    /// unattended on it. <paramref name="text"/> is what the model reads, with what the monitor read quoted as data. The
+    /// message id names the wake, so one is held once.
+    /// </summary>
+    internal void HoldMonitorWake(string plugin, string profileHash, MonitorRecord monitor, string messageId, string text)
+    {
+        var key = ConversationKeys.Of(monitor.Subject, monitor.ConversationId);
+        var request = new TurnRequest
+        {
+            MessageId = messageId,
+            ProfileHash = profileHash,
+            ConversationId = monitor.ConversationId,
+            Person = new TurnPerson { Subject = monitor.Subject, DisplayName = monitor.DisplayName },
+            Prompt = text,
+            TimeZone = monitor.Zone,
+        };
+        lock (_admit)
+        {
+            var (_, added) = _inbox.Add(new InboxRow
+            {
+                Id = "in_" + Guid.NewGuid().ToString("N"),
+                Plugin = plugin,
+                Subject = monitor.Subject,
+                ConversationKey = key,
+                ConversationId = monitor.ConversationId,
+                MessageId = messageId,
+                Delivery = InputDeliveries.Queue,
+                Text = text,
+                DisplayName = monitor.DisplayName,
+                ProfileHash = profileHash,
+                Attachments = 0,
+                Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
+                CreatedAt = _clock.GetUtcNow(),
+                Source = new InputSource { Kind = InputSources.Monitor, Id = monitor.Id, Title = monitor.Description },
+            });
+            if (added)
+                InboxChanged(plugin, monitor.Subject, monitor.ConversationId, key);
+        }
+
+        WorkChanged?.Invoke(plugin);
+    }
+
+    /// <summary>
     /// Puts an input of the sub-agent machinery in a conversation's inbox: a sub-agent's task or follow-up, or the report
     /// that wakes its parent. It is queued, whether or not a turn runs there, unless <paramref name="joinsRun"/> and a turn
     /// of the conversation takes input, which steers it into that run. The message id names the input, so one is held once.
@@ -752,6 +795,8 @@ internal sealed class TurnManager : IDisposable
     /// <summary>The people's event subscriptions, which a turn's event tools act on; set by the book itself.</summary>
     internal EventBook? Events { get; set; }
 
+    internal Monitors.MonitorBook? Monitors { get; set; }
+
     /// <summary>The conversations' sub-agents, which a turn's <c>subagent</c> tool acts on; set by the book itself.</summary>
     internal SubagentBook? Subagents { get; set; }
 
@@ -866,6 +911,10 @@ internal sealed class TurnManager : IDisposable
             ReleaseLane(turn, lane);
             if (Subagents is { } subagents)
                 await subagents.TurnEndedAsync(turn);
+            // A change a monitor woke the conversation for, which the assistant found nothing to tell about, was not what
+            // the monitor waits for: it watches on.
+            if (silent && turn.Source is { Kind: InputSources.Monitor } monitorSource && Monitors is { } monitors)
+                await monitors.WatchOnAsync(turn.Plugin, turn.Request.Person.Subject, monitorSource.Id, CancellationToken.None);
             WorkChanged?.Invoke(turn.Plugin);
             if (turn.Attended && Settled is { } settled)
                 _ = SettleAsync(turn, reviewed, settled);
@@ -1101,8 +1150,15 @@ internal sealed class TurnManager : IDisposable
 
         if (DecisionsSince.Block(replayed, conversation, cuts) is { } decided)
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
-        if (!turn.Attended && turn.Source?.Kind != InputSources.Subagent)
+        // A monitor's wake the person asked to hear (its time came, what it waited for happened, its time ran out) always has
+        // something to tell; only a wake on any change of a result may have nothing yet.
+        var awaited = turn.Source is { Kind: InputSources.Monitor } woke && Monitors is not null
+            && await Monitors.AwaitedAsync(turn.Plugin, request.Person.Subject, woke.Id, token);
+        if (!turn.Attended && turn.Source?.Kind != InputSources.Subagent && !awaited)
             reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);
+        if (Monitors is not null
+            && await Monitors.ReminderAsync(turn.Plugin, request.Person.Subject, request.ConversationId, zone, token) is { } watching)
+            reminder = reminder.Replace("</system-reminder>", watching + "\n</system-reminder>", StringComparison.Ordinal);
         // The prefix on the window the model has now: its deferred tools are declared, or bridged past the window's share.
         var prompt = await registered.Prompts.CurrentAsync(token);
         var deferred = new DeferredTools(
@@ -1162,7 +1218,9 @@ internal sealed class TurnManager : IDisposable
             new MemoryReads(
                 async cancellation => (await _store.GetHistoryAsync(turn.Plugin, conversation, cancellation))
                     .SelectMany(e => e.Turn?.Tools ?? []),
-                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path));
+                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
+            Monitors,
+            new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
         var changing = registered.Profile.Tools
             .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);
@@ -1188,7 +1246,10 @@ internal sealed class TurnManager : IDisposable
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
                 turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution),
-            _options.DeferredLookCheck);
+            _options.DeferredLookCheck,
+            Monitors is { } monitors && _options.Monitor.Enabled
+                ? () => monitors.Standing(turn.Plugin, request.Person.Subject, request.ConversationId)
+                : null);
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, prompt.SystemPrompt);

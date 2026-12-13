@@ -145,6 +145,45 @@ public sealed class SuiteHarness : IAsyncDisposable
         return client;
     }
 
+    /// <summary>What the conversation's latest turn was given: the message, or the text of the wake that started it.</summary>
+    public async Task<string?> LatestPromptAsync(string subject, string conversationId, CancellationToken cancellationToken)
+    {
+        var history = await _app.Services.GetRequiredService<LocalHarness>()
+            .ReadConversationAsync(Setup.Agent, subject, conversationId, DateTimeOffset.UtcNow, cancellationToken);
+        return history.Value?.Entries.LastOrDefault(e => e.Turn is not null)?.Turn?.Prompt;
+    }
+
+    /// <summary>
+    /// Runs the monitors once as of <paramref name="at"/>, their polls called on the world server as the person, and answers
+    /// the wakes that round put in <paramref name="conversationId"/>'s inbox, oldest first: each by the message id that
+    /// starts its turn, with the input that holds it while it waits there. <paramref name="known"/> counts the wakes of each
+    /// monitor already answered, and is brought up to date.
+    /// </summary>
+    public async Task<IReadOnlyList<(string MessageId, string? InputId)>> RunMonitorsAsync(
+        string subject, string conversationId, DateTimeOffset at, Dictionary<string, int> known, CancellationToken cancellationToken)
+    {
+        await _app.Services.GetRequiredService<TheKrystalShip.Harness.Assistant.MonitorDriver>().PassAsync(at, cancellationToken);
+        var monitors = await _app.Services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>()
+            .OfAsync(Setup.Agent, subject, conversationId, cancellationToken);
+        var inbox = _app.Services.GetRequiredService<LocalHarness>().InboxOf(Setup.Agent, subject, conversationId).Inputs;
+        var wakes = new List<(DateTimeOffset At, string MessageId, string? InputId)>();
+        foreach (var monitor in monitors)
+        {
+            var held = TheKrystalShip.Harness.Monitors.MonitorBook.WakesOf(monitor.Runs);
+            var answered = known.GetValueOrDefault(monitor.Id);
+            var times = monitor.Runs.Where(r => r.Outcome is MonitorOutcomes.Woke or MonitorOutcomes.Expired).Select(r => r.At).ToList();
+            for (var n = answered + 1; n <= held; n++)
+            {
+                var id = TheKrystalShip.Harness.Monitors.MonitorBook.WakeMessageId(monitor.Id, n);
+                wakes.Add((times.ElementAtOrDefault(n - 1 - (held - times.Count)), id, inbox.FirstOrDefault(i => i.MessageId == id)?.InputId));
+            }
+
+            known[monitor.Id] = held;
+        }
+
+        return [.. wakes.OrderBy(w => w.At).Select(w => (w.MessageId, w.InputId))];
+    }
+
     /// <summary>
     /// Writes <paramref name="knowledge"/> as documents of the agent's folder, labels and credit with them, and runs the
     /// runner's pass over the agent, which reads the folder and, when the harness has an embedding model, embeds the

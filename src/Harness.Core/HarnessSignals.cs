@@ -11,7 +11,10 @@ public static class SignalTypes
     /// <summary>Work may be waiting for the agent: a turn ended or a wake was held in an inbox. Read <c>work</c>.</summary>
     public const string WorkChanged = "work.changed";
 
-    /// <summary>A schedule was made or removed, or a notice with a time ahead was made: the next due time may have moved.</summary>
+    /// <summary>
+    /// A schedule or a monitor was made, removed or ran, or a notice with a time ahead was made: the next due time may have
+    /// moved.
+    /// </summary>
     public const string ClockChanged = "clock.changed";
 
     /// <summary>A notice became due; read the person's notices.</summary>
@@ -55,6 +58,9 @@ internal sealed class HarnessSignals
         notices.Announced += (plugin, subject, due) => Add(new HarnessSignal(
             SignalTypes.NoticeDue, plugin, subject, due.NoticeId, due.Kind, due.ConversationId, due.TurnId));
     }
+
+    /// <summary>Hears the monitors: a monitor made, stopped, answered or woken may move the next due time.</summary>
+    public void Watch(Monitors.MonitorBook monitors) => monitors.Changed += () => Add(new HarnessSignal(SignalTypes.ClockChanged));
 
     private void Add(HarnessSignal signal)
     {

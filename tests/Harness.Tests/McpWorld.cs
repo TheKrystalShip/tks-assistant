@@ -221,10 +221,15 @@ internal sealed class McpWorld : IAsyncDisposable
 
     private readonly bool _ownsServer = true;
     private readonly Action<IServiceCollection>? _harnessServices;
+    private readonly IReadOnlyDictionary<string, string?>? _settings;
 
-    public McpWorld(Action<IServiceCollection>? serverServices = null, Action<IServiceCollection>? harnessServices = null)
+    /// <param name="settings">Settings of the harness's beside the fixture's own, such as <c>Harness:Monitor:Enabled</c>.</param>
+    public McpWorld(
+        Action<IServiceCollection>? serverServices = null, Action<IServiceCollection>? harnessServices = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
         _harnessServices = harnessServices;
+        _settings = settings;
         Server = new AgentMcpHost<SampleProgram>("sample", "sample", Subject, [SampleActions.Edit], serverServices);
         Identity = new FakeIdentity(Server);
         Tap = new WireTap();
@@ -239,6 +244,7 @@ internal sealed class McpWorld : IAsyncDisposable
     public McpWorld(McpWorld previous)
     {
         _ownsServer = false;
+        _settings = previous._settings;
         Server = previous.Server;
         Identity = previous.Identity;
         Tap = new WireTap();
@@ -257,6 +263,8 @@ internal sealed class McpWorld : IAsyncDisposable
             // A test reads the definition and starts the work itself, so each happens when it says.
             ["Assistant:Background"] = "false",
         };
+        foreach (var (key, value) in _settings ?? new Dictionary<string, string?>())
+            settings[key] = value;
         if (earlierRoot is not null)
         {
             settings["Conversation:DatabasePath"] = Path.Combine(earlierRoot, "state.db");

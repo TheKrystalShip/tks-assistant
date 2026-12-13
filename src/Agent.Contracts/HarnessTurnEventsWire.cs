@@ -244,6 +244,12 @@ public static class InputSources
     /// sub-agent's conversation id and <see cref="InputSource.Title"/> its description.
     /// </summary>
     public const string SubagentReport = "subagent-report";
+
+    /// <summary>
+    /// A monitor of the conversation fired: its condition held, its time came, or it ran out of time.
+    /// <see cref="InputSource.Id"/> is the monitor's id and <see cref="InputSource.Title"/> its description.
+    /// </summary>
+    public const string Monitor = "monitor";
 }
 
 /// <summary>A call of one of the profile's read tools a plugin makes before it starts a wake's turn.</summary>

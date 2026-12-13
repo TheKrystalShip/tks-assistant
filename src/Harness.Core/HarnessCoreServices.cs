@@ -154,6 +154,15 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ILogger<EventBook>>(),
             sp.GetService<IAgentGrants>(),
             sp.GetService<IAgentEvents>()));
+        services.AddSingleton(sp => new Monitors.MonitorBook(
+            sp.GetRequiredService<IMonitorStore>(),
+            sp.GetRequiredService<TurnManager>(),
+            sp.GetRequiredService<ProfileRegistry>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IOptions<HarnessOptions>>(),
+            sp.GetRequiredService<ILogger<Monitors.MonitorBook>>(),
+            sp.GetService<IAgentGrants>(),
+            sp.GetService<IAgentEvents>()));
         services.AddSingleton<ContextBreakdowns>();
         services.AddSingleton<ConversationWarmer>();
         services.AddSingleton(sp => new MemoryReading(

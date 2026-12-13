@@ -1,0 +1,154 @@
+using System.Text.Json;
+
+namespace TheKrystalShip.Llm.Models;
+
+/// <summary>What a monitor watches, as <see cref="MonitorRecord.Source"/> names it.</summary>
+public static class MonitorSources
+{
+    /// <summary>A time: once, or again on an interval or a cron.</summary>
+    public const string Clock = "clock";
+
+    /// <summary>One of the agent's read tools, called again and again until its result meets the condition.</summary>
+    public const string Poll = "poll";
+
+    /// <summary>An event type the agent's server offers.</summary>
+    public const string Event = "event";
+}
+
+/// <summary>When a polled tool's result wakes the conversation, as <see cref="MonitorRecord.On"/> names it.</summary>
+public static class MonitorConditions
+{
+    /// <summary>The result matches the pattern.</summary>
+    public const string Match = "match";
+
+    /// <summary>The result does not match the pattern.</summary>
+    public const string NoMatch = "no-match";
+
+    /// <summary>The result differs from the one before it.</summary>
+    public const string Change = "change";
+
+    /// <summary>Every condition, in the order the tool's definition lists them.</summary>
+    public static IReadOnlyList<string> All { get; } = [Match, NoMatch, Change];
+}
+
+/// <summary>What came of a monitor's run, as <see cref="MonitorRun.Outcome"/> names it.</summary>
+public static class MonitorOutcomes
+{
+    /// <summary>Its condition held, or its time came: a wake was put in the conversation's inbox.</summary>
+    public const string Woke = "woke";
+
+    /// <summary>Its time ran out before its condition held; a once monitor's wake says so.</summary>
+    public const string Expired = "expired";
+
+    /// <summary>A poll or an event read failed; the monitor goes on.</summary>
+    public const string Failed = "failed";
+
+    /// <summary>The monitor stopped: by the person, the assistant, or the server.</summary>
+    public const string Stopped = "stopped";
+}
+
+/// <summary>What came of one run of a monitor that a person reads: a wake, an end, a failure.</summary>
+/// <param name="At">When it happened.</param>
+/// <param name="Outcome">One of <see cref="MonitorOutcomes"/>.</param>
+/// <param name="Detail">What a person reads of it.</param>
+public sealed record MonitorRun(DateTimeOffset At, string Outcome, string? Detail);
+
+/// <summary>
+/// A monitor of a conversation, as the harness keeps it: what it watches (a time, a read tool's result or an event type),
+/// when that wakes the conversation, and how long it stands. The harness runs it without the model and puts a wake in the
+/// conversation's inbox when it fires; the wake's turn runs unattended. The record is replaced as the monitor runs: its
+/// next due time, the last result it read and what came of its runs change.
+/// </summary>
+public sealed record MonitorRecord
+{
+    /// <summary>Its id, unique under the agent.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>The agent whose conversation it wakes.</summary>
+    public required string Plugin { get; init; }
+
+    /// <summary>The person whose conversation it is; every poll runs as them.</summary>
+    public required string Subject { get; init; }
+
+    public string DisplayName { get; init; } = "";
+
+    /// <summary>The conversation it wakes.</summary>
+    public required string ConversationId { get; init; }
+
+    /// <summary>The IANA zone of the person when they made it; a clock's times of day are read in it.</summary>
+    public string Zone { get; init; } = "UTC";
+
+    /// <summary>What a person reads of it: <c>valheim is ready</c>.</summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>What the wake asks the assistant to do; empty for the description alone.</summary>
+    public string Prompt { get; init; } = "";
+
+    /// <summary>One of <see cref="MonitorSources"/>.</summary>
+    public required string Source { get; init; }
+
+    /// <summary>A clock's kind, one of <see cref="ScheduleKinds"/>.</summary>
+    public string? ClockKind { get; init; }
+
+    /// <summary>A clock's first time.</summary>
+    public DateTimeOffset? ClockAt { get; init; }
+
+    /// <summary>The interval of a clock of kind <see cref="ScheduleKinds.Every"/>.</summary>
+    public int? EverySeconds { get; init; }
+
+    /// <summary>The five-field cron of a clock of kind <see cref="ScheduleKinds.Cron"/>.</summary>
+    public string? Cron { get; init; }
+
+    /// <summary>The read tool a poll calls, or the event type an event monitor follows.</summary>
+    public string? Target { get; init; }
+
+    /// <summary>The tool's arguments, or the event type's filter.</summary>
+    public JsonElement Arguments { get; init; }
+
+    /// <summary>The case-insensitive regular expression a result or an occurrence is matched against; null when none.</summary>
+    public string? Matches { get; init; }
+
+    /// <summary>One of <see cref="MonitorConditions"/>, for a poll.</summary>
+    public string On { get; init; } = MonitorConditions.Match;
+
+    /// <summary>Whether it ends after its first wake.</summary>
+    public bool Once { get; init; }
+
+    /// <summary>When it ends whatever happens; null when it stands until it is stopped.</summary>
+    public DateTimeOffset? EndsAt { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When it is next due: a clock's time, a poll's next call, an event monitor's next read; null when it is over.</summary>
+    public DateTimeOffset? NextAt { get; init; }
+
+    /// <summary>Until when a poll handed to the host is waited on before it is handed out again.</summary>
+    public DateTimeOffset? PollingUntil { get; init; }
+
+    /// <summary>The last result a poll read, cut to <see cref="ResultChars"/>.</summary>
+    public string? LastResult { get; init; }
+
+    /// <summary>When a poll last read its tool.</summary>
+    public DateTimeOffset? LastCheckAt { get; init; }
+
+    /// <summary>How many times a poll has read its tool.</summary>
+    public int Checks { get; init; }
+
+    /// <summary>The event server's cursor after the last read.</summary>
+    public string? Cursor { get; init; }
+
+    /// <summary>The ids of the latest occurrences delivered, which a repeat is dropped against; oldest first.</summary>
+    public IReadOnlyList<string> Seen { get; init; } = [];
+
+    /// <summary>When it ended; null while it stands.</summary>
+    public DateTimeOffset? EndedAt { get; init; }
+
+    /// <summary>Why it ended, as a person reads it: <c>woke</c>, <c>expired</c>, <c>stopped by the person</c>.</summary>
+    public string? EndedBecause { get; init; }
+
+    /// <summary>What came of its notable runs, oldest first.</summary>
+    public IReadOnlyList<MonitorRun> Runs { get; init; } = [];
+
+    /// <summary>The most characters of a result a monitor keeps and quotes.</summary>
+    public const int ResultChars = 4000;
+}

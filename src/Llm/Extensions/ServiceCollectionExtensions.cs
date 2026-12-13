@@ -127,6 +127,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IApprovalStore, SqliteApprovalStore>();
         // The person's event subscriptions to the agents' servers, in the same file.
         services.AddSingleton<IEventStore, SqliteEventStore>();
+        // The conversations' monitors, in the same file.
+        services.AddSingleton<IMonitorStore, SqliteMonitorStore>();
 
         // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt
         // sizes, and the fitter that keeps a request inside its slot's window.

@@ -185,6 +185,9 @@ public sealed class HarnessOptions
     /// <summary>The most tools <c>tool_search</c> returns, each with its full definition.</summary>
     public int ToolSearchResults { get; set; } = 5;
 
+    /// <summary>The monitors: whether the model is offered <c>monitor</c>, and how often a monitor polls.</summary>
+    public Monitors.MonitorOptions Monitor { get; set; } = new();
+
     /// <summary>The note a turn carries when its reply is about to be spoken.</summary>
     public string VoiceStyleNote { get; set; } =
         "The reply will be spoken aloud: answer in short, plain sentences, with no markdown, lists or tables.";

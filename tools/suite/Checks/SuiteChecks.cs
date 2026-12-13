@@ -46,8 +46,12 @@ public static partial class SuiteChecks
                 continue;
             }
 
-            if (turn.Reply.Trim().Length == 0 && turn.Questions.Count == 0)
+            if (turn.Reply.Trim().Length == 0 && turn.Questions.Count == 0 && turn.Woke != false)
                 verdict.Failures.Add($"{label}the reply is empty");
+            if (i < spec.Turns.Count && spec.Turns[i].Expect?.Woke is { } woke && turn.Woke != woke)
+                verdict.Failures.Add(woke
+                    ? $"{label}expected a monitor to wake the conversation; nothing did"
+                    : $"{label}expected nothing to wake the conversation; a monitor did: \"{Clip(turn.Said)}\"");
             if (turn.Calls.Count > MaxCallsPerTurn)
                 verdict.Failures.Add($"{label}{turn.Calls.Count} calls in one turn, more than {MaxCallsPerTurn} (a loop?)");
 

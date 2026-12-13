@@ -14,7 +14,7 @@
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
 
     <PackageId>TheKrystalShip.Llm</PackageId>
-    <Version>31.0.0</Version>
+    <Version>31.1.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>The tool-calling agent loop for a local language model, with llama.cpp and Ollama clients, a LiteRT-LM provider for an engine in the host's process, and a durable conversation store. The host supplies the tools, the system prompt and the reply review; the loop never learns what a tool means. The file tools (read, write, edit, grep, glob) read and change a space of mounts the host supplies, beside the conversation's tool results, which the loop holds.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

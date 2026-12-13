@@ -256,7 +256,23 @@ public sealed record InboxCall(string Plugin, string Subject, string Conversatio
 
 public sealed record InboxReply(ConversationInbox? Inbox, HarnessError? Error);
 
-public sealed record WorkReply(PluginWork? Work, HarnessError? Error);
+public sealed record WorkReply(PluginWork? Work, HarnessError? Error)
+{
+    /// <summary>The monitors' polls now due: the app calls each read tool as the person and answers with <c>monitors.answer</c>.</summary>
+    public IReadOnlyList<TheKrystalShip.Harness.Monitors.MonitorPoll> Polls { get; init; } = [];
+}
+
+/// <summary>
+/// What the app's call of a monitor's poll returned. <c>At</c> is the time it answers as; absent, the harness's now. A
+/// behaviour suite, whose clock stands still, gives the time its step of time reached.
+/// </summary>
+public sealed record MonitorAnswerCall(string Plugin, string MonitorId, WorkCheckPost Result, DateTimeOffset? At = null);
+
+/// <summary>One round of the monitors as of <c>At</c>, for a behaviour suite whose clock stands still.</summary>
+public sealed record MonitorRoundCall(string Plugin, DateTimeOffset At);
+
+/// <summary>The polls a round handed out, and when the next thing falls due.</summary>
+public sealed record MonitorRoundReply(IReadOnlyList<TheKrystalShip.Harness.Monitors.MonitorPoll> Polls, DateTimeOffset? NextAt, HarnessError? Error);
 
 /// <summary><c>checks.answer</c>: what the app's call of a wake's check tool returned, for the queued input that carries the check.</summary>
 public sealed record CheckAnswerCall(string Plugin, string InputId, WorkCheckPost Result);
@@ -323,6 +339,9 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(InboxReply))]
 [JsonSerializable(typeof(WorkReply))]
 [JsonSerializable(typeof(CheckAnswerCall))]
+[JsonSerializable(typeof(MonitorAnswerCall))]
+[JsonSerializable(typeof(MonitorRoundCall))]
+[JsonSerializable(typeof(MonitorRoundReply))]
 [JsonSerializable(typeof(CheckAnswerReply))]
 [JsonSerializable(typeof(FollowReply))]
 [JsonSerializable(typeof(NextCall))]

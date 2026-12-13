@@ -68,6 +68,12 @@ argument, an unreadable case, no key, or a world server that does not answer).
    the timeout is cancelled. A turn that does not complete leaves the later turns unrun.
 4. `GET /suite/changes`, the runner's checks, then `POST /suite/check` once with every turn.
 
+A turn with `wake` lets time pass instead of carrying a message: the turn's `before` is applied, the harness's monitors
+run once (`MonitorDriver.PassAsync`) as of the harness's clock plus every length the case's steps have let pass, and
+each wake they held is followed as a turn: by its inbox input while it waits there, or by its message id once the
+harness's own driver has started it. A run measures the monitor with `Harness__Monitor__Enabled=true` in the
+environment.
+
 Because every conversation id starts with `suite-`, the harness answers `web_search` from the recordings in the
 product's `web-search/` folder beside its cases (`WebSearch:ReplayDirectory`) and never reaches the provider. Speech
 and pictures are off, and the harness's state lives in a temporary directory deleted when the run ends.
