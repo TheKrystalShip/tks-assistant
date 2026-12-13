@@ -282,6 +282,22 @@ public sealed record CheckAnswerReply(WorkCheckAnswer? Answer, HarnessError? Err
 
 public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
 
+/// <summary><c>monitors.list</c>: a person's monitors, those of one conversation when it names one.</summary>
+public sealed record MonitorsCall(string Plugin, string Subject, string? ConversationId = null);
+
+public sealed record MonitorsReply(MonitorList? Monitors, HarnessError? Error);
+
+/// <summary><c>monitors.stop</c>: the person stops one of their standing monitors.</summary>
+public sealed record StopMonitorCall(string Plugin, string Subject, string MonitorId);
+
+/// <summary><c>tools.switches</c>: every tool the agent's model may be offered, with its switch.</summary>
+public sealed record ToolSwitchesCall(string Plugin);
+
+/// <summary><c>tools.switch</c>: the person switches one of the agent's tools on or off.</summary>
+public sealed record SwitchToolCall(string Plugin, string Subject, string Tool, bool On);
+
+public sealed record ToolSwitchesReply(ToolSwitchList? Switches, HarnessError? Error);
+
 /// <summary><c>rules.list</c>: a conversation's own rules.</summary>
 public sealed record ConversationRulesCall(string Plugin, string Subject, string ConversationId);
 
@@ -410,6 +426,12 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ApprovalsCall))]
 [JsonSerializable(typeof(ApprovalsReply))]
 [JsonSerializable(typeof(RemoveApprovalCall))]
+[JsonSerializable(typeof(MonitorsCall))]
+[JsonSerializable(typeof(MonitorsReply))]
+[JsonSerializable(typeof(StopMonitorCall))]
+[JsonSerializable(typeof(ToolSwitchesCall))]
+[JsonSerializable(typeof(SwitchToolCall))]
+[JsonSerializable(typeof(ToolSwitchesReply))]
 [JsonSerializable(typeof(ConversationRulesCall))]
 [JsonSerializable(typeof(SetConversationRuleCall))]
 [JsonSerializable(typeof(ConversationRulesReply))]

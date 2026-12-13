@@ -96,6 +96,7 @@ public static unsafe class NativeApi
             _services = NativeCalls.Build(open, engine, _embedder, _reader, _files, _directories);
             _harness = _services.GetRequiredService<LocalHarness>();
             NativeMonitors.Open(_services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>(), _harness);
+            NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
             return null;
         }
         catch (Exception e)
@@ -610,6 +611,37 @@ internal static class NativeCalls
                     call.Plugin, call.MonitorId, new TheKrystalShip.Harness.Monitors.MonitorRead(call.Result.Text, call.Result.IsError), call.At ?? harness.Now, none);
                 return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
             }
+            case "monitors.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.MonitorsCall);
+                var list = call.ConversationId is { } conversationId
+                    ? await harness.ConversationMonitorsAsync(call.Plugin, call.Subject, conversationId, none)
+                    : await harness.MonitorsAsync(call.Plugin, call.Subject, none);
+                return Reply(new MonitorsReply(list, null), NativeJsonContext.Default.MonitorsReply);
+            }
+            case "monitors.stop":
+            {
+                var call = Read(json, NativeJsonContext.Default.StopMonitorCall);
+                return Reply(new DoneReply(await harness.StopMonitorAsync(call.Plugin, call.Subject, call.MonitorId, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "tools.switches":
+            {
+                var call = Read(json, NativeJsonContext.Default.ToolSwitchesCall);
+                return Reply(SwitchesOf(await ToolSwitches.ListAsync(call.Plugin, none)), NativeJsonContext.Default.ToolSwitchesReply);
+            }
+            case "tools.switch":
+            {
+                var call = Read(json, NativeJsonContext.Default.SwitchToolCall);
+                var refusal = await ToolSwitches.SetAsync(call.Plugin, call.Tool, call.On, call.Subject, none) switch
+                {
+                    Profiles.ToolSwitchOutcome.NoProfile => Refusal(HarnessErrors.NotFound, "The agent has registered no profile."),
+                    Profiles.ToolSwitchOutcome.UnknownTool => Refusal(HarnessErrors.NotFound, $"The assistant has no tool called {call.Tool}."),
+                    Profiles.ToolSwitchOutcome.Fixed => Refusal(HarnessErrors.BadRequest, $"{call.Tool} is never switched off."),
+                    _ => null,
+                };
+                return Reply(refusal is null ? SwitchesOf(await ToolSwitches.ListAsync(call.Plugin, none)) : new ToolSwitchesReply(null, refusal),
+                    NativeJsonContext.Default.ToolSwitchesReply);
+            }
             case "checks.answer":
             {
                 var call = Read(json, NativeJsonContext.Default.CheckAnswerCall);
@@ -667,6 +699,12 @@ internal static class NativeCalls
                 return Reply(new DoneReply(Refusal("unknown-method", $"No method {method}.")), NativeJsonContext.Default.DoneReply);
         }
     }
+
+    /// <summary>The switches of the agent's tools, from the harness open now.</summary>
+    internal static Profiles.ToolSwitchBook ToolSwitches { get; set; } = null!;
+
+    private static ToolSwitchesReply SwitchesOf(ToolSwitchList? list) =>
+        new(list, list is null ? Refusal(HarnessErrors.NotFound, "The agent has registered no profile.") : null);
 
     private static T Read<T>(string json, JsonTypeInfo<T> type) =>
         JsonSerializer.Deserialize(json, type) ?? throw new JsonException($"The request is not a {typeof(T).Name}.");

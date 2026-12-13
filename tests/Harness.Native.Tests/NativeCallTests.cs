@@ -40,6 +40,7 @@ public sealed class NativeCallTests : IDisposable
             new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine);
         _harness = _services.GetRequiredService<LocalHarness>();
+        NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
     }
 
     public void Dispose()
@@ -423,6 +424,39 @@ public sealed class NativeCallTests : IDisposable
         Read(await CallAsync("approvals.list", new ApprovalsCall(Plugin, "owner"), NativeJsonContext.Default.ApprovalsCall), NativeJsonContext.Default.ApprovalsReply)
             .Permissions!.Approvals.Should().BeEmpty();
         Read(await CallAsync("approvals.remove", new RemoveApprovalCall(Plugin, "owner", "nope"), NativeJsonContext.Default.RemoveApprovalCall), NativeJsonContext.Default.DoneReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task TheAgentsTools_AreListedWithTheirSwitches_AndThePersonSwitchesOne_ButNeverAFixedOrUnknownOne()
+    {
+        Read(await CallAsync("tools.switches", new ToolSwitchesCall(Plugin), NativeJsonContext.Default.ToolSwitchesCall), NativeJsonContext.Default.ToolSwitchesReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+        await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall);
+
+        var listed = Read(await CallAsync("tools.switches", new ToolSwitchesCall(Plugin), NativeJsonContext.Default.ToolSwitchesCall), NativeJsonContext.Default.ToolSwitchesReply);
+        listed.Switches!.Tools.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => !t.On && t.Group == ToolGroups.Assistant && t.Standing == 0);
+        listed.Switches.Tools.Single(t => t.Name == "current_time").Should().Match<ToolSwitchInfo>(t => t.On && t.Group == ToolGroups.Agent);
+
+        var switched = Read(
+            await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "monitor", true), NativeJsonContext.Default.SwitchToolCall),
+            NativeJsonContext.Default.ToolSwitchesReply);
+        switched.Switches!.Tools.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => t.On && t.By == "owner");
+
+        Read(await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "question", false), NativeJsonContext.Default.SwitchToolCall), NativeJsonContext.Default.ToolSwitchesReply)
+            .Error!.Error.Should().Be(HarnessErrors.BadRequest);
+        Read(await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "nope", false), NativeJsonContext.Default.SwitchToolCall), NativeJsonContext.Default.ToolSwitchesReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task APersonsMonitors_AreListed_AndOneTheyDoNotHold_IsNotFoundToStop()
+    {
+        Read(await CallAsync("monitors.list", new MonitorsCall(Plugin, "owner"), NativeJsonContext.Default.MonitorsCall), NativeJsonContext.Default.MonitorsReply)
+            .Monitors!.Monitors.Should().BeEmpty();
+        Read(await CallAsync("monitors.list", new MonitorsCall(Plugin, "owner", "c1"), NativeJsonContext.Default.MonitorsCall), NativeJsonContext.Default.MonitorsReply)
+            .Monitors!.Monitors.Should().BeEmpty();
+        Read(await CallAsync("monitors.stop", new StopMonitorCall(Plugin, "owner", "nope"), NativeJsonContext.Default.StopMonitorCall), NativeJsonContext.Default.DoneReply)
             .Error!.Error.Should().Be(HarnessErrors.NotFound);
     }
 

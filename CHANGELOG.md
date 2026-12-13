@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness.Native 12.2.0: an app lists and stops the person's monitors, and switches the agent's tools
+
+- `monitors.list` (`{ plugin, subject, conversationId? }`: the person's monitors, or one conversation's) and
+  `monitors.stop` (`{ plugin, subject, monitorId }`), the native forms of the person's monitor routes.
+- `tools.switches` (`{ plugin }`) and `tools.switch` (`{ plugin, subject, tool, on }`), the native forms of the
+  operators' switch routes: on a phone the person is the operator. A switch registers the profile again.
+
 ## TheKrystalShip.Harness 16.1.1, Harness.Native 12.1.1: a clock written as an empty call is nothing to watch
 
 - `monitor` sets aside a `watch` that is an empty call of a word for a clock (`time()`, `timer()`, `reminder()`, `in()`,
