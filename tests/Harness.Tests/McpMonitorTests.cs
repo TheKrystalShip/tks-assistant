@@ -25,7 +25,7 @@ public class McpMonitorTests
 {
     private const string Una = McpWorld.Subject;
 
-    private static McpWorld World() => new(settings: new Dictionary<string, string?> { ["Harness:Monitor:Enabled"] = "true" });
+    private static McpWorld World() => new(settings: new Dictionary<string, string?> { ["Harness:Tools:Defaults:monitor"] = "true" });
 
     private static IMonitorStore Store(McpWorld world) => world.Harness.Services.GetRequiredService<IMonitorStore>();
 
@@ -220,9 +220,12 @@ public class McpMonitorTests
     }
 
     [Fact]
-    public async Task While_monitors_are_offered_the_tools_they_stand_in_for_are_not()
+    public async Task Switched_on_the_monitor_is_offered_and_the_tools_it_stands_in_for_switched_off_are_not()
     {
-        await using var world = World();
+        var settings = new Dictionary<string, string?> { ["Harness:Tools:Defaults:monitor"] = "true" };
+        foreach (var replaced in MonitorTool.Replaces)
+            settings[$"Harness:Tools:Defaults:{replaced}"] = "false";
+        await using var world = new McpWorld(settings: settings);
         var hash = await world.ReadyAsync();
         world.Harness.Scheduler.Enqueue(Steps.Say("Hello."));
         await using (var stream = await world.Harness.OpenTurnAsync(hash, "m1", "hi", "c1", agent: "sample"))

@@ -144,7 +144,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill", "zeta", "alpha", "hidden");
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "monitor", "subagent", "tool_search", "skill", "zeta", "alpha", "hidden");
     }
 
     // A deferred tool whose declaration is 300 characters: 100 tokens at the default ratio. The profile has no cron
@@ -205,7 +205,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(WithoutCron(Profile()));
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "subagent", "get_status", "stop_server");
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "get_status", "stop_server");
         composed.SystemPrompt.Should().NotContain("available_skills");
     }
 

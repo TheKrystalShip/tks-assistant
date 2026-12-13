@@ -223,7 +223,7 @@ internal sealed class McpWorld : IAsyncDisposable
     private readonly Action<IServiceCollection>? _harnessServices;
     private readonly IReadOnlyDictionary<string, string?>? _settings;
 
-    /// <param name="settings">Settings of the harness's beside the fixture's own, such as <c>Harness:Monitor:Enabled</c>.</param>
+    /// <param name="settings">Settings of the harness's beside the fixture's own, such as <c>Harness:Tools:Defaults:monitor</c>.</param>
     public McpWorld(
         Action<IServiceCollection>? serverServices = null, Action<IServiceCollection>? harnessServices = null,
         IReadOnlyDictionary<string, string?>? settings = null)

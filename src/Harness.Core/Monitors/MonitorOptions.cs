@@ -1,15 +1,11 @@
 namespace TheKrystalShip.Harness.Monitors;
 
-/// <summary>The monitors' configuration. Bound from <c>Harness:Monitor</c>.</summary>
+/// <summary>
+/// How the monitors run. Bound from <c>Harness:Monitor</c>. Whether the model is offered <c>monitor</c> is a tool switch
+/// (<see cref="Profiles.ToolSwitches"/>).
+/// </summary>
 public sealed class MonitorOptions
 {
-    /// <summary>
-    /// Whether the model is offered <c>monitor</c>. While it is, the schedule and event tools it stands in for
-    /// (<c>cron_create</c>, <c>cron_list</c>, <c>cron_delete</c>, <c>event_subscribe</c>, <c>event_list</c>,
-    /// <c>event_remove</c>) are denied in every profile and so not offered.
-    /// </summary>
-    public bool Enabled { get; set; }
-
     /// <summary>
     /// The shortest wait between two polls of a monitor. A host polls in seconds; an app whose process the system freezes
     /// between uses sets the shortest wait its alarms can keep.

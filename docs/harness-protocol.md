@@ -169,7 +169,8 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
 | `DELETE /people/{subject}/profile/{key}` | clear a field; `204` |
 | `GET /commands` | the commands the harness answers to (§11) |
-| `GET /tools` | the agent's tool catalog, from the definition the harness read: `{ tools: [{ name, description, class, deferred, parameters }] }`, a hidden tool left out; `503 agent-unavailable` before a definition is read |
+| `GET /tools` | the agent's tool catalog, from the definition the harness read: `{ tools: [{ name, description, class, deferred, parameters }] }`, a hidden tool and a tool switched off left out; `503 agent-unavailable` before a definition is read |
+| `GET /tools/switches`, `PUT /tools/switches/{tool}` | every tool the agent's model may be offered, with the operators' switch of each, and switching one; the host's operators' (§3.0) |
 | `GET /skills` | the agent's skills without their instructions: `{ skills: [{ name, description }] }` |
 | `POST /commands/{name}` | run a command |
 | `GET /speech` | what speech can do now: hear, speak, scan (§12) |
@@ -239,6 +240,26 @@ checks need. A profile is static between turns.
 The **prompt family** of a profile is `<agent>:<hash>`. A family is one prompt, and the backend keeps one slot per
 family, so an agent whose definition changes moves to a new slot. A definition never varies by person, so one agent
 is one prompt family.
+
+### 3.0 Tool switches
+
+The host's operators turn each of an agent's tools on or off, the harness's own and the agent's, for every person of that
+agent. A tool with no switch of its own stands at the host's default, `Harness:Tools:Defaults:<tool>` (`monitor` off,
+every other tool on). `question`, `skill`, `tool_search` and `tool_call` are never switched off. The registry keeps the
+profile as the definition gave it and registers it with the switches applied: a tool of the agent that is off leaves the
+profile's tools and its skills' `allowedTools`, and every tool that is off is denied over every pattern, which leaves a
+base tool out of the list. A switch changed registers the agent's kept profile again, under a new hash, a new family and a
+new warmed prefix, so it takes effect from each conversation's next turn; a turn already running keeps its tools. A call
+of a tool that is off is answered as any call of a tool not offered. The person's permission list (§6) shows the
+definition's rules, without a switch's.
+
+| Route | |
+|---|---|
+| `GET /tools/switches` | `ToolSwitchList`: every tool the agent's model may be offered, the harness's in its order and then the agent's: `{ tools: [{ name, description, group, on, switchable, by?, at?, standing? }] }`. `group` is `assistant`, `schedules` (the schedule and event tools) or `agent`; `by` and `at` are the last switch, absent at the default; `standing`, on `monitor`, `cron_create` and `event_subscribe`, counts what they made that still stands, everyone's |
+| `PUT /tools/switches/{tool}` | `{ on }` → the list as it stands after; `400` for a tool never switched off, `404` for a tool the agent's model is never offered |
+
+Both are the operators': the front marks the caller with `X-Assistant-Operator`, and the harness refuses either without it
+(`403 forbidden`). Both are `503 agent-unavailable` before a definition is read.
 
 An agent with no `Url` has no server: an app that embeds the harness registers its profile in process
 (`profiles.register`, `docs/native-interface.md`) and runs the tools itself (§6).
@@ -1054,9 +1075,9 @@ inside the hours, and a notice (§9.7) for it is not due before it. A turn a per
 
 ### 5.9.1 Monitors
 
-With `Harness:Monitor:Enabled` the harness runs `monitor` for every agent, always declared, and denies `cron_create`,
-`cron_list`, `cron_delete`, `event_subscribe`, `event_list` and `event_remove` in every profile (canon:
-`kgsm-docs/systems/assistant/harness.md`, "Monitors"). Its arguments are `watch` (a read tool's call written as a
+`monitor` is a tool switch (§3.0), off unless the host's default or an operator turns it on; offered, it is always
+declared, and an operator switches off `cron_create`, `cron_list`, `cron_delete`, `event_subscribe`, `event_list` and
+`event_remove`, which it stands in for (canon: `kgsm-docs/systems/assistant/harness.md`, "Monitors"). Its arguments are `watch` (a read tool's call written as a
 call, `tool_name(argument='value')`; an event type's call; or a time in the forms of `cron_create`'s `when`), `until`
 (a case-insensitive pattern for the result's text; absent, any change), `description`, `prompt`, `for`, `once` and
 `stop` (a monitor's id). Making one asks under the permission `monitor`, its pattern the source (`clock`, `poll`,

@@ -173,6 +173,8 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(ImageDiscardedFrame))]
 [JsonSerializable(typeof(AgentList))]
 [JsonSerializable(typeof(ToolList))]
+[JsonSerializable(typeof(ToolSwitchList))]
+[JsonSerializable(typeof(ToolSwitchSet))]
 [JsonSerializable(typeof(SkillList))]
 [JsonSerializable(typeof(AgentInfo))]
 [JsonSerializable(typeof(GrantStart))]

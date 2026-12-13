@@ -194,12 +194,32 @@ public class RelayTests
 
         taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await taken.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"conflict\"").And.Contain("already stands at notes.md");
-        fx.Logs.Lines.Where(l => l.Contains("changed the knowledge")).Should().Equal(
+        fx.Logs.Lines.Where(l => l.Contains(" changed ")).Should().Equal(
             [
-                "rae changed the knowledge of galley: POST /knowledge/folder/folders",
-                "rae changed the knowledge of kgsm: POST /knowledge/sources/folder/remove",
+                "rae changed galley: POST /knowledge/folder/folders",
+                "rae changed kgsm: POST /knowledge/sources/folder/remove",
             ],
             "a read and a refused write change nothing");
+    }
+
+    [Fact]
+    public async Task Tool_switches_take_the_models_action_and_a_switch_is_sent_marked_and_logged_with_who_made_it()
+    {
+        await using var fx = new FrontFixture();
+        fx.Auth.AssistantActions = subject => subject == "rae" ? ["assistant:models"] : [];
+        var plain = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        var operators = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience));
+
+        (await plain.GetAsync("/tools/switches")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await plain.PutAsync("/tools/switches/monitor", Json("""{"on":true}"""))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.StartsWith("/tools/switches"));
+
+        (await operators.GetAsync("/tools/switches")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await operators.PutAsync("/tools/switches/monitor", Json("""{"on":true}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/tools/switches")).Select(c => (c.Method, c.Path, c.Agent, c.Operator)).Should().Equal(
+            ("GET", "/tools/switches", "galley", "rae"), ("PUT", "/tools/switches/monitor", "galley", "rae"));
+        fx.Logs.Lines.Where(l => l.Contains(" changed ")).Should().Equal(["rae changed galley: PUT /tools/switches/monitor"], "a read changes nothing");
     }
 
     [Fact]

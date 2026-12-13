@@ -1247,7 +1247,7 @@ internal sealed class TurnManager : IDisposable
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
                 turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution),
             _options.DeferredLookCheck,
-            Monitors is { } monitors && _options.Monitor.Enabled
+            Monitors is { } monitors && prompt.Tools.Any(t => t.Name == TheKrystalShip.Harness.Monitors.MonitorTool.Name)
                 ? () => monitors.Standing(turn.Plugin, request.Person.Subject, request.ConversationId)
                 : null);
 

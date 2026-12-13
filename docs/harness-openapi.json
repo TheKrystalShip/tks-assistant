@@ -4844,6 +4844,126 @@
           }
         }
       }
+    },
+    "/tools/switches": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "listToolSwitches",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSwitchList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools/switches/{tool}": {
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "switchTool",
+        "parameters": [
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSwitchSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSwitchList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11393,6 +11513,71 @@
           }
         },
         "description": "\u0060tool.success\u0060 \u2014 a tool finished. Sent for every tool, the harness\u0027s own included. text is what the model was given; JsonElement? ToolSuccessFrame.Card is the structured result a surface draws, passed through untouched."
+      },
+      "ToolSwitchInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The tool\u0027s name, as the model calls it."
+          },
+          "description": {
+            "type": "string",
+            "description": "The tool\u0027s description, as the model reads it; its first sentence says what it does."
+          },
+          "group": {
+            "type": "string",
+            "description": "One of ToolGroups."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Whether the model is offered it."
+          },
+          "switchable": {
+            "type": "boolean",
+            "description": "Whether an operator may switch it; the tools the loop itself stands on may not be."
+          },
+          "by": {
+            "type": "string",
+            "description": "The subject of the operator who switched it last; absent while it stands at the host\u0027s default.",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "description": "When it was switched last; absent while it stands at the host\u0027s default.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "standing": {
+            "type": "integer",
+            "description": "For a tool that makes work which stands after the turn (monitors, schedules, event subscriptions), how much of it stands for the agent now, everyone\u0027s; absent for any other tool.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "One tool an agent\u0027s model may be offered, and the operators\u0027 switch of it."
+      },
+      "ToolSwitchList": {
+        "type": "object",
+        "properties": {
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolSwitchInfo"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /tools/switches\u0060 and \u0060PUT /tools/switches/{tool}\u0060: every tool the agent\u0027s model may be offered, the harness\u0027s in the order it offers them and then the agent\u0027s own, each with its switch."
+      },
+      "ToolSwitchSet": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "Whether the tool is to be offered."
+          }
+        },
+        "description": "The body of \u0060PUT /tools/switches/{tool}\u0060."
       },
       "TurnAdmittedFrame": {
         "type": "object",

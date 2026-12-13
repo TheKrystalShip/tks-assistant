@@ -76,12 +76,24 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the agent's tool catalog, the same for every person.</summary>
     public const string Tools = "/tools";
 
+    /// <summary>
+    /// <c>GET</c>: every tool the agent's model may be offered, with the operators' switch of each (<see cref="ToolSwitchList"/>).
+    /// An operator's route, marked with <see cref="OperatorHeader"/>.
+    /// </summary>
+    public const string ToolSwitches = "/tools/switches";
+
+    /// <summary>
+    /// <c>PUT</c>: switches one tool of the agent on or off (<see cref="ToolSwitchSet"/>, answered with <see cref="ToolSwitchList"/>),
+    /// from each conversation's next turn. An operator's route, marked with <see cref="OperatorHeader"/>.
+    /// </summary>
+    public static string ToolSwitchOf(string tool) => $"{ToolSwitches}/{Uri.EscapeDataString(tool)}";
+
     /// <summary><c>GET</c>: the agent's skills without their instructions, the same for every person.</summary>
     public const string Skills = "/skills";
 
     /// <summary>
-    /// The request header with which the front marks the caller of a knowledge route an operator of the host: its value is the
-    /// operator's subject, percent-encoded. The harness refuses a knowledge route without it.
+    /// The request header with which the front marks the caller of an operator's route (the knowledge, the tool switches) an
+    /// operator of the host: its value is the operator's subject, percent-encoded. The harness refuses such a route without it.
     /// </summary>
     public const string OperatorHeader = "X-Assistant-Operator";
 

@@ -27,8 +27,8 @@ namespace TheKrystalShip.Harness.Assistant;
 /// marks hidden (an undo tool, a storage tool behind the mount) is never offered to the model. A read that fails leaves the profile registered before standing.
 /// </remarks>
 internal sealed class AgentDefinitions(
-    AuthClient auth, AgentLinks links, LocalHarness harness, IOptions<AssistantOptions> options, TimeProvider clock,
-    ILogger<AgentDefinitions> logger)
+    AuthClient auth, AgentLinks links, LocalHarness harness, Profiles.ProfileRegistry registry, IOptions<AssistantOptions> options,
+    TimeProvider clock, ILogger<AgentDefinitions> logger)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, AgentInfo> _info = new(StringComparer.Ordinal);
@@ -106,9 +106,11 @@ internal sealed class AgentDefinitions(
 
     private static readonly JsonElement EmptySchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
 
+    // The hash is the agent's current profile, which a tool switch moves without a read of the definition.
     private AgentInfo InfoOf(string agent, AgentOptions configured) =>
-        _info.GetValueOrDefault(agent)
-        ?? new AgentInfo { Id = agent, Name = configured.Name, Application = configured.Application };
+        _info.GetValueOrDefault(agent) is { } info
+            ? info with { ProfileHash = registry.Current(agent)?.Hash ?? info.ProfileHash }
+            : new AgentInfo { Id = agent, Name = configured.Name, Application = configured.Application };
 
     private async Task<(PluginProfile Profile, TimeSpan Ttl)> DefineAsync(string agent, AgentOptions configured, CancellationToken cancellationToken)
     {

@@ -1379,13 +1379,16 @@ public sealed class LocalHarness
 
     // ---- saved approvals ----------------------------------------------------------------------
 
-    /// <summary>The rules a person's turns run under: the profile's, and what the person approved with <c>always</c>.</summary>
+    /// <summary>
+    /// The rules a person's turns run under: the agent's definition's, and what the person approved with <c>always</c>. A tool
+    /// an operator switched off is not offered at all, so its rule is not among them.
+    /// </summary>
     public async Task<PermissionList> ListApprovalsAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
         var saved = await _approvals.ListAsync(plugin, subject, cancellationToken);
         return new PermissionList
         {
-            Rules = _registry.Current(plugin)?.Profile.Permissions ?? [],
+            Rules = _registry.Given(plugin)?.Permissions ?? [],
             Approvals =
             [
                 .. saved.Select(a => new SavedApproval

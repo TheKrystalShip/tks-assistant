@@ -185,8 +185,11 @@ public sealed class HarnessOptions
     /// <summary>The most tools <c>tool_search</c> returns, each with its full definition.</summary>
     public int ToolSearchResults { get; set; } = 5;
 
-    /// <summary>The monitors: whether the model is offered <c>monitor</c>, and how often a monitor polls.</summary>
+    /// <summary>The monitors: how often a monitor polls, how long it watches, and how many stand.</summary>
     public Monitors.MonitorOptions Monitor { get; set; } = new();
+
+    /// <summary>Which tools are offered when no operator has switched them for an agent.</summary>
+    public Profiles.ToolSwitchOptions Tools { get; set; } = new();
 
     /// <summary>The note a turn carries when its reply is about to be spoken.</summary>
     public string VoiceStyleNote { get; set; } =

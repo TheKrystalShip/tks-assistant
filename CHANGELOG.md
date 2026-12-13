@@ -3,6 +3,26 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 16.0.0, Harness.Native 12.0.0, Llm 31.2.0, Agent.Contracts 9.2.0, Assistant.Front 2.1.0: the operators switch an agent's tools while the harness runs
+
+- **Tool switches.** The host's operators turn each tool of an agent on or off, the harness's own and the agent's, for
+  every person of that agent; `question`, `skill`, `tool_search` and `tool_call` are never switched off. A tool with no
+  switch stands at the host's default, `Harness:Tools:Defaults:<tool>`: `monitor` off, every other tool on. The registry
+  keeps each agent's profile as its definition gave it and registers it with the switches applied (an agent's tool that
+  is off leaves the tools and the skills' allowed tools; every tool off is denied over every pattern); a switch registers
+  the kept profile again under a new hash, so it reaches each conversation's next turn with nothing restarted.
+- **Breaking:** `Harness:Monitor:Enabled` is gone. The monitor is offered by its switch, and the schedule and event tools
+  it stands in for are no longer denied with it: an operator, or the host's defaults, switch them off.
+- `GET /tools/switches` and `PUT /tools/switches/{tool}` (`ToolSwitchList`, `ToolSwitchInfo`, `ToolSwitchSet`,
+  `ToolGroups` in Agent.Contracts): every tool the agent's model may be offered, with its group, its switch, who set it
+  when, and for `monitor`, `cron_create` and `event_subscribe` how much of what they made stands. The operators' routes,
+  marked by `X-Assistant-Operator`. The front relays both behind the action `GET /models` takes and logs each switch with
+  who made it.
+- `GET /tools` leaves out a tool switched off; the person's permission list shows the definition's rules, without a
+  switch's. Whether a turn has the monitor (its reminder lines, the unbacked follow-up check) is read from the tools it is
+  offered.
+- `IToolSwitchStore` (SQLite, table `tool_switches`, Llm).
+
 ## TheKrystalShip.Harness 15.1.0, Harness.Native 11.1.0, Llm 31.1.0, Agent 11.3.0, Agent.Contracts 9.1.0: one monitor watches a call, an event or a time
 
 - **`monitor`**, a base tool offered while `Harness:Monitor:Enabled` is set, which then denies `cron_create`,

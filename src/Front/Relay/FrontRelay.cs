@@ -121,7 +121,7 @@ internal sealed class FrontRelay(
         if (route.Gate == Gate.Models && !caller.MaySeeModels)
         {
             await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status403Forbidden, "Only the host's operators may see the assistant's models and manage its knowledge.",
+                http.Response, StatusCodes.Status403Forbidden, "Only the host's operators may see the assistant's models, manage its knowledge and switch its tools.",
                 HarnessErrors.Forbidden);
             return;
         }
@@ -185,11 +185,13 @@ internal sealed class FrontRelay(
                 route.Gate == Gate.Models ? caller.Subject : null),
             file: route.Shape == Shape.Download);
 
-        // The knowledge reaches every person's conversations with the agent, so who changed it is in the journal.
-        if (route.Harness.StartsWith("/knowledge", StringComparison.Ordinal) && route.Method != "GET"
+        // The knowledge and the tool switches reach every person's conversations with the agent, so who changed them is in
+        // the journal.
+        if ((route.Harness.StartsWith("/knowledge", StringComparison.Ordinal) || route.Harness.StartsWith("/tools/switches", StringComparison.Ordinal))
+            && route.Method != "GET"
             && http.Response.StatusCode < StatusCodes.Status400BadRequest)
             logger.LogInformation(
-                "{Subject} changed the knowledge of {Agent}: {Method} {Path}", caller.Subject, agent, route.Method, path);
+                "{Subject} changed {Agent}: {Method} {Path}", caller.Subject, agent, route.Method, path);
     }
 
     // The harness's path for a route: the person's subject for {me}, the request's own values for the rest.

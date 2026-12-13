@@ -129,6 +129,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IEventStore, SqliteEventStore>();
         // The conversations' monitors, in the same file.
         services.AddSingleton<IMonitorStore, SqliteMonitorStore>();
+        // The operators' switches of each agent's tools, in the same file.
+        services.AddSingleton<IToolSwitchStore, SqliteToolSwitchStore>();
 
         // The pre-flight budget: a per-family token estimate learned from the backend's reported prompt
         // sizes, and the fitter that keeps a request inside its slot's window.

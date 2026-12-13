@@ -85,6 +85,7 @@ internal static class HarnessEndpoints
         routes.MapPermissions();
         routes.MapNotices();
         routes.MapAssistant();
+        routes.MapToolSwitches();
     }
 
     // ---- turns --------------------------------------------------------------------------------

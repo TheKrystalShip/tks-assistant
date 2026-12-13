@@ -72,6 +72,9 @@ public static class HarnessCoreServices
         services.TryAddSingleton(sp => FixedClock.For(sp.GetRequiredService<IOptions<HarnessOptions>>().Value.FixedTime));
         services.AddSingleton<BaseToolCatalog>();
         services.AddSingleton<PromptComposer>();
+        // The operators' switches of each agent's tools, applied to every profile the registry registers.
+        services.AddSingleton(sp => new ToolSwitches(
+            sp.GetRequiredService<IOptions<HarnessOptions>>(), sp.GetService<TheKrystalShip.Llm.Interfaces.IToolSwitchStore>()));
         services.AddSingleton<ProfileRegistry>();
         services.AddSingleton<ProfileWarmer>();
         services.AddSingleton<PageFetcher>();
@@ -205,6 +208,10 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ModelJobCatalog>(),
             sp.GetRequiredService<Knowledge.KnowledgeRunner>(),
             sp.GetService<IAgentTools>()));
+        services.AddSingleton(sp => new ToolSwitchBook(
+            sp.GetRequiredService<ProfileRegistry>(), sp.GetRequiredService<ToolSwitches>(), sp.GetRequiredService<BaseToolCatalog>(),
+            sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<IConversationStore>(), sp.GetRequiredService<IMonitorStore>(),
+            sp.GetRequiredService<IEventStore>(), sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 

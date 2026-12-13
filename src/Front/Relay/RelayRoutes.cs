@@ -16,7 +16,7 @@ internal enum Gate
 
     /// <summary>
     /// A person whose <c>assistant</c> token lists the action of seeing the models: the host's operators, who also manage every
-    /// agent's knowledge.
+    /// agent's knowledge and switch its tools.
     /// </summary>
     Models,
 }
@@ -149,6 +149,8 @@ internal static class RelayRoutes
 
         new("GET", "/commands", "/commands"),
         new("GET", "/tools", "/tools"),
+        new("GET", "/tools/switches", "/tools/switches", Gate.Models),
+        new("PUT", "/tools/switches/{tool}", "/tools/switches/{tool}", Gate.Models),
         new("GET", "/skills", "/skills"),
 
         new("GET", "/review/people", "/review/people", Gate.Review),

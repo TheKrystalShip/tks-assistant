@@ -52,7 +52,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_with_a_usable_provider()
     {
         Catalog(search: s => s.Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k" }]).For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            .Should().Equal("remember", "forget", "recall", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "monitor", "subagent", "tool_search", "skill");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => s.Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k", MaxCallsPerDay = 0 }]).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -72,7 +72,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "webfetch", "read", "grep", "glob", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            .Should().Equal("remember", "forget", "recall", "webfetch", "read", "grep", "glob", "cron_create", "cron_list", "cron_delete", "monitor", "subagent", "tool_search", "skill");
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class BaseToolTests
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "monitor", "subagent", "tool_search", "skill");
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "subagent", "tool_search", "skill");
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "monitor", "subagent", "tool_search", "skill");
     }
 
     [Fact]
@@ -158,7 +158,9 @@ public class BaseToolTests
         foreach (var tool in Catalog().For(WithDeferred()))
         {
             tool.Description.Should().NotMatchRegex(@"\p{So}");
-            (tool.Description.Length / 3.5).Should().BeLessThan(160, $"{tool.Name} is described tersely");
+            // The monitor carries the forms of what it watches, written to be read cold, under a bound of its own.
+            var limit = tool.Name == Monitors.MonitorTool.Name ? 450 : 160;
+            (tool.Description.Length / 3.5).Should().BeLessThan(limit, $"{tool.Name} is described tersely");
         }
     }
 

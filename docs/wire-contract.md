@@ -675,10 +675,18 @@ The answer comes back as the whole listing row, including its **name**, so the s
 shows what every other surface will read.
 
 `GET /tools` answers the agent's tool catalog, the same for every person: `{ tools: [{ name, description, class,
-deferred, parameters }] }`, from the definition the assistant read, a tool the agent hides left out. A person who
+deferred, parameters }] }`, from the definition the assistant read, a tool the agent hides or an operator switched off
+left out. A person who
 may not run a tool is refused when the model calls it, with a result that names what they lack. `GET /skills` answers
 `{ skills: [{ name, description }] }`, without the skills' instructions. Both are `503 assistant-unavailable` before the
 assistant has read the agent's definition.
+
+`GET /tools/switches` answers every tool the agent's model may be offered, the assistant's own and the agent's, with the
+operators' switch of each: `{ tools: [{ name, description, group, on, switchable, by?, at?, standing? }] }`
+(`harness-protocol.md` §3.0). `PUT /tools/switches/{tool}` with `{ on }` switches one for every person of the agent,
+from each conversation's next turn, and answers the list as it stands after. Both take the action `GET /models` takes,
+and are `403 forbidden` without it, so a client reads the list to learn whether to draw switches. A switch is written to
+the front's journal with who made it.
 
 ---
 

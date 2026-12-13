@@ -71,8 +71,9 @@ argument, an unreadable case, no key, or a world server that does not answer).
 A turn with `wake` lets time pass instead of carrying a message: the turn's `before` is applied, the harness's monitors
 run once (`MonitorDriver.PassAsync`) as of the harness's clock plus every length the case's steps have let pass, and
 each wake they held is followed as a turn: by its inbox input while it waits there, or by its message id once the
-harness's own driver has started it. A run measures the monitor with `Harness__Monitor__Enabled=true` in the
-environment.
+harness's own driver has started it. A run measures the monitor with it switched on and the tools it stands in for
+switched off, as host defaults in the environment: `Harness__Tools__Defaults__monitor=true`, and `=false` for each of
+`cron_create`, `cron_list`, `cron_delete`, `event_subscribe`, `event_list` and `event_remove`.
 
 Because every conversation id starts with `suite-`, the harness answers `web_search` from the recordings in the
 product's `web-search/` folder beside its cases (`WebSearch:ReplayDirectory`) and never reaches the provider. Speech

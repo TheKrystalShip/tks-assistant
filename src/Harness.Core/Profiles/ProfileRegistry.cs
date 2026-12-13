@@ -31,24 +31,27 @@ public sealed record Registration(IReadOnlyList<string> Problems, RegisteredProf
 
 /// <summary>
 /// The profiles agents have registered, by agent id and content hash. They live in memory: a definition is read again
-/// when the harness restarts, and an in-process host registers again.
+/// when the harness restarts, and an in-process host registers again. A profile is kept as the agent gave it, and
+/// registered as its model is offered it, with the operators' tool switches applied (<see cref="ToolSwitches"/>): a
+/// switch changed registers the agent's profile again (<see cref="Given"/>), under a new hash.
 /// </summary>
-public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComposer composer)
+public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComposer composer, ToolSwitches switches)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, List<RegisteredProfile>> _byPlugin = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _current = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PluginProfile> _given = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Validates <paramref name="profile"/> and keeps it. A profile with a hash already registered is
-    /// left as it is and reported as not added. The plugin keeps its most recently used profiles, up to
-    /// <see cref="HarnessOptions.MaxProfilesPerAgent"/>.
+    /// Validates <paramref name="profile"/>, applies the agent's tool switches to it and keeps it. A profile with a hash
+    /// already registered is left as it is and reported as not added. The plugin keeps its most recently used profiles, up
+    /// to <see cref="HarnessOptions.MaxProfilesPerAgent"/>.
     /// </summary>
     /// <param name="plugin">The plugin the key belongs to; the profile's id must be the same.</param>
     /// <param name="profile">The profile as the plugin sent it.</param>
     public Registration Register(string plugin, PluginProfile profile)
     {
-        profile = WithMonitor(Normalize(profile));
+        profile = Normalize(profile);
 
         var problems = new List<string>(ProfileValidator.Validate(profile, BaseTools.ReservedNames));
         problems.AddRange(Person.PersonFieldCatalog.Problems(profile));
@@ -59,9 +62,12 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
         if (problems.Count > 0)
             return new Registration(problems, null, false);
 
+        var given = profile;
+        profile = switches.Apply(plugin, profile);
         var hash = profile.ContentHash();
         lock (_gate)
         {
+            _given[plugin] = given;
             if (Touch(plugin, hash) is { } existing)
             {
                 _current[plugin] = hash;
@@ -104,6 +110,16 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
                     : null;
     }
 
+    /// <summary>
+    /// The profile <paramref name="plugin"/> gave last, before its tool switches were applied; null when it has registered
+    /// none. Registering it again applies the switches as they stand.
+    /// </summary>
+    public PluginProfile? Given(string plugin)
+    {
+        lock (_gate)
+            return _given.GetValueOrDefault(plugin);
+    }
+
     /// <summary>Every registered profile, ordered by plugin and then least to most recently used.</summary>
     public IReadOnlyList<RegisteredProfile> All()
     {
@@ -129,19 +145,6 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
 
     /// <summary>The prompt family a plugin's profile runs under.</summary>
     public static string FamilyOf(string plugin, string hash) => $"{plugin}:{hash}";
-
-    // While the harness offers monitor every profile denies the schedule and event tools it stands in for, and a denied
-    // base tool is not offered.
-    private PluginProfile WithMonitor(PluginProfile profile) => !options.Value.Monitor.Enabled
-        ? profile
-        : profile with
-        {
-            Permissions =
-            [
-                .. profile.Permissions ?? [],
-                .. Monitors.MonitorTool.Replaces.Select(tool => new PermissionRule { Permission = tool, Pattern = "*", Action = PermissionActions.Deny }),
-            ],
-        };
 
     private static PluginProfile Normalize(PluginProfile profile) => profile with
     {
