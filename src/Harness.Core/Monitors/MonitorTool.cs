@@ -132,36 +132,7 @@ internal sealed record MonitorArgs
     public JsonElement? Stop { get; init; }
 }
 
-/// <summary>A monitor as the person's surfaces read it.</summary>
-public sealed record MonitorInfo
-{
-    public string Id { get; init; } = "";
-    public string ConversationId { get; init; } = "";
-    public string Description { get; init; } = "";
-    public string Prompt { get; init; } = "";
-    public string Source { get; init; } = "";
-
-    /// <summary>What it watches, in words: <c>server_status (server=valheim) until it matches "State: running"</c>.</summary>
-    public string Watches { get; init; } = "";
-    public bool Once { get; init; }
-    public DateTimeOffset? EndsAt { get; init; }
-    public DateTimeOffset? NextAt { get; init; }
-    public DateTimeOffset CreatedAt { get; init; }
-    public DateTimeOffset? EndedAt { get; init; }
-    public string? EndedBecause { get; init; }
-    public int Checks { get; init; }
-    public IReadOnlyList<MonitorRun> Runs { get; init; } = [];
-}
-
-/// <summary>The monitors of one conversation.</summary>
-public sealed record MonitorList
-{
-    public IReadOnlyList<MonitorInfo> Monitors { get; init; } = [];
-}
-
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(MonitorArgs))]
-[JsonSerializable(typeof(MonitorInfo))]
-[JsonSerializable(typeof(MonitorList))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class MonitorJson : JsonSerializerContext;

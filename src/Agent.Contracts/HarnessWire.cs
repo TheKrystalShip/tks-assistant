@@ -661,6 +661,7 @@ public static class FrameTypes
     public const string ConversationSwitches = "conversation.switches";
     public const string ConversationRules = "conversation.rules";
     public const string SchedulesUpdated = "schedules.updated";
+    public const string MonitorsUpdated = "monitors.updated";
     public const string EventsUpdated = "events.updated";
     public const string SubagentsUpdated = "subagents.updated";
     public const string ConfirmationPending = "confirmation.pending";

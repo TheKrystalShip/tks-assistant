@@ -55,6 +55,19 @@ internal static class PermissionEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapGet("/people/{subject}/monitors", MonitorsAsync)
+            .WithName("monitors").WithTags("monitors")
+            .Produces<MonitorList>();
+
+        routes.MapGet("/people/{subject}/conversations/{conversationId}/monitors", ConversationMonitorsAsync)
+            .WithName("conversationMonitors").WithTags("monitors")
+            .Produces<MonitorList>();
+
+        routes.MapDelete("/people/{subject}/monitors/{monitorId}", StopMonitorAsync)
+            .WithName("stopMonitor").WithTags("monitors")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapGet("/people/{subject}/event-subscriptions", EventsAsync)
             .WithName("eventSubscriptions").WithTags("events")
             .Produces<EventSubscriptionList>();
@@ -126,6 +139,21 @@ internal static class PermissionEndpoints
         string subject, string conversationId, string scheduleId, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveScheduleAsync(
             FrontAuthentication.AgentOf(http), subject, conversationId, scheduleId, http.RequestAborted));
+
+    private static async Task<IResult> MonitorsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.MonitorsAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
+            AgentContractsJsonContext.Default.MonitorList);
+
+    private static async Task<IResult> ConversationMonitorsAsync(
+        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.ConversationMonitorsAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
+            AgentContractsJsonContext.Default.MonitorList);
+
+    private static async Task<IResult> StopMonitorAsync(
+        string subject, string monitorId, HttpContext http, [FromServices] LocalHarness harness) =>
+        HarnessEndpoints.NoContentOr(await harness.StopMonitorAsync(FrontAuthentication.AgentOf(http), subject, monitorId, http.RequestAborted));
 
     private static async Task<IResult> EventsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(

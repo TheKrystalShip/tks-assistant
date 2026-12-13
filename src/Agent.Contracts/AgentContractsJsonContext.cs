@@ -55,6 +55,8 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(ScheduleInfo))]
 [JsonSerializable(typeof(ScheduleList))]
 [JsonSerializable(typeof(SchedulesUpdatedEvent))]
+[JsonSerializable(typeof(MonitorList))]
+[JsonSerializable(typeof(MonitorsUpdatedEvent))]
 [JsonSerializable(typeof(SubagentInfo))]
 [JsonSerializable(typeof(SubagentList))]
 [JsonSerializable(typeof(SubagentsUpdatedEvent))]

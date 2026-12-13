@@ -80,6 +80,7 @@ internal sealed class HarnessFrameStream : IAsyncDisposable
                 FrameTypes.ConversationDeleted => JsonSerializer.Deserialize(data, context.ConversationDeletedEvent),
                 FrameTypes.ConversationSwitches => JsonSerializer.Deserialize(data, context.ConversationSwitchesEvent),
                 FrameTypes.SchedulesUpdated => JsonSerializer.Deserialize(data, context.SchedulesUpdatedEvent),
+                FrameTypes.MonitorsUpdated => JsonSerializer.Deserialize(data, context.MonitorsUpdatedEvent),
                 FrameTypes.SubagentsUpdated => JsonSerializer.Deserialize(data, context.SubagentsUpdatedEvent),
                 FrameTypes.EventsUpdated => JsonSerializer.Deserialize(data, context.EventsUpdatedEvent),
                 FrameTypes.ConfirmationPending => JsonSerializer.Deserialize(data, context.ConfirmationPendingEvent),

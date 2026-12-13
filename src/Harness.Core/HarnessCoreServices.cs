@@ -165,7 +165,8 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<ILogger<Monitors.MonitorBook>>(),
             sp.GetService<IAgentGrants>(),
-            sp.GetService<IAgentEvents>()));
+            sp.GetService<IAgentEvents>(),
+            sp.GetRequiredService<PersonEvents>()));
         services.AddSingleton<ContextBreakdowns>();
         services.AddSingleton<ConversationWarmer>();
         services.AddSingleton(sp => new MemoryReading(

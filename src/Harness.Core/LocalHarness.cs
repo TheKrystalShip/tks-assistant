@@ -1421,6 +1421,24 @@ public sealed class LocalHarness
             ? Error(HarnessErrors.NotFound)
             : null;
 
+    // ---- monitors -----------------------------------------------------------------------------
+
+    /// <summary>A person's conversation's monitors, ended ones included, oldest first.</summary>
+    public async Task<MonitorList> ConversationMonitorsAsync(
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        new() { Monitors = _turns.Monitors is { } monitors ? await monitors.OfAsync(plugin, subject, conversationId, cancellationToken) : [] };
+
+    /// <summary>Every monitor of the person's under the plugin that still stands, then those that ended in the last day.</summary>
+    public async Task<MonitorList> MonitorsAsync(string plugin, string subject, CancellationToken cancellationToken) =>
+        new() { Monitors = _turns.Monitors is { } monitors ? await monitors.OfPersonAsync(plugin, subject, cancellationToken) : [] };
+
+    /// <summary>The person stops one of their monitors; <c>404</c> when they hold no standing one of that id.</summary>
+    public async Task<HarnessError?> StopMonitorAsync(string plugin, string subject, string monitorId, CancellationToken cancellationToken) =>
+        _turns.Monitors is { } monitors
+        && await monitors.StopAsync(plugin, subject, monitorId, Monitors.MonitorBook.StoppedByThePerson, cancellationToken) is not null
+            ? null
+            : Error(HarnessErrors.NotFound);
+
     // ---- event subscriptions ------------------------------------------------------------------
 
     /// <summary>A person's conversation's event subscriptions, removed ones included, in the order they were made.</summary>

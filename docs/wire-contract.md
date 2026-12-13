@@ -765,6 +765,15 @@ and each of `runs` is `{ at, eventId?, outcome, detail? }`, `outcome` one of `wo
 `suspended`. An occurrence wakes the conversation the subscription was made in as a turn nobody started, with
 `source: { kind: "event", id, title }`, or opens a conversation of its own.
 
+`GET /monitors` answers `{ monitors }`, every standing monitor of the person's, soonest first, then those that ended in
+the last day; `GET /conversations/{id}/monitors` a conversation's, ended ones included; `DELETE /monitors/{monitorId}`
+stops one (`204`; `404` for none standing). A monitor is `{ id, conversationId, description, prompt, source, watches,
+target?, arguments?, until?, on?, when?, once, endsAt?, nextAt?, createdAt, endedAt?, endedBecause?, checks,
+lastCheck?, runs }` (`harness-protocol.md` §5.9.1): `source` is `clock`, `poll` or `event`; `target` the read tool or
+event type and `arguments` its argument values as text; `until` the text it waits for, absent when any change wakes it;
+`when` a time's words; `endedBecause` is `woke`, `expired` or `stopped by the person`, `the assistant` or `the server`;
+`lastCheck` `{ at, saw, failed }`. Each change arrives as `monitors.updated`.
+
 `GET /schedules` answers `{ schedules }`, every standing schedule of the person's conversations, soonest first;
 `GET /conversations/{id}/schedules` a conversation's, removed ones included; `DELETE /conversations/{id}/schedules/{scheduleId}`
 removes one (`204`; `404` for none standing). A schedule is `{ id, conversationId, title, prompt, when, kind, zone,
@@ -776,8 +785,7 @@ conversation's history says so in one `notice`). A schedule's wake is a turn nob
 carry `unattended: true` and `source: { kind: "schedule", id, title }`, and an inbox row it waits as carries the same
 `source`. The assistant's `cron_create` and `cron_delete` results carry the schedule as their `card`. A monitor's wake carries
 `source: { kind: "monitor", id, title }` the same way, `title` being the monitor's description; `monitor`'s result
-carries the monitor as its `card`: `{ id, conversationId, description, prompt, source, watches, once, endsAt?, nextAt?,
-createdAt, endedAt?, endedBecause?, checks, runs }`.
+carries the monitor as its `card`, a monitor as `GET /monitors` lists it.
 
 ### 7.2 A change: `POST /confirm`
 
@@ -963,6 +971,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
 | `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
 | `schedules.updated` | `{ conversationId, schedules }` | a conversation's schedules as they now stand, after a change or a fire |
+| `monitors.updated` | `{ conversationId, monitors }` | a conversation's monitors as they now stand, after a change, a look, a wake or an end |
 | `subagents.updated` | `{ conversationId, subagents }` | a conversation's sub-agents as they now stand, after one started, took a step, asked, was answered, went idle or was stopped; `conversationId` is the parent (§4.2) |
 | `events.updated` | `{ conversationId?, subscriptions }` | a conversation's event subscriptions as they now stand, after one was made, removed, suspended, or an occurrence came; without `conversationId`, the person's standing subscriptions that belong to no conversation |
 | `permission.asked` | `{ request, conversationId, turnId, notifyAfter? }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream, `reasked` included. A surface not on the turn answers it by `turnId` and `request.requestId`; `notifyAfter` is when a notification of the ask may be sent, the end of the person's quiet hours, for an ask of a turn nobody started that came inside them |

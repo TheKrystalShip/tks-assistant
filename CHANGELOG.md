@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 16.1.0, Harness.Native 12.1.0, Agent.Contracts 9.3.0, Assistant.Front 2.2.0: the person lists and stops their monitors, and their surfaces follow them live
+
+- `GET /people/{subject}/monitors` (every standing monitor of the person's under the agent, soonest first, then those
+  that ended in the last day), `GET /people/{subject}/conversations/{id}/monitors` (a conversation's, ended ones
+  included) and `DELETE /people/{subject}/monitors/{monitorId}` (stops one, `stopped by the person`; `404` for none
+  standing). The front relays them as `/monitors`, `/conversations/{id}/monitors` and `DELETE /monitors/{monitorId}`.
+- `monitors.updated` (`conversationId`, `monitors`) on the person's event stream after every change of a monitor: made,
+  handed out, looked, woke, ended, stopped.
+- `MonitorInfo`, `MonitorCheckInfo`, `MonitorRunInfo`, `MonitorList` and `MonitorsUpdatedEvent` in Agent.Contracts; a
+  monitor carries its tool or event (`target`), its argument values, the text it waits for (`until`), what wakes a poll
+  (`on`), a time's words (`when`) and its last check (`lastCheck`: when, the first line it saw, whether it failed).
+  `monitor`'s result card is the same record.
+
 ## TheKrystalShip.Harness 16.0.0, Harness.Native 12.0.0, Llm 31.2.0, Agent.Contracts 9.2.0, Assistant.Front 2.1.0: the operators switch an agent's tools while the harness runs
 
 - **Tool switches.** The host's operators turn each tool of an agent on or off, the harness's own and the agent's, for

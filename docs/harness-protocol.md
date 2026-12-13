@@ -142,6 +142,9 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `GET /people/{subject}/schedules` | the standing schedules of the person's conversations (§5.8) |
 | `GET /people/{subject}/conversations/{id}/schedules` | a conversation's schedules (§5.8) |
 | `DELETE /people/{subject}/conversations/{id}/schedules/{scheduleId}` | remove a schedule; `204` (§5.8) |
+| `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.9.1) |
+| `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.9.1) |
+| `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.9.1) |
 | `GET /people/{subject}/conversations/{id}/rules` | the rules a conversation offers and which it allows (§6.2) |
 | `POST /people/{subject}/conversations/{id}/rules` | allow one of a conversation's rules, or take it back (§6.2) |
 | `GET /review/people` | who has talked to the agent (§9.3) |
@@ -1093,6 +1096,15 @@ call, `tool_name(argument='value')`; an event type's call; or a time in the form
   from `work` (`docs/native-interface.md`).
 - The reply check `unbacked-follow-up` sends back a reply that promises to come back later while no monitor stands in
   the conversation.
+- **The person's routes**: `GET /people/{subject}/monitors` answers `{ monitors }`, every standing monitor of theirs
+  under the agent, soonest first, then those that ended in the last day, latest first; `GET
+  /people/{subject}/conversations/{id}/monitors` a conversation's, ended ones included; `DELETE
+  /people/{subject}/monitors/{monitorId}` stops one (`204`, `404` for none standing), ending it `stopped by the person`.
+  A monitor is `MonitorInfo`: `{ id, conversationId, description, prompt, source, watches, target?, arguments?, until?,
+  on?, when?, once, endsAt?, nextAt?, createdAt, endedAt?, endedBecause?, checks, lastCheck?, runs }`; `lastCheck` is `{
+  at, saw, failed }`, the first line of what the tool last answered or of why the call failed. `monitor`'s result
+  carries it as its `card`. Every change of a monitor (made, handed out, looked, woke, ended, stopped) is told on the
+  person's event stream as `monitors.updated` (`conversationId`, `monitors`).
 
 ### 5.10 Sub-agents
 
@@ -1445,6 +1457,7 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
 | `schedules.updated` | `conversationId`, `schedules` | a conversation's schedules changed or one fired (§5.8) |
+| `monitors.updated` | `conversationId`, `monitors` | a conversation's monitors changed, looked, fired or ended (§5.9.1) |
 | `subagents.updated` | `conversationId`, `subagents` | one of a conversation's sub-agents started, took a step, asked, was answered, went idle or was stopped (§5.10); `conversationId` is the parent |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |

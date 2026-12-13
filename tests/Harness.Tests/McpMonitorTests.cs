@@ -1,5 +1,6 @@
 extern alias Sample;
 
+using System.Net;
 using System.Net.Http.Json;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -217,6 +218,39 @@ public class McpMonitorTests
         var stopped = await TheMonitorAsync(world);
         stopped.EndedBecause.Should().Be("stopped by the assistant");
         stopped.Checks.Should().Be(1, "a stopped monitor is not polled");
+    }
+
+    [Fact]
+    public async Task The_person_lists_and_stops_a_monitor_and_their_surfaces_follow_it_as_it_runs()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2 recipes"}""");
+
+        var made = (await follower.UntilAsync(FrameTypes.MonitorsUpdated)).Found;
+        made.Str("conversationId").Should().Be("c1");
+        using var client = world.Client();
+        var listed = (await client.GetFromJsonAsync($"/people/{Una}/conversations/c1/monitors", AgentContractsJsonContext.Default.MonitorList))!.Monitors.Single();
+        listed.Should().Match<MonitorInfo>(m => m.Source == "poll" && m.Target == "recipe_count" && m.Until == "holds 2 recipes"
+            && m.On == "match" && m.EndedAt == null && m.LastCheck != null && m.LastCheck.Saw == "The book holds 3 recipes." && !m.LastCheck.Failed);
+
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
+        await PassAsync(world);
+        // Handing the poll out is a change too; the look's answer follows it.
+        var checks = 0;
+        while (checks < 2)
+            checks = (await follower.UntilAsync(FrameTypes.MonitorsUpdated)).Found.Data.GetProperty("monitors")[0].GetProperty("checks").GetInt32();
+        checks.Should().Be(2, "a look the poll made reaches the person's surfaces");
+
+        (await client.DeleteAsync($"/people/{Una}/monitors/{listed.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.DeleteAsync($"/people/{Una}/monitors/{listed.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound, "it no longer stands");
+        var mine = (await client.GetFromJsonAsync($"/people/{Una}/monitors", AgentContractsJsonContext.Default.MonitorList))!.Monitors;
+        mine.Single().EndedBecause.Should().Be(MonitorBook.StoppedByThePerson);
+
+        world.Harness.Clock.Advance(MonitorBook.EndedListedFor + TimeSpan.FromMinutes(1));
+        (await client.GetFromJsonAsync($"/people/{Una}/monitors", AgentContractsJsonContext.Default.MonitorList))!.Monitors
+            .Should().BeEmpty("an ended monitor is listed for a day");
     }
 
     [Fact]

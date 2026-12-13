@@ -169,7 +169,7 @@ public sealed class SuiteHarness : IAsyncDisposable
         var wakes = new List<(DateTimeOffset At, string MessageId, string? InputId)>();
         foreach (var monitor in monitors)
         {
-            var held = TheKrystalShip.Harness.Monitors.MonitorBook.WakesOf(monitor.Runs);
+            var held = monitor.Runs.Count(r => r.Outcome is MonitorOutcomes.Woke or MonitorOutcomes.Expired);
             var answered = known.GetValueOrDefault(monitor.Id);
             var times = monitor.Runs.Where(r => r.Outcome is MonitorOutcomes.Woke or MonitorOutcomes.Expired).Select(r => r.At).ToList();
             for (var n = answered + 1; n <= held; n++)

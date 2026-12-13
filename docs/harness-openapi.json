@@ -120,6 +120,9 @@
                       "$ref": "#/components/schemas/MemoryUsedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
@@ -307,6 +310,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/MemoryUsedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
@@ -1177,6 +1183,9 @@
                       "$ref": "#/components/schemas/MemoryUsedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
@@ -1480,6 +1489,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/MemoryUsedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
@@ -3608,6 +3620,115 @@
           },
           {
             "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/monitors": {
+      "get": {
+        "tags": [
+          "monitors"
+        ],
+        "operationId": "monitors",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{conversationId}/monitors": {
+      "get": {
+        "tags": [
+          "monitors"
+        ],
+        "operationId": "conversationMonitors",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/monitors/{monitorId}": {
+      "delete": {
+        "tags": [
+          "monitors"
+        ],
+        "operationId": "stopMonitor",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "monitorId",
             "in": "path",
             "required": true,
             "schema": {
@@ -8854,6 +8975,322 @@
         },
         "description": "One job and what fills it."
       },
+      "MonitorCheckInfo": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "saw": {
+            "type": "string",
+            "description": "The first line of what the tool answered, or of why the call failed."
+          },
+          "failed": {
+            "type": "boolean",
+            "description": "Whether the call failed; the monitor goes on."
+          }
+        },
+        "description": "A poll\u0027s last call of its tool."
+      },
+      "MonitorInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "The plugin\u0027s id for the conversation it wakes."
+          },
+          "description": {
+            "type": "string",
+            "description": "A short name a person reads: \u0060Ketchup ready\u0060."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What the assistant meant to do once it happened; empty when it gave nothing."
+          },
+          "source": {
+            "type": "string",
+            "description": "\u0060clock\u0060, \u0060poll\u0060 (a read tool\u0027s result) or \u0060event\u0060."
+          },
+          "watches": {
+            "type": "string",
+            "description": "What it watches, in the words the assistant\u0027s reminder uses."
+          },
+          "target": {
+            "type": "string",
+            "description": "The read tool a poll calls or the event type it follows; absent for a time.",
+            "nullable": true
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The arguments the tool is called with or the event is narrowed by, each value as text; absent when none.",
+            "nullable": true
+          },
+          "until": {
+            "type": "string",
+            "description": "The text it waits for in the result or the event, as the assistant wrote it; absent when any change wakes it.",
+            "nullable": true
+          },
+          "on": {
+            "type": "string",
+            "description": "For a poll: \u0060match\u0060, \u0060no-match\u0060 or \u0060change\u0060; absent otherwise.",
+            "nullable": true
+          },
+          "when": {
+            "type": "string",
+            "description": "For a time: when it comes, in words, in its time zone (\u0060Once, at 7:35 PM\u0060); absent otherwise.",
+            "nullable": true
+          },
+          "once": {
+            "type": "boolean",
+            "description": "Whether it ends on its first wake."
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "When it ends on its own if nothing happens; absent when it does not.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "nextAt": {
+            "type": "string",
+            "description": "When it next looks or comes due; absent once it has ended.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "description": "When it ended; absent while it stands.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedBecause": {
+            "type": "string",
+            "description": "Why it ended: \u0060woke\u0060 (it fired), \u0060expired\u0060 (its time ran out), or \u0060stopped by the person\u0060, \u0060stopped by the assistant\u0060, \u0060stopped by the server\u0060; absent while it stands.",
+            "nullable": true
+          },
+          "checks": {
+            "type": "integer",
+            "description": "How many times a poll has called its tool.",
+            "format": "int32"
+          },
+          "lastCheck": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MonitorCheckInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitorRunInfo"
+            },
+            "description": "What came of its wakes, ends and failed reads, oldest first; the latest twenty."
+          }
+        },
+        "description": "A monitor of a conversation, as a surface shows it: the card under the answer that made it, and its lists."
+      },
+      "MonitorList": {
+        "type": "object",
+        "properties": {
+          "monitors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitorInfo"
+            }
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/monitors\u0060 (the conversation\u0027s, ended ones included) and \u0060GET /people/{subject}/monitors\u0060 (every standing one of the person\u0027s, then those that ended in the last day)."
+      },
+      "MonitorRunInfo": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "\u0060woke\u0060, \u0060expired\u0060, \u0060failed\u0060 or \u0060stopped\u0060."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What a person reads of it: why it fired, why a read failed, who stopped it.",
+            "nullable": true
+          }
+        },
+        "description": "What came of one moment of a monitor."
+      },
+      "MonitorsUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "monitors.updated"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "monitors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "conversationId": {
+                  "type": "string",
+                  "description": "The plugin\u0027s id for the conversation it wakes."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "A short name a person reads: \u0060Ketchup ready\u0060."
+                },
+                "prompt": {
+                  "type": "string",
+                  "description": "What the assistant meant to do once it happened; empty when it gave nothing."
+                },
+                "source": {
+                  "type": "string",
+                  "description": "\u0060clock\u0060, \u0060poll\u0060 (a read tool\u0027s result) or \u0060event\u0060."
+                },
+                "watches": {
+                  "type": "string",
+                  "description": "What it watches, in the words the assistant\u0027s reminder uses."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "The read tool a poll calls or the event type it follows; absent for a time.",
+                  "nullable": true
+                },
+                "arguments": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "The arguments the tool is called with or the event is narrowed by, each value as text; absent when none.",
+                  "nullable": true
+                },
+                "until": {
+                  "type": "string",
+                  "description": "The text it waits for in the result or the event, as the assistant wrote it; absent when any change wakes it.",
+                  "nullable": true
+                },
+                "on": {
+                  "type": "string",
+                  "description": "For a poll: \u0060match\u0060, \u0060no-match\u0060 or \u0060change\u0060; absent otherwise.",
+                  "nullable": true
+                },
+                "when": {
+                  "type": "string",
+                  "description": "For a time: when it comes, in words, in its time zone (\u0060Once, at 7:35 PM\u0060); absent otherwise.",
+                  "nullable": true
+                },
+                "once": {
+                  "type": "boolean",
+                  "description": "Whether it ends on its first wake."
+                },
+                "endsAt": {
+                  "type": "string",
+                  "description": "When it ends on its own if nothing happens; absent when it does not.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "nextAt": {
+                  "type": "string",
+                  "description": "When it next looks or comes due; absent once it has ended.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endedAt": {
+                  "type": "string",
+                  "description": "When it ended; absent while it stands.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "endedBecause": {
+                  "type": "string",
+                  "description": "Why it ended: \u0060woke\u0060 (it fired), \u0060expired\u0060 (its time ran out), or \u0060stopped by the person\u0060, \u0060stopped by the assistant\u0060, \u0060stopped by the server\u0060; absent while it stands.",
+                  "nullable": true
+                },
+                "checks": {
+                  "type": "integer",
+                  "description": "How many times a poll has called its tool.",
+                  "format": "int32"
+                },
+                "lastCheck": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "saw": {
+                      "type": "string",
+                      "description": "The first line of what the tool answered, or of why the call failed."
+                    },
+                    "failed": {
+                      "type": "boolean",
+                      "description": "Whether the call failed; the monitor goes on."
+                    }
+                  },
+                  "description": "A poll\u0027s last call of its tool."
+                },
+                "runs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "outcome": {
+                        "type": "string",
+                        "description": "\u0060woke\u0060, \u0060expired\u0060, \u0060failed\u0060 or \u0060stopped\u0060."
+                      },
+                      "detail": {
+                        "type": "string",
+                        "description": "What a person reads of it: why it fired, why a read failed, who stopped it.",
+                        "nullable": true
+                      }
+                    },
+                    "description": "What came of one moment of a monitor."
+                  },
+                  "description": "What came of its wakes, ends and failed reads, oldest first; the latest twenty."
+                }
+              },
+              "description": "A monitor of a conversation, as a surface shows it: the card under the answer that made it, and its lists."
+            },
+            "description": "The conversation\u0027s monitors as they now stand, ended ones included."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060monitors.updated\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s monitors changed, looked, fired or ended."
+      },
       "Notice": {
         "type": "object",
         "properties": {
@@ -12126,6 +12563,9 @@
     },
     {
       "name": "schedules"
+    },
+    {
+      "name": "monitors"
     },
     {
       "name": "notices"

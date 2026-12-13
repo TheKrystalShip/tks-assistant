@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Schedules;
@@ -59,13 +60,15 @@ public sealed class MonitorBook
     private readonly ILogger<MonitorBook> _logger;
     private readonly IAgentGrants? _grants;
     private readonly IAgentEvents? _events;
+    private readonly PersonEvents? _people;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
     internal MonitorBook(
         IMonitorStore store, TurnManager turns, ProfileRegistry registry, TimeProvider clock, IOptions<HarnessOptions> options,
-        ILogger<MonitorBook> logger, IAgentGrants? grants = null, IAgentEvents? events = null)
+        ILogger<MonitorBook> logger, IAgentGrants? grants = null, IAgentEvents? events = null, PersonEvents? people = null)
     {
         _store = store;
+        _people = people;
         _turns = turns;
         _registry = registry;
         _clock = clock;
@@ -373,7 +376,7 @@ public sealed class MonitorBook
         if (reply == PermissionReplies.Reject)
             return AgentCallResult.Failure("The person did not allow the monitor, so nothing is watched.");
 
-        await _store.SaveAsync(record, cancellationToken);
+        await SaveAsync(record, cancellationToken);
         Changed?.Invoke();
         var info = InfoOf(record, scope.Zone);
         return new AgentCallResult
@@ -382,7 +385,7 @@ public sealed class MonitorBook
                 + (record.EndsAt is { } end ? $"; until {Local(end, scope.Zone)}" : "")
                 + ". You are woken in this conversation when it fires." + stillToCome
                 + (ignored.Count > 0 ? "\nSet aside: " + string.Join("; ", ignored) + "." : ""),
-            Card = JsonSerializer.SerializeToElement(info, MonitorJson.Default.MonitorInfo),
+            Card = JsonSerializer.SerializeToElement(info, AgentContractsJsonContext.Default.MonitorInfo),
             Outcome = "watching",
         };
     }
@@ -501,10 +504,24 @@ public sealed class MonitorBook
         return new AgentCallResult
         {
             Text = $"Stopped the monitor {stopped!.Description}.",
-            Card = JsonSerializer.SerializeToElement(InfoOf(stopped, scope.Zone), MonitorJson.Default.MonitorInfo),
+            Card = JsonSerializer.SerializeToElement(InfoOf(stopped, scope.Zone), AgentContractsJsonContext.Default.MonitorInfo),
             Outcome = "stopped",
         };
     }
+
+    // Keeps a monitor as it now stands and tells the person's surfaces where its conversation's monitors stand: every
+    // change, look, wake and end, so a card and a list follow it as it runs.
+    private async Task SaveAsync(MonitorRecord monitor, CancellationToken cancellationToken)
+    {
+        await _store.SaveAsync(monitor, cancellationToken);
+        if (_people is null)
+            return;
+        var all = await OfAsync(monitor.Plugin, monitor.Subject, monitor.ConversationId, cancellationToken);
+        _people.Publish(monitor.Plugin, monitor.Subject, new MonitorsUpdatedEvent { ConversationId = monitor.ConversationId, Monitors = all });
+    }
+
+    /// <summary>What a person stopping a monitor records as why it ended.</summary>
+    public const string StoppedByThePerson = "stopped by the person";
 
     /// <summary>Stops one of a person's monitors; null when they hold no standing one of that id.</summary>
     public async Task<MonitorRecord?> StopAsync(string plugin, string subject, string id, string because, CancellationToken cancellationToken)
@@ -518,7 +535,7 @@ public sealed class MonitorBook
             EndedAt = now, EndedBecause = because, NextAt = null, PollingUntil = null,
             Runs = Kept(record.Runs, new MonitorRun(now, MonitorOutcomes.Stopped, because)),
         };
-        await _store.SaveAsync(stopped, cancellationToken);
+        await SaveAsync(stopped, cancellationToken);
         Changed?.Invoke();
         return stopped;
     }
@@ -545,7 +562,7 @@ public sealed class MonitorBook
             if (await _store.GetAsync(plugin, id, cancellationToken) is not { Source: MonitorSources.Poll, On: MonitorConditions.Change, Once: true, EndedBecause: "woke" } m
                 || m.Subject != subject || m.EndsAt is not { } ends || ends <= now)
                 return;
-            await _store.SaveAsync(m with
+            await SaveAsync(m with
             {
                 EndedAt = null, EndedBecause = null, NextAt = now + Interval(now - m.CreatedAt),
                 Runs = Kept(m.Runs, new MonitorRun(now, MonitorOutcomes.Woke, "nothing to tell yet; watching on")),
@@ -565,6 +582,24 @@ public sealed class MonitorBook
         [.. (await _store.ListAsync(plugin, subject, cancellationToken)).Where(m => m.ConversationId == conversationId)
             .Select(m => InfoOf(m, ZoneOf(m)))];
 
+    /// <summary>How long a monitor that ended stays on the person's list, so one that fired while they were away is found.</summary>
+    public static readonly TimeSpan EndedListedFor = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Every monitor of the person's under the agent that still stands, soonest first by when it next comes due, then those
+    /// that ended within <see cref="EndedListedFor"/>, latest first.
+    /// </summary>
+    public async Task<IReadOnlyList<MonitorInfo>> OfPersonAsync(string plugin, string subject, CancellationToken cancellationToken)
+    {
+        var since = _clock.GetUtcNow() - EndedListedFor;
+        var mine = await _store.ListAsync(plugin, subject, cancellationToken);
+        return
+        [
+            .. mine.Where(m => m.EndedAt is null).OrderBy(m => m.NextAt ?? m.EndsAt ?? DateTimeOffset.MaxValue).Select(m => InfoOf(m, ZoneOf(m))),
+            .. mine.Where(m => m.EndedAt is { } ended && ended >= since).OrderByDescending(m => m.EndedAt).Select(m => InfoOf(m, ZoneOf(m))),
+        ];
+    }
+
     /// <summary>
     /// The lines the turn's reminder carries for the conversation's standing monitors, so the model knows what it watches
     /// and the ids <c>stop</c> takes; null when it watches nothing.
@@ -582,23 +617,55 @@ public sealed class MonitorBook
         return text.ToString();
     }
 
-    internal static MonitorInfo InfoOf(MonitorRecord m, TimeZoneInfo zone) => new()
+    internal static MonitorInfo InfoOf(MonitorRecord m, TimeZoneInfo zone)
     {
-        Id = m.Id,
-        ConversationId = m.ConversationId,
-        Description = m.Description,
-        Prompt = m.Prompt,
-        Source = m.Source,
-        Watches = Watches(m, zone),
-        Once = m.Once,
-        EndsAt = m.EndsAt,
-        NextAt = m.NextAt,
-        CreatedAt = m.CreatedAt,
-        EndedAt = m.EndedAt,
-        EndedBecause = m.EndedBecause,
-        Checks = m.Checks,
-        Runs = m.Runs,
-    };
+        var failed = m.Runs.Count > 0 && m.Runs[^1] is { Outcome: MonitorOutcomes.Failed } last && m.LastCheckAt is { } checkedAt && last.At >= checkedAt
+            ? m.Runs[^1]
+            : null;
+        return new MonitorInfo
+        {
+            Id = m.Id,
+            ConversationId = m.ConversationId,
+            Description = m.Description,
+            Prompt = m.Prompt,
+            Source = m.Source,
+            Watches = Watches(m, zone),
+            Target = m.Source == MonitorSources.Clock ? null : m.Target,
+            Arguments = ArgumentValues(m.Arguments),
+            Until = m.Source == MonitorSources.Clock ? null : m.Matches,
+            On = m.Source == MonitorSources.Poll ? m.On : null,
+            When = m.Source == MonitorSources.Clock ? ScheduleTimes.Words(ClockSpec(m)) : null,
+            Once = m.Once,
+            EndsAt = m.EndsAt,
+            NextAt = m.NextAt,
+            CreatedAt = m.CreatedAt,
+            EndedAt = m.EndedAt,
+            EndedBecause = m.EndedBecause,
+            Checks = m.Checks,
+            LastCheck = m.LastCheckAt is not { } at
+                ? null
+                : failed is not null
+                    ? new MonitorCheckInfo { At = at, Saw = failed.Detail ?? "", Failed = true }
+                    : new MonitorCheckInfo { At = at, Saw = FirstLine(m.LastResult ?? "") },
+            Runs = [.. m.Runs.Select(r => new MonitorRunInfo { At = r.At, Outcome = r.Outcome, Detail = r.Detail })],
+        };
+    }
+
+    private static ScheduleSpec ClockSpec(MonitorRecord m) =>
+        new(m.Id, m.Description, m.Prompt, m.ClockKind ?? ScheduleKinds.Once, m.ClockAt ?? m.CreatedAt,
+            m.EverySeconds, m.Cron, m.Zone, null, null, m.Subject, m.DisplayName, m.CreatedAt);
+
+    // The arguments a poll calls its tool with or an event is narrowed by, each value as text; null when there are none.
+    private static Dictionary<string, string>? ArgumentValues(JsonElement arguments)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object)
+            return null;
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var p in arguments.EnumerateObject())
+            if (p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+                values[p.Name] = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText();
+        return values.Count == 0 ? null : values;
+    }
 
     /// <summary>What a monitor watches, in words.</summary>
     internal static string Watches(MonitorRecord m, TimeZoneInfo zone)
@@ -606,9 +673,7 @@ public sealed class MonitorBook
         switch (m.Source)
         {
             case MonitorSources.Clock:
-                var spec = new ScheduleSpec(m.Id, m.Description, m.Prompt, m.ClockKind ?? ScheduleKinds.Once, m.ClockAt ?? m.CreatedAt,
-                    m.EverySeconds, m.Cron, m.Zone, null, null, m.Subject, m.DisplayName, m.CreatedAt);
-                return "the time: " + ScheduleTimes.Words(spec);
+                return "the time: " + ScheduleTimes.Words(ClockSpec(m));
             case MonitorSources.Poll:
                 var condition = m.On switch
                 {
@@ -701,7 +766,7 @@ public sealed class MonitorBook
                             Tool = m.Target!, Arguments = m.Arguments, Zone = m.Zone,
                         });
                         var polling = m with { PollingUntil = now + _options.PollTimeout };
-                        await _store.SaveAsync(polling, cancellationToken);
+                        await SaveAsync(polling, cancellationToken);
                         Soonest(polling.PollingUntil);
                         break;
                 }
@@ -737,7 +802,7 @@ public sealed class MonitorBook
             if (read.IsError)
             {
                 var failed = m.Runs.Count > 0 && m.Runs[^1].Outcome == MonitorOutcomes.Failed;
-                await _store.SaveAsync(m with
+                await SaveAsync(m with
                 {
                     PollingUntil = null, NextAt = next, LastCheckAt = now, Checks = m.Checks + 1,
                     Runs = failed ? m.Runs : Kept(m.Runs, new MonitorRun(now, MonitorOutcomes.Failed, FirstLine(read.Text))),
@@ -761,7 +826,7 @@ public sealed class MonitorBook
                     updated = updated with { EndedAt = now, EndedBecause = "woke", NextAt = null };
             }
 
-            await _store.SaveAsync(updated, cancellationToken);
+            await SaveAsync(updated, cancellationToken);
         }
 
         // The next poll moved, woken or not: an app that runs the monitors arms its alarm again.
@@ -842,7 +907,7 @@ public sealed class MonitorBook
         updated = next is null
             ? updated with { NextAt = null, EndedAt = now, EndedBecause = "woke" }
             : updated with { NextAt = next };
-        await _store.SaveAsync(updated, cancellationToken);
+        await SaveAsync(updated, cancellationToken);
         if (updated.EndedAt is not null)
             Changed?.Invoke();
         return updated;
@@ -866,7 +931,7 @@ public sealed class MonitorBook
                 EndedAt = now, EndedBecause = "stopped by the server", NextAt = null,
                 Runs = Kept(m.Runs, new MonitorRun(now, MonitorOutcomes.Stopped, poll.Reason ?? "The server ended it.")),
             };
-            await _store.SaveAsync(ended, cancellationToken);
+            await SaveAsync(ended, cancellationToken);
             Changed?.Invoke();
             return ended;
         }
@@ -874,7 +939,7 @@ public sealed class MonitorBook
         if (poll.Failure != AgentEventFailure.None)
         {
             var retry = m with { NextAt = now + EventBook.RetryAfter };
-            await _store.SaveAsync(retry, cancellationToken);
+            await SaveAsync(retry, cancellationToken);
             return retry;
         }
 
@@ -902,7 +967,7 @@ public sealed class MonitorBook
             Seen = [.. seen.TakeLast(200)],
             NextAt = updated.EndedAt is null ? now + (poll.HasMore ? TimeSpan.Zero : wait) : null,
         };
-        await _store.SaveAsync(updated, cancellationToken);
+        await SaveAsync(updated, cancellationToken);
         if (updated.EndedAt is not null)
             Changed?.Invoke();
         return updated;
@@ -925,7 +990,7 @@ public sealed class MonitorBook
             EndedAt = now, EndedBecause = "expired", NextAt = null, PollingUntil = null,
             Runs = m.Once && !woke ? updated.Runs : Kept(updated.Runs, new MonitorRun(now, MonitorOutcomes.Expired, "its time ran out")),
         };
-        await _store.SaveAsync(updated, cancellationToken);
+        await SaveAsync(updated, cancellationToken);
         Changed?.Invoke();
     }
 
