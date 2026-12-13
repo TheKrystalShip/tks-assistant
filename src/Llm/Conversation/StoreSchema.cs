@@ -21,7 +21,7 @@ internal static class StoreSchema
     // The version in which memory became per agent.
     private const int PerAgentMemory = 3;
 
-    // The version in which memory became searched.
+    // The version in which memory became searched; the log itself is unchanged, and the host's index holds the search.
     private const int SearchedMemory = 4;
 
     public static void Ensure(SqliteConnection connection, string databasePath)
@@ -34,7 +34,7 @@ internal static class StoreSchema
         {
             if (found == PerAgentMemory - 1)
                 Migrate(connection, PerAgentMemory, SqliteMemoryStore.MigrateToPerAgent);
-            Migrate(connection, SearchedMemory, SqliteMemoryStore.MigrateToSearch);
+            Migrate(connection, SearchedMemory, _ => { });
             return;
         }
 

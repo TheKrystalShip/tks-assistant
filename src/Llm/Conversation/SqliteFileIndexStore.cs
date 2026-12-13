@@ -543,7 +543,7 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
         string person, string agent, IReadOnlyList<string> words, int limit, CancellationToken cancellationToken = default) =>
         Complete<IReadOnlyList<string>>(cancellationToken, () =>
         {
-            if (limit <= 0 || SqliteMemoryStore.MatchExpression(string.Join(' ', words)) is not { } match)
+            if (limit <= 0 || MatchExpression(string.Join(' ', words)) is not { } match)
                 return [];
             using var connection = Open();
             using var cmd = connection.CreateCommand();
@@ -606,5 +606,35 @@ public sealed class SqliteFileIndexStore : IFileIndexStore
         using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
         cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// The FTS5 expression for a query: each word of it, as letters and digits, quoted and matched as a prefix, any one
+    /// of them enough, so the ranking rather than an exact phrase decides. A word of one character is left out while a
+    /// longer one stands, since as a prefix it matches nearly everything (the <c>s</c> of "Lucia's"). Null when the
+    /// query holds no word.
+    /// </summary>
+    internal static string? MatchExpression(string? query)
+    {
+        var words = new List<string>();
+        var word = new System.Text.StringBuilder();
+        foreach (var c in (query ?? string.Empty) + " ")
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                word.Append(c);
+                continue;
+            }
+
+            if (word.Length > 0)
+            {
+                words.Add(word.ToString());
+                word.Clear();
+            }
+        }
+
+        if (words.Any(w => w.Length > 1))
+            words.RemoveAll(w => w.Length == 1);
+        return words.Count == 0 ? null : string.Join(" OR ", words.Distinct(StringComparer.OrdinalIgnoreCase).Select(w => $"\"{w}\"*"));
     }
 }

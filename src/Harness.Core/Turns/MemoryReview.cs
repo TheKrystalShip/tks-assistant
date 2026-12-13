@@ -37,6 +37,7 @@ internal sealed class MemoryReview(
     ILlmAgent agent,
     IConversationStore store,
     IMemoryStore memories,
+    IMemoryFinder finder,
     IOptions<MemoryOptions> memoryOptions,
     IOptions<HarnessOptions> options,
     PersonEvents events,
@@ -127,7 +128,7 @@ internal sealed class MemoryReview(
         var subject = turn.Request.Person.Subject;
         var changes = new List<MemoryChange>();
         var dispatcher = new ReviewDispatcher(
-            new MemoryTools(memories, memoryOptions.Value, plugin, clock), subject,
+            new MemoryTools(memories, finder, memoryOptions.Value, plugin, clock), subject,
             quote => MemorySources.FindAsync(store, plugin, key, quote, token), changes);
         var asking = basis with
         {

@@ -169,6 +169,9 @@ internal static class NativeCalls
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
             // The app seals a private entry with a key of the device's and opens it when recall asks (memory.open).
             ["Harness:PrivateMemory"] = "true",
+            // A phone keeps the vectors it made when its memory moves into the engine's index: embedding everything again
+            // takes hours on battery.
+            ["Harness:KeepVectorsOnIndexMove"] = "true",
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;

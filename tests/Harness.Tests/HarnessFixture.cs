@@ -173,6 +173,9 @@ internal sealed class HarnessFixture : IAsyncDisposable
             ["Harness:Heartbeat"] = "00:00:20",
             // The background embedding of the memory stays off: a test that embeds asks for it itself.
             ["Harness:MemoryEmbedInterval"] = "00:00:00",
+            // The tests' embedders are models no floor is shipped for: the deployment's own floors.
+            ["Harness:MemoryMatchFloor"] = "0.70",
+            ["Harness:KnowledgeMatchFloor"] = "0.70",
             ["Harness:MemoryReadInterval"] = "00:00:00",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = model,

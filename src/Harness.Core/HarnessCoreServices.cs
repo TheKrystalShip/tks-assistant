@@ -28,6 +28,10 @@ using TheKrystalShip.Llm.Extensions;
 using TheKrystalShip.Llm.Interfaces;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 using NoTextEmbedder = TheKrystalShip.Embedding.NoTextEmbedder;
+using EmbeddingEngine = TheKrystalShip.Embedding.EmbeddingEngine;
+using EmbeddingOptions = TheKrystalShip.Embedding.EmbeddingOptions;
+using ItemKinds = TheKrystalShip.Embedding.ItemKinds;
+using SqliteConnectionFactory = TheKrystalShip.Embedding.SqliteConnectionFactory;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness;
@@ -58,7 +62,7 @@ public static class HarnessCoreServices
         // Forgetting an entry also rewrites the recall results that showed it, in the person's conversations, and settles
         // its reminder.
         services.AddSingleton<IMemoryStore>(sp => new ForgettingMemoryStore(
-            new SqliteMemoryStore(sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>()),
+            new SqliteMemoryStore(sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>(), sp.GetRequiredService<MemoryIndex>()),
             sp.GetRequiredService<IConversationStore>(),
             sp.GetRequiredService<NoticeBook>()));
         services.AddSingleton<IToolDispatcher, NoToolsOutsideATurn>();
@@ -77,7 +81,27 @@ public static class HarnessCoreServices
         services.AddSingleton<PersonKnowledge>();
         services.TryAddSingleton<ITextEmbedder, NoTextEmbedder>();
         services.TryAddSingleton<ICardShare, NoCardShare>();
-        services.AddSingleton<MemorySearch>();
+        // tks-embedding's engine holds the memory's index, in the conversation database beside the entries it indexes.
+        services.AddSingleton(sp => new EmbeddingEngine(
+            new SqliteConnectionFactory(ConversationDatabase.PathOf(sp.GetRequiredService<IOptions<ConversationOptions>>().Value)),
+            sp.GetRequiredService<ITextEmbedder>() is NoTextEmbedder ? null : sp.GetRequiredService<ITextEmbedder>(),
+            EngineOptions(sp.GetRequiredService<IOptions<HarnessOptions>>().Value),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton<MemoryIndex>();
+        services.AddSingleton<IMemoryFinder>(sp => sp.GetRequiredService<MemorySearch>());
+        // The move of a database the harness searched itself runs once, before the memory is first searched.
+        services.AddSingleton(sp =>
+        {
+            var memories = sp.GetRequiredService<IMemoryStore>();
+            var engine = sp.GetRequiredService<EmbeddingEngine>();
+            MemoryIndexMove.Run(
+                ConversationDatabase.PathOf(sp.GetRequiredService<IOptions<ConversationOptions>>().Value), memories, engine,
+                sp.GetRequiredService<ITextEmbedder>().Model,
+                sp.GetRequiredService<IOptions<HarnessOptions>>().Value.KeepVectorsOnIndexMove,
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(MemoryIndexMove)));
+            return new MemorySearch(memories, engine);
+        });
         services.AddSingleton<MemoryMatches>();
         services.AddSingleton<Files.FileMatches>();
         services.AddSingleton(sp => new Files.MountReach(sp.GetService<IAgentTools>(), sp.GetService<IMountHost>()));
@@ -157,6 +181,17 @@ public static class HarnessCoreServices
             sp.GetRequiredService<Files.FileIndexer>(),
             sp.GetService<IAgentTools>()));
         return services;
+    }
+
+    // The engine's settings from the harness's: the deployment's own floors, each for whatever model it runs.
+    private static EmbeddingOptions EngineOptions(HarnessOptions options)
+    {
+        var floors = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (options.MemoryMatchFloor is { } memory)
+            floors[ItemKinds.MemoryEntry] = memory;
+        if (options.KnowledgeMatchFloor is { } knowledge)
+            floors[ItemKinds.KnowledgeSection] = knowledge;
+        return new EmbeddingOptions { KindFloors = floors };
     }
 
     private sealed class NoToolsOutsideATurn : IToolDispatcher

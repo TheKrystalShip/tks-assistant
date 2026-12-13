@@ -41,10 +41,11 @@ public sealed record MemoryChange(bool Remembered, string Key, string Text, Memo
 /// </para>
 /// </remarks>
 /// <param name="memories">The store a person's memory lives in.</param>
+/// <param name="finder">What finds the lines nearest the words <c>forget</c> was given, when no line holds them.</param>
 /// <param name="options">The bounds a memory is written within.</param>
 /// <param name="plugin">The plugin these tools run for, recorded on every line they write.</param>
 /// <param name="clock">What a line is dated by; the system's clock when none is given.</param>
-public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, string plugin, TimeProvider? clock = null)
+public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, MemoryOptions options, string plugin, TimeProvider? clock = null)
 {
     // A turn whose conversation resolved to nothing has no owner, and the only safe reading of that is "no
     // memory", never a namespace shared by everyone in the same position.
@@ -136,7 +137,7 @@ public sealed class MemoryTools(IMemoryStore memories, MemoryOptions options, st
         // The memory has no cap, so what is listed is a few lines: those nearest the words, else the newest.
         IReadOnlyList<MemoryRecord> among = matching.Count > 1
             ? matching
-            : [.. (await memories.SearchAsync(owner, plugin, text, ListedLines, cancellationToken)).Select(m => m.Memory)];
+            : [.. (await finder.FindAsync(new MemoryFind(owner, plugin, text, MemorySearchCallers.Forget, ListedLines), cancellationToken)).Select(m => m.Memory)];
         var nearest = among.Count > 0;
         if (!nearest)
             among = standing;

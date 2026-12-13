@@ -88,11 +88,11 @@ public sealed class HarnessOptions
     public int MemoryMatchLimit { get; set; } = 3;
 
     /// <summary>
-    /// The least cosine an entry's vector must reach with a request's to be found by meaning, beside the reminder and by
-    /// <c>recall</c>. A floor is the embedding model's own: this one is EmbeddingGemma 2's, whose entries that bear on a
-    /// request score 0.71 and above and whose nearest unrelated ones 0.65 and below.
+    /// The deployment's own least cosine an entry's vector must reach with a request's to be found by meaning, beside the
+    /// reminder and by <c>recall</c>, whatever the model. None uses the floor tks-embedding ships for the model, and a
+    /// model it ships none for is searched by words alone.
     /// </summary>
-    public double MemoryMatchFloor { get; set; } = 0.70;
+    public double? MemoryMatchFloor { get; set; }
 
     /// <summary>
     /// How many sections of the agent's knowledge the turn's reminder shows beside a message, each whole, best first. Zero
@@ -100,8 +100,18 @@ public sealed class HarnessOptions
     /// </summary>
     public int KnowledgeMatchLimit { get; set; } = 2;
 
-    /// <summary>The least cosine a section of the knowledge's vector must reach with a request's to be found by meaning.</summary>
-    public double KnowledgeMatchFloor { get; set; } = 0.70;
+    /// <summary>
+    /// The deployment's own least cosine a section of the knowledge's vector must reach with a request's to be found by
+    /// meaning, whatever the model; none uses the floor tks-embedding ships for the model.
+    /// </summary>
+    public double? KnowledgeMatchFloor { get; set; }
+
+    /// <summary>
+    /// Whether a database whose memory the harness searched in tables of its own keeps those vectors as it moves into the
+    /// engine's index (<see cref="Person.MemoryIndexMove"/>): an app's, where embedding everything again takes hours on
+    /// battery. A host embeds again.
+    /// </summary>
+    public bool KeepVectorsOnIndexMove { get; set; }
 
     /// <summary>
     /// How many files of an indexed mount the turn's reminder shows beside a message, best first, in a block of their own

@@ -32,7 +32,7 @@ public sealed class NativeEmbedderTests : IDisposable
         lock (Asked)
             Asked.Add(asked);
         var answer = Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(new NativeEmbedAnswer("embeddinggemma-2-text-270m", [0.6f, 0.8f], null), NativeJsonContext.Default.NativeEmbedAnswer) + "\0");
+            JsonSerializer.Serialize(new NativeEmbedAnswer("embeddinggemma-2-text-270m", [0.6f, 0.8f, .. new float[766]], null), NativeJsonContext.Default.NativeEmbedAnswer) + "\0");
         var native = (byte*)NativeMemory.Alloc((nuint)answer.Length);
         answer.CopyTo(new Span<byte>(native, answer.Length));
         return native;

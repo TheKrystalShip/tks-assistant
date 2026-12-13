@@ -11,7 +11,7 @@ namespace TheKrystalShip.Agent.Tests;
 /// (<see cref="Get"/>, <see cref="List"/>, <see cref="Count"/>) are the same answers without an
 /// <c>await</c>, for a test that only looks.
 /// </summary>
-internal sealed class InMemoryMemoryStore : IMemoryStore
+internal sealed class InMemoryMemoryStore : IMemoryStore, IMemoryFinder
 {
     private readonly Dictionary<(string Person, string Agent), Dictionary<string, MemoryRecord>> _held = [];
 
@@ -49,14 +49,13 @@ internal sealed class InMemoryMemoryStore : IMemoryStore
     public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
         Task.FromResult(!string.IsNullOrEmpty(person) && !string.IsNullOrEmpty(agent) && !string.IsNullOrEmpty(key) && Held(person, agent).Remove(key));
 
-    /// <summary>Entries whose summary or body holds any word of the query, as the start of a word, case aside.</summary>
-    public Task<IReadOnlyList<MemoryMatch>> SearchAsync(
-        string person, string agent, string query, int limit, CancellationToken cancellationToken = default)
+    /// <summary>Entries whose summary or body holds any word of the text, as the start of a word, case aside, whoever asks.</summary>
+    public Task<IReadOnlyList<MemoryMatch>> FindAsync(MemoryFind find, CancellationToken cancellationToken = default)
     {
-        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        IReadOnlyList<MemoryMatch> found = [.. List(person, agent)
+        var words = find.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        IReadOnlyList<MemoryMatch> found = words.Length == 0 ? [] : [.. List(find.Person, find.Agent)
             .Where(m => words.Any(w => Holds(m.Summary, w) || Holds(m.Body, w)))
-            .Take(limit)
+            .Take(find.Limit)
             .Select(m => new MemoryMatch(m, Holds(m.Summary, words[0]) ? m.Summary : m.Body))];
         return Task.FromResult(found);
     }
@@ -84,22 +83,4 @@ internal sealed class InMemoryMemoryStore : IMemoryStore
 
     public Task<byte[]?> ReadFileAsync(string person, string agent, string key, string fileId, CancellationToken cancellationToken = default) =>
         Task.FromResult(_files.GetValueOrDefault((person, agent, key, fileId)));
-
-    private readonly Dictionary<(string Person, string Agent, string Key, string Model), MemoryVector> _vectors = [];
-
-    public Task<IReadOnlyList<MemoryVector>> VectorsAsync(string person, string agent, string model, CancellationToken cancellationToken = default)
-    {
-        IReadOnlyList<MemoryVector> held = [.. _vectors
-            .Where(v => v.Key.Person == person && v.Key.Agent == agent && v.Key.Model == model && Get(person, agent, v.Key.Key) is not null)
-            .Select(v => v.Value)];
-        return Task.FromResult(held);
-    }
-
-    public Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default)
-    {
-        if (Get(person, agent, vector.Key) is null)
-            return Task.FromResult(false);
-        _vectors[(person, agent, vector.Key, vector.Model)] = vector;
-        return Task.FromResult(true);
-    }
 }

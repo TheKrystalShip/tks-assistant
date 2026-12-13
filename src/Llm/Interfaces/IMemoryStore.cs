@@ -15,7 +15,7 @@ namespace TheKrystalShip.Llm.Interfaces;
 /// </para>
 /// <para>
 /// Nothing caps how many entries a person holds or how long one is: what a person hands over is kept whole, and the
-/// block every turn reads takes a share of the window, the rest being found by <see cref="SearchAsync"/>.
+/// block every turn reads takes a share of the window, the rest being found by searching it (<see cref="IMemoryFinder"/>).
 /// </para>
 /// <para>
 /// Rewriting an entry keeps what it said before; forgetting one erases what it ever said, keeping only that its key
@@ -64,33 +64,11 @@ public interface IMemoryStore
 
     /// <summary>
     /// Forgets the memory <paramref name="agent"/> filed under <paramref name="key"/>: every text it was ever written with
-    /// is erased, from the log and the search index, and a tombstone records that the key was forgotten. Returns
+    /// is erased, from the log and from the index, and a tombstone records that the key was forgotten. Returns
     /// <see langword="false"/> when nothing stood there, so the caller can say which keys do exist instead of reporting a
     /// success that changed nothing.
     /// </summary>
     Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// The entries of <paramref name="agent"/>'s for <paramref name="person"/> whose summary or body holds the words of
-    /// <paramref name="query"/>, best match first, at most <paramref name="limit"/>; a private entry by its summary alone. Each word matches as the start of a
-    /// word, and accents are folded, so <c>camion</c> finds <c>camión</c> and <c>reserva</c> finds <c>reservas</c>. A
-    /// query with no word in it finds nothing. A draft of an agent's knowledge (<see cref="MemoryRecord.Knowledge"/>) is
-    /// never found until it is written again as confirmed.
-    /// </summary>
-    Task<IReadOnlyList<MemoryMatch>> SearchAsync(
-        string person, string agent, string query, int limit, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// The vectors <paramref name="model"/> made of <paramref name="agent"/>'s entries for <paramref name="person"/>, one per
-    /// entry that has one. Forgetting an entry removes its vectors, as making it private does.
-    /// </summary>
-    Task<IReadOnlyList<MemoryVector>> VectorsAsync(string person, string agent, string model, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Keeps <paramref name="vector"/> for an entry of <paramref name="agent"/>'s, in place of the one its model made
-    /// before; false when the entry does not stand.
-    /// </summary>
-    Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default);
 
     /// <summary>Every person and agent that has written a memory, each pair once: whose memory a host's sweep visits.</summary>
     Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default);

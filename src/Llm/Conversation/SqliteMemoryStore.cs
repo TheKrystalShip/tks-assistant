@@ -10,9 +10,10 @@ namespace TheKrystalShip.Llm.Conversation;
 
 /// <summary>
 /// Durable memory in SQLite: a log of writes and tombstones (<c>memory_entries</c>), resolved latest-wins per
-/// <c>(person, agent, key)</c>, and a full-text index of what stands (<c>memory_search</c>). Rewriting an entry appends,
-/// so the log keeps what it used to say; forgetting one erases every text it was written with and appends a tombstone,
-/// so the log keeps only that the key was forgotten, and when.
+/// <c>(person, agent, key)</c>. Rewriting an entry appends, so the log keeps what it used to say; forgetting one erases
+/// every text it was written with and appends a tombstone, so the log keeps only that the key was forgotten, and when.
+/// What stands is searched through the host's index (<see cref="IMemoryIndex"/>), written in the same transaction as
+/// each entry, so the log and the index never disagree.
 /// <para>
 /// An entry belongs to a person and to the agent that wrote it, which is the <c>plugin</c> column: the key and every read
 /// are per agent, so one agent's entries are invisible to another. The store shares the conversation store's database
@@ -20,10 +21,6 @@ namespace TheKrystalShip.Llm.Conversation;
 /// opens a pooled connection; writes are serialised through a process lock (SQLite is single-writer) while WAL lets reads
 /// run concurrently. SQLite performs its work synchronously on the calling thread; the async methods complete before
 /// they return and honour only a cancellation requested before the call.
-/// </para>
-/// <para>
-/// The index is FTS5 with the <c>unicode61</c> tokenizer folding accents, and each word of a query matches as a prefix.
-/// Nothing in it knows a language.
 /// </para>
 /// <para>
 /// A private entry (<see cref="MemoryRecord.Private"/>) is indexed by its summary alone, its sealed text is kept in its
@@ -46,19 +43,18 @@ public sealed class SqliteMemoryStore : IMemoryStore
     private readonly string _connectionString;
     private readonly string _databasePath;
     private readonly TimeProvider _clock;
+    private readonly IMemoryIndex _index;
 
     // SQLite is single-writer; serialise writes so concurrent turns never hit "database is locked".
     private readonly object _writeGate = new();
 
-    public SqliteMemoryStore(IOptions<ConversationOptions> conversation, TimeProvider? clock = null)
+    public SqliteMemoryStore(IOptions<ConversationOptions> conversation, TimeProvider? clock = null, IMemoryIndex? index = null)
     {
         _clock = clock ?? TimeProvider.System;
+        _index = index ?? NoMemoryIndex.Instance;
 
-        // The same default-path rule as SqliteConversationStore, because it is the same file: a
-        // configured path wins, otherwise a file beside the host binary so the store always has a home.
-        _databasePath = string.IsNullOrWhiteSpace(conversation.Value.DatabasePath)
-            ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
-            : conversation.Value.DatabasePath;
+        // The same file as SqliteConversationStore's.
+        _databasePath = ConversationDatabase.PathOf(conversation.Value);
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(_databasePath));
         if (!string.IsNullOrEmpty(directory))
@@ -109,66 +105,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 bytes       BLOB    NOT NULL,
                 PRIMARY KEY (person, plugin, memory_key, file_id)
             );
-            -- An entry's vector per embedding model, of the text hashed in text_hash; little-endian float32s.
-            CREATE TABLE IF NOT EXISTS memory_vectors (
-                person      TEXT    NOT NULL,
-                plugin      TEXT    NOT NULL,
-                memory_key  TEXT    NOT NULL,
-                model       TEXT    NOT NULL,
-                text_hash   TEXT    NOT NULL,
-                vector      BLOB    NOT NULL,
-                PRIMARY KEY (person, plugin, memory_key, model)
-            );
             """;
         cmd.ExecuteNonQuery();
-        CreateSearch(connection);
-    }
-
-    /// <summary>The full-text index of what stands: one row per standing entry, its summary and body searched.</summary>
-    private static void CreateSearch(SqliteConnection connection)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText =
-            """
-            CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts5(
-                summary, body,
-                person UNINDEXED, plugin UNINDEXED, memory_key UNINDEXED,
-                tokenize = 'unicode61 remove_diacritics 2'
-            );
-            """;
-        cmd.ExecuteNonQuery();
-    }
-
-    /// <summary>
-    /// Builds the full-text index for a file written before memory was searched: every entry that stands is indexed as it
-    /// stands. Runs inside the caller's transaction.
-    /// </summary>
-    internal static void MigrateToSearch(SqliteConnection connection)
-    {
-        CreateSearch(connection);
-        using var select = connection.CreateCommand();
-        select.CommandText =
-            """
-            SELECT person, plugin, memory_key, kind, payload FROM (
-                SELECT person, plugin, memory_key, kind, payload,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY person, plugin, memory_key
-                           ORDER BY created_at DESC, id DESC) AS rn
-                FROM memory_entries
-            ) WHERE rn = 1 AND kind = 'write';
-            """;
-        var standing = new List<(string Person, string Plugin, string Key, MemoryPayload Payload)>();
-        using (var reader = select.ExecuteReader())
-        {
-            while (reader.Read())
-            {
-                if (ReadPayload(reader.GetString(4)) is { } payload)
-                    standing.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), payload));
-            }
-        }
-
-        foreach (var (person, plugin, key, payload) in standing.Where(s => s.Payload.Knowledge is not { Draft: true }))
-            Index(connection, person, plugin, key, payload.Summary, payload.Private ? string.Empty : payload.Body);
     }
 
     /// <summary>
@@ -255,92 +193,11 @@ public sealed class SqliteMemoryStore : IMemoryStore
     public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Forget(person, agent, key));
 
-    public Task<IReadOnlyList<MemoryMatch>> SearchAsync(
-        string person, string agent, string query, int limit, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Search(person, agent, query, limit));
-
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Count(person, agent));
 
     public Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, Owners);
-
-    public Task<IReadOnlyList<MemoryVector>> VectorsAsync(string person, string agent, string model, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Vectors(person, agent, model));
-
-    public Task<bool> SetVectorAsync(string person, string agent, MemoryVector vector, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => SetVector(person, agent, vector));
-
-    private IReadOnlyList<MemoryVector> Vectors(string person, string agent, string model)
-    {
-        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || string.IsNullOrEmpty(model))
-            return [];
-
-        using var connection = Open();
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText =
-            """
-            SELECT memory_key, text_hash, vector FROM memory_vectors
-            WHERE person = $person AND plugin = $agent AND model = $model;
-            """;
-        cmd.Parameters.AddWithValue("$person", person);
-        cmd.Parameters.AddWithValue("$agent", agent);
-        cmd.Parameters.AddWithValue("$model", model);
-        var vectors = new List<MemoryVector>();
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
-        {
-            var bytes = (byte[])reader.GetValue(2);
-            var floats = new float[bytes.Length / sizeof(float)];
-            for (var i = 0; i < floats.Length; i++)
-                floats[i] = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i * sizeof(float)));
-            vectors.Add(new MemoryVector(reader.GetString(0), model, reader.GetString(1), floats));
-        }
-
-        return vectors;
-    }
-
-    private bool SetVector(string person, string agent, MemoryVector vector)
-    {
-        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || string.IsNullOrEmpty(vector.Model))
-            return false;
-
-        lock (_writeGate)
-        {
-            if (Get(person, agent, vector.Key) is null)
-                return false;
-
-            var bytes = new byte[vector.Vector.Length * sizeof(float)];
-            for (var i = 0; i < vector.Vector.Length; i++)
-                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * sizeof(float)), vector.Vector[i]);
-            using var connection = Open();
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText =
-                """
-                INSERT INTO memory_vectors (person, plugin, memory_key, model, text_hash, vector)
-                VALUES ($person, $agent, $key, $model, $hash, $vector)
-                ON CONFLICT (person, plugin, memory_key, model) DO UPDATE SET text_hash = $hash, vector = $vector;
-                """;
-            cmd.Parameters.AddWithValue("$person", person);
-            cmd.Parameters.AddWithValue("$agent", agent);
-            cmd.Parameters.AddWithValue("$key", vector.Key);
-            cmd.Parameters.AddWithValue("$model", vector.Model);
-            cmd.Parameters.AddWithValue("$hash", vector.TextHash);
-            cmd.Parameters.AddWithValue("$vector", bytes);
-            cmd.ExecuteNonQuery();
-            return true;
-        }
-    }
-
-    private static void DeleteVectors(SqliteConnection connection, string person, string plugin, string key)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM memory_vectors WHERE person = $person AND plugin = $plugin AND memory_key = $key;";
-        cmd.Parameters.AddWithValue("$person", person);
-        cmd.Parameters.AddWithValue("$plugin", plugin);
-        cmd.Parameters.AddWithValue("$key", key);
-        cmd.ExecuteNonQuery();
-    }
 
     private IReadOnlyList<MemoryRecord> List(string person, string agent)
     {
@@ -410,36 +267,39 @@ public sealed class SqliteMemoryStore : IMemoryStore
             // A write that names no files keeps the ones the entry has; one that brings files replaces them.
             var kept = files is null && memory.Files is null ? Get(person, memory.Plugin, memory.Key)?.Files : memory.Files;
             using var connection = Open();
-            InTransaction(connection, () =>
+            var erased = false;
+            using (_index.Hold())
             {
-                // A private entry's text is sealed, and what the key held in clear before leaves the log as forgetting erases it.
-                if (memory.Private)
+                _index.Prepare(connection);
+                InTransaction(connection, transaction =>
                 {
-                    Erase(connection, person, memory.Plugin, memory.Key);
-                    DeleteVectors(connection, person, memory.Plugin, memory.Key);
-                }
-                Insert(connection, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
-                    JsonSerializer.Serialize(
-                        new MemoryPayload(
-                            memory.Summary, memory.Private ? string.Empty : memory.Body, memory.Origin, memory.Source, memory.Until,
-                            !memory.Always, kept, memory.Hash, memory.ReadAt, memory.Private, memory.Private ? memory.Sealed : null,
-                            memory.ProposedDay, memory.Kept, memory.Knowledge),
-                        StoreJsonContext.Default.MemoryPayload));
-                if (files is not null)
-                {
-                    DeleteFiles(connection, person, memory.Plugin, memory.Key);
-                    foreach (var file in memory.Files ?? [])
+                    // A private entry's text is sealed, and what the key held in clear before leaves the log as forgetting erases it.
+                    if (memory.Private)
+                        erased |= Erase(connection, transaction, person, memory.Plugin, memory.Key);
+                    Insert(connection, transaction, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
+                        JsonSerializer.Serialize(
+                            new MemoryPayload(
+                                memory.Summary, memory.Private ? string.Empty : memory.Body, memory.Origin, memory.Source, memory.Until,
+                                !memory.Always, kept, memory.Hash, memory.ReadAt, memory.Private, memory.Private ? memory.Sealed : null,
+                                memory.ProposedDay, memory.Kept, memory.Knowledge),
+                            StoreJsonContext.Default.MemoryPayload));
+                    if (files is not null)
                     {
-                        if (files.TryGetValue(file.Id, out var bytes))
-                            InsertFile(connection, person, memory.Plugin, memory.Key, file.Id, bytes);
+                        DeleteFiles(connection, transaction, person, memory.Plugin, memory.Key);
+                        foreach (var file in memory.Files ?? [])
+                        {
+                            if (files.TryGetValue(file.Id, out var bytes))
+                                InsertFile(connection, transaction, person, memory.Plugin, memory.Key, file.Id, bytes);
+                        }
                     }
-                }
 
-                // A draft of the agent's knowledge is kept and listed but never searched: it enters the index when it is confirmed.
-                Unindex(connection, person, memory.Plugin, memory.Key);
-                if (memory.Knowledge is not { Draft: true })
-                    Index(connection, person, memory.Plugin, memory.Key, memory.Summary, memory.Private ? string.Empty : memory.Body);
-            });
+                    // The index is given what the log keeps: a private entry without its text.
+                    erased |= _index.Write(connection, transaction, person, memory.Private ? memory with { Body = string.Empty } : memory);
+                });
+                if (erased)
+                    _index.Checkpoint(connection);
+            }
+
             return true;
         }
     }
@@ -458,23 +318,30 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 return false;
 
             using var connection = Open();
-            InTransaction(connection, () =>
+            using (_index.Hold())
             {
-                // What the key was ever written with is erased in place; the tombstone appended after it is what stands.
-                Erase(connection, person, agent, key);
-                Insert(connection, person, agent, key, KindForgotten, _clock.GetUtcNow(), string.Empty);
-                Unindex(connection, person, agent, key);
-                DeleteFiles(connection, person, agent, key);
-                DeleteVectors(connection, person, agent, key);
-            });
+                _index.Prepare(connection);
+                InTransaction(connection, transaction =>
+                {
+                    // What the key was ever written with is erased in place; the tombstone appended after it is what stands.
+                    Erase(connection, transaction, person, agent, key);
+                    Insert(connection, transaction, person, agent, key, KindForgotten, _clock.GetUtcNow(), string.Empty);
+                    DeleteFiles(connection, transaction, person, agent, key);
+                    _index.Forget(connection, transaction, person, agent, key);
+                });
+                _index.Checkpoint(connection);
+            }
+
             return true;
         }
     }
 
-    /// <summary>Erases in place every text the key was written with, leaving each row's kind and time.</summary>
-    private static void Erase(SqliteConnection connection, string person, string agent, string key)
+    /// <summary>
+    /// Erases in place every text the key was written with, leaving each row's kind and time; whether there was any.
+    /// </summary>
+    private static bool Erase(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key)
     {
-        using var erase = connection.CreateCommand();
+        using var erase = Command(connection, transaction);
         erase.CommandText =
             """
             UPDATE memory_entries SET payload = ''
@@ -483,7 +350,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         erase.Parameters.AddWithValue("$person", person);
         erase.Parameters.AddWithValue("$agent", agent);
         erase.Parameters.AddWithValue("$key", key);
-        erase.ExecuteNonQuery();
+        return erase.ExecuteNonQuery() > 0;
     }
 
     private IReadOnlyList<(string Person, string Agent)> Owners()
@@ -553,9 +420,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
     }
 
     private static void Insert(
-        SqliteConnection connection, string person, string plugin, string key, string kind, DateTimeOffset createdAt, string payload)
+        SqliteConnection connection, SqliteTransaction transaction, string person, string plugin, string key, string kind,
+        DateTimeOffset createdAt, string payload)
     {
-        using var cmd = connection.CreateCommand();
+        using var cmd = Command(connection, transaction);
         cmd.CommandText =
             """
             INSERT INTO memory_entries (person, plugin, memory_key, kind, created_at, payload)
@@ -567,22 +435,6 @@ public sealed class SqliteMemoryStore : IMemoryStore
         cmd.Parameters.AddWithValue("$kind", kind);
         cmd.Parameters.AddWithValue("$createdAt", createdAt.ToUniversalTime().ToString("O"));
         cmd.Parameters.AddWithValue("$payload", payload);
-        cmd.ExecuteNonQuery();
-    }
-
-    private static void Index(SqliteConnection connection, string person, string plugin, string key, string summary, string body)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText =
-            """
-            INSERT INTO memory_search (summary, body, person, plugin, memory_key)
-            VALUES ($summary, $body, $person, $plugin, $key);
-            """;
-        cmd.Parameters.AddWithValue("$summary", summary);
-        cmd.Parameters.AddWithValue("$body", body);
-        cmd.Parameters.AddWithValue("$person", person);
-        cmd.Parameters.AddWithValue("$plugin", plugin);
-        cmd.Parameters.AddWithValue("$key", key);
         cmd.ExecuteNonQuery();
     }
 
@@ -605,9 +457,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
         return cmd.ExecuteScalar() as byte[];
     }
 
-    private static void InsertFile(SqliteConnection connection, string person, string plugin, string key, string fileId, byte[] bytes)
+    private static void InsertFile(
+        SqliteConnection connection, SqliteTransaction transaction, string person, string plugin, string key, string fileId, byte[] bytes)
     {
-        using var cmd = connection.CreateCommand();
+        using var cmd = Command(connection, transaction);
         cmd.CommandText =
             """
             INSERT INTO memory_files (person, plugin, memory_key, file_id, bytes)
@@ -621,9 +474,9 @@ public sealed class SqliteMemoryStore : IMemoryStore
         cmd.ExecuteNonQuery();
     }
 
-    private static void DeleteFiles(SqliteConnection connection, string person, string plugin, string key)
+    private static void DeleteFiles(SqliteConnection connection, SqliteTransaction transaction, string person, string plugin, string key)
     {
-        using var cmd = connection.CreateCommand();
+        using var cmd = Command(connection, transaction);
         cmd.CommandText = "DELETE FROM memory_files WHERE person = $person AND plugin = $plugin AND memory_key = $key;";
         cmd.Parameters.AddWithValue("$person", person);
         cmd.Parameters.AddWithValue("$plugin", plugin);
@@ -631,105 +484,19 @@ public sealed class SqliteMemoryStore : IMemoryStore
         cmd.ExecuteNonQuery();
     }
 
-    private static void Unindex(SqliteConnection connection, string person, string plugin, string key)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM memory_search WHERE person = $person AND plugin = $plugin AND memory_key = $key;";
-        cmd.Parameters.AddWithValue("$person", person);
-        cmd.Parameters.AddWithValue("$plugin", plugin);
-        cmd.Parameters.AddWithValue("$key", key);
-        cmd.ExecuteNonQuery();
-    }
-
-    private IReadOnlyList<MemoryMatch> Search(string person, string agent, string query, int limit)
-    {
-        if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || limit <= 0 || MatchExpression(query) is not { } match)
-            return [];
-
-        using var connection = Open();
-        using var cmd = connection.CreateCommand();
-        // The excerpt is taken from whichever column matched best; bm25 ranks the matches.
-        cmd.CommandText =
-            """
-            SELECT memory_key, snippet(memory_search, -1, '', '', '…', 24)
-            FROM memory_search
-            WHERE memory_search MATCH $match AND person = $person AND plugin = $agent
-            ORDER BY bm25(memory_search)
-            LIMIT $limit;
-            """;
-        cmd.Parameters.AddWithValue("$match", match);
-        cmd.Parameters.AddWithValue("$person", person);
-        cmd.Parameters.AddWithValue("$agent", agent);
-        cmd.Parameters.AddWithValue("$limit", limit);
-
-        var found = new List<(string Key, string Excerpt)>();
-        using (var reader = cmd.ExecuteReader())
-        {
-            while (reader.Read())
-                found.Add((reader.GetString(0), reader.GetString(1)));
-        }
-
-        var matches = new List<MemoryMatch>(found.Count);
-        foreach (var (key, excerpt) in found)
-        {
-            if (Get(person, agent, key) is { } memory)
-                matches.Add(new MemoryMatch(memory, excerpt));
-        }
-
-        return matches;
-    }
-
-    /// <summary>
-    /// The FTS5 expression for a query: each word of it, as letters and digits, quoted and matched as a prefix, any one
-    /// of them enough, so the ranking rather than an exact phrase decides. A word of one character is left out while a
-    /// longer one stands, since as a prefix it matches nearly everything (the <c>s</c> of "Lucia's"). Null when the
-    /// query holds no word.
-    /// </summary>
-    internal static string? MatchExpression(string? query)
-    {
-        var words = new List<string>();
-        var word = new System.Text.StringBuilder();
-        foreach (var c in (query ?? string.Empty) + " ")
-        {
-            if (char.IsLetterOrDigit(c))
-            {
-                word.Append(c);
-                continue;
-            }
-
-            if (word.Length > 0)
-            {
-                words.Add(word.ToString());
-                word.Clear();
-            }
-        }
-
-        if (words.Any(w => w.Length > 1))
-            words.RemoveAll(w => w.Length == 1);
-        return words.Count == 0 ? null : string.Join(" OR ", words.Distinct(StringComparer.OrdinalIgnoreCase).Select(w => $"\"{w}\"*"));
-    }
-
     // The log, its erasure and the index change together or not at all.
-    private static void InTransaction(SqliteConnection connection, Action work)
+    private static void InTransaction(SqliteConnection connection, Action<SqliteTransaction> work)
     {
-        Execute(connection, "BEGIN IMMEDIATE;");
-        try
-        {
-            work();
-            Execute(connection, "COMMIT;");
-        }
-        catch
-        {
-            Execute(connection, "ROLLBACK;");
-            throw;
-        }
+        using var transaction = connection.BeginTransaction(deferred: false);
+        work(transaction);
+        transaction.Commit();
     }
 
-    private static void Execute(SqliteConnection connection, string sql)
+    private static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction)
     {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = sql;
-        cmd.ExecuteNonQuery();
+        var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        return cmd;
     }
 
     private SqliteConnection Open()

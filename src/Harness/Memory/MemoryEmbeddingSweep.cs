@@ -12,16 +12,13 @@ namespace TheKrystalShip.Harness.Memory;
 /// <summary>
 /// Embeds the memory entries that have no vector of what they say now, every <see cref="HarnessOptions.MemoryEmbedInterval"/>,
 /// so an entry is found by meaning soon after it is written: the host's half of the search by meaning, which an app does
-/// itself when it is idle. Each person's entries are embedded newest first, up to <see cref="Batch"/> a pass; a pass ends
-/// when the embedding model is not ready and the next takes up what waits. With no embedding model it never runs.
+/// itself when it is idle. Every owner's passages are embedded newest first, in the engine's batches; a pass ends when
+/// none waits or the embedding model is not ready, and the next takes up what waits. With no embedding model it never runs.
 /// </summary>
 internal sealed class MemoryEmbeddingSweep(
-    IMemoryStore memories, MemorySearch search, ITextEmbedder embedder, IOptions<HarnessOptions> options,
+    MemorySearch search, ITextEmbedder embedder, IOptions<HarnessOptions> options,
     ILogger<MemoryEmbeddingSweep> logger) : BackgroundService
 {
-    /// <summary>The most entries of one person's a pass embeds.</summary>
-    internal const int Batch = 50;
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = options.Value.MemoryEmbedInterval;
@@ -46,16 +43,7 @@ internal sealed class MemoryEmbeddingSweep(
     /// <summary>One pass: answers how many entries it embedded and how many still wait.</summary>
     internal async Task<(int Embedded, int Waiting)> SweepAsync(CancellationToken cancellationToken)
     {
-        int embedded = 0, waiting = 0;
-        foreach (var (person, agent) in await memories.OwnersAsync(cancellationToken))
-        {
-            var (made, left) = await search.EmbedWaitingAsync(person, agent, Batch, cancellationToken);
-            embedded += made;
-            waiting += left;
-            // The embedding model is not ready: the next pass takes up the rest.
-            if (made == 0 && left > 0)
-                break;
-        }
+        var (embedded, waiting) = await search.EmbedAllWaitingAsync(cancellationToken);
 
         if (embedded > 0)
             logger.LogInformation("Embedded {Count} memory entries, {Waiting} wait", embedded, waiting);

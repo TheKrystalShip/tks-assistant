@@ -55,9 +55,9 @@ public sealed class TurnReminder(
             text.Append(options.Value.VoiceStyleNote.Trim()).Append('\n');
 
         var found = await matches.ComposeAsync(
-            turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, options.Value.MemoryMatchFloor, turn.Zone,
+            turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, turn.Zone,
             DateOnly.FromDateTime(now.DateTime), cancellationToken,
-            options.Value.KnowledgeMatchLimit, options.Value.KnowledgeMatchFloor, turn.KnowledgeAbove);
+            options.Value.KnowledgeMatchLimit, turn.KnowledgeAbove);
         if (found.Section is { } section)
             text.Append(section).Append('\n');
 

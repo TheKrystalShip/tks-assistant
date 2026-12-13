@@ -9,8 +9,8 @@ namespace TheKrystalShip.Llm.Tests;
 
 /// <summary>
 /// <see cref="SqliteMemoryStore"/> over a throwaway temp DB: writes resolved latest-wins, forgetting that erases what a
-/// key said, isolation between owners and agents, no cap, the full-text search, and durability across a new instance
-/// ("restart").
+/// key said, isolation between owners and agents, no cap, the index written in each write's own transaction, and
+/// durability across a new instance ("restart").
 /// </summary>
 public sealed class SqliteMemoryStoreTests : IDisposable
 {
@@ -19,8 +19,59 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
     private const string TestPlugin = "tests";
 
+    private readonly RecordingIndex _index = new();
+
     private SyncMemoryStore Create() =>
-        new(new SqliteMemoryStore(Options.Create(new ConversationOptions { DatabasePath = _dbPath })));
+        new(new SqliteMemoryStore(Options.Create(new ConversationOptions { DatabasePath = _dbPath }), index: _index));
+
+    /// <summary>
+    /// An index that keeps what it was given in the store's transaction once the store lets it go, and can refuse a
+    /// write.
+    /// </summary>
+    private sealed class RecordingIndex : TheKrystalShip.Llm.Interfaces.IMemoryIndex
+    {
+        private readonly Dictionary<(string, string, string), MemoryRecord> _committed = [];
+        private readonly List<Action> _pending = [];
+
+        public Dictionary<(string Person, string Agent, string Key), MemoryRecord> Held => new(_committed);
+
+        public int Checkpoints { get; private set; }
+
+        public bool Fail { get; set; }
+
+        public IDisposable Hold() => new Committer(this);
+
+        public void Prepare(Microsoft.Data.Sqlite.SqliteConnection connection)
+        {
+        }
+
+        public bool Write(Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction, string person, MemoryRecord memory)
+        {
+            if (Fail)
+                throw new InvalidOperationException("The index refused the write.");
+            transaction.Should().NotBeNull();
+            _pending.Add(() => _committed[(person, memory.Plugin, memory.Key)] = memory);
+            return memory.Private;
+        }
+
+        public void Forget(Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction, string person, string agent, string key) =>
+            _pending.Add(() => _committed.Remove((person, agent, key)));
+
+        // Called only after the store committed.
+        public void Checkpoint(Microsoft.Data.Sqlite.SqliteConnection connection) => Checkpoints++;
+
+        private sealed class Committer(RecordingIndex index) : IDisposable
+        {
+            // The store's transaction ends inside the hold, so what a write left pending applies when the hold ends; a write
+            // the index refused left nothing pending.
+            public void Dispose()
+            {
+                foreach (var apply in index._pending)
+                    apply();
+                index._pending.Clear();
+            }
+        }
+    }
 
     public void Dispose()
     {
@@ -33,7 +84,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         new(key, summary, body, DateTimeOffset.UtcNow, origin, plugin);
 
     [Fact]
-    public void AKnowledgeSection_KeepsItsInfo_AndADraftIsKeptButOnlyFoundOnceItIsWrittenConfirmed()
+    public void AKnowledgeSection_KeepsItsInfo_AndTheIndexIsToldWhetherItIsADraft()
     {
         var store = Create();
         var source = new KnowledgeSource("Valheim guide", "https://example.org", "CC BY-NC-SA 3.0", "From the Valheim wiki");
@@ -42,7 +93,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
         store.Write(MemoryOwners.Knowledge, draft with { Knowledge = info });
 
-        store.Search(MemoryOwners.Knowledge, TestPlugin, "friends join", 5).Should().BeEmpty("a draft is searched by nobody");
+        _index.Held[(MemoryOwners.Knowledge, TestPlugin, "kn-valheim-join")].Knowledge!.Draft.Should().BeTrue("the index is told it is a draft");
         var kept = store.Get(MemoryOwners.Knowledge, TestPlugin, "kn-valheim-join")!;
         kept.Knowledge.Should().Be(info);
         kept.Always.Should().BeFalse();
@@ -50,8 +101,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
         store.Write(MemoryOwners.Knowledge, kept with { Knowledge = info with { Draft = false, ConfirmedAt = DateTimeOffset.UtcNow } });
 
-        store.Search(MemoryOwners.Knowledge, TestPlugin, "friends join", 5).Should().ContainSingle()
-            .Which.Memory.Knowledge!.Draft.Should().BeFalse();
+        _index.Held[(MemoryOwners.Knowledge, TestPlugin, "kn-valheim-join")].Knowledge!.Draft.Should().BeFalse();
         store.Write("web:alice", Memory("a"));
         store.Get("web:alice", TestPlugin, "a")!.Knowledge.Should().BeNull();
     }
@@ -95,7 +145,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     [Fact]
-    public void APrivateEntry_KeepsItsSealedText_IsFoundByItsSummaryAlone_AndErasesWhatItsKeyHeldInClear()
+    public void APrivateEntry_KeepsItsSealedText_ReachesTheIndexByItsSummaryAlone_AndErasesWhatItsKeyHeldInClear()
     {
         var store = Create();
         store.Write("web:alice", Memory("policy", "Car insurance policy.", "Policy 998877 with Mapfre."));
@@ -106,15 +156,15 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         got.Private.Should().BeTrue();
         got.Sealed.Should().Equal(7, 8, 9);
         got.Body.Should().BeEmpty();
-        store.Search("web:alice", TestPlugin, "insurance").Should().ContainSingle();
-        store.Search("web:alice", TestPlugin, "Mapfre").Should().BeEmpty();
+        _index.Held[("web:alice", TestPlugin, "policy")].Body.Should().BeEmpty("the index never sees a private entry's text");
+        _index.Checkpoints.Should().BeGreaterThan(0, "what the key held in clear leaves the log");
         RawRowCount("web:alice", "policy").Should().Be(2, "the log keeps that the key was written");
         Scalar("SELECT COUNT(*) FROM memory_entries WHERE payload LIKE '%Mapfre%'").Should().Be(0);
 
         // A private entry's body never reaches the store, whatever the record carried.
         store.Write("web:alice", Memory("pin", "Bank card PIN.", "4321") with { Private = true });
         store.Get("web:alice", TestPlugin, "pin")!.Body.Should().BeEmpty();
-        store.Search("web:alice", TestPlugin, "4321").Should().BeEmpty();
+        _index.Held[("web:alice", TestPlugin, "pin")].Body.Should().BeEmpty();
     }
 
     [Fact]
@@ -140,12 +190,12 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.Get("web:alice", TestPlugin, "game").Should().BeNull();
         store.List("web:alice", TestPlugin).Should().BeEmpty();
         store.Count("web:alice", TestPlugin).Should().Be(0);
-        store.Search("web:alice", TestPlugin, "Factorio Terraria").Should().BeEmpty();
+        _index.Held.Should().NotContainKey(("web:alice", TestPlugin, "game"));
 
         // The rows stay, so the log still says the key was written and then forgotten; what they said is gone.
         RawRowCount("web:alice", "game").Should().Be(3);
         Scalar("SELECT COUNT(*) FROM memory_entries WHERE payload LIKE '%Factorio%' OR payload LIKE '%Terraria%'").Should().Be(0);
-        Scalar("SELECT COUNT(*) FROM memory_search WHERE memory_key = 'game'").Should().Be(0);
+        _index.Checkpoints.Should().BeGreaterThan(0);
     }
 
     [Fact]
@@ -232,35 +282,22 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     }
 
     [Fact]
-    public void Search_MatchesWordStarts_FoldsAccents_AndRanksTheBetterMatchFirst()
-    {
-        var store = Create();
-        store.Write("web:alice", Memory("flight", "Flight FR1234 to Lisbon.", "Gate B12, boards 06:40. Reservas confirmadas."));
-        store.Write("web:alice", Memory("truck", "El camión de mudanza llega el viernes.", ""));
-        store.Write("web:alice", Memory("other", "Likes subtitles on.", ""));
-
-        store.Search("web:alice", TestPlugin, "camion").Should().ContainSingle().Which.Memory.Key.Should().Be("truck");
-        store.Search("web:alice", TestPlugin, "reserva").Should().ContainSingle().Which.Memory.Key.Should().Be("flight");
-        store.Search("web:alice", TestPlugin, "gate").Single().Excerpt.Should().Contain("Gate B12");
-        store.Search("web:alice", TestPlugin, "Lisbon gate boards").First().Memory.Key.Should().Be("flight");
-        store.Search("web:alice", TestPlugin, "?!").Should().BeEmpty("a query with no word in it finds nothing");
-        store.Search("web:alice", TestPlugin, "Lisbon's").Should().ContainSingle("the s of a possessive matches nothing on its own")
-            .Which.Memory.Key.Should().Be("flight");
-    }
-
-    [Fact]
-    public void Search_IsTheAgentsAndThePersonsOwn_AndFollowsARewrite()
+    public void EachWriteAndForget_ReachesTheIndex_AndAnIndexThatFails_LeavesTheEntryUnwritten()
     {
         var store = Create();
         store.Write("sub-1", Memory("pref", "Tests with Factorio.", plugin: "kgsm"));
-        store.Write("sub-2", Memory("pref", "Tests with Factorio.", plugin: "kgsm"));
-        store.Write("sub-1", Memory("pref", "Tests with Factorio.", plugin: "moviebot"));
-
-        store.Search("sub-1", "kgsm", "factorio").Should().ContainSingle().Which.Memory.Plugin.Should().Be("kgsm");
-
         store.Write("sub-1", Memory("pref", "Tests with Terraria.", plugin: "kgsm"));
-        store.Search("sub-1", "kgsm", "factorio").Should().BeEmpty("the rewrite replaced what was indexed");
-        store.Search("sub-1", "kgsm", "terraria").Should().ContainSingle();
+        _index.Held[("sub-1", "kgsm", "pref")].Summary.Should().Be("Tests with Terraria.", "the rewrite replaces what was indexed");
+
+        _index.Fail = true;
+        var refused = () => store.Write("sub-1", Memory("other", "Plays chess.", plugin: "kgsm"));
+        refused.Should().Throw<InvalidOperationException>();
+        _index.Fail = false;
+        store.Get("sub-1", "kgsm", "other").Should().BeNull("the entry and its place in the index commit together");
+        _index.Held.Should().NotContainKey(("sub-1", "kgsm", "other"));
+
+        store.Forget("sub-1", "kgsm", "pref").Should().BeTrue();
+        _index.Held.Should().BeEmpty();
     }
 
     [Fact]
@@ -406,12 +443,10 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         store.List("sub-2", "moviebot").Should().ContainSingle().Which.Summary.Should().Be("Likes comedies.");
         store.Get("sub-1", "kgsm", "old").Should().BeNull("a line forgotten before stays forgotten");
         store.Count("sub-1", "kgsm").Should().Be(2);
-        store.Search("sub-1", "kgsm", "factorio").Should().ContainSingle().Which.Memory.Key.Should().Be("game");
-        store.Search("sub-1", "kgsm", "forgotten").Should().BeEmpty("only what stands is indexed");
     }
 
     [Fact]
-    public void AFileWrittenBeforeMemoryWasSearched_IndexesWhatStands_AndReadsEveryLineAsAlways()
+    public void AFileWrittenBeforeMemoryWasSearched_ReadsWhatStands_AndEveryLineAsAlways()
     {
         WriteFileOfVersion(3,
             ("sub-1", "kgsm", "diet", "write", "2026-01-01T10:00:00.0000000+00:00", Payload("Eats fish.")),
@@ -422,8 +457,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
         Scalar("PRAGMA user_version").Should().Be(StoreSchemaVersion);
         store.List("sub-1", "kgsm").Should().ContainSingle().Which.Always.Should().BeTrue();
-        store.Search("sub-1", "kgsm", "fish").Should().ContainSingle();
-        store.Search("sub-1", "kgsm", "factorio").Should().BeEmpty();
+        store.List("sub-1", "kgsm").Single().Summary.Should().Be("Eats fish.");
     }
 
     [Fact]

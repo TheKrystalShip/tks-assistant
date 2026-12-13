@@ -16,6 +16,11 @@ using TheKrystalShip.Llm.Interfaces;
 using Xunit;
 using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using EmbeddingEngine = TheKrystalShip.Embedding.EmbeddingEngine;
+using ItemOwner = TheKrystalShip.Embedding.ItemOwner;
+using ItemKinds = TheKrystalShip.Embedding.ItemKinds;
+using HostSearchRequest = TheKrystalShip.Embedding.HostSearchRequest;
+using HostSearchCallers = TheKrystalShip.Embedding.HostSearchCallers;
 using TheKrystalShip.Harness.Embedding;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -31,7 +36,7 @@ public sealed class MemoryEmbeddingTests
     /// <summary>An embedder that places every text at one point, and can be not ready.</summary>
     private sealed class PointEmbedder : ITextEmbedder
     {
-        public string? Model => "point";
+        public string? Model => "embeddinggemma-2-point";
 
         public bool Ready { get; set; } = true;
 
@@ -40,7 +45,7 @@ public sealed class MemoryEmbeddingTests
         public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.FromResult<IReadOnlyList<float[]>?>(Ready ? [.. texts.Select(_ => new[] { 1f, 0f })] : null);
+            return Task.FromResult<IReadOnlyList<float[]>?>(Ready ? [.. texts.Select(_ => (float[])[1f, .. new float[767]])] : null);
         }
     }
 
@@ -60,7 +65,7 @@ public sealed class MemoryEmbeddingTests
     }
 
     private static MemoryEmbeddingSweep Sweep(HarnessFixture fx) => new(
-        fx.Services.GetRequiredService<IMemoryStore>(), fx.Services.GetRequiredService<MemorySearch>(),
+        fx.Services.GetRequiredService<MemorySearch>(),
         fx.Services.GetRequiredService<ITextEmbedder>(), fx.Services.GetRequiredService<IOptions<HarnessOptions>>(),
         NullLogger<MemoryEmbeddingSweep>.Instance);
 
@@ -77,7 +82,7 @@ public sealed class MemoryEmbeddingTests
 
         first.Should().Be((3, 0));
         second.Should().Be((0, 0));
-        (await fx.Services.GetRequiredService<IMemoryStore>().VectorsAsync("otto", "kgsm", "point")).Should().ContainSingle();
+        fx.Services.GetRequiredService<EmbeddingEngine>().ItemsWaiting(new ItemOwner("otto", "kgsm")).Should().Be(0);
     }
 
     [Fact]
@@ -93,8 +98,8 @@ public sealed class MemoryEmbeddingTests
         embedder.Ready = true;
         var embedded = await Sweep(fx).SweepAsync(CancellationToken.None);
 
-        waiting.Should().Be((0, 1), "the pass ends at the first person whose entry could not be embedded");
-        tried.Should().Be(1);
+        waiting.Should().Be((0, 2), "a pass embeds nothing while the model is not ready");
+        tried.Should().Be(1, "the pass stops at the first batch the model does not take");
         embedded.Should().Be((2, 0));
     }
 

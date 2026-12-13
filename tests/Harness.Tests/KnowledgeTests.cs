@@ -102,11 +102,11 @@ public class KnowledgeTests
 
         private float[] Vector(string text)
         {
-            var vector = new float[topics.Length + 1];
+            var vector = new float[768];
             for (var i = 0; i < topics.Length; i++)
                 vector[i] = text.Contains(topics[i], StringComparison.OrdinalIgnoreCase) ? 1f : 0f;
             if (vector.All(v => v == 0f))
-                vector[^1] = 1f;
+                vector[topics.Length] = 1f;
             var norm = MathF.Sqrt(vector.Sum(v => v * v));
             return [.. vector.Select(v => v / norm)];
         }
@@ -489,10 +489,10 @@ public class KnowledgeTests
     // Places every text at the same point: whatever a section says, it scores as high as the right one.
     private sealed class SameMeaningEmbedder : ITextEmbedder
     {
-        public string? Model => "same";
+        public string? Model => "embeddinggemma-2-same";
 
         public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(_ => new[] { 1f, 0f })]);
+            Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(_ => (float[])[1f, .. new float[767]])]);
     }
 
     [Fact]

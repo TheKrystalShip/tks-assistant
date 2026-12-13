@@ -16,12 +16,10 @@ namespace TheKrystalShip.Harness.Person;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Two searches find them, merged (<see cref="MemorySearch.Fuse"/>): the memory's full text over the message's content
-/// words (the words that say what it is about, without the small words every sentence holds and without bare numbers,
-/// which would match nearly any entry), and, where the host embeds, the entries nearest the message by meaning that score
-/// at least the floor (<see cref="MemorySearch.NearestAsync"/>), which finds them across wordings and languages. The lines
-/// the <c>&lt;memory&gt;</c> block shows are not repeated; a kept entry, an expired one and a private one are, the private
-/// one by its title alone.
+/// tks-embedding's search beside a message finds them (<see cref="MemorySearch"/>): the memory's words over the message's
+/// content words, and, where the host embeds, the entries nearest the message by meaning over the model's floor, which
+/// finds them across wordings and languages, merged. The lines the <c>&lt;memory&gt;</c> block shows are set aside before
+/// the limit; a kept entry, an expired one and a private one are not, the private one shown by its title alone.
 /// </para>
 /// <para>
 /// The matches stand in the turn's reminder, after the message, and are replayed with it, so what stands before the
@@ -30,26 +28,22 @@ namespace TheKrystalShip.Harness.Person;
 /// </remarks>
 public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
 {
-    /// <summary>How many entries each search reads before those the block shows are set aside.</summary>
-    private const int Searched = 12;
-
     /// <summary>The longest excerpt shown of a match, in characters.</summary>
     private const int ExcerptChars = 240;
 
     /// <summary>
     /// The section of the reminder listing the entries of <paramref name="plugin"/>'s for <paramref name="subject"/> that bear
-    /// on <paramref name="message"/>, at most <paramref name="limit"/>, best first, those found by meaning scoring at least
-    /// <paramref name="floor"/>, with each entry and how it was found; no section and no entries when none does. The
-    /// agent's knowledge follows them under a limit and a floor of its own, without the sections in
-    /// <paramref name="knowledgeAbove"/>, which stand beside an earlier message.
+    /// on <paramref name="message"/>, at most <paramref name="limit"/>, best first, with each entry and how it was found; no
+    /// section and no entries when none does. The agent's knowledge follows them under a limit of its own, without the
+    /// sections in <paramref name="knowledgeAbove"/>, which stand beside an earlier message.
     /// </summary>
     public async Task<MemoryMatchResult> ComposeAsync(
-        string subject, string plugin, string message, int limit, double floor, TimeZoneInfo zone, DateOnly today,
-        CancellationToken cancellationToken, int knowledgeLimit = 0, double knowledgeFloor = 0,
+        string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today,
+        CancellationToken cancellationToken, int knowledgeLimit = 0,
         IReadOnlyDictionary<string, DateTimeOffset>? knowledgeAbove = null)
     {
-        var person = await PersonAsync(subject, plugin, message, limit, floor, zone, today, cancellationToken);
-        var knowledge = await KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeFloor, knowledgeAbove, cancellationToken);
+        var person = await PersonAsync(subject, plugin, message, limit, zone, today, cancellationToken);
+        var knowledge = await KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeAbove, cancellationToken);
         if (knowledge.Section is null)
             return person;
         return new MemoryMatchResult(
@@ -65,35 +59,34 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
 
     /// <summary>
     /// The agent's confirmed knowledge that bears on <paramref name="message"/>, at most <paramref name="limit"/> sections,
-    /// each whole: the sections nearest the message by meaning that score at least <paramref name="floor"/>. Their words
-    /// find nothing, since the notes of one product share most of their words and nearly every message holds one of
-    /// them; a host with no embedding model puts no note beside a message. A message that names a subject the knowledge
-    /// holds is answered from that subject's sections and those with no subject alone, since by meaning another
-    /// subject's section scores nearly as high as the right one. A section that stands beside an earlier message of the
-    /// conversation as it reads now (<paramref name="above"/>: its key, and when that message's turn began) keeps its
-    /// place among the best and is not written out again.
+    /// each whole: the sections nearest the message by meaning over the model's floor. Their words find nothing, since the
+    /// notes of one product share most of their words and nearly every message holds one of them; a host with no embedding
+    /// model puts no note beside a message. A message that names a subject the knowledge holds is answered from that
+    /// subject's sections and those with no subject alone. A section that stands beside an earlier message of the
+    /// conversation as it reads now (<paramref name="above"/>: its key, and when that message's turn began) keeps its place
+    /// among the best and is not written out again.
     /// </summary>
     private async Task<MemoryMatchResult> KnowledgeAsync(
-        string plugin, string message, int limit, double floor, IReadOnlyDictionary<string, DateTimeOffset>? above,
-        CancellationToken cancellationToken)
+        string plugin, string message, int limit, IReadOnlyDictionary<string, DateTimeOffset>? above, CancellationToken cancellationToken)
     {
         if (limit <= 0 || string.IsNullOrWhiteSpace(message))
             return MemoryMatchResult.None;
 
         var owner = MemoryOwners.Knowledge;
-        var confirmed = (await memories.ListAsync(owner, plugin, cancellationToken)).Where(m => m.Knowledge is { Draft: false }).ToList();
-        if (confirmed.Count == 0)
-            return MemoryMatchResult.None;
+        // A section that stood beside an earlier message still reads as it did when it was not confirmed since.
+        var replayed = new List<string>();
+        if (above is { Count: > 0 })
+        {
+            foreach (var (key, stood) in above)
+            {
+                if (await memories.GetAsync(owner, plugin, key, cancellationToken) is { Knowledge: { Draft: false } info } section
+                    && (info.ConfirmedAt ?? section.WrittenAt) <= stood)
+                    replayed.Add(key);
+            }
+        }
 
-        var named = KnowledgeSubjects.Named(message, confirmed.Select(m => m.Knowledge!.Subject).OfType<string>().Where(s => s.Length > 0));
-        // The subject rule is the search's own filter, so the limit counts the sections the message may be answered from.
-        var best = await search.NearestAsync(
-            owner, plugin, message, limit, floor, cancellationToken,
-            m => m.Knowledge is { Draft: false } info && (named.Count == 0 || info.Subject is null or "" || named.Contains(info.Subject)));
-        var shown = best
-            .Where(m => !(above is not null && above.TryGetValue(m.Memory.Key, out var stood)
-                && (m.Memory.Knowledge!.ConfirmedAt ?? m.Memory.WrittenAt) <= stood))
-            .ToList();
+        var shown = await search.FindAsync(
+            new MemoryFind(owner, plugin, message, MemorySearchCallers.Message, limit) { Replayed = replayed }, cancellationToken);
         if (shown.Count == 0)
             return MemoryMatchResult.None;
 
@@ -112,24 +105,18 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
     }
 
     private async Task<MemoryMatchResult> PersonAsync(
-        string subject, string plugin, string message, int limit, double floor, TimeZoneInfo zone, DateOnly today,
-        CancellationToken cancellationToken)
+        string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today, CancellationToken cancellationToken)
     {
         if (limit <= 0 || string.IsNullOrEmpty(subject) || string.IsNullOrWhiteSpace(message))
             return MemoryMatchResult.None;
 
-        var words = ContentWords(message);
-        var byWords = words.Count > 0
-            ? await memories.SearchAsync(subject, plugin, string.Join(' ', words), Searched, cancellationToken)
-            : [];
-        var byMeaning = await search.NearestAsync(subject, plugin, message, Searched, floor, cancellationToken);
         // A line the block shows is in front of the model already.
-        var shown = MemorySearch.Fuse(byWords, byMeaning)
-            .Where(m => !(m.Memory.Always && !m.Memory.Private && !m.Memory.ExpiredOn(today))).Take(limit).ToList();
+        var block = (await memories.ListAsync(subject, plugin, cancellationToken))
+            .Where(m => m.Always && !m.Private && !m.ExpiredOn(today)).Select(m => m.Key).ToList();
+        var shown = await search.FindAsync(
+            new MemoryFind(subject, plugin, message, MemorySearchCallers.Message, limit) { Shown = block }, cancellationToken);
         if (shown.Count == 0)
             return MemoryMatchResult.None;
-        var wordKeys = byWords.Select(m => m.Memory.Key).ToHashSet(StringComparer.Ordinal);
-        var meaningKeys = byMeaning.Select(m => m.Memory.Key).ToHashSet(StringComparer.Ordinal);
 
         var text = new StringBuilder(
             "Saved entries that may bear on this message, best match first. Use one only when it bears on the request; "
@@ -145,10 +132,10 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
 
         var used = shown.Select(m => new MemoryUseRecord(
             m.Memory.Key, m.Memory.Summary,
-            (wordKeys.Contains(m.Memory.Key), meaningKeys.Contains(m.Memory.Key)) switch
+            m.Found switch
             {
-                (true, true) => MemoryMatchKinds.Both,
-                (false, true) => MemoryMatchKinds.Meaning,
+                MemoryFound.Both => MemoryMatchKinds.Both,
+                MemoryFound.Meaning => MemoryMatchKinds.Meaning,
                 _ => MemoryMatchKinds.Words,
             })).ToList();
         return new MemoryMatchResult(text.ToString().TrimEnd('\n'), used);

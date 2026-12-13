@@ -36,7 +36,7 @@ namespace TheKrystalShip.Harness.Files;
 /// </para>
 /// <para>
 /// A picture's vector is made from its bytes by the embedding model, when it embeds pictures; a row's text vector is made from
-/// its name and its text (a document's opening, a picture's description), cut to <see cref="MemorySearch.DocumentChars"/>, so a
+/// its name and its text (a document's opening, a picture's description), cut to <see cref="DocumentChars"/>, so a
 /// document is found by what it is called and what it begins with. The slow pass reuses the memory's reading of a picture
 /// (<see cref="MemoryReading"/>): one request with the picture and no tools, no conversation, bounded in length and stopped
 /// when it loops.
@@ -47,6 +47,38 @@ internal sealed class FileIndexer(
     ILlmAgent agent, IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, TurnZone zones, TimeProvider clock,
     ILogger<FileIndexer> logger)
 {
+    /// <summary>The most characters of a file's text that are embedded with its name.</summary>
+    internal const int DocumentChars = 2000;
+
+    /// <summary>A stable hash of what is embedded: FNV-1a over its title and text.</summary>
+    internal static string TextHash(EmbeddingInput input)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes($"{input.Title}\n{input.Text}"))
+        {
+            hash ^= b;
+            hash *= 1099511628211UL;
+        }
+
+        return hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The cosine of two vectors; 0 when their lengths differ or either is all zeros.</summary>
+    internal static double Cosine(float[] a, float[] b)
+    {
+        if (a.Length != b.Length || a.Length == 0)
+            return 0;
+        double dot = 0, na = 0, nb = 0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            dot += a[i] * b[i];
+            na += a[i] * a[i];
+            nb += b[i] * b[i];
+        }
+
+        return na == 0 || nb == 0 ? 0 : dot / (Math.Sqrt(na) * Math.Sqrt(nb));
+    }
+
     /// <summary>The most characters of a file's own text the index keeps.</summary>
     internal const int MaxTextChars = 200_000;
 
@@ -289,14 +321,14 @@ internal sealed class FileIndexer(
 
         if (text.Length > MaxTextChars)
             text = text[..MaxTextChars];
-        var hash = MemorySearch.TextHash(Head(row.Path, text));
+        var hash = TextHash(Head(row.Path, text));
         await store.SetTextAsync(subject, plugin, row.Path, text, FileTextSources.Document, null, hash, null, cancellationToken);
         return row with { Text = text, TextBy = FileTextSources.Document, EmbedHash = hash };
     }
 
     /// <summary>What a row's text vector is made from: its name and the opening of its text.</summary>
     internal static EmbeddingInput Head(string path, string text) =>
-        new(EmbeddingKinds.Document, text.Length > MemorySearch.DocumentChars ? text[..MemorySearch.DocumentChars] : text, path[(path.LastIndexOf('/') + 1)..]);
+        new(EmbeddingKinds.Document, text.Length > DocumentChars ? text[..DocumentChars] : text, path[(path.LastIndexOf('/') + 1)..]);
 
     // Embeds a row's name and text; false when the embedding model is not ready.
     private async Task<bool> EmbedTextAsync(string plugin, string subject, FileIndexEntry row, CancellationToken cancellationToken)
@@ -304,7 +336,7 @@ internal sealed class FileIndexer(
         var input = Head(row.Path, row.Text ?? "");
         if (await embedder.EmbedAsync(input, cancellationToken) is not { } made)
             return false;
-        await store.SetVectorAsync(subject, plugin, row.Path, FileVectorKinds.Text, new FileVector(row.Path, made.Model, MemorySearch.TextHash(input), made.Vector), cancellationToken);
+        await store.SetVectorAsync(subject, plugin, row.Path, FileVectorKinds.Text, new FileVector(row.Path, made.Model, TextHash(input), made.Vector), cancellationToken);
         return true;
     }
 
@@ -405,7 +437,7 @@ internal sealed class FileIndexer(
 
         var (body, what, _) = MemoryReading.Split(RepetitionWatch.WithoutLoop(answer.Text));
         var text = Description(what, body);
-        var hash = text.Length == 0 ? null : MemorySearch.TextHash(Head(picture.Path, text));
+        var hash = text.Length == 0 ? null : TextHash(Head(picture.Path, text));
         // A person who wrote a description while the reader read keeps theirs.
         if (await store.GetAsync(subject, plugin, picture.Path, cancellationToken) is not { TextBy: null })
             return true;
@@ -525,7 +557,7 @@ internal sealed class FileIndexer(
             return Answer<FileIndexRow>.Refused(HarnessErrors.BadRequest, "A document's text is its own; only a picture, a video or another file is described.");
 
         var trimmed = text.Trim();
-        await store.SetTextAsync(subject, plugin, path, trimmed, FileTextSources.Person, null, MemorySearch.TextHash(Head(path, trimmed)), clock.GetUtcNow(), cancellationToken);
+        await store.SetTextAsync(subject, plugin, path, trimmed, FileTextSources.Person, null, TextHash(Head(path, trimmed)), clock.GetUtcNow(), cancellationToken);
         return await ReadRowAsync(plugin, subject, path, cancellationToken);
     }
 

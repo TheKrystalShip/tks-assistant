@@ -98,7 +98,7 @@ public sealed class FileMatches(IFileIndexStore index, ITextEmbedder embedder, P
         string subject, string plugin, string kind, TextEmbedding asked, double floor, CancellationToken cancellationToken) =>
     [
         .. (await index.VectorsAsync(subject, plugin, kind, asked.Model, cancellationToken))
-            .Select(v => (v.Path, Score: MemorySearch.Cosine(asked.Vector, v.Vector)))
+            .Select(v => (v.Path, Score: FileIndexer.Cosine(asked.Vector, v.Vector)))
             .Where(s => s.Score >= floor)
             .OrderByDescending(s => s.Score)
             .Take(Searched)

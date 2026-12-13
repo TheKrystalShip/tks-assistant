@@ -389,7 +389,7 @@ the order here:
 |---|---|---|
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
 | `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
-| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (a cosine of at least `Harness:MemoryMatchFloor`), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
+| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (over the model's floor, below), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match (left out when it is the summary again); a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
 saying `private, opening it asks the person`; read by its key it is opened only by the host's answer (§10), or the result
 says it stays closed and why. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
 | `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a page over its character budget returns its start and end with a note of how much was left out; the page is returned in a `fetched_page` element; in a conversation that has read a memory entry whole it asks the person first (§6.2) |
@@ -493,15 +493,18 @@ Files in <mount> that may bear on this message, best match first. ...    (an ind
 </system-reminder>
 ```
 
-The saved entries are the harness's own search of the turn's person and agent's memory (§10) on every message, two
-searches merged by reciprocal rank: the message's content words (its English, Spanish and Catalan function words and its
-bare numbers left out) matched by the memory's full text as `recall` matches, and, where there is an embedding model,
-the entries whose vectors lie nearest the message's, each with a cosine of at least `Harness:MemoryMatchFloor` (0.70 by
-default, EmbeddingGemma 2's on the phone; a host sets the floor of its own build). The embedding model is an app's own
+The saved entries are the harness's search of the turn's person and agent's memory (§10) on every message, through
+tks-embedding's engine, whose index of the memory lives in the conversation database and is written in the same
+transaction as each entry: two searches merged by reciprocal rank, the message's content words (its English, Spanish and
+Catalan function words and its bare numbers left out) matched by the memory's words as `recall` matches, and, where
+there is an embedding model, the entries whose vectors lie nearest the message's over the model's floor: the one
+tks-embedding ships for the model's build, or `Harness:MemoryMatchFloor` when the deployment sets its own for whatever
+model it runs. A model with neither is searched by words alone. The embedding model is an app's own
 (`docs/native-interface.md`, The embedder) or, on a host, a llama.cpp router's (`Llm:Embedding`,
 `deploy/model-server/README.md`, The embedding router), which holds the card through tks-gpu
 (`Llm:Embedding:Gpu:BudgetMiB`); a host embeds the entries that wait for a vector every
-`Harness:MemoryEmbedInterval` (30 s), and an app when it is idle. A message whose embedding the card or the server does not
+`Harness:MemoryEmbedInterval` (30 s), and an app when it is idle; an entry longer than a passage is embedded passage by
+passage. A message whose embedding the card or the server does not
 give in time (`Llm:Embedding:Gpu:WaitSeconds` and `Llm:Embedding:TimeoutSeconds`, 5 s each) is matched by its words alone. The lines the `<memory>` block shows are set aside,
 and at most `Harness:MemoryMatchLimit` (3 by default; 0 shows none) are listed, each as `recall` lists it, an entry found
 by meaning alone over the head of its text. A private entry is listed by its summary alone. The model reads what bears on
@@ -509,8 +512,8 @@ the request without choosing to call `recall`, which reads an entry whole by the
 meaning too.
 
 The agent's confirmed knowledge (§10.3) is searched too, in its own section after the saved entries, with a limit and a
-floor of its own (`Harness:KnowledgeMatchLimit`, 2 by default, and `Harness:KnowledgeMatchFloor`, 0.70 by default and
-set to what the host's embedding model measures). A section is found by its meaning alone, scoring at least the floor.
+floor of its own (`Harness:KnowledgeMatchLimit`, 2 by default, and the knowledge's floor: tks-embedding's for the model's
+build, or `Harness:KnowledgeMatchFloor`). A section is found by its meaning alone, scoring at least the floor.
 Its words find nothing: the notes of one product share most of their words, so a word a message shares with a section
 says nothing about which section it asks for, and a host with no embedding model puts no note beside a message. Its
 sections stand whole, each with its

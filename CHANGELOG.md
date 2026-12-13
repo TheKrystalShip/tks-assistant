@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 29.0.0, Harness 13.0.0, Harness.Native 10.1.0: the memory and the knowledge are searched by tks-embedding's engine
+
+- **The memory's index is tks-embedding's engine,** in the conversation database. `SqliteMemoryStore` writes each entry's
+  item through `IMemoryIndex` in its own transaction (Harness.Core's `MemoryIndex`): a person's entry is a memory entry,
+  the agent's knowledge a knowledge section under its subject, a private entry its summary alone, a draft kept and never
+  searched. `memory_search` and `memory_vectors` are gone, with `IMemoryStore.SearchAsync`, `VectorsAsync`,
+  `SetVectorAsync` and `MemoryVector`.
+- **Every search of the memory goes through `IMemoryFinder`** (`MemorySearch`, over `SearchItemsAsync`): the search
+  beside a message (the `<memory>` block's keys set aside before the limit), the knowledge beside a message (the
+  replayed sections taken out after it, named subjects first), `recall` and `forget`'s nearest lines. `MemoryMatch`
+  carries how an entry was found. `MemoryTools` takes the finder.
+- **Floors are the engine's:** the one tks-embedding ships for the model's build, or `Harness:MemoryMatchFloor` and
+  `Harness:KnowledgeMatchFloor` when a deployment sets its own for whatever model it runs; neither has a default.
+- **The background embedding is the engine's**, every owner's passages newest first; an entry longer than a passage is
+  embedded passage by passage. `memories.embed` and `knowledge.embed` count passages.
+- **A database the harness searched itself moves once** (`MemoryIndexMove`): every standing entry is indexed and the
+  old tables are dropped in one transaction. `Harness:KeepVectorsOnIndexMove` (on in `Harness.Native`) keeps an entry's
+  vector when it is still of what the entry says and the entry is one passage.
+
 ## TheKrystalShip.Llm 28.0.0, Harness 12.0.0, Harness.Native 10.0.0: the embedder is tks-embedding's
 
 - **The embedder interface is `TheKrystalShip.Embedding.ITextEmbedder`** (tks-embedding's contracts package): an

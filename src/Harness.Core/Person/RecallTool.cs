@@ -88,14 +88,9 @@ internal sealed class RecallTool(
 
         // The entries holding the query's words and those nearest it by meaning, which finds an entry in other words or
         // another language than the query's.
-        var found = MemorySearch.Fuse(
-            await memories.SearchAsync(subject, plugin, query, MaxMatches, cancellationToken),
-            await search.NearestAsync(subject, plugin, query, MaxMatches, options.MemoryMatchFloor, cancellationToken)).Take(MaxMatches).ToList();
+        var found = await search.FindAsync(new MemoryFind(subject, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
         // The agent's own reference notes come after the person's.
-        var notes = MemorySearch.Fuse(
-            await memories.SearchAsync(MemoryOwners.Knowledge, plugin, query, MaxMatches, cancellationToken),
-            await search.NearestAsync(MemoryOwners.Knowledge, plugin, query, MaxMatches, options.KnowledgeMatchFloor, cancellationToken))
-            .Where(m => m.Memory.Knowledge is { Draft: false }).Take(MaxMatches).ToList();
+        var notes = await search.FindAsync(new MemoryFind(MemoryOwners.Knowledge, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
         if (found.Count == 0 && notes.Count == 0)
             return $"Nothing saved holds \"{query}\". Answer from <person>, <memory> or another tool when one holds it.";
 

@@ -20,7 +20,7 @@ public sealed class MemoryToolTests
 
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 11, 20, 16, 0, 0, TimeSpan.Zero));
 
-    private MemoryTools Tools => new(_memories, new MemoryOptions { MaxSummaryLength = 60 }, Plugin, _clock);
+    private MemoryTools Tools => new(_memories, _memories, new MemoryOptions { MaxSummaryLength = 60 }, Plugin, _clock);
 
     // The in-memory store completes every call before it returns, so a test can read the answer directly.
     private string Remember(string? text) =>

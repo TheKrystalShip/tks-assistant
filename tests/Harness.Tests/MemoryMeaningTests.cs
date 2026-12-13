@@ -12,6 +12,11 @@ using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using EmbeddingEngine = TheKrystalShip.Embedding.EmbeddingEngine;
+using ItemOwner = TheKrystalShip.Embedding.ItemOwner;
+using ItemKinds = TheKrystalShip.Embedding.ItemKinds;
+using HostSearchRequest = TheKrystalShip.Embedding.HostSearchRequest;
+using HostSearchCallers = TheKrystalShip.Embedding.HostSearchCallers;
 using TheKrystalShip.Harness.Embedding;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -52,7 +57,7 @@ public class MemoryMeaningTests
         {
             var words = Fold(text).Split(
                 [' ', ',', '.', '?', '¿', '!', ':', '\n'], StringSplitOptions.RemoveEmptyEntries);
-            var vector = Topics.Select(t => (float)words.Count(t.Contains)).Append(0.3f).ToArray();
+            var vector = Topics.Select(t => (float)words.Count(t.Contains)).Append(0.3f).Concat(new float[768 - Topics.Length - 1]).ToArray();
             var norm = (float)Math.Sqrt(vector.Sum(v => v * v));
             return [.. vector.Select(v => v / norm)];
         }
@@ -163,23 +168,6 @@ public class MemoryMeaningTests
     }
 
     [Fact]
-    public async Task An_entry_is_embedded_again_when_its_text_changes_and_not_when_it_is_rewritten_alike()
-    {
-        var embedder = new TopicEmbedder();
-        await using var fx = With(embedder);
-        await PutAsync(fx, "flat", Flat());
-        (await EmbedAsync(fx)).Value.Should().Be(new MemoryEmbedding(1, 0));
-
-        await PutAsync(fx, "flat", Flat());
-        var alike = (await EmbedAsync(fx)).Value;
-        await PutAsync(fx, "flat", Flat() with { Body = "WiFi CasaMar_5G, password marinada." });
-        var changed = (await EmbedAsync(fx)).Value;
-
-        alike.Should().Be(new MemoryEmbedding(0, 0));
-        changed.Should().Be(new MemoryEmbedding(1, 0));
-    }
-
-    [Fact]
     public async Task Nothing_is_embedded_while_the_embedder_is_not_ready_and_a_forgotten_entry_keeps_no_vector()
     {
         var embedder = new TopicEmbedder { Ready = false };
@@ -189,31 +177,16 @@ public class MemoryMeaningTests
         var waiting = (await EmbedAsync(fx)).Value;
         embedder.Ready = true;
         await EmbedAsync(fx);
-        var store = fx.Services.GetRequiredService<IMemoryStore>();
-        var held = await store.VectorsAsync(Una, "kgsm", "embeddinggemma-2-topics");
+        var engine = fx.Services.GetRequiredService<EmbeddingEngine>();
+        var heldWaiting = engine.ItemsWaiting(new ItemOwner(Una, "kgsm"));
+        var nearBefore = await engine.NearestItemsAsync(new HostSearchRequest(ItemKinds.MemoryEntry, HostSearchCallers.Message, new ItemOwner(Una, "kgsm"), "router wifi", 5));
         using (var client = fx.Client(HarnessFixture.KgsmKey))
             (await client.DeleteAsync(HarnessRoutes.Memory(Una, "flat"))).EnsureSuccessStatusCode();
+        var nearAfter = await engine.NearestItemsAsync(new HostSearchRequest(ItemKinds.MemoryEntry, HostSearchCallers.Message, new ItemOwner(Una, "kgsm"), "router wifi", 5));
 
         waiting.Should().Be(new MemoryEmbedding(0, 1));
-        held.Should().ContainSingle().Which.Key.Should().Be("flat");
-        (await store.VectorsAsync(Una, "kgsm", "embeddinggemma-2-topics")).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Fusing_puts_an_entry_both_searches_find_first_and_keeps_one_only_meaning_finds()
-    {
-        static MemoryRecord Entry(string key, string body) =>
-            new(key, key, body, DateTimeOffset.UnixEpoch, "test", "kgsm", null, null, false, null, null, null);
-        var both = Entry("both", "text of both");
-        var words = Entry("words", "text of words");
-        var meaning = Entry("meaning", "the head of the meaning entry");
-
-        var fused = MemorySearch.Fuse(
-            [new MemoryMatch(words, "…words…"), new MemoryMatch(both, "…both…")],
-            [(meaning, 0.9), (both, 0.8)]);
-
-        fused.Select(m => m.Memory.Key).Should().Equal("both", "words", "meaning");
-        fused.Single(m => m.Memory.Key == "meaning").Excerpt.Should().Be("the head of the meaning entry");
-        fused.Single(m => m.Memory.Key == "both").Excerpt.Should().Be("…both…");
+        heldWaiting.Should().Be(0);
+        nearBefore.Hits.Should().ContainSingle().Which.Key.Should().Be("flat");
+        nearAfter.Hits.Should().BeEmpty("a forgotten entry keeps no vector");
     }
 }
