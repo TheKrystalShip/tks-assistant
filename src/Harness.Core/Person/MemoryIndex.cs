@@ -8,9 +8,9 @@ namespace TheKrystalShip.Harness.Person;
 
 /// <summary>
 /// The memory's index in tks-embedding's engine: each entry is a host item, written in the memory store's own
-/// transaction. A person's entry is a memory entry owned by the person and the agent; the agent's knowledge is a
-/// knowledge section owned by <see cref="MemoryOwners.Knowledge"/> and the agent, under its subject. A private entry is
-/// indexed by its summary alone, and a draft of the knowledge is kept but never searched or embedded.
+/// transaction. A person's entry is a memory entry owned by the person and the agent. A private entry is indexed by its
+/// summary alone. The agent's drafts of knowledge (<see cref="MemoryOwners.Knowledge"/>) are kept but never indexed: what
+/// the agent knows is the documents of its collections.
 /// </summary>
 public sealed class MemoryIndex(EmbeddingEngine engine) : IMemoryIndex
 {
@@ -28,7 +28,7 @@ public sealed class MemoryIndex(EmbeddingEngine engine) : IMemoryIndex
     public void Prepare(SqliteConnection connection) => engine.PrepareConnection(connection);
 
     public bool Write(SqliteConnection connection, SqliteTransaction transaction, string person, MemoryRecord memory) =>
-        engine.WriteItem(connection, transaction, Item(person, memory));
+        !MemoryOwners.IsKnowledge(person) && engine.WriteItem(connection, transaction, Item(person, memory));
 
     public void Forget(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key) =>
         engine.ForgetItem(connection, transaction, Kind(person), new ItemOwner(person, agent), key);
@@ -44,7 +44,5 @@ public sealed class MemoryIndex(EmbeddingEngine engine) : IMemoryIndex
         new(Kind(person), new ItemOwner(person, memory.Plugin), memory.Key, memory.Summary, memory.Private ? "" : memory.Body)
         {
             Private = memory.Private,
-            Draft = memory.Knowledge is { Draft: true },
-            Subject = memory.Knowledge?.Subject ?? "",
         };
 }

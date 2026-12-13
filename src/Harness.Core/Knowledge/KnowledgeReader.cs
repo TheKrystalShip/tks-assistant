@@ -1,38 +1,34 @@
 using System.Text;
 
-using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Profiles;
-using TheKrystalShip.Llm.Interfaces;
-using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Embedding;
 
 namespace TheKrystalShip.Harness.Knowledge;
 
 /// <summary>
-/// The agent's confirmed reference notes on one subject, read whole for a tool of the agent's that names the subject in its
-/// result (<c>WithKnowledge</c> in the agent package): the agent knows which subject a call is about (the game a server
-/// runs) and which kind of notes it wants, and the harness keeps the notes, so the harness puts them after the result's
-/// text. A section that says no kind is read whatever is asked, so a note is reached before anyone has sorted it.
+/// The agent's reference notes on one subject, read whole for a tool of the agent's that names the subject in its result
+/// (<c>WithKnowledge</c> in the agent package): the agent knows which subject a call is about (the game a server runs) and
+/// which kind of notes it wants, and the harness keeps the notes, so the harness puts them after the result's text. They
+/// are the passages of the agent's documents labelled with the subject; a passage that says no kind is read whatever is asked,
+/// so a note is reached before anyone has sorted it.
 /// </summary>
-internal sealed class KnowledgeReader(IMemoryStore memories, string plugin)
+internal sealed class KnowledgeReader(EmbeddingEngine engine, AgentKnowledge knowledge, string plugin)
 {
-    /// <summary>The most characters of notes one read answers with; the sections past it are named, not shown.</summary>
+    /// <summary>The most characters of notes one read answers with; the passages past it are named, not shown.</summary>
     internal const int Budget = 14000;
 
-    /// <summary>How many sections a read showed, as the surface words it.</summary>
+    /// <summary>How many passages a read showed, as the surface words it.</summary>
     internal static string Counted(int shown) => shown == 1 ? "1 section" : $"{shown} sections";
 
     /// <summary>
-    /// The confirmed sections on <paramref name="asked"/> of the kind <paramref name="about"/> and those of no kind (every
-    /// section when <paramref name="about"/> names none), each as a heading and its text: the kind's own first, in their
-    /// groups and the order they were written, within <see cref="Budget"/>; with no section, the sentence that says why
-    /// (no such subject, and the subjects there are; or nothing of that kind, and the kinds there are).
+    /// The passages on <paramref name="asked"/> of the kind <paramref name="about"/> and those of no kind (every passage when
+    /// <paramref name="about"/> names none), each as its title and text, in document order, the kind's own first, within
+    /// <see cref="Budget"/>; with no passage, the sentence that says why (no such subject, and the subjects there are; or
+    /// nothing of that kind, and the kinds there are).
     /// </summary>
     public async Task<KnowledgeNotes> NotesAsync(string asked, string? about, CancellationToken cancellationToken)
     {
-        var confirmed = (await memories.ListAsync(MemoryOwners.Knowledge, plugin, cancellationToken))
-            .Where(m => m.Knowledge is { Draft: false }).ToList();
-        var subjects = confirmed.Select(m => m.Knowledge!.Subject).OfType<string>().Where(s => s.Length > 0)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        await knowledge.FolderAsync(plugin, cancellationToken);
+        var subjects = engine.ListSubjects(plugin).Where(s => s.Length > 0).Order(StringComparer.Ordinal).ToList();
         var named = KnowledgeSubjects.Named(asked, subjects);
         if (named.Count == 0)
         {
@@ -46,23 +42,22 @@ internal sealed class KnowledgeReader(IMemoryStore memories, string plugin)
                 : $"There are no reference notes on \"{asked}\". The notes cover: {string.Join(", ", subjects)}.", 0);
 
         var wanted = KnowledgeBook.KindOf(about);
-        var ofSubject = confirmed.Where(m => named.Contains(m.Knowledge!.Subject ?? "", StringComparer.Ordinal)).ToList();
-        var sections = ofSubject
-            .Where(m => wanted is null || m.Knowledge!.Kind is null || m.Knowledge.Kind == wanted)
-            .OrderBy(m => m.Knowledge!.Kind is null)
-            .ThenBy(m => m.Knowledge!.Group, StringComparer.Ordinal).ThenBy(m => m.WrittenAt).ToList();
-        if (sections.Count == 0)
+        var ofSubject = named.SelectMany(n => engine.KnowledgeByLabel(new KnowledgeLabelRequest(plugin, n, null))).ToList();
+        var passages = ofSubject
+            .Where(p => wanted is null || p.Kind.Length == 0 || p.Kind == wanted)
+            .OrderBy(p => p.Kind.Length == 0).ToList();
+        if (passages.Count == 0)
             return new KnowledgeNotes(
                 $"The notes on {string.Join(", ", named)} hold nothing of the kind \"{about}\". Their kinds are: "
-                + string.Join(", ", ofSubject.Select(m => m.Knowledge!.Kind).OfType<string>().Distinct(StringComparer.Ordinal)) + ".", 0);
+                + string.Join(", ", ofSubject.Select(p => p.Kind).Where(k => k.Length > 0).Distinct(StringComparer.Ordinal)) + ".", 0);
 
         var text = new StringBuilder();
         var shown = 0;
-        foreach (var section in sections)
+        foreach (var passage in passages)
         {
-            var block = new StringBuilder("## ").Append(section.Summary).Append('\n').Append(section.Body.Trim()).Append('\n');
-            if (section.Knowledge!.Source?.Attribution is { Length: > 0 } attribution)
-                block.Append('(').Append(attribution).Append(")\n");
+            var block = new StringBuilder("## ").Append(passage.Title).Append('\n').Append(passage.Text.Trim()).Append('\n');
+            if (passage.Attribution?.Credit is { Length: > 0 } credit)
+                block.Append('(').Append(credit).Append(")\n");
             block.Append('\n');
             if (shown > 0 && text.Length + block.Length > Budget)
                 break;
@@ -70,15 +65,15 @@ internal sealed class KnowledgeReader(IMemoryStore memories, string plugin)
             shown++;
         }
 
-        // The sections past the budget are named with their keys, which <c>recall</c> reads one whole by.
-        if (shown < sections.Count)
-            text.Append($"[{sections.Count - shown} more sections, each read whole by {BaseTools.Recall} with its key: "
-                + string.Join("; ", sections.Skip(shown).Select(s => $"{s.Key} ({s.Summary})")) + "]");
+        // The passages past the budget are named with their documents, which read opens whole.
+        if (shown < passages.Count)
+            text.Append($"[{passages.Count - shown} more sections, each document read whole by the read tool: "
+                + string.Join("; ", passages.Skip(shown).Select(p => $"{knowledge.DisplayPath(plugin, p.Collection, p.Path)} ({p.Title})").Distinct(StringComparer.Ordinal)) + "]");
         return new KnowledgeNotes(text.ToString().TrimEnd('\n'), shown);
     }
 }
 
-/// <summary>A read of the reference notes: the sections as text, or the sentence that says why there are none.</summary>
-/// <param name="Text">The sections, or the sentence.</param>
-/// <param name="Shown">How many sections the text holds; 0 when it is the sentence.</param>
+/// <summary>A read of the reference notes: the passages as text, or the sentence that says why there are none.</summary>
+/// <param name="Text">The passages, or the sentence.</param>
+/// <param name="Shown">How many passages the text holds; 0 when it is the sentence.</param>
 public sealed record KnowledgeNotes(string Text, int Shown);

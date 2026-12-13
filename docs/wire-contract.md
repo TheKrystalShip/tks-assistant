@@ -1060,6 +1060,32 @@ own list and nothing else. A transcript is a client's to draw with the renderer 
 history with. A figure the harness did not measure is absent rather than zero, and a client says so
 rather than drawing a zero.
 
+## 12.1 · Knowledge: `/knowledge/*`
+
+The agent's knowledge, an index of directories of documents, and the host's operators' to manage (`harness-protocol.md`
+§10.3 and §10.4 describe the routes and records in full; the records are `HarnessKnowledgeWire.cs` of the contract package).
+**The caller's `assistant` token decides**: it must list the action of seeing the models, the one `GET /models` takes, and
+every route here, reading included, is `403 forbidden` without it. A turn says the same in `mayManageKnowledge`, which
+`write_knowledge` needs. The routes are relayed for the caller's agent; each is also served as `/knowledge/agents/{agent}/…`
+for the agent a request names, which the front sends to the harness as `/knowledge/…` with that agent, and
+`GET /knowledge/agents` lists the host's agents with what each holds.
+
+| Route | Answers |
+|---|---|
+| `GET /knowledge/agents` | `{ agents: [{ agent, title, sources, documents, drafts }] }` |
+| `GET /knowledge` | `{ agent, title, sources: [KnowledgeSource], drafts }`, the agent's folder first |
+| `GET /knowledge/browse?path=` | `{ path, parent?, entries: [{ name, path, files?, added }] }`, the machine's directories under `path` |
+| `POST /knowledge/directories` | adds a directory (`{ path, subject?, kind? }`) → `KnowledgeSource`; `409` when it overlaps a source |
+| `DELETE /knowledge/sources/{source}` | removes an added directory from the knowledge; `204` |
+| `POST /knowledge/sources/{source}/read` | reads a source, or one file (`{ path? }`), again; `204` |
+| `GET /knowledge/sources/{source}/entries?path=&offset=&limit=` | `{ source, path, folders, documents, removed, more }` |
+| `GET /knowledge/sources/{source}/document?path=` | one `KnowledgeDocument` |
+| `PUT /knowledge/sources/{source}/labels`, `POST …/remove`, `POST …/put-back`, `PUT` and `DELETE …/description` | labels, taking a file or folder out and putting it back, an operator's description of a file; `204` |
+| `POST /knowledge/folder/folders`, `POST` and `PUT /knowledge/folder/documents` | a new folder, a new Markdown document, a Markdown document replaced, in the agent's folder; `409` when the path is taken |
+| `POST /knowledge/folder/upload?folder=&name=` | a file's bytes into the agent's folder: `KnowledgeDocumentRow`; `409` when the name is taken, `413` over `KnowledgeUploads.MaxBytes` (32 MiB) |
+| `GET /knowledge/drafts`, `PUT /knowledge/drafts/{key}` | the write-ups waiting for confirmation, and a draft rewritten |
+| `POST /knowledge/write-ups/{id}/confirm`, `DELETE /knowledge/write-ups/{id}` | confirms a write-up into a folder of the agent's folder (`{ folder }`) → `KnowledgeDocumentRow`, or discards it; a change is written to the front's journal with who made it |
+
 ---
 
 ## 13 · Compatibility

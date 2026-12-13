@@ -107,38 +107,6 @@ public sealed class SampleFiles(SampleWorld world) : IAgentFiles
             ? ValueTask.FromResult(new FilesBytesAnswer { MimeType = media.MimeType, Data = media.Bytes })
             : throw new ToolRefusal($"/notebook/{request.Path} holds no picture or document.");
 
-    /// <summary>
-    /// Every file with its version, a page at a time. The cursor holds the offset of the next page and the paths the mount
-    /// held when the pass began, which is how a path that is gone is told.
-    /// </summary>
-    public ValueTask<FilesChangesAnswer> ChangesAsync(FilesChangesRequest request, ToolContext context)
-    {
-        var all = world.Notebook()
-            .Select(p => new FileChange
-            {
-                Path = p.Key, Version = "v" + p.Value.Version, Kind = FileKinds.File, MimeType = "text/plain", Size = p.Value.Text.Length,
-            })
-            .Concat(world.Media.Select(m => new FileChange
-            {
-                Path = m.Key, Version = $"m{m.Value.Bytes.Length}-{(m.Value.Bytes.Length > 0 ? m.Value.Bytes[^1] : 0)}", Kind = m.Value.Kind,
-                MimeType = m.Value.MimeType, Day = "2026-11-20", Place = "Girona", Size = m.Value.Bytes.Length,
-            }))
-            .OrderBy(c => c.Path, StringComparer.Ordinal).ToList();
-        var (offset, known) = request.Since is { } since && since.Split(';', 2) is [var at, var held]
-            ? (int.Parse(at, System.Globalization.CultureInfo.InvariantCulture), held.Split('|', StringSplitOptions.RemoveEmptyEntries))
-            : (0, []);
-        var page = all.Skip(offset).Take(request.Limit).ToList();
-        var more = offset + page.Count < all.Count;
-        var paths = string.Join('|', all.Select(c => c.Path));
-        return ValueTask.FromResult(new FilesChangesAnswer
-        {
-            Changed = page,
-            Removed = [.. known.Except(all.Select(c => c.Path), StringComparer.Ordinal)],
-            More = more,
-            Cursor = more ? $"{offset + page.Count};{string.Join('|', known)}" : $"0;{paths}",
-        });
-    }
-
     private static string[] Lines(string text) =>
         text.Length == 0 ? [] : text.TrimEnd('\n').Split('\n');
 }

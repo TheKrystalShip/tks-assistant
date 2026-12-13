@@ -96,12 +96,8 @@ public sealed class AgentMcpOptions : IAgentToolRegistry
     /// <param name="mount">An absolute path of plain segments, outside <c>/conversation</c> and <c>/skills</c>, which the harness keeps.</param>
     /// <param name="writable">Whether <c>write</c> and <c>edit</c> may change the files.</param>
     /// <param name="description">What the files are, one line the listing of <c>/</c> shows beside the mount.</param>
-    /// <param name="indexed">
-    /// Whether the harness keeps an index of the files (<see cref="AgentMount.Indexed"/>); the storage then answers
-    /// <see cref="IAgentFiles.ChangesAsync"/>.
-    /// </param>
     public AgentMcpOptions AddAgentFiles<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>(
-        string mount, bool writable, string? description = null, bool indexed = false)
+        string mount, bool writable, string? description = null)
         where T : class, IAgentFiles
     {
         if (Mount is not null)
@@ -114,7 +110,6 @@ public sealed class AgentMcpOptions : IAgentToolRegistry
             Path = mount,
             Writable = writable,
             Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
-            Indexed = indexed,
         };
         FilesServices = services => services.TryAddScoped<T>();
         _tools.AddRange(AgentFilesTools.For(services => services.GetRequiredService<T>()));

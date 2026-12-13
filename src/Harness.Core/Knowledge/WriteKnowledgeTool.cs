@@ -12,14 +12,14 @@ namespace TheKrystalShip.Harness.Knowledge;
 /// change. It writes drafts only: kept, listed for the people who manage the knowledge, and searched by nobody until
 /// they confirm the write-up.
 /// </summary>
-internal sealed class WriteKnowledgeTool(KnowledgeBook book, bool mayKeepKnowledge, string? origin)
+internal sealed class WriteKnowledgeTool(KnowledgeBook book, bool mayManageKnowledge, string? origin)
 {
     public const string Name = ReservedToolNames.WriteKnowledge;
 
     /// <summary>The permission's refusal, which names what the person lacks and says nothing was written.</summary>
     public const string Refused =
-        "Nothing was written: writing to this assistant's reference notes needs the permission to manage its knowledge, "
-        + "which this person doesn't have. Tell them so; what they want kept they can keep in their own memory instead.";
+        "Nothing was written: writing to this assistant's reference notes is for the host's operators, "
+        + "and this person is not one. Tell them so; what they want kept they can keep in their own memory instead.";
 
     // One section a call: a small model fills a flat call reliably and garbles a list of objects in one, writing a key
     // where a value goes. The calls of one source in one conversation are one write-up.
@@ -55,7 +55,7 @@ internal sealed class WriteKnowledgeTool(KnowledgeBook book, bool mayKeepKnowled
 
     public async Task<ToolOutput> RunAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
-        if (!mayKeepKnowledge)
+        if (!mayManageKnowledge)
             return ToolOutput.Failure(Refused);
 
         WriteKnowledgeArgs? args;

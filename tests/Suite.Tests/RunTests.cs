@@ -1,3 +1,4 @@
+using TheKrystalShip.Assistant.Suite;
 using TheKrystalShip.Assistant.Suite.Cases;
 using TheKrystalShip.Assistant.Suite.Report;
 using TheKrystalShip.Assistant.Suite.World;
@@ -33,8 +34,8 @@ public sealed class RunTests
         (parsed.World, parsed.Cases, parsed.Agent, parsed.Filter, parsed.Family, parsed.Variant, parsed.Out, parsed.TimeoutSeconds)
             .Should().Be(("http://127.0.0.1:5000", "cases", "kgsm", "start", "qwen3.5", "9b", "results", 90));
         SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Should().BeEquivalentTo(new { Family = "gemma4", Variant = "12b", TimeoutSeconds = 300 });
-        SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--knowledge", "k.json", "--embedding", "embeddinggemma-2-q8_0"])
-            .Should().BeEquivalentTo(new { Knowledge = "k.json", Embedding = "embeddinggemma-2-q8_0" });
+        SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--knowledge", "k", "--embedding", "embeddinggemma-2-q8_0"])
+            .Should().BeEquivalentTo(new { Knowledge = "k", Embedding = "embeddinggemma-2-q8_0" });
         SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Should().BeEquivalentTo(new { Knowledge = (string?)null, Embedding = (string?)null });
 
         foreach (var wrong in new[] { new[] { "--world", "http://w", "--cases", "c" }, ["--world", "w", "--cases", "c", "--agent", "a"], ["--agent"], ["--bogus"], ["--world", "http://w", "--cases", "c", "--agent", "a", "--timeout", "0"] })
@@ -65,6 +66,39 @@ public sealed class RunTests
             var record = File.ReadAllText(Path.Combine(directory, "search.json"));
             record.Should().Contain("\"arguments\": \"{\\\"query\\\":\\\"ramen\\\"}\"").And.Contain("\"event\": \"turn.final\"").And.Contain("\"data\": {\"type\":\"turn.final\"");
             File.Exists(Path.Combine(directory, "delete_declined.json")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_knowledge_directory_gives_its_markdown_documents_with_a_folder_naming_the_subject_and_a_knowledge_list_is_made_into_documents_as_the_move_makes_them()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "suite-knowledge-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(directory, "Valheim"));
+        File.WriteAllText(Path.Combine(directory, "Valheim", "join.md"), "# Join\n\n## Ports\n\nUDP.\n");
+        File.WriteAllText(Path.Combine(directory, "general.md"), "# General\n");
+        File.WriteAllText(Path.Combine(directory, "ignored.txt"), "not markdown");
+        var list = Path.Combine(directory, "knowledge.json");
+        File.WriteAllText(list, """
+            {"sections":[
+              {"key":"kn-a","heading":"Valheim: ports","text":"UDP 2456.","subject":"Valheim","group":"Valheim guide","kind":"trouble","source":{"title":"Valheim guide","attribution":"From the wiki"}},
+              {"key":"kn-b","heading":"Valheim: world","text":"An argument.","subject":"Valheim","group":"Valheim guide","kind":"settings"}
+            ]}
+            """);
+
+        try
+        {
+            var documents = await SuiteCommand.ReadKnowledgeAsync(directory);
+            documents.Select(d => (d.Folder, d.Name, d.Subject)).Should().Equal(("valheim", "join", "Valheim"), ("", "general", ""));
+
+            var converted = await SuiteCommand.ReadKnowledgeAsync(list);
+            converted.Select(d => (d.Folder, d.Name, d.Subject, d.Kind)).Should().Equal(
+                ("valheim", "Valheim guide settings", "Valheim", "settings"), ("valheim", "Valheim guide trouble", "Valheim", "trouble"));
+            converted[1].Text.Should().Be("# Valheim guide\n\n## Valheim: ports\n\nUDP 2456.\n");
+            converted[1].Attribution!.Credit.Should().Be("From the wiki");
         }
         finally
         {

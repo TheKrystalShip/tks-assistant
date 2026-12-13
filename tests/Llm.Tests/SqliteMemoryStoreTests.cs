@@ -87,9 +87,9 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     public void AKnowledgeSection_KeepsItsInfo_AndTheIndexIsToldWhetherItIsADraft()
     {
         var store = Create();
-        var source = new KnowledgeSource("Valheim guide", "https://example.org", "CC BY-NC-SA 3.0", "From the Valheim wiki");
+        var source = new KnowledgeCredit("Valheim guide", "https://example.org", "CC BY-NC-SA 3.0", "From the Valheim wiki");
         var draft = Memory("kn-valheim-join", "Valheim: friends cannot join", "Open the game port.", origin: null) with { Always = false };
-        var info = new KnowledgeInfo(true, "Valheim", "Valheim guide", source, "wu-1", "kn-other", false, "The install steps.", null, KnowledgeWriters.Assistant);
+        var info = new KnowledgeInfo(true, "Valheim", "Valheim guide", source, "wu-1", "kn-other", false, "The install steps.", KnowledgeWriters.Assistant);
 
         store.Write(MemoryOwners.Knowledge, draft with { Knowledge = info });
 
@@ -99,7 +99,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         kept.Always.Should().BeFalse();
         store.List(MemoryOwners.Knowledge, TestPlugin).Should().ContainSingle();
 
-        store.Write(MemoryOwners.Knowledge, kept with { Knowledge = info with { Draft = false, ConfirmedAt = DateTimeOffset.UtcNow } });
+        store.Write(MemoryOwners.Knowledge, kept with { Knowledge = info with { Draft = false } });
 
         _index.Held[(MemoryOwners.Knowledge, TestPlugin, "kn-valheim-join")].Knowledge!.Draft.Should().BeFalse();
         store.Write("web:alice", Memory("a"));

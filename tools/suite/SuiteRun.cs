@@ -1,4 +1,5 @@
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Assistant.Suite.Cases;
 using TheKrystalShip.Assistant.Suite.Checks;
 using TheKrystalShip.Assistant.Suite.Hosting;
@@ -16,8 +17,8 @@ public sealed record RunSetup(
     /// <summary>The embedding model the harness finds memory and knowledge by meaning with; null finds them by words alone.</summary>
     public EmbeddingSetup? Embedding { get; init; }
 
-    /// <summary>The agent's knowledge, written into the harness as confirmed sections before the first case; null for none.</summary>
-    public KnowledgeList? Knowledge { get; init; }
+    /// <summary>The agent's knowledge, written into its folder as documents before the first case; null for none.</summary>
+    public IReadOnlyList<KnowledgeDocumentFile>? Knowledge { get; init; }
 }
 
 /// <summary>An embedding server and the model it serves, reached with the model server's key.</summary>
@@ -63,7 +64,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
                 Person = new TurnPerson { Subject = loaded.Subject, DisplayName = DisplayName },
                 Prompt = turn.Say ?? "",
                 Answers = turn.Answers is { Count: > 0 } answers ? Answers(answers, outcome.Turns.LastOrDefault()) : null,
-                MayKeepKnowledge = spec.ManagesKnowledge,
+                MayManageKnowledge = spec.ManagesKnowledge,
             };
             var allow = turn.Expect?.Allow ?? spec.Expect.Allow ?? false;
             var result = await TurnClient.RunAsync(client, request, allow, setup.TurnTimeout, order, cancellationToken);
@@ -126,7 +127,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
             cancellationToken);
         if (await _harness.DefinitionReadAsync(TimeSpan.FromSeconds(60), cancellationToken) is { } problem)
             throw new InvalidOperationException($"The harness could not read the agent's definition from the world server: {problem}");
-        if (setup.Knowledge is { Sections.Count: > 0 } knowledge)
+        if (setup.Knowledge is { Count: > 0 } knowledge)
             await _harness.SeedKnowledgeAsync(knowledge, cancellationToken);
         return _harness;
     }

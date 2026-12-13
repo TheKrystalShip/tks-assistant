@@ -2281,669 +2281,6 @@
         }
       }
     },
-    "/people/{subject}/files/index": {
-      "get": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "listFileIndex",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileIndexList"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "deleteFileIndex",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/files/index/row": {
-      "get": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "readFileIndexRow",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileIndexRow"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/files/index/description": {
-      "put": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "writeFileDescription",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FileDescriptionWrite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileIndexRow"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "deleteFileDescription",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/files/index/reread": {
-      "post": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "rereadFiles",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FileIndexPath"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileIndexSync"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/files/index/sync": {
-      "post": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "syncFileIndex",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileIndexSync"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/files/index/embed": {
-      "post": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "embedFiles",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FileIndexLimit"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileIndexProgress"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/files/index/describe": {
-      "post": {
-        "tags": [
-          "files"
-        ],
-        "operationId": "describeFiles",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FileIndexLimit"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileIndexProgress"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/knowledge": {
-      "get": {
-        "tags": [
-          "knowledge"
-        ],
-        "operationId": "listKnowledge",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KnowledgeList"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/knowledge/drafts": {
-      "get": {
-        "tags": [
-          "knowledge"
-        ],
-        "operationId": "listKnowledgeDrafts",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KnowledgeDrafts"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/knowledge/{key}": {
-      "put": {
-        "tags": [
-          "knowledge"
-        ],
-        "operationId": "writeKnowledge",
-        "parameters": [
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KnowledgeWrite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KnowledgeSection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "knowledge"
-        ],
-        "operationId": "deleteKnowledge",
-        "parameters": [
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/knowledge/write-ups/{id}/confirm": {
-      "post": {
-        "tags": [
-          "knowledge"
-        ],
-        "operationId": "confirmKnowledgeWriteUp",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KnowledgeList"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/knowledge/write-ups/{id}": {
-      "delete": {
-        "tags": [
-          "knowledge"
-        ],
-        "operationId": "discardKnowledgeWriteUp",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      }
-    },
     "/people/{subject}/profile": {
       "get": {
         "tags": [
@@ -4693,6 +4030,820 @@
           }
         }
       }
+    },
+    "/knowledge/agents": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "listKnowledgeAgents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeAgentList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "listKnowledgeSources",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSourceList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/browse": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "browseKnowledgeDirectories",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBrowse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/directories": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "addKnowledgeDirectory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeDirectoryAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}": {
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "removeKnowledgeSource",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}/read": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "readKnowledgeSourceAgain",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgePath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}/entries": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "listKnowledgeEntries",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeEntryList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}/document": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "readKnowledgeDocument",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocument"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}/labels": {
+      "put": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "setKnowledgeLabels",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeLabels"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}/remove": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "removeKnowledgeFile",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgePath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}/put-back": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "putKnowledgeFileBack",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgePath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{source}/description": {
+      "put": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "describeKnowledgeFile",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeDescription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "forgetKnowledgeDescription",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/folder/folders": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "newKnowledgeFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgePath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/folder/documents": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "newKnowledgeDocument",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeDocumentWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentRow"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "editKnowledgeDocument",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeDocumentWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/folder/upload": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "uploadKnowledgeFile",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentRow"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/drafts": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "listKnowledgeDrafts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDrafts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/drafts/{key}": {
+      "put": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "writeKnowledgeDraft",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/write-ups/{id}/confirm": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "confirmKnowledgeWriteUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/write-ups/{id}": {
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "discardKnowledgeWriteUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6119,210 +6270,6 @@
         },
         "description": "The body of the request that rates a turn."
       },
-      "FileDescriptionWrite": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "description": "A description the person writes (person)."
-      },
-      "FileIndexCount": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "description": "One of FileKinds."
-          },
-          "total": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "read": {
-            "type": "integer",
-            "description": "How many hold everything the index gives their kind now: a document or text file its text and vectors, a picture its description while descriptions are on and its vector while the embedding model embeds pictures. A kind the index gives nothing, and a file that failed at its version, count as read.",
-            "format": "int32"
-          },
-          "waiting": {
-            "type": "integer",
-            "description": "How many wait for something the index gives their kind; zero for a kind it gives nothing.",
-            "format": "int32"
-          },
-          "embedded": {
-            "type": "integer",
-            "description": "How many hold the vectors they can have under the embedding model now.",
-            "format": "int32"
-          }
-        },
-        "description": "What the index holds of one kind of file."
-      },
-      "FileIndexLimit": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "path": {
-            "type": "string",
-            "description": "For the slow pass: one picture to describe, whatever the switch for describing says; absent describes the newest waiting.",
-            "nullable": true
-          }
-        },
-        "description": "How many files a pass takes in one call."
-      },
-      "FileIndexList": {
-        "type": "object",
-        "properties": {
-          "mount": {
-            "type": "string",
-            "description": "The mount\u0027s path, which a row\u0027s path is relative to."
-          },
-          "counts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FileIndexCount"
-            }
-          },
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FileIndexRow"
-            }
-          },
-          "more": {
-            "type": "boolean",
-            "description": "Whether more rows follow the page."
-          },
-          "describing": {
-            "type": "boolean",
-            "description": "Whether the slow pass writes descriptions (\u0060Harness:DescribePictures\u0060)."
-          },
-          "embeddingModel": {
-            "type": "string",
-            "description": "The embedding model the vectors are read under; absent where the host has none.",
-            "nullable": true
-          },
-          "embedsPictures": {
-            "type": "boolean",
-            "description": "Whether the embedding model embeds pictures. When it does not, a picture is found by name, day, folder, place and description."
-          }
-        },
-        "description": "The answer to listing the index: counts by kind, and a page of its rows, newest first."
-      },
-      "FileIndexPath": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "description": "A file of the index; absent is every file the call may apply to."
-      },
-      "FileIndexProgress": {
-        "type": "object",
-        "properties": {
-          "done": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "waiting": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "description": "What a pass did: the files it took, and how many still wait."
-      },
-      "FileIndexRow": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string",
-            "description": "The file\u0027s version as the mount gave it."
-          },
-          "kind": {
-            "type": "string",
-            "description": "One of FileKinds."
-          },
-          "mimeType": {
-            "type": "string",
-            "nullable": true
-          },
-          "day": {
-            "type": "string",
-            "description": "The day, \u0060yyyy-MM-dd\u0060.",
-            "nullable": true
-          },
-          "place": {
-            "type": "string",
-            "nullable": true
-          },
-          "size": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "text": {
-            "type": "string",
-            "description": "A picture\u0027s description, or a document\u0027s own text. A list carries a picture\u0027s description and leaves a document\u0027s text out; reading the row carries either.",
-            "nullable": true
-          },
-          "textBy": {
-            "type": "string",
-            "description": "Who wrote string? FileIndexRow.Text: one of FileTextSources; absent while nothing has.",
-            "nullable": true
-          },
-          "textModel": {
-            "type": "string",
-            "description": "The image reader\u0027s model, when it wrote the description.",
-            "nullable": true
-          },
-          "textAt": {
-            "type": "string",
-            "description": "When a reader or the person wrote the text; absent for a document\u0027s own.",
-            "format": "date-time",
-            "nullable": true
-          },
-          "read": {
-            "type": "boolean",
-            "description": "Whether the file has been read: a picture has a description (or its person deleted it), a document or text file its text."
-          },
-          "embedded": {
-            "type": "boolean",
-            "description": "Whether the file has the vectors it can have under the embedding model now."
-          }
-        },
-        "description": "One file of the index."
-      },
-      "FileIndexSync": {
-        "type": "object",
-        "properties": {
-          "changed": {
-            "type": "integer",
-            "description": "Files added or changed, now waiting to be read.",
-            "format": "int32"
-          },
-          "removed": {
-            "type": "integer",
-            "description": "Files the mount no longer holds, whose rows were deleted.",
-            "format": "int32"
-          },
-          "total": {
-            "type": "integer",
-            "description": "How many files the index holds after.",
-            "format": "int32"
-          }
-        },
-        "description": "What asking the mount what changed found."
-      },
       "GrantStart": {
         "type": "object",
         "properties": {
@@ -7507,6 +7454,359 @@
         "description": "Where an input came from when a person did not send it."
       },
       "JsonElement": {},
+      "KnowledgeAgent": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "drafts": {
+            "type": "integer",
+            "description": "The write-ups waiting for confirmation.",
+            "format": "int32"
+          }
+        },
+        "description": "One agent of the host and what its knowledge holds (KnowledgeAgentList)."
+      },
+      "KnowledgeAgentList": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeAgent"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /knowledge/agents\u0060: every agent of the host."
+      },
+      "KnowledgeAttribution": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "licence": {
+            "type": "string",
+            "nullable": true
+          },
+          "credit": {
+            "type": "string",
+            "description": "The line that credits the source, which a passage carries wherever it is read.",
+            "nullable": true
+          }
+        },
+        "description": "Where a document was adapted from."
+      },
+      "KnowledgeBrowse": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string",
+            "description": "The directory above; absent at the root.",
+            "nullable": true
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBrowseEntry"
+            }
+          }
+        },
+        "description": "The answer to \u0060GET /knowledge/browse\u0060: the machine\u0027s directories under a path."
+      },
+      "KnowledgeBrowseEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "The directory\u0027s absolute path."
+          },
+          "files": {
+            "type": "integer",
+            "description": "How many files it holds directly; absent when it could not be counted.",
+            "format": "int32",
+            "nullable": true
+          },
+          "added": {
+            "type": "boolean",
+            "description": "Whether it is a source of the agent already, or inside or above one."
+          }
+        },
+        "description": "One directory of the machine, for choosing one to add."
+      },
+      "KnowledgeConfirm": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Relative to the agent\u0027s folder; empty is the folder itself."
+          }
+        },
+        "description": "The body of the request that confirms a write-up: the folder of the agent\u0027s folder its document is written into."
+      },
+      "KnowledgeDescription": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "description": "An operator\u0027s description of a picture or other file; at most maxCharacters characters."
+      },
+      "KnowledgeDirectoryAdd": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "An absolute path of an existing directory."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The subject its documents carry.",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind label its documents carry.",
+            "nullable": true
+          }
+        },
+        "description": "The body of the request that adds a directory."
+      },
+      "KnowledgeDocument": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "fileKind": {
+            "type": "string",
+            "description": "One of KnowledgeFileKinds."
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgePassage"
+            },
+            "description": "The passages the document is cut into, in order."
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "subjectFrom": {
+            "type": "string",
+            "description": "Where string? KnowledgeDocument.Subject comes from, one of KnowledgeLabelOrigins.",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind label.",
+            "nullable": true
+          },
+          "kindFrom": {
+            "type": "string",
+            "description": "Where string? KnowledgeDocument.Kind comes from, one of KnowledgeLabelOrigins.",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "description": "One of KnowledgeFileStates."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "day": {
+            "type": "string",
+            "description": "The day, \u0060yyyy-MM-dd\u0060.",
+            "nullable": true
+          },
+          "place": {
+            "type": "string",
+            "nullable": true
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "editedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "editedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "pages": {
+            "type": "integer",
+            "description": "A PDF\u0027s pages.",
+            "format": "int32",
+            "nullable": true
+          },
+          "attribution": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeAttribution"
+              }
+            ],
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "description": "A picture\u0027s or other file\u0027s description, whole.",
+            "nullable": true
+          },
+          "descriptionBy": {
+            "type": "string",
+            "description": "One of KnowledgeDescribers.",
+            "nullable": true
+          },
+          "descriptionModel": {
+            "type": "string",
+            "description": "The image reader\u0027s model, when it wrote the description.",
+            "nullable": true
+          },
+          "descriptionAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "markdown": {
+            "type": "string",
+            "description": "The source text, for a Markdown document of the agent\u0027s folder.",
+            "nullable": true
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Whether the document may be edited: a Markdown document of the agent\u0027s folder."
+          }
+        },
+        "description": "One document: what its row shows, its passages and where its labels come from."
+      },
+      "KnowledgeDocumentRow": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "fileKind": {
+            "type": "string",
+            "description": "One of KnowledgeFileKinds."
+          },
+          "passages": {
+            "type": "integer",
+            "description": "How many passages the document is cut into.",
+            "format": "int32"
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind label.",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "description": "One of KnowledgeFileStates."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "day": {
+            "type": "string",
+            "description": "The day, \u0060yyyy-MM-dd\u0060.",
+            "nullable": true
+          },
+          "place": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "description": "A picture\u0027s or other file\u0027s description: its first line in a list, the whole of it in a KnowledgeDocument.",
+            "nullable": true
+          },
+          "describedBy": {
+            "type": "string",
+            "description": "One of KnowledgeDescribers.",
+            "nullable": true
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "editedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "editedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "pages": {
+            "type": "integer",
+            "description": "A PDF\u0027s pages.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "A document of a source, as a list shows it."
+      },
+      "KnowledgeDocumentWrite": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Relative to the agent\u0027s folder."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "description": "A Markdown document of the agent\u0027s folder, written whole."
+      },
       "KnowledgeDrafts": {
         "type": "object",
         "properties": {
@@ -7519,22 +7819,125 @@
         },
         "description": "The write-ups waiting for confirmation, newest first."
       },
-      "KnowledgeList": {
+      "KnowledgeEntryList": {
         "type": "object",
         "properties": {
-          "sections": {
+          "source": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "folders": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/KnowledgeSection"
+              "$ref": "#/components/schemas/KnowledgeFolder"
             }
           },
-          "maxWords": {
-            "type": "integer",
-            "description": "The most words a section\u0027s text holds.",
-            "format": "int32"
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeDocumentRow"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeRemoved"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether more documents follow the page."
           }
         },
-        "description": "The confirmed sections of an agent\u0027s knowledge, by group and then heading."
+        "description": "The answer to listing a folder of a source: its folders, documents and what was removed there, a page at a time."
+      },
+      "KnowledgeFolder": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "integer",
+            "description": "The documents under it, however deep.",
+            "format": "int32"
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "A folder of a source."
+      },
+      "KnowledgeLabels": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder or document; empty is the source."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Absent leaves the subject as it is; empty clears it.",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "description": "Absent leaves the kind label as it is; empty clears it.",
+            "nullable": true
+          }
+        },
+        "description": "The body of the request that sets labels on a source, a folder or a document."
+      },
+      "KnowledgePassage": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The heading path."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "description": "One passage a document is cut into."
+      },
+      "KnowledgePath": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "A file or folder of a source, by its path relative to the source\u0027s root; absent or empty is the source itself where a route allows it."
+      },
+      "KnowledgeRemoved": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "removedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "removedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "A file or folder an operator took out of a source; it stays on disk."
       },
       "KnowledgeSection": {
         "type": "object",
@@ -7605,14 +8008,81 @@
           "writtenAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "confirmedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
           }
         },
         "description": "One section of the agent\u0027s knowledge: a heading, its text, and where it came from."
+      },
+      "KnowledgeSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "folderId for the agent\u0027s folder; for a directory, the engine\u0027s collection name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "One of KnowledgeSourceKinds."
+          },
+          "root": {
+            "type": "string",
+            "description": "The directory\u0027s absolute path; absent for the agent\u0027s folder.",
+            "nullable": true
+          },
+          "subject": {
+            "type": "string",
+            "description": "The subject every document of the source carries unless a folder or document sets its own.",
+            "nullable": true
+          },
+          "kindLabel": {
+            "type": "string",
+            "description": "The kind label every document of the source carries unless a folder or document sets its own.",
+            "nullable": true
+          },
+          "folders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "read": {
+            "type": "integer",
+            "description": "How many documents the index has read.",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "How many documents wait to be read.",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "description": "How many documents could not be read.",
+            "format": "int32"
+          },
+          "addedBy": {
+            "type": "string",
+            "description": "The operator who added a directory.",
+            "nullable": true
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "readAt": {
+            "type": "string",
+            "description": "When the source was last read.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reading": {
+            "type": "boolean",
+            "description": "Whether the source is being read now."
+          }
+        },
+        "description": "One source of an agent\u0027s knowledge: its folder, or a directory an operator added."
       },
       "KnowledgeSourceInfo": {
         "type": "object",
@@ -7638,6 +8108,29 @@
           }
         },
         "description": "Where a section\u0027s text came from."
+      },
+      "KnowledgeSourceList": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSource"
+            }
+          },
+          "drafts": {
+            "type": "integer",
+            "description": "The write-ups waiting for confirmation.",
+            "format": "int32"
+          }
+        },
+        "description": "The answer to \u0060GET /knowledge\u0060: an agent\u0027s sources, the folder first."
       },
       "KnowledgeWrite": {
         "type": "object",
@@ -7674,11 +8167,6 @@
                 "$ref": "#/components/schemas/KnowledgeSourceInfo"
               }
             ],
-            "nullable": true
-          },
-          "create": {
-            "type": "boolean",
-            "description": "Writes a new section only: refused with \u0060conflict\u0060 when the key already holds one.",
             "nullable": true
           },
           "out": {
@@ -8033,11 +8521,6 @@
             "type": "boolean",
             "description": "True on a section of the agent\u0027s knowledge (\u0060kn-\u0060 keys), which is no one person\u0027s; absent on a saved entry.",
             "nullable": true
-          },
-          "file": {
-            "type": "boolean",
-            "description": "True on a file of the agent\u0027s indexed mount, whose key is its whole path; absent on a saved entry.",
-            "nullable": true
           }
         },
         "description": "One saved entry put beside a message, and how it was found."
@@ -8071,11 +8554,6 @@
                 "knowledge": {
                   "type": "boolean",
                   "description": "True on a section of the agent\u0027s knowledge (\u0060kn-\u0060 keys), which is no one person\u0027s; absent on a saved entry.",
-                  "nullable": true
-                },
-                "file": {
-                  "type": "boolean",
-                  "description": "True on a file of the agent\u0027s indexed mount, whose key is its whole path; absent on a saved entry.",
                   "nullable": true
                 }
               },
@@ -11216,9 +11694,9 @@
             "type": "boolean",
             "description": "Whether the person may draw pictures on this turn, which the front decides from the person\u0027s actions. The model is offered \u0060generate_image\u0060 only when it is set."
           },
-          "mayKeepKnowledge": {
+          "mayManageKnowledge": {
             "type": "boolean",
-            "description": "Whether the person manages the agent\u0027s knowledge, which the front decides from the person\u0027s actions. A skill\u0027s \u0060write_knowledge\u0060 is refused naming the permission unless it is set."
+            "description": "Whether the person is one of the host\u0027s operators and manages the agent\u0027s knowledge, which the front decides from the person\u0027s actions. A skill\u0027s \u0060write_knowledge\u0060 is refused naming the operators unless it is set."
           },
           "speechFormat": {
             "type": "string",
@@ -11444,12 +11922,6 @@
       "name": "memory"
     },
     {
-      "name": "files"
-    },
-    {
-      "name": "knowledge"
-    },
-    {
       "name": "person"
     },
     {
@@ -11475,6 +11947,9 @@
     },
     {
       "name": "agents"
+    },
+    {
+      "name": "knowledge"
     }
   ]
 }

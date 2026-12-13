@@ -12,6 +12,7 @@ using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Events;
@@ -100,7 +101,6 @@ internal sealed class TurnManager : IDisposable
     private readonly IAgentTools? _agents;
     private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
-    private readonly TheKrystalShip.Embedding.EmbeddingEngine? _fileIndex;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -137,10 +137,8 @@ internal sealed class TurnManager : IDisposable
         ILogger<HarnessTurn> turnLogger,
         IAgentTools? agents = null,
         MemoryReview? review = null,
-        IAttachmentStore? attachments = null,
-        TheKrystalShip.Embedding.EmbeddingEngine? fileIndex = null)
+        IAttachmentStore? attachments = null)
     {
-        _fileIndex = fileIndex;
         _attachments = attachments;
         _review = review;
         _agents = agents;
@@ -1061,20 +1059,16 @@ internal sealed class TurnManager : IDisposable
         var replayed = replay.Turns.Select(e => e.Turn).OfType<ConversationTurnRecord>().ToList();
         // A section of the agent's knowledge beside a message the conversation still replays is in front of the model.
         var knowledgeAbove = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
-        // So is a file of the agent's indexed mount.
-        var filesAbove = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
         foreach (var earlier in replayed)
         {
             foreach (var use in earlier.Memories ?? [])
             {
                 if (use.Knowledge)
                     knowledgeAbove[use.Key] = earlier.StartedAt;
-                else if (use.File)
-                    filesAbove[use.Key] = earlier.StartedAt;
             }
         }
 
-        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone, knowledgeAbove, filesAbove), token);
+        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone, knowledgeAbove), token);
         var reminder = composed.Text;
         // The entries put beside the message, for the person to see what the answer drew on.
         if (composed.MemoryUses.Count > 0)
@@ -1142,7 +1136,7 @@ internal sealed class TurnManager : IDisposable
             zone,
             // A private entry is opened by the host that sealed it, where the harness has one.
             _options.PrivateMemory ? (callId, entry, cancel) => turn.OpenPrivateAsync(callId, entry.Key, entry.Summary, cancel) : null,
-            request.MayKeepKnowledge);
+            request.MayManageKnowledge);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;
@@ -1164,12 +1158,11 @@ internal sealed class TurnManager : IDisposable
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
             Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
-            new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments),
+            new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments, new KnowledgeMount(_person.Engine, _person.Knowledge, turn.Plugin)),
             new MemoryReads(
                 async cancellation => (await _store.GetHistoryAsync(turn.Plugin, conversation, cancellation))
                     .SelectMany(e => e.Turn?.Tools ?? []),
-                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
-            _fileIndex);
+                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path));
         var changing = registered.Profile.Tools
             .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);

@@ -180,59 +180,100 @@ public class RelayTests
     }
 
     [Fact]
-    public async Task A_change_to_the_knowledge_is_logged_with_who_made_it_and_a_key_that_is_taken_is_a_conflict()
+    public async Task A_change_to_the_knowledge_is_logged_with_who_made_it_and_for_which_agent_and_a_taken_name_is_a_conflict()
     {
         await using var fx = new FrontFixture();
-        var manager = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience, ["galley:assistant.knowledge"]));
-        fx.Harness.Answer("PUT", "/knowledge/kn-taken", 409, """{"error":"conflict","message":"A section already stands under kn-taken."}""");
+        fx.Auth.AssistantActions = subject => subject == "rae" ? ["assistant:models"] : [];
+        var operators = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience));
+        fx.Harness.Answer("POST", "/knowledge/folder/documents", 409, """{"error":"conflict","message":"A document already stands at notes.md."}""");
 
-        (await manager.GetAsync("/knowledge/drafts")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await manager.PutAsync("/knowledge/kn-a", Json("""{"heading":"A","text":"B"}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
-        var taken = await manager.PutAsync("/knowledge/kn-taken", Json("""{"heading":"A","text":"B","create":true}"""));
+        (await operators.GetAsync("/knowledge/drafts")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await operators.PostAsync("/knowledge/folder/folders", Json("""{"path":"games"}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var taken = await operators.PostAsync("/knowledge/folder/documents", Json("""{"path":"notes.md","text":"B"}"""));
+        (await operators.PostAsync("/knowledge/agents/kgsm/sources/folder/remove", Json("""{"path":"games"}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
 
         taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await taken.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"conflict\"").And.Contain("already stands under kn-taken");
+        (await taken.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"conflict\"").And.Contain("already stands at notes.md");
         fx.Logs.Lines.Where(l => l.Contains("changed the knowledge")).Should().Equal(
-            ["rae changed the knowledge of galley: PUT /knowledge/kn-a"], "a read and a refused write change nothing");
+            [
+                "rae changed the knowledge of galley: POST /knowledge/folder/folders",
+                "rae changed the knowledge of kgsm: POST /knowledge/sources/folder/remove",
+            ],
+            "a read and a refused write change nothing");
     }
 
     [Fact]
-    public async Task Managing_the_knowledge_takes_the_agents_knowledge_action_in_the_site_token_and_reading_it_is_open()
+    public async Task The_whole_knowledge_takes_the_assistant_token_s_models_action_reading_included()
     {
         await using var fx = new FrontFixture();
         fx.Harness.Answer("POST", "/turns", _ => Turn("hello"));
+        fx.Auth.AssistantActions = subject => subject == "rae" ? ["assistant:models"] : [];
         var plain = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-        var otherProducts = fx.Client(fx.Auth.Site("kai", FrontFixture.KgsmAudience, ["galley:assistant.knowledge"]));
-        var manager = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience, ["galley:assistant.knowledge"]));
+        var legacyAction = fx.Client(fx.Auth.Site("kai", FrontFixture.GalleyAudience, ["galley:assistant.knowledge"]));
+        var operators = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience));
 
-        (await plain.GetAsync("/knowledge")).StatusCode.Should().Be(HttpStatusCode.OK);
-        foreach (var client in new[] { plain, otherProducts })
+        (string Method, string Path)[] routes =
+        [
+            ("GET", "/knowledge"), ("GET", "/knowledge/agents"), ("GET", "/knowledge/browse?path=/srv"),
+            ("POST", "/knowledge/directories"), ("DELETE", "/knowledge/sources/dir"), ("POST", "/knowledge/sources/dir/read"),
+            ("GET", "/knowledge/sources/dir/entries?path=a"), ("GET", "/knowledge/sources/dir/document?path=a.md"),
+            ("PUT", "/knowledge/sources/dir/labels"), ("POST", "/knowledge/sources/dir/remove"), ("POST", "/knowledge/sources/dir/put-back"),
+            ("PUT", "/knowledge/sources/dir/description"), ("DELETE", "/knowledge/sources/dir/description?path=a.png"),
+            ("POST", "/knowledge/folder/folders"), ("POST", "/knowledge/folder/documents"), ("PUT", "/knowledge/folder/documents"),
+            ("POST", "/knowledge/folder/upload?folder=&name=a.pdf"), ("GET", "/knowledge/drafts"), ("PUT", "/knowledge/drafts/kn-a"),
+            ("POST", "/knowledge/write-ups/wu-1/confirm"), ("DELETE", "/knowledge/write-ups/wu-1"),
+            ("GET", "/knowledge/agents/kgsm"), ("GET", "/knowledge/agents/kgsm/sources/folder/entries"),
+        ];
+        foreach (var client in new[] { plain, legacyAction })
         {
-            var refused = await client.GetAsync("/knowledge/drafts");
-            refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await refused.Content.ReadAsStringAsync()).Should().Contain("You may not manage the assistant").And.Contain("knowledge.");
-            (await client.PutAsync("/knowledge/kn-a", Json("""{"heading":"A","text":"B"}"""))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await client.DeleteAsync("/knowledge/kn-a")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await client.PostAsync("/knowledge/write-ups/wu-1/confirm", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await client.DeleteAsync("/knowledge/write-ups/wu-1")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            foreach (var (method, path) in routes)
+            {
+                var refused = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path) { Content = method == "GET" || method == "DELETE" ? null : Json("{}") });
+                refused.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{method} {path}");
+            }
         }
 
-        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/knowledge")).Select(c => (c.Method, c.PathOnly)).Should().Equal(("GET", "/knowledge"));
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.StartsWith("/knowledge"));
 
-        (await manager.GetAsync("/knowledge/drafts")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await manager.PutAsync("/knowledge/kn-a", Json("""{"heading":"A","text":"B"}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await manager.PostAsync("/knowledge/write-ups/wu-1/confirm", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await manager.DeleteAsync("/knowledge/write-ups/wu-1")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await manager.DeleteAsync("/knowledge/kn-a")).StatusCode.Should().Be(HttpStatusCode.OK);
-        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/knowledge") && c.Agent == "galley").Select(c => (c.Method, c.PathOnly)).Should().Contain(
-            [("GET", "/knowledge/drafts"), ("PUT", "/knowledge/kn-a"), ("POST", "/knowledge/write-ups/wu-1/confirm"),
-             ("DELETE", "/knowledge/write-ups/wu-1"), ("DELETE", "/knowledge/kn-a")]);
+        foreach (var (method, path) in routes)
+        {
+            var answered = await operators.SendAsync(new HttpRequestMessage(new HttpMethod(method), path) { Content = method == "GET" || method == "DELETE" ? null : Json("{}") });
+            answered.StatusCode.Should().Be(HttpStatusCode.OK, $"{method} {path}");
+        }
+
+        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/knowledge")).Select(c => (c.Method, c.Path, c.Agent)).Should().Equal(
+            routes.Select(r => (r.Method,
+                r.Path.StartsWith("/knowledge/agents/kgsm", StringComparison.Ordinal) ? "/knowledge" + r.Path["/knowledge/agents/kgsm".Length..] : r.Path,
+                (string?)(r.Path.StartsWith("/knowledge/agents/kgsm", StringComparison.Ordinal) ? "kgsm" : "galley"))),
+            "the agent-named form is sent as the route itself, with the named agent in the agent header");
+        fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/knowledge")).Should().OnlyContain(
+            c => c.Operator == "rae", "every knowledge route is sent marked with the operator who made it");
+        fx.Harness.Calls.Where(c => !c.PathOnly.StartsWith("/knowledge")).Should().OnlyContain(c => c.Operator == null);
 
         await plain.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
-        await manager.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        await operators.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
         var turns = fx.Harness.Calls.Where(c => c.Method == "POST" && c.Path == "/turns")
             .Select(c => JsonSerializer.Deserialize(c.Body, AgentContractsJsonContext.Default.TurnRequest)!).ToList();
-        turns.Select(t => (t.Person.Subject, t.MayKeepKnowledge)).Should().Equal(("una", false), ("rae", true));
+        turns.Select(t => (t.Person.Subject, t.MayManageKnowledge)).Should().Equal(("una", false), ("rae", true));
+    }
+
+    [Fact]
+    public async Task An_upload_into_the_agents_folder_is_read_up_to_its_own_limit_and_refused_beyond_it()
+    {
+        await using var fx = new FrontFixture();
+        fx.Auth.AssistantActions = subject => subject == "rae" ? ["assistant:models"] : [];
+        var operators = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience));
+
+        // Larger than an attachment may be, within a knowledge upload's room.
+        var large = new ByteArrayContent(new byte[AttachmentUploads.MaxBytes + 1024]);
+        (await operators.PostAsync("/knowledge/folder/upload?folder=games&name=manual.pdf", large)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var sent = fx.Harness.Calls.Single(c => c.PathOnly == "/knowledge/folder/upload");
+        sent.Path.Should().Be("/knowledge/folder/upload?folder=games&name=manual.pdf");
+        sent.Body.Length.Should().Be(AttachmentUploads.MaxBytes + 1024);
+
+        var tooLarge = new ByteArrayContent(new byte[KnowledgeUploads.MaxBytes + 1]);
+        (await operators.PostAsync("/knowledge/folder/upload?folder=&name=big.bin", tooLarge)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        fx.Harness.Calls.Count(c => c.PathOnly == "/knowledge/folder/upload").Should().Be(1);
     }
 
     [Fact]

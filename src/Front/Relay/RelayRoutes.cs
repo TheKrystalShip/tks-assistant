@@ -1,3 +1,5 @@
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Assistant.Front.Relay;
 
 /// <summary>Who may call a relayed route, beyond being signed in.</summary>
@@ -12,10 +14,10 @@ internal enum Gate
     /// <summary>A person whose site token lists the agent's application's review action.</summary>
     Review,
 
-    /// <summary>A person whose site token lists the agent's application's knowledge action.</summary>
-    Knowledge,
-
-    /// <summary>A person whose <c>assistant</c> token lists the action of seeing the models: the host's operators.</summary>
+    /// <summary>
+    /// A person whose <c>assistant</c> token lists the action of seeing the models: the host's operators, who also manage every
+    /// agent's knowledge.
+    /// </summary>
     Models,
 }
 
@@ -28,7 +30,7 @@ internal enum Shape
     /// <summary>A small JSON body that may be empty, which is sent as <c>{}</c>.</summary>
     JsonOrEmpty,
 
-    /// <summary>A file the person uploads: the body is the file itself.</summary>
+    /// <summary>A file the person uploads: the body is the file itself, at most the route's <see cref="RelayRoute.MaxBytes"/>.</summary>
     Upload,
 
     /// <summary>An answer that is a file's bytes, which never changes under its address.</summary>
@@ -38,16 +40,61 @@ internal enum Shape
 /// <summary>
 /// One route of the wire contract that is a relay and nothing more: the caller's request goes to the harness as the
 /// signed-in person, and the harness's answer comes back as it is. <see cref="Harness"/> is the harness's path, in which
-/// <c>{me}</c> is the signed-in person's subject and every other <c>{name}</c> is the request's own value.
+/// <c>{me}</c> is the signed-in person's subject and every other <c>{name}</c> is the request's own value. A route with an
+/// <see cref="AgentValue"/> acts for the agent that request value names rather than the caller's.
 /// </summary>
-internal sealed record RelayRoute(string Method, string Pattern, string Harness, Gate Gate = Gate.None, Shape Shape = Shape.Json);
+/// <param name="MaxBytes">The largest body of an <see cref="Shape.Upload"/>, in bytes.</param>
+/// <param name="AgentValue">The name of the request value that holds the agent the route acts for; null acts for the caller's agent.</param>
+internal sealed record RelayRoute(
+    string Method, string Pattern, string Harness, Gate Gate = Gate.None, Shape Shape = Shape.Json,
+    int MaxBytes = AttachmentUploads.MaxBytes, string? AgentValue = null);
 
 /// <summary>The relayed routes of <c>reference/assistant-wire-contract.md</c>.</summary>
 internal static class RelayRoutes
 {
     private const string Conversation = "/people/{me}/conversations/{id}";
 
-    public static IReadOnlyList<RelayRoute> All { get; } =
+    // The host's agents, and then every route of one agent's knowledge twice: for the caller's agent, and for the agent an
+    // operator names, which the harness is sent as the route itself with that agent in the agent header.
+    private static IReadOnlyList<RelayRoute> Knowledge { get; } =
+    [
+        new("GET", "/knowledge/agents", "/knowledge/agents", Gate.Models),
+        .. KnowledgeOf.SelectMany(r => new[]
+        {
+            r,
+            r with { Pattern = "/knowledge/agents/{agent}" + r.Pattern["/knowledge".Length..], AgentValue = "agent" },
+        }),
+    ];
+
+    private static IEnumerable<RelayRoute> KnowledgeOf =>
+    [
+        Own("GET", ""),
+        Own("GET", "/browse"),
+        Own("POST", "/directories"),
+        Own("DELETE", "/sources/{source}"),
+        Own("POST", "/sources/{source}/read", Shape.JsonOrEmpty),
+        Own("GET", "/sources/{source}/entries"),
+        Own("GET", "/sources/{source}/document"),
+        Own("PUT", "/sources/{source}/labels"),
+        Own("POST", "/sources/{source}/remove"),
+        Own("POST", "/sources/{source}/put-back"),
+        Own("PUT", "/sources/{source}/description"),
+        Own("DELETE", "/sources/{source}/description"),
+        Own("POST", "/folder/folders"),
+        Own("POST", "/folder/documents"),
+        Own("PUT", "/folder/documents"),
+        new("POST", "/knowledge/folder/upload", "/knowledge/folder/upload", Gate.Models, Shape.Upload, KnowledgeUploads.MaxBytes),
+        Own("GET", "/drafts"),
+        Own("PUT", "/drafts/{key}"),
+        Own("POST", "/write-ups/{id}/confirm"),
+        Own("DELETE", "/write-ups/{id}"),
+    ];
+
+    // A route of the agent's knowledge: the operators', and the harness's path is the front's.
+    private static RelayRoute Own(string method, string path, Shape shape = Shape.Json) =>
+        new(method, "/knowledge" + path, "/knowledge" + path, Gate.Models, shape);
+
+    private static IReadOnlyList<RelayRoute> Plain { get; } =
     [
         new("GET", "/turns", "/people/{me}/turns"),
 
@@ -84,13 +131,6 @@ internal static class RelayRoutes
         new("POST", "/memories/{key}/proposal", "/people/{me}/memories/{key}/proposal"),
         new("POST", "/memories/{key}/end", "/people/{me}/memories/{key}/end", Shape: Shape.JsonOrEmpty),
 
-        new("GET", "/knowledge", "/knowledge"),
-        new("GET", "/knowledge/drafts", "/knowledge/drafts", Gate.Knowledge),
-        new("PUT", "/knowledge/{key}", "/knowledge/{key}", Gate.Knowledge),
-        new("DELETE", "/knowledge/{key}", "/knowledge/{key}", Gate.Knowledge),
-        new("POST", "/knowledge/write-ups/{id}/confirm", "/knowledge/write-ups/{id}/confirm", Gate.Knowledge, Shape.JsonOrEmpty),
-        new("DELETE", "/knowledge/write-ups/{id}", "/knowledge/write-ups/{id}", Gate.Knowledge),
-
         new("GET", "/profile", "/people/{me}/profile"),
         new("PUT", "/profile/{key}", "/people/{me}/profile/{key}"),
         new("DELETE", "/profile/{key}", "/people/{me}/profile/{key}"),
@@ -125,4 +165,7 @@ internal static class RelayRoutes
         new("GET", "/speech", "/speech"),
         new("POST", "/speech/wake", "/speech/wake", Shape: Shape.JsonOrEmpty),
     ];
+
+    /// <summary>Every relayed route.</summary>
+    public static IReadOnlyList<RelayRoute> All { get; } = [.. Plain, .. Knowledge];
 }

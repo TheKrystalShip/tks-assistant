@@ -63,7 +63,7 @@ public static class FileTools
         {
             new(new Tool(Read),
                 $"Read a file, or list a folder. {under}\n"
-                + $"- A file comes back as \"N: text\" lines from offset (1-based), up to limit lines (default {FileShape.MaxLines}). When more follows, the last line names the offset to continue from.\n"
+                + $"- A file comes back as \"N: text\" lines from offset (1-based), up to limit lines (default {FileShape.MaxLines}). When more follows, the last line names the next offset.\n"
                 + "- A negative offset reads the end: offset=-100 is the last 100 lines.\n"
                 + "- A picture is shown to you for this turn.\n"
                 + "- A folder lists its entries, folders ending in \"/\", files with sizes.\n"

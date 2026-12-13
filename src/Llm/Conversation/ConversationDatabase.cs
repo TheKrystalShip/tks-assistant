@@ -11,4 +11,8 @@ public static class ConversationDatabase
         string.IsNullOrWhiteSpace(options.DatabasePath)
             ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
             : options.DatabasePath;
+
+    /// <summary>The directory the database file is in: the host's state directory, where everything the harness keeps on disk lives.</summary>
+    public static string StateDirectoryOf(ConversationOptions options) =>
+        Path.GetDirectoryName(Path.GetFullPath(PathOf(options)))!;
 }

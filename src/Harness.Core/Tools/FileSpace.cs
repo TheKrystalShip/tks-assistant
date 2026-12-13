@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Files;
+using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -17,7 +17,7 @@ namespace TheKrystalShip.Harness.Tools;
 /// </summary>
 internal sealed class FileSpace(
     PluginProfile profile, string plugin, string conversationKey, IReadOnlyList<StoredAttachment> turnAttachments,
-    IConversationStore store, IAttachmentStore? attachments)
+    IConversationStore store, IAttachmentStore? attachments, IFileMount? knowledge = null)
 {
     public const string AttachmentsAbout = "the files the person attached to this conversation";
 
@@ -36,7 +36,7 @@ internal sealed class FileSpace(
             return $"'{path}' must be an absolute path of one or more segments, such as /servers, with no trailing slash";
         if (path.Contains('\\') || path[1..].Split('/').Any(s => s.Length == 0 || s is "." or ".." || s.Any(char.IsWhiteSpace)))
             return $"'{path}' must be made of plain segments: no empty, '.', '..' or spaced segment and no backslash";
-        foreach (var kept in new[] { "/conversation", FileTools.SkillsPath })
+        foreach (var kept in new[] { "/conversation", FileTools.SkillsPath, AgentKnowledge.MountPath })
             if (path == kept || path.StartsWith(kept + "/", StringComparison.Ordinal) || kept.StartsWith(path + "/", StringComparison.Ordinal))
                 return $"'{path}' overlaps {kept}, which the harness keeps for every conversation";
         return null;
@@ -48,6 +48,7 @@ internal sealed class FileSpace(
         List<string> paths = [FileTools.AttachmentsPath, FileTools.ResultsPath];
         if (profile.Skills.Count > 0)
             paths.Add(FileTools.SkillsPath);
+        paths.Add(AgentKnowledge.MountPath);
         if (profile.Mount is { } mount)
             paths.Add(mount.Path);
         return paths;
@@ -63,6 +64,8 @@ internal sealed class FileSpace(
         List<IFileMount> mounts = [new TextMount(FileTools.AttachmentsPath, AttachmentsAbout, AttachmentFilesAsync)];
         if (profile.Skills.Count > 0)
             mounts.Add(new TextMount(FileTools.SkillsPath, SkillsAbout, _ => Task.FromResult(SkillFiles(profile))));
+        if (knowledge is not null)
+            mounts.Add(knowledge);
         return mounts;
     }
 
@@ -157,10 +160,9 @@ internal sealed class FileSpace(
 /// <param name="host">Makes one storage call on the agent's in-process host; null where no host serves it.</param>
 /// <param name="call">The call the storage calls are made as: its agent, person, provenance and id.</param>
 /// <param name="session">The running call's progress and permission engine.</param>
-/// <param name="indexed">The index's text of the mount, when the mount is indexed: <c>grep</c> searches it beside the files, and a picture's description stands in its read.</param>
 internal sealed class AgentFilesMount(
     AgentMount mount, IAgentTools? agents, Func<string, JsonElement, CancellationToken, Task<AgentCallResult>>? host,
-    AgentCall call, IAgentCallSession session, IndexedText? indexed = null) : IFileMount
+    AgentCall call, IAgentCallSession session) : IFileMount
 {
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
 
@@ -196,8 +198,6 @@ internal sealed class AgentFilesMount(
                     return Result.Failure<FileView>(bytes.Error!);
                 var got = bytes.Value!;
                 notes = [.. notes, .. got.Notes ?? []];
-                if (answer.Kind == FileKinds.Picture && indexed is not null && await indexed.DescriptionAsync(inside, cancellationToken) is { } description)
-                    notes = [.. notes, description];
                 if (answer.Kind == FileKinds.Picture)
                     return Result.Success(new FileView { Picture = new LlmImage(got.MimeType, got.Data), Notes = notes });
                 // A document reads as all of its text, each page under the line that names it, as an attached one does.
@@ -256,40 +256,14 @@ internal sealed class AgentFilesMount(
                 Limit = query.Limit,
             },
             Json.FilesGrepRequest, Json.FilesGrepAnswer, cancellationToken);
-        var described = indexed is null ? null : await indexed.GrepAsync(query, cancellationToken);
         if (found.IsFailure)
-            return described is { IsSuccess: true } && (described.Value!.Matches.Count > 0 || described.Value.Counts is { Count: > 0 })
-                ? described
-                : Result.Failure<GrepFound>(found.Error!);
+            return Result.Failure<GrepFound>(found.Error!);
 
         var answer = found.Value!;
-        var own = new GrepFound(
+        return Result.Success(new GrepFound(
             [.. answer.Matches.Select(m => new GrepHit(m.Path, m.Line, m.Text, m.Context))],
             answer.Counts?.Select(c => new GrepTally(c.Path, c.Count)).ToList(),
-            answer.Truncated, answer.Incomplete, answer.Notes);
-        return Result.Success(described is { IsSuccess: true } ? Merged(own, described.Value!, query) : own);
-    }
-
-    // The files' own matches and the index's, in the order of their paths, within the query's limit.
-    private static GrepFound Merged(GrepFound files, GrepFound index, GrepQuery query)
-    {
-        var matches = files.Matches.Concat(index.Matches).OrderBy(m => m.Path, StringComparer.Ordinal).ToList();
-        var counts = files.Counts is null && index.Counts is null
-            ? null
-            : (files.Counts ?? []).Concat(index.Counts ?? []).OrderBy(c => c.Path, StringComparer.Ordinal).ToList();
-        var truncated = files.Truncated || index.Truncated;
-        var lines = 0;
-        for (var i = 0; i < matches.Count && !query.Count; i++)
-        {
-            if (!matches[i].Context && ++lines > query.Limit)
-            {
-                matches = matches[..i];
-                truncated = true;
-                break;
-            }
-        }
-
-        return new GrepFound(matches, counts, truncated, files.Incomplete || index.Incomplete, files.Notes);
+            answer.Truncated, answer.Incomplete, answer.Notes));
     }
 
     public async Task<Result<FileContent>> ContentAsync(string inside, CancellationToken cancellationToken)

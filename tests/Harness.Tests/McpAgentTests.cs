@@ -120,23 +120,20 @@ public class McpAgentTests
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
-        await world.Harness.Services.GetRequiredService<TheKrystalShip.Llm.Interfaces.IMemoryStore>().WriteAsync(
-            TheKrystalShip.Llm.Models.MemoryOwners.Knowledge,
-            new TheKrystalShip.Llm.Models.MemoryRecord(
-                "kn-pancakes-batter", "Pancakes: the batter is lumpy", "<cook> whisks the flour in slowly.", world.Harness.Clock.GetUtcNow(),
-                null, "sample", Always: false)
-            {
-                Knowledge = new TheKrystalShip.Llm.Models.KnowledgeInfo(
-                    false, "Pancakes", "Pancakes cooking", null, null, null, false, null, world.Harness.Clock.GetUtcNow(),
-                    TheKrystalShip.Llm.Models.KnowledgeWriters.Person),
-            });
+        var written = await world.Harness.Services.GetRequiredService<TheKrystalShip.Harness.Knowledge.AgentKnowledge>().PutDocumentAsync(
+            "sample",
+            new TheKrystalShip.Harness.Knowledge.KnowledgeDocumentFile(
+                "pancakes", "Pancakes cooking", "# Pancakes cooking\n\n## Pancakes: the batter is lumpy\n\n<cook> whisks the flour in slowly.\n",
+                "Pancakes", "", null, []),
+            createFolder: true, CancellationToken.None);
+        written.Refusal.Should().BeNull();
         world.Harness.Scheduler.Enqueue(
             Steps.Call(("cooking_notes", """{"dish":"pancakes"}""")), Steps.Call(("cooking_notes", """{"dish":"waffles"}""")), Steps.Say("Done."));
 
         await using var stream = await world.OpenTurnAsync(hash);
         var texts = (await stream.ReadToEndAsync()).Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Str("text")).ToList();
 
-        texts[0].Should().Be("Notes on pancakes:\n\n## Pancakes: the batter is lumpy\nAlex whisks the flour in slowly.");
+        texts[0].Should().StartWith("Notes on pancakes:\n\n## ").And.Contain("Pancakes: the batter is lumpy").And.EndWith("Alex whisks the flour in slowly.");
         texts[1].Should().Be("Notes on waffles:\n\nThere are no notes on waffles.");
     }
 

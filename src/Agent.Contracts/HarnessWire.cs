@@ -79,16 +79,74 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the agent's skills without their instructions, the same for every person.</summary>
     public const string Skills = "/skills";
 
-    /// <summary><c>GET</c>: the confirmed sections of the agent's knowledge (<c>KnowledgeList</c>).</summary>
+    /// <summary>
+    /// The request header with which the front marks the caller of a knowledge route an operator of the host: its value is the
+    /// operator's subject, percent-encoded. The harness refuses a knowledge route without it.
+    /// </summary>
+    public const string OperatorHeader = "X-Assistant-Operator";
+
+    /// <summary><c>GET</c>: the agent's knowledge sources (<see cref="KnowledgeSourceList"/>); the root of every knowledge route.</summary>
     public const string Knowledge = "/knowledge";
+
+    /// <summary><c>GET</c>: every agent of the host and what its knowledge holds (<see cref="KnowledgeAgentList"/>); a route of the harness's own, with no agent header.</summary>
+    public const string KnowledgeAgents = "/knowledge/agents";
+
+    /// <summary><c>GET</c>: the machine's directories under <c>?path=</c> (<see cref="KnowledgeBrowse"/>).</summary>
+    public const string KnowledgeBrowsePath = "/knowledge/browse";
+
+    /// <summary><c>POST</c>: adds a directory (<see cref="KnowledgeDirectoryAdd"/>, <see cref="KnowledgeSource"/>).</summary>
+    public const string KnowledgeDirectories = "/knowledge/directories";
+
+    /// <summary><c>DELETE</c>: removes an added directory from the knowledge; the agent's folder is never removed.</summary>
+    public static string KnowledgeSourceOf(string source) => $"{Knowledge}/sources/{Uri.EscapeDataString(source)}";
+
+    /// <summary><c>POST</c>: reads a source again, or one file (<see cref="KnowledgePath"/>).</summary>
+    public static string KnowledgeSourceRead(string source) => $"{KnowledgeSourceOf(source)}/read";
+
+    /// <summary><c>GET</c>: a folder of a source (<see cref="KnowledgeEntryList"/>; query <c>path</c>, <c>offset</c>, <c>limit</c>).</summary>
+    public static string KnowledgeEntries(string source) => $"{KnowledgeSourceOf(source)}/entries";
+
+    /// <summary><c>GET</c>: one document, by <c>?path=</c> (<see cref="KnowledgeDocument"/>).</summary>
+    public static string KnowledgeDocumentOf(string source) => $"{KnowledgeSourceOf(source)}/document";
+
+    /// <summary><c>PUT</c>: sets the labels of a source, folder or document (<see cref="KnowledgeLabels"/>).</summary>
+    public static string KnowledgeSourceLabels(string source) => $"{KnowledgeSourceOf(source)}/labels";
+
+    /// <summary><c>POST</c>: takes a file or folder out of the knowledge, leaving it on disk (<see cref="KnowledgePath"/>).</summary>
+    public static string KnowledgeSourceRemove(string source) => $"{KnowledgeSourceOf(source)}/remove";
+
+    /// <summary><c>POST</c>: puts a removed file or folder back (<see cref="KnowledgePath"/>).</summary>
+    public static string KnowledgeSourcePutBack(string source) => $"{KnowledgeSourceOf(source)}/put-back";
+
+    /// <summary><c>PUT</c>: an operator's description of a file (<see cref="KnowledgeDescription"/>); <c>DELETE</c> deletes it, by <c>?path=</c>.</summary>
+    public static string KnowledgeSourceDescription(string source) => $"{KnowledgeSourceOf(source)}/description";
+
+    /// <summary><c>POST</c>: a new folder of the agent's folder (<see cref="KnowledgePath"/>).</summary>
+    public const string KnowledgeFolderFolders = "/knowledge/folder/folders";
+
+    /// <summary><c>POST</c> writes a new Markdown document, <c>PUT</c> replaces one (<see cref="KnowledgeDocumentWrite"/>, <see cref="KnowledgeDocumentRow"/>).</summary>
+    public const string KnowledgeFolderDocuments = "/knowledge/folder/documents";
+
+    /// <summary><c>POST</c>: a file's bytes into the agent's folder, by <c>?folder=&amp;name=</c>, at most <see cref="KnowledgeUploads.MaxBytes"/>.</summary>
+    public const string KnowledgeFolderUpload = "/knowledge/folder/upload";
+
+    /// <summary><c>PUT</c>: writes a draft (<see cref="KnowledgeWrite"/>, <see cref="KnowledgeSection"/>).</summary>
+    public static string KnowledgeDraftOf(string key) => $"{KnowledgeDraftList}/{Uri.EscapeDataString(key)}";
+
+    /// <summary>
+    /// Any knowledge route as an operator reaches it for a named agent: the front sends it to the harness as the route itself,
+    /// with the agent in the agent header. <paramref name="route"/> is the route's path, <c>/knowledge</c> and the rest.
+    /// </summary>
+    public static string KnowledgeOfAgent(string agent, string route) =>
+        $"{KnowledgeAgents}/{Uri.EscapeDataString(agent)}{route[Knowledge.Length..]}";
 
     /// <summary><c>GET</c>: the write-ups waiting for confirmation (<c>KnowledgeDrafts</c>).</summary>
     public const string KnowledgeDraftList = "/knowledge/drafts";
 
-    /// <summary><c>PUT</c> writes a section (<c>KnowledgeWrite</c>); <c>DELETE</c> removes it.</summary>
+    /// <summary><c>PUT</c> writes a confirmed section (<c>KnowledgeWrite</c>); <c>DELETE</c> removes it.</summary>
     public static string KnowledgeEntry(string key) => $"{Knowledge}/{Uri.EscapeDataString(key)}";
 
-    /// <summary><c>POST</c>: confirms a write-up; answers the confirmed sections.</summary>
+    /// <summary><c>POST</c>: confirms a write-up (<see cref="KnowledgeConfirm"/>).</summary>
     public static string KnowledgeWriteUpConfirm(string id) => $"{KnowledgeWriteUpPath(id)}/confirm";
 
     /// <summary><c>DELETE</c>: discards every draft of a write-up.</summary>
@@ -96,32 +154,6 @@ public static class HarnessRoutes
 
     /// <summary><c>GET</c>: the bounds a memory is written within.</summary>
     public const string MemoryLimits = "/memories/limits";
-
-    /// <summary>
-    /// <c>GET</c>: the index of the agent's mount for the person (<see cref="FileIndexList"/>; query <c>kind</c>, <c>offset</c>,
-    /// <c>limit</c>); <c>DELETE</c> deletes the whole index.
-    /// </summary>
-    public static string FileIndex(string subject) => $"/people/{Uri.EscapeDataString(subject)}/files/index";
-
-    /// <summary><c>GET</c>: one row of the index, by <c>?path=</c> (<see cref="FileIndexRow"/>).</summary>
-    public static string FileIndexRowOf(string subject) => $"{FileIndex(subject)}/row";
-
-    /// <summary>
-    /// <c>PUT</c>: the person writes a description (<see cref="FileDescriptionWrite"/>); <c>DELETE</c> deletes one, by <c>?path=</c>.
-    /// </summary>
-    public static string FileIndexDescription(string subject) => $"{FileIndex(subject)}/description";
-
-    /// <summary><c>POST</c>: has a file read again, or every file read by a reader (<see cref="FileIndexPath"/>); the person's descriptions stay.</summary>
-    public static string FileIndexReread(string subject) => $"{FileIndex(subject)}/reread";
-
-    /// <summary><c>POST</c>: asks the mount what changed and brings the index up to it (<see cref="FileIndexSync"/>).</summary>
-    public static string FileIndexSyncOf(string subject) => $"{FileIndex(subject)}/sync";
-
-    /// <summary><c>POST</c>: the quick pass, a vector for each picture and the text and head vector of each document (<see cref="FileIndexLimit"/>, <see cref="FileIndexProgress"/>).</summary>
-    public static string FileIndexEmbed(string subject) => $"{FileIndex(subject)}/embed";
-
-    /// <summary><c>POST</c>: the slow pass, the image reader's descriptions (<see cref="FileIndexLimit"/>, <see cref="FileIndexProgress"/>).</summary>
-    public static string FileIndexDescribe(string subject) => $"{FileIndex(subject)}/describe";
 
     /// <summary><c>POST</c>: runs a command.</summary>
     public static string Command(string name) => $"/commands/{Uri.EscapeDataString(name)}";
@@ -500,10 +532,10 @@ public sealed record TurnRequest
     public bool MayDraw { get; set; }
 
     /// <summary>
-    /// Whether the person manages the agent's knowledge, which the front decides from the person's actions. A skill's
-    /// <c>write_knowledge</c> is refused naming the permission unless it is set.
+    /// Whether the person is one of the host's operators and manages the agent's knowledge, which the front decides from the
+    /// person's actions. A skill's <c>write_knowledge</c> is refused naming the operators unless it is set.
     /// </summary>
-    public bool MayKeepKnowledge { get; set; }
+    public bool MayManageKnowledge { get; set; }
 
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; <c>wav</c> for a browser, <c>pcm</c> for a voice channel.</summary>
     public string SpeechFormat { get; set; } = SpeechFormats.Wav;

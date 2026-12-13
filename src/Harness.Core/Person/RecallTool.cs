@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 
+using TheKrystalShip.Embedding;
+using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
@@ -28,7 +30,7 @@ namespace TheKrystalShip.Harness.Person;
 /// </para>
 /// </remarks>
 internal sealed class RecallTool(
-    string subject, string plugin, IMemoryStore memories, MemorySearch search, ILlmContextWindow window, HarnessOptions options,
+    string subject, string plugin, IMemoryStore memories, MemorySearch search, EmbeddingEngine engine, AgentKnowledge knowledge, ILlmContextWindow window, HarnessOptions options,
     TimeZoneInfo zone, TimeProvider clock, PictureReading images,
     Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null)
 {
@@ -82,20 +84,18 @@ internal sealed class RecallTool(
             return entry.Private
                 ? await ReadPrivateAsync(call.Id ?? Guid.NewGuid().ToString("N"), entry, offset, budget, today, cancellationToken)
                 : await WithPicturesAsync(entry, Read(entry, offset, budget, today), cancellationToken);
-        if (MemoryOwners.IsKnowledgeKey(query)
-            && await memories.GetAsync(MemoryOwners.Knowledge, plugin, query, cancellationToken) is { Knowledge: { Draft: false } } note)
-            return Read(note, offset, budget, today);
-
         // The entries holding the query's words and those nearest it by meaning, which finds an entry in other words or
         // another language than the query's.
         var found = await search.FindAsync(new MemoryFind(subject, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
-        // The agent's own reference notes come after the person's.
-        var notes = await search.FindAsync(new MemoryFind(MemoryOwners.Knowledge, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
+        // The agent's own knowledge comes after the person's: its passages, by their words and by meaning.
+        await knowledge.FolderAsync(plugin, cancellationToken);
+        var notes = (await engine.SearchAsync(
+            new SearchRequest(query, SearchCallers.Model, [], MaxMatches) { Owner = plugin }, cancellationToken)).Hits;
         if (found.Count == 0 && notes.Count == 0)
             return $"Nothing saved holds \"{query}\". Answer from <person>, <memory> or another tool when one holds it.";
 
         // What holds now before what has expired, each in the search's own order.
-        var ordered = found.Where(m => !m.Memory.ExpiredOn(today)).Concat(found.Where(m => m.Memory.ExpiredOn(today))).Concat(notes).ToList();
+        var ordered = found.Where(m => !m.Memory.ExpiredOn(today)).Concat(found.Where(m => m.Memory.ExpiredOn(today))).ToList();
         var text = new StringBuilder();
         var listed = 0;
         foreach (var match in ordered)
@@ -103,7 +103,7 @@ internal sealed class RecallTool(
             // An excerpt that is the summary again says nothing the heading does not.
             // A private entry is matched by its summary alone, which the heading already is.
             var excerpt = match.Memory.Private ? Flat(match.Memory.Summary) : Flat(match.Excerpt);
-            var line = $"- {KeyMark(match.Memory.Key)}{(match.Memory.Knowledge is null ? Heading(match.Memory, today) : NoteHeading(match.Memory))}\n"
+            var line = $"- {KeyMark(match.Memory.Key)}{Heading(match.Memory, today)}\n"
                 + (excerpt == Flat(match.Memory.Summary) ? "" : $"  {excerpt}\n");
             if (listed > 0 && text.Length + line.Length > budget)
                 break;
@@ -111,7 +111,23 @@ internal sealed class RecallTool(
             listed++;
         }
 
-        return $"{listed} saved {(listed == 1 ? "entry matches" : "entries match")}; to see all of one, call the 'recall' tool again with its key as the query:\n{text}{Precedence}";
+        var listing = listed == 0
+            ? ""
+            : $"{listed} saved {(listed == 1 ? "entry matches" : "entries match")}; to see all of one, call the 'recall' tool again with its key as the query:\n{text}{Precedence}";
+        if (notes.Count == 0)
+            return listing;
+
+        var passages = new StringBuilder(listed == 0 ? "" : "\n");
+        passages.Append("Reference notes of this assistant's knowledge match; open a document whole with the read tool:\n");
+        foreach (var hit in notes)
+        {
+            var excerpt = Flat(hit.Excerpt);
+            passages.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
+            if (excerpt.Length > 0 && excerpt != Flat(hit.Title))
+                passages.Append("  ").Append(excerpt).Append('\n');
+        }
+
+        return listing + passages.ToString().TrimEnd('\n');
     }
 
     // A private entry read by its key: opened by the host for this turn, or left closed with the reason.
@@ -230,8 +246,6 @@ internal sealed class RecallTool(
     private string Read(MemoryRecord entry, int offset, int budget, DateOnly today)
     {
         var text = new StringBuilder();
-        if (entry.Knowledge is not null)
-            return ReadNote(entry, offset, budget);
         text.Append(KeyMark(entry.Key)).Append(Heading(entry, today)).Append('\n');
         if (entry.Body.Length == 0)
             return text.Append(Precedence).ToString();
@@ -252,33 +266,6 @@ internal sealed class RecallTool(
         if (index < lines.Length)
             text.Append($"[{lines.Length - index} more lines: {BaseTools.Recall} with this key and offset {index + 1}]\n");
         return text.Append(Precedence).ToString();
-    }
-
-    /// <summary>What a reference note of the agent's is called wherever it is listed: its heading and what it is.</summary>
-    internal static string NoteHeading(MemoryRecord entry) => $"{entry.Summary} (reference note)";
-
-    // A reference note read whole, as many lines as the budget takes, then the line that credits its source. It is the
-    // agent's, not the person's word, so it carries no precedence note.
-    private static string ReadNote(MemoryRecord entry, int offset, int budget)
-    {
-        var text = new StringBuilder();
-        text.Append(KeyMark(entry.Key)).Append(NoteHeading(entry)).Append('\n');
-        var lines = entry.Body.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        if (offset > lines.Length)
-            return text.Append($"The note has {lines.Length} lines; offset {offset} is past its end.").ToString();
-
-        var index = offset - 1;
-        for (; index < lines.Length; index++)
-        {
-            var line = lines[index] + "\n";
-            if (index > offset - 1 && text.Length + line.Length > budget)
-                break;
-            text.Append(line);
-        }
-
-        if (index < lines.Length)
-            return text.Append($"[{lines.Length - index} more lines: {BaseTools.Recall} with this key and offset {index + 1}]").ToString();
-        return entry.Knowledge?.Source?.Attribution is { Length: > 0 } attribution ? text.Append($"({attribution})").ToString() : text.ToString().TrimEnd('\n');
     }
 
     private string Heading(MemoryRecord entry, DateOnly today) => Heading(entry, zone, today, _opened.ContainsKey(entry.Key));

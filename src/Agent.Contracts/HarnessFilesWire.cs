@@ -19,29 +19,6 @@ public sealed record AgentMount
 
     /// <summary>What the files are, one line the listing of <c>/</c> shows beside the mount; absent shows none.</summary>
     public string? Description { get; set; }
-
-    /// <summary>
-    /// Whether the harness keeps an index of the mount's files (<c>files_changes</c> says what changed,
-    /// <see cref="FileIndexList"/> is what the person sees): a file is found by what it shows or says as well as by its
-    /// name. A mount is not indexed by default.
-    /// </summary>
-    public bool Indexed { get; set; }
-
-    /// <summary>
-    /// Whose the index of an indexed mount is (<see cref="MountIndexScopes"/>): each person's own, the default, for files
-    /// that are each person's; or one the agent keeps for everyone it serves, for files that are the same for all.
-    /// </summary>
-    public string? IndexScope { get; set; }
-}
-
-/// <summary>Whose an indexed mount's index is (<see cref="AgentMount.IndexScope"/>).</summary>
-public static class MountIndexScopes
-{
-    /// <summary>Each person's own, under the agent and the person: the default.</summary>
-    public const string Person = "person";
-
-    /// <summary>One index under the agent alone, for everyone it serves.</summary>
-    public const string Shared = "shared";
 }
 
 /// <summary>The names of the hidden tools an agent answers behind its mount, which the harness calls as the person.</summary>
@@ -69,14 +46,8 @@ public static class AgentFileTools
     /// </summary>
     public const string Bytes = "files_bytes";
 
-    /// <summary>
-    /// What changed in the mount since the harness last asked, for a mount declared <see cref="AgentMount.Indexed"/>:
-    /// <see cref="FilesChangesRequest"/>, <see cref="FilesChangesAnswer"/>.
-    /// </summary>
-    public const string Changes = "files_changes";
-
     /// <summary>Every hidden storage tool, in the order above.</summary>
-    public static IReadOnlyList<string> All { get; } = [Read, Content, Write, Glob, Grep, Bytes, Changes];
+    public static IReadOnlyList<string> All { get; } = [Read, Content, Write, Glob, Grep, Bytes];
 }
 
 /// <summary>What <see cref="FilesReadAnswer.Kind"/> says a path is, told by the file's bytes, not its name.</summary>
@@ -350,66 +321,4 @@ public sealed record FilesBytesAnswer
 
     /// <summary>Sentences the agent knows about the file, printed under the answer.</summary>
     public IReadOnlyList<string>? Notes { get; set; }
-}
-
-/// <summary>The arguments of <c>files_changes</c>.</summary>
-public sealed record FilesChangesRequest
-{
-    /// <summary>
-    /// The cursor the last answer gave; absent asks for every file the mount holds. The harness gives back exactly what it
-    /// was given.
-    /// </summary>
-    public string? Since { get; set; }
-
-    /// <summary>The most changed files to answer in one page.</summary>
-    public int Limit { get; set; } = 500;
-}
-
-/// <summary>
-/// The answer to <c>files_changes</c>: the files that were added or changed since the cursor, newest first, the paths of the
-/// files the mount no longer holds, and where to ask next. A file counts as changed when its <see cref="FileChange.Version"/>
-/// is not the one the harness holds.
-/// </summary>
-public sealed record FilesChangesAnswer
-{
-    public IReadOnlyList<FileChange> Changed { get; set; } = [];
-
-    /// <summary>The files the mount no longer holds, relative to the mount.</summary>
-    public IReadOnlyList<string> Removed { get; set; } = [];
-
-    /// <summary>What the next request carries as <see cref="FilesChangesRequest.Since"/>; absent leaves the harness's cursor as it is.</summary>
-    public string? Cursor { get; set; }
-
-    /// <summary>Whether more changes wait: the harness asks again from <see cref="Cursor"/> before it takes the pass as done.</summary>
-    public bool More { get; set; }
-
-    public IReadOnlyList<string>? Notes { get; set; }
-}
-
-/// <summary>One file that was added or changed.</summary>
-public sealed record FileChange
-{
-    /// <summary>The file, relative to the mount.</summary>
-    public string Path { get; set; } = "";
-
-    /// <summary>
-    /// What the mount calls the file's state, such as its modification time and size: a file whose version differs from the
-    /// one the harness holds is read again.
-    /// </summary>
-    public string Version { get; set; } = "";
-
-    /// <summary>One of <see cref="FileKinds"/>, told by the file's bytes.</summary>
-    public string Kind { get; set; } = FileKinds.Other;
-
-    /// <summary>A file's media type, such as <c>image/jpeg</c>; absent when it is not known.</summary>
-    public string? MimeType { get; set; }
-
-    /// <summary>The day the file was made or taken, in the person's zone, <c>yyyy-MM-dd</c>; absent when it is not known.</summary>
-    public string? Day { get; set; }
-
-    /// <summary>Where it was taken, as the mount says it (a city, a region, a country); absent when it is not known.</summary>
-    public string? Place { get; set; }
-
-    /// <summary>The file's size in bytes; absent when it is not known.</summary>
-    public long? Size { get; set; }
 }

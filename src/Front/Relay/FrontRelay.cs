@@ -118,16 +118,27 @@ internal sealed class FrontRelay(
             return;
         }
 
-        if (route.Gate == Gate.Knowledge && !caller.MayKeepKnowledge)
+        if (route.Gate == Gate.Models && !caller.MaySeeModels)
         {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "You may not manage the assistant's knowledge.", HarnessErrors.Forbidden);
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status403Forbidden, "Only the host's operators may see the assistant's models and manage its knowledge.",
+                HarnessErrors.Forbidden);
             return;
         }
 
-        if (route.Gate == Gate.Models && !caller.MaySeeModels)
+        // A route that names its agent acts for that agent, as an operator's view of every agent does.
+        var agent = caller.Agent;
+        if (route.AgentValue is { } agentValue)
         {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "You may not see the assistant's models.", HarnessErrors.Forbidden);
-            return;
+            if (http.Request.RouteValues.TryGetValue(agentValue, out var named) && named?.ToString() is { Length: > 0 } name)
+            {
+                agent = name;
+            }
+            else
+            {
+                await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "The address is not valid.", HarnessErrors.BadRequest);
+                return;
+            }
         }
 
         if (PathOf(route.Harness, caller.Subject, http.Request.RouteValues) is not { } path)
@@ -143,12 +154,12 @@ internal sealed class FrontRelay(
             // The host's own request limit is lower than an upload may be, and the read below is the bound.
             if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
                 limit.MaxRequestBodySize = null;
-            body = await ReadBoundedAsync(http, AttachmentUploads.MaxBytes);
+            body = await ReadBoundedAsync(http, route.MaxBytes);
             if (body is null)
             {
                 await Refusals.WriteAsync(
                     http.Response, StatusCodes.Status413PayloadTooLarge,
-                    $"That file is larger than the {AttachmentUploads.MaxBytes / (1024 * 1024)} MB a file may be.", HarnessErrors.AttachmentRefused);
+                    $"That file is larger than the {route.MaxBytes / (1024 * 1024)} MB a file may be.", HarnessErrors.AttachmentRefused);
                 return;
             }
 
@@ -170,13 +181,15 @@ internal sealed class FrontRelay(
         var query = http.Request.QueryString.Value;
         await ForwardAsync(
             http,
-            () => harness.ForwardAsync(caller.Agent, new HttpMethod(route.Method), path + query, body, contentType, http.RequestAborted),
+            () => harness.ForwardAsync(agent, new HttpMethod(route.Method), path + query, body, contentType, http.RequestAborted,
+                route.Gate == Gate.Models ? caller.Subject : null),
             file: route.Shape == Shape.Download);
 
-        // A section reaches every person's conversations with the agent, so who changed one is in the journal.
-        if (route.Gate == Gate.Knowledge && route.Method != "GET" && http.Response.StatusCode < StatusCodes.Status400BadRequest)
+        // The knowledge reaches every person's conversations with the agent, so who changed it is in the journal.
+        if (route.Harness.StartsWith("/knowledge", StringComparison.Ordinal) && route.Method != "GET"
+            && http.Response.StatusCode < StatusCodes.Status400BadRequest)
             logger.LogInformation(
-                "{Subject} changed the knowledge of {Agent}: {Method} {Path}", caller.Subject, caller.Agent, route.Method, path);
+                "{Subject} changed the knowledge of {Agent}: {Method} {Path}", caller.Subject, agent, route.Method, path);
     }
 
     // The harness's path for a route: the person's subject for {me}, the request's own values for the rest.
@@ -264,7 +277,7 @@ internal sealed class FrontRelay(
             Speak = body.Speak == true && wantsStream,
             SpeechFormat = SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav,
             MayDraw = caller.MayDraw,
-            MayKeepKnowledge = caller.MayKeepKnowledge,
+            MayManageKnowledge = caller.MaySeeModels,
             TimeZone = TimeZoneOf(http),
             Delivery = body.Delivery,
             RewindThrough = body.RewindThrough,

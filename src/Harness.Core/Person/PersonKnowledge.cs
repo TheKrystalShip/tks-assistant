@@ -1,3 +1,5 @@
+using TheKrystalShip.Embedding;
+using TheKrystalShip.Harness.Knowledge;
 using System.Globalization;
 using System.Text;
 
@@ -16,7 +18,8 @@ namespace TheKrystalShip.Harness.Person;
 /// reads, set by the person), and the memory, the lines the model saved in earlier conversations.
 /// </summary>
 public sealed class PersonKnowledge(
-    IPersonStore store, IMemoryStore memories, MemorySearch search, ILlmContextWindow window, IOptions<HarnessOptions> options)
+    IPersonStore store, IMemoryStore memories, MemorySearch search, ILlmContextWindow window, IOptions<HarnessOptions> options,
+    EmbeddingEngine engine, AgentKnowledge knowledge)
 {
     /// <summary>The characters per token the memory's budget assumes.</summary>
     private const double CharsPerToken = 3.5;
@@ -26,6 +29,12 @@ public sealed class PersonKnowledge(
 
     /// <summary>The person's memory, an agent's own lines and entries.</summary>
     public IMemoryStore Memories => memories;
+
+    /// <summary>The engine that holds the memory's index and the agents' knowledge.</summary>
+    internal EmbeddingEngine Engine => engine;
+
+    /// <summary>The agents' knowledge, whose documents <c>recall</c>, <c>read</c> and <c>grep</c> search.</summary>
+    internal AgentKnowledge Knowledge => knowledge;
 
     /// <summary>The memory found by meaning, and the embedding of what waits for it.</summary>
     public MemorySearch Search => search;
@@ -37,7 +46,7 @@ public sealed class PersonKnowledge(
     internal RecallTool Recall(
         string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, PictureReading images,
         Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null) =>
-        new(subject, plugin, memories, search, window, options.Value, zone, clock, images, open);
+        new(subject, plugin, memories, search, engine, knowledge, window, options.Value, zone, clock, images, open);
 
     /// <summary>The fields of <paramref name="profile"/> that hold something for <paramref name="subject"/>, in the order they are shown.</summary>
     public async Task<IReadOnlyList<(ReadField Field, PersonFactRecord Fact)>> FactsAsync(

@@ -29,18 +29,15 @@ internal sealed class WebSearchBudget
 
     public WebSearchBudget(
         IOptions<WebSearchOptions> options,
-        IOptions<ConversationOptions> conversation,
+        HarnessState state,
         TimeProvider clock,
         ILogger<WebSearchBudget> logger)
     {
         _clock = clock;
         _logger = logger;
 
-        var database = string.IsNullOrWhiteSpace(conversation.Value.DatabasePath)
-            ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
-            : conversation.Value.DatabasePath;
         _path = string.IsNullOrWhiteSpace(options.Value.StatePath)
-            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(database))!, "web-search-calls")
+            ? Path.Combine(state.Directory, "web-search-calls")
             : options.Value.StatePath;
 
         _day = Today();

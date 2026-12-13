@@ -41,10 +41,11 @@ public static class FrontAuthentication
             return;
         }
 
-        // The routes that are the harness's own, not an agent's: its grants, its agents and its models.
+        // The routes that are the harness's own, not an agent's: its grants, its agents, its models and the agents' knowledge.
         var path = http.Request.Path.Value ?? "";
         if (path.StartsWith("/grants/", StringComparison.Ordinal) || path.Equals("/agents", StringComparison.Ordinal)
-            || path.Equals(HarnessRoutes.Models, StringComparison.Ordinal))
+            || path.Equals(HarnessRoutes.Models, StringComparison.Ordinal)
+            || path.Equals(HarnessRoutes.KnowledgeAgents, StringComparison.Ordinal))
         {
             await next(http);
             return;

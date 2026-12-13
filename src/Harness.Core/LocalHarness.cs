@@ -48,7 +48,6 @@ public sealed class LocalHarness
 
     private readonly ProfileRegistry _registry;
     private readonly MemoryReading _reading;
-    private readonly Files.FileIndexer _fileIndex;
     private readonly MemoryProposals _proposals;
     private readonly ProfileWarmer _warmer;
     private readonly TurnManager _turns;
@@ -67,6 +66,7 @@ public sealed class LocalHarness
     private readonly IApprovalStore _approvals;
     private readonly IPersonStore _personStore;
     private readonly PersonKnowledge _person;
+    private readonly Knowledge.KnowledgeRunner _knowledgeRunner;
     private readonly Models.ModelJobCatalog _models;
     private readonly PersonOptions _personLimits;
     private readonly HarnessOptions _options;
@@ -83,9 +83,9 @@ public sealed class LocalHarness
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
-        Models.ModelJobCatalog models, Files.FileIndexer fileIndex, IAgentTools? agents = null)
+        Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null)
     {
-        _fileIndex = fileIndex;
+        _knowledgeRunner = knowledgeRunner;
         _models = models;
         _proposals = proposals;
         _breakdowns = breakdowns;
@@ -1148,60 +1148,6 @@ public sealed class LocalHarness
         return Answer<MemoryEmbedding>.Of(new MemoryEmbedding(embedded, waiting));
     }
 
-    // ---- the index of the agent's files -------------------------------------------------------
-
-    /// <summary>
-    /// Asks <paramref name="plugin"/>'s indexed mount what changed since the harness last asked and brings the person's index
-    /// up to it (<see cref="Files.FileIndexer.SyncAsync"/>). The mount is reached on the agent's server, or on the in-process
-    /// host (<see cref="Tools.IMountHost"/>).
-    /// </summary>
-    public Task<Answer<FileIndexSync>> SyncFileIndexAsync(string plugin, string subject, CancellationToken cancellationToken) =>
-        _fileIndex.SyncAsync(plugin, subject, cancellationToken);
-
-    /// <summary>
-    /// The index's quick pass: for up to <paramref name="limit"/> files that wait, a picture's vector, a document's text and a
-    /// vector of each row's name and text. The host's work while nothing else needs its embedder, as <see cref="EmbedMemoriesAsync"/> is.
-    /// </summary>
-    public Task<Answer<FileIndexProgress>> EmbedFilesAsync(string plugin, string subject, int limit, CancellationToken cancellationToken) =>
-        _fileIndex.EmbedAsync(plugin, subject, limit, cancellationToken);
-
-    /// <summary>
-    /// The index's slow pass: the image reader describes up to <paramref name="limit"/> pictures that have no description,
-    /// newest first. Refused while <c>Harness:DescribePictures</c> is off.
-    /// </summary>
-    public Task<Answer<FileIndexProgress>> DescribeFilesAsync(string plugin, string subject, int limit, CancellationToken cancellationToken) =>
-        _fileIndex.DescribeAsync(plugin, subject, limit, null, cancellationToken);
-
-    /// <summary>The slow pass, or one picture <paramref name="path"/> names, described whatever the switch says.</summary>
-    public Task<Answer<FileIndexProgress>> DescribeFilesAsync(string plugin, string subject, int limit, string? path, CancellationToken cancellationToken) =>
-        _fileIndex.DescribeAsync(plugin, subject, limit, path, cancellationToken);
-
-    /// <summary>The person's index with its counts by kind and a page of its rows, newest first.</summary>
-    public Task<Answer<FileIndexList>> ListFileIndexAsync(
-        string plugin, string subject, string? kind, int offset, int limit, CancellationToken cancellationToken) =>
-        _fileIndex.ListAsync(plugin, subject, kind, offset, limit, cancellationToken);
-
-    /// <summary>One row of the person's index, with its whole text.</summary>
-    public Task<Answer<FileIndexRow>> ReadFileIndexRowAsync(string plugin, string subject, string path, CancellationToken cancellationToken) =>
-        _fileIndex.ReadRowAsync(plugin, subject, path, cancellationToken);
-
-    /// <summary>Writes a description of a file as the person's, which no reading replaces.</summary>
-    public Task<Answer<FileIndexRow>> WriteFileDescriptionAsync(
-        string plugin, string subject, string path, string text, CancellationToken cancellationToken) =>
-        _fileIndex.WriteDescriptionAsync(plugin, subject, path, text, cancellationToken);
-
-    /// <summary>Has a file, or every file a reader described or a document's text, read again; the person's descriptions stay.</summary>
-    public Task<Answer<FileIndexSync>> RereadFilesAsync(string plugin, string subject, string? path, CancellationToken cancellationToken) =>
-        _fileIndex.RereadAsync(plugin, subject, path, cancellationToken);
-
-    /// <summary>Deletes a file's description; nothing reads the file again until the person asks.</summary>
-    public Task<HarnessError?> ForgetFileDescriptionAsync(string plugin, string subject, string path, CancellationToken cancellationToken) =>
-        _fileIndex.ForgetDescriptionAsync(plugin, subject, path, cancellationToken);
-
-    /// <summary>Deletes the person's whole index; the mount's files are untouched.</summary>
-    public Task<HarnessError?> DeleteFileIndexAsync(string plugin, string subject, CancellationToken cancellationToken) =>
-        _fileIndex.DeleteAsync(plugin, subject, cancellationToken);
-
     /// <summary>The jobs the assistant's models do and what fills each, as last measured (<see cref="Models.ModelJobCatalog"/>).</summary>
     public Task<ModelJobList> ModelsAsync(CancellationToken cancellationToken) => _models.ListAsync(cancellationToken);
 
@@ -1218,28 +1164,113 @@ public sealed class LocalHarness
 
     // ---- the agent's knowledge ----------------------------------------------------------------
 
-    private Knowledge.KnowledgeBook KnowledgeOf(string plugin) => new(_memories, plugin, () => _turns.Now);
+    private Knowledge.KnowledgeBook KnowledgeOf(string plugin) => new(_memories, plugin, () => _turns.Now, _person.Knowledge);
 
-    /// <summary>The confirmed sections of <paramref name="plugin"/>'s knowledge, read in every person's conversations with it.</summary>
-    public async Task<Answer<KnowledgeList>> KnowledgeAsync(string plugin, CancellationToken cancellationToken) =>
-        Answer<KnowledgeList>.Of(await KnowledgeOf(plugin).ListAsync(cancellationToken));
+    private Knowledge.AgentKnowledge Knowledge => _person.Knowledge;
+
+    /// <summary>The agents of the host and what each one's knowledge holds, for the operators' view of all of them.</summary>
+    public async Task<KnowledgeAgentList> KnowledgeAgentsAsync(IEnumerable<(string Id, string Title)> agents, CancellationToken cancellationToken)
+    {
+        var list = new List<KnowledgeAgent>();
+        foreach (var (id, title) in agents)
+        {
+            var (sources, documents) = await Knowledge.CountsAsync(id, cancellationToken);
+            list.Add(new KnowledgeAgent
+            {
+                Agent = id, Title = title, Sources = sources, Documents = documents,
+                Drafts = (await KnowledgeOf(id).DraftsAsync(cancellationToken)).WriteUps.Count,
+            });
+        }
+
+        return new KnowledgeAgentList { Agents = list };
+    }
+
+    /// <summary>The sources of <paramref name="plugin"/>'s knowledge: its folder, then the directories added to it.</summary>
+    public async Task<KnowledgeSourceList> KnowledgeAsync(string plugin, string title, CancellationToken cancellationToken) => new()
+    {
+        Agent = plugin,
+        Title = title,
+        Sources = await Knowledge.SourcesAsync(plugin, cancellationToken),
+        Drafts = (await KnowledgeOf(plugin).DraftsAsync(cancellationToken)).WriteUps.Count,
+    };
+
+    /// <summary>The machine's directories under <paramref name="path"/>.</summary>
+    public Task<Answer<KnowledgeBrowse>> KnowledgeBrowseAsync(string plugin, string? path, CancellationToken cancellationToken) =>
+        Knowledge.BrowseAsync(plugin, path, cancellationToken);
+
+    /// <summary>Adds a directory of the machine to the knowledge, read only.</summary>
+    public Task<Answer<KnowledgeSource>> KnowledgeAddDirectoryAsync(
+        string plugin, string by, KnowledgeDirectoryAdd add, CancellationToken cancellationToken) =>
+        Knowledge.AddDirectoryAsync(plugin, by, add, cancellationToken);
+
+    /// <summary>Removes an added directory from the knowledge; the directory is untouched.</summary>
+    public Task<HarnessError?> KnowledgeRemoveSourceAsync(string plugin, string source, CancellationToken cancellationToken) =>
+        Knowledge.RemoveDirectoryAsync(plugin, source, cancellationToken);
+
+    /// <summary>Reads a source, or one file of it, again; the runner's pass follows.</summary>
+    public Task<HarnessError?> KnowledgeReadAgainAsync(string plugin, string source, string? path, CancellationToken cancellationToken) =>
+        Knowledge.ReadAgainAsync(plugin, source, path, cancellationToken);
+
+    /// <summary>A folder of a source: its folders, a page of its documents, and what was removed there.</summary>
+    public Task<Answer<KnowledgeEntryList>> KnowledgeEntriesAsync(
+        string plugin, string source, string? path, int offset, int limit, CancellationToken cancellationToken) =>
+        Knowledge.EntriesAsync(plugin, source, path, offset, limit, cancellationToken);
+
+    /// <summary>One document of a source.</summary>
+    public Task<Answer<KnowledgeDocument>> KnowledgeDocumentAsync(string plugin, string source, string? path, CancellationToken cancellationToken) =>
+        Knowledge.DocumentAsync(plugin, source, path, cancellationToken);
+
+    /// <summary>Sets the labels of a source, a folder or a document.</summary>
+    public Task<HarnessError?> KnowledgeLabelsAsync(string plugin, string source, KnowledgeLabels labels, CancellationToken cancellationToken) =>
+        Knowledge.SetLabelsAsync(plugin, source, labels, cancellationToken);
+
+    /// <summary>Takes a file or folder out of a source; it stays on disk.</summary>
+    public Task<HarnessError?> KnowledgeRemoveAsync(string plugin, string by, string source, string? path, CancellationToken cancellationToken) =>
+        Knowledge.RemoveAsync(plugin, by, source, path, cancellationToken);
+
+    /// <summary>Puts a removed file or folder back.</summary>
+    public Task<HarnessError?> KnowledgePutBackAsync(string plugin, string source, string? path, CancellationToken cancellationToken) =>
+        Knowledge.PutBackAsync(plugin, source, path, cancellationToken);
+
+    /// <summary>An operator's description of a picture or other file.</summary>
+    public Task<HarnessError?> KnowledgeDescribeAsync(string plugin, string source, KnowledgeDescription description, CancellationToken cancellationToken) =>
+        Knowledge.DescribeAsync(plugin, source, description, cancellationToken);
+
+    /// <summary>Deletes a file's description.</summary>
+    public Task<HarnessError?> KnowledgeForgetDescriptionAsync(string plugin, string source, string? path, CancellationToken cancellationToken) =>
+        Knowledge.ForgetDescriptionAsync(plugin, source, path, cancellationToken);
+
+    /// <summary>A new folder in the agent's folder.</summary>
+    public Task<HarnessError?> KnowledgeNewFolderAsync(string plugin, string? path, CancellationToken cancellationToken) =>
+        Knowledge.NewFolderAsync(plugin, path, cancellationToken);
+
+    /// <summary>A new Markdown document in the agent's folder.</summary>
+    public Task<Answer<KnowledgeDocumentRow>> KnowledgeNewDocumentAsync(
+        string plugin, string by, KnowledgeDocumentWrite write, CancellationToken cancellationToken) =>
+        Knowledge.NewDocumentAsync(plugin, by, write, cancellationToken);
+
+    /// <summary>Replaces a Markdown document of the agent's folder.</summary>
+    public Task<Answer<KnowledgeDocumentRow>> KnowledgeEditDocumentAsync(
+        string plugin, string by, KnowledgeDocumentWrite write, CancellationToken cancellationToken) =>
+        Knowledge.EditDocumentAsync(plugin, by, write, cancellationToken);
+
+    /// <summary>A file's bytes as a new file of the agent's folder.</summary>
+    public Task<Answer<KnowledgeDocumentRow>> KnowledgeUploadAsync(
+        string plugin, string by, string? folder, string? name, byte[] bytes, CancellationToken cancellationToken) =>
+        Knowledge.UploadAsync(plugin, by, folder, name, bytes, cancellationToken);
 
     /// <summary>The write-ups of <paramref name="plugin"/>'s knowledge that wait for confirmation, newest first.</summary>
     public async Task<Answer<KnowledgeDrafts>> KnowledgeDraftsAsync(string plugin, CancellationToken cancellationToken) =>
         Answer<KnowledgeDrafts>.Of(await KnowledgeOf(plugin).DraftsAsync(cancellationToken));
 
-    /// <summary>Writes the section <paramref name="key"/> of <paramref name="plugin"/>'s knowledge as a person wrote it.</summary>
+    /// <summary>Writes the draft <paramref name="key"/> of <paramref name="plugin"/>'s knowledge as a person changed it.</summary>
     public Task<Answer<KnowledgeSection>> WriteKnowledgeAsync(
         string plugin, string key, KnowledgeWrite write, CancellationToken cancellationToken) =>
         KnowledgeOf(plugin).WriteAsync(key, write, cancellationToken);
 
-    /// <summary>Removes a section, confirmed or a draft; <c>not-found</c> when nothing stands under the key.</summary>
-    public async Task<HarnessError?> DeleteKnowledgeAsync(string plugin, string key, CancellationToken cancellationToken) =>
-        await KnowledgeOf(plugin).DeleteAsync(key, cancellationToken) ? null : Error(HarnessErrors.NotFound, "No such section.");
-
-    /// <summary>Confirms a write-up: its drafts not taken out become confirmed sections, and the others are dropped.</summary>
-    public Task<Answer<KnowledgeList>> ConfirmWriteUpAsync(string plugin, string id, CancellationToken cancellationToken) =>
-        KnowledgeOf(plugin).ConfirmAsync(id, cancellationToken);
+    /// <summary>Confirms a write-up: it is written as a Markdown document into <paramref name="folder"/> of the agent's folder.</summary>
+    public Task<Answer<KnowledgeDocumentRow>> ConfirmWriteUpAsync(string plugin, string id, string folder, CancellationToken cancellationToken) =>
+        KnowledgeOf(plugin).ConfirmAsync(id, folder, cancellationToken);
 
     /// <summary>Drops every draft of a write-up.</summary>
     public async Task<HarnessError?> DiscardWriteUpAsync(string plugin, string id, CancellationToken cancellationToken)
@@ -1248,9 +1279,13 @@ public sealed class LocalHarness
         return null;
     }
 
-    /// <summary>Embeds up to <paramref name="limit"/> of <paramref name="plugin"/>'s confirmed sections that have no vector of what they say now.</summary>
-    public Task<Answer<MemoryEmbedding>> EmbedKnowledgeAsync(string plugin, int limit, CancellationToken cancellationToken) =>
-        EmbedMemoriesAsync(plugin, Llm.Models.MemoryOwners.Knowledge, limit, cancellationToken);
+    /// <summary>
+    /// One bounded pass of the knowledge's runner over <paramref name="plugin"/>'s sources, or every agent's: it reads what
+    /// changed, embeds what waits, and describes at most <paramref name="pictures"/> pictures while <paramref name="mayDescribe"/> holds.
+    /// </summary>
+    public Task<Knowledge.KnowledgePass> KnowledgePassAsync(
+        string? plugin, int pictures, Func<bool>? mayDescribe, CancellationToken cancellationToken) =>
+        _knowledgeRunner.RunAsync(plugin, pictures > 0, pictures, mayDescribe, cancellationToken);
 
     internal static MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory, DateOnly today) => new()
     {

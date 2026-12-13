@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Knowledge;
 
 using TheKrystalShip.Assistant.Suite.Cases;
 using TheKrystalShip.Assistant.Suite.Hosting;
@@ -23,8 +24,9 @@ public sealed class SuiteArguments
           --family, --variant  the model profile the harness runs (default gemma4 12b)
           --out <dir>          where a run is written (default suite-results beside the cases directory)
           --timeout <seconds>  the longest one turn may take (default 300)
-          --knowledge <file>   the agent's knowledge, a KnowledgeList document ({"sections": [...]}), written into the
-                               harness as confirmed sections before the first case
+          --knowledge <path>   the agent's knowledge: a directory of Markdown documents (a folder under it names the subject
+                               of the documents in it), or a KnowledgeList file ({"sections": [...]}) made into documents
+                               as the move of confirmed sections makes them; written into the agent's folder before the first case
           --embedding <model>  the embedding model the harness finds memory and knowledge by meaning with, on the router
                                TKS_SUITE_EMBEDDING_ENDPOINT names (default http://127.0.0.1:8084), with the runner's key
                                of the router's own, read from the file TKS_SUITE_EMBEDDING_KEY_FILE names (default
@@ -106,6 +108,34 @@ public static class SuiteCommand
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "tks-assistant-suite", "embedding-key");
 
     /// <summary>0 when every case passed, 1 when one failed, 2 when the run could not start.</summary>
+    /// <summary>
+    /// The documents <paramref name="path"/> holds: every Markdown file of a directory, a folder below it naming the subject of
+    /// the documents in it, or the documents a KnowledgeList file's sections are written as.
+    /// </summary>
+    internal static async Task<IReadOnlyList<KnowledgeDocumentFile>> ReadKnowledgeAsync(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            await using var read = File.OpenRead(path);
+            var list = await JsonSerializer.DeserializeAsync(read, AgentContractsJsonContext.Default.KnowledgeList)
+                ?? throw new JsonException("the file holds no knowledge list");
+            return KnowledgeDocuments.Of(list.Sections.Where(s => !s.Draft));
+        }
+
+        var documents = new List<KnowledgeDocumentFile>();
+        foreach (var file in Directory.EnumerateFiles(path, "*.md", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var relative = Path.GetRelativePath(path, file).Replace('\\', '/');
+            var parts = relative.Split('/');
+            var subject = parts.Length > 1 ? parts[0] : "";
+            documents.Add(new KnowledgeDocumentFile(
+                parts.Length > 1 ? KnowledgeDocuments.FileName(parts[0]) : "", Path.GetFileNameWithoutExtension(file),
+                await File.ReadAllTextAsync(file), subject, "", null, []));
+        }
+
+        return documents;
+    }
+
     public static async Task<int> RunAsync(string[] args)
     {
         SuiteArguments options;
@@ -195,20 +225,15 @@ public static class SuiteCommand
                     model, embeddingKey!)
                 : null,
         };
-        if (options.Knowledge is { Length: > 0 } knowledgeFile)
+        if (options.Knowledge is { Length: > 0 } knowledgePath)
         {
             try
             {
-                await using var read = File.OpenRead(knowledgeFile);
-                setup = setup with
-                {
-                    Knowledge = await JsonSerializer.DeserializeAsync(read, AgentContractsJsonContext.Default.KnowledgeList)
-                        ?? throw new JsonException("the file holds no knowledge list"),
-                };
+                setup = setup with { Knowledge = await ReadKnowledgeAsync(knowledgePath) };
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                Console.Error.WriteLine($"The knowledge could not be read from {knowledgeFile}: {ex.Message}");
+                Console.Error.WriteLine($"The knowledge could not be read from {knowledgePath}: {ex.Message}");
                 return 2;
             }
         }

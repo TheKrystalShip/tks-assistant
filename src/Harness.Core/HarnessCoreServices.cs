@@ -31,6 +31,7 @@ using NoTextEmbedder = TheKrystalShip.Embedding.NoTextEmbedder;
 using EmbeddingEngine = TheKrystalShip.Embedding.EmbeddingEngine;
 using EmbeddingOptions = TheKrystalShip.Embedding.EmbeddingOptions;
 using ItemKinds = TheKrystalShip.Embedding.ItemKinds;
+using FileSystemSource = TheKrystalShip.Embedding.FileSystemSource;
 using SqliteConnectionFactory = TheKrystalShip.Embedding.SqliteConnectionFactory;
 using TheKrystalShip.Llm.Models;
 
@@ -75,6 +76,7 @@ public static class HarnessCoreServices
         services.AddSingleton<ProfileWarmer>();
         services.AddSingleton<PageFetcher>();
         services.Configure<WebSearchOptions>(configuration.GetSection(WebSearchOptions.Section));
+        services.AddSingleton<HarnessState>();
         services.AddSingleton<WebSearchBudget>();
         services.AddSingleton<WebSearchClient>();
         services.AddSingleton<UsageLedger>();
@@ -87,7 +89,10 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ITextEmbedder>() is NoTextEmbedder ? null : sp.GetRequiredService<ITextEmbedder>(),
             EngineOptions(sp.GetRequiredService<IOptions<HarnessOptions>>().Value),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILoggerFactory>()));
+            sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetService<Knowledge.IKnowledgeSources>() is { } host
+                ? spec => host.SourceOf(spec) ?? new FileSystemSource(spec)
+                : null));
         services.AddSingleton<MemoryIndex>();
         services.AddSingleton<IMemoryFinder>(sp => sp.GetRequiredService<MemorySearch>());
         // The move of a database the harness searched itself runs once, before the memory is first searched.
@@ -97,24 +102,25 @@ public static class HarnessCoreServices
             var engine = sp.GetRequiredService<EmbeddingEngine>();
             MemoryIndexMove.Run(
                 ConversationDatabase.PathOf(sp.GetRequiredService<IOptions<ConversationOptions>>().Value), memories, engine,
-                sp.GetRequiredService<ITextEmbedder>().Model,
-                sp.GetRequiredService<IOptions<HarnessOptions>>().Value.KeepVectorsOnIndexMove,
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(MemoryIndexMove)));
             return new MemorySearch(memories, engine);
         });
         services.AddSingleton<MemoryMatches>();
-        services.AddSingleton<Files.FileMatches>();
-        services.AddSingleton(sp => new Files.MountReach(sp.GetService<IAgentTools>(), sp.GetService<IMountHost>()));
-        // The move of a database whose mounts' index the harness kept itself runs once, before the index is first used.
+        services.AddSingleton<Knowledge.KnowledgeMarks>();
+        services.AddSingleton<Knowledge.PictureDescriber>();
+        services.AddSingleton<Knowledge.KnowledgeRunner>();
+        // The agents' knowledge: the engine's collections and the agent's folder. The confirmed sections of an earlier
+        // version move into documents once, before the knowledge is first used.
         services.AddSingleton(sp =>
         {
-            var engine = sp.GetRequiredService<EmbeddingEngine>();
-            var embedder = sp.GetRequiredService<ITextEmbedder>();
-            Files.FileIndexMove.Run(
-                ConversationDatabase.PathOf(sp.GetRequiredService<IOptions<ConversationOptions>>().Value), engine, embedder.Model,
-                sp.GetRequiredService<IOptions<HarnessOptions>>().Value.KeepVectorsOnIndexMove,
-                sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Files.FileIndexMove)));
-            return ActivatorUtilities.CreateInstance<Files.FileIndexer>(sp);
+            var host = sp.GetService<Knowledge.IKnowledgeSources>();
+            var knowledge = new Knowledge.AgentKnowledge(
+                sp.GetRequiredService<EmbeddingEngine>(), sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<Knowledge.KnowledgeMarks>(),
+                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Knowledge.AgentKnowledge>>(), host);
+            Knowledge.KnowledgeMove.Run(
+                sp.GetRequiredService<HarnessState>().DatabasePath, sp.GetRequiredService<IMemoryStore>(), knowledge,
+                sp.GetRequiredService<Knowledge.KnowledgeMarks>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Knowledge.KnowledgeMove)));
+            return knowledge;
         });
         services.AddSingleton<TurnReminder>();
         services.AddSingleton<TurnZone>();
@@ -188,7 +194,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<MemoryReading>(),
             sp.GetRequiredService<MemoryProposals>(),
             sp.GetRequiredService<ModelJobCatalog>(),
-            sp.GetRequiredService<Files.FileIndexer>(),
+            sp.GetRequiredService<Knowledge.KnowledgeRunner>(),
             sp.GetService<IAgentTools>()));
         return services;
     }
@@ -200,11 +206,11 @@ public static class HarnessCoreServices
         if (options.MemoryMatchFloor is { } memory)
             floors[ItemKinds.MemoryEntry] = memory;
         if (options.KnowledgeMatchFloor is { } knowledge)
-            floors[ItemKinds.KnowledgeSection] = knowledge;
-        if (options.FileTextFloor is { } file)
-            floors[ItemKinds.MountFile] = file;
-        if (options.FilePictureFloor is { } picture)
-            floors[ItemKinds.MountPicture] = picture;
+            floors[ItemKinds.KnowledgePassage] = knowledge;
+        if (options.KnowledgeFileFloor is { } file)
+            floors[ItemKinds.KnowledgeFile] = file;
+        if (options.KnowledgePictureFloor is { } picture)
+            floors[ItemKinds.KnowledgePicture] = picture;
         return new EmbeddingOptions { KindFloors = floors };
     }
 

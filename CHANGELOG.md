@@ -3,6 +3,36 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 31.0.0, Agent.Contracts 9.0.0, Agent.Mcp 3.0.0, Harness 15.0.0, Harness.Native 11.0.0, Assistant.Front 2.0.0: an agent's knowledge is one index of directories of documents
+
+- **The knowledge is tks-embedding's collections owned by the agent** (engine 0.1.0-dev.15): the agent's folder,
+  `<state>/knowledge/<agent>/`, created on first use, and directories of the machine an operator adds, read only and
+  refused when they overlap another source. Documents are cut into passages; a folder and a document carry a subject
+  and a kind; a document carries its attribution.
+- **Every write goes through `AgentFolder`**, locked to the agent's folder by real path, creating files new (a taken
+  name is refused); editing a Markdown document there is the one overwrite. Nothing is renamed, moved or deleted.
+- **Removing excludes, never deletes:** a file or folder leaves the knowledge by an exact-path rule of its source and
+  comes back with Put back.
+- **Routes** (`/knowledge`, `/knowledge/agents`, `/knowledge/browse`, `/knowledge/directories`,
+  `/knowledge/sources/{source}/…`, `/knowledge/folder/…`, `/knowledge/drafts/…`, `/knowledge/write-ups/…`) answer the
+  host's operators alone: the front marks one with `X-Assistant-Operator` on every route behind `Gate.Models`, and the
+  harness refuses a request without it. Uploads take up to `KnowledgeUploads.MaxBytes` (32 MiB).
+- **Drafts stay as they were** and a write-up is confirmed into a folder as one Markdown document per kind. The
+  confirmed sections already held move into documents once, at start, a folder per subject; the move is recorded.
+- **Beside a message** the knowledge's passages are found by meaning over `KnowledgeMatchFloor` (the engine ships
+  0.83 for the host's build), named subjects first, and its files by words and meaning as lines; `game_notes`
+  reads passages by label; `recall` searches passages; `read` and `grep` reach indexed documents under
+  `/knowledge/<source>/<path>`.
+- **`KnowledgeRunner`** reconciles each agent's sources, embeds what waits and describes waiting pictures through
+  `PictureDescriber`, on a timer (`KnowledgeReadInterval`) and after every write.
+- **The per-person index of an agent's mount is gone:** `FileIndexer`, its routes, `files_changes`,
+  `AgentMount.Indexed` and `IndexScope`, `AddAgentFiles(indexed)`, `IAgentFiles.ChangesAsync`, the native `index.*`
+  calls and their settings. Its tables are dropped.
+- **The application's knowledge action is retired:** `Gate.Knowledge`, `FrontOptions.KnowledgeAction` and
+  `SignIns.MayKeepKnowledge` go; the turn's `mayManageKnowledge` comes from the operator's permission.
+- **Native:** `knowledge.*` calls mirror the routes, and `tks_harness_set_directories` lets the app read a folder it
+  adds as a source.
+
 ## TheKrystalShip.Harness 14.0.1, Harness.Native 10.2.1: sqlite-vec on the library path
 
 - The engine (tks-embedding 0.1.0-dev.12) loads sqlite-vec from the library path when it is not beside the program, as

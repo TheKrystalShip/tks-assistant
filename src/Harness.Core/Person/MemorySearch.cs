@@ -13,7 +13,8 @@ public sealed class MemorySearch(IMemoryStore memories, EmbeddingEngine engine) 
 {
     public async Task<IReadOnlyList<MemoryMatch>> FindAsync(MemoryFind find, CancellationToken cancellationToken = default)
     {
-        if (find.Limit <= 0 || string.IsNullOrWhiteSpace(find.Text) || string.IsNullOrEmpty(find.Person) || string.IsNullOrEmpty(find.Agent))
+        if (find.Limit <= 0 || string.IsNullOrWhiteSpace(find.Text) || string.IsNullOrEmpty(find.Person) || string.IsNullOrEmpty(find.Agent)
+            || MemoryOwners.IsKnowledge(find.Person))
             return [];
 
         var result = await engine.SearchItemsAsync(
@@ -26,11 +27,8 @@ public sealed class MemorySearch(IMemoryStore memories, EmbeddingEngine engine) 
         var matches = new List<MemoryMatch>(result.Hits.Count);
         foreach (var hit in result.Hits)
         {
-            // The index and the store commit together; an entry rewritten as a draft since is not searched, and a section of
-            // the knowledge is one that carries what it is.
-            if (await memories.GetAsync(find.Person, find.Agent, hit.Key, cancellationToken) is { } memory
-                && memory.Knowledge is not { Draft: true }
-                && (find.Person != MemoryOwners.Knowledge || memory.Knowledge is not null))
+            // The index and the store commit together.
+            if (await memories.GetAsync(find.Person, find.Agent, hit.Key, cancellationToken) is { } memory)
                 matches.Add(new MemoryMatch(memory, hit.Excerpt, hit.Found switch
                 {
                     Provenance.Both => MemoryFound.Both,

@@ -54,13 +54,6 @@ public interface IAgentFiles
     /// </summary>
     ValueTask<FilesBytesAnswer> BytesAsync(FilesBytesRequest request, ToolContext context) =>
         throw new ToolRefusal($"{request.Path} holds no picture or document.");
-
-    /// <summary>
-    /// What changed in the mount since <see cref="FilesChangesRequest.Since"/>, for a mount declared indexed
-    /// (<see cref="AgentMount.Indexed"/>). Storage that is not indexed never answers, and keeps this refusal.
-    /// </summary>
-    ValueTask<FilesChangesAnswer> ChangesAsync(FilesChangesRequest request, ToolContext context) =>
-        throw new ToolRefusal("The mount is not indexed.");
 }
 
 /// <summary>One of the hidden storage tools: the request read through this package's context, the answer written as JSON.</summary>
@@ -130,9 +123,6 @@ internal static class AgentFilesTools
         yield return options => new AgentFilesTool<FilesBytesRequest, FilesBytesAnswer>(
             options, Declare(AgentFileTools.Bytes, ToolClass.Read, "Answers a picture's or a document's bytes for the harness's read."),
             json.FilesBytesRequest, json.FilesBytesAnswer, files, (f, r, c) => f.BytesAsync(r, c));
-        yield return options => new AgentFilesTool<FilesChangesRequest, FilesChangesAnswer>(
-            options, Declare(AgentFileTools.Changes, ToolClass.Read, "Answers the files added, changed or removed since the harness last asked, for the index of the mount."),
-            json.FilesChangesRequest, json.FilesChangesAnswer, files, (f, r, c) => f.ChangesAsync(r, c));
     }
 
     /// <summary>Why <paramref name="path"/> cannot be a mount; null when it can.</summary>

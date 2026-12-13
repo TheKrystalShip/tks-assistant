@@ -55,6 +55,7 @@ public class FileSpaceTests
         listed.Should().Be(
             "/\n/conversation/attachments/  the files the person attached to this conversation (read-only)\n"
             + "/conversation/results/  every tool result of this conversation, whole, by its call id (read-only)\n"
+            + "/knowledge/  what you know: the documents of your knowledge, a folder for each source (read-only)\n"
             + "/skills/  your skills: each skill's SKILL.md and the reference files beside it (read-only)");
     }
 

@@ -85,26 +85,79 @@ public sealed record MemoryFileCall(string Plugin, string Subject, string Key, s
 
 public sealed record ReadMemoryCall(string Plugin, string Subject, string Key);
 
-/// <summary><c>knowledge.list</c> and <c>knowledge.drafts</c>: the agent's knowledge, which belongs to no person.</summary>
+/// <summary>The calls of the agent's knowledge, which belongs to no person; each mirrors a route of <c>reference/assistant-harness-protocol.md</c>.</summary>
 public sealed record KnowledgeCall(string Plugin);
 
-public sealed record KnowledgeReply(KnowledgeList? Knowledge, HarnessError? Error);
+/// <summary><c>knowledge.browse</c>: the directories the host reads under <see cref="Path"/> (default <c>/</c>).</summary>
+public sealed record KnowledgeBrowseCall(string Plugin, string? Path);
+
+/// <summary><c>knowledge.add</c>: a directory of the host.</summary>
+public sealed record KnowledgeAddCall(string Plugin, KnowledgeDirectoryAdd Add);
+
+/// <summary><c>knowledge.removeSource</c>: an added directory; <c>knowledge.read</c>: the source again, or one file by <see cref="Path"/>.</summary>
+public sealed record KnowledgeSourceCall(string Plugin, string Source, string? Path = null);
+
+/// <summary><c>knowledge.entries</c>: a folder of a source, a page of its documents.</summary>
+public sealed record KnowledgeEntriesCall(string Plugin, string Source, string? Path, int Offset = 0, int Limit = 100);
+
+/// <summary><c>knowledge.labels</c>.</summary>
+public sealed record KnowledgeLabelsCall(string Plugin, string Source, KnowledgeLabels Labels);
+
+/// <summary><c>knowledge.describe</c>.</summary>
+public sealed record KnowledgeDescribeCall(string Plugin, string Source, KnowledgeDescription Description);
+
+/// <summary><c>knowledge.newFolder</c>.</summary>
+public sealed record KnowledgePathCall(string Plugin, string? Path);
+
+/// <summary><c>knowledge.newDocument</c> and <c>knowledge.edit</c>: a Markdown document of the agent's folder.</summary>
+public sealed record KnowledgeDocumentCall(string Plugin, KnowledgeDocumentWrite Write);
+
+/// <summary><c>knowledge.upload</c>: a file's bytes into a folder of the agent's folder.</summary>
+public sealed record KnowledgeUploadCall(string Plugin, string? Folder, string Name, byte[] Bytes);
+
+/// <summary><c>knowledge.run</c>: one bounded pass of the runner over the agent's knowledge (every agent's when none is named).</summary>
+public sealed record KnowledgeRunCall(string? Plugin, int Pictures = 0);
+
+public sealed record KnowledgeSourcesReply(KnowledgeSourceList? Sources, HarnessError? Error);
+
+public sealed record KnowledgeBrowseReply(KnowledgeBrowse? Browse, HarnessError? Error);
+
+public sealed record KnowledgeSourceReply(KnowledgeSource? Source, HarnessError? Error);
+
+public sealed record KnowledgeEntriesReply(KnowledgeEntryList? Entries, HarnessError? Error);
+
+public sealed record KnowledgeDocumentReply(KnowledgeDocument? Document, HarnessError? Error);
+
+public sealed record KnowledgeRowReply(KnowledgeDocumentRow? Document, HarnessError? Error);
+
+public sealed record KnowledgePassReply(int Embedded, int Described, int Waiting, HarnessError? Error);
 
 public sealed record KnowledgeDraftsReply(KnowledgeDrafts? Drafts, HarnessError? Error);
 
-/// <summary><c>knowledge.write</c>: a person's write of one section.</summary>
+/// <summary><c>knowledge.write</c>: a person's write of one draft.</summary>
 public sealed record WriteKnowledgeCall(string Plugin, string Key, KnowledgeWrite Write);
 
 public sealed record KnowledgeSectionReply(KnowledgeSection? Section, HarnessError? Error);
 
-/// <summary><c>knowledge.delete</c>.</summary>
-public sealed record DeleteKnowledgeCall(string Plugin, string Key);
+/// <summary><c>knowledge.confirm</c> (into <see cref="Folder"/> of the agent's folder) and <c>knowledge.discard</c>: one write-up of drafts.</summary>
+public sealed record WriteUpCall(string Plugin, string Id, string? Folder = null);
 
-/// <summary><c>knowledge.confirm</c> and <c>knowledge.discard</c>: one write-up of drafts.</summary>
-public sealed record WriteUpCall(string Plugin, string Id);
+/// <summary>What the harness asks the host of the directories it reads itself: <see cref="Op"/> is <c>directories</c>, <c>files</c> or <c>read</c>.</summary>
+public sealed record NativeDirectoryRequest(string Op, string Path);
 
-/// <summary><c>knowledge.embed</c>: embed up to <see cref="Limit"/> of the agent's confirmed sections that wait for a vector.</summary>
-public sealed record EmbedKnowledgeCall(string Plugin, int Limit = 32);
+/// <summary>A directory the host reads, as <c>directories</c> lists it.</summary>
+public sealed record NativeDirectoryEntry(string Name, string Path, int? Files = null);
+
+/// <summary>A file under a directory the host reads, as <c>files</c> lists it: its path (absolute under the root), a version that changes when its bytes do, and what the host knows of it.</summary>
+public sealed record NativeDirectoryFile(string Path, string Version, string Kind, long? Size = null, string? Day = null, string? Place = null, string? MimeType = null);
+
+/// <summary>
+/// The host's answer: <c>directories</c> fills <see cref="Directories"/> (and <see cref="Exists"/> false for a path that is
+/// no directory it reads), <c>files</c> fills <see cref="Files"/> with every file under the root, <c>read</c> fills
+/// <see cref="Bytes"/> (null when the file is gone).
+/// </summary>
+public sealed record NativeDirectoryAnswer(
+    bool Exists = true, IReadOnlyList<NativeDirectoryEntry>? Directories = null, IReadOnlyList<NativeDirectoryFile>? Files = null, byte[]? Bytes = null);
 
 /// <summary><c>models.list</c>: the jobs the assistant's models do and what fills each.</summary>
 public sealed record ModelsReply(ModelJobList? Models, HarnessError? Error);
@@ -148,32 +201,6 @@ public sealed record NativeFilesRequest(string Plugin, string Subject, string To
 
 /// <summary>The host's files function's answer: the storage answer's JSON as <see cref="Text"/>, or, with <see cref="IsError"/>, the words of a refusal.</summary>
 public sealed record NativeFilesAnswer(string Text, bool IsError = false);
-
-/// <summary><c>index.sync</c> and <c>index.delete</c>: the person's index of the agent's indexed mount.</summary>
-public sealed record IndexCall(string Plugin, string Subject);
-
-/// <summary><c>index.embed</c> and <c>index.describe</c>: a pass over up to <see cref="Limit"/> files that wait.</summary>
-public sealed record IndexPassCall(string Plugin, string Subject, int Limit = 32, string? Path = null);
-
-/// <summary><c>index.list</c>: the counts and a page of rows, of <see cref="Kind"/> when it is given.</summary>
-public sealed record IndexListCall(string Plugin, string Subject, string? Kind = null, int Offset = 0, int Limit = 100);
-
-/// <summary><c>index.row</c> and <c>index.forget</c>: one file of the index, by its path relative to the mount.</summary>
-public sealed record IndexPathCall(string Plugin, string Subject, string Path);
-
-/// <summary><c>index.write</c>: the person's description of a file.</summary>
-public sealed record IndexWriteCall(string Plugin, string Subject, string Path, string Text);
-
-/// <summary><c>index.reread</c>: have <see cref="Path"/> read again, or every file read by a reader when it is absent.</summary>
-public sealed record IndexRereadCall(string Plugin, string Subject, string? Path = null);
-
-public sealed record IndexSyncReply(FileIndexSync? Result, HarnessError? Error);
-
-public sealed record IndexProgressReply(FileIndexProgress? Result, HarnessError? Error);
-
-public sealed record IndexListReply(FileIndexList? Result, HarnessError? Error);
-
-public sealed record IndexRowReply(FileIndexRow? Result, HarnessError? Error);
 
 /// <summary><c>memories.proposal</c>: the person's answer to the day a reading of the entry proposed.</summary>
 public sealed record AnswerMemoryProposalCall(string Plugin, string Subject, string Key, bool Accept);
@@ -320,24 +347,30 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ReadMemoryCall))]
 [JsonSerializable(typeof(AnswerMemoryProposalCall))]
 [JsonSerializable(typeof(KnowledgeCall))]
-[JsonSerializable(typeof(KnowledgeReply))]
+[JsonSerializable(typeof(KnowledgeBrowseCall))]
+[JsonSerializable(typeof(KnowledgeAddCall))]
+[JsonSerializable(typeof(KnowledgeSourceCall))]
+[JsonSerializable(typeof(KnowledgeEntriesCall))]
+[JsonSerializable(typeof(KnowledgeLabelsCall))]
+[JsonSerializable(typeof(KnowledgeDescribeCall))]
+[JsonSerializable(typeof(KnowledgePathCall))]
+[JsonSerializable(typeof(KnowledgeDocumentCall))]
+[JsonSerializable(typeof(KnowledgeUploadCall))]
+[JsonSerializable(typeof(KnowledgeRunCall))]
+[JsonSerializable(typeof(KnowledgeSourcesReply))]
+[JsonSerializable(typeof(KnowledgeBrowseReply))]
+[JsonSerializable(typeof(KnowledgeSourceReply))]
+[JsonSerializable(typeof(KnowledgeEntriesReply))]
+[JsonSerializable(typeof(KnowledgeDocumentReply))]
+[JsonSerializable(typeof(KnowledgeRowReply))]
+[JsonSerializable(typeof(KnowledgePassReply))]
 [JsonSerializable(typeof(KnowledgeDraftsReply))]
 [JsonSerializable(typeof(WriteKnowledgeCall))]
 [JsonSerializable(typeof(KnowledgeSectionReply))]
-[JsonSerializable(typeof(DeleteKnowledgeCall))]
 [JsonSerializable(typeof(WriteUpCall))]
-[JsonSerializable(typeof(EmbedKnowledgeCall))]
+[JsonSerializable(typeof(NativeDirectoryRequest))]
+[JsonSerializable(typeof(NativeDirectoryAnswer))]
 [JsonSerializable(typeof(ModelsReply))]
-[JsonSerializable(typeof(IndexCall))]
-[JsonSerializable(typeof(IndexPassCall))]
-[JsonSerializable(typeof(IndexListCall))]
-[JsonSerializable(typeof(IndexPathCall))]
-[JsonSerializable(typeof(IndexWriteCall))]
-[JsonSerializable(typeof(IndexRereadCall))]
-[JsonSerializable(typeof(IndexSyncReply))]
-[JsonSerializable(typeof(IndexProgressReply))]
-[JsonSerializable(typeof(IndexListReply))]
-[JsonSerializable(typeof(IndexRowReply))]
 [JsonSerializable(typeof(NativeFilesRequest))]
 [JsonSerializable(typeof(NativeFilesAnswer))]
 [JsonSerializable(typeof(EmbedMemoriesCall))]

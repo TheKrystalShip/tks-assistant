@@ -95,52 +95,39 @@ public sealed class HarnessOptions
     public double? MemoryMatchFloor { get; set; }
 
     /// <summary>
-    /// How many sections of the agent's knowledge the turn's reminder shows beside a message, each whole, best first. Zero
-    /// shows none. A limit of its own keeps the knowledge and the person's memory from crowding each other out.
+    /// How many passages of the agent's knowledge the turn's reminder shows beside a message, each whole, best first (and
+    /// as many lines for pictures and other files). Zero shows none. A limit of its own keeps the knowledge and the person's memory from crowding each other out.
     /// </summary>
     public int KnowledgeMatchLimit { get; set; } = 2;
 
     /// <summary>
-    /// The deployment's own least cosine a section of the knowledge's vector must reach with a request's to be found by
-    /// meaning, whatever the model; none uses the floor tks-embedding ships for the model.
+    /// The deployment's own least cosine a passage of the knowledge's vector must reach with a request's to be found by
+    /// meaning, whatever the model; none uses the floor tks-embedding ships for the model, and a model with none puts no
+    /// passage beside a message.
     /// </summary>
     public double? KnowledgeMatchFloor { get; set; }
 
     /// <summary>
-    /// Whether a database whose memory the harness searched in tables of its own keeps those vectors as it moves into the
-    /// engine's index (<see cref="Person.MemoryIndexMove"/>): an app's, where embedding everything again takes hours on
-    /// battery. A host embeds again.
+    /// The least cosine the vector of a file (a video, a document with no text of its own, any file found by its details)
+    /// must reach to stand beside a message as a line. No default: a model with no floor puts no file beside a message.
     /// </summary>
-    public bool KeepVectorsOnIndexMove { get; set; }
+    public double? KnowledgeFileFloor { get; set; }
 
     /// <summary>
-    /// How many files of an indexed mount the turn's reminder shows beside a message, best first, in a block of their own
-    /// after the memory's. Zero shows none.
+    /// The least cosine a picture's own vector must reach to stand beside a message as a line. No default: a model with no
+    /// floor puts no picture beside a message.
     /// </summary>
-    public int FileMatchLimit { get; set; } = 3;
-
-    /// <summary>The most changed files one page of <c>files_changes</c> carries; a mount with more answers them in pages.</summary>
-    public int FileChangesPage { get; set; } = 500;
+    public double? KnowledgePictureFloor { get; set; }
 
     /// <summary>
-    /// The deployment's own least cosine a picture's own vector must reach with a request's to be found by meaning,
-    /// whatever the model; none uses the floor tks-embedding ships for the model.
+    /// How often a host reads the agents' knowledge again (reconciles every source, embeds what waits, describes the pictures
+    /// that wait while the language model is idle), and sooner after a page changes a source. An app asks for each pass itself. Zero runs
+    /// no pass of its own.
     /// </summary>
-    public double? FilePictureFloor { get; set; }
+    public TimeSpan KnowledgeReadInterval { get; set; } = TimeSpan.FromMinutes(2);
 
-    /// <summary>
-    /// The deployment's own least cosine the vector of a file's name and text (a document's opening text, a picture's
-    /// description) must reach with a request's to be found by meaning, whatever the model; none uses the floor
-    /// tks-embedding ships for the model.
-    /// </summary>
-    public double? FileTextFloor { get; set; }
-
-    /// <summary>
-    /// Whether the image reader writes a description of each picture of an indexed mount (the slow pass of the index), which
-    /// the search by words reads and the person sees. Off, a picture has a description only when the person writes one. The
-    /// host's switch: an app sets it from the person's own.
-    /// </summary>
-    public bool DescribePictures { get; set; }
+    /// <summary>How many times in a row the image reader may fail on pictures before a pass gives up for now.</summary>
+    public int KnowledgePictureFailures { get; set; } = 3;
 
     /// <summary>
     /// The most tokens one description of a picture runs to. A reading that reaches it is kept as far as it went: 9 of 85

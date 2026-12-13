@@ -51,12 +51,22 @@ public static unsafe class NativeApi
     [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_reader")]
     public static void SetReader(ReaderFunctions* functions) => _reader = *functions;
 
+    private static DirectoryFunctions? _directories;
+
+    /// <summary>
+    /// Gives the host's directories: the app lists, states and reads the files of a directory it adds to an agent's
+    /// knowledge, which the process cannot reach by path. Optional, and called before <c>tks_harness_open</c>: a harness
+    /// given none reads directories from the filesystem.
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_directories")]
+    public static void SetDirectories(DirectoryFunctions* functions) => _directories = *functions;
+
     private static FilesFunctions? _files;
 
     /// <summary>
-    /// Gives the host's files. Optional, and called before <c>tks_harness_open</c>: the index of an agent's indexed mount makes
-    /// its storage calls outside any turn (asking what changed, reading a picture's bytes), and the host answers them here as
-    /// it answers the same calls during a turn. A harness given none keeps no index of a mount an app serves.
+    /// Gives the host's files. Optional, and called before <c>tks_harness_open</c>: the harness makes the agent's storage
+    /// calls outside any turn (reading a picture's bytes), and the host answers them here as it answers the same calls
+    /// during a turn. A harness given none cannot reach the files of a mount an app serves outside a turn.
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "tks_harness_set_files")]
     public static void SetFiles(FilesFunctions* functions) => _files = *functions;
@@ -83,7 +93,7 @@ public static unsafe class NativeApi
             _harness = null;
             NativeCalls.CloseReaders();
             previous?.Dispose();
-            _services = NativeCalls.Build(open, engine, _embedder, _reader, _files);
+            _services = NativeCalls.Build(open, engine, _embedder, _reader, _files, _directories);
             _harness = _services.GetRequiredService<LocalHarness>();
             return null;
         }
@@ -136,18 +146,23 @@ internal static class NativeCalls
 {
     private const string AndroidRoots = "/system/etc/security/cacerts";
 
+    /// <summary>Who the phone's one person is to the knowledge's marks (who added a directory, who took a file out).</summary>
+    private const string Owner = "owner";
+
     private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
     private static long _nextReader;
 
     internal static ServiceProvider Build(
-        NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder, ReaderFunctions? reader, FilesFunctions? files) =>
+        NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder, ReaderFunctions? reader, FilesFunctions? files,
+        DirectoryFunctions? directories = null) =>
         Build(
             open, new NativeEngine(engine), embedder: embedder is { } given ? new NativeEmbedder(given, open.EmbedsPictures) : null,
-            reader: reader is { } read ? new NativeImageReader(read) : null, files: files is { } host ? new NativeMountHost(host) : null);
+            reader: reader is { } read ? new NativeImageReader(read) : null, files: files is { } host ? new NativeMountHost(host) : null,
+            directories: directories is { } dirs ? new NativeDirectories(new NativeDirectoryHost(dirs)) : null);
 
     internal static ServiceProvider Build(
         NativeOpen open, ILiteRtLmEngine engine, TimeProvider? clock = null, ITextEmbedder? embedder = null, ILlmImageReader? reader = null,
-        Tools.IMountHost? files = null)
+        Tools.IMountHost? files = null, Knowledge.IKnowledgeSources? directories = null)
     {
         Directory.CreateDirectory(open.StateDirectory);
         // TLS (web search, page fetch) checks certificates against the system's roots. Android keeps them as
@@ -169,9 +184,6 @@ internal static class NativeCalls
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
             // The app seals a private entry with a key of the device's and opens it when recall asks (memory.open).
             ["Harness:PrivateMemory"] = "true",
-            // A phone keeps the vectors it made when its memory moves into the engine's index: embedding everything again
-            // takes hours on battery.
-            ["Harness:KeepVectorsOnIndexMove"] = "true",
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;
@@ -188,6 +200,8 @@ internal static class NativeCalls
             services.AddSingleton(reader);
         if (files is not null)
             services.AddSingleton(files);
+        if (directories is not null)
+            services.AddSingleton(directories);
         if (clock is not null)
             services.AddSingleton(clock);
         services.AddHarnessCore(configuration);
@@ -209,7 +223,7 @@ internal static class NativeCalls
             {
                 var call = Read(json, NativeJsonContext.Default.StartTurnCall);
                 // One person manages the phone's own knowledge.
-                call.Request.MayKeepKnowledge = true;
+                call.Request.MayManageKnowledge = true;
                 var answer = await harness.StartTurnAsync(call.Plugin, call.Request, none);
                 return Reply(
                     new StartTurnReply(answer.Value?.TurnId, answer.Refusal, answer.Value?.Held), NativeJsonContext.Default.StartTurnReply);
@@ -347,8 +361,89 @@ internal static class NativeCalls
             case "knowledge.list":
             {
                 var call = Read(json, NativeJsonContext.Default.KnowledgeCall);
-                var answer = await harness.KnowledgeAsync(call.Plugin, none);
-                return Reply(new KnowledgeReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeReply);
+                return Reply(new KnowledgeSourcesReply(await harness.KnowledgeAsync(call.Plugin, call.Plugin, none), null), NativeJsonContext.Default.KnowledgeSourcesReply);
+            }
+            case "knowledge.browse":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeBrowseCall);
+                var answer = await harness.KnowledgeBrowseAsync(call.Plugin, call.Path, none);
+                return Reply(new KnowledgeBrowseReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeBrowseReply);
+            }
+            case "knowledge.add":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeAddCall);
+                var answer = await harness.KnowledgeAddDirectoryAsync(call.Plugin, Owner, call.Add, none);
+                return Reply(new KnowledgeSourceReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeSourceReply);
+            }
+            case "knowledge.removeSource":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeSourceCall);
+                return Reply(new DoneReply(await harness.KnowledgeRemoveSourceAsync(call.Plugin, call.Source, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.read":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeSourceCall);
+                return Reply(new DoneReply(await harness.KnowledgeReadAgainAsync(call.Plugin, call.Source, call.Path, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.entries":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeEntriesCall);
+                var answer = await harness.KnowledgeEntriesAsync(call.Plugin, call.Source, call.Path, call.Offset, call.Limit, none);
+                return Reply(new KnowledgeEntriesReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeEntriesReply);
+            }
+            case "knowledge.document":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeSourceCall);
+                var answer = await harness.KnowledgeDocumentAsync(call.Plugin, call.Source, call.Path, none);
+                return Reply(new KnowledgeDocumentReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeDocumentReply);
+            }
+            case "knowledge.labels":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeLabelsCall);
+                return Reply(new DoneReply(await harness.KnowledgeLabelsAsync(call.Plugin, call.Source, call.Labels, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.remove":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeSourceCall);
+                return Reply(new DoneReply(await harness.KnowledgeRemoveAsync(call.Plugin, Owner, call.Source, call.Path, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.putBack":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeSourceCall);
+                return Reply(new DoneReply(await harness.KnowledgePutBackAsync(call.Plugin, call.Source, call.Path, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.describe":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeDescribeCall);
+                return Reply(new DoneReply(await harness.KnowledgeDescribeAsync(call.Plugin, call.Source, call.Description, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.forgetDescription":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeSourceCall);
+                return Reply(new DoneReply(await harness.KnowledgeForgetDescriptionAsync(call.Plugin, call.Source, call.Path, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.newFolder":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgePathCall);
+                return Reply(new DoneReply(await harness.KnowledgeNewFolderAsync(call.Plugin, call.Path, none)), NativeJsonContext.Default.DoneReply);
+            }
+            case "knowledge.newDocument":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeDocumentCall);
+                var answer = await harness.KnowledgeNewDocumentAsync(call.Plugin, Owner, call.Write, none);
+                return Reply(new KnowledgeRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeRowReply);
+            }
+            case "knowledge.edit":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeDocumentCall);
+                var answer = await harness.KnowledgeEditDocumentAsync(call.Plugin, Owner, call.Write, none);
+                return Reply(new KnowledgeRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeRowReply);
+            }
+            case "knowledge.upload":
+            {
+                var call = Read(json, NativeJsonContext.Default.KnowledgeUploadCall);
+                var answer = await harness.KnowledgeUploadAsync(call.Plugin, Owner, call.Folder, call.Name, call.Bytes, none);
+                return Reply(new KnowledgeRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeRowReply);
             }
             case "knowledge.drafts":
             {
@@ -362,29 +457,23 @@ internal static class NativeCalls
                 var answer = await harness.WriteKnowledgeAsync(call.Plugin, call.Key, call.Write, none);
                 return Reply(new KnowledgeSectionReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeSectionReply);
             }
-            case "knowledge.delete":
-            {
-                var call = Read(json, NativeJsonContext.Default.DeleteKnowledgeCall);
-                return Reply(new DoneReply(await harness.DeleteKnowledgeAsync(call.Plugin, call.Key, none)), NativeJsonContext.Default.DoneReply);
-            }
             case "knowledge.confirm":
             {
                 var call = Read(json, NativeJsonContext.Default.WriteUpCall);
-                var answer = await harness.ConfirmWriteUpAsync(call.Plugin, call.Id, none);
-                return Reply(new KnowledgeReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeReply);
+                var answer = await harness.ConfirmWriteUpAsync(call.Plugin, call.Id, call.Folder ?? "", none);
+                return Reply(new KnowledgeRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.KnowledgeRowReply);
             }
             case "knowledge.discard":
             {
                 var call = Read(json, NativeJsonContext.Default.WriteUpCall);
                 return Reply(new DoneReply(await harness.DiscardWriteUpAsync(call.Plugin, call.Id, none)), NativeJsonContext.Default.DoneReply);
             }
-            case "knowledge.embed":
+            case "knowledge.run":
             {
-                var call = Read(json, NativeJsonContext.Default.EmbedKnowledgeCall);
-                var answer = await harness.EmbedKnowledgeAsync(call.Plugin, call.Limit, none);
-                return Reply(
-                    new EmbedMemoriesReply(answer.Value?.Embedded ?? 0, answer.Value?.Waiting ?? 0, answer.Refusal),
-                    NativeJsonContext.Default.EmbedMemoriesReply);
+                // One bounded pass, for the phone's idle time: sources read, passages embedded, up to the asked pictures described.
+                var call = Read(json, NativeJsonContext.Default.KnowledgeRunCall);
+                var pass = await harness.KnowledgePassAsync(call.Plugin, call.Pictures, null, none);
+                return Reply(new KnowledgePassReply(pass.Embedded, pass.Described, pass.Waiting, null), NativeJsonContext.Default.KnowledgePassReply);
             }
             case "models.list":
                 return Reply(new ModelsReply(await harness.ModelsAsync(none), null), NativeJsonContext.Default.ModelsReply);
@@ -395,58 +484,6 @@ internal static class NativeCalls
                 return Reply(
                     new EmbedMemoriesReply(answer.Value?.Embedded ?? 0, answer.Value?.Waiting ?? 0, answer.Refusal),
                     NativeJsonContext.Default.EmbedMemoriesReply);
-            }
-            case "index.sync":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexCall);
-                var answer = await harness.SyncFileIndexAsync(call.Plugin, call.Subject, none);
-                return Reply(new IndexSyncReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexSyncReply);
-            }
-            case "index.embed":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexPassCall);
-                var answer = await harness.EmbedFilesAsync(call.Plugin, call.Subject, call.Limit, none);
-                return Reply(new IndexProgressReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexProgressReply);
-            }
-            case "index.describe":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexPassCall);
-                var answer = await harness.DescribeFilesAsync(call.Plugin, call.Subject, call.Limit, call.Path, none);
-                return Reply(new IndexProgressReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexProgressReply);
-            }
-            case "index.list":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexListCall);
-                var answer = await harness.ListFileIndexAsync(call.Plugin, call.Subject, call.Kind, call.Offset, call.Limit, none);
-                return Reply(new IndexListReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexListReply);
-            }
-            case "index.row":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexPathCall);
-                var answer = await harness.ReadFileIndexRowAsync(call.Plugin, call.Subject, call.Path, none);
-                return Reply(new IndexRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexRowReply);
-            }
-            case "index.write":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexWriteCall);
-                var answer = await harness.WriteFileDescriptionAsync(call.Plugin, call.Subject, call.Path, call.Text, none);
-                return Reply(new IndexRowReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexRowReply);
-            }
-            case "index.reread":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexRereadCall);
-                var answer = await harness.RereadFilesAsync(call.Plugin, call.Subject, call.Path, none);
-                return Reply(new IndexSyncReply(answer.Value, answer.Refusal), NativeJsonContext.Default.IndexSyncReply);
-            }
-            case "index.forget":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexPathCall);
-                return Reply(new DoneReply(await harness.ForgetFileDescriptionAsync(call.Plugin, call.Subject, call.Path, none)), NativeJsonContext.Default.DoneReply);
-            }
-            case "index.delete":
-            {
-                var call = Read(json, NativeJsonContext.Default.IndexCall);
-                return Reply(new DoneReply(await harness.DeleteFileIndexAsync(call.Plugin, call.Subject, none)), NativeJsonContext.Default.DoneReply);
             }
             case "memories.proposal":
             {

@@ -88,7 +88,7 @@ public sealed class WebSearchTests : IDisposable
     private static IOptions<T> Wrap<T>(T value) where T : class => Microsoft.Extensions.Options.Options.Create(value);
 
     private static WebSearchBudget Budget(WebSearchOptions options, TimeProvider? clock = null, ConversationOptions? conversation = null) =>
-        new(Wrap(options), Wrap(conversation ?? new ConversationOptions()), clock ?? new FixedClock(),
+        new(Wrap(options), new HarnessState(Wrap(conversation ?? new ConversationOptions())), clock ?? new FixedClock(),
             NullLogger<WebSearchBudget>.Instance);
 
     private static WebSearchClient Client(WebSearchOptions options, HttpMessageHandler handler, TimeProvider? clock = null) =>

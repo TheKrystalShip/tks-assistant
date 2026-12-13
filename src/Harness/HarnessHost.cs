@@ -121,6 +121,7 @@ public static class HarnessHost
         }
 
         services.AddHostedService<MemoryEmbeddingSweep>();
+        services.AddHostedService<KnowledgeSweep>();
         services.AddSingleton<MemoryReadingSweep>();
         services.AddHostedService(provider => provider.GetRequiredService<MemoryReadingSweep>());
         services.AddHostedService<ImageSweep>();
@@ -153,9 +154,7 @@ internal static class AssistantServices
             var configured = provider.GetRequiredService<IOptions<AssistantOptions>>().Value.GrantsPath;
             if (string.IsNullOrWhiteSpace(configured))
             {
-                var database = provider.GetRequiredService<IOptions<ConversationOptions>>().Value.DatabasePath;
-                var directory = string.IsNullOrWhiteSpace(database) ? AppContext.BaseDirectory : Path.GetDirectoryName(Path.GetFullPath(database));
-                configured = Path.Combine(directory ?? AppContext.BaseDirectory, "assistant-grants.db");
+                configured = Path.Combine(provider.GetRequiredService<HarnessState>().Directory, "assistant-grants.db");
             }
 
             return new GrantStore(configured);

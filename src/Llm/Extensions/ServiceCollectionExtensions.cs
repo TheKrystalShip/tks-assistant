@@ -122,7 +122,6 @@ public static class ServiceCollectionExtensions
         // Separate from the conversation store because it is keyed to a PERSON rather than to a
         // conversation, and shares that store's database file — one file is this assistant's state.
         services.AddSingleton<IMemoryStore, SqliteMemoryStore>();
-        // The index of an agent's indexed mount, beside the memory.
         // The person's profile and situations: keyed to the person as memory is, in the same file.
         services.AddSingleton<IPersonStore, SqlitePersonStore>();
         services.AddSingleton<IApprovalStore, SqliteApprovalStore>();

@@ -144,7 +144,7 @@ public class BaseToolTests
         var tools = Catalog().For(profile).ToDictionary(t => t.Name);
 
         Catalog().For(profile).Select(t => t.Name).Should().ContainInOrder("question", "read", "write", "edit", "grep", "glob", "todowrite");
-        tools["read"].Description.Should().StartWith("Read a file, or list a folder. The files are under /conversation/attachments, /conversation/results, /skills and /servers;");
+        tools["read"].Description.Should().StartWith("Read a file, or list a folder. The files are under /conversation/attachments, /conversation/results, /skills, /knowledge and /servers;");
         tools["write"].Description.Should().StartWith("Write a whole file").And.Contain("Files under /servers can be changed");
         tools["edit"].Description.Should().StartWith("Replace exact text in a file.");
         tools["grep"].Description.Should().StartWith("grep -rnE over the files");

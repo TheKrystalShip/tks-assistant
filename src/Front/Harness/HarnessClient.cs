@@ -124,10 +124,11 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
 
     /// <summary>
     /// Sends one request and returns the answer as it came, whatever its status: for a route the front relays without reading
-    /// the body.
+    /// the body. <paramref name="operatorSubject"/> marks the caller an operator of the host, which a knowledge route needs.
     /// </summary>
     public async Task<HarnessReply> ForwardAsync(
-        string agent, HttpMethod method, string pathAndQuery, byte[]? body, string contentType, CancellationToken cancellationToken)
+        string agent, HttpMethod method, string pathAndQuery, byte[]? body, string contentType, CancellationToken cancellationToken,
+        string? operatorSubject = null)
     {
         HttpContent? content = null;
         if (body is not null)
@@ -137,6 +138,8 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
         }
 
         using var request = Request(agent, method, pathAndQuery, content);
+        if (operatorSubject is not null)
+            request.Headers.TryAddWithoutValidation(HarnessRoutes.OperatorHeader, Uri.EscapeDataString(operatorSubject));
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
         var media = response.Content.Headers.ContentType?.MediaType;
         return new HarnessReply(

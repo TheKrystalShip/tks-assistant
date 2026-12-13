@@ -23,14 +23,10 @@ internal sealed class NoticeStore
     private readonly string _connectionString;
     private readonly Lock _write = new();
 
-    public NoticeStore(IOptions<ConversationOptions> conversation)
+    public NoticeStore(HarnessState state)
     {
-        var path = string.IsNullOrWhiteSpace(conversation.Value.DatabasePath)
-            ? Path.Combine(AppContext.BaseDirectory, "conversations.db")
-            : conversation.Value.DatabasePath;
-        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
+        var path = state.DatabasePath;
+        Directory.CreateDirectory(state.Directory);
 
         _connectionString = new SqliteConnectionStringBuilder
         {

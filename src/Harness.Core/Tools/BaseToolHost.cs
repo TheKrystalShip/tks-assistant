@@ -59,7 +59,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="conversationId">The plugin's id for the conversation; a suite's searches are answered from recordings.</param>
     /// <param name="memorySource">The message of the person the turn answers, recorded on every memory line it writes; null on a turn nobody started.</param>
     /// <param name="profile">The profile the turn runs under, whose person fields <c>update_profile</c> writes.</param>
-    /// <param name="mayKeepKnowledge">Whether the person manages the agent's knowledge, which <c>write_knowledge</c> needs.</param>
+    /// <param name="mayManageKnowledge">Whether the person manages the agent's knowledge, which <c>write_knowledge</c> needs.</param>
     /// <param name="openPrivate">Asks the host to open a private memory entry for <c>recall</c>; null where the host opens none.</param>
     public BaseToolHost(
         string plugin,
@@ -90,12 +90,12 @@ internal sealed class BaseToolHost : IToolDispatcher
         TimeProvider? clock = null,
         TimeZoneInfo? zone = null,
         Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? openPrivate = null,
-        bool mayKeepKnowledge = false)
+        bool mayManageKnowledge = false)
     {
         _writeKnowledge = new WriteKnowledgeTool(
-            new KnowledgeBook(memories, plugin, () => (clock ?? TimeProvider.System).GetUtcNow()), mayKeepKnowledge,
+            new KnowledgeBook(memories, plugin, () => (clock ?? TimeProvider.System).GetUtcNow(), person.Knowledge), mayManageKnowledge,
             ConversationKeys.Of(subject, conversationId));
-        _knowledge = new KnowledgeReader(memories, plugin);
+        _knowledge = new KnowledgeReader(person.Engine, person.Knowledge, plugin);
         _subagents = subagents;
         _subagentScope = subagentScope;
         _schedules = schedules;
@@ -121,7 +121,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _options = options;
     }
 
-    /// <summary>The agent's confirmed reference notes on a subject, which a result of the agent's names.</summary>
+    /// <summary>The agent's reference notes on a subject, which a result of the agent's names.</summary>
     public Task<KnowledgeNotes> KnowledgeNotesAsync(string subject, string? about, CancellationToken cancellationToken) =>
         _knowledge.NotesAsync(subject, about, cancellationToken);
 

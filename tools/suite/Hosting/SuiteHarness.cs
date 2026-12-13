@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness;
 using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Person;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 using TheKrystalShip.Llm.Models;
@@ -145,36 +146,28 @@ public sealed class SuiteHarness : IAsyncDisposable
     }
 
     /// <summary>
-    /// Writes <paramref name="knowledge"/> as the agent's confirmed sections, through the harness's own route, and embeds
-    /// them when the harness has an embedding model, so the first case finds them by meaning as a host's would.
+    /// Writes <paramref name="knowledge"/> as documents of the agent's folder, labels and credit with them, and runs the
+    /// runner's pass over the agent, which reads the folder and, when the harness has an embedding model, embeds the
+    /// passages, so the first case finds them by meaning as a host's would.
     /// </summary>
-    public async Task SeedKnowledgeAsync(KnowledgeList knowledge, CancellationToken cancellationToken)
+    public async Task SeedKnowledgeAsync(IReadOnlyList<KnowledgeDocumentFile> knowledge, CancellationToken cancellationToken)
     {
-        using var client = Client();
-        foreach (var section in knowledge.Sections)
+        var folder = _app.Services.GetRequiredService<AgentKnowledge>();
+        foreach (var document in knowledge)
         {
-            var write = new KnowledgeWrite
-            {
-                Heading = section.Heading, Text = section.Text, Subject = section.Subject, Kind = section.Kind, Group = section.Group,
-                Source = section.Source,
-            };
-            using var response = await client.PutAsync(
-                "/knowledge/" + Uri.EscapeDataString(section.Key),
-                JsonContent.Create(write, AgentContractsJsonContext.Default.KnowledgeWrite),
-                cancellationToken);
-            if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException(
-                    $"The knowledge section {section.Key} was refused: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken)}");
+            var written = await folder.PutDocumentAsync(Setup.Agent, document, createFolder: true, cancellationToken);
+            if (written.Refusal is { } refusal)
+                throw new InvalidOperationException($"The knowledge document {document.Name} was refused: {refusal.Message}");
         }
 
         if (Setup.Embedding is null)
             return;
         if (_app.Services.GetRequiredService<ITextEmbedder>().Model is null)
             throw new InvalidOperationException("The harness was given an embedding model and holds none.");
-        var search = _app.Services.GetRequiredService<MemorySearch>();
-        var (_, waiting) = await search.EmbedWaitingAsync(MemoryOwners.Knowledge, Setup.Agent, knowledge.Sections.Count, cancellationToken);
+        await _app.Services.GetRequiredService<LocalHarness>().KnowledgePassAsync(Setup.Agent, 0, null, cancellationToken);
+        var waiting = _app.Services.GetRequiredService<TheKrystalShip.Embedding.EmbeddingEngine>().WaitingForVector;
         if (waiting > 0)
-            throw new InvalidOperationException($"{waiting} knowledge sections could not be embedded: the embedding server did not answer.");
+            throw new InvalidOperationException($"{waiting} passages of the knowledge could not be embedded: the embedding server did not answer.");
     }
 
     /// <summary>Waits until the harness has read the agent's definition; answers why it could not when it gives up.</summary>

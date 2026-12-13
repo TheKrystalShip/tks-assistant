@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Embedding;
 using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
@@ -26,7 +27,7 @@ namespace TheKrystalShip.Harness.Person;
 /// newest message never changes (<c>kgsm-docs/decisions/0152</c>).
 /// </para>
 /// </remarks>
-public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
+public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, EmbeddingEngine engine, AgentKnowledge knowledge)
 {
     /// <summary>The longest excerpt shown of a match, in characters.</summary>
     private const int ExcerptChars = 240;
@@ -58,13 +59,13 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
         + "Use one only when it bears on the request.";
 
     /// <summary>
-    /// The agent's confirmed knowledge that bears on <paramref name="message"/>, at most <paramref name="limit"/> sections,
-    /// each whole: the sections nearest the message by meaning over the model's floor. Their words find nothing, since the
-    /// notes of one product share most of their words and nearly every message holds one of them; a host with no embedding
-    /// model puts no note beside a message. A message that names a subject the knowledge holds is answered from that
-    /// subject's sections and those with no subject alone. A section that stands beside an earlier message of the
-    /// conversation as it reads now (<paramref name="above"/>: its key, and when that message's turn began) keeps its place
-    /// among the best and is not written out again.
+    /// The agent's knowledge that bears on <paramref name="message"/>: the passages of its documents nearest the message by
+    /// meaning over the floors of the model, at most <paramref name="limit"/>, each whole with its credit line, narrowed to
+    /// the subjects the message names and the documents of none, and a line for each picture, video or other file found
+    /// (its path, kind, day, place and what it is, which <c>read</c> opens). Words find passages of none: the documents of
+    /// one product share most of their words. A host with no embedding model, or a model with no measured floor, puts no
+    /// passage beside a message. What stands beside an earlier message of the conversation as it reads now
+    /// (<paramref name="above"/>, by the engine's key) keeps its place among the best and is not written out again.
     /// </summary>
     private async Task<MemoryMatchResult> KnowledgeAsync(
         string plugin, string message, int limit, IReadOnlyDictionary<string, DateTimeOffset>? above, CancellationToken cancellationToken)
@@ -72,37 +73,54 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search)
         if (limit <= 0 || string.IsNullOrWhiteSpace(message))
             return MemoryMatchResult.None;
 
-        var owner = MemoryOwners.Knowledge;
-        // A section that stood beside an earlier message still reads as it did when it was not confirmed since.
-        var replayed = new List<string>();
-        if (above is { Count: > 0 })
+        await knowledge.FolderAsync(plugin, cancellationToken);
+        var found = await engine.SearchKnowledgeAsync(
+            new KnowledgeSearchRequest(plugin, message, limit) { Replayed = [.. above?.Keys ?? []] }, cancellationToken);
+        if (found.Passages.Count == 0 && found.Files.Count == 0)
+            return MemoryMatchResult.None;
+
+        var text = new StringBuilder();
+        var used = new List<MemoryUseRecord>();
+        if (found.Passages.Count > 0)
         {
-            foreach (var (key, stood) in above)
+            text.Append(KnowledgeLead).Append('\n');
+            foreach (var hit in found.Passages)
             {
-                if (await memories.GetAsync(owner, plugin, key, cancellationToken) is { Knowledge: { Draft: false } info } section
-                    && (info.ConfirmedAt ?? section.WrittenAt) <= stood)
-                    replayed.Add(key);
+                text.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
+                foreach (var line in hit.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+                    text.Append("  ").Append(line).Append('\n');
+                if (hit.Attribution?.Credit is { Length: > 0 } credit)
+                    text.Append("  (").Append(credit).Append(")\n");
+                used.Add(new MemoryUseRecord(hit.Key, hit.Title, MemoryMatchKinds.Meaning, Knowledge: true));
             }
         }
 
-        var shown = await search.FindAsync(
-            new MemoryFind(owner, plugin, message, MemorySearchCallers.Message, limit) { Replayed = replayed }, cancellationToken);
-        if (shown.Count == 0)
-            return MemoryMatchResult.None;
-
-        var text = new StringBuilder(KnowledgeLead).Append('\n');
-        foreach (var match in shown)
+        if (found.Files.Count > 0)
         {
-            text.Append("- ").Append(match.Memory.Summary).Append('\n');
-            foreach (var line in match.Memory.Body.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
-                text.Append("  ").Append(line).Append('\n');
-            if (match.Memory.Knowledge?.Source?.Attribution is { Length: > 0 } attribution)
-                text.Append("  (").Append(attribution).Append(")\n");
+            text.Append(FilesLead).Append('\n');
+            foreach (var hit in found.Files)
+            {
+                var path = knowledge.DisplayPath(plugin, hit.Collection, hit.Path);
+                text.Append("- ").Append(path).Append(", ").Append(hit.Kind);
+                if (hit.Day is { } day)
+                    text.Append(", ").Append(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                if (hit.Place is { Length: > 0 } place)
+                    text.Append(", ").Append(place);
+                if (hit.What is { Length: > 0 } what)
+                    text.Append(": ").Append(what);
+                text.Append('\n');
+                used.Add(new MemoryUseRecord(
+                    hit.Key, path,
+                    hit.Found switch { Provenance.Both => MemoryMatchKinds.Both, Provenance.Words => MemoryMatchKinds.Words, _ => MemoryMatchKinds.Meaning },
+                    Knowledge: true));
+            }
         }
 
-        var used = shown.Select(m => new MemoryUseRecord(m.Memory.Key, m.Memory.Summary, MemoryMatchKinds.Meaning, Knowledge: true)).ToList();
         return new MemoryMatchResult(text.ToString().TrimEnd('\n'), used);
     }
+
+    /// <summary>The opening of the lines for files of the agent's knowledge.</summary>
+    internal const string FilesLead = "Files of this assistant's knowledge that may bear on this message; open one with the read tool.";
 
     private async Task<MemoryMatchResult> PersonAsync(
         string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today, CancellationToken cancellationToken)

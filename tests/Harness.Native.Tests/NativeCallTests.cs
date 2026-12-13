@@ -238,28 +238,112 @@ public sealed class NativeCallTests : IDisposable
     }
 
     [Fact]
-    public async Task TheAgentsKnowledge_IsWritten_Listed_AndRemoved_WithNoPersonInvolved()
+    public async Task TheAgentsKnowledge_IsAFolderOfDocuments_ListedLabelledRemovedAndPutBack_WithNoPersonInvolved()
     {
+        Read(await CallAsync("knowledge.newFolder", new KnowledgePathCall(Plugin, "valheim"), NativeJsonContext.Default.KnowledgePathCall), NativeJsonContext.Default.DoneReply)
+            .Error.Should().BeNull();
         var written = Read(
-            await CallAsync("knowledge.write", new WriteKnowledgeCall(Plugin, "kn-valheim-join", new KnowledgeWrite
+            await CallAsync("knowledge.newDocument", new KnowledgeDocumentCall(Plugin, new KnowledgeDocumentWrite
             {
-                Heading = "Valheim: friends cannot join", Text = "Open the game port.", Subject = "Valheim",
-            }), NativeJsonContext.Default.WriteKnowledgeCall),
-            NativeJsonContext.Default.KnowledgeSectionReply);
+                Path = "valheim/join", Text = "# Valheim\n\n## Friends cannot join\n\nOpen the game port.\n",
+            }), NativeJsonContext.Default.KnowledgeDocumentCall),
+            NativeJsonContext.Default.KnowledgeRowReply);
         written.Error.Should().BeNull();
-        written.Section!.Draft.Should().BeFalse();
+        written.Document!.Path.Should().Be("valheim/join.md");
+        written.Document.State.Should().Be(KnowledgeFileStates.Read);
 
-        Read(await CallAsync("knowledge.list", new KnowledgeCall(Plugin), NativeJsonContext.Default.KnowledgeCall), NativeJsonContext.Default.KnowledgeReply)
-            .Knowledge!.Sections.Should().ContainSingle(s => s.Key == "kn-valheim-join");
+        var taken = Read(
+            await CallAsync("knowledge.newDocument", new KnowledgeDocumentCall(Plugin, new KnowledgeDocumentWrite { Path = "valheim/join.md", Text = "x" }),
+                NativeJsonContext.Default.KnowledgeDocumentCall),
+            NativeJsonContext.Default.KnowledgeRowReply);
+        taken.Error!.Error.Should().Be(HarnessErrors.Conflict);
+
+        var sources = Read(await CallAsync("knowledge.list", new KnowledgeCall(Plugin), NativeJsonContext.Default.KnowledgeCall), NativeJsonContext.Default.KnowledgeSourcesReply);
+        sources.Sources!.Sources.Should().ContainSingle(s => s.Id == KnowledgeSourceKinds.FolderId && s.Documents == 1);
+
+        Read(await CallAsync("knowledge.labels", new KnowledgeLabelsCall(Plugin, "folder", new KnowledgeLabels { Path = "valheim", Subject = "Valheim", Kind = "trouble" }),
+            NativeJsonContext.Default.KnowledgeLabelsCall), NativeJsonContext.Default.DoneReply).Error.Should().BeNull();
+        var document = Read(
+            await CallAsync("knowledge.document", new KnowledgeSourceCall(Plugin, "folder", "valheim/join.md"), NativeJsonContext.Default.KnowledgeSourceCall),
+            NativeJsonContext.Default.KnowledgeDocumentReply);
+        document.Document!.Subject.Should().Be("Valheim");
+        document.Document.SubjectFrom.Should().Be(KnowledgeLabelOrigins.Folder);
+        document.Document.Editable.Should().BeTrue();
+
+        Read(await CallAsync("knowledge.remove", new KnowledgeSourceCall(Plugin, "folder", "valheim/join.md"), NativeJsonContext.Default.KnowledgeSourceCall),
+            NativeJsonContext.Default.DoneReply).Error.Should().BeNull();
+        var entries = Read(
+            await CallAsync("knowledge.entries", new KnowledgeEntriesCall(Plugin, "folder", "valheim"), NativeJsonContext.Default.KnowledgeEntriesCall),
+            NativeJsonContext.Default.KnowledgeEntriesReply).Entries!;
+        entries.Documents.Should().BeEmpty();
+        entries.Removed.Should().ContainSingle(r => r.Path == "valheim/join.md");
+        Read(await CallAsync("knowledge.putBack", new KnowledgeSourceCall(Plugin, "folder", "valheim/join.md"), NativeJsonContext.Default.KnowledgeSourceCall),
+            NativeJsonContext.Default.DoneReply).Error.Should().BeNull();
+        Read(await CallAsync("knowledge.entries", new KnowledgeEntriesCall(Plugin, "folder", "valheim"), NativeJsonContext.Default.KnowledgeEntriesCall),
+            NativeJsonContext.Default.KnowledgeEntriesReply).Entries!.Documents.Should().ContainSingle();
+
         Read(await CallAsync("knowledge.drafts", new KnowledgeCall(Plugin), NativeJsonContext.Default.KnowledgeCall), NativeJsonContext.Default.KnowledgeDraftsReply)
             .Drafts!.WriteUps.Should().BeEmpty();
-        Read(await CallAsync("knowledge.confirm", new WriteUpCall(Plugin, "wu-none"), NativeJsonContext.Default.WriteUpCall), NativeJsonContext.Default.KnowledgeReply)
+        Read(await CallAsync("knowledge.confirm", new WriteUpCall(Plugin, "wu-none"), NativeJsonContext.Default.WriteUpCall), NativeJsonContext.Default.KnowledgeRowReply)
             .Error!.Error.Should().Be(HarnessErrors.NotFound);
-
-        Read(await CallAsync("knowledge.delete", new DeleteKnowledgeCall(Plugin, "kn-valheim-join"), NativeJsonContext.Default.DeleteKnowledgeCall), NativeJsonContext.Default.DoneReply)
+        Read(await CallAsync("knowledge.run", new KnowledgeRunCall(Plugin), NativeJsonContext.Default.KnowledgeRunCall), NativeJsonContext.Default.KnowledgePassReply)
             .Error.Should().BeNull();
-        Read(await CallAsync("knowledge.list", new KnowledgeCall(Plugin), NativeJsonContext.Default.KnowledgeCall), NativeJsonContext.Default.KnowledgeReply)
-            .Knowledge!.Sections.Should().BeEmpty();
+    }
+
+    // The directories of a phone, which the host lists, states and reads itself.
+    private sealed class PhoneDirectories(Dictionary<string, (string Version, byte[] Bytes)> files) : INativeDirectories
+    {
+        public NativeDirectoryAnswer? Call(NativeDirectoryRequest request) => request.Op switch
+        {
+            "directories" => request.Path is "/phone/DCIM" or "/phone"
+                ? new NativeDirectoryAnswer(Directories: request.Path == "/phone" ? [new NativeDirectoryEntry("DCIM", "/phone/DCIM", 2)] : [])
+                : new NativeDirectoryAnswer(Exists: false),
+            "files" => new NativeDirectoryAnswer(
+                Files: [.. files.Select(f => new NativeDirectoryFile(f.Key, f.Value.Version, f.Key.EndsWith(".md", StringComparison.Ordinal) ? "text" : "picture", f.Value.Bytes.Length, "2026-12-01", "Barcelona", f.Key.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : null))]),
+            "read" => files.TryGetValue(request.Path, out var held) ? new NativeDirectoryAnswer(Bytes: held.Bytes) : new NativeDirectoryAnswer(Exists: false),
+            _ => null,
+        };
+    }
+
+    [Fact]
+    public async Task ADirectoryTheHostReads_IsAddedBrowsedReadAndTakenOutThroughTheHostsFunctions()
+    {
+        var phone = new Dictionary<string, (string, byte[])>
+        {
+            ["/phone/DCIM/notes.md"] = ("v1", "# Trip\n\n## Flight\n\nGate B12.\n"u8.ToArray()),
+            ["/phone/DCIM/shot.png"] = ("v1", [137, 80, 78, 71]),
+            ["/phone/DCIM/.hidden/x.md"] = ("v1", "x"u8.ToArray()),
+        };
+        using var services = NativeCalls.Build(
+            new NativeOpen { StateDirectory = Path.Combine(_root, "phone-state"), PromptsDirectory = Path.Combine(_root, "prompts"), ContextWindow = 8192 },
+            _engine, directories: new NativeDirectories(new PhoneDirectories(phone)));
+        var harness = services.GetRequiredService<LocalHarness>();
+        Task<string> Call<T>(string method, T request, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) =>
+            NativeCalls.Dispatch(harness, method, JsonSerializer.Serialize(request, type));
+
+        var browse = Read(await Call("knowledge.browse", new KnowledgeBrowseCall(Plugin, "/phone"), NativeJsonContext.Default.KnowledgeBrowseCall), NativeJsonContext.Default.KnowledgeBrowseReply);
+        browse.Browse!.Entries.Should().ContainSingle(e => e.Name == "DCIM" && e.Files == 2 && !e.Added);
+        var refused = Read(await Call("knowledge.add", new KnowledgeAddCall(Plugin, new KnowledgeDirectoryAdd { Path = "/phone/nowhere" }), NativeJsonContext.Default.KnowledgeAddCall), NativeJsonContext.Default.KnowledgeSourceReply);
+        refused.Error!.Error.Should().Be(HarnessErrors.BadRequest);
+
+        var added = Read(
+            await Call("knowledge.add", new KnowledgeAddCall(Plugin, new KnowledgeDirectoryAdd { Path = "/phone/DCIM", Subject = "Trip" }), NativeJsonContext.Default.KnowledgeAddCall),
+            NativeJsonContext.Default.KnowledgeSourceReply).Source!;
+        Read(await Call("knowledge.run", new KnowledgeRunCall(Plugin), NativeJsonContext.Default.KnowledgeRunCall), NativeJsonContext.Default.KnowledgePassReply).Error.Should().BeNull();
+
+        var entries = Read(
+            await Call("knowledge.entries", new KnowledgeEntriesCall(Plugin, added.Id, ""), NativeJsonContext.Default.KnowledgeEntriesCall), NativeJsonContext.Default.KnowledgeEntriesReply).Entries!;
+        entries.Documents.Select(d => (d.Name, d.FileKind, d.Subject, d.Place, d.Day)).Should().Equal(
+            ("notes.md", "text", "Trip", "Barcelona", "2026-12-01"), ("shot.png", "picture", "Trip", "Barcelona", "2026-12-01"));
+        var document = Read(
+            await Call("knowledge.document", new KnowledgeSourceCall(Plugin, added.Id, "notes.md"), NativeJsonContext.Default.KnowledgeSourceCall), NativeJsonContext.Default.KnowledgeDocumentReply).Document!;
+        document.Passages.Should().ContainSingle(p => p.Text.Contains("Gate B12."));
+
+        phone.Remove("/phone/DCIM/shot.png");
+        await Call("knowledge.run", new KnowledgeRunCall(Plugin), NativeJsonContext.Default.KnowledgeRunCall);
+        Read(await Call("knowledge.entries", new KnowledgeEntriesCall(Plugin, added.Id, ""), NativeJsonContext.Default.KnowledgeEntriesCall), NativeJsonContext.Default.KnowledgeEntriesReply)
+            .Entries!.Documents.Should().ContainSingle(d => d.Name == "notes.md");
+        Read(await Call("knowledge.removeSource", new KnowledgeSourceCall(Plugin, added.Id), NativeJsonContext.Default.KnowledgeSourceCall), NativeJsonContext.Default.DoneReply).Error.Should().BeNull();
     }
 
     [Fact]

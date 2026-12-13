@@ -1,4 +1,7 @@
+using System.Text;
+
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Embedding;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
@@ -7,12 +10,12 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Knowledge;
 
 /// <summary>
-/// One agent's knowledge: the sections of reference notes kept in the memory store under <see cref="MemoryOwners.Knowledge"/>,
-/// read in every person's conversations with the agent. A section is a memory entry whose summary is its heading and
-/// whose body is its text. The model writes drafts, searched by nobody; the people who manage the knowledge confirm a
-/// write-up (the drafts of one source) as one piece, and a section they write by hand is confirmed as it is saved.
+/// One agent's drafts of reference notes, kept in the memory store under <see cref="MemoryOwners.Knowledge"/> and searched
+/// by nobody: a draft is a memory entry whose summary is its heading and whose body is its text. The model writes
+/// drafts; the people who manage the knowledge read a write-up (the drafts of one source), change a draft, and confirm or
+/// discard it whole. Confirming writes the write-up as Markdown documents of the agent's folder, where the knowledge is.
 /// </summary>
-internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<DateTimeOffset> now)
+internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<DateTimeOffset> now, AgentKnowledge knowledge)
 {
     private const string Owner = MemoryOwners.Knowledge;
 
@@ -21,19 +24,6 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
 
     /// <summary>The words of <paramref name="text"/>: runs of anything but white space.</summary>
     public static int WordCount(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-
-    /// <summary>The confirmed sections, by group and then heading.</summary>
-    public async Task<KnowledgeList> ListAsync(CancellationToken cancellationToken) => new()
-    {
-        Sections =
-        [
-            .. (await StandingAsync(cancellationToken)).Where(m => m.Knowledge is { Draft: false })
-                .Select(SectionOf)
-                .OrderBy(s => s.Group, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(s => s.Heading, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(s => s.Key, StringComparer.Ordinal),
-        ],
-    };
 
     /// <summary>The write-ups waiting for confirmation, newest first, each with its drafts in the order they were written.</summary>
     public async Task<KnowledgeDrafts> DraftsAsync(CancellationToken cancellationToken)
@@ -63,54 +53,39 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
     }
 
     /// <summary>
-    /// A person's write of the section <paramref name="key"/>: a new key is a confirmed section; an existing confirmed one
-    /// is rewritten and stays confirmed; an existing draft is rewritten and stays a draft, taken out or put back by
-    /// <see cref="KnowledgeWrite.Out"/>, and the source it is given becomes the source of every draft of its write-up.
-    /// A draft whose heading or text the person changed is theirs from then on.
+    /// A person's write of the draft <paramref name="key"/>: its heading, text, labels and source change, and it is taken out of
+    /// its write-up or put back by <see cref="KnowledgeWrite.Out"/>. The source it is given becomes the source of every draft
+    /// of its write-up. A draft whose heading or text the person changed is theirs from then on.
     /// </summary>
     public async Task<Answer<KnowledgeSection>> WriteAsync(string key, KnowledgeWrite write, CancellationToken cancellationToken)
     {
-        if (!MemoryOwners.IsKnowledgeKey(key) || key.Length > KnowledgeLimits.MaxKeyLength)
-            return Answer<KnowledgeSection>.Refused(
-                HarnessErrors.BadRequest,
-                $"A section's key is {KnowledgeLimits.KeyPrefix} and then lower-case letters, digits and hyphens, "
-                + $"at most {KnowledgeLimits.MaxKeyLength} characters.");
+        if (!MemoryOwners.IsKnowledgeKey(key) || key.Length > KnowledgeLimits.MaxKeyLength
+            || await memories.GetAsync(Owner, plugin, key, cancellationToken) is not { Knowledge: { Draft: true } info } current)
+            return Answer<KnowledgeSection>.Refused(HarnessErrors.NotFound, "No such draft.");
         if (Refusal(write.Heading, write.Text) is { } refused)
             return Answer<KnowledgeSection>.Refused(HarnessErrors.BadRequest, refused);
 
         var heading = write.Heading!.Trim();
         var text = write.Text!.Trim();
-        var current = await memories.GetAsync(Owner, plugin, key, cancellationToken);
-        if (write.Create == true && current is not null)
-            return Answer<KnowledgeSection>.Refused(HarnessErrors.Conflict, $"A section already stands under {key}.");
-
-        var info = current?.Knowledge;
-        // Absent keeps what the section has; empty leaves it with none.
-        var subject = write.Subject is null ? info?.Subject : Clean(write.Subject);
-        var kind = write.Kind is null ? info?.Kind : KindOf(write.Kind);
-        var group = Clean(write.Group) ?? info?.Group ?? Clean(write.Source?.Title) ?? subject ?? DefaultGroup;
-        var source = write.Source is { } given ? SourceOf(given, group) : info?.Source;
-        var at = now();
-        var kept = info is { Draft: true }
-            ? info with
-            {
-                Subject = subject,
-                Kind = kind,
-                Group = group,
-                Source = source,
-                Out = write.Out ?? info.Out,
-                WrittenBy = heading != current!.Summary || text != current.Body ? KnowledgeWriters.Person : info.WrittenBy,
-            }
-            : new KnowledgeInfo(
-                false, subject, group, source, info?.WriteUp, null, false, info?.LeftOut, at, KnowledgeWriters.Person, kind);
-        var record = new MemoryRecord(key, heading, text, current?.WrittenAt ?? at, current?.Origin, plugin, Always: false)
+        // Absent keeps what the draft has; empty leaves it with none.
+        var subject = write.Subject is null ? info.Subject : Clean(write.Subject);
+        var kind = write.Kind is null ? info.Kind : KindOf(write.Kind);
+        var group = Clean(write.Group) ?? info.Group;
+        var source = write.Source is { } given ? CreditOf(given, group) : info.Source;
+        var kept = info with
         {
-            Knowledge = kept,
+            Subject = subject,
+            Kind = kind,
+            Group = group,
+            Source = source,
+            Out = write.Out ?? info.Out,
+            WrittenBy = heading != current.Summary || text != current.Body ? KnowledgeWriters.Person : info.WrittenBy,
         };
+        var record = new MemoryRecord(key, heading, text, current.WrittenAt, current.Origin, plugin, Always: false) { Knowledge = kept };
         await memories.WriteAsync(Owner, record, cancellationToken);
 
         // A write-up has one source: the one a draft is given is every draft's.
-        if (info is { Draft: true, WriteUp: { } writeUp } && source != info.Source)
+        if (info.WriteUp is { } writeUp && source != info.Source)
         {
             foreach (var other in await DraftsOfAsync(writeUp, cancellationToken))
             {
@@ -143,9 +118,6 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
             var section = sections[i];
             if (Refusal(section.Heading, section.Text) is { } refused)
                 problems.Add($"{Which(i, sections.Count)}{refused}");
-            if (Clean(section.DiffersFrom) is { } differs
-                && !(standing.TryGetValue(differs, out var existing) && existing.Knowledge is { Draft: false }))
-                problems.Add($"{Which(i, sections.Count)}differs_from names {differs}, which is no confirmed section of the reference notes.");
         }
 
         var title = source.Title.Trim();
@@ -153,17 +125,17 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
         var joined = standing.Values.FirstOrDefault(m =>
             m.Knowledge is { Draft: true, WriteUp: not null } info && m.Origin == origin
             && string.Equals(info.Group, title, StringComparison.OrdinalIgnoreCase));
-        var held = standing.Values
-            .Where(m => m.Knowledge is { Draft: false } || (joined is not null && m.Knowledge?.WriteUp == joined.Knowledge!.WriteUp))
-            .ToList();
+        var held = standing.Values.Where(m => joined is not null && m.Knowledge?.WriteUp == joined.Knowledge!.WriteUp).ToList();
         for (var i = 0; i < sections.Count; i++)
         {
             if (sections[i].Heading is not { } heading)
                 continue;
             if (held.FirstOrDefault(m => SameHeading(m.Summary, heading)) is { } same)
-                problems.Add(same.Knowledge!.Draft
-                    ? $"{Which(i, sections.Count)}This write-up already holds \"{same.Summary}\" ({same.Key})."
-                    : $"{Which(i, sections.Count)}The notes already hold \"{same.Summary}\" ({same.Key}); leave it out, or set differs_from to {same.Key} with a heading of its own if the source says otherwise.");
+                problems.Add($"{Which(i, sections.Count)}This write-up already holds \"{same.Summary}\" ({same.Key}).");
+            else if (Clean(sections[i].DiffersFrom) is null && await knowledge.HeldAsync(plugin, heading, cancellationToken) is { } stands)
+                problems.Add(
+                    $"{Which(i, sections.Count)}The notes already hold \"{heading}\" in {stands}; leave it out, or set differs_from to "
+                    + "where the source disagrees with it, with a heading of its own.");
         }
 
         if (problems.Count > 0)
@@ -177,7 +149,7 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
                 Licence = earlier.Licence ?? Clean(source.Licence),
                 Attribution = earlier.Attribution ?? Clean(source.Attribution),
             }
-            : new KnowledgeSource(title, Clean(source.Address), Clean(source.Licence), Clean(source.Attribution));
+            : new KnowledgeCredit(title, Clean(source.Address), Clean(source.Licence), Clean(source.Attribution));
         var id = joined?.Knowledge!.WriteUp ?? "wu-" + Guid.NewGuid().ToString("N")[..12];
         var at = now();
         var taken = new HashSet<string>(standing.Keys, StringComparer.Ordinal);
@@ -191,7 +163,7 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
             written.Add(new MemoryRecord(key, heading, section.Text!.Trim(), at.AddTicks(i), origin, plugin, Always: false)
             {
                 Knowledge = new KnowledgeInfo(
-                    true, subject, joined?.Knowledge!.Group ?? title, kept, id, Clean(section.DiffersFrom), false, Clean(source.LeftOut) ?? joined?.Knowledge!.LeftOut, null,
+                    true, subject, joined?.Knowledge!.Group ?? title, kept, id, Clean(section.DiffersFrom), false, Clean(source.LeftOut) ?? joined?.Knowledge!.LeftOut,
                     KnowledgeWriters.Assistant),
             });
         }
@@ -212,32 +184,49 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
     }
 
     /// <summary>
-    /// Confirms a write-up: each of its drafts not taken out becomes a confirmed section, and the ones taken out are
-    /// dropped. Answers the confirmed sections.
+    /// Confirms a write-up: its drafts not taken out are written as one Markdown document into <paramref name="folder"/> of
+    /// the agent's folder (the title is the source's, each section a <c>##</c> heading), its labels and attribution are set
+    /// through the engine, and every draft of the write-up is dropped. A write-up whose drafts hold more than one kind is
+    /// written as one document for each kind, so each passage keeps its kind exactly. Answers the document, or the first
+    /// when there are several.
     /// </summary>
-    public async Task<Answer<KnowledgeList>> ConfirmAsync(string id, CancellationToken cancellationToken)
+    public async Task<Answer<KnowledgeDocumentRow>> ConfirmAsync(string id, string folder, CancellationToken cancellationToken)
     {
         var drafts = await DraftsOfAsync(id, cancellationToken);
         if (drafts.Count == 0)
-            return Answer<KnowledgeList>.Refused(HarnessErrors.NotFound, "No write-up with that id waits for confirmation.");
+            return Answer<KnowledgeDocumentRow>.Refused(HarnessErrors.NotFound, "No write-up with that id waits for confirmation.");
+        var kept = drafts.Where(d => !d.Knowledge!.Out).OrderBy(d => d.WrittenAt).ThenBy(d => d.Key, StringComparer.Ordinal).ToList();
+        if (kept.Count == 0)
+            return Answer<KnowledgeDocumentRow>.Refused(HarnessErrors.BadRequest, "Every draft of the write-up is taken out, so nothing is confirmed.");
 
-        var at = now();
-        foreach (var draft in drafts)
+        var folderPath = (folder ?? "").Trim('/');
+        var first = kept[0].Knowledge!;
+        var title = first.Source?.Title ?? first.Group;
+        var source = first.Source;
+        var byKind = kept.GroupBy(d => d.Knowledge!.Kind ?? "", StringComparer.Ordinal).ToList();
+        KnowledgeDocumentRow? row = null;
+        foreach (var group in byKind)
         {
-            if (draft.Knowledge!.Out)
-            {
-                await memories.ForgetAsync(Owner, plugin, draft.Key, cancellationToken);
-                continue;
-            }
-
-            await memories.WriteAsync(
-                Owner,
-                draft with { Knowledge = draft.Knowledge with { Draft = false, Out = false, Differs = null, ConfirmedAt = at } },
-                cancellationToken);
+            var document = new KnowledgeDocumentFile(
+                folderPath, byKind.Count == 1 || group.Key.Length == 0 ? title : $"{title} {group.Key}", Render(title, group),
+                group.Select(d => d.Knowledge!.Subject).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? "", group.Key,
+                source is null ? null : new FileAttribution(source.Title, source.Address, source.Licence, source.Attribution),
+                [.. group.Select(d => d.Key)]);
+            var written = await knowledge.PutDocumentAsync(plugin, document, createFolder: false, cancellationToken);
+            if (written.Refusal is { } refusal)
+                return Answer<KnowledgeDocumentRow>.Refused(refusal);
+            row ??= await knowledge.ReadNowAsync(plugin, written.Value!, cancellationToken);
         }
 
-        return Answer<KnowledgeList>.Of(await ListAsync(cancellationToken));
+        foreach (var draft in drafts)
+            await memories.ForgetAsync(Owner, plugin, draft.Key, cancellationToken);
+        return Answer<KnowledgeDocumentRow>.Of(row!);
     }
+
+    internal static string Render(string title, IEnumerable<MemoryRecord> sections) =>
+        KnowledgeDocuments.Render(title, sections.Select(m => (m.Summary, m.Body)));
+
+    internal static string FileName(string title) => KnowledgeDocuments.FileName(title);
 
     /// <summary>Drops every draft of a write-up, those taken out included.</summary>
     public async Task DiscardAsync(string id, CancellationToken cancellationToken)
@@ -245,19 +234,6 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
         foreach (var draft in await DraftsOfAsync(id, cancellationToken))
             await memories.ForgetAsync(Owner, plugin, draft.Key, cancellationToken);
     }
-
-    /// <summary>Removes a section, confirmed or not; false when nothing stands under the key.</summary>
-    public async Task<bool> DeleteAsync(string key, CancellationToken cancellationToken) =>
-        MemoryOwners.IsKnowledgeKey(key) && await memories.ForgetAsync(Owner, plugin, key, cancellationToken);
-
-    /// <summary>The distinct subjects of the confirmed sections.</summary>
-    public async Task<IReadOnlyList<string>> SubjectsAsync(CancellationToken cancellationToken) =>
-    [
-        .. (await StandingAsync(cancellationToken))
-            .Where(m => m.Knowledge is { Draft: false, Subject: { Length: > 0 } })
-            .Select(m => m.Knowledge!.Subject!)
-            .Distinct(StringComparer.Ordinal),
-    ];
 
     /// <summary>The wire form of a section.</summary>
     internal static KnowledgeSection SectionOf(MemoryRecord record)
@@ -279,22 +255,21 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
             WrittenBy = info.WrittenBy,
             Conversation = ConversationOf(record),
             WrittenAt = record.WrittenAt,
-            ConfirmedAt = info.ConfirmedAt,
         };
     }
 
     private static string? ConversationOf(MemoryRecord record) =>
         record.Origin is { } origin ? ConversationKeys.Split(origin)?.ConversationId : null;
 
-    private static KnowledgeSourceInfo? SourceOf(KnowledgeSource? source) => source is null
+    private static KnowledgeSourceInfo? SourceOf(KnowledgeCredit? source) => source is null
         ? null
         : new KnowledgeSourceInfo { Title = source.Title, Address = source.Address, Licence = source.Licence, Attribution = source.Attribution };
 
     // The source a person gave, titled with the section's group when it names none; null when it says nothing.
-    private static KnowledgeSource? SourceOf(KnowledgeSourceInfo source, string group) =>
+    private static KnowledgeCredit? CreditOf(KnowledgeSourceInfo source, string group) =>
         Clean(source.Title) is null && Clean(source.Address) is null && Clean(source.Licence) is null && Clean(source.Attribution) is null
             ? null
-            : new KnowledgeSource(Clean(source.Title) ?? group, Clean(source.Address), Clean(source.Licence), Clean(source.Attribution));
+            : new KnowledgeCredit(Clean(source.Title) ?? group, Clean(source.Address), Clean(source.Licence), Clean(source.Attribution));
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

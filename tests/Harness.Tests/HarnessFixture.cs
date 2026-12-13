@@ -176,6 +176,10 @@ internal sealed class HarnessFixture : IAsyncDisposable
             // The tests' embedders are models no floor is shipped for: the deployment's own floors.
             ["Harness:MemoryMatchFloor"] = "0.70",
             ["Harness:KnowledgeMatchFloor"] = "0.70",
+            ["Harness:KnowledgeFileFloor"] = "0.70",
+            ["Harness:KnowledgePictureFloor"] = "0.70",
+            // The runner's passes happen when a test asks for one.
+            ["Harness:KnowledgeReadInterval"] = "00:00:00",
             ["Harness:MemoryReadInterval"] = "00:00:00",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = model,
@@ -259,6 +263,18 @@ internal sealed class HarnessFixture : IAsyncDisposable
         client.DefaultRequestHeaders.Add(FrontAuthentication.AgentHeader, agent);
         return client;
     }
+
+    /// <summary>A client for the front that marks its caller an operator of the host, as the front does the knowledge's routes.</summary>
+    public HttpClient OperatorClient(string? key = KgsmKey, string? agent = null, string subject = "operator-1")
+    {
+        var client = Client(key, agent);
+        client.DefaultRequestHeaders.Add(HarnessRoutes.OperatorHeader, Uri.EscapeDataString(subject));
+        return client;
+    }
+
+    /// <summary>One pass of the knowledge's runner over the agent, as the sweep makes it: sources read, passages embedded.</summary>
+    public Task<TheKrystalShip.Harness.Knowledge.KnowledgePass> RunKnowledgeAsync(string agent = "kgsm") =>
+        Services.GetRequiredService<LocalHarness>().KnowledgePassAsync(agent, 0, null, CancellationToken.None);
 
     /// <summary>Registers <paramref name="profile"/> as an agent's, in process, and returns its hash.</summary>
     public async Task<string> RegisterAsync(PluginProfile profile, string? key = KgsmKey)

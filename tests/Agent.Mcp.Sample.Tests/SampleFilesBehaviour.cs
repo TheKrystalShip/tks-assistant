@@ -27,7 +27,7 @@ public sealed class SampleFilesBehaviour
         var tools = await assistant.ListToolsAsync();
 
         var mount = settings!.Mount!;
-        Assert.Equal(("/notebook", true, "the person's recipe notebook", true), (mount.Path, mount.Writable, mount.Description, mount.Indexed));
+        Assert.Equal(("/notebook", true, "the person's recipe notebook"), (mount.Path, mount.Writable, mount.Description));
         foreach (var name in AgentFileTools.All)
         {
             var tool = Assert.Single(tools, t => t.Name == name);
@@ -118,33 +118,6 @@ public sealed class SampleFilesBehaviour
         Assert.Equal(["kitchen.md", "pancakes.md"], glob.Paths.Select(p => p.Path).Order(StringComparer.Ordinal));
         Assert.Equal("kept by the kitchen", glob.Paths.Single(p => p.Path == "kitchen.md").Label);
         Assert.Equal([("pancakes.md", 3), ("shopping/list.txt", 2)], grep.Matches.Select(m => (m.Path, m.Line)).Order());
-    }
-
-    [Fact]
-    public async Task Changes_answer_every_file_with_its_version_in_pages_and_the_paths_that_went_since_the_cursor()
-    {
-        using var host = Host();
-        await using var person = await host.ConnectPersonAsync();
-
-        var first = JsonSerializer.Deserialize(
-            Text(await person.CallAsync(AgentFileTools.Changes, ToolArguments.Of(("limit", 2)))), AgentContractsJsonContext.Default.FilesChangesAnswer)!;
-        host.Services.GetRequiredService<SampleWorld>().Media["photo.png"] = (FileKinds.Picture, "image/png", [1, 2, 3]);
-        var rest = JsonSerializer.Deserialize(
-            Text(await person.CallAsync(AgentFileTools.Changes, ToolArguments.Of(("since", first.Cursor), ("limit", 5)))), AgentContractsJsonContext.Default.FilesChangesAnswer)!;
-
-        Assert.True(first.More);
-        Assert.Equal(["kitchen.md", "pancakes.md"], first.Changed.Select(c => c.Path));
-        Assert.False(rest.More);
-        Assert.Equal(["photo.png", "shopping/list.txt"], rest.Changed.Select(c => c.Path));
-        Assert.Equal("v1", first.Changed[0].Version);
-        Assert.Equal((FileKinds.Picture, "2026-11-20", "Girona"), (rest.Changed[0].Kind, rest.Changed[0].Day, rest.Changed[0].Place));
-
-        var done = JsonSerializer.Deserialize(
-            Text(await person.CallAsync(AgentFileTools.Changes, ToolArguments.Of(("since", rest.Cursor)))), AgentContractsJsonContext.Default.FilesChangesAnswer)!;
-        host.Services.GetRequiredService<SampleWorld>().Media.Remove("photo.png");
-        var gone = JsonSerializer.Deserialize(
-            Text(await person.CallAsync(AgentFileTools.Changes, ToolArguments.Of(("since", done.Cursor)))), AgentContractsJsonContext.Default.FilesChangesAnswer)!;
-        Assert.Equal(["photo.png"], gone.Removed);
     }
 
     [Theory]

@@ -65,7 +65,6 @@ public class MemorySearchRulesTests
     {
         var harness = fx.Services.GetRequiredService<LocalHarness>();
         (await harness.EmbedMemoriesAsync("kgsm", Una, 64, CancellationToken.None)).Value!.Waiting.Should().Be(0);
-        (await harness.EmbedKnowledgeAsync("kgsm", 64, CancellationToken.None)).Value!.Waiting.Should().Be(0);
     }
 
     private static async Task<List<Frame>> TurnAsync(HarnessFixture fx, string prompt, params ModelStep[] steps)

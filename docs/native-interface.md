@@ -26,7 +26,8 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 | `void tks_harness_set_engine(EngineFunctions*)` | Gives the host's model engine. Called once, before `tks_harness_open`. |
 | `void tks_harness_set_reader(ReaderFunctions*)` | Gives the host's image reader of its own (below, The image reader). Optional, and called before `tks_harness_open`; a harness given none has the language model read pictures, when it reads them. |
 | `void tks_harness_set_embedder(EmbedderFunctions*)` | Gives the host's embedding model (below, The embedder). Optional, and called before `tks_harness_open`; a harness given none finds the memory by its words alone. |
-| `void tks_harness_set_files(FilesFunctions*)` | Gives the host's files (below, The files). Optional, and called before `tks_harness_open`; a harness given none keeps no index of the app's indexed mount. |
+| `void tks_harness_set_files(FilesFunctions*)` | Gives the host's files (below, The files). Optional, and called before `tks_harness_open`; a harness given none cannot reach the app's files outside a turn. |
+| `void tks_harness_set_directories(DirectoryFunctions*)` | Gives the host's directories (below, The directories). Optional, and called before `tks_harness_open`; a harness given none reads a directory added to the knowledge from the filesystem. |
 | `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. Opening again, between turns, replaces the harness with one built from the new settings, and closes every reader. |
 | `char* tks_harness_call(const char* method, const char* request)` | One call (below): its JSON request in, its JSON reply out. Never null. |
 | `void tks_harness_engine_chunk(int64_t send, const char* chunk)` | A chunk of the engine's answer to send `send`, given while the host's `send` runs. |
@@ -53,7 +54,7 @@ request could not be read.
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
 | `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | registers the agent's profile in process (`docs/harness-protocol.md` §3); an agent with a server has its definition read from it instead |
-| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`, with `mayKeepKnowledge` always set (one person manages the phone's own knowledge); a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7) |
+| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`, with `mayManageKnowledge` always set (the phone's one person is its operator); a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7) |
 | `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
 | `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
 | `turns.close` | `{ reader }` | `{}` | the stream closed |
@@ -77,22 +78,25 @@ request could not be read.
 | `memories.read` | `{ plugin, subject, key }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/read` |
 | `models.list` | `{}` | `{ models: ModelJobList }` | `GET /models`: the jobs the assistant's models do and what fills each |
 | `memories.embed` | `{ plugin, subject, limit }` | `{ embedded, waiting }` | embeds up to `limit` (32 when absent) of the passages of the agent's entries that have no vector of what they say now, newest first, through the host's embedder, and answers how many it embedded and how many still wait; `limit` 0 only counts them. An entry is one passage unless it is longer than one. It embeds none while the embedder answers `unavailable` |
-| `index.sync` | `{ plugin, subject }` | `{ result: FileIndexSync }` | `POST /people/{subject}/files/index/sync`: asks the app's indexed mount what changed (`files_changes`) through the files function and brings the person's index up to it; `bad-request` for an agent with no indexed mount, `backend-unavailable` when the harness has no files function |
-| `index.embed` | `{ plugin, subject, limit }` | `{ result: FileIndexProgress }` | the quick pass (`docs/harness-protocol.md` §10.4): a vector for each picture, and each document's text and head vector; `limit` is 32 when absent. It stops while the embedder answers `unavailable` |
-| `index.describe` | `{ plugin, subject, limit, path? }` | `{ result: FileIndexProgress }` | the slow pass: the image reader's descriptions, newest first; `bad-request` while `Harness:DescribePictures` is off. With `path`, that one picture is described whatever the switch says, again if a reader described it; `bad-request` when the person wrote its description |
-| `index.list` | `{ plugin, subject, kind?, offset, limit }` | `{ result: FileIndexList }` | `GET /people/{subject}/files/index`: the counts by kind and a page of rows |
-| `index.row` | `{ plugin, subject, path }` | `{ result: FileIndexRow }` | `GET .../files/index/row?path=` |
-| `index.write` | `{ plugin, subject, path, text }` | `{ result: FileIndexRow }` | `PUT .../files/index/description`: the person's description, which no reading replaces |
-| `index.reread` | `{ plugin, subject, path? }` | `{ result: FileIndexSync }` | `POST .../files/index/reread`: `changed` rows will be read again; the person's descriptions stay, and `bad-request` names a path whose description is theirs |
-| `index.forget` | `{ plugin, subject, path }` | `{}` | `DELETE .../files/index/description?path=` |
-| `index.delete` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/files/index`: the whole index |
-| `knowledge.list` | `{ plugin }` | `{ knowledge: KnowledgeList }` | `GET /knowledge`: the agent's confirmed sections (`docs/harness-protocol.md` §10.3); the knowledge belongs to no person, so no call names a subject |
+| `knowledge.list` | `{ plugin }` | `{ sources: KnowledgeSourceList }` | `GET /knowledge`: the agent's folder first, then the directories added (`docs/harness-protocol.md` §10.3, §10.4); the knowledge belongs to no person, so no call names a subject, and the phone's one person is its operator |
+| `knowledge.browse` | `{ plugin, path? }` | `{ browse: KnowledgeBrowse }` | `GET /knowledge/browse`: the directories the host's functions list (below, The directories) |
+| `knowledge.add` | `{ plugin, add: KnowledgeDirectoryAdd }` | `{ source: KnowledgeSource }` | `POST /knowledge/directories`; `bad-request` for a path the host does not read as a directory, `conflict` naming the source it overlaps |
+| `knowledge.removeSource` | `{ plugin, source }` | `{}` | `DELETE /knowledge/sources/{source}`: the directory is untouched |
+| `knowledge.read` | `{ plugin, source, path? }` | `{}` | `POST /knowledge/sources/{source}/read`: marks the source, or one file, to be read again; the next pass reads it |
+| `knowledge.entries` | `{ plugin, source, path?, offset?, limit? }` | `{ entries: KnowledgeEntryList }` | `GET /knowledge/sources/{source}/entries` |
+| `knowledge.document` | `{ plugin, source, path }` | `{ document: KnowledgeDocument }` | `GET /knowledge/sources/{source}/document` |
+| `knowledge.labels` | `{ plugin, source, labels: KnowledgeLabels }` | `{}` | `PUT /knowledge/sources/{source}/labels` |
+| `knowledge.remove`, `knowledge.putBack` | `{ plugin, source, path }` | `{}` | `POST /knowledge/sources/{source}/remove` and `/put-back`: the file stays where it is |
+| `knowledge.describe` | `{ plugin, source, description: KnowledgeDescription }` | `{}` | `PUT /knowledge/sources/{source}/description` |
+| `knowledge.forgetDescription` | `{ plugin, source, path }` | `{}` | `DELETE /knowledge/sources/{source}/description` |
+| `knowledge.newFolder` | `{ plugin, path }` | `{}` | `POST /knowledge/folder/folders`; `conflict` when taken |
+| `knowledge.newDocument`, `knowledge.edit` | `{ plugin, write: KnowledgeDocumentWrite }` | `{ document: KnowledgeDocumentRow }` | `POST` and `PUT /knowledge/folder/documents` |
+| `knowledge.upload` | `{ plugin, folder?, name, bytes }` | `{ document: KnowledgeDocumentRow }` | `POST /knowledge/folder/upload`; `bytes` is base64 on the wire; `conflict` when the name is taken |
 | `knowledge.drafts` | `{ plugin }` | `{ drafts: KnowledgeDrafts }` | `GET /knowledge/drafts` |
-| `knowledge.write` | `{ plugin, key, write: KnowledgeWrite }` | `{ section: KnowledgeSection }` | `PUT /knowledge/{key}`: a section the person writes or edits; `conflict` for a `create` whose key holds one |
-| `knowledge.delete` | `{ plugin, key }` | `{}` | `DELETE /knowledge/{key}`; `not-found` when nothing stands |
-| `knowledge.confirm` | `{ plugin, id }` | `{ knowledge: KnowledgeList }` | `POST /knowledge/write-ups/{id}/confirm`; `not-found` for a write-up with no draft |
+| `knowledge.write` | `{ plugin, key, write: KnowledgeWrite }` | `{ section: KnowledgeSection }` | `PUT /knowledge/drafts/{key}`: a draft the person changes; `not-found` for a key that is no draft |
+| `knowledge.confirm` | `{ plugin, id, folder? }` | `{ document: KnowledgeDocumentRow }` | `POST /knowledge/write-ups/{id}/confirm`; `not-found` for a write-up with no draft, or a folder that is not there |
 | `knowledge.discard` | `{ plugin, id }` | `{}` | `DELETE /knowledge/write-ups/{id}` |
-| `knowledge.embed` | `{ plugin, limit }` | `{ embedded, waiting }` | as `memories.embed`, for the agent's confirmed sections; drafts are not embedded |
+| `knowledge.run` | `{ plugin?, pictures? }` | `{ embedded, described, waiting }` | one bounded pass of the runner (§10.3) over the agent's sources, or every agent's: it reads what changed, embeds the passages that wait and describes at most `pictures` pictures that wait (0 describes none); the host calls it when its embedder is loaded and the phone is idle, as it calls `memories.embed` |
 | `memories.proposal` | `{ plugin, subject, key, accept }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/proposal`: the person's answer to the day a reading proposed (`proposedDay`); accepted, a `reminder` notice falls due the day before |
 | `memories.file` | `{ plugin, subject, key, fileId }` | `{ mimeType, bytes }` (`bytes` base64) | `GET /people/{subject}/memories/{key}/files/{fileId}` |
 | `memories.sealed` | `{ plugin, subject, key }` | `{ sealed: { body?, files: [{ id, bytes }] } }` (bytes base64) | a private entry's text and files as the app sealed them, for the app to open (below); `not-found` for no such entry, `bad-request` for one that is not private |
@@ -258,13 +262,13 @@ turned those on.
 
 The harness embeds a turn's message as it composes the turn's reminder, and an entry only through `memories.embed`: the
 host calls it when its embedder is loaded and nothing else needs it, as an app's idle pass does after its readings. The
-files of an indexed mount are embedded the same way, through `index.embed`.
+agent's knowledge is read and embedded the same way, through `knowledge.run`.
 
 ## The files
 
-An app whose agent declares an indexed mount (`mount.indexed`) answers the mount's hidden storage calls (`files_read`,
-`files_bytes`, `files_content`, `files_changes`) during a turn as `tool.called` frames. The index's passes run outside any
-turn, so the host gives one more function, which answers the same calls with the same bodies:
+An app whose agent declares a mount answers the mount's hidden storage calls (`files_read`, `files_bytes`, `files_content`,
+`files_write`, `files_glob`, `files_grep`) during a turn as `tool.called` frames. Outside any turn the host gives one more
+function, which answers the same calls with the same bodies:
 
 ```c
 typedef struct {
@@ -274,14 +278,32 @@ typedef struct {
 ```
 
 `tool` is one of the hidden storage tools, `arguments` the JSON text of its request, and `text` the JSON text of its answer
-(`FilesChangesAnswer` for `files_changes`, `FilesBytesAnswer` for `files_bytes`), or, with `isError`, a sentence in words.
-The harness calls it on its own threads, one call at a time per pass.
+(`FilesBytesAnswer` for `files_bytes`), or, with `isError`, a sentence in words. The harness calls it on its own
+threads.
 
-**How a host fills the index**, in order, whenever it has the means (idle, charging, as the person chose): `index.sync`
-(what changed; cheap, so first), then `index.embed` with a `limit` until its `waiting` is 0, and, only when the person
-turned descriptions on (`Harness:DescribePictures`, a setting read as the harness opens), `index.describe` until its
-`waiting` is 0, a picture at a time while nothing else needs the language model. The person's side is `index.list`,
-`index.row`, `index.write`, `index.reread`, `index.forget` and `index.delete`.
+## The directories
+
+A directory an app adds to an agent's knowledge is one the process cannot reach by path (the phone's shared storage), so the
+app lists, states and reads its files itself. The host gives one function:
+
+```c
+typedef struct {
+    char* (*call)(const char* request);   // { op, path } -> { exists, directories?, files?, bytes? }
+    void  (*free)(char* answer);
+} DirectoryFunctions;
+```
+
+`op` is one of:
+
+- `directories`: `path` is a directory; the answer lists the directories under it (`{ name, path, files? }`), or
+  `exists: false` for a path that is none the host reads. `knowledge.browse` and `knowledge.add` ask it.
+- `files`: `path` is the root of an added directory; the answer lists every file under it as `{ path, version, kind, size?,
+  day?, place?, mimeType? }`: `path` absolute under the root, `version` a string that changes when the file's bytes do, `kind`
+  one of `text`, `document`, `picture`, `video` and `other`, `day` as `yyyy-MM-dd`. The harness applies the source's rules
+  (a hidden name and what an operator removed are left out) and reports what changed since the last pass.
+- `read`: `path` is a file the host listed; the answer's `bytes` (base64) are its bytes, or `exists: false` when it is gone.
+
+The agent's own folder under the state directory is read from the filesystem whether or not the host gives the function.
 
 ## The image reader
 

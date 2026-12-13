@@ -84,7 +84,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `bad-request` | 400 | the body is missing a field or unusable; `problems` names each fault |
 | `profile-unknown` | 409 | the profile hash is not one the harness holds for the agent (§3) |
 | `rewind-unknown` | 400 | `rewindThrough` (§9.6) names no turn the conversation shows: not its own, not inherited through a branch's cut, or one an earlier rewind took back |
-| `conflict` | 409 | what was to be written new already stands: a section's `create` (§10.3) named a key that holds one |
+| `conflict` | 409 | what was to be written new already stands: a document, a folder or an upload (§10.4) named a path that is taken |
 | `queue-full` | 409 | the conversation's inbox holds as many messages as it may (§5.7) |
 | `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes, and the front's answer to the person is `404` in both |
 | `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn, or whose unfinished turn is followed by another |
@@ -164,8 +164,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
 | `GET /memories/limits` | the bounds a memory is written within |
-| `GET /people/{subject}/files/index` and the routes under it | the index of the agent's indexed mount: the person's side and the host's passes (§10.4) |
-| `GET /knowledge`, `GET /knowledge/drafts`, `PUT /knowledge/{key}`, `DELETE /knowledge/{key}`, `POST /knowledge/write-ups/{id}/confirm`, `DELETE /knowledge/write-ups/{id}` | the agent's knowledge, no person's (§10.3) |
+| `GET /knowledge/agents`, `GET /knowledge` and the routes under `/knowledge` | the agent's knowledge, an index of directories of documents, no person's, the host's operators' (§10.3, §10.4) |
 | `GET /people/{subject}/profile` | what the assistant knows about a person, as the agent reads it (§10.1) |
 | `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
 | `DELETE /people/{subject}/profile/{key}` | clear a field; `204` |
@@ -186,9 +185,9 @@ called with the verified subject in the path, so nothing a caller writes in a bo
 person. The routes that name a person in their path are the conversations, the inbox, the attachments, the
 pictures, the memories, the person's profile, the permissions, the schedules and rules, the person's events and
 turns, and the answer to an ask. The front decides, from the person's tokens, who may call the routes the
-harness does not scope to a person: review (the site token lists `<application>:assistant.review`), the agent's knowledge
-other than reading it (the site token lists `<application>:assistant.knowledge`, which a turn also says in
-`mayKeepKnowledge`, §10.3) and the picture
+harness does not scope to a person: review (the site token lists `<application>:assistant.review`), the agent's knowledge,
+reading it included (the `assistant` token lists the action of seeing the models, the host's operators, which a turn also
+says in `mayManageKnowledge`, §10.3) and the picture
 routes that draw, the presets and the submit (the `assistant` token lists the drawing action, which a turn also
 says in `mayDraw`, §13).
 
@@ -224,7 +223,7 @@ checks need. A profile is static between turns.
   characters, how a person reads its permission; one that asks and has a title is offered among a conversation's
   rules.
 - `mount` is where the agent's files stand in the file space the file tools read (§4): `{ path, writable,
-  description? }`, an absolute path of plain segments outside `/conversation` and `/skills`, which the harness keeps.
+  description? }`, an absolute path of plain segments outside `/conversation`, `/skills` and `/knowledge`, which the harness keeps.
   A mount elsewhere is refused.
 - `personGroups` names the groups of the base person fields the agent reads beside `core`, and `personFields`
   declares its own (§10.1). A group no base field has, a field that takes a base field's key or repeats one, and
@@ -396,7 +395,7 @@ says it stays closed and why. Either closes with the line that where an entry di
 | `web_search` | when one entry of `WebSearch:Providers` is usable: a `tavily` entry with an `ApiKey`, or a `searxng` entry with an `Endpoint`, and either with `MaxCallsPerDay` above zero | searches the web through the providers in their configured order, asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many and how to get the next page (`page`, from 1). A search goes to the first provider whose day's budget allows it, and moves to the next when that one does not answer within its `Timeout` (10 s for Tavily, 4 s for SearXNG unless set), cannot be reached, answers a status other than success or an answer that cannot be read, or (SearXNG) answers no results while naming engines that did not answer; an answer of results, or of none with no engine failing, ends the search. Tavily is asked by `POST search` with the key as a bearer header, `search_depth` (`SearchDepth`) and `include_answer` false; SearXNG by `GET search?format=json&q=…` with `language` (`Language`, `auto` unless set, blank leaving it to the instance) and the entry's `Token`, when set, as a bearer header. A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. Each provider has its own daily budget (`MaxCallsPerDay`, counted per UTC day across every agent); the counts are kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), one `provider yyyy-MM-dd count` line each, so a restart does not reset them. When every provider fails, a search with every budget spent answers the model that search is unavailable until tomorrow, and any other answers the first provider's failure. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches a provider or a budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query. Without a usable provider the tool is not in the catalog. Its description keeps it to the world outside the person's own things and away from what `<person>`, `<memory>`, `recall` or another tool holds. In a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
-| `write_knowledge` | when one of the profile's skills lists it among its allowed tools, deferred like the cron tools (§3.2) | writes one section as a draft of the agent's knowledge (§10.3). Takes `source_title`, `subject`, `heading` and `text` (at most 300 words), and optionally `source_address`, `licence`, `attribution`, `left_out` and `differs_from`. The sections a conversation writes with the same `source_title`, while they wait, are one write-up. A turn whose request does not set `mayKeepKnowledge` is refused naming the permission; a section over the cap, with no heading, whose heading the notes or the write-up already hold (the refusal names the key) or whose `differs_from` names no confirmed section is refused with the reason, and nothing is written. Class `write` |
+| `write_knowledge` | when one of the profile's skills lists it among its allowed tools, deferred like the cron tools (§3.2) | writes one section as a draft of the agent's knowledge (§10.3). Takes `source_title`, `subject`, `heading` and `text` (at most 300 words), and optionally `source_address`, `licence`, `attribution`, `left_out` and `differs_from`. The sections a conversation writes with the same `source_title`, while they wait, are one write-up. A turn whose request does not set `mayManageKnowledge` is refused naming the operators; a section over the cap, with no heading, whose heading the knowledge already holds (the refusal names the document) or the write-up already holds (it names the key) is refused with the reason, unless `differs_from` says where the source disagrees, and nothing is written. Class `write` |
 | `question` | always | puts one to four questions to the person and ends the turn (§5.5). Each question has two to six options, or none for one the person answers in their own words; `multiple` (default false) and `custom` (default true, always true without options: the person may answer in their own words). A question given as its header alone is that header, an option given as plain text is its label, and with `custom` on an option meaning "something else" (`Other`, `Please specify`) is dropped. A set still outside the bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)` |
 | `read` | always | reads a file of the conversation's file space (below), or lists a folder: `path`; `offset`, the first line from 1, a negative one counting from the end (`-100` is the last 100 lines); `limit`, the lines, default and most 2000. A file answers `<path> (lines a-b of n)` then `N: text` lines inside `<quoted source="<path>">`, fewer lines when they are long so the page fits the result, and ends `[More lines: continue with offset=N]` when more follows; a folder lists its entries, folders first ending in `/`, files with their sizes; `/` lists the mounts with what each holds. A file that is not text is refused saying what it is; a path that does not exist names the closest ones that do. Class `read` |
 | `write` | when the agent's mount is writable | replaces a file's whole text with `content`, and makes a file that does not exist, on a writable mount (below). Answers `Wrote <path> (n lines)`. Class `write` |
@@ -462,7 +461,8 @@ read-only, and a change to one says so.
 | `/conversation/attachments/<name>` | the files the person attached to the conversation, newest first, a name held twice told apart by a number; a picture is listed and refused by `read` |
 | `/conversation/results/<call_id>` | every tool result of the conversation, whole, by its call id: the running turn's, which the loop holds, then the recorded ones. A cut result's marker and a cleared result's account name the path |
 | `/skills/<skill>/SKILL.md` and `/skills/<skill>/<reference>` | the agent's skills: each skill's instructions and its reference files by their paths, when the agent has skills |
-| the agent's mount (`mount.path`) | what the agent serves, read and changed through its hidden storage tools (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`, `files_bytes`) on its server as the person; writable when its definition says so, indexed (§10.4) when it says so (`reference/assistant-mcp.md`) |
+| `/knowledge/<source>/<path>` | the agent's knowledge, read-only: a folder for each source (`folder` is the agent's folder, a directory an operator added is its collection name) and in it the source's documents by their paths. `read` answers a document's whole text (a PDF's with its page lines, a picture's or other file's description) through the engine, `glob` lists documents, `grep` searches the text of every document under the path it is given. Only a document the index holds is reached; a listing labels each with its kind, day, place and what it is |
+| the agent's mount (`mount.path`) | what the agent serves, read and changed through its hidden storage tools (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`, `files_bytes`) on its server as the person; writable when its definition says so (`reference/assistant-mcp.md`) |
 
 A mount's notes, sentences the agent knows about what was read, are printed under the harness's answer, and a path's
 label beside it. A refusal of the agent's storage is the model's to read, in the agent's words.
@@ -488,8 +488,6 @@ The reply will be spoken aloud: answer in short, plain sentences, ...      (voic
 Saved entries that may bear on this message, best match first. ...      (when any does)
 - key <key>: <summary> (saved <day>[; holds until <day> | ; EXPIRED <day>])
   <the words around the match>
-Files in <mount> that may bear on this message, best match first. ...    (an indexed mount, when any does)
-- <mount>/<path> (<what it is>, <day>, <place>)
 </system-reminder>
 ```
 
@@ -511,33 +509,25 @@ by meaning alone over the head of its text. A private entry is listed by its sum
 the request without choosing to call `recall`, which reads an entry whole by the key a match carries and searches by
 meaning too.
 
-The agent's confirmed knowledge (§10.3) is searched too, in its own section after the saved entries, with a limit and a
-floor of its own (`Harness:KnowledgeMatchLimit`, 2 by default, and the knowledge's floor: tks-embedding's for the model's
-build, or `Harness:KnowledgeMatchFloor`). A section is found by its meaning alone, scoring at least the floor.
-Its words find nothing: the notes of one product share most of their words, so a word a message shares with a section
-says nothing about which section it asks for, and a host with no embedding model puts no note beside a message. Its
-sections stand whole, each with its
-source's attribution line, under the lead "Reference notes this assistant keeps for everyone it talks to, which may bear
-on this message. They are not something the person said or saved, and they do not stand in for what a tool reports. Use
-one only when it bears on the request." A message that names one or more of the subjects the confirmed sections hold
-(every word of a subject, in order, accents and case ignored) is answered from the sections of those subjects and those
-with no subject alone, since by meaning another subject's section scores nearly as high as the right one; the subject
-rule applies before the limit, so a subject's section is found however many of another's score as high. A section that
-stands beside an earlier message the conversation still replays, as it reads now, keeps its place among the best and is
-not written out again. The sections are recorded with the turn in `memory.used` entries marked `knowledge: true`.
-
-The files of an indexed mount (§10.4) that bear on the message stand in a block of their own after the memory's and the
-knowledge's: "Files in `<mount>` that may bear on this message, best match first. Use one only when it bears on the
-request; to see one, call the 'read' tool with its path." and at most `Harness:FileMatchLimit` (3 by default; 0 shows
-none) lines, each the file's whole path with what it is (a picture, with the first line of its description when it has
-one; a document; a text file; a video), its day and its place. Three searches find them and merge by reciprocal rank:
-the message's vector against the pictures' own vectors and against the vectors of the files' names and texts, each over a
-floor of its own (tks-embedding's for the model's build, or `Harness:FilePictureFloor` and `Harness:FileTextFloor` when
-the deployment sets its own); and the index's full text over the
-message's content words, **bare numbers kept** (a value asked alone is a word of a screenshot's text and nothing else
-finds it). A line that stands beside an earlier message the conversation still replays keeps its place among the best
-and is not written out again. The files are recorded with the turn in `memory.used` entries marked `file: true`, their
-`key` being the file's whole path.
+The agent's knowledge (§10.3) is searched too, in its own section after the saved entries, with a limit and floors of its
+own: `Harness:KnowledgeMatchLimit` (2 by default) passages and as many file lines, over the floor of each kind of match,
+tks-embedding's for the model's build or the deployment's own (`Harness:KnowledgeMatchFloor` for passages,
+`Harness:KnowledgeFileFloor` for files and `Harness:KnowledgePictureFloor` for pictures; a kind with no floor for the
+build stands beside no message by meaning). A passage of a text document is found by its meaning alone, scoring at least
+the floor: the documents of one product share most of their words, so a word a message shares with one says nothing
+about which it asks for, and a host with no embedding model puts no passage beside a message. Each passage stands
+whole, its heading path and its document's path (under `/knowledge`, §4) before it and the document's credit line after it,
+under the lead "Reference notes this assistant keeps for everyone it talks to, which may bear on this message. They are not
+something the person said or saved, and they do not stand in for what a tool reports. Use one only when it bears on
+the request." A picture, video or other file stands as a line (`path, kind, day, place: what it is`) under its own lead,
+found by its own vector, by the vector of its description and by the message's words over its details and description,
+which need no floor; the model opens it with `read`. A message that names one or more of the subjects the documents carry
+(every word of a subject, in order, accents and case ignored) is answered from the passages of those subjects and those
+with none alone; the subject rule applies before the limit, so a subject's passage is found however many of another's
+score as high. A passage that stands beside an earlier message the conversation still replays, as it reads now, keeps its
+place among the best and is not written out again. What stands beside a message is recorded with the turn in
+`memory.used` entries marked `knowledge: true`, keyed by the engine's opaque key; a key an earlier version recorded (`kn-`)
+resolves to nothing and is ignored.
 
 What the person decided since the model's last reply closes the reminder: the changes they undid, one line
 each in a `<since_your_last_reply>` block, read from the endings recorded after the last turn completed.
@@ -608,7 +598,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   "answers": [ { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ],
   "switches": { "think": false, "voiceStyle": false },
   "mayDraw": false,
-  "mayKeepKnowledge": false,
+  "mayManageKnowledge": false,
   "speak": false,
   "speechFormat": "wav",
   "timeZone": "Europe/Madrid",
@@ -635,8 +625,9 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
 - `mayDraw` is the front's word that the person may draw pictures on this turn, decided from the person's tokens
   (§13). The model is offered `generate_image` only when it is set and the profile's rules do not deny it; absent is
   false.
-- `mayKeepKnowledge` is the front's word that the person manages the agent's knowledge, decided from the site token (§10.3).
-  `write_knowledge` is refused naming the permission unless it is set; absent is false.
+- `mayManageKnowledge` is the front's word that the person is one of the host's operators, who manage the agent's knowledge,
+  decided from the `assistant` token's models action (§10.3). `write_knowledge` is refused naming the operators unless it is
+  set; absent is false.
 - **`messageId` makes the request idempotent.** A message id the front has already used for the person does not start
   a second turn: the response is the existing turn's stream, replayed from the start. The id is held for
   as long as the turn's log is (§5.3) and is scoped to the agent and the person.
@@ -947,11 +938,11 @@ and the person's time zone, so the product's own journal records them. A result 
   `isError` marks a failure, which becomes `tool.failed`. `durationMs` is the harness's own measurement of the
   round trip.
 - `knowledge`, `{ subject, about?, replace?, missing? }`, names a subject of the agent's knowledge (§10.3) that the
-  server cannot read: the harness puts the subject's confirmed sections after the text: those whose `kind` is `about`
-  and those of no kind (every section when `about` is absent), the kind's own first, in their groups and the order
-  they were written, each key of `replace` replaced by its value, at most 14,000 characters with the rest named by key
-  and heading for `recall` to read. `missing` stands in their place when there is none to show. The `outcome` is the
-  count of sections when the server gave none.
+  server cannot read: the harness puts the passages of the agent's documents labelled with the subject after the text:
+  those whose `kind` is `about` and those of no kind (every passage when `about` is absent), the kind's own first, in
+  document order, each key of `replace` replaced by its value, at most 14,000 characters with the rest named by its
+  document under `/knowledge` for `read` to open. `missing` stands in their place when there is none to show. The `outcome` is the
+  count of sections (passages) when the server gave none.
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
@@ -1716,9 +1707,10 @@ reminder of the entry not yet told is settled. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps.
 
-The agent's confirmed knowledge (§10.3) is searched by `recall` as well, and its matches follow the person's, each
-heading ending " (reference note)"; a `kn-` key read as the query reads that section whole, with its attribution line,
-and a draft's key reads nothing. `forget` refuses a `kn-` key: "That is one of this assistant's reference notes, not
+The agent's knowledge (§10.3) is searched by `recall` as well, by words and by meaning over the passages of the agent's
+documents: its matches follow the person's under "Reference notes of this assistant's knowledge match; open a document
+whole with the read tool", each a passage's heading path with its document's path under `/knowledge`. A key is only
+ever a saved entry's. `forget` refuses a draft's `kn-` key: "That is one of this assistant's reference notes, not
 something saved for this person; it can't be forgotten here."
 
 ### Private entries
@@ -1829,86 +1821,81 @@ remembered or forgot something shows in the history as a `review` entry (§9.5) 
 
 ### 10.3 · The agent's knowledge
 
-The agent's knowledge is the part of its memory that belongs to the agent rather than to a person: reference notes read in
-every person's conversations with it, written and confirmed by the people who manage it. It is kept in the memory
-store under the reserved owner `@knowledge`, which is no person (no person's route reaches it and nothing that lists
-people or reads their memory visits it), filed by the agent as every entry is. The unit is a section: a `heading` (the
-entry's summary), a `text` of at most 300 words (the body), a `subject`, a `kind`, a `group` (its source's title) and a
-`source` (`title`, `address?`, `licence?`, `attribution?`). A section's key is `kn-` and then letters, digits and hyphens,
-at most 64 characters. The `kind` is what the section is for, the word a tool of the agent's asks its notes by in a
-result's `knowledge.about` (§6); it is kept as lower-case words joined by hyphens. A section with no kind is read whatever
-is asked, so a note is reached before anyone has sorted it.
+The agent's knowledge is what it knows for everyone it talks to: an index of directories of documents that belongs to the
+agent rather than to a person, managed by the host's operators. Its unit is a **source**, a directory read by
+tks-embedding's engine under the agent: the agent's own **folder** (id `folder`, the one place anything is written) and any
+directory of the machine an operator added (read only, its id the engine's collection name). A source holds folders and
+**documents**; a document is a file the engine reads (text, Markdown, code, a PDF's text, a picture through its
+description) and is cut into passages on its headings. A source, a folder and a document carry **labels**, a `subject` and a
+`kind` (the word a tool of the agent's asks its notes by in a result's `knowledge.about`, §6); a folder's labels reach its
+documents and a document's own win. A document adapted from elsewhere carries an `attribution` (`title`, `address?`,
+`licence?`, `credit?`). Removing a file or folder takes it out of the knowledge and leaves it on disk; putting it back reads
+it again. Every write the harness makes goes under the agent's folder alone: a file is created new, and only a Markdown
+document of the folder is replaced, in place.
 
-A section the model writes is a **draft**: kept and listed for the people who manage the knowledge, found by no search
-and embedded by no sweep until confirmed. The drafts written together from one source are a **write-up**, confirmed as
-one piece; a draft taken out during review (`out`) is dropped at the confirm. A section a person writes or edits by hand
-outside a review is confirmed as it is saved; an edit to a draft leaves it a draft, the person's from then on
-(`writtenBy`) when its heading or text changed. A write-up has one source: the source a draft is given becomes the source
-of every draft of its write-up.
+A section the model writes with `write_knowledge` is a **draft**: kept and listed for the operators, found by no search and
+embedded by none until confirmed. The drafts written together from one source are a **write-up**, confirmed as one piece
+into one Markdown document of the agent's folder (each section a heading, its labels and attribution with it); a draft
+taken out during review (`out`) is dropped at the confirm. A write-up has one source: the source a draft is given becomes
+the source of every draft of its write-up. A draft's key is `kn-` and then letters, digits and hyphens, at most 64
+characters, its text at most 300 words.
+
+Every route is the operators' alone. The front lets only a person whose `assistant` token lists the models action call
+one, reading included (`403 forbidden`), so a client learns whether the person is an operator by asking `GET /knowledge/agents`;
+the front marks every knowledge request it sends with the header `X-Assistant-Operator`, whose value is the operator's subject (percent-encoded), and the harness refuses a request without it (`403 forbidden`, "Only the host's operators manage the assistant's knowledge."); the subject is who a page shows as having added a directory or taken a file out. The same action is the turn's `mayManageKnowledge`.
+
+The **runner** keeps the knowledge read. A pass reconciles each of the agent's sources with what it holds now, embeds the passages that wait for a vector, and describes the pictures that wait for a description, one request to the image reader each (no tools, no conversation, at most `Harness:FileDescriptionTokens`), giving up for now after `Harness:KnowledgePictureFailures` failures in a row; an operator's description is never replaced by a reading. A host runs a pass every `Harness:KnowledgeReadInterval` (2 minutes by default; 0 runs none of its own) and soon after a page writes, removes, puts back, adds a directory or asks for a source to be read again, and describes pictures only while the language model has nothing running or queued. An app asks for each pass itself (`knowledge.run`, `docs/native-interface.md`). Writes into the agent's folder and a removal read the folder at once, so the answer shows the document.
+
+### 10.4 · The knowledge's routes
+
+The harness names a request's agent from the agent header, except `GET /knowledge/agents`, which is the harness's own and
+needs none. The front relays every route as it is for the site's own agent, and as `/knowledge/agents/{agent}/…`, which it
+sends to the harness as `/knowledge/…` with `{agent}` in the agent header, so an operator's view of every agent works on
+any agent. Records are camelCase, absent fields omitted (`HarnessKnowledgeWire.cs` in the contract package); an error is a
+`HarnessError` whose sentence a page shows as it is.
 
 | Route | Body → answer |
 |---|---|
-| `GET /knowledge` | → `{ sections: [KnowledgeSection], maxWords }`, the confirmed sections by group and then heading |
+| `GET /knowledge/agents` | → `{ agents: [{ agent, title, sources, documents, drafts }] }`, every agent of the host |
+| `GET /knowledge` | → `{ agent, title, sources: [KnowledgeSource], drafts }`, the agent's folder first |
+| `GET /knowledge/browse?path=` | → `{ path, parent?, entries: [{ name, path, files?, added }] }`: the machine's directories under `path` (default `/`), each marked when it is a source already or inside or above one |
+| `POST /knowledge/directories` | `{ path, subject?, kind? }` → `KnowledgeSource`; `400` for a path that is not an absolute existing directory, `409` for one overlapping a source (the error names it) |
+| `DELETE /knowledge/sources/{source}` | → `204`; `400` for the agent's folder, which is never removed |
+| `POST /knowledge/sources/{source}/read` | `{ path? }` → `204`: reads the source again, or one file |
+| `GET /knowledge/sources/{source}/entries?path=&offset=&limit=` | → `{ source, path, folders: [KnowledgeFolder], documents: [KnowledgeDocumentRow], removed: [KnowledgeRemoved], more }` |
+| `GET /knowledge/sources/{source}/document?path=` | → `KnowledgeDocument` |
+| `PUT /knowledge/sources/{source}/labels` | `{ path, subject?, kind? }` → `204`; `path` `""` is the source, absent keeps a label, empty clears it |
+| `POST /knowledge/sources/{source}/remove` | `{ path }` → `204`: excludes the file or folder |
+| `POST /knowledge/sources/{source}/put-back` | `{ path }` → `204` |
+| `PUT /knowledge/sources/{source}/description` | `{ path, text }` → `204`: an operator's description of a picture or other file, at most 4,000 characters, which no reading replaces |
+| `DELETE /knowledge/sources/{source}/description?path=` | → `204` |
+| `POST /knowledge/folder/folders` | `{ path }` → `204`; `409` when taken |
+| `POST /knowledge/folder/documents` | `{ path, text }` (Markdown) → `KnowledgeDocumentRow`; `409` when taken |
+| `PUT /knowledge/folder/documents` | `{ path, text }` → `KnowledgeDocumentRow`; `400` for a file that is not Markdown |
+| `POST /knowledge/folder/upload?folder=&name=` | the file's bytes (`application/octet-stream`) → `KnowledgeDocumentRow`; `409` when the name is taken, `413` over `KnowledgeUploads.MaxBytes` (32 MiB) |
 | `GET /knowledge/drafts` | → `{ writeUps: [{ id, title, source?, conversation?, leftOut?, writtenAt, sections }] }`, newest first, the sections of a write-up in the order written, those taken out included |
-| `PUT /knowledge/{key}` | `{ heading, text, subject?, kind?, group?, source?, out?, create? }` → `KnowledgeSection`. A new key is a confirmed section written by a person; a confirmed one is rewritten and stays confirmed; a draft is rewritten and stays a draft, `out` taking it out or putting it back. What the body leaves out the section keeps; an empty `subject` or `kind` leaves the section with none. A new section with no `group` is grouped under its source's title, its subject, or "Notes"; a `source` with no title takes the group as its title. `create: true` writes a new section only: `409 conflict` when the key already holds one. An empty heading, a text over `maxWords` words or a key that is not `kn-` and letters, digits and hyphens is `400 bad-request` with the sentence a person reads |
-| `DELETE /knowledge/{key}` | → `204`; `404 not-found` when nothing stands |
-| `POST /knowledge/write-ups/{id}/confirm` | → `{ sections, maxWords }`, the confirmed sections: every draft of the write-up not taken out is confirmed and the ones taken out are deleted; `404` for a write-up with no draft |
+| `PUT /knowledge/drafts/{key}` | `{ heading, text, subject?, kind?, group?, source?, out? }` → `KnowledgeSection` (a draft): what the body leaves out the draft keeps, an empty `subject` or `kind` leaves it with none, `out` takes it out of its write-up or puts it back; an empty heading or a text over 300 words is `400 bad-request` |
+| `POST /knowledge/write-ups/{id}/confirm` | `{ folder }` → `KnowledgeDocumentRow`: the write-up's drafts not taken out are written as one document of that folder of the agent's folder (`""` is the folder itself) and the ones taken out are deleted; `404` for a write-up with no draft |
 | `DELETE /knowledge/write-ups/{id}` | → `204`; deletes every draft of the write-up |
 
-`KnowledgeSection` is `{ key, heading, text, subject?, kind?, group, source?, draft, out?, writeUp?, differs?, writtenBy,
-conversation?, writtenAt, confirmedAt? }`: `differs` is the key of the confirmed section a draft disagrees with, `writtenBy`
-is `assistant` or `person` (a person wrote it, or changed what the assistant wrote), `conversation` is the conversation
-the draft was written in.
+The `/knowledge/folder/…` routes write the agent's folder only (`source` is `folder` there) and take paths relative to it;
+every other path is relative to its source's root.
 
-Reading is open to everyone the front signs in to the agent. Every other route is the front's gate
-`<application>:assistant.knowledge` in the site token (`403 forbidden`, "You may not manage the assistant's knowledge."),
-so a client learns whether the person manages the knowledge by asking `GET /knowledge/drafts`. The same action is the turn's
-`mayKeepKnowledge`.
-
-### 10.4 · The index of the agent's files
-
-A mount the agent's definition declares `indexed` (`mount.indexed`) has an **index**, kept by tks-embedding's engine in the
-harness's database beside the memory: under the agent and the person, or, for a mount whose `indexScope` is `shared`,
-under the agent alone, one index for everyone the agent serves. A row a file, holding the path (relative to the mount), the file's version as the
-mount gave it, its kind (`file`, `document`, `picture`, `video`, `other`), day, place and size, its text (a document's or
-text file's own, or a picture's description with who wrote it), a full-text index over the file's name and text, a
-picture vector under the embedding model's id, and a text vector under the model's id and the hash of what it was made
-from (the name and the first 2,000 characters of the text). Nothing is written into the mount or beside a file. A row
-follows its file: a path the mount no longer holds loses its row, and a file whose version changed is read again, its
-vectors dropped and its text cleared, unless the description is the person's.
-
-**What the mount says.** The mount answers the hidden call `files_changes` (`{ since?, limit }` →
-`{ changed: [{ path, version, kind, mimeType?, day?, place?, size? }], removed: [path], cursor?, more?, notes? }`): the
-files it holds that were added or changed since the cursor it gave last (a file whose `version` is not the one the harness
-holds is read again), the paths it no longer holds, and the cursor the next ask carries. The harness asks again from the
-cursor while `more` is set, and keeps each page and its cursor before it asks for the next. A mount that does not answer
-`files_changes` is refused with a sentence, and keeps no index. On an agent the harness reaches itself the call is an
-ordinary hidden storage call on its server as the person; on an app's agent outside a turn it goes to the host through
-`tks_harness_set_files` (`docs/native-interface.md`).
-
-**The host's passes** (when it has the means, as it embeds the memory):
-
-| Route | Does |
-|---|---|
-| `POST /people/{subject}/files/index/sync` | asks the mount what changed, page after page → `{ changed, removed, total }` |
-| `POST /people/{subject}/files/index/embed` `{ limit? }` | the quick pass: up to `limit` (32) files that wait, newest first: a picture's vector from its bytes (`files_bytes`), when the embedding model embeds pictures; a document's text (a PDF's, each page under the line naming it) or a text file's (`files_content`), kept as the file's own and cut at 200,000 characters; and the vector of a row's name and text. It stops when the embedder is not ready, or after three files the mount would not answer → `{ done, waiting }`. What a row still needs is read off the row and its vectors, so a changed embedding model or text queues exactly what is stale |
-| `POST /people/{subject}/files/index/describe` `{ limit?, path? }` | with `path`, that one picture, described whatever `Harness:DescribePictures` says (again if a reader described it; `400` when the person wrote its description); otherwise the slow pass: the image reader describes up to `limit` pictures that have no description, newest first, one request each with the picture and no tools, never a conversation, with the memory's reading instruction (the line marked `It is:` first, then the text transcribed), at most `Harness:FileDescriptionTokens` (700) tokens and stopped when it repeats itself; each description is embedded as text once written. `400 bad-request` while `Harness:DescribePictures` is off (it is off by default) or no image reader reads → `{ done, waiting }` |
-
-**The person's calls:**
-
-| Route | Body → answer |
-|---|---|
-| `GET /people/{subject}/files/index` (`?kind=`, `offset`, `limit`) | → `{ mount, counts: [{ kind, total, read, waiting, embedded }], rows: [FileIndexRow], more, describing, embeddingModel?, embedsPictures }`, the rows newest first (by day, then path); a picture's description is in its row, a document's text only when the row is read |
-| `GET /people/{subject}/files/index/row?path=` | → `FileIndexRow` `{ path, version, kind, mimeType?, day?, place?, size?, text?, textBy?, textModel?, textAt?, read, embedded }`; `404` for a path the index does not hold. `textBy` is `document`, `reader`, `person` or `none`; `textAt` is when a reader or the person wrote the text |
-| `PUT /people/{subject}/files/index/description` | `{ path, text }` → `FileIndexRow`: the person's description (1 to 4,000 characters) of a picture, a video or another file, which no reading replaces. `400` for a document or text file, whose text is its own |
-| `DELETE /people/{subject}/files/index/description?path=` | → `204`: deletes the description; the file is not read again on its own |
-| `POST /people/{subject}/files/index/reread` `{ path? }` | → `{ changed }`: has the file read again, or, with no path, every file a reader described or whose text was taken, a deleted description included; the person's descriptions stay. `400` for a path whose description is the person's: delete it first |
-| `DELETE /people/{subject}/files/index` | → `204`: deletes every row, vector and cursor; the mount's files are untouched |
-
-**The file tools.** `glob` over an indexed mount answers what the mount answers, newest first with the labels the mount
-gives (day, place, size). `grep` searches the mount's own text files and the index's text of its pictures and documents;
-a line of a description is marked "[the image reader's words about the picture]" (or "[the person's words about the
-picture]" when the person wrote it). `read` of a picture names its description beside the mount's own notes.
+- `KnowledgeSource` is `{ id, kind, root?, subject?, kindLabel?, folders, documents, read, waiting, failed, addedBy?,
+  addedAt?, readAt?, reading }`: `kind` is `folder` or `directory`, `root` an added directory's absolute path, `read`,
+  `waiting` and `failed` count documents by state.
+- `KnowledgeFolder` is `{ path, name, documents, subject?, kind? }`.
+- `KnowledgeDocumentRow` is `{ path, name, fileKind, passages, subject?, kind?, state, size?, day?, place?, description?,
+  describedBy?, readAt?, editedBy?, editedAt?, pages? }`: `fileKind` is `text`, `document`, `picture`, `video` or `other`,
+  `state` is `read`, `waiting` or `failed`, `description` is the first line of a picture's or other file's description and
+  `describedBy` is `reader` or `operator`.
+- `KnowledgeRemoved` is `{ path, removedBy?, removedAt? }`.
+- `KnowledgeDocument` is a row's fields and `passages: [{ title, text }]`, `subjectFrom?` and `kindFrom?` (`source`,
+  `folder` or `document`), `attribution?`, the whole `description?` with `descriptionBy?`, `descriptionModel?` and
+  `descriptionAt?`, `markdown?` (the source text of a Markdown document of the agent's folder) and `editable`.
+- `KnowledgeSection` is `{ key, heading, text, subject?, kind?, group, source?, draft, out?, writeUp?, differs?, writtenBy,
+  conversation?, writtenAt }`; `writtenBy` is `assistant` or `person` (an operator changed what the assistant
+  wrote), `conversation` is the conversation the draft was written in.
 
 ## 11 · Commands
 
@@ -2085,7 +2072,7 @@ absent until it has been: the language model and the image reader once the backe
 `false` when the card's broker says its job cannot fit beside the models that hold the card always, with `reason` giving
 the two figures ("Needs 2,114 MiB; the card has 1,696 beside the models it always holds."). The picture presets then say
 `available: false` too, so a surface offers no drawing. A job whose plugin is `none` is `false`. The embedding job's
-`pictures` says whether its model also embeds pictures (§10.4): `true` or `false` once the host has an embedder, absent on
+`pictures` says whether its model also embeds pictures: `true` or `false` once the host has an embedder, absent on
 every other job.
 
 `card` is how the card's broker (tks-gpu, at `Card:SocketPath`) divides it, absent where there is none:
