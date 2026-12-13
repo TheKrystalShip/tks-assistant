@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 16.1.1, Harness.Native 12.1.1: a clock written as an empty call is nothing to watch
+
+- `monitor` sets aside a `watch` that is an empty call of a word for a clock (`time()`, `timer()`, `reminder()`, `in()`,
+  `at()` and the like) that names none of the agent's tools or event types, so a length in `for` is the time to wake,
+  as a length with nothing to watch is.
+
 ## TheKrystalShip.Harness 16.1.0, Harness.Native 12.1.0, Agent.Contracts 9.3.0, Assistant.Front 2.2.0: the person lists and stops their monitors, and their surfaces follow them live
 
 - `GET /people/{subject}/monitors` (every standing monitor of the person's under the agent, soonest first, then those

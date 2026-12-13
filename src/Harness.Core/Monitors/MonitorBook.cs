@@ -119,6 +119,16 @@ public sealed class MonitorBook
             ignored.Add($"description ({described}), read as what to watch, since it names a read tool");
         }
 
+        // A clock written as an empty call, time() or timer(), names no time and none of the agent's tools: nothing to
+        // watch, so a length in for is the time to wake.
+        if (args.Watch?.Trim() is { Length: > 0 } clockWord && EmptyTimeCall.Match(clockWord) is { Success: true } emptyCall
+            && !scope.Profile.Tools.Any(x => x.Name == emptyCall.Groups[1].Value)
+            && scope.Profile.Events?.Any(x => SameName(x.Name, emptyCall.Groups[1].Value)) != true)
+        {
+            ignored.Add($"watch ({clockWord}), which names no time");
+            args = args with { Watch = null };
+        }
+
         // watch is one field for every source, read by its form: a time, an event type's call, or a read tool's call.
         if (args.Watch?.Trim() is { Length: > 0 } watch)
         {
@@ -399,6 +409,10 @@ public sealed class MonitorBook
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex Inside = new(@"^\s*[A-Za-z_][\w.-]*\s*\((.*)\)\s*$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+    private static readonly Regex EmptyTimeCall = new(
+        @"^\s*(time|clock|timer|reminder|remind|wait|delay|after|in|at|now|schedule)\s*\(\s*\)\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex BareTime = new(@"^\s*(\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(:\d{2})?|\d{1,2}:\d{2})\s*$", RegexOptions.CultureInvariant);
 
