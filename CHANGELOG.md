@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 15.0.2, Harness.Native 11.0.2: tks-embedding's libraries at their stable versions
+
+- The harness takes tks-embedding's contracts, engine and LlamaCpp at 0.1.0; nothing else changes.
+
 ## TheKrystalShip.Harness 15.0.1, Harness.Native 11.0.1: recall's floor, and one write-up per source
 
 - `recall` searches the knowledge over the knowledge passage floor (tks-embedding 0.1.0-dev.16), as the search beside
