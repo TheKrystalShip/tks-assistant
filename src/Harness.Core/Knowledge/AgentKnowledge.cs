@@ -24,6 +24,12 @@ public sealed class AgentKnowledge(
     private const string FolderId = KnowledgeSourceKinds.FolderId;
     private const int Page = 5000;
 
+    /// <summary>
+    /// Held while the model's drafts are written, so the calls of one turn that run at once join one write-up rather than
+    /// each beginning its own.
+    /// </summary>
+    internal SemaphoreSlim DraftWrites { get; } = new(1, 1);
+
     private readonly ConcurrentDictionary<string, AgentFolder> _folders = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _agents = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Agent, string Source), int> _reading = new();

@@ -111,6 +111,20 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
         if (sections.Count == 0)
             return Answer<KnowledgeWriteUp>.Refused(HarnessErrors.BadRequest, "sections is empty: give the sections the source holds.");
 
+        await knowledge.DraftWrites.WaitAsync(cancellationToken);
+        try
+        {
+            return await WriteDraftsHeldAsync(source, source.Title.Trim(), sections, origin, cancellationToken);
+        }
+        finally
+        {
+            knowledge.DraftWrites.Release();
+        }
+    }
+
+    private async Task<Answer<KnowledgeWriteUp>> WriteDraftsHeldAsync(
+        DraftSource source, string title, IReadOnlyList<DraftSection> sections, string? origin, CancellationToken cancellationToken)
+    {
         var standing = (await StandingAsync(cancellationToken)).ToDictionary(m => m.Key, StringComparer.Ordinal);
         var problems = new List<string>();
         for (var i = 0; i < sections.Count; i++)
@@ -120,7 +134,6 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
                 problems.Add($"{Which(i, sections.Count)}{refused}");
         }
 
-        var title = source.Title.Trim();
         // The same source written in the same conversation, still waiting: its drafts are one write-up.
         var joined = standing.Values.FirstOrDefault(m =>
             m.Knowledge is { Draft: true, WriteUp: not null } info && m.Origin == origin

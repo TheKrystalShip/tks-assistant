@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 15.0.1, Harness.Native 11.0.1: recall's floor, and one write-up per source
+
+- `recall` searches the knowledge over the knowledge passage floor (tks-embedding 0.1.0-dev.16), as the search beside
+  a message does.
+- The drafts of one source that a turn writes in calls run at once join one write-up: drafts are written one at a
+  time.
+
 ## TheKrystalShip.Llm 31.0.0, Agent.Contracts 9.0.0, Agent.Mcp 3.0.0, Harness 15.0.0, Harness.Native 11.0.0, Assistant.Front 2.0.0: an agent's knowledge is one index of directories of documents
 
 - **The knowledge is tks-embedding's collections owned by the agent** (engine 0.1.0-dev.15): the agent's folder,
