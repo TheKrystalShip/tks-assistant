@@ -47,16 +47,12 @@ if ! models_present; then
 fi
 
 # ── 2. Refresh the unit if it changed (we own the file; systemd reads it via the symlink) ──
-# Each server restarts only for what it reads: a restart of the chat model empties every slot.
+# The server restarts only for what it reads: a restart of the chat model empties every slot.
 unit_sum() { sha256sum "${UNIT_DIR}/$1" 2>/dev/null | cut -d' ' -f1; }
-EMBEDDING="tks-embedding-server.service"
 chat_before="$(unit_sum "$SERVICE")"
-embedding_before="$(unit_sum "$EMBEDDING")"
 install_units_unprivileged
 CHAT_UNIT_CHANGED=0
 [[ "$(unit_sum "$SERVICE")" == "$chat_before" ]] || CHAT_UNIT_CHANGED=1
-EMBEDDING_UNIT_CHANGED=0
-[[ "$(unit_sum "$EMBEDDING")" == "$embedding_before" ]] || EMBEDDING_UNIT_CHANGED=1
 if [[ "$UNIT_CHANGED" -eq 1 ]]; then
     log "reloading systemd"
     sysctl_do daemon-reload
@@ -81,30 +77,10 @@ else
 fi
 printf '%s\n' "$env_sum" > "$ENV_STAMP"
 
-# The embedding router reads its unit and the key file; it holds no model until the harness asks for one.
-KEY_STAMP="${UNIT_DIR}/.tks-embedding-server.keys.sha256"
-key_sum="$(sha256sum "$KEY_FILE" 2>/dev/null | cut -d' ' -f1)"
-if [[ "$EMBEDDING_UNIT_CHANGED" -eq 1 || "$(cat "$KEY_STAMP" 2>/dev/null)" != "$key_sum" ]]; then
-    log "restarting ${EMBEDDING} — what it reads changed"
-    sysctl_do restart "$EMBEDDING"
-elif ! systemctl is-active --quiet "$EMBEDDING"; then
-    log "starting ${EMBEDDING}"
-    sysctl_do start "$EMBEDDING"
-else
-    log "${EMBEDDING} is running and nothing it reads changed — left alone"
-fi
-printf '%s\n' "$key_sum" > "$KEY_STAMP"
-
 # ── 4. Verify (the real pass/fail) ────────────────────────────────────────────
 log "waiting for ${SERVICE} to serve ..."
 if wait_health; then
     log "${PROJECT} is up and serving ✓"
-    if ! curl -sf -o /dev/null --max-time 5 "http://127.0.0.1:8084/health"; then
-        err "${EMBEDDING} does not answer /health."
-        journalctl -u "$EMBEDDING" -n 30 --no-pager || true
-        exit 1
-    fi
-    log "${EMBEDDING} is up and serving ✓"
     systemctl --no-pager --lines=0 status "$SERVICE" 2>/dev/null | head -n 4 || true
 else
     err "the server did not answer /health within ${HEALTH_TRIES}s."

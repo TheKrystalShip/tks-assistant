@@ -3,8 +3,9 @@
 `tks-model-server` is the organization's language model: one llama.cpp `llama-server` holding the chat
 model that answers every assistant turn on its host. It names no product. The harness beside it reaches
 it as `Llm:Provider=LlamaCpp` at `Llm:Endpoint` on loopback, and no plugin knows a model server exists.
-Beside it, `tks-embedding-server` serves the embedding model the harness finds memory by meaning with
-("The embedding router" below).
+The embedding model the harness searches by meaning with is tks-embedding's router, `tks-embedding-server`,
+from that repository's package (its README, "A host's embedding router"); `fetch-models.sh` puts its model in
+`/var/lib/llama/models/embedding/`, the host's folder of llama.cpp models.
 
 ```bash
 ./deploy/model-server/setup.sh     # ONCE per host. Asks for sudo. Idempotent, re-runnable.
@@ -107,7 +108,7 @@ must hold a whole image (see "Images"). Measured on an RTX 3060 (11,960 MiB usab
 
 The template runs 1,120 on a 1,280 step. tks-gpu reserves 10,136 MiB for the server (its peak and a
 margin) and 128 MiB of headroom, which leaves 1,696 MiB for its queued tenants: speech (1,488 MiB) or
-the embedding model (544 MiB) beside the language model, never both, and the broker unloads the
+the embedding router (1,424 MiB) beside the language model, never both, and the broker unloads the
 embedding model when speech needs the room. Image generation (2,114 MiB) does not fit beside the
 language model, and the broker refuses it while the server holds the card.
 
@@ -134,18 +135,3 @@ an image's tokens by its pixels, which gives a large desktop screenshot, whose t
 fewest. The model reads a value it cannot make out as a plausible one, often a product's default, and
 says nothing of it.
 
-## The embedding router
-
-`tks-embedding-server` is a `llama-server` in router mode on `127.0.0.1:8084`, asking for the same keys
-as the model server. It serves every GGUF in `/var/lib/llama/models/embedding/` under its file name
-without the extension, loads one when a request names it, and unloads it on `POST /models/unload`;
-`fetch-models.sh` puts EmbeddingGemma 2 there (`embeddinggemma-2-q8_0`). The harness is its one client
-(`Llm:Embedding`): it holds the card for it through tks-gpu as the queued tenant `embedding`, which keeps
-the model loaded between embeddings and unloads it when the broker asks for the memory back. The next
-embedding loads it again, in about a second.
-
-The loaded model takes 515 MiB at its peak, with a context and step of 2,048 tokens. It reads its whole
-input in one step, so an input longer than the step is refused (the server stays up); tks-embedding
-cuts each input to what its model's family holds. Measured against the suite's memory cases, the scores
-are EmbeddingGemma 2's on the phone: an entry a request needs 0.70 to 0.80, the nearest entry of a
-request that needs none 0.64 at most.

@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-model-server 1.5.0: the embedding router is tks-embedding's
+
+- `tks-embedding-server` leaves this deployment for tks-embedding's package: the model server's deploy no longer
+  installs, starts or health-checks it, and no longer refuses to start when the embedding models folder is empty.
+  `fetch-models.sh` still fetches the router's model into `/var/lib/llama/models/embedding/`.
+- The harness's environment example names the router's address, model, key (from `/etc/tks-embedding/api-keys`) and
+  its share of the card (1,424 MiB, its peak at an 8,192-token step).
+
 ## TheKrystalShip.Llm 30.0.0, Agent.Contracts 8.15.0, Harness 14.0.0, Harness.Native 10.2.0: an agent's mount is indexed by tks-embedding's engine
 
 - **The index of an agent's mount is `EmbeddingEngine.Mounts`.** `FileIndexer` reaches the mount through `MountSource`
