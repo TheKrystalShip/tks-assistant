@@ -121,11 +121,20 @@ public sealed record EmbedMemoriesCall(string Plugin, string Subject, int Limit 
 /// <summary>How many entries the round embedded, and how many still wait.</summary>
 public sealed record EmbedMemoriesReply(int Embedded, int Waiting, HarnessError? Error);
 
-/// <summary>What the harness asks the host's embedder: a text of a kind (<c>query</c> or <c>document</c>) with its title.</summary>
-public sealed record NativeEmbedRequest(string Kind, string Text, string? Title, string? MimeType = null, byte[]? Data = null)
+/// <summary>
+/// What the harness asks the host's embedder: a text of a kind (<c>query</c> or <c>document</c>), already phrased as the
+/// model's family words it, which the host embeds as it is; the kind says only whether a person waits for it.
+/// </summary>
+public sealed record NativeEmbedRequest(string Kind, string Text, string? MimeType = null, byte[]? Data = null)
 {
     /// <summary>The <see cref="Kind"/> of a request to embed a picture: <see cref="MimeType"/> and <see cref="Data"/> hold it, <see cref="Text"/> is empty.</summary>
     public const string PictureKind = "picture";
+
+    /// <summary>The <see cref="Kind"/> of a person's query, which the host answers before anything it embeds in the background.</summary>
+    public const string QueryKind = "query";
+
+    /// <summary>The <see cref="Kind"/> of a text embedded in the background.</summary>
+    public const string DocumentKind = "document";
 }
 
 /// <summary>The host's embedder's answer: the vector and its model, or why there is none (no embedder ready).</summary>

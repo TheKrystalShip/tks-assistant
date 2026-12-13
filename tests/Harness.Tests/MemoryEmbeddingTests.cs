@@ -9,12 +9,14 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Gpu.Testing;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Llm.Interfaces;
 
 using Xunit;
+using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -35,10 +37,10 @@ public sealed class MemoryEmbeddingTests
 
         public int Calls { get; private set; }
 
-        public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.FromResult(Ready ? new TextEmbedding("point", [1f, 0f]) : null);
+            return Task.FromResult<IReadOnlyList<float[]>?>(Ready ? [.. texts.Select(_ => new[] { 1f, 0f })] : null);
         }
     }
 
@@ -150,59 +152,5 @@ public sealed class MemoryEmbeddingTests
 
         fx.Clock.Advance(MemoryReadingSweep.Retry);
         (await sweep.SweepAsync(CancellationToken.None)).Should().Be(1);
-    }
-
-    private static readonly EmbeddingGpuOptions Budget = new() { BudgetMiB = 544, WaitSeconds = 5 };
-
-    [Fact]
-    public async Task An_embedding_holds_a_ticket_while_it_runs()
-    {
-        var gpu = new FakeGpuClient();
-        var leased = new GpuLeasedEmbedder(new PointEmbedder(), _ => Task.FromResult(true), gpu, Budget, NullLogger.Instance);
-
-        var made = await leased.EmbedAsync(new EmbeddingInput(EmbeddingKinds.Query, "x"), CancellationToken.None);
-
-        made!.Model.Should().Be("point");
-        gpu.Acquired.Should().ContainSingle();
-        gpu.Completed.Should().Equal(gpu.Acquired);
-    }
-
-    [Fact]
-    public async Task The_model_is_unloaded_when_the_broker_asks_for_the_card_back()
-    {
-        var gpu = new FakeGpuClient();
-        var unloads = 0;
-        var leased = new GpuLeasedEmbedder(new PointEmbedder(), _ => { unloads++; return Task.FromResult(true); }, gpu, Budget, NullLogger.Instance);
-        await leased.EmbedAsync(new EmbeddingInput(EmbeddingKinds.Query, "x"), CancellationToken.None);
-
-        await gpu.YieldAsync();
-
-        unloads.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task An_embedding_that_waits_past_its_wait_for_the_card_goes_without_and_withdraws_its_ticket()
-    {
-        var gpu = new FakeGpuClient { HoldGrants = true };
-        var clock = new FakeTimeProvider();
-        var inner = new PointEmbedder();
-        var leased = new GpuLeasedEmbedder(inner, _ => Task.FromResult(true), gpu, Budget, NullLogger.Instance, clock);
-
-        var embedding = leased.EmbedAsync(new EmbeddingInput(EmbeddingKinds.Query, "x"), CancellationToken.None);
-        clock.Advance(TimeSpan.FromSeconds(Budget.WaitSeconds));
-
-        (await embedding).Should().BeNull();
-        inner.Calls.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Stopping_unloads_the_model()
-    {
-        var unloads = 0;
-        var leased = new GpuLeasedEmbedder(new PointEmbedder(), _ => { unloads++; return Task.FromResult(true); }, new FakeGpuClient(), Budget, NullLogger.Instance);
-
-        await leased.DisposeAsync();
-
-        unloads.Should().Be(1);
     }
 }

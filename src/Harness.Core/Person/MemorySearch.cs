@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 
 using TheKrystalShip.Llm.Interfaces;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Person;

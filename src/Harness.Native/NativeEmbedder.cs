@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Embedding;
 using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Native;
@@ -50,20 +51,34 @@ internal sealed class NativeEmbedder(EmbedderFunctions functions, bool pictures 
         }
     }
 
-    public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken) =>
-        EmbedAsync(new NativeEmbedRequest(input.Kind, input.Text, input.Title));
+    public async Task<IReadOnlyList<float[]>?> EmbedAsync(
+        IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken)
+    {
+        if (Model is not { } model)
+            return null;
+        var kind = priority == EmbeddingPriority.Query ? NativeEmbedRequest.QueryKind : NativeEmbedRequest.DocumentKind;
+        var vectors = new float[texts.Count][];
+        for (var i = 0; i < texts.Count; i++)
+            if ((vectors[i] = (await EmbedAsync(new NativeEmbedRequest(kind, texts[i]), model))!) is null)
+                return null;
+        return vectors;
+    }
 
-    public Task<TextEmbedding?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken) =>
-        pictures ? EmbedAsync(new NativeEmbedRequest(NativeEmbedRequest.PictureKind, "", null, mimeType, bytes)) : Task.FromResult<TextEmbedding?>(null);
+    public async Task<float[]?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken) =>
+        pictures && Model is { } model
+            ? await EmbedAsync(new NativeEmbedRequest(NativeEmbedRequest.PictureKind, "", mimeType, bytes), model)
+            : null;
 
-    private async Task<TextEmbedding?> EmbedAsync(NativeEmbedRequest request)
+    // A vector the host made with another model than the one it named when the request began (the person changed the
+    // model meanwhile) is no vector of that model, and is dropped.
+    private async Task<float[]?> EmbedAsync(NativeEmbedRequest request, string model)
     {
         var json = JsonSerializer.Serialize(request, NativeJsonContext.Default.NativeEmbedRequest);
         var answer = await Task.Run(() => EmbedOnHost(json), CancellationToken.None);
         if (answer is null)
             return null;
         var read = JsonSerializer.Deserialize(answer, NativeJsonContext.Default.NativeEmbedAnswer);
-        return read is { Model: { Length: > 0 } model, Vector: { Length: > 0 } vector } ? new TextEmbedding(model, vector) : null;
+        return read is { Vector: { Length: > 0 } vector } && read.Model == model ? vector : null;
     }
 
     private unsafe string? EmbedOnHost(string json)

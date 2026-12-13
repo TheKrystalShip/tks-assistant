@@ -50,7 +50,6 @@ public static class ServiceCollectionExtensions
         services.Configure<LlmAgentOptions>(configuration.GetSection(LlmAgentOptions.Section));
         services.Configure<ContextOptions>(configuration.GetSection(ContextOptions.Section));
         services.Configure<ToolOptions>(configuration.GetSection(ToolOptions.Section));
-        services.Configure<EmbeddingOptions>(configuration.GetSection(EmbeddingOptions.Section));
 
         // Read once at registration: a backend swap is a restart, and resolving it per request
         // would mean holding two clients open against two servers to no purpose.
@@ -136,14 +135,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICalibrationStore, SqliteCalibrationStore>();
         services.AddSingleton<TokenCalibration>();
         services.AddSingleton<ContextFitter>();
-
-        // The embedding model, when the host serves one beside the language model; a host that gives its own embedder
-        // registers it first.
-        if (EmbeddingOptions.IsConfigured(configuration))
-        {
-            services.TryAddSingleton<LlamaCppTextEmbedder>();
-            services.TryAddSingleton<ITextEmbedder>(sp => sp.GetRequiredService<LlamaCppTextEmbedder>());
-        }
 
         // The image reader is the language model unless the host gives one of its own.
         services.TryAddSingleton<ILlmImageReader, NoImageReader>();

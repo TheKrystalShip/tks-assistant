@@ -10,6 +10,9 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -31,22 +34,27 @@ public class MemoryMeaningTests
             ["locker", "taquilla", "candado", "combination", "combinacion", "gym", "gimnasio"],
         ];
 
-        public string? Model => "topics";
+        public string? Model => "embeddinggemma-2-topics";
 
         public int Calls { get; private set; }
 
         public bool Ready { get; set; } = true;
 
-        public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken)
         {
             if (!Ready)
-                return Task.FromResult<TextEmbedding?>(null);
+                return Task.FromResult<IReadOnlyList<float[]>?>(null);
             Calls++;
-            var words = Fold($"{input.Title} {input.Text}").Split(
+            return Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(Vector)]);
+        }
+
+        private static float[] Vector(string text)
+        {
+            var words = Fold(text).Split(
                 [' ', ',', '.', '?', '¿', '!', ':', '\n'], StringSplitOptions.RemoveEmptyEntries);
             var vector = Topics.Select(t => (float)words.Count(t.Contains)).Append(0.3f).ToArray();
             var norm = (float)Math.Sqrt(vector.Sum(v => v * v));
-            return Task.FromResult<TextEmbedding?>(new TextEmbedding("topics", [.. vector.Select(v => v / norm)]));
+            return [.. vector.Select(v => v / norm)];
         }
 
         private static string Fold(string text)
@@ -182,13 +190,13 @@ public class MemoryMeaningTests
         embedder.Ready = true;
         await EmbedAsync(fx);
         var store = fx.Services.GetRequiredService<IMemoryStore>();
-        var held = await store.VectorsAsync(Una, "kgsm", "topics");
+        var held = await store.VectorsAsync(Una, "kgsm", "embeddinggemma-2-topics");
         using (var client = fx.Client(HarnessFixture.KgsmKey))
             (await client.DeleteAsync(HarnessRoutes.Memory(Una, "flat"))).EnsureSuccessStatusCode();
 
         waiting.Should().Be(new MemoryEmbedding(0, 1));
         held.Should().ContainSingle().Which.Key.Should().Be("flat");
-        (await store.VectorsAsync(Una, "kgsm", "topics")).Should().BeEmpty();
+        (await store.VectorsAsync(Una, "kgsm", "embeddinggemma-2-topics")).Should().BeEmpty();
     }
 
     [Fact]

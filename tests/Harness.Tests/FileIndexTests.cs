@@ -17,6 +17,9 @@ using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 using Xunit;
+using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -45,7 +48,7 @@ public sealed class FileIndexTests
             ["policy", "insurance", "windscreen", "cover"],
         ];
 
-        public string? Model => "topics";
+        public string? Model => "embeddinggemma-2-topics";
 
         public bool EmbedsPictures { get; set; } = true;
 
@@ -58,29 +61,32 @@ public sealed class FileIndexTests
 
         public List<string> Texts { get; } = [];
 
-        public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken)
         {
             if (!Ready)
-                return Task.FromResult<TextEmbedding?>(null);
-            Texts.Add(input.Kind + ":" + input.Title + ":" + input.Text);
-            var words = $"{input.Title} {input.Text}".ToLowerInvariant().Split(
-                [' ', ',', '.', '?', '!', ':', '\n', '/', '-', '_'], StringSplitOptions.RemoveEmptyEntries);
-            return Task.FromResult<TextEmbedding?>(Of([.. Topics.Select(t => (float)words.Count(t.Contains))]));
+                return Task.FromResult<IReadOnlyList<float[]>?>(null);
+            Texts.AddRange(texts);
+            return Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(text =>
+            {
+                var words = text.ToLowerInvariant().Split(
+                    [' ', ',', '.', '?', '!', ':', '|', '\n', '/', '-', '_'], StringSplitOptions.RemoveEmptyEntries);
+                return Of([.. Topics.Select(t => (float)words.Count(t.Contains))]);
+            })]);
         }
 
-        public Task<TextEmbedding?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken)
+        public Task<float[]?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken)
         {
             if (!Ready || !EmbedsPictures || !PicturesNow)
-                return Task.FromResult<TextEmbedding?>(null);
+                return Task.FromResult<float[]?>(null);
             Pictures.Add(Convert.ToHexString(bytes));
-            return Task.FromResult<TextEmbedding?>(Of([.. Topics.Select((_, i) => i == bytes[4] ? 1f : 0f)]));
+            return Task.FromResult<float[]?>(Of([.. Topics.Select((_, i) => i == bytes[4] ? 1f : 0f)]));
         }
 
         // A text of no topic lies nowhere: no text is near it.
-        private static TextEmbedding Of(float[] topics)
+        private static float[] Of(float[] topics)
         {
             var norm = (float)Math.Sqrt(topics.Sum(v => v * v));
-            return new TextEmbedding("topics", norm == 0 ? topics : [.. topics.Select(v => v / norm)]);
+            return norm == 0 ? topics : [.. topics.Select(v => v / norm)];
         }
     }
 
@@ -169,7 +175,7 @@ public sealed class FileIndexTests
         var policy = (await harness.ReadFileIndexRowAsync(Agent, Una, "Documents/policy.pdf", CancellationToken.None)).Value!;
         (policy.TextBy, policy.Read, policy.Embedded).Should().Be((FileTextSources.Document, true, true));
         policy.Text.Should().Contain("Página dos: año 2026");
-        embedder.Texts.Should().Contain(t => t.StartsWith("document:policy.pdf:", StringComparison.Ordinal) && t.Contains("Página dos"));
+        embedder.Texts.Should().Contain(t => t.StartsWith("title: policy.pdf | text: ", StringComparison.Ordinal) && t.Contains("Página dos"));
         var pancakes = (await harness.ReadFileIndexRowAsync(Agent, Una, "pancakes.md", CancellationToken.None)).Value!;
         pancakes.Text.Should().Contain("milk 300 ml");
         var listed = (await harness.ListFileIndexAsync(Agent, Una, null, 0, 0, CancellationToken.None)).Value!;
@@ -181,7 +187,7 @@ public sealed class FileIndexTests
             new FileIndexCount { Kind = FileKinds.Video, Total = 1, Read = 1, Waiting = 0, Embedded = 1 },
         ]);
         listed.EmbedsPictures.Should().BeTrue();
-        listed.EmbeddingModel.Should().Be("topics");
+        listed.EmbeddingModel.Should().Be("embeddinggemma-2-topics");
     }
 
     [Fact]
@@ -712,9 +718,10 @@ public sealed class FileIndexTests
         var longText = (await harness.ReadFileIndexRowAsync(Agent, Una, "long.md", CancellationToken.None)).Value!;
 
         policy.Text.Should().StartWith("--- Page 1 ---\n").And.Contain("\n\n--- Page 2 ---\n");
-        embedder.Texts.Should().Contain("document:policy.pdf:" + policy.Text![..Math.Min(2000, policy.Text.Length)]);
+        var policyText = policy.Text!;
+        embedder.Texts.Should().Contain("title: policy.pdf | text: " + policyText[..Math.Min(2000, policyText.Length)]);
         longText.Text.Should().HaveLength(200_000, "the index keeps at most 200,000 characters of a file's text");
-        embedder.Texts.Should().Contain("document:long.md:" + longText.Text[..2000], "the vector is of the name and the first 2,000 characters");
+        embedder.Texts.Should().Contain("title: long.md | text: " + longText.Text![..2000], "the vector is of the name and the first 2,000 characters");
     }
 
     [Fact]

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Embedding.LlamaCpp;
 using TheKrystalShip.Gpu;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
@@ -19,6 +20,8 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
+
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 
 namespace TheKrystalShip.Harness;
 
@@ -98,20 +101,22 @@ public static class HarnessHost
         services.AddSingleton<FrontKeyStore>();
         services.AddAssistant(builder.Configuration);
         services.AddSingleton<StatusReader>();
-        // The embedding model holds the card through its broker when the host gives it a budget, and the memory's
-        // entries are embedded in the background.
-        services.Configure<EmbeddingGpuOptions>(builder.Configuration.GetSection(EmbeddingGpuOptions.Section));
-        if (EmbeddingOptions.IsConfigured(builder.Configuration)
-            && builder.Configuration.GetSection(EmbeddingGpuOptions.Section).Get<EmbeddingGpuOptions>() is { BudgetMiB: > 0 })
+        // The embedding model is the host's router (Llm:Embedding), holding the card through its broker when the host
+        // gives it a budget (Llm:Embedding:Gpu), and the memory's entries are embedded in the background.
+        var router = builder.Configuration.GetSection(EmbeddingSections.Router).Get<LlamaRouterOptions>() ?? new LlamaRouterOptions();
+        if (router.IsConfigured)
         {
+            var gpu = builder.Configuration.GetSection(EmbeddingSections.Gpu).Get<EmbeddingGpuOptions>() ?? new EmbeddingGpuOptions();
+            services.AddSingleton(provider => new LlamaRouterEmbedder(router, provider.GetRequiredService<ILogger<LlamaRouterEmbedder>>()));
             services.Replace(ServiceDescriptor.Singleton<ITextEmbedder>(provider =>
             {
-                var gpu = provider.GetRequiredService<IOptions<EmbeddingGpuOptions>>().Value;
-                var embedder = provider.GetRequiredService<LlamaCppTextEmbedder>();
-                return new GpuLeasedEmbedder(
-                    embedder, embedder.UnloadAsync,
-                    new GpuClient(new GpuClientOptions { SocketPath = gpu.SocketPath, Tenant = gpu.Tenant }, provider.GetRequiredService<ILogger<GpuClient>>()),
-                    gpu, provider.GetRequiredService<ILogger<GpuLeasedEmbedder>>());
+                var embedder = provider.GetRequiredService<LlamaRouterEmbedder>();
+                return gpu.BudgetMiB <= 0
+                    ? embedder
+                    : new GpuLeasedEmbedder(
+                        embedder, embedder.UnloadAsync,
+                        new GpuClient(new GpuClientOptions { SocketPath = gpu.SocketPath, Tenant = gpu.Tenant }, provider.GetRequiredService<ILogger<GpuClient>>()),
+                        gpu, provider.GetRequiredService<ILogger<GpuLeasedEmbedder>>());
             }));
         }
 

@@ -5,6 +5,8 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Llm.Interfaces;
 
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+
 namespace TheKrystalShip.Harness.Memory;
 
 /// <summary>

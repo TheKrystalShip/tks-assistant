@@ -6,6 +6,8 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Files;

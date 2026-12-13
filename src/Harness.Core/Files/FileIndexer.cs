@@ -12,6 +12,8 @@ using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 using TheKrystalShip.Llm.Models;
 
 using Models = TheKrystalShip.Llm.Models;
@@ -241,7 +243,7 @@ internal sealed class FileIndexer(
                 return RowOutcome.Failed;
             }
 
-            if (await embedder.EmbedPictureAsync(bytes.Value!.MimeType, bytes.Value.Data, cancellationToken) is not { } made)
+            if (await embedder.PictureAsync(bytes.Value!.MimeType, bytes.Value.Data, cancellationToken) is not { } made)
                 return RowOutcome.PictureNotReady;
             await store.SetVectorAsync(subject, plugin, path, FileVectorKinds.Picture, new FileVector(path, made.Model, row.Version, made.Vector), cancellationToken);
         }

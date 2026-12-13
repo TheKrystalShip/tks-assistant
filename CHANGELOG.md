@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 28.0.0, Harness 12.0.0, Harness.Native 10.0.0: the embedder is tks-embedding's
+
+- **The embedder interface is `TheKrystalShip.Embedding.ITextEmbedder`** (tks-embedding's contracts package): an
+  embedder takes texts already phrased and a priority, and answers their vectors. `ITextEmbedder`, `EmbeddingInput`,
+  `TextEmbedding`, `NoTextEmbedder`, `LlamaCppTextEmbedder` and `EmbeddingOptions` leave `TheKrystalShip.Llm`.
+- **The library phrases every text.** `Harness.Core`'s `Embeddings.EmbedAsync` words a query or a document by the
+  model's family (`ModelFamily`) and keeps the vector under the model the embedder names; a model no family knows gets
+  its text as it is. `Llm:Embedding:QueryFormat`, `DocumentFormat` and `MaxInputChars` are gone with it.
+- **A host's embedder is the library's:** `LlamaRouterEmbedder` over `Llm:Embedding` (`Endpoint`, `Model`, `ApiKey`,
+  `TimeoutSeconds`), behind `GpuLeasedEmbedder` when `Llm:Embedding:Gpu:BudgetMiB` is set, from
+  `TheKrystalShip.Embedding.LlamaCpp`.
+- **The native interface's embed request is `{ kind, text, mimeType?, data? }`**: `text` is phrased, and the host
+  embeds it as it is (`docs/native-interface.md`, The embedder). `tks_harness_open` registers sqlite-vec, which the
+  Android build links in from the embedding package, before its first connection.
+
 ## TheKrystalShip.Agent.Mcp.Core 1.0.0, Agent.Mcp 2.4.0, Agent.Mcp.Testing 1.1.1: the tools of an MCP server without a web host or a person
 
 - **`TheKrystalShip.Agent.Mcp.Core`** holds what an agent's tools are made of: the declarations, `AgentJson`, `AgentTool`,

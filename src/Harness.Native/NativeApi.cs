@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Backends.LiteRtLm;
 using TheKrystalShip.Llm.Interfaces;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 
 namespace TheKrystalShip.Harness.Native;
 
@@ -72,6 +73,10 @@ public static unsafe class NativeApi
             if (_engine is not { } engine)
                 return Utf8("tks_harness_set_engine was not called before tks_harness_open.");
             var open = JsonSerializer.Deserialize(Text(openJson), NativeJsonContext.Default.NativeOpen)!;
+            // sqlite-vec, linked into this library on Android, before the first connection opens; elsewhere the index
+            // loads it from its file.
+            if (!TheKrystalShip.Embedding.SqliteVec.RegisterLinked())
+                Log.Write(Log.Info, "sqlite-vec is not linked into this library; the index loads it from its file.");
             // Opening again replaces the harness with one built from the new settings: the host does it
             // between turns, when a setting the harness reads only as it opens has changed.
             var previous = _services;

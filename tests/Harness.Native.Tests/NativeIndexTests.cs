@@ -9,6 +9,9 @@ using Microsoft.Extensions.DependencyInjection;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Interfaces;
+using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 
 namespace TheKrystalShip.Harness.Native.Tests;
 
@@ -73,13 +76,13 @@ public sealed class NativeIndexTests : IDisposable
 
         public List<byte> Pictures { get; } = [];
 
-        public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken) =>
-            Task.FromResult<TextEmbedding?>(new TextEmbedding("host-model", [0f, 1f]));
+        public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(_ => new[] { 0f, 1f })]);
 
-        public Task<TextEmbedding?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken)
+        public Task<float[]?> EmbedPictureAsync(string mimeType, byte[] bytes, CancellationToken cancellationToken)
         {
             Pictures.Add(bytes[4]);
-            return Task.FromResult<TextEmbedding?>(new TextEmbedding("host-model", [1f, 0f]));
+            return Task.FromResult<float[]?>([1f, 0f]);
         }
     }
 
@@ -219,7 +222,10 @@ public sealed class NativeIndexTests : IDisposable
 
     private static unsafe FilesFunctions FilesFunctions() => new() { Call = &Call, Free = &Free };
 
-    private static unsafe EmbedderFunctions EmbedderFunctions() => new() { Embed = &EmbedPicture, Free = &Free };
+    [UnmanagedCallersOnly]
+    private static unsafe byte* HostModel() => Allocated("host-model");
+
+    private static unsafe EmbedderFunctions EmbedderFunctions() => new() { Model = &HostModel, Embed = &EmbedPicture, Free = &Free };
 
     [Fact]
     public async Task The_hosts_files_function_is_called_with_the_tool_and_its_arguments_and_answers_text_or_a_refusal()
@@ -251,11 +257,11 @@ public sealed class NativeIndexTests : IDisposable
         var made = await capable.EmbedPictureAsync("image/png", [1, 2, 3], CancellationToken.None);
         var none = await incapable.EmbedPictureAsync("image/png", [1, 2, 3], CancellationToken.None);
 
-        made.Should().BeEquivalentTo(new TextEmbedding("host-model", [1f, 0f]));
+        made.Should().Equal(1f, 0f);
         none.Should().BeNull();
         capable.EmbedsPictures.Should().BeTrue();
         incapable.EmbedsPictures.Should().BeFalse();
         lock (Embedded)
-            Embedded.Should().ContainSingle().Which.Should().BeEquivalentTo(new NativeEmbedRequest(NativeEmbedRequest.PictureKind, "", null, "image/png", [1, 2, 3]));
+            Embedded.Should().ContainSingle().Which.Should().BeEquivalentTo(new NativeEmbedRequest(NativeEmbedRequest.PictureKind, "", "image/png", [1, 2, 3]));
     }
 }

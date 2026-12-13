@@ -236,13 +236,15 @@ harness keeps each entry's vector beside the entry; the host only embeds.
 ```c
 typedef struct {
     char* (*model)(void);                 // the model's id, known without loading it; null when the host has none
-    char* (*embed)(const char* request);  // { kind, text, title?, mimeType?, data? } -> { model, vector } or { unavailable }
+    char* (*embed)(const char* request);  // { kind, text, mimeType?, data? } -> { model, vector } or { unavailable }
     void  (*free)(char*);                 // frees what model and embed returned
 } EmbedderFunctions;
 ```
 
-`kind` is `query`, the words a person asks with, or `document`, an entry's `text` with its `title`; the host phrases each
-as its model expects. `vector` is the normalised vector as a JSON array of numbers, and `model` the id of the model that
+`kind` is `query`, the words a person asks with, or `document`, a text embedded in the background. `text` is already
+phrased as the model's family words a query or a document (tks-embedding's families; a model no family knows gets its
+text as it is), and the host embeds it as it is sent; `kind` only says whether a person waits for it, so a `query` may
+load the model for itself. `vector` is the normalised vector as a JSON array of numbers, and `model` the id of the model that
 made it, which every vector of the entries is kept under: a vector of another model is never compared, and when the id
 changes the entries wait to be embedded again. `unavailable` says no embedder is loaded now; the harness then finds the
 memory by its words alone and embeds nothing.

@@ -12,7 +12,7 @@ namespace TheKrystalShip.Harness.Native.Tests;
 
 /// <summary>
 /// The host's embedder through its function pointers: <c>memories.embed</c> embeds the entries that wait, each as a document
-/// with its title, and a turn's message is embedded as a query.
+/// phrased with its title as the model's family words it, and a turn's message is embedded as a query.
 /// </summary>
 public sealed class NativeEmbedderTests : IDisposable
 {
@@ -32,7 +32,7 @@ public sealed class NativeEmbedderTests : IDisposable
         lock (Asked)
             Asked.Add(asked);
         var answer = Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(new NativeEmbedAnswer("host-model", [0.6f, 0.8f], null), NativeJsonContext.Default.NativeEmbedAnswer) + "\0");
+            JsonSerializer.Serialize(new NativeEmbedAnswer("embeddinggemma-2-text-270m", [0.6f, 0.8f], null), NativeJsonContext.Default.NativeEmbedAnswer) + "\0");
         var native = (byte*)NativeMemory.Alloc((nuint)answer.Length);
         answer.CopyTo(new Span<byte>(native, answer.Length));
         return native;
@@ -44,7 +44,7 @@ public sealed class NativeEmbedderTests : IDisposable
     [UnmanagedCallersOnly]
     private static unsafe byte* Model()
     {
-        var id = "host-model\0"u8;
+        var id = "embeddinggemma-2-text-270m\0"u8;
         var native = (byte*)NativeMemory.Alloc((nuint)id.Length);
         id.CopyTo(new Span<byte>(native, id.Length));
         return native;
@@ -98,6 +98,32 @@ public sealed class NativeEmbedderTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
+    // A host whose model changed while it embedded: it names one model and answers with another's vector.
+    [UnmanagedCallersOnly]
+    private static unsafe byte* EmbedWithAnother(byte* request)
+    {
+        var answer = Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new NativeEmbedAnswer("granite-embedding-311m", [0.6f, 0.8f], null), NativeJsonContext.Default.NativeEmbedAnswer) + "\0");
+        var native = (byte*)NativeMemory.Alloc((nuint)answer.Length);
+        answer.CopyTo(new Span<byte>(native, answer.Length));
+        return native;
+    }
+
+    [Fact]
+    public async Task A_vector_made_by_another_model_than_the_one_named_is_no_vector()
+    {
+        EmbedderFunctions functions;
+        unsafe
+        {
+            functions = new EmbedderFunctions { Model = &Model, Embed = &EmbedWithAnother, Free = &Free };
+        }
+
+        var embedder = new NativeEmbedder(functions, pictures: true);
+
+        (await embedder.EmbedAsync(["title: none | text: x"], TheKrystalShip.Embedding.EmbeddingPriority.Document, CancellationToken.None)).Should().BeNull();
+        (await embedder.EmbedPictureAsync("image/png", [1, 2, 3], CancellationToken.None)).Should().BeNull();
+    }
+
     [Fact]
     public async Task Memories_embed_embeds_each_waiting_entry_as_a_document_through_the_host_and_then_none_wait()
     {
@@ -114,7 +140,7 @@ public sealed class NativeEmbedderTests : IDisposable
         first.Should().Be(new EmbedMemoriesReply(1, 0, null));
         again.Should().Be(new EmbedMemoriesReply(0, 0, null));
         lock (Asked)
-            Asked.Should().Contain(new NativeEmbedRequest("document", "WiFi CasaMar_5G", "Holiday flat"));
+            Asked.Should().Contain(new NativeEmbedRequest("document", "title: Holiday flat | text: WiFi CasaMar_5G"));
     }
 
     [Fact]
@@ -125,7 +151,7 @@ public sealed class NativeEmbedderTests : IDisposable
         var jobs = reply.Models!.Jobs.ToDictionary(j => j.Job);
         jobs[ModelJobs.Language].Plugin.Should().Be("litert-lm");
         jobs[ModelJobs.Embedding].Should().BeEquivalentTo(
-            new ModelJobStatus { Job = ModelJobs.Embedding, Plugin = ModelPlugins.Host, Model = "host-model", Available = true, Pictures = false });
+            new ModelJobStatus { Job = ModelJobs.Embedding, Plugin = ModelPlugins.Host, Model = "embeddinggemma-2-text-270m", Available = true, Pictures = false });
         jobs[ModelJobs.ImageReader].Should().BeEquivalentTo(
             new ModelJobStatus { Job = ModelJobs.ImageReader, Plugin = ModelPlugins.Host, Model = "reader-model", Available = true });
         jobs[ModelJobs.ImageGenerator].Should().BeEquivalentTo(

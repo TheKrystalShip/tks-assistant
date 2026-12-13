@@ -12,7 +12,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness;
 using TheKrystalShip.Harness.Auth;
 using TheKrystalShip.Harness.Person;
-using TheKrystalShip.Llm.Interfaces;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Assistant.Suite.Hosting;

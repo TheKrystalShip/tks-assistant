@@ -19,7 +19,7 @@ Group=kgsm
 # --models-max 1: one embedding model on the card at a time.
 # --embedding, -ngl, -c, -b and -ub are the loaded model's: embeddings only, every layer on the card, and a context and
 #   step of 2048 tokens. The model attends across its whole input both ways, so an input is read in one step; one
-#   longer than -ub is refused, and the harness cuts what it sends to fit (Llm:Embedding:MaxInputChars).
+#   longer than -ub is refused, and tks-embedding cuts each input to what its model's family holds.
 # LLAMA_CACHE points the router's Hugging Face cache at this unit's private /tmp, so the folder is the only source of
 #   models.
 Environment=LLAMA_CACHE=/tmp/llama-cache

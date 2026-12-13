@@ -26,6 +26,8 @@ using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Extensions;
 using TheKrystalShip.Llm.Interfaces;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using NoTextEmbedder = TheKrystalShip.Embedding.NoTextEmbedder;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness;

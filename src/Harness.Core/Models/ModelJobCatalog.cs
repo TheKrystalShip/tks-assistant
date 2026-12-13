@@ -9,6 +9,8 @@ using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using NoTextEmbedder = TheKrystalShip.Embedding.NoTextEmbedder;
 
 namespace TheKrystalShip.Harness.Models;
 

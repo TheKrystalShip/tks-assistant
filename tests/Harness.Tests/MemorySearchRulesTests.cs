@@ -7,6 +7,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
+using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
+using TheKrystalShip.Harness.Embedding;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -25,18 +28,20 @@ public class MemorySearchRulesTests
     /// </summary>
     private sealed class TopicEmbedder(params string[][] topics) : ITextEmbedder
     {
-        public string? Model => "topics";
+        public string? Model => "embeddinggemma-2-topics";
 
-        public Task<TextEmbedding?> EmbedAsync(EmbeddingInput input, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPriority priority, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<float[]>?>([.. texts.Select(Vector)]);
+
+        private float[] Vector(string text)
         {
-            var text = $"{input.Title} {input.Text}";
             var vector = new float[topics.Length + 1];
             for (var i = 0; i < topics.Length; i++)
                 vector[i] = topics[i].Any(w => text.Contains(w, StringComparison.OrdinalIgnoreCase)) ? 1f : 0f;
             if (vector.All(v => v == 0f))
                 vector[^1] = 1f;
             var norm = MathF.Sqrt(vector.Sum(v => v * v));
-            return Task.FromResult<TextEmbedding?>(new TextEmbedding("topics", [.. vector.Select(v => v / norm)]));
+            return [.. vector.Select(v => v / norm)];
         }
     }
 

@@ -145,7 +145,7 @@ the model loaded between embeddings and unloads it when the broker asks for the 
 embedding loads it again, in about a second.
 
 The loaded model takes 515 MiB at its peak, with a context and step of 2,048 tokens. It reads its whole
-input in one step, so an input longer than the step is refused (the server stays up); the harness cuts
-what it sends to `Llm:Embedding:MaxInputChars`. Measured against the suite's memory cases, the scores
+input in one step, so an input longer than the step is refused (the server stays up); tks-embedding
+cuts each input to what its model's family holds. Measured against the suite's memory cases, the scores
 are EmbeddingGemma 2's on the phone: an entry a request needs 0.70 to 0.80, the nearest entry of a
 request that needs none 0.64 at most.
