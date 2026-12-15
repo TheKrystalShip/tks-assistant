@@ -2061,11 +2061,11 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
 
 | Route | Body | Answer |
 |---|---|---|
-| `PUT /people/{subject}/voice` | `{ conversationId, opener, speak?, speechFormat?, acknowledge?, mayDraw?, mayManageKnowledge?, displayName? }` | `VoiceSession` |
+| `PUT /people/{subject}/voice` | `{ conversationId, opener, speak?, speechFormat?, acknowledge?, endpointing?, mayDraw?, mayManageKnowledge?, displayName? }` | `VoiceSession` |
 | `GET /people/{subject}/voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /people/{subject}/voice/alive` | | `204`, or `409 voice-closed` |
 | `DELETE /people/{subject}/voice` | | `204`, whether or not one was open |
-| `POST /people/{subject}/voice/utterances` | a recording, or `{ text, language?, endOfTurn?, continues? }` | `VoiceOutcome` |
+| `POST /people/{subject}/voice/utterances` | a recording (with `X-Voice-Continues?`), or `{ text?, language?, continues? }` | `VoiceOutcome` |
 
 - **One open session per person and agent.** `opener` is `button` or `trigger`; `speak` and `speechFormat` are a turn's
   own (§5), applied to every turn the session starts, and `acknowledge` asks for a short line to say while a turn
@@ -2076,21 +2076,24 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
   session (an utterance, `alive`, `GET`, `PUT`) is a call that reaches it, and a sweep ends the ones nobody reached. There
   is no idle timeout: a session the person leaves open and says nothing to stays open while the client's keep-alive
   comes. Sessions are held in memory; a restart ends them, and the client's next call is `409 voice-closed`.
-- **`VoiceSession`** is `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, acknowledge, commands }`;
+- **`VoiceSession`** is `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, acknowledge, commands, endpointing? }`;
   `commands` is `[{ name, phrases }]`: the common set (`close`, `stop`, `repeat`, `cancel`), then the agent's
-  `voiceCommands` (§3).
+  `voiceCommands` (§3). `endpointing` is `{ stopMs, fallbackMs }`, present only when the harness judges where a turn ends
+  (below).
 - **An utterance** is `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, transcribed as
   `POST /speech/transcribe` transcribes it, with `X-Speech-Vocabulary` honoured) or `application/json`
-  `{ text, language?, endOfTurn?, continues? }`. `text` is required (an empty one is an utterance that became `empty`).
-  `language` is accepted; the common set and the agent's phrases are matched in every language they are written in.
-  `endOfTurn` (`certain` or `likely`) and `continues` are accepted and not yet acted on, except that a `continues` that
-  names no utterance of the session is `400 bad-request`. Neither a recording nor text, another type, a rate other than
+  `{ text?, language?, continues? }`. `text` is required unless `continues` is set (an empty one is an utterance that
+  became `empty`). `language` is accepted; the common set and the agent's phrases are matched in every language they are
+  written in. A `continues` that names no utterance of the session is `400 bad-request`. Neither a recording nor text
+  nor a settle, another type, a rate other than
   16000, or a length that is not whole samples is `400 bad-request`; a recording with no speech daemon is
   `503 speech-unavailable` (send text), and a daemon that failed is `502 speech-failed`. The harness answers once it
   knows what the utterance became, before any turn it opens has finished; that turn is followed as any is
   (`GET /people/{subject}/turns/{turnId}/events`) and is on the person's event stream.
 
-`VoiceOutcome` is `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say? }`.
+`VoiceOutcome` is `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say? }`. Every
+segment the client sends is named by an `utteranceId` of its own, and the id of the newest is the one it continues or
+settles.
 `args` maps each slot's name to a JSON number (a `number` slot) or string (a `text` slot). What an utterance becomes is
 decided in this order:
 
@@ -2107,12 +2110,51 @@ decided in this order:
 | `question` | the conversation's last turn ended with a `question` and no turn runs | opens a turn whose `answers` carry the utterance as the free-text answer to the question's first question (§5.5) (`turnId`) |
 | `steer` | a turn runs on the conversation | holds it as `delivery: "steer"` (§5.7) (`inputId`, `turnId`) |
 | `turn` | otherwise | opens a turn with it as the prompt, `switches.voiceStyle`, the session's `speak` and `speechFormat` (`turnId`); `say` is a short acknowledgement when the session asked for `acknowledge` |
+| `pending` | with endpointing: what was heard is not a finished turn | nothing opens; the harness holds the audio; `heard` is the words so far |
+| `settled` | with endpointing: a settle named an utterance whose turn is provisional | the turn is final and what waited on it runs (`turnId`) |
 
 A command, a yes and a no count only as the **whole utterance**, read with no model, case, accents and punctuation
 folded: a command or a yes inside a longer sentence is neither, so talk in the room approves and runs nothing
 (`SpokenIntents`: a yes may carry three more words, a no six; a hedge is neither). Digits are read as the recogniser
 writes them (`5`, `2.5`, `2,5`) and number words in English, Spanish and Catalan (`twenty five`, `treinta y cinco`,
 `vint-i-cinc`). The common set is in English, Spanish and Catalan.
+
+#### Endpointing: the harness judges where a turn ends
+
+`PUT` with `endpointing: "harness"` asks the harness to judge. It answers `endpointing: { stopMs, fallbackMs }` in the
+session only when the daemon gives a verdict (the `turn` lane of the daemon's status is there, read without loading
+anything); an unknown value is `400 bad-request`. Without `endpointing` in the answer, every utterance the client sends is
+whole and final, and an app's in-process harness never gives one. `stopMs` is how long the voice stops before the client
+cuts a **segment** and sends it, `fallbackMs` how long it stays quiet after a held utterance or a provisional turn before
+it sends a **settle**. Both are settings (`Harness:VoiceStopMs`, 200; `Harness:VoiceFallbackMs`, 2000), as are
+`Harness:VoiceEndOfTurnThreshold` (0.7) and `Harness:VoiceCeiling` (30 s).
+
+A segment that carries on an utterance names it (`X-Voice-Continues` on a recording, `continues` in JSON); a settle is
+`{ continues }` with no text; typed text is always complete. The harness keeps the audio of the session's one open
+utterance in memory, and decides each segment in this order:
+
+1. **A whole-utterance match acts at once**, whatever the verdict: the common set, an agent's command, a yes or no to a
+   waiting ask. A continuation is read by itself first for this. `stop`, `cancel` and a close also drop the open
+   utterance and cancel a provisional turn.
+2. **Words decide before the verdict.** No words (`[BLANK_AUDIO]`) is `empty`. Only fillers (`um`, `uh`, `hm`, `eh` and the
+   languages' own: English, Spanish, Catalan, Dutch and German) is held `pending` whatever the verdict. A continuation that
+   adds no words changes nothing: a held utterance stays `pending`, and a provisional turn runs on (`empty`).
+3. **The verdict decides.** At or above the threshold the utterance is complete and routed as without endpointing, and a
+   turn it opens is provisional. Below it the utterance is `pending`; a verdict the daemon did not give counts as complete.
+4. **A continuation of a held utterance** is joined to its audio and the whole is transcribed and judged: a sentence split
+   by a pause is read in one piece. Text joins as words.
+5. **A settle** routes a held utterance as complete and final, drops one that is only fillers (`empty`), and makes a
+   provisional turn final (`settled`). One that names nothing open is `empty`. An utterance that names nothing open while
+   one is open finishes it as a settle does.
+6. **At the ceiling** of joined audio the utterance is routed as complete and final.
+7. **A session that ends** drops a held utterance and cancels a provisional turn; nothing it held ran.
+
+**A provisional turn only reads.** A call to a tool of class `write` or `reversible`, the agent's and the harness's own
+(remember, schedule, monitor, drawing, writing files), waits before anything of it is announced to a host, asked or run, until
+the utterance is settled; the model is asked nothing meanwhile. Its `tool.started` frame is on the stream, as every call's is.
+A continuation while the turn has shown nothing (no text written, no call finished) cancels it and joins the words; once it
+has shown something the new words are a `steer` into it (or a turn of their own when it has ended), and it stays provisional
+until settled.
 
 `mayDraw`, `mayManageKnowledge` and `displayName` on the open body are **front-set**, as on a typed turn (§5): the
 front fills them from the person's tokens and sign-in over whatever a browser sent, and the harness keeps them on the

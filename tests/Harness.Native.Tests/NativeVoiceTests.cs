@@ -153,4 +153,19 @@ public sealed class NativeVoiceTests : IDisposable
         (signals[2].Reason, signals[2].SessionId).Should().Be((VoiceCloseReasons.Button, opened.SessionId));
         signals.Should().OnlyContain(s => s.Plugin == Plugin && s.Subject == Subject && s.ConversationId == "c1");
     }
+
+    [Fact]
+    public async Task AnAppThatAsksTheHarnessToJudge_IsGivenNoEndpointing_BecauseItsOwnSpeechGivesNoVerdict()
+    {
+        await RegisterAsync();
+
+        var opened = await CallAsync(
+            "voice.open",
+            new VoiceOpenCall(Plugin, Subject, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = VoiceEndpointing.Harness }),
+            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
+
+        opened.Error.Should().BeNull();
+        opened.Session!.Endpointing.Should().BeNull();
+        (await HearAsync("")).Outcome!.Became.Should().Be(VoiceBecame.Empty);
+    }
 }

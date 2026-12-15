@@ -238,7 +238,7 @@ internal sealed class TurnManager : IDisposable
     /// <summary>Opens a turn, or answers with the one the message id already opened.</summary>
     public Admission Admit(
         string plugin, TurnRequest request, RegisteredProfile profile, IReadOnlyList<StoredAttachment>? attachments = null,
-        string? resumedPrompt = null, InputSource? source = null)
+        string? resumedPrompt = null, InputSource? source = null, ProvisionalGate? provisional = null)
     {
         HarnessTurn turn;
         Lane lane;
@@ -272,6 +272,7 @@ internal sealed class TurnManager : IDisposable
                 Ahead = lane.Order.Count,
                 Source = source,
                 Attended = source is null || source.Attended == true,
+                Provisional = provisional,
             };
             lane.Order.Add(turn.Id);
             _byId[turn.Id] = turn;
@@ -1232,6 +1233,12 @@ internal sealed class TurnManager : IDisposable
         }
 
         var attached = resumed?.Attachments ?? turn.Attachments;
+        var changing = registered.Profile.Tools
+            .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        // What a provisional turn holds back: the agent's tools that change something, and the harness's own that do.
+        var holds = new HashSet<string>(changing, StringComparer.Ordinal);
+        foreach (var tool in prompt.Tools.Where(t => t.Kind is ToolClasses.Write or ToolClasses.Reversible))
+            holds.Add(tool.Name);
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
             Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
@@ -1241,9 +1248,8 @@ internal sealed class TurnManager : IDisposable
                     .SelectMany(e => e.Turn?.Tools ?? []),
                 resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
             Monitors,
-            new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
-        var changing = registered.Profile.Tools
-            .Where(t => t.Class is ToolClasses.Write or ToolClasses.Reversible).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+            new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
+            holds.Contains);
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);
         // A bridge call refused before it ran tried the change its tool, or a skill named as its tool, makes: a reply that
         // says it was made is then held to that.

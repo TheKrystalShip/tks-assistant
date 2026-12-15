@@ -67,6 +67,28 @@ public class VoiceRelayTests
     }
 
     [Fact]
+    public async Task A_segment_that_continues_an_utterance_and_a_settle_reach_the_harness_with_what_they_name()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        await client.PutAsync("/voice", RelayTests.Json("""{"conversationId":"c1","opener":"button","endpointing":"harness"}"""));
+        var audio = new ByteArrayContent([1, 2, 3, 4]);
+        audio.Headers.ContentType = MediaTypeHeaderValue.Parse("audio/L16; rate=16000");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/voice/utterances") { Content = audio };
+        request.Headers.Add("X-Voice-Continues", "ut_one");
+
+        (await client.SendAsync(request)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.PostAsync("/voice/utterances", RelayTests.Json("""{"continues":"ut_two"}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        JsonSerializer.Deserialize(
+            fx.Harness.Calls.Single(c => c.Method == "PUT" && c.PathOnly == "/people/una/voice").Body, AgentContractsJsonContext.Default.VoiceOpen)!.Endpointing.Should().Be("harness");
+        var sent = fx.Harness.Calls.Where(c => c.PathOnly == "/people/una/voice/utterances").ToList();
+        sent[0].Continues.Should().Be("ut_one");
+        sent[1].Continues.Should().BeNull();
+        sent[1].Body.Should().Be("""{"continues":"ut_two"}""");
+    }
+
+    [Fact]
     public async Task The_harness_s_refusal_of_a_closed_session_reaches_the_page_with_its_code()
     {
         await using var fx = new FrontFixture();

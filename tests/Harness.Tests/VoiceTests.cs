@@ -529,17 +529,16 @@ public class VoiceTests
         var noText = await client.PostAsync(route, JsonContent.Create(new VoiceUtterance(), Json.VoiceUtterance));
         var plain = await client.PostAsync(route, new StringContent("hello", System.Text.Encoding.UTF8, "text/plain"));
         var unknown = await SayWith(client, new VoiceUtterance { Text = "more", Continues = "ut_nope" });
-        var badEnd = await SayWith(client, new VoiceUtterance { Text = "more", EndOfTurn = "eventually" });
 
-        foreach (var response in new[] { noText, plain, unknown, badEnd })
+        foreach (var response in new[] { noText, plain, unknown })
         {
             response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
             (await ErrorOf(response))!.Error.Should().Be(HarnessErrors.BadRequest);
         }
 
-        // A continuation of an utterance the session heard, and the early-start marker, are accepted.
+        // A continuation of an utterance the session heard is accepted.
         var heard = await HearAsync(fx, "");
-        (await SayWith(client, new VoiceUtterance { Text = "", Continues = heard.UtteranceId, EndOfTurn = VoiceEndsOfTurn.Likely }))
+        (await SayWith(client, new VoiceUtterance { Text = "", Continues = heard.UtteranceId }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
     }
 

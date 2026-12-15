@@ -631,7 +631,7 @@ internal static class NativeCalls
             case "voice.open":
             {
                 var call = Read(json, NativeJsonContext.Default.VoiceOpenCall);
-                var opened = Voice.Open(call.Plugin, call.Subject, call.Open);
+                var opened = await Voice.OpenAsync(call.Plugin, call.Subject, call.Open, none);
                 return Reply(new VoiceSessionReply(opened.Value, opened.Refusal), NativeJsonContext.Default.VoiceSessionReply);
             }
             case "voice.get":
@@ -652,7 +652,7 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.VoiceUtteranceCall);
                 if (call.Utterance.Text is null)
                     return Reply(new VoiceOutcomeReply(null, Refusal(HarnessErrors.BadRequest, "The utterance has no text.")), NativeJsonContext.Default.VoiceOutcomeReply);
-                var heard = await Voice.HearAsync(call.Plugin, call.Subject, call.Utterance.Text, call.Utterance, none);
+                var heard = await Voice.HearAsync(call.Plugin, call.Subject, call.Utterance, none);
                 return Reply(new VoiceOutcomeReply(heard.Value, heard.Refusal), NativeJsonContext.Default.VoiceOutcomeReply);
             }
             case "tools.switches":

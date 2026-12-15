@@ -61,7 +61,7 @@ internal static class VoiceEndpoints
         if (body is null)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a voice session to open.");
 
-        var opened = desk.Open(FrontAuthentication.AgentOf(http), subject, body);
+        var opened = await desk.OpenAsync(FrontAuthentication.AgentOf(http), subject, body, http.RequestAborted);
         return opened.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, refusal.Error, refusal.Message, refusal.Problems)
             : Results.Json(opened.Value!, AgentContractsJsonContext.Default.VoiceSession);
@@ -85,7 +85,8 @@ internal static class VoiceEndpoints
 
     private static async Task<IResult> HearAsync(
         string subject, HttpContext http, [FromServices] VoiceDesk desk, [FromServices] SpeechService speech,
-        [FromHeader(Name = HarnessRoutes.SpeechVocabularyHeader)] string? vocabulary)
+        [FromHeader(Name = HarnessRoutes.SpeechVocabularyHeader)] string? vocabulary,
+        [FromHeader(Name = HarnessRoutes.VoiceContinuesHeader)] string? continues)
     {
         var plugin = FrontAuthentication.AgentOf(http);
         // A session that is not open answers before any audio is read or transcribed.
@@ -93,8 +94,7 @@ internal static class VoiceEndpoints
             return HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.VoiceClosed);
 
         var type = http.Request.ContentType ?? "";
-        string heard;
-        VoiceUtterance? meta = null;
+        Answer<VoiceOutcome> outcome;
         if (type.StartsWith("audio/l16", StringComparison.OrdinalIgnoreCase))
         {
             if (RateOf(type) is { } rate && rate != 16000)
@@ -116,26 +116,15 @@ internal static class VoiceEndpoints
             if (pcm.Length % 2 != 0)
                 return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The audio is not 16-bit samples.");
 
-            var transcription = await speech.TranscribeAsync(pcm, live, http.RequestAborted);
-            switch (transcription.Kind)
-            {
-                case TranscriptionKind.Heard:
-                    heard = transcription.Text;
-                    break;
-                case TranscriptionKind.Unavailable:
-                    return SpeechEndpoints.Unavailable("The speech engine is not available to transcribe.");
-                default:
-                    return HarnessEndpoints.Refusal(
-                        StatusCodes.Status502BadGateway, HarnessErrors.SpeechFailed, "The speech engine could not read that recording.");
-            }
+            outcome = await desk.HearRecordingAsync(plugin, subject, pcm, [.. live], string.IsNullOrWhiteSpace(continues) ? null : continues, http.RequestAborted);
         }
         else if (type.StartsWith(Json, StringComparison.OrdinalIgnoreCase))
         {
-            meta = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.VoiceUtterance);
-            if (meta?.Text is null)
+            var meta = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.VoiceUtterance);
+            if (meta is null || (meta.Text is null && meta.Continues is null))
                 return HarnessEndpoints.Refusal(
-                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is neither a recording nor an utterance with text.");
-            heard = meta.Text;
+                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is neither a recording, an utterance with text nor a settle.");
+            outcome = await desk.HearAsync(plugin, subject, meta, http.RequestAborted);
         }
         else
         {
@@ -144,7 +133,6 @@ internal static class VoiceEndpoints
                 $"An utterance is a recording ({HarnessRoutes.VoiceAudioType}) or JSON with text.");
         }
 
-        var outcome = await desk.HearAsync(plugin, subject, heard, meta, http.RequestAborted);
         return outcome.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(outcome.Value!, AgentContractsJsonContext.Default.VoiceOutcome);

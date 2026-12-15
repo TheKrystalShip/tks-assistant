@@ -212,7 +212,8 @@ public static class HarnessCoreServices
         services.AddSingleton<Voice.VoiceSessions>();
         services.AddSingleton(sp => new Voice.VoiceDesk(
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<TurnManager>(), sp.GetRequiredService<ProfileRegistry>(),
-            sp.GetRequiredService<IConversationStore>(), sp.GetRequiredService<Voice.VoiceSessions>()));
+            sp.GetRequiredService<IConversationStore>(), sp.GetRequiredService<Voice.VoiceSessions>(),
+            sp.GetRequiredService<SpeechService>(), sp.GetRequiredService<IOptions<HarnessOptions>>()));
         services.AddSingleton(sp => new ToolSwitchBook(
             sp.GetRequiredService<ProfileRegistry>(), sp.GetRequiredService<ToolSwitches>(), sp.GetRequiredService<BaseToolCatalog>(),
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<IConversationStore>(), sp.GetRequiredService<IMonitorStore>(),

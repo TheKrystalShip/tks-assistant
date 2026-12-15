@@ -199,6 +199,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(VoiceCommand))]
 [JsonSerializable(typeof(VoiceOpen))]
 [JsonSerializable(typeof(VoiceSession))]
+[JsonSerializable(typeof(VoiceEndpointingSettings))]
 [JsonSerializable(typeof(VoiceUtterance))]
 [JsonSerializable(typeof(VoiceOutcome))]
 [JsonSerializable(typeof(VoiceCommandCall))]

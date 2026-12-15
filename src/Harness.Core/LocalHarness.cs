@@ -180,7 +180,8 @@ public sealed class LocalHarness
     /// on it is held there (<see cref="Admittance.Held"/>) for that turn or the next; on any other it is delivered at once,
     /// and starts its turn.
     /// </summary>
-    internal async Task<Answer<Admittance>> AdmitAsync(string plugin, TurnRequest request, CancellationToken cancellationToken)
+    internal async Task<Answer<Admittance>> AdmitAsync(
+        string plugin, TurnRequest request, CancellationToken cancellationToken, ProvisionalGate? provisional = null)
     {
         if (TurnProblems(request) is { Count: > 0 } problems)
             return Answer<Admittance>.Refused(HarnessErrors.BadRequest, problems: problems);
@@ -209,7 +210,7 @@ public sealed class LocalHarness
             };
         }
 
-        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source);
+        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source, provisional);
         if (queued is not null && started.Value is { Held: null })
             _turns.Delivered(plugin, queued);
         return started;
@@ -217,7 +218,7 @@ public sealed class LocalHarness
 
     private async Task<Answer<Admittance>> StartAsync(
         string plugin, TurnRequest request, RegisteredProfile profile, bool fromPerson, CancellationToken cancellationToken,
-        InputSource? source = null)
+        InputSource? source = null, ProvisionalGate? provisional = null)
     {
 
         var key = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
@@ -270,7 +271,7 @@ public sealed class LocalHarness
         if (attached.Refusal is { } refusal)
             return Answer<Admittance>.Refused(refusal);
 
-        var admission = _turns.Admit(plugin, request, profile, attached.Value!, source: source);
+        var admission = _turns.Admit(plugin, request, profile, attached.Value!, source: source, provisional: provisional);
         if (admission.QueueFull)
             return Answer<Admittance>.Refused(HarnessErrors.QueueFull);
 

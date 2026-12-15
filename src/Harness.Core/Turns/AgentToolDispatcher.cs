@@ -37,6 +37,11 @@ namespace TheKrystalShip.Harness.Turns;
 /// A cancelled turn abandons its waiting calls by throwing, as a dispatcher does for a cancellation.
 /// </para>
 /// <para>
+/// A provisional turn (<see cref="HarnessTurn.Provisional"/>) only reads: a call to a tool that changes something
+/// (<paramref name="changes"/>) waits before anything of it is announced, asked or run, until the turn is settled. The model
+/// is asked nothing meanwhile, and a turn that is cancelled leaves the call unrun.
+/// </para>
+/// <para>
 /// It runs the file tools too (<see cref="IFileToolHost"/>), each call as a call of the turn, over the conversation's
 /// results the loop hands it, the harness's own mounts and the agent's mount (<see cref="FileSpace"/>): a change asks the
 /// person through the permission engine and is kept with its undo, as an agent's reversible call is.
@@ -45,14 +50,21 @@ namespace TheKrystalShip.Harness.Turns;
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
     string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null, FileSpace? files = null,
-    MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null)
+    MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null, Func<string, bool>? changes = null)
     : IToolDispatcher, IFileToolHost
 {
+    // Waits for the turn to be settled when it is provisional and the call changes something.
+    private Task HoldAsync(string tool, CancellationToken cancellationToken) =>
+        turn.Provisional is { IsSettled: false } gate && changes?.Invoke(tool) == true
+            ? gate.Settled.WaitAsync(cancellationToken)
+            : Task.CompletedTask;
+
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
         // A deferred tool is refused before it runs, the harness's own as well as the agent's.
         if (baseTools.RefusalFor(call.Name) is { } refusal)
             return ToolOutput.Failure(refusal);
+        await HoldAsync(call.Name.Name, cancellationToken);
         if (BaseToolHost.Handles(call.Name))
         {
             // Once the conversation has read a memory entry whole, or a photo or document of the person's, what it held may be
@@ -107,6 +119,7 @@ internal sealed class AgentToolDispatcher(
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, IFileMount results, CancellationToken cancellationToken)
     {
+        await HoldAsync(call.Name.Name, cancellationToken);
         var callId = call.Id ?? Guid.NewGuid().ToString("N");
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
         var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, null, announce: false);

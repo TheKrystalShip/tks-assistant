@@ -197,6 +197,27 @@ public sealed class HarnessOptions
     /// </summary>
     public TimeSpan VoiceGone { get; set; } = TimeSpan.FromSeconds(90);
 
+    /// <summary>
+    /// The end-of-turn probability from the speech daemon at or above which the harness takes what a voice session heard as a
+    /// finished turn (0 to 1). Below it the utterance is held for the segment that continues it.
+    /// </summary>
+    public double VoiceEndOfTurnThreshold { get; set; } = 0.7;
+
+    /// <summary>How long the voice must stop for a client that sends segments to cut one, in milliseconds; handed to the client in the session.</summary>
+    public int VoiceStopMs { get; set; } = 200;
+
+    /// <summary>
+    /// How long a client that sends segments stays quiet after a held utterance or a provisional turn before it settles it, in
+    /// milliseconds; handed to the client in the session.
+    /// </summary>
+    public int VoiceFallbackMs { get; set; } = 2000;
+
+    /// <summary>
+    /// The length of joined audio at which a held utterance is routed as complete and final whatever the verdict: the
+    /// listener's ceiling for one utterance.
+    /// </summary>
+    public TimeSpan VoiceCeiling { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>The note a turn carries when its reply is about to be spoken.</summary>
     public string VoiceStyleNote { get; set; } =
         "The reply will be spoken aloud: answer in short, plain sentences, with no markdown, lists or tables.";

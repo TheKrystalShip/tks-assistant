@@ -57,6 +57,25 @@ public static class VoiceBecame
 
     /// <summary>The utterance opened a turn.</summary>
     public const string Turn = "turn";
+
+    /// <summary>
+    /// What was heard so far is not a finished turn: nothing opened, and the harness holds the audio for the segment that
+    /// continues it. <see cref="VoiceOutcome.Heard"/> is the words so far.
+    /// </summary>
+    public const string Pending = "pending";
+
+    /// <summary>A settle made the provisional turn of the utterance it names final; what waited on it ran.</summary>
+    public const string Settled = "settled";
+}
+
+/// <summary>Who decides where a turn ends, in <see cref="VoiceOpen.Endpointing"/>.</summary>
+public static class VoiceEndpointing
+{
+    /// <summary>The harness judges: the client sends segments and settles, and never says whether a turn is over.</summary>
+    public const string Harness = "harness";
+
+    /// <summary>Whether <paramref name="endpointing"/> is one of the choices.</summary>
+    public static bool IsKnown(string? endpointing) => endpointing is Harness;
 }
 
 /// <summary>Why a session ended, in <see cref="VoiceClosedEvent.Reason"/>.</summary>
@@ -73,16 +92,6 @@ public static class VoiceCloseReasons
 
     /// <summary>The client stopped calling: a host session no call reached for the keep-alive window.</summary>
     public const string Gone = "gone";
-}
-
-/// <summary>How final an utterance is, in <see cref="VoiceUtterance.EndOfTurn"/>.</summary>
-public static class VoiceEndsOfTurn
-{
-    /// <summary>The person has finished; the default.</summary>
-    public const string Certain = "certain";
-
-    /// <summary>The person has probably finished, and a turn may start early.</summary>
-    public const string Likely = "likely";
 }
 
 /// <summary>
@@ -138,6 +147,29 @@ public sealed record VoiceOpen
 
     /// <summary>The person's name, set by the front like <see cref="TurnPerson.DisplayName"/>; absent: the conversation's last, else the subject.</summary>
     public string? DisplayName { get; set; }
+
+    /// <summary>
+    /// One of <see cref="VoiceEndpointing"/>: the client sends segments and settles, and the harness judges where a turn ends.
+    /// Absent: the client cuts whole utterances. The session answers <see cref="VoiceSession.Endpointing"/> when the harness
+    /// does judge.
+    /// </summary>
+    public string? Endpointing { get; set; }
+}
+
+/// <summary>
+/// The timings a client that sends segments follows, in <see cref="VoiceSession.Endpointing"/>. They are the harness's settings,
+/// handed to the client with the session.
+/// </summary>
+public sealed record VoiceEndpointingSettings
+{
+    /// <summary>How long the voice must stop for the client to cut a segment and send it, in milliseconds.</summary>
+    public int StopMs { get; set; }
+
+    /// <summary>
+    /// How long the person stays quiet after a segment the harness held (<see cref="VoiceBecame.Pending"/>) or a provisional turn
+    /// before the client sends a settle, in milliseconds.
+    /// </summary>
+    public int FallbackMs { get; set; }
 }
 
 /// <summary>An open session, as <c>PUT</c> and <c>GET /people/{subject}/voice</c> answer it and <c>voice.opened</c> carries it.</summary>
@@ -161,26 +193,34 @@ public sealed record VoiceSession
 
     /// <summary>What the person may say beside requests: the harness's common set, then the agent's, so a surface can show them.</summary>
     public IReadOnlyList<VoiceCommand> Commands { get; set; } = [];
+
+    /// <summary>
+    /// Present only when the harness judges where a turn ends: the client asked (<see cref="VoiceOpen.Endpointing"/>) and the speech
+    /// daemon gives a verdict. Absent, every utterance the client sends is a whole one.
+    /// </summary>
+    public VoiceEndpointingSettings? Endpointing { get; set; }
 }
 
 /// <summary>
 /// The body of <c>POST /people/{subject}/voice/utterances</c> when the utterance is text: from an on-device recogniser, or a
-/// client that already holds a transcript. The same route takes the recording itself as <c>audio/L16; rate=16000</c>.
+/// client that already holds a transcript. The same route takes the recording itself as <c>audio/L16; rate=16000</c>, with the
+/// utterance it carries on in <see cref="HarnessRoutes.VoiceContinuesHeader"/>. Typed text is always a complete utterance.
 /// </summary>
 public sealed record VoiceUtterance
 {
-    /// <summary>What was said. Absent is <c>400 bad-request</c>; empty is an utterance that became <see cref="VoiceBecame.Empty"/>.</summary>
+    /// <summary>
+    /// What was said. Absent with <see cref="Continues"/> set is a settle; absent otherwise is <c>400 bad-request</c>; empty is an
+    /// utterance that became <see cref="VoiceBecame.Empty"/>.
+    /// </summary>
     public string? Text { get; set; }
 
     /// <summary>The language the person spoke, when the client knows it; the harness reads every language it has phrases for.</summary>
     public string? Language { get; set; }
 
-    /// <summary>One of <see cref="VoiceEndsOfTurn"/>; absent: <c>certain</c>. Accepted and not yet acted on.</summary>
-    public string? EndOfTurn { get; set; }
-
     /// <summary>
-    /// The <see cref="VoiceOutcome.UtteranceId"/> this utterance carries on. One that names no utterance of the session is
-    /// <c>400 bad-request</c>. Accepted and not yet acted on.
+    /// The <see cref="VoiceOutcome.UtteranceId"/> this utterance carries on, the newest the client holds of the utterance still
+    /// open. One that names no utterance of the session is <c>400 bad-request</c>. With no text it is a settle: the client has
+    /// been quiet for <see cref="VoiceEndpointingSettings.FallbackMs"/>, and what the harness holds of the utterance is final.
     /// </summary>
     public string? Continues { get; set; }
 }

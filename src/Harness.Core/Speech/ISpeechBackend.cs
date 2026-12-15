@@ -20,6 +20,13 @@ internal interface ISpeechBackend
     Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
         byte[] pcm16k, string priming, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Reads a recording as <see cref="TranscribeAsync"/> does and asks whether it is a finished turn: the probability, 0 to 1,
+    /// that the speaker has finished; null when the daemon gave none.
+    /// </summary>
+    Task<(SpeechProtocol.Outcome Outcome, string Text, double? EndOfTurn)> TranscribeJudgedAsync(
+        byte[] pcm16k, string priming, CancellationToken cancellationToken);
+
     /// <summary>Looks through a short window for what was said and when. Never waits for the recogniser.</summary>
     Task<(SpeechProtocol.Outcome Outcome, SpeechScan Scan)> ScanAsync(byte[] pcm16k, CancellationToken cancellationToken);
 
@@ -46,6 +53,10 @@ internal sealed class NoSpeechBackend : ISpeechBackend
     public Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
         byte[] pcm16k, string priming, CancellationToken cancellationToken) =>
         Task.FromResult((SpeechProtocol.Outcome.Unavailable, string.Empty));
+
+    public Task<(SpeechProtocol.Outcome Outcome, string Text, double? EndOfTurn)> TranscribeJudgedAsync(
+        byte[] pcm16k, string priming, CancellationToken cancellationToken) =>
+        Task.FromResult<(SpeechProtocol.Outcome, string, double?)>((SpeechProtocol.Outcome.Unavailable, string.Empty, null));
 
     public Task<(SpeechProtocol.Outcome Outcome, SpeechScan Scan)> ScanAsync(
         byte[] pcm16k, CancellationToken cancellationToken) =>

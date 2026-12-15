@@ -29,6 +29,24 @@ internal sealed record LoggedFrame(long Seq, string Event, string Json, int Audi
 internal readonly record struct LogRead(
     IReadOnlyList<LoggedFrame> Frames, long? GapFirstSeq, bool Finished, Task Changed);
 
+/// <summary>
+/// What a provisional turn waits on: a turn a voice session opened on the speech daemon's verdict, which the person may
+/// still go on speaking into. Until it is settled the turn's calls that change something wait, unseen by the model.
+/// </summary>
+internal sealed class ProvisionalGate
+{
+    private readonly TaskCompletionSource _settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Whether the turn was settled: what waited on it may run.</summary>
+    public bool IsSettled => _settled.Task.IsCompleted;
+
+    /// <summary>Completes when the turn is settled.</summary>
+    public Task Settled => _settled.Task;
+
+    /// <summary>Makes the turn final and releases what waited.</summary>
+    public void Settle() => _settled.TrySetResult();
+}
+
 /// <summary>Where a tool call stands.</summary>
 internal enum CallState
 {
@@ -290,6 +308,20 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>What started the turn when it was not the person: a schedule's wake. Null on a person's message.</summary>
     public InputSource? Source { get; init; }
 
+    /// <summary>
+    /// Set when a voice session opened the turn on a verdict the person may still go on from: the turn's calls to tools that
+    /// change something wait on it. Null for every other turn.
+    /// </summary>
+    public ProvisionalGate? Provisional { get; init; }
+
+    /// <summary>Whether the turn has shown anything: it wrote text, or a call of its finished.</summary>
+    public bool Shown
+    {
+        get { lock (_gate) return _shown; }
+    }
+
+    private bool _shown;
+
     /// <summary>How many model calls of the turn have ended.</summary>
     public int StepsEnded { get; private set; }
 
@@ -329,6 +361,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 FailedWith = failed.Message;
             if (frame is StepEndedFrame)
                 StepsEnded++;
+            if (frame is TextDeltaFrame { Text: var written } && !string.IsNullOrWhiteSpace(written) || frame is ToolSuccessFrame or ToolFailedFrame)
+                _shown = true;
             frame.Seq = _nextSeq++;
             var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
             var audio = frame is AudioDeltaFrame spoken ? spoken.Data.Length : 0;
@@ -433,6 +467,18 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         }
         catch (ObjectDisposedException)
         {
+        }
+    }
+
+    /// <summary>Completes when the turn has ended and its log is closed.</summary>
+    public async Task WaitFinishedAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var read = Read(LastSeq);
+            if (read.Finished)
+                return;
+            await read.Changed.WaitAsync(cancellationToken);
         }
     }
 

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
@@ -12,30 +13,50 @@ namespace TheKrystalShip.Harness.Voice;
 
 /// <summary>
 /// What a hands-free voice session does with what the person says: opens, moves and closes the session, and decides what
-/// each utterance means, in the order the contract fixes (<c>docs/harness-protocol.md</c>): empty, close, stop, repeat,
-/// cancel, command, answer, unclear, question, steer, turn. Every act goes through the harness's own mechanisms: the inbox, a
+/// each utterance means (<c>docs/harness-protocol.md</c>). Every act goes through the harness's own mechanisms: the inbox, a
 /// turn's cancellation, the answer to an ask, a turn's answers and a new turn. The host's routes and an app's native methods
 /// call the same operations, so a surface behaves as every other does.
 /// </summary>
+/// <remarks>
+/// <para>
+/// A segment is routed in this order. (1) A whole-utterance match acts at once, whatever the verdict: the common set, an agent's
+/// command, a yes or no to a waiting ask. (2) Words decide before the verdict: no words is empty, only fillers is held. (3) The
+/// speech daemon's end-of-turn verdict: a turn that is not finished is held as pending, and a finished one is routed, a turn it
+/// opens being provisional. (4) A segment that continues a held utterance is joined to its audio and judged as a whole. (5) A
+/// settle routes a held utterance as complete and final, or makes a provisional turn final. (6) Joined audio at the ceiling is
+/// routed as complete and final. (7) An utterance held when the session ends is dropped, and a provisional turn is cancelled.
+/// </para>
+/// </remarks>
 public sealed class VoiceDesk
 {
     /// <summary>The most times an ask is put again for want of a clear yes or no, before it is left to the buttons.</summary>
     internal const int MaxReasks = 2;
+
+    // How long a cancelled provisional turn is given to end before the joined utterance goes on.
+    private static readonly TimeSpan CancelledWithin = TimeSpan.FromSeconds(10);
+
+    private const int BytesPerSecond = 16000 * 2;
 
     private readonly LocalHarness _harness;
     private readonly TurnManager _turns;
     private readonly ProfileRegistry _registry;
     private readonly IConversationStore _conversations;
     private readonly VoiceSessions _sessions;
+    private readonly SpeechService _speech;
+    private readonly HarnessOptions _options;
 
     internal VoiceDesk(
-        LocalHarness harness, TurnManager turns, ProfileRegistry registry, IConversationStore conversations, VoiceSessions sessions)
+        LocalHarness harness, TurnManager turns, ProfileRegistry registry, IConversationStore conversations, VoiceSessions sessions,
+        SpeechService speech, IOptions<HarnessOptions> options)
     {
         _harness = harness;
         _turns = turns;
         _registry = registry;
         _conversations = conversations;
         _sessions = sessions;
+        _speech = speech;
+        _options = options.Value;
+        _sessions.Ended += Abandon;
     }
 
     private readonly Lock _gate = new();
@@ -49,8 +70,11 @@ public sealed class VoiceDesk
 
     // ---- the session --------------------------------------------------------------------------
 
-    /// <summary>Opens the person's session on the conversation, or moves it there.</summary>
-    public Answer<VoiceSession> Open(string plugin, string subject, VoiceOpen body)
+    /// <summary>
+    /// Opens the person's session on the conversation, or moves it there. It answers endpointing settings when the client asked
+    /// the harness to judge where a turn ends and the speech daemon gives a verdict.
+    /// </summary>
+    public async Task<Answer<VoiceSession>> OpenAsync(string plugin, string subject, VoiceOpen body, CancellationToken cancellationToken)
     {
         var problems = new List<string>();
         if (string.IsNullOrWhiteSpace(body.ConversationId) || body.ConversationId.Length > 200 || body.ConversationId.Contains('/'))
@@ -59,10 +83,16 @@ public sealed class VoiceDesk
             problems.Add($"opener is {VoiceOpeners.Button} or {VoiceOpeners.Trigger}");
         if (body.SpeechFormat is not null && !SpeechFormats.IsKnown(body.SpeechFormat))
             problems.Add($"speechFormat is {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
+        if (body.Endpointing is not null && !VoiceEndpointing.IsKnown(body.Endpointing))
+            problems.Add($"endpointing is {VoiceEndpointing.Harness}");
         if (problems.Count > 0)
             return Answer<VoiceSession>.Refused(HarnessErrors.BadRequest, problems: problems);
 
-        return Answer<VoiceSession>.Of(_sessions.Open(plugin, subject, body, [.. VoiceMatcher.Common, .. _registry.VoiceCommands(plugin)]));
+        var judges = body.Endpointing == VoiceEndpointing.Harness && await _speech.JudgesAsync(cancellationToken);
+        var settings = judges
+            ? new VoiceEndpointingSettings { StopMs = _options.VoiceStopMs, FallbackMs = _options.VoiceFallbackMs }
+            : null;
+        return Answer<VoiceSession>.Of(_sessions.Open(plugin, subject, body, [.. VoiceMatcher.Common, .. _registry.VoiceCommands(plugin)], settings));
     }
 
     /// <summary>The person's session; null when none is open.</summary>
@@ -74,75 +104,370 @@ public sealed class VoiceDesk
     /// <summary>Closes the person's session with <paramref name="reason"/>; false when none was open.</summary>
     public bool Close(string plugin, string subject, string reason = VoiceCloseReasons.Button) => _sessions.Close(plugin, subject, reason);
 
+    // What a session that ended still held goes with it: a held utterance is dropped, and a provisional turn is cancelled
+    // with nothing it waited on having run.
+    private void Abandon(string plugin, string subject, LiveVoice live)
+    {
+        OpenUtterance? open;
+        lock (live)
+        {
+            live.Ended = true;
+            open = live.Open;
+            live.Open = null;
+        }
+
+        CancelTurns(plugin, open);
+    }
+
+    private void CancelTurns(string plugin, OpenUtterance? open)
+    {
+        foreach (var turn in open?.Turns ?? [])
+            _harness.Cancel(plugin, turn.Id);
+    }
+
     // ---- an utterance -------------------------------------------------------------------------
 
-    /// <summary>What the harness does with <paramref name="heard"/>, said in the person's open session.</summary>
-    public async Task<Answer<VoiceOutcome>> HearAsync(
-        string plugin, string subject, string heard, VoiceUtterance? meta, CancellationToken cancellationToken)
+    /// <summary>
+    /// What the harness does with a text utterance, said in the person's open session; a text with no words and a
+    /// <see cref="VoiceUtterance.Continues"/> is a settle. Typed text is always a complete utterance.
+    /// </summary>
+    public Task<Answer<VoiceOutcome>> HearAsync(string plugin, string subject, VoiceUtterance utterance, CancellationToken cancellationToken) =>
+        HearAsync(plugin, subject, new Segment(utterance.Text, null, [], utterance.Continues), cancellationToken);
+
+    /// <summary>
+    /// What the harness does with a recording of 16 kHz mono 16-bit PCM, said in the person's open session. A recording that
+    /// carries on a held utterance (<paramref name="continues"/>) is joined to its audio and read as a whole.
+    /// </summary>
+    public Task<Answer<VoiceOutcome>> HearRecordingAsync(
+        string plugin, string subject, byte[] pcm, IReadOnlyList<string> vocabulary, string? continues, CancellationToken cancellationToken) =>
+        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues), cancellationToken);
+
+    private sealed record Segment(string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues)
+    {
+        public bool IsSettle => Text is null && Pcm is null;
+    }
+
+    private async Task<Answer<VoiceOutcome>> HearAsync(string plugin, string subject, Segment segment, CancellationToken cancellationToken)
     {
         if (_sessions.Reach(plugin, subject) is not { } live)
             return Answer<VoiceOutcome>.Refused(HarnessErrors.VoiceClosed);
+        if (segment.IsSettle && segment.Continues is null)
+            return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, "An utterance is a recording or text; a settle names the utterance it settles.");
 
-        lock (live)
+        // One segment changes the session's open utterance at a time.
+        await live.Serial.WaitAsync(cancellationToken);
+        try
         {
-            if (meta?.Continues is { } continues && !live.Utterances.Contains(continues))
-                return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, "continues names no utterance of this session.");
-            if (meta?.EndOfTurn is { } end && end is not (VoiceEndsOfTurn.Certain or VoiceEndsOfTurn.Likely))
-                return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, $"endOfTurn is {VoiceEndsOfTurn.Certain} or {VoiceEndsOfTurn.Likely}.");
-        }
+            lock (live)
+            {
+                if (live.Ended)
+                    return Answer<VoiceOutcome>.Refused(HarnessErrors.VoiceClosed);
+                if (segment.Continues is { } continues && !live.Utterances.Contains(continues))
+                    return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, "continues names no utterance of this session.");
+            }
 
-        var outcome = new VoiceOutcome { UtteranceId = "ut_" + Guid.NewGuid().ToString("N"), Heard = heard ?? "" };
-        lock (live)
-        {
-            live.Utterances.Add(outcome.UtteranceId);
-            if (live.Utterances.Count > LiveVoice.MaxUtterances)
-                live.Utterances.RemoveAt(0);
-        }
+            var outcome = new VoiceOutcome { UtteranceId = "ut_" + Guid.NewGuid().ToString("N"), Heard = segment.Text ?? "" };
+            lock (live)
+            {
+                live.Utterances.Add(outcome.UtteranceId);
+                if (live.Utterances.Count > LiveVoice.MaxUtterances)
+                    live.Utterances.RemoveAt(0);
+            }
 
-        var decided = await DecideAsync(plugin, subject, live, outcome, cancellationToken);
-        if (decided.Refusal is not null)
+            var decided = await SegmentAsync(plugin, subject, live, segment, outcome, cancellationToken);
+            if (decided.Refusal is not null)
+                return decided;
+
+            var told = decided.Value!;
+            _sessions.Say(plugin, subject, new VoiceHeardEvent
+            {
+                SessionId = live.Info.SessionId,
+                ConversationId = live.Info.ConversationId,
+                Outcome = told with { Say = null },
+            });
+            if (told.Became == VoiceBecame.Close)
+                _sessions.Close(plugin, subject, VoiceCloseReasons.Spoken);
             return decided;
-
-        var told = decided.Value!;
-        _sessions.Say(plugin, subject, new VoiceHeardEvent
+        }
+        finally
         {
-            SessionId = live.Info.SessionId,
-            ConversationId = live.Info.ConversationId,
-            Outcome = told with { Say = null },
-        });
-        if (told.Became == VoiceBecame.Close)
-            _sessions.Close(plugin, subject, VoiceCloseReasons.Spoken);
-        return decided;
+            live.Serial.Release();
+        }
     }
 
-    private async Task<Answer<VoiceOutcome>> DecideAsync(
-        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, CancellationToken cancellationToken)
+    // Reads one segment against the session's open utterance.
+    private async Task<Answer<VoiceOutcome>> SegmentAsync(
+        string plugin, string subject, LiveVoice live, Segment segment, VoiceOutcome outcome, CancellationToken cancellationToken)
     {
-        var conversationId = live.Info.ConversationId;
-        var heard = outcome.Heard;
+        OpenUtterance? open;
+        lock (live)
+            open = live.Open;
+        var named = segment.Continues is { } id && open is not null && open.Ids.Contains(id) ? open : null;
+
+        if (segment.IsSettle)
+            return named is null ? Told(outcome with { Became = VoiceBecame.Empty }) : await SettleAsync(plugin, subject, live, outcome, named, cancellationToken);
+
+        // An utterance that does not carry on the open one finishes it: the client has gone on from what it held.
+        if (open is not null && named is null)
+        {
+            open.Gate.Settle();
+            Store(plugin, live, null);
+        }
+
+        named?.Ids.Add(outcome.UtteranceId);
+        var judging = live.Info.Endpointing is not null;
+
+        // Typed text is a complete utterance: it joins what was held as text and is routed as final.
+        if (segment.Text is { } text)
+        {
+            var heard = named is null ? text : Join(named.Heard, text);
+            return await ContinueOrRouteAsync(plugin, subject, live, outcome, named, text, heard, null, null, true, cancellationToken);
+        }
+
+        var pcm = segment.Pcm!;
+        if (named is null)
+        {
+            var first = await ReadAsync(pcm, segment.Vocabulary, judging, cancellationToken);
+            return first.Refusal is { } refusal
+                ? Answer<VoiceOutcome>.Refused(refusal)
+                : await RouteAsync(
+                    plugin, subject, live, outcome, null, first.Value.Text, pcm, first.Value.EndOfTurn, AtCeiling(pcm), cancellationToken);
+        }
+
+        // A continuation is read alone first, for what it adds and for a command; then joined to what was held and read whole.
+        var alone = await ReadAsync(pcm, segment.Vocabulary, false, cancellationToken);
+        if (alone.Refusal is { } failed)
+            return Answer<VoiceOutcome>.Refused(failed);
+        return await ContinueOrRouteAsync(plugin, subject, live, outcome, named, alone.Value.Text, null, pcm, segment.Vocabulary, false, cancellationToken);
+    }
+
+    // A segment that carries on the open utterance. `alone` is what the segment says by itself.
+    private async Task<Answer<VoiceOutcome>> ContinueOrRouteAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, OpenUtterance? open, string alone, string? joinedText,
+        byte[]? pcm, IReadOnlyList<string>? vocabulary, bool final, CancellationToken cancellationToken)
+    {
+        if (open is null)
+            return await RouteAsync(plugin, subject, live, outcome, null, joinedText ?? alone, null, null, true, cancellationToken);
+
+        // A segment that adds no words changes nothing: a held utterance stays held, a provisional turn runs on.
+        if (VoiceText.IsBlank(alone) || VoiceFillers.IsOnlyFillers(alone))
+            return Told(open.Turns.Count > 0
+                ? outcome with { Became = VoiceBecame.Empty, Heard = alone }
+                : outcome with { Became = VoiceBecame.Pending, Heard = open.Heard });
+
+        // A whole-utterance match in what was just said acts at once.
+        if (await ActAtOnceAsync(plugin, subject, live, outcome with { Heard = alone }, alone, cancellationToken) is { } acted)
+            return Acted(plugin, live, acted);
+
+        // The turn it opened has shown nothing: it is cancelled and the words are read again joined to the first.
+        // Otherwise the new words go into the turn as a steer, and the turn stays provisional.
+        if (open.Turns.Count > 0 && open.Turns.Any(t => t.Shown))
+            return await SteerAsync(plugin, subject, live, outcome with { Heard = alone }, open, alone, cancellationToken);
+
+        if (open.Turns.Count > 0)
+        {
+            CancelTurns(plugin, open);
+            foreach (var turn in open.Turns)
+            {
+                using var within = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                within.CancelAfter(CancelledWithin);
+                try
+                {
+                    await turn.WaitFinishedAsync(within.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                }
+            }
+
+            open.Turns.Clear();
+        }
+
+        if (joinedText is not null)
+            return await RouteAsync(plugin, subject, live, outcome, open, joinedText, null, null, true, cancellationToken);
+
+        if (open.Pcm is null)
+            return await RouteAsync(plugin, subject, live, outcome, open, Join(open.Heard, alone), null, null, true, cancellationToken);
+
+        var joined = Concatenate(open.Pcm, pcm!);
+        var whole = await ReadAsync(joined, vocabulary ?? [], live.Info.Endpointing is not null, cancellationToken);
+        return whole.Refusal is { } refusal
+            ? Answer<VoiceOutcome>.Refused(refusal)
+            : await RouteAsync(plugin, subject, live, outcome, open, whole.Value.Text, joined, whole.Value.EndOfTurn, AtCeiling(joined), cancellationToken);
+    }
+
+    // A settle: what is held is final.
+    private async Task<Answer<VoiceOutcome>> SettleAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, OpenUtterance open, CancellationToken cancellationToken)
+    {
+        open.Gate.Settle();
+        Store(plugin, live, null);
+        outcome = outcome with { Heard = open.Heard };
+        if (open.Turns.Count > 0)
+            return Told(outcome with { Became = VoiceBecame.Settled, TurnId = open.Turns[^1].Id });
+
+        // A held utterance of fillers, or of nothing, is dropped; any other is routed as complete.
+        if (VoiceText.IsBlank(open.Heard) || VoiceFillers.IsOnlyFillers(open.Heard))
+            return Told(outcome with { Became = VoiceBecame.Empty });
+        return await RouteAsync(plugin, subject, live, outcome, open, open.Heard, open.Pcm, null, true, cancellationToken);
+    }
+
+    // The words of a heard utterance, decided in the contract's order. `final` routes it as complete whatever the verdict.
+    private async Task<Answer<VoiceOutcome>> RouteAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, OpenUtterance? open, string heard, byte[]? pcm,
+        double? verdict, bool final, CancellationToken cancellationToken)
+    {
+        outcome = outcome with { Heard = heard };
 
         if (VoiceText.IsBlank(heard))
+        {
+            Store(plugin, live, null);
             return Told(outcome with { Became = VoiceBecame.Empty });
+        }
 
+        if (await ActAtOnceAsync(plugin, subject, live, outcome, heard, cancellationToken) is { } acted)
+            return Acted(plugin, live, acted);
+
+        if (VoiceFillers.IsOnlyFillers(heard))
+        {
+            if (final)
+            {
+                Store(plugin, live, null);
+                return Told(outcome with { Became = VoiceBecame.Empty });
+            }
+
+            return Hold(plugin, live, outcome, open, heard, pcm);
+        }
+
+        if (!final && verdict is { } probability && probability < _options.VoiceEndOfTurnThreshold)
+            return Hold(plugin, live, outcome, open, heard, pcm);
+
+        // A turn opened on the verdict is provisional. One opened by a settle, at the ceiling, from text, or with no verdict is final.
+        var provisional = !final && verdict is not null && live.Info.Endpointing is not null;
+        if (provisional)
+        {
+            open ??= new OpenUtterance();
+            open.Ids.Add(outcome.UtteranceId);
+            open.Pcm = pcm;
+            open.Heard = heard;
+        }
+
+        return await OpenOrSteerAsync(plugin, subject, live, outcome, heard, provisional ? open : null, cancellationToken);
+    }
+
+    // The utterance is not a finished turn: nothing opens, and its audio is kept for the segment that continues it.
+    private Answer<VoiceOutcome> Hold(
+        string plugin, LiveVoice live, VoiceOutcome outcome, OpenUtterance? open, string heard, byte[]? pcm)
+    {
+        open ??= new OpenUtterance();
+        open.Ids.Add(outcome.UtteranceId);
+        open.Pcm = pcm;
+        open.Heard = heard;
+        Store(plugin, live, open);
+        return Told(outcome with { Became = VoiceBecame.Pending });
+    }
+
+    // Keeps `open` as the session's open utterance. A session that ended meanwhile keeps none, and what it opened is cancelled.
+    private void Store(string plugin, LiveVoice live, OpenUtterance? open)
+    {
+        var ended = false;
+        lock (live)
+        {
+            if (live.Ended)
+                ended = true;
+            else
+                live.Open = open;
+        }
+
+        if (ended)
+            CancelTurns(plugin, open);
+    }
+
+    // The outcome of a match that acted: a stop or a cancel leaves nothing of the open utterance running.
+    private Answer<VoiceOutcome> Acted(string plugin, LiveVoice live, VoiceOutcome acted)
+    {
+        if (acted.Became is VoiceBecame.Stop or VoiceBecame.Cancel or VoiceBecame.Close)
+        {
+            OpenUtterance? open;
+            lock (live)
+            {
+                open = live.Open;
+                live.Open = null;
+            }
+
+            CancelTurns(plugin, open);
+        }
+
+        return Told(acted);
+    }
+
+    // ---- reading the audio --------------------------------------------------------------------
+
+    private bool AtCeiling(byte[] pcm) => _options.VoiceCeiling > TimeSpan.Zero && pcm.Length >= _options.VoiceCeiling.TotalSeconds * BytesPerSecond;
+
+    private static byte[] Concatenate(byte[] first, byte[] second)
+    {
+        var joined = new byte[first.Length + second.Length];
+        first.CopyTo(joined, 0);
+        second.CopyTo(joined, first.Length);
+        return joined;
+    }
+
+    private static string Join(string held, string more) => string.IsNullOrWhiteSpace(held) ? more : $"{held.TrimEnd()} {more.TrimStart()}";
+
+    private readonly record struct Read(string Text, double? EndOfTurn);
+
+    private readonly record struct ReadAnswer(Read Value, HarnessError? Refusal);
+
+    private async Task<ReadAnswer> ReadAsync(byte[] pcm, IReadOnlyList<string> vocabulary, bool judge, CancellationToken cancellationToken)
+    {
+        Transcription transcription;
+        double? verdict = null;
+        if (judge)
+        {
+            var judged = await _speech.TranscribeJudgedAsync(pcm, vocabulary, cancellationToken);
+            (transcription, verdict) = (judged.Transcription, judged.EndOfTurn);
+        }
+        else
+        {
+            transcription = await _speech.TranscribeAsync(pcm, vocabulary, cancellationToken);
+        }
+
+        return transcription.Kind switch
+        {
+            TranscriptionKind.Heard => new ReadAnswer(new Read(transcription.Text, verdict), null),
+            TranscriptionKind.Unavailable => new ReadAnswer(default, LocalHarness.Error(HarnessErrors.SpeechUnavailable, "The speech engine is not available to transcribe.")),
+            _ => new ReadAnswer(default, LocalHarness.Error(HarnessErrors.SpeechFailed, "The speech engine could not read that recording.")),
+        };
+    }
+
+    // ---- acting at once -----------------------------------------------------------------------
+
+    // The whole-utterance matches, which act whatever the verdict: the common set, an agent's command, a yes or no to a waiting
+    // ask. Null when `heard` is none of them.
+    private async Task<VoiceOutcome?> ActAtOnceAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, string heard, CancellationToken cancellationToken)
+    {
+        var conversationId = live.Info.ConversationId;
         var match = MatcherOf(plugin).Match(heard);
         switch (match?.Kind)
         {
             case "close":
-                return Told(outcome with { Became = VoiceBecame.Close, Say = "Okay, I've stopped listening." });
+                return outcome with { Became = VoiceBecame.Close, Say = "Okay, I've stopped listening." };
 
             case "stop":
                 // While an ask waits, stop is the person's no.
                 if (_turns.WaitingAsk(plugin, subject, conversationId) is { } stopped
                     && await AnswerAsync(plugin, subject, outcome, stopped, PermissionReplies.Reject, cancellationToken) is { } rejected)
-                    return Told(rejected);
-                return Told(StopTurn(plugin, subject, conversationId, outcome with { Became = VoiceBecame.Stop }));
+                    return rejected;
+                return StopTurn(plugin, subject, conversationId, outcome with { Became = VoiceBecame.Stop });
 
             case "repeat":
-                return Told(outcome with
+                return outcome with
                 {
                     Became = VoiceBecame.Repeat,
                     TurnId = _turns.LatestOn(plugin, subject, conversationId)?.Id,
-                });
+                };
 
             case "cancel":
             {
@@ -151,17 +476,17 @@ public sealed class VoiceDesk
                     .OrderByDescending(i => i.CreatedAt)
                     .FirstOrDefault();
                 if (held is not null && _harness.CancelInput(plugin, subject, conversationId, held.InputId))
-                    return Told(outcome with { Became = VoiceBecame.Cancel, InputId = held.InputId });
+                    return outcome with { Became = VoiceBecame.Cancel, InputId = held.InputId };
 
                 // With no message held, cancel is stop.
                 if (_turns.WaitingAsk(plugin, subject, conversationId) is { } asked
                     && await AnswerAsync(plugin, subject, outcome, asked, PermissionReplies.Reject, cancellationToken) is { } declined)
-                    return Told(declined with { Became = VoiceBecame.Cancel });
-                return Told(StopTurn(plugin, subject, conversationId, outcome with { Became = VoiceBecame.Cancel }));
+                    return declined with { Became = VoiceBecame.Cancel };
+                return StopTurn(plugin, subject, conversationId, outcome with { Became = VoiceBecame.Cancel });
             }
 
             case VoiceBecame.Command:
-                return Told(outcome with { Became = VoiceBecame.Command, Command = match.Call });
+                return outcome with { Became = VoiceBecame.Command, Command = match.Call };
         }
 
         if (_turns.WaitingAsk(plugin, subject, conversationId) is { } waiting)
@@ -172,73 +497,123 @@ public sealed class VoiceDesk
                 SpokenIntent.Decline => PermissionReplies.Reject,
                 _ => null,
             };
-            if (reply is null)
-            {
-                int asked;
-                lock (live)
-                    asked = live.Reasks[waiting.Ask.RequestId] = live.Reasks.GetValueOrDefault(waiting.Ask.RequestId) + 1;
-                return Told(outcome with
-                {
-                    Became = VoiceBecame.Unclear,
-                    RequestId = waiting.Ask.RequestId,
-                    TurnId = waiting.Turn.Id,
-                    Say = asked <= MaxReasks ? $"Sorry, I didn't catch that. {waiting.Ask.Title}? Say yes or no." : null,
-                });
-            }
 
             // An ask the buttons answered a moment before is no longer waiting: the words are then a message like any other.
-            if (await AnswerAsync(plugin, subject, outcome, waiting, reply, cancellationToken) is { } answered)
-                return Told(answered);
+            if (reply is not null && await AnswerAsync(plugin, subject, outcome, waiting, reply, cancellationToken) is { } answered)
+                return answered;
         }
 
-        var request = new TurnRequest
-        {
-            MessageId = "voice-" + outcome.UtteranceId,
-            ConversationId = conversationId,
-            Person = new TurnPerson
-            {
-                Subject = subject,
-                DisplayName = live.Opened.DisplayName is { Length: > 0 } named
-                    ? named
-                    : await DisplayNameAsync(plugin, subject, conversationId, cancellationToken),
-            },
-            MayDraw = live.Opened.MayDraw == true,
-            MayManageKnowledge = live.Opened.MayManageKnowledge == true,
-            Prompt = heard,
-            Switches = new TurnSwitches { VoiceStyle = true },
-            Speak = live.Info.Speak,
-            SpeechFormat = live.Info.SpeechFormat,
-            Delivery = InputDeliveries.Steer,
-        };
+        return null;
+    }
 
+    // ---- opening a turn -----------------------------------------------------------------------
+
+    // The rest of the order, for a finished utterance: an ask that got neither a yes nor a no, the answer to a question, a
+    // steer into the running turn, a new turn. A turn opened for `provisional` waits on its utterance being settled.
+    private async Task<Answer<VoiceOutcome>> OpenOrSteerAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, string heard, OpenUtterance? provisional,
+        CancellationToken cancellationToken)
+    {
+        var conversationId = live.Info.ConversationId;
+
+        if (_turns.WaitingAsk(plugin, subject, conversationId) is { } waiting
+            && SpokenIntents.Read(heard) is not (SpokenIntent.Affirm or SpokenIntent.Decline))
+        {
+            int asked;
+            lock (live)
+                asked = live.Reasks[waiting.Ask.RequestId] = live.Reasks.GetValueOrDefault(waiting.Ask.RequestId) + 1;
+            Store(plugin, live, null);
+            return Told(outcome with
+            {
+                Became = VoiceBecame.Unclear,
+                RequestId = waiting.Ask.RequestId,
+                TurnId = waiting.Turn.Id,
+                Say = asked <= MaxReasks ? $"Sorry, I didn't catch that. {waiting.Ask.Title}? Say yes or no." : null,
+            });
+        }
+
+        var request = await RequestAsync(plugin, subject, live, outcome, heard, cancellationToken);
         var running = _turns.RunningOn(plugin, subject, conversationId) is not null;
+        var became = VoiceBecame.Turn;
         if (!running && await LastQuestionAsync(plugin, subject, conversationId, cancellationToken) is { } question)
         {
             request.Prompt = "";
             request.Answers = [new QuestionAnswer { Header = question.Header, Question = question.Question, Text = heard.Trim() }];
-            var answered = await _harness.AdmitAsync(plugin, request, cancellationToken);
-            return answered.Refusal is { } refusal
-                ? Answer<VoiceOutcome>.Refused(refusal)
-                : Told(Opened(live, outcome with { Became = VoiceBecame.Question }, answered.Value!));
+            became = VoiceBecame.Question;
         }
 
-        var admitted = await _harness.AdmitAsync(plugin, request, cancellationToken);
+        var admitted = await _harness.AdmitAsync(plugin, request, cancellationToken, provisional?.Gate);
+        if (admitted.Refusal is { } refused)
+            return Answer<VoiceOutcome>.Refused(refused);
+
+        if (admitted.Value!.Held is { } holding)
+        {
+            Store(plugin, live, null);
+            return Told(outcome with { Became = VoiceBecame.Steer, InputId = holding.InputId, TurnId = holding.TurnId });
+        }
+
+        if (provisional is not null)
+        {
+            provisional.Turns.Add(admitted.Value.Turn);
+            Store(plugin, live, provisional);
+        }
+        else
+        {
+            Store(plugin, live, null);
+        }
+
+        return Told(Opened(live, outcome with { Became = became }, admitted.Value, provisional));
+    }
+
+    // New words while a provisional turn that has shown something runs: they are a steer into it, and the turn stays provisional.
+    private async Task<Answer<VoiceOutcome>> SteerAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, OpenUtterance open, string words, CancellationToken cancellationToken)
+    {
+        var request = await RequestAsync(plugin, subject, live, outcome, words, cancellationToken);
+        var admitted = await _harness.AdmitAsync(plugin, request, cancellationToken, open.Gate);
         if (admitted.Refusal is { } refused)
             return Answer<VoiceOutcome>.Refused(refused);
 
         if (admitted.Value!.Held is { } holding)
             return Told(outcome with { Became = VoiceBecame.Steer, InputId = holding.InputId, TurnId = holding.TurnId });
-        return Told(Opened(live, outcome with { Became = VoiceBecame.Turn }, admitted.Value));
+
+        // The turn had ended: the words opened a turn of their own, which waits on the same settle.
+        open.Turns.Add(admitted.Value.Turn);
+        return Told(Opened(live, outcome with { Became = VoiceBecame.Turn }, admitted.Value, open));
     }
+
+    private async Task<TurnRequest> RequestAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, string prompt, CancellationToken cancellationToken) => new()
+    {
+        MessageId = "voice-" + outcome.UtteranceId,
+        ConversationId = live.Info.ConversationId,
+        Person = new TurnPerson
+        {
+            Subject = subject,
+            DisplayName = live.Opened.DisplayName is { Length: > 0 } named
+                ? named
+                : await DisplayNameAsync(plugin, subject, live.Info.ConversationId, cancellationToken),
+        },
+        MayDraw = live.Opened.MayDraw == true,
+        MayManageKnowledge = live.Opened.MayManageKnowledge == true,
+        Prompt = prompt,
+        Switches = new TurnSwitches { VoiceStyle = true },
+        Speak = live.Info.Speak,
+        SpeechFormat = live.Info.SpeechFormat,
+        Delivery = InputDeliveries.Steer,
+    };
 
     private static Answer<VoiceOutcome> Told(VoiceOutcome outcome) => Answer<VoiceOutcome>.Of(outcome);
 
-    // A turn the session opened, with the acknowledgement when the session asked for one.
-    private static VoiceOutcome Opened(LiveVoice live, VoiceOutcome outcome, Admittance admitted) => outcome with
+    // A turn the session opened, with the acknowledgement when the session asked for one: said once for an utterance, however
+    // many turns it opens before it ends.
+    private static VoiceOutcome Opened(LiveVoice live, VoiceOutcome outcome, Admittance admitted, OpenUtterance? open)
     {
-        TurnId = admitted.Turn.Id,
-        Say = live.Info.Acknowledge ? SpokenAcknowledgement.WhileThinking() : null,
-    };
+        var say = live.Info.Acknowledge && open is not { Acknowledged: true } ? SpokenAcknowledgement.WhileThinking() : null;
+        if (open is not null && say is not null)
+            open.Acknowledged = true;
+        return outcome with { TurnId = admitted.Turn.Id, Say = say };
+    }
 
     // Cancels the conversation's running turn, when one runs.
     private VoiceOutcome StopTurn(string plugin, string subject, string conversationId, VoiceOutcome outcome)

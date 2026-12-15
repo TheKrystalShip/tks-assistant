@@ -30,6 +30,20 @@ internal sealed class DaemonSpeechBackend(string socketPath, ILogger logger) : I
         }
     }
 
+    public async Task<(SpeechProtocol.Outcome Outcome, string Text, double? EndOfTurn)> TranscribeJudgedAsync(
+        byte[] pcm16k, string priming, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _client.TranscribeJudgedAsync(pcm16k, priming, ifIdle: false, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Speech: could not recognise and judge a recording");
+            return (SpeechProtocol.Outcome.Failed, string.Empty, null);
+        }
+    }
+
     public async Task<(SpeechProtocol.Outcome Outcome, SpeechScan Scan)> ScanAsync(
         byte[] pcm16k, CancellationToken cancellationToken)
     {

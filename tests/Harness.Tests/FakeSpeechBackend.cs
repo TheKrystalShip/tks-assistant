@@ -15,6 +15,7 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
     private readonly List<(string Text, SpeechProtocol.Format Format, string? Voice)> _said = [];
     private readonly List<(byte[] Pcm, string Priming)> _heard = [];
     private readonly List<byte[]> _scanned = [];
+    private readonly List<byte[]> _judged = [];
 
     public bool Provisioned { get; set; } = true;
 
@@ -37,6 +38,15 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
 
     public (SpeechProtocol.Outcome Outcome, string Text) Hearing { get; set; } = (SpeechProtocol.Outcome.Done, "");
 
+    /// <summary>
+    /// What the daemon answers a judged recording, given the audio and how many judged recordings it has been asked; the
+    /// default hears <see cref="Hearing"/> and gives no verdict.
+    /// </summary>
+    public Func<byte[], int, (SpeechProtocol.Outcome Outcome, string Text, double? EndOfTurn)>? Judging { get; set; }
+
+    /// <summary>What the daemon reads a plain recording as, given its audio; the default is <see cref="Hearing"/>.</summary>
+    public Func<byte[], string>? Hearer { get; set; }
+
     public (SpeechProtocol.Outcome Outcome, SpeechScan Scan) Scanning { get; set; } = (SpeechProtocol.Outcome.Done, SpeechScan.Empty);
 
     public IReadOnlyList<(string Text, SpeechProtocol.Format Format, string? Voice)> Said
@@ -49,6 +59,12 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
         get { lock (_heard) return [.. _heard]; }
     }
 
+    /// <summary>The recordings the daemon was asked to judge as well as read, in order.</summary>
+    public IReadOnlyList<byte[]> Judged
+    {
+        get { lock (_judged) return [.. _judged]; }
+    }
+
     public IReadOnlyList<byte[]> Scanned
     {
         get { lock (_scanned) return [.. _scanned]; }
@@ -58,8 +74,9 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
     public static string Spoken(byte[] audio) => Encoding.UTF8.GetString(audio);
 
     /// <summary>A daemon at rest: models not loaded, every lane's model file present.</summary>
-    public static SpeechStatus Ready(bool loaded = false) => new()
+    public static SpeechStatus Ready(bool loaded = false, bool judges = true) => new()
     {
+        Turn = judges ? Lane(loaded) : NoModel(),
         StartedAt = new DateTimeOffset(2026, 10, 9, 14, 0, 0, TimeSpan.Zero),
         Loaded = loaded,
         LoadedAt = loaded ? new DateTimeOffset(2026, 10, 9, 14, 1, 0, TimeSpan.Zero) : null,
@@ -81,7 +98,25 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
     {
         lock (_heard)
             _heard.Add((pcm16k, priming));
-        return Task.FromResult(Hearing);
+        return Task.FromResult(Hearer is { } hear ? (SpeechProtocol.Outcome.Done, hear(pcm16k)) : Hearing);
+    }
+
+    public Task<(SpeechProtocol.Outcome Outcome, string Text, double? EndOfTurn)> TranscribeJudgedAsync(
+        byte[] pcm16k, string priming, CancellationToken cancellationToken)
+    {
+        int asked;
+        lock (_judged)
+        {
+            _judged.Add(pcm16k);
+            asked = _judged.Count;
+        }
+
+        lock (_heard)
+            _heard.Add((pcm16k, priming));
+        return Task.FromResult(
+            Judging is { } judging ? judging(pcm16k, asked)
+            : Hearer is { } hear ? (SpeechProtocol.Outcome.Done, hear(pcm16k), (double?)null)
+            : (Hearing.Outcome, Hearing.Text, (double?)null));
     }
 
     public Task<(SpeechProtocol.Outcome Outcome, SpeechScan Scan)> ScanAsync(byte[] pcm16k, CancellationToken cancellationToken)

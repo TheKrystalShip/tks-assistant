@@ -10,7 +10,7 @@ namespace TheKrystalShip.Assistant.Front.Relay;
 internal sealed class Cors(RequestDelegate next, IOptions<FrontOptions> options)
 {
     /// <summary>The request headers a site's chat sends.</summary>
-    public const string AllowedHeaders = "Authorization, Content-Type, X-Time-Zone, X-Assistant-Origin, Last-Event-ID, Accept";
+    public const string AllowedHeaders = "Authorization, Content-Type, X-Time-Zone, X-Assistant-Origin, Last-Event-ID, Accept, X-Speech-Vocabulary, X-Voice-Continues";
 
     public const string AllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 

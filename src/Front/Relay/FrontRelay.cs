@@ -597,8 +597,8 @@ internal sealed class FrontRelay(
                 caller.Agent, HttpMethod.Put, HarnessRoutes.Voice(caller.Subject), json, "application/json", http.RequestAborted));
     }
 
-    // An utterance of the signed-in person's voice session: a recording or a JSON text, sent as it came with the live
-    // vocabulary, to the session of that person and no other.
+    // An utterance of the signed-in person's voice session: a recording or a JSON text or settle, sent as it came with the live
+    // vocabulary and the utterance it continues, to the session of that person and no other.
     private async Task VoiceUtteranceAsync(HttpContext http, Caller caller)
     {
         var body = await ReadBoundedAsync(http, SpeechLimits.MaxTranscribeBytes);
@@ -613,6 +613,8 @@ internal sealed class FrontRelay(
         var headers = new Dictionary<string, string>(StringComparer.Ordinal);
         if (http.Request.Headers[HarnessRoutes.SpeechVocabularyHeader].ToString() is { Length: > 0 } vocabulary)
             headers[HarnessRoutes.SpeechVocabularyHeader] = vocabulary;
+        if (http.Request.Headers[HarnessRoutes.VoiceContinuesHeader].ToString() is { Length: > 0 } continues)
+            headers[HarnessRoutes.VoiceContinuesHeader] = continues;
 
         await ForwardAsync(
             http,

@@ -22,6 +22,9 @@ internal enum TranscriptionKind
 /// <summary>The result of transcribing a recording.</summary>
 internal readonly record struct Transcription(TranscriptionKind Kind, string Text);
 
+/// <summary>A recording read and judged: what was said, and the probability that the speaker has finished (null when the daemon gave none).</summary>
+internal readonly record struct JudgedTranscription(Transcription Transcription, double? EndOfTurn);
+
 /// <summary>
 /// What the harness does with the speech daemon: the capabilities it reports, transcription primed with
 /// a plugin's vocabulary, scanning, lines to say, and a turn read aloud. Speech is an enhancement, so
@@ -130,10 +133,36 @@ internal sealed class SpeechService
         if (!Available)
             return new Transcription(TranscriptionKind.Unavailable, "");
 
-        // Every term goes in as a spoken name: the priming is pretending to be the transcript of a moment ago.
         var priming = SpokenVocabulary.Compose([.. liveTerms], [], []);
-
         var (outcome, text) = await _backend.TranscribeAsync(pcm16k, priming, cancellationToken);
+        return Read(outcome, text, priming);
+    }
+
+    /// <summary>
+    /// Reads a recording as <see cref="TranscribeAsync"/> does, and asks the daemon whether it is a finished turn. The verdict is
+    /// worked out on the same audio while whisper transcribes it. It is null when the daemon gave none, which is never a verdict
+    /// in either direction.
+    /// </summary>
+    public async Task<JudgedTranscription> TranscribeJudgedAsync(
+        byte[] pcm16k, IEnumerable<string> liveTerms, CancellationToken cancellationToken)
+    {
+        if (!Available)
+            return new JudgedTranscription(new Transcription(TranscriptionKind.Unavailable, ""), null);
+
+        var priming = SpokenVocabulary.Compose([.. liveTerms], [], []);
+        var (outcome, text, endOfTurn) = await _backend.TranscribeJudgedAsync(pcm16k, priming, cancellationToken);
+        return new JudgedTranscription(Read(outcome, text, priming), endOfTurn);
+    }
+
+    /// <summary>
+    /// Whether the daemon gives an end-of-turn verdict now: its turn lane is there. Read without loading anything; false when the
+    /// daemon cannot be read, and for a daemon that predates the lane.
+    /// </summary>
+    public async Task<bool> JudgesAsync(CancellationToken cancellationToken) =>
+        Available && await ReadAsync(cancellationToken) is { } status && Usable(status.Turn, status.Loaded);
+
+    private Transcription Read(SpeechProtocol.Outcome outcome, string text, string priming)
+    {
         switch (outcome)
         {
             case SpeechProtocol.Outcome.Done:

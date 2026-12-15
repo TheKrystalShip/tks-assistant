@@ -61,6 +61,12 @@ public static class HarnessRoutes
     /// <summary>The media type of a recording sent to <see cref="VoiceUtterances"/>.</summary>
     public const string VoiceAudioType = "audio/L16; rate=16000";
 
+    /// <summary>
+    /// The header of a recording that carries on an utterance: its <see cref="VoiceOutcome.UtteranceId"/>. A text utterance
+    /// carries it as <see cref="VoiceUtterance.Continues"/>.
+    /// </summary>
+    public const string VoiceContinuesHeader = "X-Voice-Continues";
+
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
 

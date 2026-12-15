@@ -3,6 +3,29 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 16.4.0, Harness.Native 12.3.1, Agent.Contracts 9.5.0, Assistant.Front 2.4.0: the harness judges where a spoken turn ends
+
+- `PUT /voice` takes `endpointing: "harness"`. The `VoiceSession` answers `endpointing: { stopMs, fallbackMs }` only when the
+  client asked and the speech daemon gives an end-of-turn verdict (its `turn` lane is there); otherwise the client sends whole
+  utterances as before. An app's in-process harness gives no verdict, so Pocket's methods behave as they did.
+- A recording that carries on an utterance names it in `X-Voice-Continues`, a text one in `continues`; a settle is
+  `{ continues }` with no text. `became` gains `pending` (what was heard so far is held, nothing opened) and `settled` (a settle
+  made a provisional turn final); both ride on `voice.heard`. `VoiceUtterance.EndOfTurn` and `VoiceEndsOfTurn`, which nothing
+  acted on, are gone: the client never says whether a turn is over.
+- Routing, in order: a whole-utterance match acts at once (the common set, a command, a yes or no to an ask); words decide before
+  the verdict (`[BLANK_AUDIO]` is empty, fillers in English, Spanish, Catalan, Dutch and German are held); the verdict at
+  `Harness:VoiceEndOfTurnThreshold` (0.7) holds or routes; a continuation is joined to the held audio and transcribed and
+  judged whole; a settle routes a held utterance as final or settles a provisional turn; `Harness:VoiceCeiling` (30 s) of joined
+  audio is routed as final; a session that ends drops what it held. `Harness:VoiceStopMs` (200) and `Harness:VoiceFallbackMs`
+  (2000) are handed to the client.
+- Early start: a turn opened on the verdict is provisional. Its calls to tools of class `write` or `reversible`, the agent's and
+  the harness's own, wait before anything of them is asked or run, until the utterance is settled. A continuation cancels the
+  turn and joins the words when it has shown nothing (no text, no call finished); otherwise the new words are a steer and the
+  turn stays provisional. A session that ends (closed, moved, gone) cancels it, and nothing it held ran.
+- Speech: `TheKrystalShip.Voice` 2.1.0 (`TranscribeJudgedAsync`, `SpeechStatus.Turn`). The speech refusals of an utterance map to
+  `503 speech-unavailable` and `502 speech-failed`.
+- Front: relays `X-Voice-Continues` and answers it in CORS preflights with `X-Speech-Vocabulary`.
+
 ## TheKrystalShip.Harness 16.3.0, Harness.Native 12.3.0, Agent.Contracts 9.4.0, Agent.Mcp 3.1.0, Assistant.Front 2.3.0: a hands-free voice session
 
 - One open voice session per person and agent, on one conversation: `PUT`, `GET` and `DELETE /people/{subject}/voice`,

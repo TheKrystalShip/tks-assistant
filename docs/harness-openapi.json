@@ -2990,6 +2990,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Voice-Continues",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -12836,6 +12843,22 @@
         },
         "description": "A command of the agent\u0027s that an utterance matched, for the page to carry out."
       },
+      "VoiceEndpointingSettings": {
+        "type": "object",
+        "properties": {
+          "stopMs": {
+            "type": "integer",
+            "description": "How long the voice must stop for the client to cut a segment and send it, in milliseconds.",
+            "format": "int32"
+          },
+          "fallbackMs": {
+            "type": "integer",
+            "description": "How long the person stays quiet after a segment the harness held (pending) or a provisional turn before the client sends a settle, in milliseconds.",
+            "format": "int32"
+          }
+        },
+        "description": "The timings a client that sends segments follows, in VoiceEndpointingSettings? VoiceSession.Endpointing. They are the harness\u0027s settings, handed to the client with the session."
+      },
       "VoiceHeardEvent": {
         "type": "object",
         "properties": {
@@ -12950,6 +12973,11 @@
             "type": "string",
             "description": "The person\u0027s name, set by the front like displayName; absent: the conversation\u0027s last, else the subject.",
             "nullable": true
+          },
+          "endpointing": {
+            "type": "string",
+            "description": "One of VoiceEndpointing: the client sends segments and settles, and the harness judges where a turn ends. Absent: the client cuts whole utterances. The session answers VoiceEndpointingSettings? VoiceSession.Endpointing when the harness does judge.",
+            "nullable": true
           }
         },
         "description": "The body of \u0060PUT /people/{subject}/voice\u0060: the session to open or move."
@@ -13010,6 +13038,22 @@
                   "description": "One thing the person may say beside a request: the harness\u0027s own quick commands, and an agent\u0027s, declared in its definition as \u0060voiceCommands\u0060 (\u0060com.thekrystalship/agent\u0060). A phrase is a pattern of words with typed slots, \u0060{minutes:number}\u0060 or \u0060{what:text}\u0060; it matches only as the whole utterance."
                 },
                 "description": "What the person may say beside requests: the harness\u0027s common set, then the agent\u0027s, so a surface can show them."
+              },
+              "endpointing": {
+                "type": "object",
+                "properties": {
+                  "stopMs": {
+                    "type": "integer",
+                    "description": "How long the voice must stop for the client to cut a segment and send it, in milliseconds.",
+                    "format": "int32"
+                  },
+                  "fallbackMs": {
+                    "type": "integer",
+                    "description": "How long the person stays quiet after a segment the harness held (pending) or a provisional turn before the client sends a settle, in milliseconds.",
+                    "format": "int32"
+                  }
+                },
+                "description": "The timings a client that sends segments follows, in VoiceEndpointingSettings? VoiceSession.Endpointing. They are the harness\u0027s settings, handed to the client with the session."
               }
             },
             "description": "An open session, as \u0060PUT\u0060 and \u0060GET /people/{subject}/voice\u0060 answer it and \u0060voice.opened\u0060 carries it."
@@ -13102,6 +13146,15 @@
               "$ref": "#/components/schemas/VoiceCommand"
             },
             "description": "What the person may say beside requests: the harness\u0027s common set, then the agent\u0027s, so a surface can show them."
+          },
+          "endpointing": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VoiceEndpointingSettings"
+              }
+            ],
+            "nullable": true
           }
         },
         "description": "An open session, as \u0060PUT\u0060 and \u0060GET /people/{subject}/voice\u0060 answer it and \u0060voice.opened\u0060 carries it."
@@ -13111,7 +13164,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "What was said. Absent is \u0060400 bad-request\u0060; empty is an utterance that became empty.",
+            "description": "What was said. Absent with string? VoiceUtterance.Continues set is a settle; absent otherwise is \u0060400 bad-request\u0060; empty is an utterance that became empty.",
             "nullable": true
           },
           "language": {
@@ -13119,18 +13172,13 @@
             "description": "The language the person spoke, when the client knows it; the harness reads every language it has phrases for.",
             "nullable": true
           },
-          "endOfTurn": {
-            "type": "string",
-            "description": "One of VoiceEndsOfTurn; absent: \u0060certain\u0060. Accepted and not yet acted on.",
-            "nullable": true
-          },
           "continues": {
             "type": "string",
-            "description": "The utteranceId this utterance carries on. One that names no utterance of the session is \u0060400 bad-request\u0060. Accepted and not yet acted on.",
+            "description": "The utteranceId this utterance carries on, the newest the client holds of the utterance still open. One that names no utterance of the session is \u0060400 bad-request\u0060. With no text it is a settle: the client has been quiet for fallbackMs, and what the harness holds of the utterance is final.",
             "nullable": true
           }
         },
-        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060."
+        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060, with the utterance it carries on in voiceContinuesHeader. Typed text is always a complete utterance."
       }
     },
     "securitySchemes": {
