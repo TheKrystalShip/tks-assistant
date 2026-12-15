@@ -1034,7 +1034,7 @@ activity, the end of a turn and playback; the harness decides what each utteranc
 | `GET /voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /voice/alive` | | `204`, or `409 voice-closed`; any call keeps the session, and one nothing reached for 90 seconds ends `gone` |
 | `DELETE /voice` | | `204` |
-| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it) or `{ text, language?, endOfTurn?, continues? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say? }` |
+| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it) or `{ text?, language?, continues? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
 
 - `became` is one of `empty`, `close`, `stop`, `repeat`, `cancel`, `command`, `answer`, `unclear`, `question`, `steer`,
   `turn`. A `turn`, `question` or `steer` names the turn (`turnId`), which the page follows with

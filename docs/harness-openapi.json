@@ -12921,6 +12921,10 @@
                 "type": "string",
                 "description": "A short line for the client to say: an acknowledgement, a re-ask, a close\u0027s confirmation; absent otherwise.",
                 "nullable": true
+              },
+              "provisional": {
+                "type": "boolean",
+                "description": "Whether the utterance is still open: a settle, or a segment that continues it, is expected. True for pending, for a turn opened on the verdict, and for a segment that went into a provisional turn; false for everything final, a settle\u0027s answer included. Omitted when false."
               }
             },
             "description": "What an utterance became: the answer of \u0060POST /people/{subject}/voice/utterances\u0060."
@@ -13109,6 +13113,10 @@
             "type": "string",
             "description": "A short line for the client to say: an acknowledgement, a re-ask, a close\u0027s confirmation; absent otherwise.",
             "nullable": true
+          },
+          "provisional": {
+            "type": "boolean",
+            "description": "Whether the utterance is still open: a settle, or a segment that continues it, is expected. True for pending, for a turn opened on the verdict, and for a segment that went into a provisional turn; false for everything final, a settle\u0027s answer included. Omitted when false."
           }
         },
         "description": "What an utterance became: the answer of \u0060POST /people/{subject}/voice/utterances\u0060."

@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 16.5.0, Agent.Contracts 9.6.0: a voice outcome says whether the utterance is still open
+
+- `VoiceOutcome.Provisional` is true while the utterance is open and a settle, or a segment that continues it, is expected: a
+  `pending`, a `turn` or `question` opened on the verdict, a `steer` into a provisional turn, and a segment that added no words
+  to a held utterance or a provisional turn. It is omitted when false, which is every final outcome, a settle's answer
+  included, and every outcome of a session that does not judge. A client sends a settle, and `X-Voice-Continues`, only while
+  the newest outcome it holds says so, instead of settling after every turn and being answered `empty`. `voice.heard` carries it.
+- `docs/wire-contract.md` lists the utterance body as the harness reads it: `{ text?, language?, continues? }`.
+
 ## TheKrystalShip.Harness 16.4.1, Harness.Native 12.3.2, Llm 31.3.0: a held write is unseen until released, and a cut turn is not read twice
 
 - A provisional turn's held call is no longer announced: the loop awaits the turn's hold (`AgentTurn.Holds`) before it emits

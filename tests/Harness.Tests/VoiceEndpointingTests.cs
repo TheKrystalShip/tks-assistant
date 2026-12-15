@@ -158,6 +158,7 @@ public class VoiceEndpointingTests
         var outcome = await SendAsync(fx, Audio(1));
 
         (outcome.Became, outcome.Heard).Should().Be((VoiceBecame.Turn, "how is terraria"));
+        outcome.Provisional.Should().BeFalse("a client that gets no verdict sends whole utterances, so no settle follows");
         speech.Judged.Should().BeEmpty("no verdict was asked of a daemon that gives none");
         TurnOf(fx, outcome.TurnId!).Provisional.Should().BeNull();
     }
@@ -172,10 +173,13 @@ public class VoiceEndpointingTests
         await fx.RegisterAsync(Profile() with { VoiceCommands = [new VoiceCommand { Name = "next", Phrases = ["next step"] }] });
         await OpenAsync(fx);
 
-        (await SendAsync(fx, Audio(1))).Became.Should().Be(VoiceBecame.Stop);
+        var stop = await SendAsync(fx, Audio(1));
+        stop.Became.Should().Be(VoiceBecame.Stop);
         var command = await SendAsync(fx, Audio(2));
         (command.Became, command.Command!.Name).Should().Be((VoiceBecame.Command, "next"));
-        (await SendAsync(fx, Audio(3))).Became.Should().Be(VoiceBecame.Close);
+        var close = await SendAsync(fx, Audio(3));
+        close.Became.Should().Be(VoiceBecame.Close);
+        new[] { stop.Provisional, command.Provisional, close.Provisional }.Should().AllBeEquivalentTo(false, "a match is a finished utterance");
     }
 
     [Fact]
@@ -192,6 +196,7 @@ public class VoiceEndpointingTests
         (filler.Became, filler.Heard).Should().Be((VoiceBecame.Pending, "Um."));
         var dropped = await SettleAsync(fx, filler.UtteranceId);
         (dropped.Became, dropped.TurnId).Should().Be((VoiceBecame.Empty, null));
+        (filler.Provisional, dropped.Provisional).Should().Be((true, false));
 
         fx.Scheduler.Requests.Should().BeEmpty("a hum opens nothing");
         // What was settled is no longer open.
@@ -242,11 +247,13 @@ public class VoiceEndpointingTests
 
         var held = await SendAsync(fx, Audio(1));
         (held.Became, held.Heard, held.TurnId).Should().Be((VoiceBecame.Pending, "how is", null));
+        held.Provisional.Should().BeTrue("a held utterance waits for the segment that continues it or a settle");
         fx.Scheduler.Requests.Should().BeEmpty();
 
         fx.Scheduler.Enqueue(Steps.Say("Running."));
         var done = await SendAsync(fx, Audio(2));
         done.Became.Should().Be(VoiceBecame.Turn);
+        done.Provisional.Should().BeTrue("a turn opened on the verdict waits on a settle");
         TurnOf(fx, done.TurnId!).Provisional.Should().NotBeNull("a turn opened on the verdict is provisional");
 
         await using (var follow = await FollowTurnAsync(fx, done.TurnId!))
@@ -318,6 +325,7 @@ public class VoiceEndpointingTests
 
         (breath.Became, breath.Heard).Should().Be((VoiceBecame.Pending, "how is"));
         (hum.Became, hum.Heard).Should().Be((VoiceBecame.Pending, "how is"));
+        new[] { breath.Provisional, hum.Provisional }.Should().AllBeEquivalentTo(true, "the utterance is still held");
         speech.Judged.Should().ContainSingle("a breath is not joined and read again");
         fx.Scheduler.Requests.Should().BeEmpty();
     }
@@ -335,6 +343,7 @@ public class VoiceEndpointingTests
         var settled = await SettleAsync(fx, held.UtteranceId);
 
         (settled.Became, settled.Heard).Should().Be((VoiceBecame.Turn, "how is terraria"));
+        settled.Provisional.Should().BeFalse("a turn a settle opened is final");
         TurnOf(fx, settled.TurnId!).Provisional.Should().BeNull("a turn a settle opened is final");
     }
 
@@ -364,6 +373,7 @@ public class VoiceEndpointingTests
         var long_ = await SendAsync(fx, Audio(1, 32_000));
 
         long_.Became.Should().Be(VoiceBecame.Turn);
+        long_.Provisional.Should().BeFalse();
         TurnOf(fx, long_.TurnId!).Provisional.Should().BeNull();
     }
 
@@ -380,6 +390,7 @@ public class VoiceEndpointingTests
         var joined = await SendTextAsync(fx, new VoiceUtterance { Text = "terraria", Continues = held.UtteranceId });
 
         (joined.Became, joined.Heard).Should().Be((VoiceBecame.Turn, "how is terraria"));
+        joined.Provisional.Should().BeFalse();
         TurnOf(fx, joined.TurnId!).Provisional.Should().BeNull();
     }
 
@@ -441,6 +452,7 @@ public class VoiceEndpointingTests
         var settled = await SettleAsync(fx, opened.UtteranceId);
 
         (settled.Became, settled.TurnId).Should().Be((VoiceBecame.Settled, opened.TurnId));
+        (opened.Provisional, settled.Provisional).Should().Be((true, false));
         var (announced, between) = await stream.UntilAsync(FrameTypes.ToolStarted);
         announced.Str("tool").Should().Be("server_action", "the settle releases the call, and only then is it announced");
         between.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
@@ -497,6 +509,7 @@ public class VoiceEndpointingTests
 
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
         (second.Became, second.Heard).Should().Be((VoiceBecame.Turn, "how is terraria doing"));
+        second.Provisional.Should().BeTrue("the joined turn waits on a settle as the cut one did");
         second.TurnId.Should().NotBe(first.TurnId);
         TurnOf(fx, first.TurnId!).Outcome.Should().Be(TurnEndOutcomes.Cancelled);
         TurnOf(fx, second.TurnId!).Request.Prompt.Should().Be("how is terraria doing");
@@ -552,6 +565,7 @@ public class VoiceEndpointingTests
 
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
         (second.Became, second.Heard, second.TurnId).Should().Be((VoiceBecame.Pending, "how is terraria and", null));
+        second.Provisional.Should().BeTrue();
     }
 
     [Fact]
@@ -571,11 +585,12 @@ public class VoiceEndpointingTests
 
         (second.Became, second.TurnId, second.Heard).Should().Be((VoiceBecame.Steer, first.TurnId, "and valheim"));
         second.InputId.Should().NotBeNull();
+        (first.Provisional, second.Provisional).Should().Be((true, true), "a steer into a provisional turn leaves it provisional");
         TurnOf(fx, first.TurnId!).CancelRequested.Should().BeFalse();
         TurnOf(fx, first.TurnId!).Provisional!.IsSettled.Should().BeFalse();
 
         var settled = await SettleAsync(fx, second.UtteranceId);
-        settled.Became.Should().Be(VoiceBecame.Settled);
+        (settled.Became, settled.Provisional).Should().Be((VoiceBecame.Settled, false));
         TurnOf(fx, first.TurnId!).Provisional!.IsSettled.Should().BeTrue();
         release.SetResult();
         (await stream.ReadToEndAsync()).Last().Str("text").Should().EndWith("Valheim too.");
@@ -597,6 +612,7 @@ public class VoiceEndpointingTests
         var hum = await SendAsync(fx, Audio(2), continues: first.UtteranceId);
 
         (hum.Became, hum.TurnId).Should().Be((VoiceBecame.Empty, null));
+        hum.Provisional.Should().BeTrue("the provisional turn it follows still waits on a settle");
         TurnOf(fx, first.TurnId!).CancelRequested.Should().BeFalse();
         (await SettleAsync(fx, hum.UtteranceId)).Became.Should().Be(VoiceBecame.Settled);
         release.SetResult();
@@ -614,7 +630,7 @@ public class VoiceEndpointingTests
         // The client went on with an utterance of its own, naming nothing.
         var other = await SendTextAsync(fx, new VoiceUtterance { Text = "" });
 
-        other.Became.Should().Be(VoiceBecame.Empty);
+        (other.Became, other.Provisional).Should().Be((VoiceBecame.Empty, false));
         TurnOf(fx, opened.TurnId!).Provisional!.IsSettled.Should().BeTrue();
         (await SettleAsync(fx, opened.UtteranceId)).Became.Should().Be(VoiceBecame.Empty, "nothing is open any more");
         speech.Judged.Should().ContainSingle();

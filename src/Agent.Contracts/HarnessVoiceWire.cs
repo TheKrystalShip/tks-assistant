@@ -302,6 +302,14 @@ public sealed record VoiceOutcome
 
     /// <summary>A short line for the client to say: an acknowledgement, a re-ask, a close's confirmation; absent otherwise.</summary>
     public string? Say { get; set; }
+
+    /// <summary>
+    /// Whether the utterance is still open: a settle, or a segment that continues it, is expected. True for <see cref="VoiceBecame.Pending"/>,
+    /// for a turn opened on the verdict, and for a segment that went into a provisional turn; false for everything final, a settle's
+    /// answer included. Omitted when false.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Provisional { get; set; }
 }
 
 /// <summary><c>voice.opened</c> — on a person's event stream: a session opened, or moved here.</summary>

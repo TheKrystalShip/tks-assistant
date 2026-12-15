@@ -2091,9 +2091,9 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
   knows what the utterance became, before any turn it opens has finished; that turn is followed as any is
   (`GET /people/{subject}/turns/{turnId}/events`) and is on the person's event stream.
 
-`VoiceOutcome` is `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say? }`. Every
+`VoiceOutcome` is `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }`. Every
 segment the client sends is named by an `utteranceId` of its own, and the id of the newest is the one it continues or
-settles.
+settles. `provisional` is true while the utterance is still open and a settle or a segment that continues it is expected (a `pending`, a `turn` or `question` opened on the verdict, a `steer` into a provisional turn, a segment that added no words to one); it is omitted when false, which is every final outcome, `settled` included. A client sends a settle, and `X-Voice-Continues`, only while the newest outcome it holds says `provisional`.
 `args` maps each slot's name to a JSON number (a `number` slot) or string (a `text` slot). What an utterance becomes is
 decided in this order:
 

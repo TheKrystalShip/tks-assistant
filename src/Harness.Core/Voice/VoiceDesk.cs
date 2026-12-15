@@ -178,7 +178,12 @@ public sealed class VoiceDesk
             if (decided.Refusal is not null)
                 return decided;
 
-            var told = decided.Value!;
+            // The utterance is open while the session still holds it: a held segment, a provisional turn, a steer into one.
+            bool open;
+            lock (live)
+                open = live.Open is not null && !live.Ended;
+            var told = decided.Value! with { Provisional = open };
+            decided = Answer<VoiceOutcome>.Of(told);
             _sessions.Say(plugin, subject, new VoiceHeardEvent
             {
                 SessionId = live.Info.SessionId,
