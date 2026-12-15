@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 16.2.0: a search's query is embedded on the host's query router
+
+- `Llm:Embedding:Query` (`Endpoint`, and `Model`, `ApiKey`, `TimeoutSeconds`, each the router's when not set): a host
+  with tks-embedding's query router embeds every search's query there, on the processor, and documents and pictures
+  stay with the router on the card through its broker (`QueryRoutedEmbedder`). A search neither waits for the card nor
+  takes it from speech, so the language model, speech and search all run at once; a query takes about 40 ms on the
+  processor against 6 ms on the card. The two must name one model, or the harness refuses them.
+
 ## Harness.Native 12.2.0: an app lists and stops the person's monitors, and switches the agent's tools
 
 - `monitors.list` (`{ plugin, subject, conversationId? }`: the person's monitors, or one conversation's) and

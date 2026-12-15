@@ -102,21 +102,29 @@ public static class HarnessHost
         services.AddAssistant(builder.Configuration);
         services.AddSingleton<StatusReader>();
         // The embedding model is the host's router (Llm:Embedding), holding the card through its broker when the host
-        // gives it a budget (Llm:Embedding:Gpu), and the memory's entries are embedded in the background.
+        // gives it a budget (Llm:Embedding:Gpu), and the memory's entries are embedded in the background. A host with a
+        // query router (Llm:Embedding:Query) embeds the searches' queries there, on the processor, so a search neither
+        // waits for the card nor takes it from speech.
         var router = builder.Configuration.GetSection(EmbeddingSections.Router).Get<LlamaRouterOptions>() ?? new LlamaRouterOptions();
         if (router.IsConfigured)
         {
             var gpu = builder.Configuration.GetSection(EmbeddingSections.Gpu).Get<EmbeddingGpuOptions>() ?? new EmbeddingGpuOptions();
+            var query = builder.Configuration.GetSection(EmbeddingSections.Query).Get<LlamaRouterOptions>() ?? new LlamaRouterOptions();
+            query.Model ??= router.Model;
+            query.ApiKey ??= router.ApiKey;
             services.AddSingleton(provider => new LlamaRouterEmbedder(router, provider.GetRequiredService<ILogger<LlamaRouterEmbedder>>()));
             services.Replace(ServiceDescriptor.Singleton<ITextEmbedder>(provider =>
             {
                 var embedder = provider.GetRequiredService<LlamaRouterEmbedder>();
-                return gpu.BudgetMiB <= 0
+                ITextEmbedder documents = gpu.BudgetMiB <= 0
                     ? embedder
                     : new GpuLeasedEmbedder(
                         embedder, embedder.UnloadAsync,
                         new GpuClient(new GpuClientOptions { SocketPath = gpu.SocketPath, Tenant = gpu.Tenant }, provider.GetRequiredService<ILogger<GpuClient>>()),
                         gpu, provider.GetRequiredService<ILogger<GpuLeasedEmbedder>>());
+                return query.IsConfigured
+                    ? new QueryRoutedEmbedder(documents, new LlamaRouterEmbedder(query, provider.GetRequiredService<ILogger<LlamaRouterEmbedder>>()))
+                    : documents;
             }));
         }
 

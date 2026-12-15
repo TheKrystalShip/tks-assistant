@@ -524,7 +524,8 @@ tks-embedding ships for the model's build, or `Harness:MemoryMatchFloor` when th
 model it runs. A model with neither is searched by words alone. The embedding model is an app's own
 (`docs/native-interface.md`, The embedder) or, on a host, a llama.cpp router's (`Llm:Embedding`,
 `deploy/model-server/README.md`, The embedding router), which holds the card through tks-gpu
-(`Llm:Embedding:Gpu:BudgetMiB`); a host embeds the entries that wait for a vector every
+(`Llm:Embedding:Gpu:BudgetMiB`), with a message's query embedded on the host's query router on the processor when
+one is set (`Llm:Embedding:Query:Endpoint`); a host embeds the entries that wait for a vector every
 `Harness:MemoryEmbedInterval` (30 s), and an app when it is idle; an entry longer than a passage is embedded passage by
 passage. A message whose embedding the card or the server does not
 give in time (`Llm:Embedding:Gpu:WaitSeconds` and `Llm:Embedding:TimeoutSeconds`, 5 s each) is matched by its words alone. The lines the `<memory>` block shows are set aside,
